@@ -104,6 +104,39 @@ jobs:
           name: Mail42-Windows-x64
           path: publish/Mail42
           retention-days: 30
+      - name: Installationsprogramm bauen (eine Datei)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          if (-not (Test-Path $iscc)) { Write-Error "Inno Setup fehlt"; exit 1 }
+          $version = ([xml](Get-Content apps\windows\Mail42.App\Mail42.App.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          & $iscc "/DSourceDir=$PWD\publish\Mail42" "/DAppVersion=$version" "/O$PWD\publish\installer" apps\windows\installer\Mail42.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "Größe: {0:N0} MB" -f ((Get-Item publish\installer\Mail42-Setup.exe).Length / 1MB)
+      - name: Lässt sich Mail42 damit installieren und starten?
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP "m42-install"
+          $setup = Start-Process -FilePath "publish\installer\Mail42-Setup.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=`"$target`"" -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { Write-Error "Installation meldet Fehler $($setup.ExitCode)"; exit 1 }
+          foreach ($f in @("Mail42.exe", "mail42_core.dll", "Assets\Mail42.ico", "unins000.exe")) {
+            if (-not (Test-Path (Join-Path $target $f))) { Write-Error "$f fehlt nach der Installation"; exit 1 }
+          }
+          $p = Start-Process -FilePath (Join-Path $target "Mail42.exe") -ArgumentList "--data-dir=$(Join-Path $env:RUNNER_TEMP 'm42-install-data')", "--no-intro" -PassThru
+          Start-Sleep -Seconds 10
+          if ($p.HasExited) { Write-Error "Die installierte App hat sich sofort beendet (Exitcode $($p.ExitCode))"; exit 1 }
+          Stop-Process -Id $p.Id -Force
+          Write-Host "Installiert und gestartet."
+      - name: Installationsprogramm als Download ablegen
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mail42-Setup
+          path: publish/installer/Mail42-Setup.exe
+          retention-days: 30
+          compression-level: 0
       - name: Bildschirmfotos der App
         # Damit das Aussehen bei jeder Änderung geprüft werden kann. Darf den Build nicht aufhalten.
         continue-on-error: true

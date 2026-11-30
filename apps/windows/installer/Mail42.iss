@@ -1,4 +1,4 @@
-; Installationsprogramm für Mail42 (Inno Setup). Ergebnis: eine einzige Datei Mail42-Setup.exe.
+﻿; Installationsprogramm für Mail42 (Inno Setup). Ergebnis: eine einzige Datei Mail42-Setup.exe.
 ; Installiert ohne Administratorrechte in das Benutzerprofil. Mails und Einstellungen liegen
 ; getrennt davon in %LOCALAPPDATA%\Mail42 und bleiben bei Update und Deinstallation erhalten.
 ;

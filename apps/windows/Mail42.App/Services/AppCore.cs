@@ -12,8 +12,9 @@ public static class AppCore
 
     public static MailEngine Engine => _engine ?? throw new InvalidOperationException("Kern nicht gestartet");
 
-    public static string DataDir { get; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Mail42");
+    public static string DataDir { get; } = string.IsNullOrWhiteSpace(LaunchOptions.Current.DataDir)
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Mail42")
+        : Path.GetFullPath(LaunchOptions.Current.DataDir);
 
     public static void Initialize()
     {
@@ -21,6 +22,15 @@ public static class AppCore
         // WebView2 braucht einen beschreibbaren Ordner, auch wenn die App unter „Programme“ liegt.
         Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", Path.Combine(DataDir, "WebView2"));
         _engine = MailEngine.Open(DataDir);
+
+        // Nur für Tests und Bildschirmfotos (siehe LaunchOptions).
+        var options = LaunchOptions.Current;
+        if (options.Demo) _engine.AddDemoAccount();
+        if (options.Theme is "light" or "dark")
+        {
+            var mode = options.Theme == "dark" ? ThemeMode.Dark : ThemeMode.Light;
+            _engine.SaveSettings(_engine.Settings() with { themeMode = mode });
+        }
     }
 
     public static Task<T> Run<T>(Func<MailEngine, T> work) => Task.Run(() => work(Engine));

@@ -104,3 +104,39 @@ jobs:
           name: Mail42-Windows-x64
           path: publish/Mail42
           retention-days: 30
+      - name: Bildschirmfotos der App
+        # Damit das Aussehen bei jeder Änderung geprüft werden kann. Darf den Build nicht aufhalten.
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          try { Set-DisplayResolution -Width 1600 -Height 1000 -Force } catch { Write-Host "Auflösung: $_" }
+          New-Item -ItemType Directory -Force screenshots | Out-Null
+          function Shot([string]$name, [string[]]$options, [int]$wait = 9) {
+            $dir = Join-Path $env:RUNNER_TEMP "m42-$name"
+            $all = @("--data-dir=$dir", "--demo", "--maximized") + $options
+            $p = Start-Process -FilePath "publish\Mail42\Mail42.exe" -ArgumentList $all -PassThru
+            Start-Sleep -Seconds $wait
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save((Join-Path (Resolve-Path screenshots) "$name.png"))
+            $g.Dispose(); $bmp.Dispose()
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+            Start-Sleep -Seconds 1
+            Get-Content (Join-Path $dir "mail42.log") -ErrorAction SilentlyContinue
+          }
+          Shot "home-hell" @("--view=home", "--theme=light", "--no-intro")
+          Shot "home-dunkel" @("--view=home", "--theme=dark", "--no-intro")
+          Shot "mail-hell" @("--view=message", "--theme=light", "--no-intro")
+          Shot "mail-dunkel" @("--view=message", "--theme=dark", "--no-intro")
+          Shot "einstellungen" @("--view=settings", "--theme=light", "--no-intro")
+          Shot "intro" @("--view=intro", "--theme=light") 2
+      - name: Bildschirmfotos ablegen
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bildschirmfotos
+          path: screenshots
+          retention-days: 7

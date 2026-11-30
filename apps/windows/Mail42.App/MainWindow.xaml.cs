@@ -39,6 +39,10 @@ public sealed partial class MainWindow : Window
             Log.Write("Symbol: " + e.Message);
         }
         PlaceWindow();
+        if (LaunchOptions.Current.Maximized && AppWindow.Presenter is OverlappedPresenter presenter)
+        {
+            presenter.Maximize();
+        }
 
         var sidebar = ThemeService.Light.metrics.sidebarWidth;
         Nav.OpenPaneLength = sidebar;
@@ -87,6 +91,12 @@ public sealed partial class MainWindow : Window
                 ShowWelcome();
                 return;
             }
+            var view = LaunchOptions.Current.View;
+            if (view != null)
+            {
+                await ShowTestViewAsync(view);
+                return;
+            }
             Navigate(ThemeService.Settings.startOnHome ? "home" : "all-inboxes");
             _syncTimer.Start();
             await SyncAsync();
@@ -95,6 +105,27 @@ public sealed partial class MainWindow : Window
         {
             Log.Write("Start: " + e);
             SyncStatus.Text = e.Message;
+        }
+    }
+
+    /// <summary>Ansicht für Tests und Bildschirmfotos direkt öffnen (siehe LaunchOptions).</summary>
+    private async Task ShowTestViewAsync(string view)
+    {
+        switch (view)
+        {
+            case "inbox":
+                Navigate("all-inboxes");
+                break;
+            case "message":
+                var rows = await AppCore.Run(e => e.Messages("all-inboxes", null));
+                Navigate("all-inboxes", rows.Count > 0 ? rows[0].id : 0);
+                break;
+            case "settings":
+                Nav.SelectedItem = Nav.SettingsItem;
+                break;
+            default:
+                Navigate("home");
+                break;
         }
     }
 

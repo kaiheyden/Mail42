@@ -139,8 +139,7 @@ jobs:
           compression-level: 0
       - name: Klicktests der Grundfunktionen
         # Bedient die App wie ein Mensch: öffnen, antworten, löschen, verschieben, Doppelklick, Anhang.
-        # Vorerst nur als Warnung, bis die Tests auf dem Build-Rechner verlässlich laufen.
-        continue-on-error: true
+        # Schlägt einer fehl, wird der Build rot. Die Downloads oben sind dann trotzdem schon abgelegt.
         shell: powershell
         run: |
           try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host "Auflösung: $_" }
@@ -148,6 +147,7 @@ jobs:
           exit $LASTEXITCODE
       - name: Bildschirmfotos der App
         # Damit das Aussehen bei jeder Änderung geprüft werden kann. Darf den Build nicht aufhalten.
+        if: ${{ !cancelled() }}
         continue-on-error: true
         shell: pwsh
         run: |
@@ -191,6 +191,7 @@ jobs:
             Write-Host "M42SHOT-END $($f.Name)"
           }
       - name: Bildschirmfotos ablegen
+        if: ${{ !cancelled() }}
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:

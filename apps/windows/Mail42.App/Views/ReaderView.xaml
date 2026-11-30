@@ -19,54 +19,61 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- Werkzeugleiste -->
-            <StackPanel Padding="0,8,16,0" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="2">
-                <Button x:Name="UnreadButton" Width="36" Height="36" Padding="0" Background="Transparent" BorderThickness="0"
-                        Click="Unread_Click" ToolTipService.ToolTip="Als ungelesen markieren (Strg+U)">
-                    <Button.KeyboardAccelerators>
-                        <KeyboardAccelerator Key="U" Modifiers="Control" />
-                    </Button.KeyboardAccelerators>
-                    <FontIcon x:Name="UnreadIcon" FontSize="15" Glyph="&#xE91F;" />
-                </Button>
-                <Button x:Name="FlagButton" Width="36" Height="36" Padding="0" Background="Transparent" BorderThickness="0"
-                        Click="Flag_Click" ToolTipService.ToolTip="Markieren (Strg+Umschalt+G)">
-                    <Button.KeyboardAccelerators>
-                        <KeyboardAccelerator Key="G" Modifiers="Control,Shift" />
-                    </Button.KeyboardAccelerators>
-                    <FontIcon x:Name="FlagIcon" FontSize="15" Glyph="&#xE7C1;" />
-                </Button>
-            </StackPanel>
+            <!-- Werkzeugleiste: nur, was schon funktioniert -->
+            <Border BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,0,0,1">
+                <StackPanel Height="48" Padding="16,0,16,0" Orientation="Horizontal" Spacing="2">
+                    <Button x:Name="UnreadButton" Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
+                            Click="Unread_Click" ToolTipService.ToolTip="Als ungelesen markieren (Strg+U)">
+                        <Button.KeyboardAccelerators>
+                            <KeyboardAccelerator Key="U" Modifiers="Control" />
+                        </Button.KeyboardAccelerators>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon x:Name="UnreadIcon" FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE715;" />
+                            <TextBlock x:Name="UnreadLabel" FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Ungelesen" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="FlagButton" Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
+                            Click="Flag_Click" ToolTipService.ToolTip="Markieren (Strg+Umschalt+G)">
+                        <Button.KeyboardAccelerators>
+                            <KeyboardAccelerator Key="G" Modifiers="Control,Shift" />
+                        </Button.KeyboardAccelerators>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon x:Name="FlagIcon" FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE7C1;" />
+                            <TextBlock x:Name="FlagLabel" FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Markieren" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Border>
 
-            <!-- Kopf: Betreff, Absender, Datum, Empfänger -->
-            <StackPanel Grid.Row="1" Padding="28,0,28,12" Spacing="12">
-                <TextBlock x:Name="Subject" FontSize="{StaticResource M42Title}" FontWeight="SemiBold"
+            <!-- Kopf: Betreff, Absender, Empfänger, Datum -->
+            <StackPanel Grid.Row="1" MaxWidth="856" Padding="48,28,48,14" HorizontalAlignment="Left" Spacing="16">
+                <TextBlock x:Name="Subject" FontSize="24" FontWeight="SemiBold" LineHeight="30"
                            Foreground="{ThemeResource M42TextPrimary}" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
                 <Grid ColumnSpacing="12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Grid VerticalAlignment="Top">
                         <Ellipse x:Name="Avatar" Width="40" Height="40" />
                         <TextBlock x:Name="AvatarText" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14"
                                    FontWeight="SemiBold" Foreground="White" />
                     </Grid>
-                    <StackPanel Grid.Column="1" Spacing="1">
-                        <TextBlock x:Name="Sender" FontSize="{StaticResource M42Headline}" FontWeight="SemiBold"
-                                   Foreground="{ThemeResource M42TextPrimary}" IsTextSelectionEnabled="True" TextTrimming="CharacterEllipsis" />
-                        <TextBlock x:Name="SenderEmail" FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}"
-                                   IsTextSelectionEnabled="True" />
-                        <TextBlock x:Name="Recipients" FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}"
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock x:Name="Sender" FontSize="{StaticResource M42Body}" FontWeight="SemiBold"
+                                       Foreground="{ThemeResource M42TextPrimary}" IsTextSelectionEnabled="True" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="SenderEmail" VerticalAlignment="Bottom" FontSize="12.5"
+                                       Foreground="{ThemeResource M42TextSecondary}" IsTextSelectionEnabled="True" />
+                        </StackPanel>
+                        <TextBlock x:Name="Recipients" FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}"
                                    IsTextSelectionEnabled="True" TextWrapping="Wrap" />
                     </StackPanel>
-                    <TextBlock x:Name="DateText" Grid.Column="2" FontSize="{StaticResource M42Caption}"
-                               Foreground="{ThemeResource M42TextSecondary}" />
                 </Grid>
             </StackPanel>
 
             <!-- Anhänge -->
-            <ItemsControl x:Name="Attachments" Grid.Row="2" Margin="28,0,28,12">
+            <ItemsControl x:Name="Attachments" Grid.Row="2" Margin="48,0,48,12">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <StackPanel Orientation="Horizontal" Spacing="8" />
@@ -74,27 +81,28 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="core:Attachment">
-                        <Button Padding="10,6,12,6" Background="{ThemeResource M42Surface}" BorderThickness="0"
-                                Click="Attachment_Click" CornerRadius="{StaticResource M42Radius}" ToolTipService.ToolTip="Öffnen">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE8A5;" />
-                                <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextPrimary}" Text="{x:Bind name}" />
-                                <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextTertiary}" Text="{x:Bind sizeLabel}" />
+                        <Button Padding="12,9,14,9" Background="Transparent" BorderBrush="{ThemeResource M42Separator}" BorderThickness="1"
+                                Click="Attachment_Click" CornerRadius="10" ToolTipService.ToolTip="Öffnen">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <FontIcon FontSize="20" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE8A5;" />
+                                <StackPanel>
+                                    <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource M42TextPrimary}" Text="{x:Bind name}" />
+                                    <TextBlock FontSize="12" Foreground="{ThemeResource M42TextSecondary}" Text="{x:Bind sizeLabel}" />
+                                </StackPanel>
                             </StackPanel>
                         </Button>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <StackPanel x:Name="RemoteNote" Grid.Row="3" Margin="28,0,28,10" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+            <StackPanel x:Name="RemoteNote" Grid.Row="3" Margin="48,0,48,10" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
                 <FontIcon FontSize="12" Foreground="{ThemeResource M42TextTertiary}" Glyph="&#xE72E;" />
                 <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextTertiary}"
                            Text="Bilder aus dem Internet wurden zu deinem Schutz nicht geladen." />
             </StackPanel>
 
-            <Rectangle Grid.Row="4" Height="1" Margin="28,0,28,0" VerticalAlignment="Top" Fill="{ThemeResource M42Separator}" />
-            <WebView2 x:Name="Web" Grid.Row="4" Margin="0,8,0,0" />
-            <TextBlock x:Name="ErrorText" Grid.Row="4" Margin="28,16" Foreground="{ThemeResource M42Danger}" TextWrapping="Wrap" Visibility="Collapsed" />
+            <WebView2 x:Name="Web" Grid.Row="4" Margin="20,0,0,0" />
+            <TextBlock x:Name="ErrorText" Grid.Row="4" Margin="48,16" Foreground="{ThemeResource M42Danger}" TextWrapping="Wrap" Visibility="Collapsed" />
         </Grid>
     </Grid>
 </UserControl>

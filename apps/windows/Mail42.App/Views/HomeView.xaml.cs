@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
 
 namespace Mail42.Views;
 
@@ -16,7 +17,6 @@ public sealed partial class HomeView : UserControl
         InitializeComponent();
         TileLayout.MinColumnSpacing = ThemeService.Light.metrics.tileSpacing;
         TileLayout.MinRowSpacing = ThemeService.Light.metrics.tileSpacing;
-        TileLayout.MinItemWidth = ThemeService.Light.metrics.tileMinWidth;
         Loaded += async (_, _) => await LoadAsync();
     }
 
@@ -28,7 +28,9 @@ public sealed partial class HomeView : UserControl
             var home = await AppCore.Run(e => e.Home(dark));
             Greeting.Text = home.greeting;
             DateLabel.Text = home.dateLabel;
+            Brief.Text = home.brief;
             Note.Text = home.note;
+            BuildColumns(home.columns);
             Tiles.ItemsSource = home.tiles.Select(t => new TileViewModel(t)).ToList();
         }
         catch (Exception ex)
@@ -36,6 +38,62 @@ public sealed partial class HomeView : UserControl
             Log.Write("Homescreen: " + ex);
             Note.Text = ex.Message;
         }
+    }
+
+    /// <summary>Die drei Spalten oben: Überschrift mit Zähler, darunter die Karten.</summary>
+    private void BuildColumns(List<HomeColumn> columns)
+    {
+        Columns.Children.Clear();
+        for (var i = 0; i < columns.Count && i < Columns.ColumnDefinitions.Count; i++)
+        {
+            var column = columns[i];
+            var panel = new StackPanel();
+
+            var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 10) };
+            header.Children.Add(new Ellipse { Width = 8, Height = 8, Fill = Ui.Brush(column.accent), VerticalAlignment = VerticalAlignment.Center });
+            header.Children.Add(new TextBlock { Text = column.title, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            header.Children.Add(new TextBlock { Text = column.count.ToString(), FontSize = 14, Opacity = 0.55 });
+            panel.Children.Add(header);
+
+            if (column.cards.Count == 0)
+            {
+                panel.Children.Add(new TextBlock { Text = column.emptyText, FontSize = 13, Opacity = 0.6, TextWrapping = TextWrapping.Wrap });
+            }
+            else
+            {
+                panel.Children.Add(new ItemsControl
+                {
+                    ItemsSource = column.cards,
+                    ItemTemplate = (DataTemplate)Resources["CardTemplate"],
+                    Tag = column.mailboxKey,
+                });
+                if (column.count > column.cards.Count)
+                {
+                    var more = new HyperlinkButton { Content = $"Alle {column.count} anzeigen", Padding = new Thickness(0), Tag = column.mailboxKey };
+                    more.Click += (s, _) =>
+                    {
+                        if (s is HyperlinkButton { Tag: string key }) App.Window?.Navigate(key);
+                    };
+                    panel.Children.Add(more);
+                }
+            }
+            Grid.SetColumn(panel, i);
+            Columns.Children.Add(panel);
+        }
+    }
+
+    private void Card_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: long id }) return;
+        // Das Postfach der Spalte steht an der Liste, in der die Karte liegt.
+        DependencyObject? d = sender as DependencyObject;
+        string? key = null;
+        while (d != null && key == null)
+        {
+            if (d is ItemsControl { Tag: string k }) key = k;
+            d = VisualTreeHelper.GetParent(d);
+        }
+        App.Window?.Navigate(key ?? "all-inboxes", id);
     }
 
     private void Tile_Tapped(object sender, TappedRoutedEventArgs e)

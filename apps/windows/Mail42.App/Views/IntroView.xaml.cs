@@ -1,0 +1,163 @@
+using Mail42.Core;
+using Mail42.Services;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Shapes;
+
+namespace Mail42.Views;
+
+/// <summary>
+/// Startbildschirm: Sterne, ein Ring, Zahlen rattern und bleiben bei 42 stehen.
+/// Liegt über dem Fenster, während die App darunter schon lädt, und kostet deshalb keine Startzeit.
+/// </summary>
+public sealed partial class IntroView : UserControl
+{
+    private readonly IntroSpec _spec;
+    private readonly bool _hold;
+    private readonly DispatcherQueueTimer _digitTimer;
+    private readonly DispatcherQueueTimer _endTimer;
+    private readonly Random _random = new();
+    private int _digitSteps;
+    private bool _closing;
+
+    /// <summary>Das Intro ist vorbei (abgelaufen oder übersprungen).</summary>
+    public event Action? Finished;
+
+    /// <param name="hold">Stehen lassen, bis jemand klickt (nur für Bildschirmfotos).</param>
+    public IntroView(IntroSpec spec, bool hold)
+    {
+        _spec = spec;
+        _hold = hold;
+        InitializeComponent();
+
+        Root.Background = Ui.Brush(spec.background);
+        var text = Ui.Brush(spec.text);
+        var accent = Ui.Brush(spec.accent);
+        Digits.Foreground = text;
+        Wordmark.Foreground = text;
+        Wordmark.Text = spec.wordmark;
+        Ring.Stroke = accent;
+        Bar.Fill = accent;
+        Tagline.Text = spec.tagline;
+        Footer.Text = spec.footer;
+
+        _digitTimer = DispatcherQueue.CreateTimer();
+        _digitTimer.Interval = TimeSpan.FromMilliseconds(45);
+        _digitTimer.Tick += (_, _) => NextDigits();
+
+        _endTimer = DispatcherQueue.CreateTimer();
+        _endTimer.Interval = TimeSpan.FromMilliseconds(spec.durationMs);
+        _endTimer.IsRepeating = false;
+        _endTimer.Tick += (_, _) => Close();
+
+        Loaded += OnLoaded;
+        PointerPressed += (_, e) =>
+        {
+            e.Handled = true;
+            Close();
+        };
+        KeyDown += (_, e) =>
+        {
+            e.Handled = true;
+            Close();
+        };
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        Focus(FocusState.Programmatic);
+        var animate = Ui.AnimationsEnabled;
+        AddStars(animate);
+        if (animate)
+        {
+            Show.Begin();
+            _digitTimer.Start();
+        }
+        else
+        {
+            // Ohne Animationen: gleich das fertige Bild.
+            Digits.Text = _spec.answer;
+            foreach (var element in new UIElement[] { Ring, OrbitDot, Digits, Wordmark, Tagline, BarTrack, Footer })
+            {
+                element.Opacity = 1;
+            }
+            Ring.StrokeDashOffset = 0;
+            BarScale.ScaleX = 1;
+        }
+        if (!_hold) _endTimer.Start();
+    }
+
+    /// <summary>Zwölfmal eine zufällige Zahl, dann die Antwort.</summary>
+    private void NextDigits()
+    {
+        if (++_digitSteps > 12)
+        {
+            Digits.Text = _spec.answer;
+            _digitTimer.Stop();
+            return;
+        }
+        Digits.Text = _random.Next(10, 100).ToString();
+    }
+
+    /// <summary>90 Sterne, immer an denselben Stellen; sie funkeln leise.</summary>
+    private void AddStars(bool animate)
+    {
+        long seed = 42;
+        double Next()
+        {
+            seed = seed * 16807 % 2147483647;
+            return seed / 2147483647.0;
+        }
+        var fill = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xDD, 0xE6, 0xFF));
+        var twinkle = new Storyboard();
+        for (var i = 0; i < 90; i++)
+        {
+            var x = Next() * 1440;
+            var y = Next() * 900;
+            var size = Next() < 0.85 ? 1.5 : 2.5;
+            var seconds = 2 + Next() * 3;
+            var delay = Next() * 3;
+            var star = new Ellipse { Width = size, Height = size, Fill = fill, Opacity = animate ? 0.25 : 0.6 };
+            Canvas.SetLeft(star, x);
+            Canvas.SetTop(star, y);
+            Stars.Children.Add(star);
+            if (!animate) continue;
+            var blink = new DoubleAnimation
+            {
+                From = 0.25,
+                To = 1,
+                Duration = TimeSpan.FromSeconds(seconds / 2),
+                BeginTime = TimeSpan.FromSeconds(delay / 3),
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever,
+            };
+            Storyboard.SetTarget(blink, star);
+            Storyboard.SetTargetProperty(blink, "Opacity");
+            twinkle.Children.Add(blink);
+        }
+        if (animate) twinkle.Begin();
+    }
+
+    private void Close()
+    {
+        if (_closing) return;
+        _closing = true;
+        _endTimer.Stop();
+        _digitTimer.Stop();
+        IsHitTestVisible = false;
+        if (Ui.AnimationsEnabled)
+        {
+            Hide.Begin();
+        }
+        else
+        {
+            Finished?.Invoke();
+        }
+    }
+
+    private void Hide_Completed(object? sender, object e) => Finished?.Invoke();
+}

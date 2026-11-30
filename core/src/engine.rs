@@ -66,6 +66,8 @@ impl MailEngine {
             answered: m.answered,
             has_attachments: m.has_attachments,
             categories: categories(&m.keywords, palette),
+            section: String::new(),
+            important: false,
         }
     }
 }
@@ -74,23 +76,26 @@ fn categories(keywords: &str, palette: &[String]) -> Vec<Category> {
     keywords
         .split('\n')
         .filter(|k| !k.is_empty())
-        .map(|k| {
-            let idx = match k {
-                "Wichtig" => 0,
-                "Rechnung" => 1,
-                "Kunde" => 4,
-                "Intern" => 3,
-                "Privat" => 5,
-                _ => k
-                    .bytes()
-                    .fold(0usize, |a, b| a.wrapping_mul(31).wrapping_add(b as usize)),
-            };
-            Category {
-                name: k.to_string(),
-                color: palette[idx % palette.len()].clone(),
-            }
+        .map(|k| Category {
+            name: k.to_string(),
+            color: category_color(k, palette),
         })
         .collect()
+}
+
+/// Feste Farbe pro Kategorie: bekannte Namen wie gewohnt, alle anderen stabil nach Namen.
+fn category_color(name: &str, palette: &[String]) -> String {
+    let idx = match name {
+        "Wichtig" => 0,
+        "Rechnung" => 1,
+        "Kunde" => 4,
+        "Intern" => 3,
+        "Privat" => 5,
+        _ => name
+            .bytes()
+            .fold(0usize, |a, b| a.wrapping_mul(31).wrapping_add(b as usize)),
+    };
+    palette[idx % palette.len()].clone()
 }
 
 #[uniffi::export]
@@ -132,6 +137,11 @@ impl MailEngine {
     /// Alle Design-Werte für hell (`dark = false`) oder dunkel.
     pub fn theme(&self, dark: bool) -> Theme {
         build_theme(&self.settings(), dark)
+    }
+
+    /// Texte und Farben des „42“-Startbildschirms.
+    pub fn intro(&self) -> crate::theme::IntroSpec {
+        crate::theme::intro()
     }
 
     // ---------- Konten ----------
@@ -267,6 +277,7 @@ impl MailEngine {
         let accounts = s.accounts()?;
         let all_unread = s.list(&MessageFilter::Unread, None, 100_000)?.len() as u32;
         let flagged = s.list(&MessageFilter::Flagged, None, 100_000)?.len() as u32;
+        let awaiting = home::awaiting(&s)?.len() as u32;
         let item = |key: String, title: &str, icon, unread, depth| SidebarItem {
             key,
             title: title.into(),
@@ -280,20 +291,26 @@ impl MailEngine {
             title: String::new(),
             color: String::new(),
             items: vec![
-                item("home".into(), "Übersicht", SidebarIcon::Home, 0, 0),
+                item("home".into(), "Start", SidebarIcon::Home, 0, 0),
                 item(
                     "all-inboxes".into(),
-                    "Alle Eingänge",
+                    "Eingang",
                     SidebarIcon::Inbox,
                     all_unread,
                     0,
                 ),
-                item("unread".into(), "Ungelesen", SidebarIcon::Unread, 0, 0),
                 item(
                     "flagged".into(),
                     "Markiert",
                     SidebarIcon::Flagged,
                     flagged,
+                    0,
+                ),
+                item(
+                    "smart:waiting".into(),
+                    "Warten auf Antwort",
+                    SidebarIcon::Waiting,
+                    awaiting,
                     0,
                 ),
             ],
@@ -344,23 +361,49 @@ impl MailEngine {
                 items,
             });
         }
+        let categories = s.categories()?;
+        if !categories.is_empty() {
+            let palette = crate::theme::category_palette();
+            sections.push(SidebarSection {
+                title: "Kategorien".into(),
+                color: String::new(),
+                items: categories
+                    .into_iter()
+                    .map(|(name, unread)| {
+                        let mut it = item(
+                            format!("category:{name}"),
+                            &name,
+                            SidebarIcon::Category,
+                            unread,
+                            0,
+                        );
+                        it.color = category_color(&name, &palette);
+                        it
+                    })
+                    .collect(),
+            });
+        }
         Ok(sections)
     }
 
     /// Titel für die Kopfzeile über der Liste.
     pub fn mailbox_title(&self, mailbox_key: String) -> String {
         match mailbox_key.as_str() {
-            "home" => "Übersicht".into(),
-            "all-inboxes" => "Alle Eingänge".into(),
+            "home" => "Start".into(),
+            "all-inboxes" => "Eingang".into(),
             "unread" => "Ungelesen".into(),
             "flagged" => "Markiert".into(),
             "everything" => "Suche".into(),
             "smart:important" => "Wichtig heute".into(),
-            "smart:waiting" => "Wartet auf Antwort".into(),
+            "smart:reply" => "Braucht deine Antwort".into(),
+            "smart:waiting" => "Warten auf Antwort".into(),
             "smart:invites" => "Termine und Einladungen".into(),
             "smart:invoices" => "Rechnungen und Belege".into(),
             "smart:newsletters" => "Newsletter".into(),
             k => {
+                if let Some(name) = k.strip_prefix("category:") {
+                    return name.to_string();
+                }
                 if let Some(id) = k
                     .strip_prefix("folder:")
                     .and_then(|v| v.parse::<i64>().ok())
@@ -377,6 +420,7 @@ impl MailEngine {
     /// Nachrichten eines Postfachs, neueste zuerst. `search` filtert nach
     /// Betreff, Absender und Vorschau.
     pub fn messages(&self, mailbox_key: String, search: Option<String>) -> Result<Vec<MessageRow>> {
+        let ai_sorting = self.settings().ai_enabled; // vor dem Sperren der Datenbank lesen
         let s = self.store();
         let search = search.as_deref();
         let rows = match mailbox_key.as_str() {
@@ -385,7 +429,8 @@ impl MailEngine {
             "flagged" => s.list(&MessageFilter::Flagged, search, 1000)?,
             "everything" => s.list(&MessageFilter::Everything, search, 1000)?,
             "smart:important" => ids_filtered(&s, home::important(&s)?, search)?,
-            "smart:waiting" => ids_filtered(&s, home::waiting(&s)?, search)?,
+            "smart:reply" => ids_filtered(&s, home::needs_reply(&s)?, search)?,
+            "smart:waiting" => ids_filtered(&s, home::awaiting(&s)?, search)?,
             "smart:invites" => ids_filtered(&s, home::invites(&s)?, search)?,
             "smart:invoices" => ids_filtered(&s, home::invoices(&s)?, search)?,
             "smart:newsletters" => s.list(&MessageFilter::Newsletters, search, 1000)?,
@@ -394,6 +439,8 @@ impl MailEngine {
                     s.list(&MessageFilter::Folder(id), search, 1000)?
                 } else if let Some(id) = k.strip_prefix("account:").and_then(|v| v.parse().ok()) {
                     s.list(&MessageFilter::AccountInbox(id), search, 1000)?
+                } else if let Some(name) = k.strip_prefix("category:") {
+                    s.list(&MessageFilter::Category(name.to_string()), search, 1000)?
                 } else {
                     return Err(Mail42Error::InvalidInput(format!(
                         "Unbekanntes Postfach {k}"
@@ -403,7 +450,39 @@ impl MailEngine {
         };
         let palette = crate::theme::category_palette();
         let now = Local::now();
-        Ok(rows.iter().map(|m| self.row(m, &palette, now)).collect())
+        // „Braucht dich“: Mails, auf die jemand eine Antwort erwartet, und alles Wichtige.
+        let mut needs_you: std::collections::HashSet<i64> =
+            home::needs_reply(&s)?.iter().map(|m| m.id).collect();
+        needs_you.extend(home::important(&s)?.iter().map(|m| m.id));
+        let mut out: Vec<MessageRow> = rows
+            .iter()
+            .map(|m| {
+                let mut row = self.row(m, &palette, now);
+                row.important = m.flagged || needs_you.contains(&m.id);
+                row
+            })
+            .collect();
+        // Mit KI-Sortierung steht im Eingang oben, was dich braucht. Sonst nach Datum.
+        let inbox_like = mailbox_key == "all-inboxes"
+            || mailbox_key.starts_with("account:")
+            || rows
+                .first()
+                .is_some_and(|m| mailbox_key.starts_with("folder:") && m.role == FolderRole::Inbox);
+        if ai_sorting && inbox_like && search.is_none() {
+            for row in &mut out {
+                row.section = if needs_you.contains(&row.id) {
+                    "Braucht dich".into()
+                } else {
+                    "Alles andere".into()
+                };
+            }
+            out.sort_by_key(|r| r.section != "Braucht dich"); // stabil: Datum bleibt
+        } else {
+            for row in &mut out {
+                row.section = format::date_group(row.timestamp, now);
+            }
+        }
+        Ok(out)
     }
 
     /// Öffnet eine Nachricht. Große Mails werden bei Bedarf vom Server nachgeladen.
@@ -656,6 +735,73 @@ mod tests {
     }
 
     #[test]
+    fn list_is_grouped_and_ai_sorting_puts_needs_you_first() {
+        let (e, _d) = engine();
+        e.add_demo_account().unwrap();
+        // Ohne KI: Gruppen nach Datum, neueste zuerst, jede Gruppe zusammenhängend.
+        let rows = e.messages("all-inboxes".into(), None).unwrap();
+        assert!(rows.iter().all(|r| !r.section.is_empty()));
+        assert_eq!(rows[0].section, "Heute");
+        let mut seen = vec![];
+        for r in &rows {
+            if seen.last() != Some(&r.section) {
+                assert!(!seen.contains(&r.section), "Gruppe {} zerrissen", r.section);
+                seen.push(r.section.clone());
+            }
+        }
+        assert!(rows.iter().any(|r| r.important));
+
+        // Mit KI-Sortierung: erst „Braucht dich“, dann „Alles andere“, sonst nichts.
+        let mut s = e.settings();
+        s.ai_enabled = true;
+        e.save_settings(s).unwrap();
+        let sorted = e.messages("all-inboxes".into(), None).unwrap();
+        assert_eq!(sorted.len(), rows.len());
+        assert_eq!(sorted[0].section, "Braucht dich");
+        let first_other = sorted
+            .iter()
+            .position(|r| r.section == "Alles andere")
+            .unwrap();
+        assert!(sorted[first_other..]
+            .iter()
+            .all(|r| r.section == "Alles andere"));
+        // Die Suche sortiert nie um.
+        let found = e.messages("all-inboxes".into(), Some("a".into())).unwrap();
+        assert!(found.iter().all(|r| r.section != "Braucht dich"));
+    }
+
+    #[test]
+    fn categories_and_waiting_show_up_in_sidebar_and_home() {
+        let (e, _d) = engine();
+        e.add_demo_account().unwrap();
+        let sidebar = e.sidebar().unwrap();
+        let first: Vec<&str> = sidebar[0].items.iter().map(|i| i.key.as_str()).collect();
+        assert_eq!(first, ["home", "all-inboxes", "flagged", "smart:waiting"]);
+        let cats = sidebar.last().unwrap();
+        assert_eq!(cats.title, "Kategorien");
+        let kunde = cats.items.iter().find(|i| i.title == "Kunde").unwrap();
+        assert!(kunde.color.starts_with('#'));
+        let in_cat = e.messages(kunde.key.clone(), None).unwrap();
+        assert!(!in_cat.is_empty());
+        assert!(in_cat
+            .iter()
+            .all(|r| r.categories.iter().any(|c| c.name == "Kunde")));
+        assert_eq!(e.mailbox_title(kunde.key.clone()), "Kunde");
+
+        let home = e.home(false).unwrap();
+        assert_eq!(home.columns.len(), 3);
+        assert!(!home.brief.is_empty());
+        for c in &home.columns {
+            assert_eq!(
+                e.messages(c.mailbox_key.clone(), None).unwrap().len() as u32,
+                c.count
+            );
+            assert!(c.cards.len() <= 4);
+        }
+        assert_eq!(e.intro().answer, "42");
+    }
+
+    #[test]
     fn older_database_is_upgraded_without_losing_data() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().to_string_lossy().into_owned();
@@ -688,7 +834,7 @@ mod tests {
         assert_eq!(e.accounts().unwrap().len(), 1);
 
         let sidebar = e.sidebar().unwrap();
-        assert_eq!(sidebar.len(), 2);
+        assert_eq!(sidebar.len(), 3); // Allgemein, Demo-Konto, Kategorien
         assert!(sidebar[1].items.iter().any(|i| i.title == "Posteingang"));
         assert!(sidebar[1]
             .items
@@ -710,20 +856,32 @@ mod tests {
 
         let home = e.home(false).unwrap();
         let tile = |k: TileKind| home.tiles.iter().find(|t| t.kind == k).unwrap().clone();
-        assert_eq!(tile(TileKind::Invitations).headline, "1");
         assert_eq!(tile(TileKind::Invoices).headline, "3");
         assert_eq!(tile(TileKind::Newsletters).headline, "1");
-        // Markus hat geantwortet, Kai hat ihm vorher geschrieben → wartet.
-        assert!(tile(TileKind::WaitingForReply)
-            .items
-            .iter()
-            .any(|i| i.title == "Markus Becker"));
         assert!(tile(TileKind::ImportantToday)
             .items
             .iter()
             .any(|i| i.title == "Anna Schmidt"));
+        let column = |key: &str| {
+            home.columns
+                .iter()
+                .find(|c| c.mailbox_key == key)
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(column("smart:invites").count, 1);
+        // Markus hat geantwortet, Kai hat ihm vorher geschrieben → braucht Kais Antwort.
+        assert!(column("smart:reply")
+            .cards
+            .iter()
+            .any(|c| c.sender == "Markus Becker"));
+        // Auf Kais zweite gesendete Mail hat noch niemand geantwortet → Kai wartet.
+        let waiting = column("smart:waiting");
+        assert_eq!(waiting.count, 1, "{:?}", waiting.cards);
+        assert!(waiting.cards[0].sender.starts_with("An "));
         for key in [
             "smart:important",
+            "smart:reply",
             "smart:waiting",
             "smart:invites",
             "smart:invoices",

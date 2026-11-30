@@ -51,6 +51,9 @@ public static class ThemeService
         Ui.ShowAvatars = m.avatarSize > 0;
     }
 
+    /// <summary>Nur die Einstellungen neu lesen (z. B. nach KI an/aus), ohne Farben neu aufzubauen.</summary>
+    public static void ReloadSettings() => Settings = AppCore.Engine.Settings();
+
     public static ElementTheme RequestedTheme => Settings.themeMode switch
     {
         ThemeMode.Light => ElementTheme.Light,
@@ -70,6 +73,10 @@ public static class ThemeService
         Brush("M42List", c.list);
         Brush("M42Surface", c.surface);
         Brush("M42SurfaceHover", c.surfaceHover);
+        Brush("M42SurfaceStrong", c.surfaceStrong);
+        Brush("M42AiBackground", c.aiBackground);
+        Brush("M42Success", c.success);
+        Brush("M42SuccessBackground", c.successBackground);
         Brush("M42TextPrimary", c.textPrimary);
         Brush("M42TextSecondary", c.textSecondary);
         Brush("M42TextTertiary", c.textTertiary);
@@ -98,6 +105,14 @@ public static class ThemeService
         Brush("NavigationViewItemBackgroundSelectedPointerOver", c.selection);
         Brush("NavigationViewItemBackgroundPointerOver", c.hover);
         Brush("AccentFillColorDefaultBrush", c.accent);
+        // Eingabefelder: ruhige Fläche ohne Rahmen, wie das Suchfeld im Entwurf.
+        Brush("TextControlBackground", c.surface);
+        Brush("TextControlBackgroundPointerOver", c.surfaceHover);
+        Brush("TextControlBackgroundFocused", c.background);
+        Brush("TextControlBorderBrush", c.separator);
+        Brush("TextControlBorderBrushPointerOver", c.separator);
+        Brush("TextControlPlaceholderForeground", c.textSecondary);
+        Brush("TextControlPlaceholderForegroundPointerOver", c.textSecondary);
         d["SystemAccentColor"] = Ui.ParseColor(c.accent);
         return d;
     }

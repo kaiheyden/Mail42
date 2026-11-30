@@ -29,6 +29,29 @@ public static class Ui
 
     public static SolidColorBrush Brush(string hex) => new(ParseColor(hex));
 
+    /// <summary>Dieselbe Farbe, aber durchscheinend (0 = unsichtbar, 255 = deckend).</summary>
+    public static SolidColorBrush Brush(string hex, byte alpha)
+    {
+        var c = ParseColor(hex);
+        return new SolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B));
+    }
+
+    /// <summary>Hat der Nutzer in Windows „Animationen anzeigen“ eingeschaltet?</summary>
+    public static bool AnimationsEnabled
+    {
+        get
+        {
+            try
+            {
+                return new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+            }
+            catch
+            {
+                return true;
+            }
+        }
+    }
+
     public static Visibility Visible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
 
     public static Visibility VisibleIfText(string? value) => string.IsNullOrWhiteSpace(value) ? Visibility.Collapsed : Visibility.Visible;
@@ -50,6 +73,8 @@ public static class Ui
         Mail42.Core.SidebarIcon.Trash => "\uE74D",
         Mail42.Core.SidebarIcon.Junk => "\uE730",
         Mail42.Core.SidebarIcon.Account => "\uE77B",
+        Mail42.Core.SidebarIcon.Waiting => "\uE823",
+        Mail42.Core.SidebarIcon.Category => "\uEA3B",
         _ => "\uE8B7",
     };
 }

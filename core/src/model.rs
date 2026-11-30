@@ -126,6 +126,10 @@ pub enum SidebarIcon {
     Junk,
     Folder,
     Account,
+    /// Ich warte auf die Antwort von jemand anderem.
+    Waiting,
+    /// Kategorie; der Punkt bekommt die Farbe aus `SidebarItem.color`.
+    Category,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -141,7 +145,7 @@ pub struct SidebarItem {
     /// Ebene. Eigene Ordner hängen unter ihrem Elternordner, sonst unter dem Posteingang,
     /// damit die Seitenleiste zugeklappt ruhig bleibt.
     pub parent_key: String,
-    /// Farbe (#RRGGBB) für Kontoeinträge, sonst leer.
+    /// Farbe (#RRGGBB) für Konto- und Kategorieeinträge, sonst leer.
     pub color: String,
 }
 
@@ -179,6 +183,11 @@ pub struct MessageRow {
     pub answered: bool,
     pub has_attachments: bool,
     pub categories: Vec<Category>,
+    /// Zwischenüberschrift in der Liste, z. B. „Heute“ oder „Braucht dich“.
+    /// Die Zeilen kommen schon nach Gruppen sortiert.
+    pub section: String,
+    /// Für den Filter „Wichtig“: markiert oder wartet auf eine Antwort von dir.
+    pub important: bool,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -261,12 +270,41 @@ pub struct HomeTile {
     pub accent: String,
 }
 
+/// Eine Karte in einer Spalte der Startseite: eine Mail, die etwas von dir will.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct HomeCard {
+    pub message_id: i64,
+    pub sender: String,
+    pub time: String,
+    pub title: String,
+    /// Ein bis zwei Zeilen Inhalt.
+    pub line: String,
+}
+
+/// Spalte der Startseite, z. B. „Braucht deine Antwort“.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct HomeColumn {
+    pub title: String,
+    pub accent: String,
+    /// Postfach, das „Alle anzeigen“ öffnet.
+    pub mailbox_key: String,
+    /// Gesamtzahl (es werden nur die ersten Karten mitgeliefert).
+    pub count: u32,
+    pub cards: Vec<HomeCard>,
+    /// Text, wenn die Spalte leer ist.
+    pub empty_text: String,
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct HomeScreen {
+    /// „Guten Abend, Kai“
     pub greeting: String,
     pub date_label: String,
+    /// Der Tag in zwei, drei Sätzen.
+    pub brief: String,
+    pub columns: Vec<HomeColumn>,
     pub tiles: Vec<HomeTile>,
     pub ai_enabled: bool,
-    /// Hinweistext unter der Begrüßung, z. B. warum keine KI-Texte da sind.
+    /// Kleiner Hinweis ganz unten: woher die Texte kommen.
     pub note: String,
 }

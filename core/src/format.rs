@@ -59,6 +59,23 @@ pub(crate) fn long_date(ts: i64) -> String {
     )
 }
 
+/// Zwischenüberschrift in der Liste: „Heute“, „Gestern“, „Diese Woche“, „Früher“.
+pub(crate) fn date_group(ts: i64, now: DateTime<Local>) -> String {
+    let day = Local
+        .timestamp_opt(ts, 0)
+        .single()
+        .unwrap_or(now)
+        .date_naive();
+    let days = (now.date_naive() - day).num_days();
+    match days {
+        i64::MIN..=0 => "Heute",
+        1 => "Gestern",
+        2..=6 => "Diese Woche",
+        _ => "Früher",
+    }
+    .into()
+}
+
 /// Datum über dem Homescreen: „Montag, 30. November“.
 pub(crate) fn home_date(now: DateTime<Local>) -> String {
     format!(

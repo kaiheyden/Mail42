@@ -41,6 +41,8 @@ pub struct AppSettings {
     pub ai_provider: AiProvider,
     /// Beim Start den Homescreen statt des Posteingangs zeigen.
     pub start_on_home: bool,
+    /// Den kurzen „42“-Startbildschirm zeigen.
+    pub show_intro: bool,
 }
 
 impl Default for AppSettings {
@@ -53,6 +55,7 @@ impl Default for AppSettings {
             ai_enabled: false,
             ai_provider: AiProvider::Claude,
             start_on_home: true,
+            show_intro: true,
         }
     }
 }
@@ -100,6 +103,7 @@ impl AppSettings {
                 "start_on_home",
                 if self.start_on_home { "1" } else { "0" }.into(),
             ),
+            ("show_intro", if self.show_intro { "1" } else { "0" }.into()),
         ]
     }
 
@@ -129,6 +133,7 @@ impl AppSettings {
             start_on_home: get("start_on_home")
                 .map(|v| v == "1")
                 .unwrap_or(d.start_on_home),
+            show_intro: get("show_intro").map(|v| v == "1").unwrap_or(d.show_intro),
         }
     }
 }

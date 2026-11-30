@@ -199,6 +199,10 @@ pub(crate) enum MessageFilter {
     Newsletters,
     Ids(Vec<i64>),
     Everything,
+    /// Alles aus „Gesendet“.
+    Sent,
+    /// Mails mit dieser Kategorie (IMAP-Schlagwort).
+    Category(String),
 }
 
 impl Store {
@@ -653,6 +657,14 @@ impl Store {
                 ));
             }
             MessageFilter::Everything => sql.push_str("f.role NOT IN ('trash','junk')"),
+            MessageFilter::Sent => sql.push_str("f.role='sent'"),
+            MessageFilter::Category(name) => {
+                // Schlagwörter stehen zeilenweise in einer Spalte.
+                sql.push_str(
+                    "f.role NOT IN ('trash','junk') AND instr(char(10)||m.keywords||char(10), char(10)||?||char(10))>0",
+                );
+                args.push(name.clone().into());
+            }
         }
         if let Some(q) = search.map(str::trim).filter(|q| !q.is_empty()) {
             let like = format!("%{}%", q.replace(['%', '_'], ""));
@@ -684,6 +696,22 @@ impl Store {
             }
         }
         Ok(set)
+    }
+
+    /// Alle vergebenen Kategorien mit der Zahl ungelesener Mails, alphabetisch.
+    pub fn categories(&self) -> Result<Vec<(String, u32)>> {
+        let mut st = self.conn.prepare(
+            "SELECT m.keywords, m.seen FROM messages m JOIN folders f ON f.id=m.folder_id \
+             WHERE m.keywords<>'' AND f.role NOT IN ('trash','junk')",
+        )?;
+        let mut map = std::collections::BTreeMap::<String, u32>::new();
+        for row in st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?)))? {
+            let (keywords, seen) = row?;
+            for k in keywords.split('\n').filter(|k| !k.is_empty()) {
+                *map.entry(k.to_string()).or_default() += u32::from(!seen);
+            }
+        }
+        Ok(map.into_iter().collect())
     }
 
     pub fn own_addresses(&self) -> Result<std::collections::HashSet<String>> {

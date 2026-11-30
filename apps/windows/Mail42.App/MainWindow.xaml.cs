@@ -3,10 +3,13 @@ using Mail42.Services;
 using Mail42.Views;
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Shapes;
 using Windows.Graphics;
 
@@ -15,13 +18,24 @@ namespace Mail42;
 public sealed partial class MainWindow : Window
 {
     private readonly DispatcherQueueTimer _syncTimer;
+    private readonly DispatcherQueueTimer _retryTimer;
+    private readonly DispatcherQueueTimer _statusTimer;
+    private readonly DispatcherQueueTimer _searchDelay;
     private MailView? _mailView;
+    private IntroView? _intro;
     private bool _suppressSelection;
+    private bool _suppressSearch;
     private bool _syncing;
     private bool _buildingSidebar;
     private readonly Dictionary<string, NavigationViewItem> _navItems = new();
     private readonly HashSet<string> _expanded = new();
     private string _currentKey = "home";
+    private string _keyBeforeSearch = "all-inboxes";
+
+    // „Deep Thought“-Anzeige in der Titelleiste
+    private DateTime? _lastSync;
+    private DateTime _statusHoldUntil = DateTime.MinValue;
+    private bool _syncFailed;
 
     public MainWindow()
     {
@@ -50,7 +64,10 @@ public sealed partial class MainWindow : Window
 
         Root.RequestedTheme = ThemeService.RequestedTheme;
         Root.ActualThemeChanged += (_, _) => OnThemeChanged();
+        AppTitleBar.Loaded += (_, _) => UpdateTitleBarLayout();
+        AppTitleBar.SizeChanged += (_, _) => UpdateTitleBarLayout();
         UpdateCaptionButtons();
+        UpdateAiButton();
 
         // Welche Ordner aufgeklappt sind, merkt sich die App (zugeklappt ist der Normalfall).
         foreach (var key in AppCore.Engine.UiState("expanded_folders").Split('|', StringSplitOptions.RemoveEmptyEntries))
@@ -64,6 +81,23 @@ public sealed partial class MainWindow : Window
         _syncTimer.Interval = TimeSpan.FromMinutes(3);
         _syncTimer.Tick += async (_, _) => await SyncAsync();
 
+        // Nach einem Fehler (z. B. kein Netz) versucht es Mail42 nach 30 Sekunden noch einmal.
+        _retryTimer = DispatcherQueue.CreateTimer();
+        _retryTimer.Interval = TimeSpan.FromSeconds(30);
+        _retryTimer.IsRepeating = false;
+        _retryTimer.Tick += async (_, _) => await SyncAsync();
+
+        _statusTimer = DispatcherQueue.CreateTimer();
+        _statusTimer.Interval = TimeSpan.FromSeconds(20);
+        _statusTimer.Tick += (_, _) => ShowIdleStatus();
+        _statusTimer.Start();
+
+        _searchDelay = DispatcherQueue.CreateTimer();
+        _searchDelay.Interval = TimeSpan.FromMilliseconds(250);
+        _searchDelay.IsRepeating = false;
+        _searchDelay.Tick += (_, _) => ApplySearch();
+
+        StartIntro();
         _ = StartAsync();
     }
 
@@ -75,8 +109,8 @@ public sealed partial class MainWindow : Window
     private void PlaceWindow()
     {
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
-        var width = Math.Min(1360, (int)(area.Width * 0.9));
-        var height = Math.Min(860, (int)(area.Height * 0.9));
+        var width = Math.Min(1440, (int)(area.Width * 0.92));
+        var height = Math.Min(900, (int)(area.Height * 0.92));
         AppWindow.MoveAndResize(new RectInt32(area.X + (area.Width - width) / 2, area.Y + (area.Height - height) / 2, width, height));
     }
 
@@ -104,7 +138,7 @@ public sealed partial class MainWindow : Window
         catch (Exception e)
         {
             Log.Write("Start: " + e);
-            SyncStatus.Text = e.Message;
+            SetStatus(OrbitState.Error, e.Message);
         }
     }
 
@@ -127,6 +161,40 @@ public sealed partial class MainWindow : Window
                 Navigate("home");
                 break;
         }
+        _lastSync = DateTime.Now;
+        ShowIdleStatus();
+    }
+
+    // ---------- Intro ----------
+
+    private void StartIntro()
+    {
+        var options = LaunchOptions.Current;
+        var hold = options.View == "intro";
+        if (!hold && (options.NoIntro || !ThemeService.Settings.showIntro)) return;
+        try
+        {
+            _intro = new IntroView(AppCore.Engine.Intro(), hold);
+            Grid.SetRowSpan(_intro, 2);
+            Canvas.SetZIndex(_intro, 100);
+            _intro.Finished += EndIntro;
+            Root.Children.Add(_intro);
+            UpdateCaptionButtons();
+        }
+        catch (Exception e)
+        {
+            // Das Intro ist Schmuck; die App startet auch ohne.
+            Log.Write("Intro: " + e);
+            EndIntro();
+        }
+    }
+
+    private void EndIntro()
+    {
+        if (_intro == null) return;
+        Root.Children.Remove(_intro);
+        _intro = null;
+        UpdateCaptionButtons();
     }
 
     // ---------- Seitenleiste ----------
@@ -176,7 +244,14 @@ public sealed partial class MainWindow : Window
         {
             panel.Children.Add(new Ellipse { Width = 8, Height = 8, Fill = Ui.Brush(section.color), VerticalAlignment = VerticalAlignment.Center });
         }
-        panel.Children.Add(new TextBlock { Text = section.title, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Opacity = 0.6 });
+        panel.Children.Add(new TextBlock
+        {
+            Text = section.title.ToUpperInvariant(),
+            FontSize = 11,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            CharacterSpacing = 40,
+            Opacity = 0.62,
+        });
         return panel;
     }
 
@@ -194,18 +269,25 @@ public sealed partial class MainWindow : Window
         var grid = new Grid { ColumnSpacing = 8 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.Children.Add(new TextBlock { Text = item.title, TextTrimming = TextTrimming.CharacterEllipsis });
+        grid.Children.Add(new TextBlock { Text = item.title, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
         if (item.unread > 0)
         {
-            var count = new TextBlock { Text = item.unread.ToString(), Opacity = 0.55, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+            var count = new TextBlock { Text = item.unread.ToString(), Opacity = 0.62, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(count, 1);
             grid.Children.Add(count);
+        }
+        var icon = new FontIcon { Glyph = Ui.Glyph(item.icon), FontSize = 15 };
+        if (item.icon == SidebarIcon.Category)
+        {
+            // Kategorien zeigen einen farbigen Punkt statt eines Symbols.
+            icon.FontSize = 9;
+            if (!string.IsNullOrEmpty(item.color)) icon.Foreground = Ui.Brush(item.color);
         }
         return new NavigationViewItem
         {
             Content = grid,
             Tag = item.key,
-            Icon = new FontIcon { Glyph = Ui.Glyph(item.icon), FontSize = 15 },
+            Icon = icon,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
     }
@@ -223,19 +305,21 @@ public sealed partial class MainWindow : Window
         if (_suppressSelection) return;
         if (args.IsSettingsSelected)
         {
+            ClearSearchBox();
             _currentKey = "settings";
             Nav.Content = new SettingsView();
             return;
         }
         if (args.SelectedItem is NavigationViewItem { Tag: string key })
         {
+            ClearSearchBox();
             Show(key, 0);
         }
     }
 
     // ---------- Navigation ----------
 
-    /// <summary>Zeigt ein Postfach (oder den Homescreen) und wählt es in der Seitenleiste aus.</summary>
+    /// <summary>Zeigt ein Postfach (oder die Startseite) und wählt es in der Seitenleiste aus.</summary>
     public void Navigate(string key, long selectMessage = 0)
     {
         _suppressSelection = true;
@@ -245,6 +329,7 @@ public sealed partial class MainWindow : Window
             Nav.SelectedItem = null; // z. B. Kachel-Ansichten ohne eigenen Eintrag
         }
         _suppressSelection = false;
+        if (key != "everything") ClearSearchBox();
         Show(key, selectMessage);
     }
 
@@ -261,7 +346,8 @@ public sealed partial class MainWindow : Window
         {
             Nav.Content = _mailView;
         }
-        _ = _mailView.LoadAsync(key, selectMessage);
+        var search = key == "everything" ? SearchBox.Text.Trim() : null;
+        _ = _mailView.LoadAsync(key, selectMessage, search);
     }
 
     public void ShowWelcome()
@@ -286,7 +372,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         if (!_syncTimer.IsRunning) _syncTimer.Start();
-        Navigate(key ?? (_currentKey is "welcome" or "settings" ? "home" : _currentKey));
+        Navigate(key ?? (_currentKey is "welcome" or "settings" or "everything" ? "home" : _currentKey));
     }
 
     public async void AddAccount_Click(object sender, RoutedEventArgs e) => await AddAccountAsync();
@@ -302,37 +388,206 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    // ---------- Abgleich ----------
+    // ---------- Suche (Titelleiste) ----------
+
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_suppressSearch) return;
+        _searchDelay.Stop();
+        _searchDelay.Start();
+    }
+
+    private void SearchBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Escape && SearchBox.Text.Length > 0)
+        {
+            SearchBox.Text = string.Empty;
+            e.Handled = true;
+        }
+    }
+
+    private void FocusSearch_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        SearchBox.Focus(FocusState.Keyboard);
+        SearchBox.SelectAll();
+        args.Handled = true;
+    }
+
+    private void ClearSearchBox()
+    {
+        if (SearchBox.Text.Length == 0) return;
+        _suppressSearch = true;
+        SearchBox.Text = string.Empty;
+        _suppressSearch = false;
+    }
+
+    /// <summary>Sucht in allen Konten. Leeres Feld führt dorthin zurück, wo man vorher war.</summary>
+    private void ApplySearch()
+    {
+        if (_currentKey == "welcome") return;
+        var query = SearchBox.Text.Trim();
+        if (query.Length == 0)
+        {
+            if (_currentKey == "everything") Navigate(_keyBeforeSearch);
+            return;
+        }
+        if (_currentKey != "everything")
+        {
+            _keyBeforeSearch = _currentKey == "settings" ? "all-inboxes" : _currentKey;
+        }
+        _suppressSelection = true;
+        Nav.SelectedItem = null;
+        _suppressSelection = false;
+        Show("everything", 0);
+    }
+
+    // ---------- KI und Hell/Dunkel (Titelleiste) ----------
+
+    private async void Ai_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var settings = AppCore.Engine.Settings();
+            AppCore.Engine.SaveSettings(settings with { aiEnabled = !settings.aiEnabled });
+            ThemeService.ReloadSettings();
+            UpdateAiButton();
+            if (Nav.Content is HomeView home) await home.LoadAsync();
+            else if (Nav.Content is SettingsView) Nav.Content = new SettingsView();
+            else if (Nav.Content == _mailView && _mailView != null) await _mailView.RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("KI-Schalter: " + ex);
+        }
+    }
+
+    private void Theme_Click(object sender, RoutedEventArgs e)
+    {
+        var settings = AppCore.Engine.Settings();
+        AppCore.Engine.SaveSettings(settings with { themeMode = IsDark ? ThemeMode.Light : ThemeMode.Dark });
+        ThemeService.ReloadSettings();
+        Root.RequestedTheme = ThemeService.RequestedTheme;
+        if (Nav.Content is SettingsView) Nav.Content = new SettingsView();
+    }
+
+    private void UpdateAiButton()
+    {
+        var on = ThemeService.Settings.aiEnabled;
+        var colors = ThemeService.For(Root.ActualTheme).colors;
+        AiLabel.Text = on ? "KI an" : "KI aus";
+        AiButton.Background = on ? Ui.Brush(colors.aiBackground) : new SolidColorBrush(Colors.Transparent);
+        var foreground = Ui.Brush(on ? colors.accent : colors.textSecondary);
+        AiLabel.Foreground = foreground;
+        AiIcon.Foreground = foreground;
+        ThemeIcon.Glyph = IsDark ? "" : "";
+    }
+
+    // ---------- Abgleich und „Deep Thought“ ----------
 
     public async Task SyncAsync()
     {
         if (_syncing) return;
         _syncing = true;
-        SyncStatus.Text = "Neue Mails werden abgerufen …";
+        _retryTimer.Stop();
+        SetStatus(OrbitState.Busy, "Deep Thought holt Mails ab …");
         _mailView?.SetBusy(true);
         try
         {
             var report = await AppCore.Run(e => e.SyncAll());
-            SyncStatus.Text = report.errors.Count > 0
-                ? string.Join("\n", report.errors)
-                : $"Aktualisiert um {DateTime.Now:HH:mm}";
-            if (report.newMessages > 0 || report.errors.Count == 0)
+            _syncFailed = report.errors.Count > 0;
+            if (_syncFailed)
+            {
+                SetStatus(OrbitState.Error, "Deep Thought kommt nicht durch. Neuer Versuch in 30 s.", string.Join("\n", report.errors));
+                _retryTimer.Start();
+            }
+            else
+            {
+                _lastSync = DateTime.Now;
+            }
+            if (report.newMessages > 0 || !_syncFailed)
             {
                 await RefreshSidebarAsync();
                 if (_currentKey == "home" && Nav.Content is HomeView home) await home.LoadAsync();
                 else if (Nav.Content == _mailView && _mailView != null) await _mailView.RefreshAsync();
             }
+            if (!_syncFailed)
+            {
+                if (report.newMessages > 0) await AnnounceNewMailsAsync(report.newMessages);
+                else ShowIdleStatus(force: true);
+            }
         }
         catch (Exception ex)
         {
             Log.Write("Abgleich: " + ex);
-            SyncStatus.Text = ex.Message;
+            _syncFailed = true;
+            SetStatus(OrbitState.Error, "Deep Thought kommt nicht durch. Neuer Versuch in 30 s.", ex.Message);
+            _retryTimer.Start();
         }
         finally
         {
             _syncing = false;
             _mailView?.SetBusy(false);
         }
+    }
+
+    private void SetStatus(OrbitState state, string text, string? detail = null)
+    {
+        Orbit.State = state;
+        StatusText.Text = text;
+        ToolTipService.SetToolTip(StatusText, string.IsNullOrEmpty(detail) ? null : detail);
+    }
+
+    /// <summary>Ruhezustand: „Alles aktuell · vor 3 Min.“</summary>
+    private void ShowIdleStatus(bool force = false)
+    {
+        if (_syncing || _syncFailed) return;
+        if (!force && DateTime.Now < _statusHoldUntil) return;
+        if (_lastSync is not { } last)
+        {
+            SetStatus(OrbitState.Idle, "Mail42");
+            return;
+        }
+        var minutes = (int)(DateTime.Now - last).TotalMinutes;
+        SetStatus(OrbitState.Idle, minutes < 1 ? "Alles aktuell · gerade eben" : $"Alles aktuell · vor {minutes} Min.");
+    }
+
+    /// <summary>Die Zahl neuer Mails „rechnet“ kurz, dann steht sie fest. Dazu eine kleine Meldung unten rechts.</summary>
+    private async Task AnnounceNewMailsAsync(uint count)
+    {
+        Orbit.State = OrbitState.Idle;
+        ToolTipService.SetToolTip(StatusText, null);
+        if (Ui.AnimationsEnabled)
+        {
+            var random = new Random();
+            for (var i = 0; i < 11; i++)
+            {
+                StatusText.Text = $"{random.Next(10, 100)} neue Mails";
+                await Task.Delay(55);
+            }
+        }
+        StatusText.Text = count switch
+        {
+            42 => "42 neue Mails. Die Antwort. Natürlich.",
+            1 => "1 neue Mail",
+            _ => $"{count} neue Mails",
+        };
+        _statusHoldUntil = DateTime.Now.AddSeconds(8);
+        ShowToast(count == 1 ? "Keine Panik. 1 neue Mail." : $"Keine Panik. {count} neue Mails.");
+    }
+
+    private void ShowToast(string text)
+    {
+        ToastText.Text = text;
+        var animation = new DoubleAnimationUsingKeyFrames();
+        animation.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = 0 });
+        animation.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(180), Value = 1 });
+        animation.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(2800), Value = 1 });
+        animation.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(3000), Value = 0 });
+        Storyboard.SetTarget(animation, Toast);
+        Storyboard.SetTargetProperty(animation, "Opacity");
+        var storyboard = new Storyboard();
+        storyboard.Children.Add(animation);
+        storyboard.Begin();
     }
 
     /// <summary>Lokale Änderungen (gelesen, markiert) im Hintergrund zum Server schicken.</summary>
@@ -348,6 +603,7 @@ public sealed partial class MainWindow : Window
     private void OnThemeChanged()
     {
         UpdateCaptionButtons();
+        UpdateAiButton();
         if (Nav.Content is HomeView home) _ = home.LoadAsync();
         _mailView?.OnThemeChanged();
     }
@@ -358,6 +614,7 @@ public sealed partial class MainWindow : Window
         _mailView = null; // mit neuen Schriften und Abständen neu aufbauen
         Root.RequestedTheme = ThemeService.RequestedTheme;
         UpdateCaptionButtons();
+        UpdateAiButton();
     }
 
     private void UpdateCaptionButtons()
@@ -366,10 +623,53 @@ public sealed partial class MainWindow : Window
         var bar = AppWindow.TitleBar;
         bar.ButtonBackgroundColor = Colors.Transparent;
         bar.ButtonInactiveBackgroundColor = Colors.Transparent;
+        if (_intro != null)
+        {
+            // Über dem dunklen Intro bleiben die Fensterknöpfe hell.
+            bar.ButtonForegroundColor = Colors.White;
+            bar.ButtonInactiveForegroundColor = Colors.Gray;
+            bar.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(40, 255, 255, 255);
+            bar.ButtonHoverForegroundColor = Colors.White;
+            bar.ButtonPressedBackgroundColor = Windows.UI.Color.FromArgb(70, 255, 255, 255);
+            return;
+        }
         bar.ButtonForegroundColor = Ui.ParseColor(theme.colors.textPrimary);
         bar.ButtonInactiveForegroundColor = Ui.ParseColor(theme.colors.textTertiary);
         bar.ButtonHoverBackgroundColor = Ui.ParseColor(theme.colors.hover);
         bar.ButtonHoverForegroundColor = Ui.ParseColor(theme.colors.textPrimary);
         bar.ButtonPressedBackgroundColor = Ui.ParseColor(theme.colors.selection);
+    }
+
+    /// <summary>
+    /// Platz für die Fensterknöpfe freihalten und Windows sagen, welche Stellen der
+    /// Titelleiste bedienbar sind (Suche, KI, Hell/Dunkel). Der Rest verschiebt das Fenster.
+    /// </summary>
+    private void UpdateTitleBarLayout()
+    {
+        try
+        {
+            var scale = AppTitleBar.XamlRoot?.RasterizationScale ?? 1.0;
+            var inset = AppWindow.TitleBar.RightInset / scale;
+            if (inset > 0) CaptionColumn.Width = new GridLength(inset);
+
+            var rects = new List<RectInt32>();
+            foreach (var element in new FrameworkElement[] { SearchBox, AiButton, ThemeButton })
+            {
+                if (element.ActualWidth <= 0) continue;
+                var bounds = element.TransformToVisual(null)
+                    .TransformBounds(new Windows.Foundation.Rect(0, 0, element.ActualWidth, element.ActualHeight));
+                rects.Add(new RectInt32(
+                    (int)Math.Round(bounds.X * scale),
+                    (int)Math.Round(bounds.Y * scale),
+                    (int)Math.Round(bounds.Width * scale),
+                    (int)Math.Round(bounds.Height * scale)));
+            }
+            InputNonClientPointerSource.GetForWindowId(AppWindow.Id)
+                .SetRegionRects(NonClientRegionKind.Passthrough, rects.ToArray());
+        }
+        catch (Exception e)
+        {
+            Log.Write("Titelleiste: " + e.Message);
+        }
     }
 }

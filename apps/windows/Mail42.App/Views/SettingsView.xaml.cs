@@ -34,6 +34,7 @@ public sealed partial class SettingsView : UserControl
         SizeChoice.SelectedIndex = s.fontScale switch { FontScale.Small => 0, FontScale.Large => 2, _ => 1 };
         CompactToggle.IsOn = s.density == Density.Compact;
         HomeToggle.IsOn = s.startOnHome;
+        IntroToggle.IsOn = s.showIntro;
         AiToggle.IsOn = s.aiEnabled;
         AiProviderChoice.SelectedIndex = s.aiProvider == AiProvider.Local ? 1 : 0;
         AiProviderChoice.IsEnabled = s.aiEnabled;
@@ -119,6 +120,7 @@ public sealed partial class SettingsView : UserControl
             fontScale = SizeChoice.SelectedIndex switch { 0 => FontScale.Small, 2 => FontScale.Large, _ => FontScale.Medium },
             density = CompactToggle.IsOn ? Density.Compact : Density.Comfortable,
             startOnHome = HomeToggle.IsOn,
+            showIntro = IntroToggle.IsOn,
             aiEnabled = AiToggle.IsOn,
             aiProvider = AiProviderChoice.SelectedIndex == 1 ? AiProvider.Local : AiProvider.Claude,
         };

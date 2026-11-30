@@ -1,7 +1,8 @@
 <Window
     x:Class="Mail42.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:Mail42.Views">
 
     <Grid x:Name="Root" Background="{ThemeResource M42Background}">
         <Grid.RowDefinitions>
@@ -9,18 +10,46 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Eigene Titelleiste: links in Seitenleistenfarbe, rechts in Fensterfarbe. -->
+        <!-- Eigene Titelleiste: links „Deep Thought“ (zeigt, ob Mail42 arbeitet), Mitte Suche, rechts KI und Hell/Dunkel. -->
         <Grid x:Name="AppTitleBar" Height="44">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="TitleSidebarColumn" Width="232" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition x:Name="CaptionColumn" Width="140" />
             </Grid.ColumnDefinitions>
             <Border Background="{ThemeResource M42Sidebar}" />
-            <Border Grid.Column="1" Background="{ThemeResource M42Background}" />
-            <StackPanel Margin="18,0,0,0" VerticalAlignment="Center" Orientation="Horizontal" Spacing="10">
-                <Image Width="18" Height="18" Source="ms-appx:///Assets/Mail42.png" />
-                <TextBlock VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold"
-                           Foreground="{ThemeResource M42TextPrimary}" Text="Mail42" />
+            <Border Grid.Column="1" Grid.ColumnSpan="3" Background="{ThemeResource M42Background}"
+                    BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,0,0,1" />
+
+            <StackPanel Margin="18,0,8,0" VerticalAlignment="Center" Orientation="Horizontal" Spacing="10">
+                <views:OrbitLogo x:Name="Orbit" VerticalAlignment="Center" />
+                <TextBlock x:Name="StatusText" MaxWidth="176" VerticalAlignment="Center" FontSize="12" LineHeight="15"
+                           Foreground="{ThemeResource M42TextSecondary}" MaxLines="2" Text="Mail42"
+                           TextTrimming="CharacterEllipsis" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <TextBox x:Name="SearchBox" Grid.Column="1" Height="30" MinHeight="30" MaxWidth="420" Margin="16,0,16,0"
+                     Padding="12,5,8,5" VerticalAlignment="Center" BorderThickness="0" CornerRadius="8" FontSize="13"
+                     KeyDown="SearchBox_KeyDown" PlaceholderText="Suchen in allen Konten   (Strg+K)" TextChanged="SearchBox_TextChanged">
+                <TextBox.KeyboardAccelerators>
+                    <KeyboardAccelerator Key="K" Invoked="FocusSearch_Invoked" Modifiers="Control" />
+                    <KeyboardAccelerator Key="F" Invoked="FocusSearch_Invoked" Modifiers="Control" />
+                </TextBox.KeyboardAccelerators>
+            </TextBox>
+
+            <StackPanel Grid.Column="2" Margin="0,0,8,0" VerticalAlignment="Center" Orientation="Horizontal" Spacing="6">
+                <Button x:Name="AiButton" Height="28" MinHeight="28" Padding="12,0,12,0" BorderBrush="{ThemeResource M42Separator}"
+                        BorderThickness="1" Click="Ai_Click" CornerRadius="14" ToolTipService.ToolTip="KI ein- oder ausschalten">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon x:Name="AiIcon" FontSize="11" Glyph="&#xE734;" />
+                        <TextBlock x:Name="AiLabel" FontSize="12" FontWeight="SemiBold" Text="KI aus" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="ThemeButton" Width="32" Height="28" MinHeight="28" Padding="0" Background="Transparent" BorderThickness="0"
+                        Click="Theme_Click" ToolTipService.ToolTip="Hell oder dunkel">
+                    <FontIcon x:Name="ThemeIcon" FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE708;" />
+                </Button>
             </StackPanel>
         </Grid>
 
@@ -35,17 +64,22 @@
             PaneDisplayMode="Left"
             SelectionChanged="Nav_SelectionChanged">
             <NavigationView.PaneFooter>
-                <StackPanel Margin="16,8,16,12" Spacing="6">
+                <StackPanel Margin="16,8,16,8">
                     <HyperlinkButton Padding="0" Click="AddAccount_Click">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="13" Glyph="&#xE710;" />
                             <TextBlock Text="Konto hinzufügen" />
                         </StackPanel>
                     </HyperlinkButton>
-                    <TextBlock x:Name="SyncStatus" FontSize="{StaticResource M42Caption}"
-                               Foreground="{ThemeResource M42TextTertiary}" TextWrapping="Wrap" />
                 </StackPanel>
             </NavigationView.PaneFooter>
         </NavigationView>
+
+        <!-- Kurze Meldung unten rechts, z. B. „Keine Panik. 3 neue Mails.“ -->
+        <Border x:Name="Toast" Grid.Row="1" Margin="0,0,24,24" Padding="16,10,16,10" HorizontalAlignment="Right"
+                VerticalAlignment="Bottom" Background="{ThemeResource M42TextPrimary}" CornerRadius="10" IsHitTestVisible="False"
+                Opacity="0">
+            <TextBlock x:Name="ToastText" FontSize="13" Foreground="{ThemeResource M42Background}" />
+        </Border>
     </Grid>
 </Window>

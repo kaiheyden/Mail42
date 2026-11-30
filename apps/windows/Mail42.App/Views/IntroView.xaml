@@ -1,0 +1,143 @@
+<UserControl
+    x:Class="Mail42.Views.IntroView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="True"
+    UseSystemFocusVisuals="False">
+
+    <!-- Startbildschirm „42“: kurz, überspringbar mit jeder Taste oder einem Klick.
+         Texte und Farben kommen aus dem Kern (core/src/theme.rs), damit der Mac dasselbe zeigt. -->
+    <Grid x:Name="Root" Background="#070A14">
+        <Grid.Resources>
+            <Storyboard x:Name="Show">
+                <!-- Ring, der sich einmal ausbreitet -->
+                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Warp" Storyboard.TargetProperty="Opacity">
+                    <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0" />
+                    <LinearDoubleKeyFrame KeyTime="0:0:0.33" Value="0.9" />
+                    <LinearDoubleKeyFrame KeyTime="0:0:1.1" Value="0" />
+                </DoubleAnimationUsingKeyFrames>
+                <DoubleAnimation Storyboard.TargetName="WarpScale" Storyboard.TargetProperty="ScaleX" From="0.2" To="1.8" Duration="0:0:1.1" />
+                <DoubleAnimation Storyboard.TargetName="WarpScale" Storyboard.TargetProperty="ScaleY" From="0.2" To="1.8" Duration="0:0:1.1" />
+
+                <!-- Der blaue Ring zeichnet sich -->
+                <DoubleAnimation BeginTime="0:0:0.1" EnableDependentAnimation="True" Storyboard.TargetName="Ring"
+                                 Storyboard.TargetProperty="StrokeDashOffset" From="550" To="0" Duration="0:0:0.9">
+                    <DoubleAnimation.EasingFunction>
+                        <CubicEase EasingMode="EaseOut" />
+                    </DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+                <DoubleAnimation BeginTime="0:0:0.1" Storyboard.TargetName="Ring" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.4" />
+
+                <!-- Punkt kreist -->
+                <DoubleAnimation BeginTime="0:0:0.2" Storyboard.TargetName="OrbitDot" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.3" />
+                <DoubleAnimation BeginTime="0:0:0.2" RepeatBehavior="Forever" Storyboard.TargetName="OrbitTurn"
+                                 Storyboard.TargetProperty="Angle" From="0" To="360" Duration="0:0:6" />
+
+                <!-- Die Zahl springt herein -->
+                <DoubleAnimation BeginTime="0:0:0.15" Storyboard.TargetName="Digits" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.36" />
+                <DoubleAnimationUsingKeyFrames BeginTime="0:0:0.15" Storyboard.TargetName="DigitsScale" Storyboard.TargetProperty="ScaleX">
+                    <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0.6" />
+                    <EasingDoubleKeyFrame KeyTime="0:0:0.36" Value="1.06">
+                        <EasingDoubleKeyFrame.EasingFunction>
+                            <CubicEase EasingMode="EaseOut" />
+                        </EasingDoubleKeyFrame.EasingFunction>
+                    </EasingDoubleKeyFrame>
+                    <LinearDoubleKeyFrame KeyTime="0:0:0.6" Value="1" />
+                </DoubleAnimationUsingKeyFrames>
+                <DoubleAnimationUsingKeyFrames BeginTime="0:0:0.15" Storyboard.TargetName="DigitsScale" Storyboard.TargetProperty="ScaleY">
+                    <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0.6" />
+                    <EasingDoubleKeyFrame KeyTime="0:0:0.36" Value="1.06">
+                        <EasingDoubleKeyFrame.EasingFunction>
+                            <CubicEase EasingMode="EaseOut" />
+                        </EasingDoubleKeyFrame.EasingFunction>
+                    </EasingDoubleKeyFrame>
+                    <LinearDoubleKeyFrame KeyTime="0:0:0.6" Value="1" />
+                </DoubleAnimationUsingKeyFrames>
+
+                <!-- Schriftzug, Satz, Balken, Fußzeile -->
+                <DoubleAnimation BeginTime="0:0:0.8" Storyboard.TargetName="Wordmark" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.4" />
+                <DoubleAnimation BeginTime="0:0:0.8" Storyboard.TargetName="WordmarkMove" Storyboard.TargetProperty="Y" From="14" To="0" Duration="0:0:0.4" />
+                <DoubleAnimation BeginTime="0:0:0.95" Storyboard.TargetName="Tagline" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.4" />
+                <DoubleAnimation BeginTime="0:0:0.95" Storyboard.TargetName="TaglineMove" Storyboard.TargetProperty="Y" From="14" To="0" Duration="0:0:0.4" />
+                <DoubleAnimation BeginTime="0:0:0.95" Storyboard.TargetName="BarTrack" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.25" />
+                <DoubleAnimation BeginTime="0:0:1.0" Storyboard.TargetName="BarScale" Storyboard.TargetProperty="ScaleX" From="0" To="1" Duration="0:0:0.55" />
+                <DoubleAnimation BeginTime="0:0:1.1" Storyboard.TargetName="Footer" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.35" />
+            </Storyboard>
+            <Storyboard x:Name="Hide" Completed="Hide_Completed">
+                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.22" />
+            </Storyboard>
+        </Grid.Resources>
+
+        <!-- Alles auf einer festen Zeichenfläche, die sich an die Fenstergröße anpasst. -->
+        <Viewbox Stretch="UniformToFill">
+            <Canvas x:Name="Stage" Width="1440" Height="900">
+                <Canvas x:Name="Stars" Width="1440" Height="900" />
+
+                <Ellipse x:Name="Warp" Canvas.Left="420" Canvas.Top="150" Width="600" Height="600" Opacity="0"
+                         RenderTransformOrigin="0.5,0.5" Stroke="#598FB4FF" StrokeThickness="1">
+                    <Ellipse.RenderTransform>
+                        <ScaleTransform x:Name="WarpScale" />
+                    </Ellipse.RenderTransform>
+                </Ellipse>
+
+                <Ellipse Canvas.Left="545" Canvas.Top="225" Width="350" Height="350" Stroke="#2E8FB4FF" StrokeThickness="1" />
+                <Ellipse x:Name="Ring" Canvas.Left="545" Canvas.Top="225" Width="350" Height="350" Opacity="0"
+                         StrokeDashArray="550 550" StrokeDashOffset="550" StrokeThickness="2" />
+
+                <Grid x:Name="OrbitDot" Canvas.Left="545" Canvas.Top="225" Width="350" Height="350" Opacity="0"
+                      RenderTransformOrigin="0.5,0.5">
+                    <Grid.RenderTransform>
+                        <RotateTransform x:Name="OrbitTurn" />
+                    </Grid.RenderTransform>
+                    <Ellipse Width="44" Height="44" Margin="0,-22,0,0" HorizontalAlignment="Center" VerticalAlignment="Top">
+                        <Ellipse.Fill>
+                            <RadialGradientBrush>
+                                <GradientStop Offset="0" Color="#B38FB4FF" />
+                                <GradientStop Offset="1" Color="#008FB4FF" />
+                            </RadialGradientBrush>
+                        </Ellipse.Fill>
+                    </Ellipse>
+                    <Ellipse Width="12" Height="12" Margin="0,-6,0,0" HorizontalAlignment="Center" VerticalAlignment="Top" Fill="White" />
+                </Grid>
+
+                <StackPanel Canvas.Left="490" Canvas.Top="170" Width="460" Height="460">
+                    <TextBlock x:Name="Digits" Margin="0,118,0,0" HorizontalAlignment="Center" CharacterSpacing="-40"
+                               FontFamily="ms-appx:///Assets/Fonts/SpaceGrotesk.ttf#Space Grotesk" FontSize="168" FontWeight="Bold"
+                               LineHeight="168" LineStackingStrategy="BlockLineHeight" Opacity="0" RenderTransformOrigin="0.5,0.5" Text="00">
+                        <TextBlock.RenderTransform>
+                            <ScaleTransform x:Name="DigitsScale" />
+                        </TextBlock.RenderTransform>
+                    </TextBlock>
+                    <TextBlock x:Name="Wordmark" Margin="10,8,0,0" HorizontalAlignment="Center" CharacterSpacing="320"
+                               FontFamily="ms-appx:///Assets/Fonts/SpaceGrotesk.ttf#Space Grotesk" FontSize="30" FontWeight="Medium"
+                               Opacity="0">
+                        <TextBlock.RenderTransform>
+                            <TranslateTransform x:Name="WordmarkMove" />
+                        </TextBlock.RenderTransform>
+                    </TextBlock>
+                </StackPanel>
+
+                <TextBlock x:Name="Tagline" Canvas.Left="0" Canvas.Top="676" Width="1440" FontSize="19" FontWeight="Light"
+                           Foreground="#C9D3F2" Opacity="0" TextAlignment="Center">
+                    <TextBlock.RenderTransform>
+                        <TranslateTransform x:Name="TaglineMove" />
+                    </TextBlock.RenderTransform>
+                </TextBlock>
+
+                <Grid x:Name="BarTrack" Canvas.Left="620" Canvas.Top="740" Width="200" Height="2" Background="#2E8FB4FF" Opacity="0">
+                    <Rectangle x:Name="Bar" RenderTransformOrigin="0,0.5">
+                        <Rectangle.RenderTransform>
+                            <ScaleTransform x:Name="BarScale" ScaleX="0" />
+                        </Rectangle.RenderTransform>
+                    </Rectangle>
+                </Grid>
+
+                <TextBlock x:Name="Footer" Canvas.Left="0" Canvas.Top="758" Width="1440" CharacterSpacing="60" FontSize="13"
+                           Foreground="#8E9BC4" Opacity="0" TextAlignment="Center" />
+            </Canvas>
+        </Viewbox>
+
+        <TextBlock x:Name="SkipHint" Margin="0,0,28,24" HorizontalAlignment="Right" VerticalAlignment="Bottom" FontSize="12"
+                   Foreground="#8E9BC4" Text="Überspringen mit jeder Taste" />
+    </Grid>
+</UserControl>

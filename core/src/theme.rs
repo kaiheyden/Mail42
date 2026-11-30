@@ -19,6 +19,10 @@ pub struct ThemeColors {
     pub surface: String,
     /// Kachel beim Überfahren.
     pub surface_hover: String,
+    /// Kräftigere Fläche: Zähler, ausgewählte Filter, Tastenkürzel.
+    pub surface_strong: String,
+    /// Ruhiger Hintergrund für alles, was die KI geschrieben hat.
+    pub ai_background: String,
     pub text_primary: String,
     pub text_secondary: String,
     pub text_tertiary: String,
@@ -34,6 +38,7 @@ pub struct ThemeColors {
     pub flag: String,
     pub danger: String,
     pub success: String,
+    pub success_background: String,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -75,6 +80,34 @@ pub struct Theme {
     pub category_palette: Vec<String>,
 }
 
+/// Der Startbildschirm („42“), auf allen Plattformen mit denselben Werten.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct IntroSpec {
+    pub background: String,
+    pub text: String,
+    pub accent: String,
+    /// Die große Zahl in der Mitte.
+    pub answer: String,
+    pub wordmark: String,
+    pub tagline: String,
+    pub footer: String,
+    /// So lange läuft das Intro höchstens, bevor die App erscheint.
+    pub duration_ms: u32,
+}
+
+pub(crate) fn intro() -> IntroSpec {
+    IntroSpec {
+        background: s("#070A14"),
+        text: s("#EEF2FF"),
+        accent: s("#5B8CFF"),
+        answer: s("42"),
+        wordmark: s("MAIL42"),
+        tagline: s("Die Antwort auf die Frage nach Mails, dem Universum und dem ganzen Rest."),
+        footer: s("KEINE PANIK. DEIN POSTEINGANG IST GLEICH DA."),
+        duration_ms: 1600,
+    }
+}
+
 fn s(v: &str) -> String {
     v.to_string()
 }
@@ -84,20 +117,23 @@ pub(crate) fn light_colors() -> ThemeColors {
         background: s("#FFFFFF"),
         sidebar: s("#F4F4F6"),
         list: s("#FFFFFF"),
-        surface: s("#F7F7F9"),
-        surface_hover: s("#EFEFF3"),
+        surface: s("#F0F0F3"),
+        surface_hover: s("#E9E9ED"),
+        surface_strong: s("#E4E4E9"),
+        ai_background: s("#F3F6FD"),
         text_primary: s("#1D1D1F"),
-        text_secondary: s("#6E6E73"),
-        text_tertiary: s("#A1A1A6"),
+        text_secondary: s("#68686D"),
+        text_tertiary: s("#76767B"),
         separator: s("#E6E6EB"),
         accent: s("#0A6CFF"),
         on_accent: s("#FFFFFF"),
         selection: s("#E3EDFF"),
-        hover: s("#F2F2F5"),
+        hover: s("#EFEFF2"),
         unread_dot: s("#0A6CFF"),
         flag: s("#FF9500"),
-        danger: s("#E5484D"),
-        success: s("#30A46C"),
+        danger: s("#D93A3F"),
+        success: s("#1F7A4D"),
+        success_background: s("#E6F4EC"),
     }
 }
 
@@ -106,11 +142,13 @@ pub(crate) fn dark_colors() -> ThemeColors {
         background: s("#1C1C1E"),
         sidebar: s("#232326"),
         list: s("#1C1C1E"),
-        surface: s("#28282B"),
-        surface_hover: s("#303034"),
+        surface: s("#2C2C2F"),
+        surface_hover: s("#333337"),
+        surface_strong: s("#3A3A3E"),
+        ai_background: s("#22283A"),
         text_primary: s("#F2F2F4"),
-        text_secondary: s("#9A9AA0"),
-        text_tertiary: s("#66666B"),
+        text_secondary: s("#A3A3A9"),
+        text_tertiary: s("#8E8E94"),
         separator: s("#333337"),
         accent: s("#3D8BFF"),
         on_accent: s("#FFFFFF"),
@@ -118,8 +156,9 @@ pub(crate) fn dark_colors() -> ThemeColors {
         hover: s("#2A2A2D"),
         unread_dot: s("#3D8BFF"),
         flag: s("#FF9F0A"),
-        danger: s("#FF6369"),
-        success: s("#4CC38A"),
+        danger: s("#E5484D"),
+        success: s("#6FD39C"),
+        success_background: s("#183A2A"),
     }
 }
 
@@ -150,8 +189,8 @@ pub(crate) fn build_theme(settings: &AppSettings, dark: bool) -> Theme {
         colors: if dark { dark_colors() } else { light_colors() },
         typography: ThemeTypography {
             font_family: settings.font_family.clone(),
-            display: r(28.0),
-            title: r(20.0),
+            display: r(30.0),
+            title: r(22.0),
             headline: r(15.0),
             body: r(14.0),
             caption: r(12.0),
@@ -161,12 +200,13 @@ pub(crate) fn build_theme(settings: &AppSettings, dark: bool) -> Theme {
             row_padding: if compact { 6.0 } else { 11.0 },
             gutter: 16.0,
             sidebar_width: 232.0,
-            list_width: 360.0,
+            list_width: 384.0,
             corner_radius: 8.0,
             tile_radius: 14.0,
             tile_min_width: 300.0,
             tile_spacing: 16.0,
-            avatar_size: if compact { 0.0 } else { 34.0 },
+            // Entwurf „Klar“: keine Absender-Kreise in der Liste.
+            avatar_size: 0.0,
         },
         category_palette: category_palette(),
     }
@@ -205,6 +245,9 @@ mod tests {
                 c.flag,
                 c.danger,
                 c.success,
+                c.success_background,
+                c.surface_strong,
+                c.ai_background,
             ] {
                 assert!(valid(&v), "{v}");
             }

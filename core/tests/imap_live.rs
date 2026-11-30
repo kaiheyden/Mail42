@@ -173,7 +173,7 @@ fn sync_against_real_server() {
     );
 
     // Anna wurde vorher angeschrieben → „Wartet auf Antwort“.
-    let waiting = engine.messages("smart:waiting".into(), None).unwrap();
+    let waiting = engine.messages("smart:reply".into(), None).unwrap();
     assert!(waiting.iter().any(|m| m.subject == "Angebot"));
 
     // Große Mail: wird beim Öffnen nachgeladen.

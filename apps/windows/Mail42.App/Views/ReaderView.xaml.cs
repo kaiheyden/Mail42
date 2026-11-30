@@ -71,6 +71,16 @@ public sealed partial class ReaderView : UserControl
         EmptyState.Visibility = Visibility.Visible;
     }
 
+    /// <summary>Nachricht, die gerade angezeigt wird (0 = keine).</summary>
+    public long CurrentId => _item?.Id ?? 0;
+
+    /// <summary>Dieselbe Nachricht mit frischen Listendaten verknüpfen, ohne sie neu zu laden.</summary>
+    public void Rebind(MessageItem item)
+    {
+        _item = item;
+        UpdateState(item);
+    }
+
     public async Task ShowAsync(MessageItem item)
     {
         _item = item;
@@ -95,13 +105,12 @@ public sealed partial class ReaderView : UserControl
             _detail = detail;
             Subject.Text = detail.subject;
             Sender.Text = detail.sender;
-            SenderEmail.Text = detail.sender == detail.senderEmail ? string.Empty : detail.senderEmail;
+            SenderEmail.Text = detail.sender == detail.senderEmail ? string.Empty : $"<{detail.senderEmail}>";
             Avatar.Fill = Ui.Brush(detail.avatarColor);
             AvatarText.Text = detail.initials;
-            DateText.Text = detail.dateLong;
             var to = detail.to.Count > 0 ? "An: " + string.Join(", ", detail.to) : string.Empty;
             var cc = detail.cc.Count > 0 ? "   Kopie: " + string.Join(", ", detail.cc) : string.Empty;
-            Recipients.Text = to + cc;
+            Recipients.Text = to + cc + (to.Length + cc.Length > 0 ? " · " : string.Empty) + detail.dateLong;
             Attachments.ItemsSource = detail.attachments;
             Attachments.Visibility = Ui.Visible(detail.attachments.Count > 0);
             RemoteNote.Visibility = Ui.Visible(detail.remoteContentBlocked);
@@ -127,17 +136,12 @@ public sealed partial class ReaderView : UserControl
     public void UpdateState(MessageItem item)
     {
         if (_item?.Id != item.Id) return;
-        UnreadIcon.Glyph = item.Unread ? "\uE8C3" : "\uE91F";
+        UnreadIcon.Glyph = item.Unread ? "\uE8C3" : "\uE715";
+        UnreadLabel.Text = item.Unread ? "Gelesen" : "Ungelesen";
+        FlagLabel.Text = item.Flagged ? "Markiert" : "Markieren";
         ToolTipService.SetToolTip(UnreadButton, item.Unread ? "Als gelesen markieren (Strg+U)" : "Als ungelesen markieren (Strg+U)");
-        if (item.Flagged)
-        {
-            var dark = App.Window?.IsDark == true;
-            FlagIcon.Foreground = Ui.Brush(ThemeService.For(dark ? ElementTheme.Dark : ElementTheme.Light).colors.flag);
-        }
-        else
-        {
-            FlagIcon.ClearValue(IconElement.ForegroundProperty);
-        }
+        var colors = ThemeService.For(App.Window?.IsDark == true ? ElementTheme.Dark : ElementTheme.Light).colors;
+        FlagIcon.Foreground = Ui.Brush(item.Flagged ? colors.flag : colors.textSecondary);
         ToolTipService.SetToolTip(FlagButton, item.Flagged ? "Markierung entfernen (Strg+Umschalt+G)" : "Markieren (Strg+Umschalt+G)");
     }
 

@@ -5,50 +5,88 @@
     xmlns:core="using:Mail42.Core"
     xmlns:local="using:Mail42.Views">
 
+    <UserControl.Resources>
+        <!-- Karte in einer Spalte: eine Mail, die etwas von dir will. -->
+        <DataTemplate x:Key="CardTemplate" x:DataType="core:HomeCard">
+            <Button Margin="0,0,0,10" Padding="16,13,16,14" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                    Background="{ThemeResource M42Background}" BorderBrush="{ThemeResource M42Separator}" BorderThickness="1"
+                    Click="Card_Click" CornerRadius="14" Tag="{x:Bind messageId}">
+                <StackPanel Spacing="4">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock FontSize="12" Foreground="{ThemeResource M42TextSecondary}" Text="{x:Bind sender}"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" FontSize="12" Foreground="{ThemeResource M42TextSecondary}" Text="{x:Bind time}" />
+                    </Grid>
+                    <TextBlock FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource M42TextPrimary}" MaxLines="2"
+                               Text="{x:Bind title}" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" />
+                    <TextBlock FontSize="13" Foreground="{ThemeResource M42TextSecondary}" LineHeight="19" MaxLines="2"
+                               Text="{x:Bind line}" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" />
+                </StackPanel>
+            </Button>
+        </DataTemplate>
+    </UserControl.Resources>
+
     <ScrollViewer Background="{ThemeResource M42Background}" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel MaxWidth="1180" Padding="48,24,48,48" Spacing="6">
-            <TextBlock x:Name="Greeting" FontSize="{StaticResource M42Display}" FontWeight="SemiBold"
+        <StackPanel MaxWidth="1240" Padding="48,28,48,40" HorizontalAlignment="Left">
+            <TextBlock x:Name="DateLabel" FontSize="13" Foreground="{ThemeResource M42TextSecondary}" />
+            <TextBlock x:Name="Greeting" Margin="0,2,0,8" FontSize="32" FontWeight="SemiBold"
                        Foreground="{ThemeResource M42TextPrimary}" />
-            <TextBlock x:Name="DateLabel" FontSize="{StaticResource M42Headline}"
-                       Foreground="{ThemeResource M42TextSecondary}" />
-            <TextBlock x:Name="Note" Margin="0,2,0,22" FontSize="{StaticResource M42Caption}"
-                       Foreground="{ThemeResource M42TextTertiary}" TextWrapping="Wrap" />
+            <TextBlock x:Name="Brief" MaxWidth="820" Margin="0,0,0,26" HorizontalAlignment="Left" FontSize="16" LineHeight="25"
+                       Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap" />
+
+            <!-- Drei Spalten: Braucht deine Antwort, Termine und Fristen, Wartet auf andere -->
+            <Grid x:Name="Columns" Margin="0,0,0,22" ColumnSpacing="20">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+            </Grid>
 
             <ItemsRepeater x:Name="Tiles">
                 <ItemsRepeater.Layout>
-                    <UniformGridLayout x:Name="TileLayout" ItemsStretch="Fill" MinColumnSpacing="16" MinRowSpacing="16" MinItemWidth="300" MinItemHeight="236" />
+                    <UniformGridLayout x:Name="TileLayout" ItemsStretch="Fill" MinColumnSpacing="16" MinItemHeight="232"
+                                       MinItemWidth="250" MinRowSpacing="16" />
                 </ItemsRepeater.Layout>
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="local:TileViewModel">
-                        <Grid CornerRadius="{StaticResource M42TileRadius}" Tapped="Tile_Tapped" Tag="{x:Bind MailboxKey}"
-                              PointerEntered="Tile_PointerEntered" PointerExited="Tile_PointerExited">
+                        <Grid CornerRadius="16" PointerEntered="Tile_PointerEntered" PointerExited="Tile_PointerExited"
+                              Tag="{x:Bind MailboxKey}" Tapped="Tile_Tapped">
                             <Border Background="{ThemeResource M42Surface}" />
                             <Border Background="{ThemeResource M42SurfaceHover}" Opacity="0" />
-                            <StackPanel Padding="20,18,20,16" Spacing="2">
+                            <StackPanel Padding="20,18,20,14" Spacing="2">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{x:Bind Accent}" />
-                                    <TextBlock FontSize="{StaticResource M42Caption}" FontWeight="SemiBold"
-                                               Foreground="{ThemeResource M42TextSecondary}" Text="{x:Bind Title}" />
+                                    <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource M42TextSecondary}"
+                                               Text="{x:Bind Title}" />
                                 </StackPanel>
-                                <StackPanel Margin="0,6,0,10" Orientation="Horizontal" Spacing="10">
+                                <StackPanel Margin="0,4,0,8" Orientation="Horizontal" Spacing="10">
                                     <TextBlock FontSize="34" FontWeight="SemiBold" Foreground="{ThemeResource M42TextPrimary}"
                                                Text="{x:Bind Headline}" />
-                                    <TextBlock Margin="0,0,0,7" VerticalAlignment="Bottom" FontSize="{StaticResource M42Body}"
+                                    <TextBlock Margin="0,0,0,7" VerticalAlignment="Bottom" FontSize="13"
                                                Foreground="{ThemeResource M42TextSecondary}" Text="{x:Bind Caption}" />
                                 </StackPanel>
-                                <TextBlock Margin="0,0,0,8" FontSize="{StaticResource M42Body}" Foreground="{ThemeResource M42TextPrimary}"
-                                           Text="{x:Bind AiSummary}" TextWrapping="Wrap" Visibility="{x:Bind AiVisibility}" />
+                                <Border Margin="0,0,0,8" Padding="10,8,10,8" Background="{ThemeResource M42AiBackground}" CornerRadius="8"
+                                        Visibility="{x:Bind AiVisibility}">
+                                    <TextBlock FontSize="13" Foreground="{ThemeResource M42TextPrimary}" LineHeight="19"
+                                               Text="{x:Bind AiSummary}" TextWrapping="Wrap" />
+                                </Border>
                                 <ItemsControl ItemsSource="{x:Bind Items}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="core:TileItem">
                                             <Button Margin="-8,0,-8,0" Padding="8,6,8,6" HorizontalAlignment="Stretch"
-                                                    HorizontalContentAlignment="Stretch" Background="Transparent" BorderThickness="0"
-                                                    Click="TileItem_Click" Tag="{x:Bind messageId}">
+                                                    HorizontalContentAlignment="Stretch" Background="Transparent"
+                                                    BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,1,0,0"
+                                                    Click="TileItem_Click" CornerRadius="0" Tag="{x:Bind messageId}">
                                                 <StackPanel Spacing="1">
-                                                    <TextBlock FontSize="{StaticResource M42Body}" FontWeight="SemiBold"
+                                                    <TextBlock FontSize="13" FontWeight="SemiBold"
                                                                Foreground="{ThemeResource M42TextPrimary}" Text="{x:Bind title}"
                                                                TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}"
+                                                    <TextBlock FontSize="12" Foreground="{ThemeResource M42TextSecondary}"
                                                                Text="{x:Bind subtitle}" TextTrimming="CharacterEllipsis" />
                                                 </StackPanel>
                                             </Button>
@@ -60,6 +98,8 @@
                     </DataTemplate>
                 </ItemsRepeater.ItemTemplate>
             </ItemsRepeater>
+
+            <TextBlock x:Name="Note" Margin="0,16,0,0" FontSize="12" Foreground="{ThemeResource M42TextTertiary}" TextWrapping="Wrap" />
         </StackPanel>
     </ScrollViewer>
 </UserControl>

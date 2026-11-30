@@ -132,7 +132,14 @@ jobs:
           Shot "mail-hell" @("--view=message", "--theme=light", "--no-intro")
           Shot "mail-dunkel" @("--view=message", "--theme=dark", "--no-intro")
           Shot "einstellungen" @("--view=settings", "--theme=light", "--no-intro")
-          Shot "intro" @("--view=intro", "--theme=light") 2
+          Shot "intro" @("--view=intro", "--theme=light") 3
+          # Die Bilder zusätzlich ins Protokoll schreiben (für die automatische Sichtprüfung).
+          foreach ($f in Get-ChildItem screenshots -Filter *.png) {
+            $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName))
+            Write-Host "M42SHOT-BEGIN $($f.Name)"
+            for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Host ("M42SHOT " + $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i))) }
+            Write-Host "M42SHOT-END $($f.Name)"
+          }
       - name: Bildschirmfotos ablegen
         continue-on-error: true
         uses: actions/upload-artifact@v4

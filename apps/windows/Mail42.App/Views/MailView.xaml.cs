@@ -3,6 +3,7 @@ using Mail42.ViewModels;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
 
 namespace Mail42.Views;
@@ -10,9 +11,11 @@ namespace Mail42.Views;
 /// <summary>Postfachansicht: Liste links, Lesebereich rechts (wie Mac Mail).</summary>
 public sealed partial class MailView : UserControl
 {
-    private readonly DispatcherQueueTimer _searchDelay;
     private readonly DispatcherQueueTimer _markReadDelay;
     private string _key = "all-inboxes";
+    private string? _search;
+    private string _filter = "all";
+    private List<MessageItem> _all = new();
     private List<MessageItem> _items = new();
     private int _loadVersion;
 
@@ -31,11 +34,6 @@ public sealed partial class MailView : UserControl
         // Fenster schmaler oder breiter: Wunschbreite bleibt, wird nur vorübergehend begrenzt.
         SizeChanged += (_, _) => ApplyListWidth();
 
-        _searchDelay = DispatcherQueue.CreateTimer();
-        _searchDelay.Interval = TimeSpan.FromMilliseconds(250);
-        _searchDelay.IsRepeating = false;
-        _searchDelay.Tick += async (_, _) => await RefreshAsync();
-
         // Wie in Mac Mail: Nach kurzem Lesen gilt die Mail als gelesen.
         _markReadDelay = DispatcherQueue.CreateTimer();
         _markReadDelay.Interval = TimeSpan.FromMilliseconds(600);
@@ -44,15 +42,19 @@ public sealed partial class MailView : UserControl
 
         Reader.FlagChanged += item => _ = SetFlaggedAsync(item);
         Reader.UnreadChanged += item => _ = SetUnreadAsync(item);
+        Loaded += (_, _) => UpdateChips();
     }
 
-    public async Task LoadAsync(string key, long selectMessage = 0)
+    /// <summary>Postfach zeigen. <paramref name="search"/> kommt aus dem Suchfeld der Titelleiste.</summary>
+    public async Task LoadAsync(string key, long selectMessage = 0, string? search = null)
     {
         if (key != _key)
         {
-            SearchBox.Text = string.Empty;
+            _filter = "all";
+            UpdateChips();
         }
         _key = key;
+        _search = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
         MailboxTitle.Text = await AppCore.Run(e => e.MailboxTitle(key));
         await RefreshAsync(selectMessage);
     }
@@ -62,31 +64,15 @@ public sealed partial class MailView : UserControl
     {
         var version = ++_loadVersion;
         var key = _key;
-        var search = string.IsNullOrWhiteSpace(SearchBox.Text) ? null : SearchBox.Text.Trim();
+        var search = _search;
         var keep = selectMessage != 0 ? selectMessage : (List.SelectedItem as MessageItem)?.Id ?? 0;
         try
         {
             var rows = await AppCore.Run(e => e.Messages(key, search));
             if (version != _loadVersion) return; // inzwischen neuere Anfrage
-            _items = rows.Select(r => new MessageItem(r)).ToList();
-            List.ItemsSource = _items;
-            var unread = _items.Count(i => i.Unread);
-            CountLabel.Text = _items.Count == 0
-                ? string.Empty
-                : unread > 0 ? $"{_items.Count} Nachrichten, {unread} ungelesen" : $"{_items.Count} Nachrichten";
-            EmptyLabel.Text = search != null ? "Keine Treffer" : "Keine Nachrichten";
-            EmptyLabel.Visibility = Ui.Visible(_items.Count == 0);
-
-            var selected = _items.FirstOrDefault(i => i.Id == keep);
-            if (selected != null)
-            {
-                List.SelectedItem = selected;
-                List.ScrollIntoView(selected);
-            }
-            else
-            {
-                Reader.Clear();
-            }
+            var dark = ActualTheme == ElementTheme.Dark;
+            _all = rows.Select(r => new MessageItem(r, dark)).ToList();
+            ShowItems(keep);
         }
         catch (Exception ex)
         {
@@ -95,16 +81,80 @@ public sealed partial class MailView : UserControl
         }
     }
 
+    /// <summary>Liste nach dem gewählten Filter (Alle, Ungelesen, Wichtig) und in Gruppen anzeigen.</summary>
+    private void ShowItems(long keep)
+    {
+        _items = _filter switch
+        {
+            "unread" => _all.Where(i => i.Unread).ToList(),
+            "important" => _all.Where(i => i.Row.important).ToList(),
+            _ => _all,
+        };
+        // Der Kern liefert die Zeilen schon nach Gruppen sortiert; hier nur noch zusammenfassen.
+        var groups = new List<MessageGroup>();
+        foreach (var item in _items)
+        {
+            if (groups.Count == 0 || groups[^1].Key != item.Row.section)
+            {
+                groups.Add(new MessageGroup(item.Row.section));
+            }
+            groups[^1].Add(item);
+        }
+        List.ItemsSource = new CollectionViewSource { IsSourceGrouped = true, Source = groups }.View;
+
+        var unread = _all.Count(i => i.Unread);
+        CountLabel.Text = _search != null
+            ? (_all.Count == 1 ? "1 Treffer" : $"{_all.Count} Treffer")
+            : unread > 0 ? $"{unread} ungelesen" : string.Empty;
+        EmptyLabel.Text = _search != null ? "Keine Treffer"
+            : _filter == "unread" ? "Alles gelesen"
+            : _filter == "important" ? "Nichts Wichtiges"
+            : "Keine Nachrichten";
+        EmptyLabel.Visibility = Ui.Visible(_items.Count == 0);
+
+        var selected = _items.FirstOrDefault(i => i.Id == keep);
+        if (selected != null)
+        {
+            List.SelectedItem = selected;
+            List.ScrollIntoView(selected);
+        }
+        else
+        {
+            Reader.Clear();
+        }
+    }
+
+    private void Chip_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string filter } || filter == _filter) return;
+        _filter = filter;
+        UpdateChips();
+        ShowItems((List.SelectedItem as MessageItem)?.Id ?? 0);
+    }
+
+    private void UpdateChips()
+    {
+        var colors = ThemeService.For(ActualTheme).colors;
+        foreach (var chip in new[] { ChipAll, ChipUnread, ChipImportant })
+        {
+            var active = (string)chip.Tag == _filter;
+            chip.Background = Ui.Brush(active ? colors.surfaceStrong : colors.list);
+            chip.BorderBrush = Ui.Brush(active ? colors.surfaceStrong : colors.separator);
+            chip.Foreground = Ui.Brush(active ? colors.textPrimary : colors.textSecondary);
+            chip.FontWeight = Ui.Weight(active);
+        }
+    }
+
     public void SetBusy(bool busy)
     {
-        Busy.IsActive = busy;
-        RefreshButton.Opacity = busy ? 0 : 1;
         RefreshButton.IsEnabled = !busy;
     }
 
     public void OnThemeChanged()
     {
         SetSplitterHighlight(false);
+        UpdateChips();
+        _ = RefreshAsync(); // Kategorie-Farben passen sich an hell/dunkel an
         _ = Reader.ReloadAsync();
     }
 
@@ -113,6 +163,12 @@ public sealed partial class MailView : UserControl
         _markReadDelay.Stop();
         if (List.SelectedItem is MessageItem item)
         {
+            if (item.Id == Reader.CurrentId)
+            {
+                // Dieselbe Mail nach einem Abgleich: nicht neu laden, das würde flackern.
+                Reader.Rebind(item);
+                return;
+            }
             await Reader.ShowAsync(item);
             if (item.Unread) _markReadDelay.Start();
         }
@@ -224,19 +280,6 @@ public sealed partial class MailView : UserControl
         var theme = ThemeService.For(ActualTheme);
         SplitterLine.Fill = Ui.Brush(on ? theme.colors.accent : theme.colors.separator);
         SplitterLine.Width = on ? 2 : 1;
-    }
-
-    private void Search_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
-    {
-        if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
-        _searchDelay.Stop();
-        _searchDelay.Start();
-    }
-
-    private void FocusSearch_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
-    {
-        SearchBox.Focus(FocusState.Keyboard);
-        args.Handled = true;
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs e)

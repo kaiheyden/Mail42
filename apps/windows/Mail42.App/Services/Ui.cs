@@ -74,7 +74,7 @@ public static class Ui
         Mail42.Core.SidebarIcon.Junk => "\uE730",
         Mail42.Core.SidebarIcon.Account => "\uE77B",
         Mail42.Core.SidebarIcon.Waiting => "\uE823",
-        Mail42.Core.SidebarIcon.Category => "\uEA3B",
+        Mail42.Core.SidebarIcon.Category => "\uECCC",
         _ => "\uE8B7",
     };
 }

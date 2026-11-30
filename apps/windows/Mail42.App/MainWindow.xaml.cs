@@ -65,6 +65,12 @@ public sealed partial class MainWindow : Window
         Root.RequestedTheme = ThemeService.RequestedTheme;
         Root.ActualThemeChanged += (_, _) => OnThemeChanged();
         AppTitleBar.Loaded += (_, _) => UpdateTitleBarLayout();
+        Nav.Loaded += (_, _) =>
+        {
+            if (Nav.SettingsItem is NavigationViewItem settings) settings.Content = "Einstellungen";
+            // Der Fokus soll beim Start nicht im Suchfeld stehen.
+            Nav.Focus(FocusState.Programmatic);
+        };
         AppTitleBar.SizeChanged += (_, _) => UpdateTitleBarLayout();
         UpdateCaptionButtons();
         UpdateAiButton();
@@ -155,7 +161,8 @@ public sealed partial class MainWindow : Window
                 Navigate("all-inboxes", rows.Count > 0 ? rows[0].id : 0);
                 break;
             case "settings":
-                Nav.SelectedItem = Nav.SettingsItem;
+                _currentKey = "settings";
+                Nav.Content = new SettingsView();
                 break;
             default:
                 Navigate("home");
@@ -210,7 +217,8 @@ public sealed partial class MainWindow : Window
         {
             if (!string.IsNullOrEmpty(section.title))
             {
-                Nav.MenuItems.Add(new NavigationViewItemHeader { Content = SectionHeader(section) });
+                // Die Überschrift kann nur Text zeigen (so ist das Steuerelement gebaut).
+                Nav.MenuItems.Add(new NavigationViewItemHeader { Content = section.title.ToUpperInvariant(), FontSize = 11, CharacterSpacing = 40, Opacity = 0.62 });
             }
             foreach (var item in section.items)
             {
@@ -237,24 +245,6 @@ public sealed partial class MainWindow : Window
         _suppressSelection = false;
     }
 
-    private static UIElement SectionHeader(SidebarSection section)
-    {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 10, 0, 0) };
-        if (!string.IsNullOrEmpty(section.color))
-        {
-            panel.Children.Add(new Ellipse { Width = 8, Height = 8, Fill = Ui.Brush(section.color), VerticalAlignment = VerticalAlignment.Center });
-        }
-        panel.Children.Add(new TextBlock
-        {
-            Text = section.title.ToUpperInvariant(),
-            FontSize = 11,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            CharacterSpacing = 40,
-            Opacity = 0.62,
-        });
-        return panel;
-    }
-
     private void SetExpanded(NavigationViewItemBase? container, bool expanded)
     {
         if (_buildingSidebar || container is not NavigationViewItem { Tag: string key }) return;
@@ -279,8 +269,8 @@ public sealed partial class MainWindow : Window
         var icon = new FontIcon { Glyph = Ui.Glyph(item.icon), FontSize = 15 };
         if (item.icon == SidebarIcon.Category)
         {
-            // Kategorien zeigen einen farbigen Punkt statt eines Symbols.
-            icon.FontSize = 9;
+            // Kategorien zeigen einen kleinen farbigen Punkt statt eines Symbols.
+            icon.Glyph = "\uECCC";
             if (!string.IsNullOrEmpty(item.color)) icon.Foreground = Ui.Brush(item.color);
         }
         return new NavigationViewItem

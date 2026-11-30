@@ -69,9 +69,10 @@
         </Grid.Resources>
 
         <!-- Alles auf einer festen Zeichenfläche, die sich an die Fenstergröße anpasst. -->
-        <Viewbox Stretch="UniformToFill">
+        <Viewbox Stretch="Uniform">
             <Canvas x:Name="Stage" Width="1440" Height="900">
-                <Canvas x:Name="Stars" Width="1440" Height="900" />
+                <!-- Die Sterne reichen über die Zeichenfläche hinaus, damit auch breite Fenster gefüllt sind. -->
+                <Canvas x:Name="Stars" Canvas.Left="-1440" Canvas.Top="-900" Width="4320" Height="2700" />
 
                 <Ellipse x:Name="Warp" Canvas.Left="420" Canvas.Top="150" Width="600" Height="600" Opacity="0"
                          RenderTransformOrigin="0.5,0.5" Stroke="#598FB4FF" StrokeThickness="1">

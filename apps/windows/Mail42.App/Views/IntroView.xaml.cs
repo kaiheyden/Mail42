@@ -103,7 +103,7 @@ public sealed partial class IntroView : UserControl
         Digits.Text = _random.Next(10, 100).ToString();
     }
 
-    /// <summary>90 Sterne, immer an denselben Stellen; sie funkeln leise.</summary>
+    /// <summary>Sterne, immer an denselben Stellen; sie funkeln leise.</summary>
     private void AddStars(bool animate)
     {
         long seed = 42;
@@ -114,10 +114,10 @@ public sealed partial class IntroView : UserControl
         }
         var fill = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xDD, 0xE6, 0xFF));
         var twinkle = new Storyboard();
-        for (var i = 0; i < 90; i++)
+        for (var i = 0; i < 420; i++)
         {
-            var x = Next() * 1440;
-            var y = Next() * 900;
+            var x = Next() * 4320;
+            var y = Next() * 2700;
             var size = Next() < 0.85 ? 1.5 : 2.5;
             var seconds = 2 + Next() * 3;
             var delay = Next() * 3;

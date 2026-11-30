@@ -38,6 +38,9 @@ public static class ThemeService
         res["M42Caption"] = t.caption;
         res["ControlContentThemeFontSize"] = t.body;
 
+        // Ausgewählte Zeile nur farbig hinterlegen, ohne den blauen Strich am Rand (Entwurf „Klar“).
+        res["ListViewItemSelectionIndicatorVisualEnabled"] = false;
+
         var m = Light.metrics;
         res["M42RowPadding"] = new Thickness(m.gutter, m.rowPadding, m.gutter, m.rowPadding);
         res["M42Gutter"] = m.gutter;

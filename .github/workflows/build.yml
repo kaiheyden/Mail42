@@ -110,7 +110,7 @@ jobs:
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          try { Set-DisplayResolution -Width 1600 -Height 1000 -Force } catch { Write-Host "Auflösung: $_" }
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host "Auflösung: $_" }
           New-Item -ItemType Directory -Force screenshots | Out-Null
           function Shot([string]$name, [string[]]$options, [int]$wait = 9) {
             $dir = Join-Path $env:RUNNER_TEMP "m42-$name"

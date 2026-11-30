@@ -60,12 +60,16 @@
                                    FontWeight="SemiBold" Foreground="White" />
                     </Grid>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Grid ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
                             <TextBlock x:Name="Sender" FontSize="{StaticResource M42Body}" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource M42TextPrimary}" IsTextSelectionEnabled="True" TextTrimming="CharacterEllipsis" />
-                            <TextBlock x:Name="SenderEmail" VerticalAlignment="Bottom" FontSize="12.5"
-                                       Foreground="{ThemeResource M42TextSecondary}" IsTextSelectionEnabled="True" />
-                        </StackPanel>
+                                       Foreground="{ThemeResource M42TextPrimary}" IsTextSelectionEnabled="True" />
+                            <TextBlock x:Name="SenderEmail" Grid.Column="1" VerticalAlignment="Bottom" FontSize="12.5"
+                                       Foreground="{ThemeResource M42TextSecondary}" TextTrimming="CharacterEllipsis" />
+                        </Grid>
                         <TextBlock x:Name="Recipients" FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}"
                                    IsTextSelectionEnabled="True" TextWrapping="Wrap" />
                     </StackPanel>

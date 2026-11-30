@@ -25,6 +25,7 @@ mod settings;
 mod signature;
 mod store;
 mod theme;
+mod update;
 
 pub use engine::MailEngine;
 pub use error::Mail42Error;

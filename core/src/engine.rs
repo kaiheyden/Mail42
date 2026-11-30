@@ -16,7 +16,9 @@ use crate::oauth::Credential;
 use crate::settings::AppSettings;
 use crate::store::{MessageFilter, MsgRow, Store};
 use crate::theme::{build_theme, Theme};
-use crate::{compose, demo, drafts, home, imap_sync, mime, oauth, safety, secrets, signature};
+use crate::{
+    compose, demo, drafts, home, imap_sync, mime, oauth, safety, secrets, signature, update,
+};
 
 #[derive(uniffi::Object)]
 pub struct MailEngine {
@@ -246,6 +248,76 @@ impl MailEngine {
         Ok(id)
     }
 
+    // ---------- Updates vom eigenen Server ----------
+
+    pub fn update_setup(&self) -> UpdateSetup {
+        let s = self.store();
+        UpdateSetup {
+            url: s.setting("update_url").unwrap_or_default(),
+            channel: update::channel_name(&s.setting("update_channel").unwrap_or_default())
+                .to_string(),
+            available: update::built_in_key().is_some(),
+        }
+    }
+
+    /// Adresse des Update-Ordners und Kanal speichern. Eine leere Adresse schaltet Updates ab.
+    pub fn set_update_setup(&self, url: String, channel: String) -> Result<()> {
+        let url = url.trim().trim_end_matches('/').to_string();
+        let s = self.store();
+        if url.is_empty() {
+            s.delete_setting("update_url")?;
+        } else {
+            if !url.starts_with("https://") {
+                return Err(Mail42Error::InvalidInput(
+                    "Die Adresse des Update-Servers muss mit https:// beginnen.".into(),
+                ));
+            }
+            s.set_setting("update_url", &url)?;
+        }
+        s.set_setting("update_channel", update::channel_name(&channel))
+    }
+
+    /// Fragt den eigenen Server, ob eine andere Version freigegeben ist. `current_version` ist die laufende.
+    pub fn check_update(&self, current_version: String) -> Result<UpdateInfo> {
+        let found = self.find_update(&current_version, update::built_in_key())?;
+        Ok(match found.1 {
+            update::Found::UpToDate(r) => UpdateInfo {
+                install: false,
+                message: format!("Mail42 ist aktuell (Version {}).", r.version),
+                version: r.version,
+                notes: r.notes,
+            },
+            update::Found::Install(r) => UpdateInfo {
+                install: true,
+                message: format!("Version {} ist freigegeben.", r.version),
+                version: r.version,
+                notes: r.notes,
+            },
+        })
+    }
+
+    /// Lädt die freigegebene Version, prüft sie gegen die Unterschrift und liefert den Pfad der
+    /// Installationsdatei. Die App startet sie und beendet sich.
+    pub fn download_update(&self, current_version: String) -> Result<String> {
+        let (url, found) = self.find_update(&current_version, update::built_in_key())?;
+        let update::Found::Install(release) = found else {
+            return Err(Mail42Error::NotFound(
+                "Es ist keine andere Version freigegeben".into(),
+            ));
+        };
+        let dir = self.data_dir.join("updates");
+        // Alte Installationsdateien wegräumen, es wird immer nur die aktuelle gebraucht.
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                if entry.file_name().to_string_lossy() != release.file {
+                    let _ = std::fs::remove_file(entry.path());
+                }
+            }
+        }
+        let path = update::download(&url, &release, &dir)?;
+        Ok(path.to_string_lossy().into_owned())
+    }
+
     // ---------- Moderne Anmeldung (Microsoft 365, Google) ----------
 
     /// Für die Einstellungen: bei welchen Anbietern die Anmeldung im Browser eingerichtet ist.
@@ -357,6 +429,43 @@ impl MailEngine {
 }
 
 impl MailEngine {
+    /// Holt und prüft die aktuelle Freigabe und merkt sich ihre laufende Nummer.
+    fn find_update(
+        &self,
+        current_version: &str,
+        key: Option<&str>,
+    ) -> Result<(String, update::Found)> {
+        let key = key.ok_or_else(|| {
+            Mail42Error::InvalidInput(
+                "Diese Version von Mail42 wurde ohne Update-Schlüssel gebaut und kann keine Updates einspielen.".into(),
+            )
+        })?;
+        let (url, channel, last) = {
+            let s = self.store();
+            (
+                s.setting("update_url").unwrap_or_default(),
+                s.setting("update_channel").unwrap_or_default(),
+                s.setting("update_serial")
+                    .and_then(|v| v.parse::<u64>().ok())
+                    .unwrap_or(0),
+            )
+        };
+        if url.is_empty() {
+            return Err(Mail42Error::InvalidInput(
+                "Es ist noch kein Update-Server eingetragen.".into(),
+            ));
+        }
+        let found = update::check(&url, &channel, current_version, key, last)?;
+        let serial = match &found {
+            update::Found::UpToDate(r) | update::Found::Install(r) => r.serial,
+        };
+        if serial > last {
+            self.store()
+                .set_setting("update_serial", &serial.to_string())?;
+        }
+        Ok((url, found))
+    }
+
     /// Legt das Konto an oder erneuert die Anmeldung eines vorhandenen Kontos mit derselben Adresse.
     fn store_oauth_account(
         &self,
@@ -1716,6 +1825,60 @@ pub(crate) fn suggest(email: &str) -> ImapAccountSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn updates_come_only_from_the_configured_server_with_the_right_key() {
+        use crate::update::testing::*;
+        let (e, dir) = engine();
+        assert!(e
+            .set_update_setup("http://fremd.example/x".into(), "stabil".into())
+            .is_err());
+        e.set_update_setup("https://mail.firma.example/updates/".into(), "TEST".into())
+            .unwrap();
+        let setup = e.update_setup();
+        assert_eq!(
+            (setup.url.as_str(), setup.channel.as_str()),
+            ("https://mail.firma.example/updates", "test")
+        );
+        // Ohne eingebauten Schlüssel und ohne Server gibt es klare Meldungen statt eines Updates.
+        assert!(e
+            .find_update("0.1.0", None)
+            .unwrap_err()
+            .to_string()
+            .contains("ohne Update-Schlüssel"));
+        e.set_update_setup(String::new(), "stabil".into()).unwrap();
+        let (key, public) = keys(3);
+        assert!(e
+            .find_update("0.1.0", Some(&public))
+            .unwrap_err()
+            .to_string()
+            .contains("kein Update-Server"));
+
+        let installer = b"neue Version".repeat(100);
+        let release = manifest(21, "0.2.0", &installer);
+        let mut files = std::collections::HashMap::new();
+        files.insert(
+            "stabil.json.sig".to_string(),
+            sign(&key, &release).into_bytes(),
+        );
+        files.insert("stabil.json".to_string(), release);
+        files.insert("Mail42-Setup-0.2.0.exe".to_string(), installer.clone());
+        let base = server(files);
+        e.store().set_setting("update_url", &base).unwrap();
+
+        let (url, found) = e.find_update("0.1.0", Some(&public)).unwrap();
+        let crate::update::Found::Install(found) = found else {
+            panic!("Update erwartet")
+        };
+        assert_eq!(found.version, "0.2.0");
+        assert_eq!(e.store().setting("update_serial").as_deref(), Some("21"));
+        let path = crate::update::download(&url, &found, &dir.path().join("updates")).unwrap();
+        assert_eq!(std::fs::read(path).unwrap(), installer);
+        assert!(matches!(
+            e.find_update("0.2.0", Some(&public)).unwrap().1,
+            crate::update::Found::UpToDate(_)
+        ));
+    }
 
     fn engine() -> (Arc<MailEngine>, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();

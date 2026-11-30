@@ -8,6 +8,29 @@ pub enum AccountKind {
     Demo,
 }
 
+/// Woher Mail42 seine Updates holt, für die Einstellungen.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct UpdateSetup {
+    /// Adresse des Ordners auf dem eigenen Server, leer = keine Updates.
+    pub url: String,
+    /// „stabil“ (alle) oder „test“ (Testrechner, bekommt Freigaben zuerst).
+    pub channel: String,
+    /// Falsch, wenn diese App ohne den Schlüssel der Firma gebaut wurde. Dann gibt es keine Updates.
+    pub available: bool,
+}
+
+/// Ergebnis der Suche nach einem Update.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct UpdateInfo {
+    /// Wahr, wenn eine andere Version freigegeben ist als die laufende.
+    pub install: bool,
+    pub version: String,
+    /// Was neu ist.
+    pub notes: String,
+    /// Fertiger Satz für die Anzeige.
+    pub message: String,
+}
+
 /// Anbieter, bei denen man sich im Browser anmeldet statt ein Passwort einzutippen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum OAuthProvider {

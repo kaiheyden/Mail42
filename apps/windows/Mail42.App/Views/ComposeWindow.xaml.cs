@@ -70,7 +70,7 @@ public sealed partial class ComposeWindow : Window
 
         foreach (var a in accounts)
         {
-            From.Items.Add(new SenderChoice(a.id, a.kind == AccountKind.Demo ? a.name : $"{a.name} <{a.email}>"));
+            From.Items.Add(new SenderChoice(a.id, a.kind == AccountKind.Demo ? a.label : $"{a.label} · {a.email}"));
         }
         From.SelectedItem = From.Items.OfType<SenderChoice>().FirstOrDefault(c => c.Id == draft.accountId) ?? From.Items.FirstOrDefault();
         From.Visibility = Ui.Visible(accounts.Count > 1);

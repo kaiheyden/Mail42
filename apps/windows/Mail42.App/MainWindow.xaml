@@ -40,10 +40,22 @@
 
             <StackPanel Grid.Column="2" Margin="0,0,8,0" VerticalAlignment="Center" Orientation="Horizontal" Spacing="6">
                 <Button x:Name="AiButton" Height="28" MinHeight="28" Padding="12,0,12,0" BorderBrush="{ThemeResource M42Separator}"
-                        BorderThickness="1" Click="Ai_Click" CornerRadius="14" ToolTipService.ToolTip="KI ein- oder ausschalten">
+                        BorderThickness="1" CornerRadius="14" ToolTipService.ToolTip="KI-Funktionen">
+                    <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuFlyoutItem Click="AiSort_Click" Text="Mails in Ordner sortieren …">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE8B7;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutSeparator />
+                            <ToggleMenuFlyoutItem x:Name="AiToggleItem" Click="Ai_Click" Text="KI eingeschaltet" />
+                        </MenuFlyout>
+                    </Button.Flyout>
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <FontIcon x:Name="AiIcon" FontSize="11" Glyph="&#xE734;" />
-                        <TextBlock x:Name="AiLabel" FontSize="12" FontWeight="SemiBold" Text="KI aus" />
+                        <TextBlock x:Name="AiLabel" FontSize="12" FontWeight="SemiBold" Text="KI" />
+                        <FontIcon x:Name="AiChevron" FontSize="8" Glyph="&#xE70D;" />
                     </StackPanel>
                 </Button>
                 <Button x:Name="ThemeButton" Width="32" Height="28" MinHeight="28" Padding="0" Background="Transparent" BorderThickness="0"

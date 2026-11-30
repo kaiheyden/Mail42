@@ -370,7 +370,7 @@ pub(crate) fn create(store: &Store) -> Result<i64> {
         0,
         "/",
     )?;
-    store.upsert_folder(
+    let kita = store.upsert_folder(
         account_id,
         "Projekte/Kita Nord",
         "Kita Nord",
@@ -395,6 +395,51 @@ pub(crate) fn create(store: &Store) -> Result<i64> {
                 flagged: m.flagged,
                 answered: m.answered,
                 keywords: &keywords,
+                raw: Some(&raw),
+            },
+        )?;
+    }
+    // Zwei ältere Mails liegen schon im Projektordner. Daran lernt „Mails in Ordner sortieren“,
+    // wohin neue Mails desselben Absenders gehören.
+    let filed = [
+        (
+            "Baubeginn Kita Nord",
+            "Hallo Kai,\n\nder Baubeginn ist bestätigt.\n\nGruß\nThomas",
+            60 * 24 * 12,
+        ),
+        (
+            "Pläne Kita Nord, Stand November",
+            "Hallo Kai,\n\nanbei der aktuelle Stand der Pläne.\n\nGruß\nThomas",
+            60 * 24 * 6,
+        ),
+    ];
+    for (n, (subject, text, minutes_ago)) in filed.into_iter().enumerate() {
+        let m = DemoMail {
+            folder: FolderRole::Other,
+            from: "Thomas Weber <t.weber@stadtwerke-nord.example>",
+            to: ME,
+            subject,
+            minutes_ago,
+            seen: true,
+            flagged: false,
+            answered: false,
+            keywords: &[],
+            extra_headers: "",
+            body: Body::Text(text),
+        };
+        let ts = now - m.minutes_ago * 60;
+        let raw = build_raw(&m, ts, 900 + n);
+        let parsed = mime::summarize(&raw, ts);
+        store.insert_message(
+            account_id,
+            kita,
+            &NewMessage {
+                uid: (n + 1) as u32,
+                parsed: &parsed,
+                seen: true,
+                flagged: false,
+                answered: false,
+                keywords: &[],
                 raw: Some(&raw),
             },
         )?;

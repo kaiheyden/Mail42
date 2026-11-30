@@ -37,7 +37,20 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
+                    <Button Grid.Column="3" Width="32" Height="28" MinHeight="28" Padding="0" Background="Transparent" BorderThickness="0"
+                            ToolTipService.ToolTip="Sortieren">
+                        <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE8CB;" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <RadioMenuFlyoutItem x:Name="SortNewest" Click="Sort_Click" GroupName="m42sort" Tag="newest" Text="Neueste zuerst" />
+                                <RadioMenuFlyoutItem x:Name="SortOldest" Click="Sort_Click" GroupName="m42sort" Tag="oldest" Text="Älteste zuerst" />
+                                <RadioMenuFlyoutItem x:Name="SortSender" Click="Sort_Click" GroupName="m42sort" Tag="sender" Text="Nach Absender" />
+                                <RadioMenuFlyoutItem x:Name="SortSubject" Click="Sort_Click" GroupName="m42sort" Tag="subject" Text="Nach Betreff" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
                     <TextBlock x:Name="MailboxTitle" FontSize="{StaticResource M42Title}" FontWeight="SemiBold"
                                Foreground="{ThemeResource M42TextPrimary}" TextTrimming="CharacterEllipsis" />
                     <TextBlock x:Name="CountLabel" Grid.Column="1" Margin="0,0,0,3" VerticalAlignment="Bottom"
@@ -56,10 +69,22 @@
                     <Button x:Name="ChipAll" Click="Chip_Click" Content="Alle" Style="{StaticResource Chip}" Tag="all" />
                     <Button x:Name="ChipUnread" Click="Chip_Click" Content="Ungelesen" Style="{StaticResource Chip}" Tag="unread" />
                     <Button x:Name="ChipImportant" Click="Chip_Click" Content="Wichtig" Style="{StaticResource Chip}" Tag="important" />
+                    <!-- Mehrere Mails markieren: sichtbar als Knopf, mit Häkchen an jeder Mail -->
+                    <Button x:Name="SelectButton" Margin="10,0,0,0" Background="Transparent" BorderBrush="{ThemeResource M42Separator}"
+                            Click="SelectMode_Click" Style="{StaticResource Chip}"
+                            ToolTipService.ToolTip="Mehrere Mails markieren, um sie zusammen zu löschen oder abzulegen. Geht auch mit Strg oder Umschalt beim Klicken.">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="11" Glyph="&#xE762;" />
+                            <TextBlock x:Name="SelectLabel" FontSize="12" Text="Auswählen" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="SelectAllButton" Background="Transparent" BorderBrush="{ThemeResource M42Separator}" Click="SelectAll_Click"
+                            Content="Alle markieren" Style="{StaticResource Chip}" Visibility="Collapsed" />
                 </StackPanel>
             </StackPanel>
 
-            <ListView x:Name="List" Grid.Row="1" Padding="8,0,8,12" IsItemClickEnabled="False"
+            <ListView x:Name="List" Grid.Row="1" Padding="8,0,8,12" CanDragItems="True" DragItemsCompleted="List_DragItemsCompleted"
+                      DragItemsStarting="List_DragItemsStarting" IsItemClickEnabled="False"
                       RightTapped="List_RightTapped" SelectionChanged="List_SelectionChanged" SelectionMode="Extended">
                 <ListView.ItemsPanel>
                     <ItemsPanelTemplate>

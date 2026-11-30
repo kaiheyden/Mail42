@@ -817,6 +817,12 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -846,6 +852,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern long uniffi_mail42_core_fn_method_mailengine_add_imap_account(IntPtr @ptr,RustBuffer @settings,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_apply_moves(IntPtr @ptr,RustBuffer @moves,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -925,6 +935,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_set_account_look(IntPtr @ptr,long @accountId,RustBuffer @label,RustBuffer @logo,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_set_flagged(IntPtr @ptr,long @messageId,sbyte @flagged,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -954,6 +968,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_suggest_contacts(IntPtr @ptr,RustBuffer @query,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_suggest_folders(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1225,6 +1243,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_apply_moves(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_archive_messages(
     );
 
@@ -1301,6 +1323,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_account_look(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_flagged(
     );
 
@@ -1330,6 +1356,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_suggest_contacts(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_suggest_folders(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1396,6 +1426,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_add_imap_account();
             if (checksum != 9442) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_add_imap_account` checksum `9442`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_apply_moves();
+            if (checksum != 14673) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_apply_moves` checksum `14673`, library returned `{checksum}`");
             }
         }
         {
@@ -1513,6 +1549,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_account_look();
+            if (checksum != 22070) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_account_look` checksum `22070`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_flagged();
             if (checksum != 29493) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_flagged` checksum `29493`, library returned `{checksum}`");
@@ -1558,6 +1600,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_suggest_contacts();
             if (checksum != 45451) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_suggest_contacts` checksum `45451`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_suggest_folders();
+            if (checksum != 62680) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_suggest_folders` checksum `62680`, library returned `{checksum}`");
             }
         }
         {
@@ -1850,6 +1898,11 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     long AddImapAccount(ImapAccountSettings @settings);
+    /// <summary>
+    /// Führt bestätigte Vorschläge aus. Lässt sich wie jedes Verschieben zurücknehmen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    MoveOutcome ApplyMoves(List<FolderMove> @moves);
     /// <exception cref="Mail42Exception"></exception>
     MoveOutcome ArchiveMessages(List<long> @messageIds);
     /// <summary>
@@ -1931,6 +1984,11 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     SendOutcome Send(Draft @draft);
+    /// <summary>
+    /// Anzeigename und Logo eines Kontos ändern. Ein leerer Name stellt den Namen des Anbieters wieder her.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void SetAccountLook(long @accountId, string @label, string @logo);
     /// <exception cref="Mail42Exception"></exception>
     void SetFlagged(long @messageId, bool @flagged);
     /// <exception cref="Mail42Exception"></exception>
@@ -1951,6 +2009,13 @@ public interface IMailEngine {
     /// Adressen, die zur Eingabe passen (aus dem bisherigen Mailverkehr).
     /// </summary>
     List<string> SuggestContacts(string @query);
+    /// <summary>
+    /// Schlägt für die Mails im Eingang passende Ordner vor. Gelernt wird aus dem, was schon
+    /// abgelegt ist: Wo liegen frühere Mails desselben Absenders oder derselben Firma? Dazu
+    /// Rechnungen und Newsletter, wenn es einen passenden Ordner gibt. Alles auf diesem Gerät.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<FolderSuggestion> SuggestFolders();
     /// <summary>
     /// Schlägt Servereinstellungen anhand der E-Mail-Adresse vor.
     /// </summary>
@@ -2099,6 +2164,18 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterInt64.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_add_imap_account(thisPtr, FfiConverterTypeImapAccountSettings.INSTANCE.Lower(@settings), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Führt bestätigte Vorschläge aus. Lässt sich wie jedes Verschieben zurücknehmen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public MoveOutcome ApplyMoves(List<FolderMove> @moves) {
+        return CallWithPointer(thisPtr => FfiConverterTypeMoveOutcome.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_apply_moves(thisPtr, FfiConverterSequenceTypeFolderMove.INSTANCE.Lower(@moves), ref _status)
 )));
     }
     
@@ -2319,6 +2396,19 @@ public class MailEngine : IMailEngine, IDisposable {
     }
     
     
+    /// <summary>
+    /// Anzeigename und Logo eines Kontos ändern. Ein leerer Name stellt den Namen des Anbieters wieder her.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void SetAccountLook(long @accountId, string @label, string @logo) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_account_look(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), FfiConverterString.INSTANCE.Lower(@label), FfiConverterString.INSTANCE.Lower(@logo), ref _status)
+));
+    }
+    
+    
+    
     /// <exception cref="Mail42Exception"></exception>
     public void SetFlagged(long @messageId, bool @flagged) {
         CallWithPointer(thisPtr =>
@@ -2396,6 +2486,20 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterSequenceString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_suggest_contacts(thisPtr, FfiConverterString.INSTANCE.Lower(@query), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Schlägt für die Mails im Eingang passende Ordner vor. Gelernt wird aus dem, was schon
+    /// abgelegt ist: Wo liegen frühere Mails desselben Absenders oder derselben Firma? Dazu
+    /// Rechnungen und Newsletter, wenn es einen passenden Ordner gibt. Alles auf diesem Gerät.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<FolderSuggestion> SuggestFolders() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeFolderSuggestion.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_suggest_folders(thisPtr,  ref _status)
 )));
     }
     
@@ -2514,6 +2618,15 @@ class FfiConverterTypeMailEngine: FfiConverter<MailEngine, IntPtr> {
 
 
 
+/// <param name="label">
+/// Anzeigename des Kontos in der App: der Anbieter („Google“) oder ein selbst gewählter Name („Klug“).
+/// </param>
+/// <param name="logo">
+/// Pfad zu einem Logo-Bild, leer = keins.
+/// </param>
+/// <param name="name">
+/// Name der Person, so wie er beim Senden als Absender erscheint.
+/// </param>
 /// <param name="color">
 /// Farbe als #RRGGBB, für den Punkt in der Seitenleiste.
 /// </param>
@@ -2522,6 +2635,17 @@ class FfiConverterTypeMailEngine: FfiConverter<MailEngine, IntPtr> {
 /// </param>
 public record Account (
     long @id, 
+    /// <summary>
+    /// Anzeigename des Kontos in der App: der Anbieter („Google“) oder ein selbst gewählter Name („Klug“).
+    /// </summary>
+    string @label, 
+    /// <summary>
+    /// Pfad zu einem Logo-Bild, leer = keins.
+    /// </summary>
+    string @logo, 
+    /// <summary>
+    /// Name der Person, so wie er beim Senden als Absender erscheint.
+    /// </summary>
     string @name, 
     string @email, 
     AccountKind @kind, 
@@ -2543,6 +2667,8 @@ class FfiConverterTypeAccount: FfiConverterRustBuffer<Account> {
     public override Account Read(BigEndianStream stream) {
         return new Account(
             @id: FfiConverterInt64.INSTANCE.Read(stream),
+            @label: FfiConverterString.INSTANCE.Read(stream),
+            @logo: FfiConverterString.INSTANCE.Read(stream),
             @name: FfiConverterString.INSTANCE.Read(stream),
             @email: FfiConverterString.INSTANCE.Read(stream),
             @kind: FfiConverterTypeAccountKind.INSTANCE.Read(stream),
@@ -2555,6 +2681,8 @@ class FfiConverterTypeAccount: FfiConverterRustBuffer<Account> {
     public override int AllocationSize(Account value) {
         return 0
             + FfiConverterInt64.INSTANCE.AllocationSize(value.@id)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@label)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@logo)
             + FfiConverterString.INSTANCE.AllocationSize(value.@name)
             + FfiConverterString.INSTANCE.AllocationSize(value.@email)
             + FfiConverterTypeAccountKind.INSTANCE.AllocationSize(value.@kind)
@@ -2565,6 +2693,8 @@ class FfiConverterTypeAccount: FfiConverterRustBuffer<Account> {
 
     public override void Write(Account value, BigEndianStream stream) {
             FfiConverterInt64.INSTANCE.Write(value.@id, stream);
+            FfiConverterString.INSTANCE.Write(value.@label, stream);
+            FfiConverterString.INSTANCE.Write(value.@logo, stream);
             FfiConverterString.INSTANCE.Write(value.@name, stream);
             FfiConverterString.INSTANCE.Write(value.@email, stream);
             FfiConverterTypeAccountKind.INSTANCE.Write(value.@kind, stream);
@@ -2911,6 +3041,104 @@ class FfiConverterTypeDraftAttachment: FfiConverterRustBuffer<DraftAttachment> {
             FfiConverterString.INSTANCE.Write(value.@path, stream);
             FfiConverterInt32.INSTANCE.Write(value.@originalIndex, stream);
             FfiConverterString.INSTANCE.Write(value.@sizeLabel, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Eine bestätigte Verschiebung.
+/// </summary>
+public record FolderMove (
+    long @messageId, 
+    string @folderKey
+) {
+}
+
+class FfiConverterTypeFolderMove: FfiConverterRustBuffer<FolderMove> {
+    public static FfiConverterTypeFolderMove INSTANCE = new FfiConverterTypeFolderMove();
+
+    public override FolderMove Read(BigEndianStream stream) {
+        return new FolderMove(
+            @messageId: FfiConverterInt64.INSTANCE.Read(stream),
+            @folderKey: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FolderMove value) {
+        return 0
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@messageId)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@folderKey);
+    }
+
+    public override void Write(FolderMove value, BigEndianStream stream) {
+            FfiConverterInt64.INSTANCE.Write(value.@messageId, stream);
+            FfiConverterString.INSTANCE.Write(value.@folderKey, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Vorschlag, eine Mail in einen Ordner zu legen. Verschoben wird erst nach Bestätigung.
+/// </summary>
+/// <param name="folder_key">
+/// Zielordner (`folder:<id>`).
+/// </param>
+/// <param name="reason">
+/// Warum dieser Ordner, in einem kurzen Satz.
+/// </param>
+public record FolderSuggestion (
+    long @messageId, 
+    string @sender, 
+    string @subject, 
+    string @dateLabel, 
+    /// <summary>
+    /// Zielordner (`folder:<id>`).
+    /// </summary>
+    string @folderKey, 
+    string @folderName, 
+    /// <summary>
+    /// Warum dieser Ordner, in einem kurzen Satz.
+    /// </summary>
+    string @reason
+) {
+}
+
+class FfiConverterTypeFolderSuggestion: FfiConverterRustBuffer<FolderSuggestion> {
+    public static FfiConverterTypeFolderSuggestion INSTANCE = new FfiConverterTypeFolderSuggestion();
+
+    public override FolderSuggestion Read(BigEndianStream stream) {
+        return new FolderSuggestion(
+            @messageId: FfiConverterInt64.INSTANCE.Read(stream),
+            @sender: FfiConverterString.INSTANCE.Read(stream),
+            @subject: FfiConverterString.INSTANCE.Read(stream),
+            @dateLabel: FfiConverterString.INSTANCE.Read(stream),
+            @folderKey: FfiConverterString.INSTANCE.Read(stream),
+            @folderName: FfiConverterString.INSTANCE.Read(stream),
+            @reason: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FolderSuggestion value) {
+        return 0
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@messageId)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@sender)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@subject)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@dateLabel)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@folderKey)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@folderName)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@reason);
+    }
+
+    public override void Write(FolderSuggestion value, BigEndianStream stream) {
+            FfiConverterInt64.INSTANCE.Write(value.@messageId, stream);
+            FfiConverterString.INSTANCE.Write(value.@sender, stream);
+            FfiConverterString.INSTANCE.Write(value.@subject, stream);
+            FfiConverterString.INSTANCE.Write(value.@dateLabel, stream);
+            FfiConverterString.INSTANCE.Write(value.@folderKey, stream);
+            FfiConverterString.INSTANCE.Write(value.@folderName, stream);
+            FfiConverterString.INSTANCE.Write(value.@reason, stream);
     }
 }
 
@@ -3681,11 +3909,25 @@ class FfiConverterTypeSidebarItem: FfiConverterRustBuffer<SidebarItem> {
 
 
 
+/// <param name="account_id">
+/// Konto dieses Abschnitts, 0 bei allgemeinen Abschnitten.
+/// </param>
+/// <param name="logo">
+/// Logo des Kontos (Pfad zu einem Bild), leer = keins.
+/// </param>
 /// <param name="color">
 /// Kontofarbe (#RRGGBB) bei Konto-Abschnitten, sonst leer.
 /// </param>
 public record SidebarSection (
     string @title, 
+    /// <summary>
+    /// Konto dieses Abschnitts, 0 bei allgemeinen Abschnitten.
+    /// </summary>
+    long @accountId, 
+    /// <summary>
+    /// Logo des Kontos (Pfad zu einem Bild), leer = keins.
+    /// </summary>
+    string @logo, 
     /// <summary>
     /// Kontofarbe (#RRGGBB) bei Konto-Abschnitten, sonst leer.
     /// </summary>
@@ -3700,6 +3942,8 @@ class FfiConverterTypeSidebarSection: FfiConverterRustBuffer<SidebarSection> {
     public override SidebarSection Read(BigEndianStream stream) {
         return new SidebarSection(
             @title: FfiConverterString.INSTANCE.Read(stream),
+            @accountId: FfiConverterInt64.INSTANCE.Read(stream),
+            @logo: FfiConverterString.INSTANCE.Read(stream),
             @color: FfiConverterString.INSTANCE.Read(stream),
             @items: FfiConverterSequenceTypeSidebarItem.INSTANCE.Read(stream)
         );
@@ -3708,12 +3952,16 @@ class FfiConverterTypeSidebarSection: FfiConverterRustBuffer<SidebarSection> {
     public override int AllocationSize(SidebarSection value) {
         return 0
             + FfiConverterString.INSTANCE.AllocationSize(value.@title)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@accountId)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@logo)
             + FfiConverterString.INSTANCE.AllocationSize(value.@color)
             + FfiConverterSequenceTypeSidebarItem.INSTANCE.AllocationSize(value.@items);
     }
 
     public override void Write(SidebarSection value, BigEndianStream stream) {
             FfiConverterString.INSTANCE.Write(value.@title, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@accountId, stream);
+            FfiConverterString.INSTANCE.Write(value.@logo, stream);
             FfiConverterString.INSTANCE.Write(value.@color, stream);
             FfiConverterSequenceTypeSidebarItem.INSTANCE.Write(value.@items, stream);
     }
@@ -4825,6 +5073,90 @@ class FfiConverterSequenceTypeDraftAttachment: FfiConverterRustBuffer<List<Draft
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeDraftAttachment.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeFolderMove: FfiConverterRustBuffer<List<FolderMove>> {
+    public static FfiConverterSequenceTypeFolderMove INSTANCE = new FfiConverterSequenceTypeFolderMove();
+
+    public override List<FolderMove> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<FolderMove>(length);
+        var readFn = FfiConverterTypeFolderMove.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<FolderMove> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeFolderMove.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<FolderMove> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeFolderMove.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeFolderSuggestion: FfiConverterRustBuffer<List<FolderSuggestion>> {
+    public static FfiConverterSequenceTypeFolderSuggestion INSTANCE = new FfiConverterSequenceTypeFolderSuggestion();
+
+    public override List<FolderSuggestion> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<FolderSuggestion>(length);
+        var readFn = FfiConverterTypeFolderSuggestion.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<FolderSuggestion> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeFolderSuggestion.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<FolderSuggestion> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeFolderSuggestion.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

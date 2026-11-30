@@ -111,6 +111,55 @@ pub(crate) fn relative(ts: i64, now: DateTime<Local>) -> String {
     }
 }
 
+/// Name des Anbieters aus der Mailadresse: „Google“ für Gmail, sonst der Firmenname aus der Domain.
+pub(crate) fn provider_label(email: &str) -> String {
+    let domain = email.rsplit('@').next().unwrap_or("").trim().to_lowercase();
+    let known = [
+        ("gmail.", "Google"),
+        ("googlemail.", "Google"),
+        ("outlook.", "Outlook"),
+        ("hotmail.", "Outlook"),
+        ("live.", "Outlook"),
+        ("msn.", "Outlook"),
+        ("icloud.", "iCloud"),
+        ("me.com", "iCloud"),
+        ("mac.com", "iCloud"),
+        ("gmx.", "GMX"),
+        ("web.de", "WEB.DE"),
+        ("t-online.", "Telekom"),
+        ("magenta.", "Telekom"),
+        ("yahoo.", "Yahoo"),
+        ("posteo.", "Posteo"),
+        ("mailbox.org", "mailbox.org"),
+        ("freenet.", "freenet"),
+        ("proton.", "Proton"),
+        ("protonmail.", "Proton"),
+    ];
+    if let Some((_, name)) = known.iter().find(|(start, _)| domain.starts_with(start)) {
+        return name.to_string();
+    }
+    // Eigene Domain: „sicherheitstechnik-klug.de“ wird zu „Sicherheitstechnik Klug“.
+    let parts: Vec<&str> = domain.split('.').filter(|p| !p.is_empty()).collect();
+    let company = match parts.len() {
+        0 => return "Konto".into(),
+        1 => parts[0],
+        n if n >= 3 && parts[n - 2].len() <= 3 && parts[n - 1].len() <= 2 => parts[n - 3], // firma.co.uk
+        n => parts[n - 2],
+    };
+    company
+        .split(['-', '_'])
+        .filter(|w| !w.is_empty())
+        .map(|w| {
+            let mut c = w.chars();
+            match c.next() {
+                Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 pub(crate) fn size(bytes: u64) -> String {
     if bytes < 1024 {
         format!("{bytes} B")
@@ -205,6 +254,19 @@ mod tests {
         assert_eq!(initials("Schmidt, Anna"), "SA");
         assert_eq!(initials("info@klug.de"), "I");
         assert_eq!(initials(""), "?");
+    }
+
+    #[test]
+    fn provider_names() {
+        assert_eq!(provider_label("kai@googlemail.com"), "Google");
+        assert_eq!(provider_label("kai@gmail.com"), "Google");
+        assert_eq!(
+            provider_label("k@sicherheitstechnik-klug.de"),
+            "Sicherheitstechnik Klug"
+        );
+        assert_eq!(provider_label("k@mail.firma.co.uk"), "Firma");
+        assert_eq!(provider_label("k@web.de"), "WEB.DE");
+        assert_eq!(provider_label("unsinn"), "Unsinn");
     }
 
     #[test]

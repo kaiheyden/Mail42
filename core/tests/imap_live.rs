@@ -201,6 +201,19 @@ fn sync_against_real_server() {
     assert!(report.errors.is_empty(), "{:?}", report.errors);
     assert_eq!(report.new_messages, 5);
 
+    // Das Konto heißt nach dem Anbieter und lässt sich umbenennen.
+    let acc = engine.accounts().unwrap().remove(0);
+    assert_eq!(acc.label, "Test");
+    assert_eq!(acc.name, "Kai Test");
+    engine
+        .set_account_look(acc.id, "Klug".into(), String::new())
+        .unwrap();
+    assert_eq!(engine.sidebar().unwrap()[1].title, "Klug");
+    engine
+        .set_account_look(acc.id, " ".into(), String::new())
+        .unwrap();
+    assert_eq!(engine.accounts().unwrap()[0].label, "Test");
+
     // Ordner mit deutschen Namen und Rollen.
     let sidebar = engine.sidebar().unwrap();
     let titles: Vec<String> = sidebar[1].items.iter().map(|i| i.title.clone()).collect();

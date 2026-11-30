@@ -54,17 +54,34 @@ public sealed partial class SettingsView : UserControl
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.Children.Add(new Ellipse { Width = 10, Height = 10, Fill = Ui.Brush(a.color), VerticalAlignment = VerticalAlignment.Center });
-            var text = new StackPanel();
-            text.Children.Add(new TextBlock { Text = a.name, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            var detail = a.kind == AccountKind.Demo ? "Beispielmails zum Ausprobieren" : a.email;
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            FrameworkElement mark = new Ellipse { Width = 10, Height = 10, Margin = new Thickness(9, 0, 9, 0), Fill = Ui.Brush(a.color), VerticalAlignment = VerticalAlignment.Center };
+            try
+            {
+                if (!string.IsNullOrEmpty(a.logo) && File.Exists(a.logo))
+                {
+                    mark = new Image { Width = 28, Height = 28, VerticalAlignment = VerticalAlignment.Center, Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(a.logo)) };
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Logo: " + ex.Message);
+            }
+            row.Children.Add(mark);
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock { Text = a.label, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            var detail = a.kind == AccountKind.Demo ? "Beispielmails zum Ausprobieren" : $"{a.name} · {a.email}";
             if (!string.IsNullOrEmpty(a.lastSyncLabel)) detail += " · aktualisiert " + a.lastSyncLabel;
-            text.Children.Add(new TextBlock { Text = detail, FontSize = 12, Opacity = 0.65 });
+            text.Children.Add(new TextBlock { Text = detail, FontSize = 12, Opacity = 0.65, TextTrimming = TextTrimming.CharacterEllipsis });
             Grid.SetColumn(text, 1);
             row.Children.Add(text);
+            var edit = new Button { Content = "Name und Logo", Tag = a };
+            edit.Click += EditLook_Click;
+            Grid.SetColumn(edit, 2);
+            row.Children.Add(edit);
             var remove = new Button { Content = "Entfernen", Tag = a };
             remove.Click += Remove_Click;
-            Grid.SetColumn(remove, 2);
+            Grid.SetColumn(remove, 3);
             row.Children.Add(remove);
             AccountList.Children.Add(row);
         }
@@ -82,7 +99,7 @@ public sealed partial class SettingsView : UserControl
         {
             XamlRoot = XamlRoot,
             RequestedTheme = ActualTheme,
-            Title = $"„{account.name}“ entfernen?",
+            Title = $"„{account.label}“ entfernen?",
             Content = "Die Mails werden nur auf diesem Computer gelöscht. Auf dem Server bleibt alles erhalten.",
             PrimaryButtonText = "Entfernen",
             CloseButtonText = "Abbrechen",
@@ -92,6 +109,81 @@ public sealed partial class SettingsView : UserControl
         await AppCore.Run(en => en.RemoveAccount(account.id));
         await LoadAccountsAsync();
         if (App.Window != null) await App.Window.RefreshSidebarAsync();
+    }
+
+    /// <summary>Anzeigename („Klug“, „Google“) und Logo eines Kontos ändern.</summary>
+    private async void EditLook_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: Account account }) return;
+        try
+        {
+            var logo = account.logo;
+            var name = new TextBox { Header = "Name des Kontos", Text = account.label, PlaceholderText = "Leer lassen für den Namen des Anbieters" };
+            var logoText = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
+            void ShowLogo() => logoText.Text = string.IsNullOrEmpty(logo) ? "Kein Logo, es wird ein Farbpunkt gezeigt." : System.IO.Path.GetFileName(logo);
+            ShowLogo();
+            var choose = new Button { Content = "Logo wählen …" };
+            choose.Click += async (_, _) =>
+            {
+                try
+                {
+                    var picker = new Windows.Storage.Pickers.FileOpenPicker();
+                    WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(App.Window));
+                    foreach (var type in new[] { ".png", ".jpg", ".jpeg", ".ico", ".bmp", ".gif" }) picker.FileTypeFilter.Add(type);
+                    var file = await picker.PickSingleFileAsync();
+                    if (file == null) return;
+                    logo = file.Path;
+                    ShowLogo();
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("Logo wählen: " + ex);
+                }
+            };
+            var clear = new Button { Content = "Logo entfernen" };
+            clear.Click += (_, _) =>
+            {
+                logo = string.Empty;
+                ShowLogo();
+            };
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            buttons.Children.Add(choose);
+            buttons.Children.Add(clear);
+            var content = new StackPanel { Spacing = 12, MinWidth = 380 };
+            content.Children.Add(name);
+            content.Children.Add(buttons);
+            content.Children.Add(logoText);
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                RequestedTheme = ActualTheme,
+                Title = "Name und Logo",
+                Content = content,
+                PrimaryButtonText = "Speichern",
+                CloseButtonText = "Abbrechen",
+                DefaultButton = ContentDialogButton.Primary,
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+            // Das Bild wird in den Datenordner kopiert, damit es bleibt, auch wenn das Original verschwindet.
+            if (!string.IsNullOrEmpty(logo) && logo != account.logo)
+            {
+                var dir = System.IO.Path.Combine(AppCore.DataDir, "Logos");
+                Directory.CreateDirectory(dir);
+                var copy = System.IO.Path.Combine(dir, $"{account.id}-{DateTime.Now:yyyyMMddHHmmss}{System.IO.Path.GetExtension(logo)}");
+                File.Copy(logo, copy, true);
+                logo = copy;
+            }
+            var label = name.Text.Trim();
+            await AppCore.Run(en => en.SetAccountLook(account.id, label, logo));
+            await LoadAccountsAsync();
+            if (App.Window != null) await App.Window.RefreshSidebarAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Konto anpassen: " + ex);
+            App.Window?.ShowMessage(ex.Message);
+        }
     }
 
     private async void AddAccount_Click(object sender, RoutedEventArgs e)

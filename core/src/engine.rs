@@ -155,6 +155,8 @@ impl MailEngine {
                 Ok(Account {
                     unread: s.unread_in_inbox(a.id)?,
                     id: a.id,
+                    label: account_label(&a),
+                    logo: a.logo,
                     name: a.name,
                     email: a.email,
                     kind: a.kind,
@@ -163,6 +165,13 @@ impl MailEngine {
                 })
             })
             .collect()
+    }
+
+    /// Anzeigename und Logo eines Kontos ändern. Ein leerer Name stellt den Namen des Anbieters wieder her.
+    pub fn set_account_look(&self, account_id: i64, label: String, logo: String) -> Result<()> {
+        let s = self.store();
+        s.account(account_id)?;
+        s.set_account_look(account_id, label.trim(), logo.trim())
     }
 
     /// Legt das Demo-Postfach mit Beispielmails an (nur einmal).
@@ -289,6 +298,8 @@ impl MailEngine {
         };
         let mut sections = vec![SidebarSection {
             title: String::new(),
+            account_id: 0,
+            logo: String::new(),
             color: String::new(),
             items: vec![
                 item("home".into(), "Start", SidebarIcon::Home, 0, 0),
@@ -356,7 +367,9 @@ impl MailEngine {
                 })
                 .collect();
             sections.push(SidebarSection {
-                title: a.name,
+                title: account_label(&a),
+                account_id: a.id,
+                logo: a.logo.clone(),
                 color: a.color,
                 items,
             });
@@ -365,6 +378,8 @@ impl MailEngine {
         if !categories.is_empty() {
             let palette = crate::theme::category_palette();
             sections.push(SidebarSection {
+                account_id: 0,
+                logo: String::new(),
                 title: "Kategorien".into(),
                 color: String::new(),
                 items: categories
@@ -624,6 +639,140 @@ impl MailEngine {
         self.push(0)
     }
 
+    // ---------- Schlaues ----------
+
+    /// Schlägt für die Mails im Eingang passende Ordner vor. Gelernt wird aus dem, was schon
+    /// abgelegt ist: Wo liegen frühere Mails desselben Absenders oder derselben Firma? Dazu
+    /// Rechnungen und Newsletter, wenn es einen passenden Ordner gibt. Alles auf diesem Gerät.
+    pub fn suggest_folders(&self) -> Result<Vec<FolderSuggestion>> {
+        use std::collections::HashMap;
+        let s = self.store();
+        let now = Local::now();
+        let mut out = vec![];
+        for account in s.accounts()? {
+            let folders = s.folders(account.id)?;
+            let name_of: HashMap<i64, String> =
+                folders.iter().map(|f| (f.id, f.name.clone())).collect();
+            // Absender -> (Ordner -> Anzahl), ebenso für die Firma (Domain).
+            let mut by_sender: HashMap<String, HashMap<i64, u32>> = HashMap::new();
+            let mut by_domain: HashMap<String, HashMap<i64, u32>> = HashMap::new();
+            for (email, folder, count) in s.filed_by_sender(account.id)? {
+                if let Some(domain) = company_domain(&email) {
+                    *by_domain
+                        .entry(domain)
+                        .or_default()
+                        .entry(folder)
+                        .or_default() += count;
+                }
+                *by_sender
+                    .entry(email)
+                    .or_default()
+                    .entry(folder)
+                    .or_default() += count;
+            }
+            let best = |m: &HashMap<i64, u32>| -> Option<(i64, u32)> {
+                m.iter()
+                    .map(|(f, c)| (*f, *c))
+                    .max_by_key(|(f, c)| (*c, std::cmp::Reverse(*f)))
+            };
+            let by_name = |words: &[&str]| {
+                folders.iter().find(|f| {
+                    f.role == FolderRole::Other
+                        && words.iter().any(|w| f.name.to_lowercase().contains(w))
+                })
+            };
+            let invoices = by_name(&["rechnung", "beleg", "buchhaltung"]);
+            let newsletters = by_name(&["newsletter", "später lesen"]);
+
+            for m in s.list(&MessageFilter::AccountInbox(account.id), None, 500)? {
+                let email = m.from_email.to_lowercase();
+                let sender = if m.from_name.is_empty() {
+                    m.from_email.clone()
+                } else {
+                    m.from_name.clone()
+                };
+                let mails = |n: u32| {
+                    if n == 1 {
+                        "1 Mail".to_string()
+                    } else {
+                        format!("{n} Mails")
+                    }
+                };
+                let pick: Option<(i64, String)> =
+                    if let Some((f, c)) = by_sender.get(&email).and_then(&best) {
+                        Some((
+                            f,
+                            format!(
+                                "{} von {sender} {} schon dort",
+                                mails(c),
+                                if c == 1 { "liegt" } else { "liegen" }
+                            ),
+                        ))
+                    } else if let Some((f, c)) = company_domain(&email)
+                        .and_then(|d| by_domain.get(&d))
+                        .and_then(&best)
+                        .filter(|(_, c)| *c >= 2)
+                    {
+                        Some((f, format!("{} derselben Firma liegen schon dort", mails(c))))
+                    } else if let (true, Some(f)) = (m.is_invoice, invoices) {
+                        Some((f.id, "Sieht nach einer Rechnung aus".to_string()))
+                    } else if let (true, Some(f)) = (m.is_newsletter, newsletters) {
+                        Some((f.id, "Ist ein Newsletter".to_string()))
+                    } else {
+                        None
+                    };
+                if let Some((folder, reason)) = pick {
+                    out.push(FolderSuggestion {
+                        message_id: m.id,
+                        sender,
+                        subject: if m.subject.is_empty() {
+                            "(Kein Betreff)".into()
+                        } else {
+                            m.subject.clone()
+                        },
+                        date_label: format::list_date(m.date, now),
+                        folder_key: format!("folder:{folder}"),
+                        folder_name: name_of.get(&folder).cloned().unwrap_or_default(),
+                        reason,
+                    });
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Führt bestätigte Vorschläge aus. Lässt sich wie jedes Verschieben zurücknehmen.
+    pub fn apply_moves(&self, moves: Vec<FolderMove>) -> Result<MoveOutcome> {
+        let mut by_folder: Vec<(String, Vec<i64>)> = vec![];
+        for m in moves {
+            match by_folder.iter_mut().find(|(k, _)| *k == m.folder_key) {
+                Some((_, ids)) => ids.push(m.message_id),
+                None => by_folder.push((m.folder_key, vec![m.message_id])),
+            }
+        }
+        let mut ids = vec![];
+        let mut folders = 0;
+        let mut last = String::new();
+        for (key, group) in by_folder {
+            let out = self.move_messages(group, key)?;
+            if !out.ids.is_empty() {
+                folders += 1;
+                last = out.message;
+            }
+            ids.extend(out.ids);
+        }
+        let message = match (ids.len(), folders) {
+            (0, _) => "Nichts zu verschieben".to_string(),
+            (_, 1) => last,
+            (n, f) => format!("{n} Mails in {f} Ordner einsortiert"),
+        };
+        Ok(MoveOutcome {
+            ids,
+            message,
+            undo_seconds: imap_sync::UNDO_SECONDS as u32,
+        })
+    }
+
     // ---------- Schreiben ----------
 
     /// Leerer Entwurf. `account_id` 0 nimmt das erste Konto.
@@ -768,6 +917,45 @@ impl MailEngine {
     }
 }
 
+/// Anzeigename eines Kontos: selbst gewählt, sonst der Anbieter aus der Adresse.
+fn account_label(a: &crate::store::AccountRow) -> String {
+    if !a.label.trim().is_empty() {
+        a.label.trim().to_string()
+    } else if a.kind == AccountKind::Demo {
+        a.name.clone()
+    } else {
+        format::provider_label(&a.email)
+    }
+}
+
+/// Domain einer Firma. Bei Sammelanbietern (Gmail, GMX …) sagt die Domain nichts über die Firma.
+fn company_domain(email: &str) -> Option<String> {
+    let domain = email.rsplit('@').next()?.to_lowercase();
+    const SHARED: [&str; 16] = [
+        "gmail.",
+        "googlemail.",
+        "outlook.",
+        "hotmail.",
+        "live.",
+        "msn.",
+        "icloud.",
+        "me.com",
+        "gmx.",
+        "web.de",
+        "t-online.",
+        "yahoo.",
+        "posteo.",
+        "mailbox.org",
+        "freenet.",
+        "proton",
+    ];
+    if domain.is_empty() || !email.contains('@') || SHARED.iter().any(|s| domain.starts_with(s)) {
+        None
+    } else {
+        Some(domain)
+    }
+}
+
 /// Wohin eine Mail soll: in den Ordner mit einer Rolle (Papierkorb, Archiv) oder in einen bestimmten.
 enum Relocate {
     Role(FolderRole),
@@ -864,6 +1052,7 @@ impl MailEngine {
         let mut moved = vec![];
         let mut erased = 0;
         let mut target_name = String::new();
+        let mut foreign = false;
         for id in ids {
             let Ok(row) = s.message(id) else { continue }; // inzwischen verschwunden
             let folders = s.folders(row.account_id)?;
@@ -871,6 +1060,7 @@ impl MailEngine {
                 Relocate::Folder(folder_id) => {
                     // Verschieben geht nur innerhalb desselben Kontos; fremde Mails bleiben liegen.
                     let Some(f) = folders.iter().find(|f| f.id == *folder_id) else {
+                        foreign = true;
                         continue;
                     };
                     Some((f.id, f.name.clone()))
@@ -934,7 +1124,11 @@ impl MailEngine {
             format!("{n} Mails")
         };
         let message = if n == 0 {
-            "Nichts zu verschieben".to_string()
+            if foreign {
+                "Verschieben geht nur innerhalb desselben Kontos.".to_string()
+            } else {
+                "Nichts zu verschieben".to_string()
+            }
         } else if erased == n {
             format!("{mails} endgültig gelöscht")
         } else {
@@ -1198,6 +1392,41 @@ mod tests {
     }
 
     #[test]
+    fn folders_are_suggested_from_what_is_already_filed() {
+        let (e, _d) = engine();
+        e.add_demo_account().unwrap();
+        let all = e.suggest_folders().unwrap();
+        // Thomas Weber hat schon zwei Mails im Projektordner, seine neue Einladung gehört dazu.
+        let weber = all.iter().find(|s| s.sender == "Thomas Weber").unwrap();
+        assert_eq!(weber.folder_name, "Kita Nord");
+        assert_eq!(weber.reason, "2 Mails von Thomas Weber liegen schon dort");
+        // Für Absender ohne Vorgeschichte gibt es keinen Vorschlag.
+        assert!(all.iter().all(|s| s.sender != "Anna Schmidt"));
+
+        let inbox_before = e.messages("all-inboxes".into(), None).unwrap().len();
+        let moves: Vec<FolderMove> = all
+            .iter()
+            .map(|s| FolderMove {
+                message_id: s.message_id,
+                folder_key: s.folder_key.clone(),
+            })
+            .collect();
+        let out = e.apply_moves(moves).unwrap();
+        assert_eq!(out.ids.len(), all.len());
+        assert_eq!(
+            e.messages("all-inboxes".into(), None).unwrap().len(),
+            inbox_before - all.len()
+        );
+        // Zurücknehmen geht wie bei jedem Verschieben.
+        assert_eq!(e.undo_move(out.ids).unwrap() as usize, all.len());
+        assert_eq!(
+            e.messages("all-inboxes".into(), None).unwrap().len(),
+            inbox_before
+        );
+        assert!(e.apply_moves(vec![]).unwrap().ids.is_empty());
+    }
+
+    #[test]
     fn subfolders_hang_under_inbox_and_ui_state_is_kept() {
         let (e, _d) = engine();
         e.add_demo_account().unwrap();
@@ -1311,6 +1540,8 @@ mod tests {
                  ALTER TABLE messages DROP COLUMN orig_uid;
                  ALTER TABLE messages DROP COLUMN expunge;
                  ALTER TABLE messages DROP COLUMN moved_at;
+                 ALTER TABLE accounts DROP COLUMN label;
+                 ALTER TABLE accounts DROP COLUMN logo;
                  PRAGMA user_version = 0;",
             )
             .unwrap();

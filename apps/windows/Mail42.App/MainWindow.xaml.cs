@@ -191,6 +191,12 @@ public sealed partial class MainWindow : Window
                 Navigate("all-inboxes", newest.Count > 0 ? newest[0].id : 0);
                 if (newest.Count > 0) await ComposeAsync("reply", newest[0].id);
                 break;
+            case "sort":
+                // Der Dialog „Mails in Ordner sortieren“ über dem Posteingang.
+                Navigate("all-inboxes");
+                await Task.Delay(1500);
+                _ = ShowFolderSortAsync();
+                break;
             case "settings":
                 _currentKey = "settings";
                 Nav.Content = new SettingsView();
@@ -246,7 +252,11 @@ public sealed partial class MainWindow : Window
         _navItems.Clear();
         foreach (var section in sections)
         {
-            if (!string.IsNullOrEmpty(section.title))
+            if (section.accountId != 0)
+            {
+                Nav.MenuItems.Add(MakeAccountHeader(section));
+            }
+            else if (!string.IsNullOrEmpty(section.title))
             {
                 // Die Überschrift kann nur Text zeigen (so ist das Steuerelement gebaut).
                 Nav.MenuItems.Add(new NavigationViewItemHeader { Content = section.title.ToUpperInvariant(), FontSize = 11, CharacterSpacing = 40, Opacity = 0.62 });
@@ -285,6 +295,31 @@ public sealed partial class MainWindow : Window
         _ = AppCore.Run(e => e.SetUiState("expanded_folders", value));
     }
 
+    /// <summary>Kopf eines Kontos in der Seitenleiste: Logo (oder Farbpunkt) und Name, z. B. „Google“ oder „Klug“.</summary>
+    private static NavigationViewItem MakeAccountHeader(SidebarSection section)
+    {
+        IconElement icon = new FontIcon { Glyph = "\uECCC", FontSize = 15, Foreground = Ui.Brush(string.IsNullOrEmpty(section.color) ? "#8E8E93" : section.color) };
+        try
+        {
+            if (!string.IsNullOrEmpty(section.logo) && File.Exists(section.logo))
+            {
+                icon = new ImageIcon { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(section.logo)) };
+            }
+        }
+        catch (Exception e)
+        {
+            Log.Write("Logo: " + e.Message);
+        }
+        return new NavigationViewItem
+        {
+            Content = new TextBlock { Text = section.title, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
+            Icon = icon,
+            SelectsOnInvoked = false,
+            IsTabStop = false,
+            Margin = new Thickness(0, 10, 0, 0),
+        };
+    }
+
     private static NavigationViewItem MakeItem(SidebarItem item)
     {
         var grid = new Grid { ColumnSpacing = 8 };
@@ -304,13 +339,37 @@ public sealed partial class MainWindow : Window
             icon.Glyph = "\uECCC";
             if (!string.IsNullOrEmpty(item.color)) icon.Foreground = Ui.Brush(item.color);
         }
-        return new NavigationViewItem
+        var nav = new NavigationViewItem
         {
             Content = grid,
             Tag = item.key,
             Icon = icon,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
+        if (item.key.StartsWith("folder:", StringComparison.Ordinal))
+        {
+            // Mails aus der Liste lassen sich auf einen Ordner ziehen.
+            nav.AllowDrop = true;
+            nav.DragOver += Folder_DragOver;
+            nav.Drop += Folder_Drop;
+        }
+        return nav;
+    }
+
+    private static void Folder_DragOver(object sender, DragEventArgs e)
+    {
+        if (MailView.DraggedIds is not { Count: > 0 } ids) return;
+        e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
+        e.DragUIOverride.Caption = ids.Count == 1 ? "Hierhin verschieben" : $"{ids.Count} Mails hierhin verschieben";
+        e.Handled = true;
+    }
+
+    private static async void Folder_Drop(object sender, DragEventArgs e)
+    {
+        if (sender is not NavigationViewItem { Tag: string key } || MailView.DraggedIds is not { Count: > 0 } ids) return;
+        e.Handled = true;
+        var view = App.Window?._mailView;
+        if (view != null) await view.MoveToFolderAsync(ids.ToList(), key);
     }
 
     private void SelectKey(string key)
@@ -482,6 +541,69 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// „Mails in Ordner sortieren“: Der Kern schlägt für Mails im Posteingang einen Ordner vor.
+    /// Verschoben wird erst nach der Bestätigung, und auch dann lässt es sich zurücknehmen.
+    /// </summary>
+    private async void AiSort_Click(object sender, RoutedEventArgs e) => await ShowFolderSortAsync();
+
+    public async Task ShowFolderSortAsync()
+    {
+        try
+        {
+            var suggestions = await AppCore.Run(en => en.SuggestFolders());
+            var boxes = new List<CheckBox>();
+            var list = new StackPanel { Spacing = 2 };
+            foreach (var s in suggestions)
+            {
+                var text = new StackPanel { Spacing = 1 };
+                text.Children.Add(new TextBlock { Text = $"{s.sender}: {s.subject}", FontSize = 13.5, TextTrimming = TextTrimming.CharacterEllipsis });
+                text.Children.Add(new TextBlock { Text = $"nach „{s.folderName}“ · {s.reason}", FontSize = 12, Opacity = 0.65, TextTrimming = TextTrimming.CharacterEllipsis });
+                var box = new CheckBox { Content = text, IsChecked = true, Tag = s, HorizontalAlignment = HorizontalAlignment.Stretch };
+                boxes.Add(box);
+                list.Children.Add(box);
+            }
+
+            var content = new StackPanel { Spacing = 12, Width = 520 };
+            content.Children.Add(new TextBlock
+            {
+                TextWrapping = TextWrapping.Wrap,
+                Opacity = 0.8,
+                Text = suggestions.Count == 0
+                    ? "Im Posteingang liegt gerade nichts, das zu einem deiner Ordner passt. Mail42 lernt aus dem, was du selbst schon abgelegt hast."
+                    : "Mail42 schlägt diese Ordner vor. Nimm den Haken weg, wo es nicht passt. Verschoben wird erst, wenn du bestätigst.",
+            });
+            if (suggestions.Count > 0) content.Children.Add(new ScrollViewer { Content = list, MaxHeight = 380 });
+
+            var dialog = new ContentDialog
+            {
+                XamlRoot = Root.XamlRoot,
+                RequestedTheme = Root.ActualTheme,
+                Title = "Mails in Ordner sortieren",
+                Content = content,
+                CloseButtonText = suggestions.Count == 0 ? "Schließen" : "Abbrechen",
+                DefaultButton = suggestions.Count == 0 ? ContentDialogButton.Close : ContentDialogButton.Primary,
+            };
+            if (suggestions.Count > 0) dialog.PrimaryButtonText = "Verschieben";
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+            var moves = boxes.Where(b => b.IsChecked == true && b.Tag is FolderSuggestion)
+                .Select(b => (FolderSuggestion)b.Tag)
+                .Select(s => new FolderMove(s.messageId, s.folderKey))
+                .ToList();
+            if (moves.Count == 0) return;
+            var outcome = await AppCore.Run(en => en.ApplyMoves(moves));
+            ShowMoved(outcome);
+            if (Nav.Content is HomeView home) await home.LoadAsync();
+            else if (Nav.Content == _mailView && _mailView != null) await _mailView.RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Ordner sortieren: " + ex);
+            ShowMessage(ex.Message);
+        }
+    }
+
     private void Theme_Click(object sender, RoutedEventArgs e)
     {
         var settings = AppCore.Engine.Settings();
@@ -495,11 +617,13 @@ public sealed partial class MainWindow : Window
     {
         var on = ThemeService.Settings.aiEnabled;
         var colors = ThemeService.For(Root.ActualTheme).colors;
-        AiLabel.Text = on ? "KI an" : "KI aus";
+        AiLabel.Text = on ? "KI" : "KI aus";
         AiButton.Background = on ? Ui.Brush(colors.aiBackground) : new SolidColorBrush(Colors.Transparent);
         var foreground = Ui.Brush(on ? colors.accent : colors.textSecondary);
         AiLabel.Foreground = foreground;
         AiIcon.Foreground = foreground;
+        AiChevron.Foreground = foreground;
+        AiToggleItem.IsChecked = on;
         ThemeIcon.Glyph = IsDark ? "" : "";
     }
 

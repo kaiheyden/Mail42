@@ -16,6 +16,7 @@ Stand: 30.11.2026. Reihenfolge von Kai so freigegeben. Was fertig ist, steht im 
 - Mails werden abgeschottet und ohne Skripte angezeigt (gibt es schon, siehe ARCHITEKTUR.md).
 - Moderne Anmeldung (OAuth2 mit zweitem Faktor) für Microsoft 365 und Google.
 - Signierte App mit sicheren automatischen Updates.
+- Updates kommen vom eigenen Server (Strato, dort laufen auch der Mail-MCP und der Leitstand) und werden zentral verwaltet: Kai gibt eine Version frei, die Apps der Kollegen holen sie sich selbst. Jedes Update ist signiert und wird vor dem Einspielen geprüft. Ist der Server nicht erreichbar, läuft die App normal weiter. Schrittweise Freigabe (erst ein Testrechner, dann alle) und Zurückrollen auf die vorige Version. Später über denselben Weg zentrale Vorgaben für alle Arbeitsplätze.
 
 ## 3. Verschlüsselung und Datenschutz (direkt danach)
 

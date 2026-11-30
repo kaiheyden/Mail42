@@ -89,6 +89,10 @@ pub(crate) struct AccountRow {
     pub smtp_host: String,
     pub smtp_port: u16,
     pub smtp_security: Security,
+    /// Anzeigename des Kontos („Google“, „Klug“). Leer = aus der Adresse ableiten.
+    pub label: String,
+    /// Pfad zu einem Logo-Bild, leer = keins.
+    pub logo: String,
 }
 
 #[derive(Debug, Clone)]
@@ -201,6 +205,8 @@ fn account_from_row(r: &Row<'_>) -> rusqlite::Result<AccountRow> {
         smtp_host: r.get(10)?,
         smtp_port: r.get(11)?,
         smtp_security: Security::parse(&r.get::<_, String>(12)?),
+        label: r.get(13)?,
+        logo: r.get(14)?,
     })
 }
 
@@ -260,6 +266,16 @@ impl Store {
                  ALTER TABLE messages ADD COLUMN expunge INTEGER NOT NULL DEFAULT 0;
                  ALTER TABLE messages ADD COLUMN moved_at INTEGER NOT NULL DEFAULT 0;
                  PRAGMA user_version = 2;
+                 COMMIT;",
+            )?;
+        }
+        if version < 3 {
+            // Konten bekommen einen eigenen Anzeigenamen („Google“, „Klug“) und ein Logo.
+            conn.execute_batch(
+                "BEGIN;
+                 ALTER TABLE accounts ADD COLUMN label TEXT NOT NULL DEFAULT '';
+                 ALTER TABLE accounts ADD COLUMN logo TEXT NOT NULL DEFAULT '';
+                 PRAGMA user_version = 3;
                  COMMIT;",
             )?;
         }
@@ -346,7 +362,7 @@ impl Store {
 
     pub fn accounts(&self) -> Result<Vec<AccountRow>> {
         let mut st = self.conn.prepare(
-            "SELECT id,kind,name,email,color,imap_host,imap_port,imap_security,username,last_sync,smtp_host,smtp_port,smtp_security FROM accounts ORDER BY id",
+            "SELECT id,kind,name,email,color,imap_host,imap_port,imap_security,username,last_sync,smtp_host,smtp_port,smtp_security,label,logo FROM accounts ORDER BY id",
         )?;
         let rows = st
             .query_map([], account_from_row)?
@@ -357,12 +373,20 @@ impl Store {
     pub fn account(&self, id: i64) -> Result<AccountRow> {
         self.conn
             .query_row(
-                "SELECT id,kind,name,email,color,imap_host,imap_port,imap_security,username,last_sync,smtp_host,smtp_port,smtp_security FROM accounts WHERE id=?1",
+                "SELECT id,kind,name,email,color,imap_host,imap_port,imap_security,username,last_sync,smtp_host,smtp_port,smtp_security,label,logo FROM accounts WHERE id=?1",
                 [id],
                 account_from_row,
             )
             .optional()?
             .ok_or_else(|| crate::Mail42Error::NotFound(format!("Konto {id}")))
+    }
+
+    pub fn set_account_look(&self, id: i64, label: &str, logo: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE accounts SET label=?2, logo=?3 WHERE id=?1",
+            params![id, label, logo],
+        )?;
+        Ok(())
     }
 
     pub fn delete_account(&self, id: i64) -> Result<()> {
@@ -719,6 +743,19 @@ impl Store {
         self.conn
             .execute("UPDATE messages SET raw=?2 WHERE id=?1", params![id, raw])?;
         Ok(())
+    }
+
+    /// Wo Mails eines Absenders bisher abgelegt wurden: (Absender, Ordner, Anzahl), nur eigene Ordner.
+    pub fn filed_by_sender(&self, account_id: i64) -> Result<Vec<(String, i64, u32)>> {
+        let mut st = self.conn.prepare(
+            "SELECT lower(m.from_email), m.folder_id, COUNT(*) FROM messages m JOIN folders f ON f.id=m.folder_id
+             WHERE m.account_id=?1 AND f.role='other' AND m.expunge=0 AND m.from_email<>''
+             GROUP BY lower(m.from_email), m.folder_id",
+        )?;
+        let rows = st
+            .query_map([account_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
     }
 
     /// Nach dem Antworten: Die Ursprungsmail gilt als beantwortet.

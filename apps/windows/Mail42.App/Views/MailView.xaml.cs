@@ -23,6 +23,7 @@ public sealed partial class MailView : UserControl
     private string _filter = "all";
     private List<MessageItem> _all = new();
     private List<MessageItem> _items = new();
+    private string _sort = "newest";
     private int _loadVersion;
     private bool _restoring; // Auswahl wird gerade vom Programm gesetzt, nicht vom Menschen
 
@@ -47,6 +48,8 @@ public sealed partial class MailView : UserControl
         _markReadDelay.IsRepeating = false;
         _markReadDelay.Tick += async (_, _) => await MarkSelectedReadAsync();
 
+        _sort = AppCore.Engine.UiState("sort") is { Length: > 0 } saved_sort ? saved_sort : "newest";
+        (_sort switch { "oldest" => SortOldest, "sender" => SortSender, "subject" => SortSubject, _ => SortNewest }).IsChecked = true;
         Reader.ActionRequested += (action, anchor) => _ = RunActionAsync(action, anchor);
         Loaded += (_, _) => UpdateChips();
     }
@@ -126,13 +129,29 @@ public sealed partial class MailView : UserControl
             "important" => _all.Where(i => i.Row.important).ToList(),
             _ => _all,
         };
-        // Der Kern liefert die Zeilen schon nach Gruppen sortiert; hier nur noch zusammenfassen.
+        // Der Kern liefert die Zeilen nach Gruppen und neueste zuerst. Andere Reihenfolgen entstehen hier.
+        Func<MessageItem, string> section = i => i.Row.section;
+        switch (_sort)
+        {
+            case "oldest":
+                _items = _items.AsEnumerable().Reverse().ToList();
+                break;
+            case "sender":
+                _items = _items.OrderBy(i => i.Sender, StringComparer.CurrentCultureIgnoreCase).ThenByDescending(i => i.Row.timestamp).ToList();
+                section = i => i.Sender;
+                break;
+            case "subject":
+                _items = _items.OrderBy(i => PlainSubject(i.Subject), StringComparer.CurrentCultureIgnoreCase).ThenByDescending(i => i.Row.timestamp).ToList();
+                section = _ => string.Empty;
+                break;
+        }
         var groups = new List<MessageGroup>();
         foreach (var item in _items)
         {
-            if (groups.Count == 0 || groups[^1].Key != item.Row.section)
+            var key = section(item);
+            if (groups.Count == 0 || groups[^1].Key != key)
             {
-                groups.Add(new MessageGroup(item.Row.section));
+                groups.Add(new MessageGroup(key));
             }
             groups[^1].Add(item);
         }
@@ -200,6 +219,59 @@ public sealed partial class MailView : UserControl
         }
         if (item.Unread) _markReadDelay.Start();
         await Reader.ShowAsync(item);
+    }
+
+    /// <summary>Betreff ohne „AW:“, „WG:“ und Ähnliches, damit ein Gespräch beim Sortieren zusammenbleibt.</summary>
+    private static string PlainSubject(string subject)
+    {
+        var s = subject.TrimStart();
+        while (true)
+        {
+            var cut = s.IndexOf(':');
+            if (cut is < 2 or > 3) return s;
+            var prefix = s[..cut].ToLowerInvariant();
+            if (prefix is not ("aw" or "re" or "wg" or "fw" or "fwd")) return s;
+            s = s[(cut + 1)..].TrimStart();
+        }
+    }
+
+    private bool _selecting;
+
+    /// <summary>„Auswählen“: Häkchen an jeder Mail, ein Klick markiert oder entfernt die Markierung.</summary>
+    private void SelectMode_Click(object sender, RoutedEventArgs e) => SetSelecting(!_selecting);
+
+    private void SetSelecting(bool on)
+    {
+        if (_selecting == on) return;
+        _selecting = on;
+        var keep = Selected.Select(i => i.Id).ToHashSet();
+        _restoring = true;
+        try
+        {
+            List.SelectionMode = on ? ListViewSelectionMode.Multiple : ListViewSelectionMode.Extended;
+        }
+        finally
+        {
+            _restoring = false;
+        }
+        SelectLabel.Text = on ? "Fertig" : "Auswählen";
+        SelectAllButton.Visibility = Ui.Visible(on);
+        // Beim Beenden bleibt höchstens eine Mail offen, sonst wäre unklar, was noch markiert ist.
+        SelectIds(on || keep.Count == 1 ? keep : new HashSet<long>());
+    }
+
+    private void SelectAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (List.SelectedItems.Count == _items.Count) List.SelectedItems.Clear();
+        else List.SelectAll();
+    }
+
+    private void Sort_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not RadioMenuFlyoutItem { Tag: string sort } || sort == _sort) return;
+        _sort = sort;
+        _ = AppCore.Run(en => en.SetUiState("sort", sort));
+        ShowItems(Selected.Select(i => i.Id).ToHashSet());
     }
 
     private void Chip_Click(object sender, RoutedEventArgs e)
@@ -395,6 +467,42 @@ public sealed partial class MailView : UserControl
         }
     }
 
+    // ---------- Ziehen in einen Ordner ----------
+
+    /// <summary>Mails, die gerade mit der Maus gezogen werden (sonst null). Die Seitenleiste fragt danach.</summary>
+    public static IReadOnlyList<long>? DraggedIds { get; private set; }
+
+    private void List_DragItemsStarting(object sender, DragItemsStartingEventArgs e)
+    {
+        var dragged = e.Items.OfType<MessageItem>().ToList();
+        if (dragged.Count == 0)
+        {
+            e.Cancel = true;
+            return;
+        }
+        DraggedIds = dragged.Select(i => i.Id).ToList();
+        e.Data.SetText(string.Join("\n", dragged.Select(i => i.Subject)));
+        e.Data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
+    }
+
+    private void List_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args) => DraggedIds = null;
+
+    /// <summary>Mails in einen Ordner der Seitenleiste verschieben (nach dem Ziehen dorthin).</summary>
+    public async Task MoveToFolderAsync(List<long> ids, string folderKey)
+    {
+        try
+        {
+            var items = _items.Where(i => ids.Contains(i.Id)).ToList();
+            if (items.Count == 0) return;
+            await RelocateAsync(items, e => e.MoveMessages(ids, folderKey));
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Ziehen: " + ex);
+            App.Window?.ShowMessage(ex.Message);
+        }
+    }
+
     /// <summary>Rechtsklick auf eine Mail: Menü für diese Mail oder, wenn sie zur Auswahl gehört, für alle ausgewählten.</summary>
     private async void List_RightTapped(object sender, RightTappedRoutedEventArgs e)
     {
@@ -473,6 +581,7 @@ public sealed partial class MailView : UserControl
         await LoadAsync("all-inboxes");
         SelectIds(new HashSet<long> { delete });
         await RunActionAsync("delete");
+        SetSelecting(true);
         SelectIds(select.ToHashSet());
     }
 

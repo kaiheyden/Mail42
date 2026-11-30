@@ -38,6 +38,11 @@ impl Security {
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Account {
     pub id: i64,
+    /// Anzeigename des Kontos in der App: der Anbieter („Google“) oder ein selbst gewählter Name („Klug“).
+    pub label: String,
+    /// Pfad zu einem Logo-Bild, leer = keins.
+    pub logo: String,
+    /// Name der Person, so wie er beim Senden als Absender erscheint.
     pub name: String,
     pub email: String,
     pub kind: AccountKind,
@@ -152,6 +157,10 @@ pub struct SidebarItem {
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct SidebarSection {
     pub title: String,
+    /// Konto dieses Abschnitts, 0 bei allgemeinen Abschnitten.
+    pub account_id: i64,
+    /// Logo des Kontos (Pfad zu einem Bild), leer = keins.
+    pub logo: String,
     /// Kontofarbe (#RRGGBB) bei Konto-Abschnitten, sonst leer.
     pub color: String,
     pub items: Vec<SidebarItem>,
@@ -348,4 +357,27 @@ pub struct SendOutcome {
     pub message: String,
     /// Hinweis, wenn zwar gesendet wurde, aber etwas Nebensächliches nicht geklappt hat. Sonst leer.
     pub warning: String,
+}
+
+// ---------- Schlaues ----------
+
+/// Vorschlag, eine Mail in einen Ordner zu legen. Verschoben wird erst nach Bestätigung.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FolderSuggestion {
+    pub message_id: i64,
+    pub sender: String,
+    pub subject: String,
+    pub date_label: String,
+    /// Zielordner (`folder:<id>`).
+    pub folder_key: String,
+    pub folder_name: String,
+    /// Warum dieser Ordner, in einem kurzen Satz.
+    pub reason: String,
+}
+
+/// Eine bestätigte Verschiebung.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FolderMove {
+    pub message_id: i64,
+    pub folder_key: String,
 }

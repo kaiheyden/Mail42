@@ -50,29 +50,55 @@ pub(crate) fn waiting(store: &Store) -> Result<Vec<MsgRow>> {
 
 pub(crate) fn invoices(store: &Store) -> Result<Vec<MsgRow>> {
     let since = chrono::Utc::now().timestamp() - 30 * DAY;
-    Ok(store.list(&MessageFilter::Invoices, None, 200)?.into_iter().filter(|m| m.date >= since).collect())
+    Ok(store
+        .list(&MessageFilter::Invoices, None, 200)?
+        .into_iter()
+        .filter(|m| m.date >= since)
+        .collect())
 }
 
 pub(crate) fn newsletters(store: &Store) -> Result<Vec<MsgRow>> {
-    Ok(store.list(&MessageFilter::Newsletters, None, 300)?.into_iter().filter(|m| !m.seen).collect())
+    Ok(store
+        .list(&MessageFilter::Newsletters, None, 300)?
+        .into_iter()
+        .filter(|m| !m.seen)
+        .collect())
 }
 
 pub(crate) fn invites(store: &Store) -> Result<Vec<MsgRow>> {
     let since = chrono::Utc::now().timestamp() - 30 * DAY;
-    Ok(store.list(&MessageFilter::Invites, None, 100)?.into_iter().filter(|m| m.date >= since).collect())
+    Ok(store
+        .list(&MessageFilter::Invites, None, 100)?
+        .into_iter()
+        .filter(|m| m.date >= since)
+        .collect())
 }
 
 fn items(rows: &[MsgRow], subtitle: impl Fn(&MsgRow) -> String) -> Vec<TileItem> {
     rows.iter()
         .take(3)
-        .map(|m| TileItem { message_id: m.id, title: sender(m), subtitle: subtitle(m) })
+        .map(|m| TileItem {
+            message_id: m.id,
+            title: sender(m),
+            subtitle: subtitle(m),
+        })
         .collect()
 }
 
 pub(crate) fn build(store: &Store, settings: &AppSettings, dark: bool) -> Result<HomeScreen> {
     let now = Local::now();
-    let palette = if dark { crate::theme::dark_colors() } else { crate::theme::light_colors() };
-    let subject = |m: &MsgRow| if m.subject.is_empty() { "(Kein Betreff)".to_string() } else { m.subject.clone() };
+    let palette = if dark {
+        crate::theme::dark_colors()
+    } else {
+        crate::theme::light_colors()
+    };
+    let subject = |m: &MsgRow| {
+        if m.subject.is_empty() {
+            "(Kein Betreff)".to_string()
+        } else {
+            m.subject.clone()
+        }
+    };
 
     let important = important(store)?;
     let waiting = waiting(store)?;
@@ -108,7 +134,12 @@ pub(crate) fn build(store: &Store, settings: &AppSettings, dark: bool) -> Result
             kind: TileKind::ImportantToday,
             title: "Wichtig heute".into(),
             headline: important.len().to_string(),
-            caption: count_caption(important.len(), "wichtige Mail", "wichtige Mails", "Nichts Dringendes"),
+            caption: count_caption(
+                important.len(),
+                "wichtige Mail",
+                "wichtige Mails",
+                "Nichts Dringendes",
+            ),
             items: items(&important, subject),
             mailbox_key: "smart:important".into(),
             ai_summary: String::new(),
@@ -118,8 +149,15 @@ pub(crate) fn build(store: &Store, settings: &AppSettings, dark: bool) -> Result
             kind: TileKind::WaitingForReply,
             title: "Wartet auf Antwort".into(),
             headline: waiting.len().to_string(),
-            caption: count_caption(waiting.len(), "Person wartet auf dich", "Personen warten auf dich", "Niemand wartet"),
-            items: items(&waiting, |m| format!("seit {}", format::list_date(m.date, now))),
+            caption: count_caption(
+                waiting.len(),
+                "Person wartet auf dich",
+                "Personen warten auf dich",
+                "Niemand wartet",
+            ),
+            items: items(&waiting, |m| {
+                format!("seit {}", format::list_date(m.date, now))
+            }),
             mailbox_key: "smart:waiting".into(),
             ai_summary: String::new(),
             accent: palette.flag.clone(),
@@ -128,7 +166,12 @@ pub(crate) fn build(store: &Store, settings: &AppSettings, dark: bool) -> Result
             kind: TileKind::Invitations,
             title: "Termine und Einladungen".into(),
             headline: invites.len().to_string(),
-            caption: count_caption(invites.len(), "Einladung", "Einladungen", "Keine offenen Einladungen"),
+            caption: count_caption(
+                invites.len(),
+                "Einladung",
+                "Einladungen",
+                "Keine offenen Einladungen",
+            ),
             items: items(&invites, subject),
             mailbox_key: "smart:invites".into(),
             ai_summary: String::new(),
@@ -138,7 +181,12 @@ pub(crate) fn build(store: &Store, settings: &AppSettings, dark: bool) -> Result
             kind: TileKind::Invoices,
             title: "Rechnungen und Belege".into(),
             headline: invoices.len().to_string(),
-            caption: count_caption(invoices.len(), "in den letzten 30 Tagen", "in den letzten 30 Tagen", "Keine neuen Rechnungen"),
+            caption: count_caption(
+                invoices.len(),
+                "in den letzten 30 Tagen",
+                "in den letzten 30 Tagen",
+                "Keine neuen Rechnungen",
+            ),
             items: items(&invoices, subject),
             mailbox_key: "smart:invoices".into(),
             ai_summary: String::new(),
@@ -148,7 +196,12 @@ pub(crate) fn build(store: &Store, settings: &AppSettings, dark: bool) -> Result
             kind: TileKind::Newsletters,
             title: "Newsletter".into(),
             headline: newsletters.len().to_string(),
-            caption: count_caption(newsletters.len(), "ungelesener Newsletter", "ungelesene Newsletter", "Alles gelesen"),
+            caption: count_caption(
+                newsletters.len(),
+                "ungelesener Newsletter",
+                "ungelesene Newsletter",
+                "Alles gelesen",
+            ),
             items: items(&newsletters, subject),
             mailbox_key: "smart:newsletters".into(),
             ai_summary: String::new(),

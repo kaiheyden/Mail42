@@ -2,14 +2,35 @@
 
 use chrono::{DateTime, Datelike, Local, TimeZone, Timelike};
 
-const WEEKDAYS: [&str; 7] = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
+const WEEKDAYS: [&str; 7] = [
+    "Montag",
+    "Dienstag",
+    "Mittwoch",
+    "Donnerstag",
+    "Freitag",
+    "Samstag",
+    "Sonntag",
+];
 const MONTHS: [&str; 12] = [
-    "Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober",
-    "November", "Dezember",
+    "Januar",
+    "Februar",
+    "März",
+    "April",
+    "Mai",
+    "Juni",
+    "Juli",
+    "August",
+    "September",
+    "Oktober",
+    "November",
+    "Dezember",
 ];
 
 fn local(ts: i64) -> DateTime<Local> {
-    Local.timestamp_opt(ts, 0).single().unwrap_or_else(Local::now)
+    Local
+        .timestamp_opt(ts, 0)
+        .single()
+        .unwrap_or_else(Local::now)
 }
 
 /// Datum in der Nachrichtenliste: „14:32“, „Gestern“, „Montag“, „28.11.26“.
@@ -87,15 +108,33 @@ pub(crate) fn size(bytes: u64) -> String {
 pub(crate) fn initials(name: &str) -> String {
     let words: Vec<&str> = name
         .split(|c: char| c.is_whitespace() || c == '@' || c == '.' || c == ',')
-        .filter(|w| w.chars().next().map(|c| c.is_alphanumeric()).unwrap_or(false))
+        .filter(|w| {
+            w.chars()
+                .next()
+                .map(|c| c.is_alphanumeric())
+                .unwrap_or(false)
+        })
         .collect();
     let mut out = String::new();
     if let Some(first) = words.first() {
-        out.extend(first.chars().next().map(|c| c.to_uppercase()).into_iter().flatten());
+        out.extend(
+            first
+                .chars()
+                .next()
+                .map(|c| c.to_uppercase())
+                .into_iter()
+                .flatten(),
+        );
     }
     if words.len() > 1 && !name.contains('@') {
         if let Some(last) = words.last() {
-            out.extend(last.chars().next().map(|c| c.to_uppercase()).into_iter().flatten());
+            out.extend(
+                last.chars()
+                    .next()
+                    .map(|c| c.to_uppercase())
+                    .into_iter()
+                    .flatten(),
+            );
         }
     }
     if out.is_empty() {
@@ -121,10 +160,22 @@ mod tests {
     #[test]
     fn list_dates() {
         let now = Local.with_ymd_and_hms(2026, 11, 30, 15, 0, 0).unwrap();
-        let today = Local.with_ymd_and_hms(2026, 11, 30, 9, 5, 0).unwrap().timestamp();
-        let yesterday = Local.with_ymd_and_hms(2026, 11, 29, 22, 0, 0).unwrap().timestamp();
-        let thursday = Local.with_ymd_and_hms(2026, 11, 26, 8, 0, 0).unwrap().timestamp();
-        let old = Local.with_ymd_and_hms(2026, 10, 3, 8, 0, 0).unwrap().timestamp();
+        let today = Local
+            .with_ymd_and_hms(2026, 11, 30, 9, 5, 0)
+            .unwrap()
+            .timestamp();
+        let yesterday = Local
+            .with_ymd_and_hms(2026, 11, 29, 22, 0, 0)
+            .unwrap()
+            .timestamp();
+        let thursday = Local
+            .with_ymd_and_hms(2026, 11, 26, 8, 0, 0)
+            .unwrap()
+            .timestamp();
+        let old = Local
+            .with_ymd_and_hms(2026, 10, 3, 8, 0, 0)
+            .unwrap()
+            .timestamp();
         assert_eq!(list_date(today, now), "09:05");
         assert_eq!(list_date(yesterday, now), "Gestern");
         assert_eq!(list_date(thursday, now), "Donnerstag");

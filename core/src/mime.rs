@@ -51,23 +51,39 @@ pub(crate) fn display_addr(name: &str, email: &str) -> String {
     }
 }
 
-const INVOICE_WORDS: [&str; 7] =
-    ["rechnung", "invoice", "beleg", "quittung", "receipt", "zahlungserinnerung", "gutschrift"];
+const INVOICE_WORDS: [&str; 7] = [
+    "rechnung",
+    "invoice",
+    "beleg",
+    "quittung",
+    "receipt",
+    "zahlungserinnerung",
+    "gutschrift",
+];
 
 pub(crate) fn summarize(raw: &[u8], fallback_date: i64) -> Parsed {
     let Some(m) = parse(raw) else {
-        return Parsed { subject: "(Nicht lesbar)".into(), date: fallback_date, ..Default::default() };
+        return Parsed {
+            subject: "(Nicht lesbar)".into(),
+            date: fallback_date,
+            ..Default::default()
+        };
     };
     let from = addr_list(m.from());
     let (from_name, from_email) = from.into_iter().next().unwrap_or_default();
     let subject = m.subject().unwrap_or("").trim().to_string();
-    let attachment_names: Vec<String> =
-        m.attachments().map(|p| p.attachment_name().unwrap_or("").to_lowercase()).collect();
+    let attachment_names: Vec<String> = m
+        .attachments()
+        .map(|p| p.attachment_name().unwrap_or("").to_lowercase())
+        .collect();
     let has_invite = m.parts.iter().any(|p| {
         p.content_type()
             .map(|ct| {
                 ct.ctype().eq_ignore_ascii_case("text")
-                    && ct.subtype().map(|s| s.eq_ignore_ascii_case("calendar")).unwrap_or(false)
+                    && ct
+                        .subtype()
+                        .map(|s| s.eq_ignore_ascii_case("calendar"))
+                        .unwrap_or(false)
             })
             .unwrap_or(false)
     }) || attachment_names.iter().any(|n| n.ends_with(".ics"));
@@ -85,7 +101,8 @@ pub(crate) fn summarize(raw: &[u8], fallback_date: i64) -> Parsed {
         to_emails,
         date: m.date().map(|d| d.to_timestamp()).unwrap_or(fallback_date),
         preview: preview_text(&m),
-        has_attachments: m.attachment_count() > 0 && !attachment_names.iter().all(|n| n.ends_with(".ics")),
+        has_attachments: m.attachment_count() > 0
+            && !attachment_names.iter().all(|n| n.ends_with(".ics")),
         is_newsletter: m.header("List-Unsubscribe").is_some() || m.header("List-Id").is_some(),
         has_invite,
         is_invoice,
@@ -132,10 +149,21 @@ const FONT_STACK: &str =
     "'Segoe UI Variable Text','Segoe UI',-apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif";
 
 /// Baut das komplette HTML-Dokument für den Lesebereich.
-pub(crate) fn render(raw: &[u8], colors: &ThemeColors, typo: &ThemeTypography, dark: bool) -> Rendered {
+pub(crate) fn render(
+    raw: &[u8],
+    colors: &ThemeColors,
+    typo: &ThemeTypography,
+    dark: bool,
+) -> Rendered {
     let Some(m) = parse(raw) else {
         return Rendered {
-            html_document: wrap_document("<p>Diese Nachricht konnte nicht gelesen werden.</p>", colors, typo, false, dark),
+            html_document: wrap_document(
+                "<p>Diese Nachricht konnte nicht gelesen werden.</p>",
+                colors,
+                typo,
+                false,
+                dark,
+            ),
             plain_text: String::new(),
             remote_blocked: false,
             to: vec![],
@@ -144,7 +172,10 @@ pub(crate) fn render(raw: &[u8], colors: &ThemeColors, typo: &ThemeTypography, d
         };
     };
     let plain_text = m.body_text(0).map(|t| t.into_owned()).unwrap_or_default();
-    let real_html = m.html_part(0).map(|p| matches!(p.body, PartType::Html(_))).unwrap_or(false);
+    let real_html = m
+        .html_part(0)
+        .map(|p| matches!(p.body, PartType::Html(_)))
+        .unwrap_or(false);
 
     let (body, is_html, remote_blocked) = if real_html {
         let mut html = m.body_html(0).map(|t| t.into_owned()).unwrap_or_default();
@@ -183,15 +214,21 @@ pub(crate) fn render(raw: &[u8], colors: &ThemeColors, typo: &ThemeTypography, d
     }
 }
 
-fn visible_attachments<'a>(m: &'a Message<'a>) -> impl Iterator<Item = &'a mail_parser::MessagePart<'a>> {
-    m.attachments().filter(|p| p.content_id().is_none() || p.attachment_name().is_some())
+fn visible_attachments<'a>(
+    m: &'a Message<'a>,
+) -> impl Iterator<Item = &'a mail_parser::MessagePart<'a>> {
+    m.attachments()
+        .filter(|p| p.content_id().is_none() || p.attachment_name().is_some())
 }
 
 /// Name und Inhalt des n-ten sichtbaren Anhangs (gleiche Reihenfolge wie in [`render`]).
 pub(crate) fn attachment(raw: &[u8], index: usize) -> Option<(String, Vec<u8>)> {
     let m = parse(raw)?;
     let part = visible_attachments(&m).nth(index)?;
-    Some((part.attachment_name().unwrap_or("Anhang").to_string(), part.contents().to_vec()))
+    Some((
+        part.attachment_name().unwrap_or("Anhang").to_string(),
+        part.contents().to_vec(),
+    ))
 }
 
 fn inline_cid_images(m: &Message<'_>, mut html: String) -> String {
@@ -224,7 +261,11 @@ fn text_to_html(text: &str) -> String {
             out.push_str("</blockquote>");
             in_quote = false;
         }
-        let content = if quoted { line.trim_start().trim_start_matches('>').trim_start() } else { line };
+        let content = if quoted {
+            line.trim_start().trim_start_matches('>').trim_start()
+        } else {
+            line
+        };
         out.push_str(&linkify(&html_escape::encode_text(content)));
         out.push('\n');
     }
@@ -254,13 +295,25 @@ fn css_color(hex: &str) -> String {
     // #AARRGGBB → rgba(), #RRGGBB bleibt.
     if hex.len() == 9 {
         let p = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).unwrap_or(0);
-        format!("rgba({},{},{},{:.3})", p(3), p(5), p(7), p(1) as f64 / 255.0)
+        format!(
+            "rgba({},{},{},{:.3})",
+            p(3),
+            p(5),
+            p(7),
+            p(1) as f64 / 255.0
+        )
     } else {
         hex.to_string()
     }
 }
 
-fn wrap_document(body: &str, c: &ThemeColors, t: &ThemeTypography, is_html: bool, dark: bool) -> String {
+fn wrap_document(
+    body: &str,
+    c: &ThemeColors,
+    t: &ThemeTypography,
+    is_html: bool,
+    dark: bool,
+) -> String {
     let font = if t.font_family.trim().is_empty() {
         FONT_STACK.to_string()
     } else {
@@ -336,7 +389,12 @@ anbei die Rechnung.\r\n\
     #[test]
     fn render_blocks_scripts_and_remote_images() {
         let raw = b"From: a@b.de\r\nSubject: x\r\nContent-Type: text/html\r\n\r\n<p>Hi<img src=\"https://tracker.example/p.gif\"></p>";
-        let r = render(raw, &crate::theme::light_colors(), &crate::theme::build_theme(&Default::default(), false).typography, false);
+        let r = render(
+            raw,
+            &crate::theme::light_colors(),
+            &crate::theme::build_theme(&Default::default(), false).typography,
+            false,
+        );
         assert!(r.remote_blocked);
         assert!(r.html_document.contains("default-src 'none'"));
     }

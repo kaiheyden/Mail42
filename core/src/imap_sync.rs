@@ -90,28 +90,49 @@ pub(crate) fn sync_account(store: &Mutex<Store>, account: &AccountRow) -> Result
     let result = sync_with_session(store, account, &mut session);
     let _ = session.logout();
     if result.is_ok() {
-        store.lock().unwrap().set_last_sync(account.id, chrono::Utc::now().timestamp())?;
+        store
+            .lock()
+            .unwrap()
+            .set_last_sync(account.id, chrono::Utc::now().timestamp())?;
     }
     result
 }
 
-fn sync_with_session(store: &Mutex<Store>, account: &AccountRow, session: &mut Session<Conn>) -> Result<u32> {
+fn sync_with_session(
+    store: &Mutex<Store>,
+    account: &AccountRow,
+    session: &mut Session<Conn>,
+) -> Result<u32> {
     push_pending_flags(store, account, session)?;
 
     // 1. Ordner
     let names = session.list(Some(""), Some("*")).map_err(conn_err)?;
     let mut folders: Vec<(i64, String, FolderRole)> = vec![];
     for name in names.iter() {
-        let attrs: Vec<String> = name.attributes().iter().map(|a| format!("{a:?}").to_lowercase()).collect();
-        if attrs.iter().any(|a| a.contains("noselect") || a.contains("nonexistent")) {
+        let attrs: Vec<String> = name
+            .attributes()
+            .iter()
+            .map(|a| format!("{a:?}").to_lowercase())
+            .collect();
+        if attrs
+            .iter()
+            .any(|a| a.contains("noselect") || a.contains("nonexistent"))
+        {
             continue;
         }
         let path = name.name().to_string();
         let delim = name.delimiter().unwrap_or("/");
         let role = detect_role(&path, delim, &attrs);
-        let depth = if role == FolderRole::Other { path.matches(delim).count() as u32 } else { 0 };
+        let depth = if role == FolderRole::Other {
+            path.matches(delim).count() as u32
+        } else {
+            0
+        };
         let display = display_name(&path, delim, role);
-        let id = store.lock().unwrap().upsert_folder(account.id, &path, &display, role, depth)?;
+        let id = store
+            .lock()
+            .unwrap()
+            .upsert_folder(account.id, &path, &display, role, depth)?;
         folders.push((id, path, role));
     }
     folders.sort_by_key(|f| f.2.order());
@@ -130,22 +151,41 @@ fn sync_with_session(store: &Mutex<Store>, account: &AccountRow, session: &mut S
         let server_uids: BTreeSet<u32> = if mailbox.exists == 0 {
             BTreeSet::new()
         } else {
-            session.uid_search("ALL").map_err(conn_err)?.into_iter().collect()
+            session
+                .uid_search("ALL")
+                .map_err(conn_err)?
+                .into_iter()
+                .collect()
         };
-        let keep: Vec<u32> = server_uids.iter().rev().take(keep_count(role)).copied().collect();
+        let keep: Vec<u32> = server_uids
+            .iter()
+            .rev()
+            .take(keep_count(role))
+            .copied()
+            .collect();
         let keep_set: HashSet<u32> = keep.iter().copied().collect();
         let known = store.lock().unwrap().known_uids(folder_id)?;
 
         // Auf dem Server gelöschte oder zu alte Mails lokal entfernen.
-        let gone: Vec<i64> = known.iter().filter(|(uid, _)| !keep_set.contains(uid)).map(|(_, id)| *id).collect();
+        let gone: Vec<i64> = known
+            .iter()
+            .filter(|(uid, _)| !keep_set.contains(uid))
+            .map(|(_, id)| *id)
+            .collect();
         if !gone.is_empty() {
             store.lock().unwrap().delete_messages(&gone)?;
         }
 
         // Status bekannter Mails auffrischen.
-        let known_keep: Vec<u32> = keep.iter().filter(|u| known.contains_key(u)).copied().collect();
+        let known_keep: Vec<u32> = keep
+            .iter()
+            .filter(|u| known.contains_key(u))
+            .copied()
+            .collect();
         for chunk in known_keep.chunks(500) {
-            let fetches = session.uid_fetch(uid_set(chunk), "(UID FLAGS)").map_err(conn_err)?;
+            let fetches = session
+                .uid_fetch(uid_set(chunk), "(UID FLAGS)")
+                .map_err(conn_err)?;
             let s = store.lock().unwrap();
             for f in fetches.iter() {
                 let Some(uid) = f.uid else { continue };
@@ -157,9 +197,16 @@ fn sync_with_session(store: &Mutex<Store>, account: &AccountRow, session: &mut S
         }
 
         // Neue Mails holen (neueste zuerst).
-        let new_uids: Vec<u32> = keep.iter().filter(|u| !known.contains_key(u)).copied().collect();
+        let new_uids: Vec<u32> = keep
+            .iter()
+            .filter(|u| !known.contains_key(u))
+            .copied()
+            .collect();
         for chunk in new_uids.chunks(40) {
-            let sizes = session.uid_fetch(uid_set(chunk), "(UID RFC822.SIZE)").map_err(conn_err)?;
+            let sizes = session
+                .uid_fetch(uid_set(chunk), "(UID RFC822.SIZE)")
+                .map_err(conn_err)?;
+            #[allow(clippy::type_complexity)]
             let (small, large): (Vec<(u32, u32)>, Vec<(u32, u32)>) = sizes
                 .iter()
                 .filter_map(|f| f.uid.map(|u| (u, f.size.unwrap_or(0))))
@@ -173,9 +220,14 @@ fn sync_with_session(store: &Mutex<Store>, account: &AccountRow, session: &mut S
                     .map_err(conn_err)?;
                 let s = store.lock().unwrap();
                 for f in fetches.iter() {
-                    let (Some(uid), Some(body)) = (f.uid, f.body()) else { continue };
+                    let (Some(uid), Some(body)) = (f.uid, f.body()) else {
+                        continue;
+                    };
                     let fl = Flags::from(f.flags());
-                    let parsed = mime::summarize(body, f.internal_date().map(|d| d.timestamp()).unwrap_or(0));
+                    let parsed = mime::summarize(
+                        body,
+                        f.internal_date().map(|d| d.timestamp()).unwrap_or(0),
+                    );
                     s.insert_message(
                         account.id,
                         folder_id,
@@ -194,13 +246,21 @@ fn sync_with_session(store: &Mutex<Store>, account: &AccountRow, session: &mut S
             }
             if !large.is_empty() {
                 let fetches = session
-                    .uid_fetch(uid_set(&large), "(UID FLAGS INTERNALDATE BODY.PEEK[HEADER])")
+                    .uid_fetch(
+                        uid_set(&large),
+                        "(UID FLAGS INTERNALDATE BODY.PEEK[HEADER])",
+                    )
                     .map_err(conn_err)?;
                 let s = store.lock().unwrap();
                 for f in fetches.iter() {
-                    let (Some(uid), Some(header)) = (f.uid, f.header()) else { continue };
+                    let (Some(uid), Some(header)) = (f.uid, f.header()) else {
+                        continue;
+                    };
                     let fl = Flags::from(f.flags());
-                    let mut parsed = mime::summarize(header, f.internal_date().map(|d| d.timestamp()).unwrap_or(0));
+                    let mut parsed = mime::summarize(
+                        header,
+                        f.internal_date().map(|d| d.timestamp()).unwrap_or(0),
+                    );
                     parsed.has_attachments = true;
                     s.insert_message(
                         account.id,
@@ -232,7 +292,11 @@ pub(crate) fn push_only(store: &Mutex<Store>, account: &AccountRow) -> Result<()
 }
 
 /// Lokal geänderte Lese-/Markierungszustände zum Server schreiben.
-fn push_pending_flags(store: &Mutex<Store>, account: &AccountRow, session: &mut Session<Conn>) -> Result<()> {
+fn push_pending_flags(
+    store: &Mutex<Store>,
+    account: &AccountRow,
+    session: &mut Session<Conn>,
+) -> Result<()> {
     let pending = store.lock().unwrap().pending_flags(account.id)?;
     let mut current: Option<String> = None;
     for (id, path, uid, seen, flagged) in pending {
@@ -243,8 +307,16 @@ fn push_pending_flags(store: &Mutex<Store>, account: &AccountRow, session: &mut 
             current = Some(path.clone());
         }
         let set = uid.to_string();
-        let seen_cmd = if seen { "+FLAGS.SILENT (\\Seen)" } else { "-FLAGS.SILENT (\\Seen)" };
-        let flag_cmd = if flagged { "+FLAGS.SILENT (\\Flagged)" } else { "-FLAGS.SILENT (\\Flagged)" };
+        let seen_cmd = if seen {
+            "+FLAGS.SILENT (\\Seen)"
+        } else {
+            "-FLAGS.SILENT (\\Seen)"
+        };
+        let flag_cmd = if flagged {
+            "+FLAGS.SILENT (\\Flagged)"
+        } else {
+            "-FLAGS.SILENT (\\Flagged)"
+        };
         session.uid_store(&set, seen_cmd).map_err(conn_err)?;
         session.uid_store(&set, flag_cmd).map_err(conn_err)?;
         store.lock().unwrap().clear_pending(id)?;
@@ -253,10 +325,17 @@ fn push_pending_flags(store: &Mutex<Store>, account: &AccountRow, session: &mut 
 }
 
 /// Eine einzelne große Mail beim Öffnen nachladen.
-pub(crate) fn fetch_raw(store: &Mutex<Store>, account: &AccountRow, folder_path: &str, uid: u32) -> Result<Vec<u8>> {
+pub(crate) fn fetch_raw(
+    store: &Mutex<Store>,
+    account: &AccountRow,
+    folder_path: &str,
+    uid: u32,
+) -> Result<Vec<u8>> {
     let mut session = connect_account(store, account)?;
     session.examine(folder_path).map_err(conn_err)?;
-    let fetches = session.uid_fetch(uid.to_string(), "(UID BODY.PEEK[])").map_err(conn_err)?;
+    let fetches = session
+        .uid_fetch(uid.to_string(), "(UID BODY.PEEK[])")
+        .map_err(conn_err)?;
     let raw = fetches
         .iter()
         .find_map(|f| f.body().map(|b| b.to_vec()))
@@ -275,7 +354,12 @@ struct Flags {
 impl From<&[imap::types::Flag<'_>]> for Flags {
     fn from(flags: &[imap::types::Flag<'_>]) -> Self {
         use imap::types::Flag;
-        let mut out = Flags { seen: false, flagged: false, answered: false, keywords: vec![] };
+        let mut out = Flags {
+            seen: false,
+            flagged: false,
+            answered: false,
+            keywords: vec![],
+        };
         for f in flags {
             match f {
                 Flag::Seen => out.seen = true,
@@ -331,7 +415,11 @@ pub(crate) fn uid_set(uids: &[u32]) -> String {
             i += 1;
             end = sorted[i];
         }
-        parts.push(if start == end { start.to_string() } else { format!("{start}:{end}") });
+        parts.push(if start == end {
+            start.to_string()
+        } else {
+            format!("{start}:{end}")
+        });
         i += 1;
     }
     parts.join(",")
@@ -353,15 +441,28 @@ fn detect_role(path: &str, delim: &str, attrs: &[String]) -> FolderRole {
     }
     let leaf = decode_utf7(path.rsplit(delim).next().unwrap_or(path)).to_lowercase();
     // Nur Ordner auf oberster Ebene (oder direkt unter INBOX) bekommen eine Rolle.
-    let top = !path.contains(delim) || path.to_uppercase().starts_with(&format!("INBOX{delim}")) && path.matches(delim).count() == 1;
+    let top = !path.contains(delim)
+        || path.to_uppercase().starts_with(&format!("INBOX{delim}"))
+            && path.matches(delim).count() == 1;
     if !top {
         return FolderRole::Other;
     }
     match leaf.as_str() {
-        "sent" | "sent items" | "sent messages" | "sent mail" | "gesendet" | "gesendete elemente"
-        | "gesendete objekte" | "gesendete nachrichten" => FolderRole::Sent,
+        "sent"
+        | "sent items"
+        | "sent messages"
+        | "sent mail"
+        | "gesendet"
+        | "gesendete elemente"
+        | "gesendete objekte"
+        | "gesendete nachrichten" => FolderRole::Sent,
         "drafts" | "draft" | "entwürfe" | "entwuerfe" => FolderRole::Drafts,
-        "trash" | "deleted" | "deleted items" | "deleted messages" | "papierkorb" | "gelöschte elemente"
+        "trash"
+        | "deleted"
+        | "deleted items"
+        | "deleted messages"
+        | "papierkorb"
+        | "gelöschte elemente"
         | "gelöschte objekte" => FolderRole::Trash,
         "junk" | "spam" | "junk e-mail" | "junk-e-mail" | "junk email" => FolderRole::Junk,
         "archive" | "archiv" | "archives" => FolderRole::Archive,
@@ -406,7 +507,11 @@ pub(crate) fn decode_utf7(s: &str) -> String {
             );
             match engine.decode(b64.as_bytes()) {
                 Ok(bytes) => {
-                    let units: Vec<u16> = bytes.chunks(2).filter(|c| c.len() == 2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
+                    let units: Vec<u16> = bytes
+                        .chunks(2)
+                        .filter(|c| c.len() == 2)
+                        .map(|c| u16::from_be_bytes([c[0], c[1]]))
+                        .collect();
                     out.push_str(&String::from_utf16_lossy(&units));
                 }
                 Err(_) => {
@@ -443,7 +548,10 @@ mod tests {
     #[test]
     fn roles() {
         assert_eq!(detect_role("INBOX", "/", &[]), FolderRole::Inbox);
-        assert_eq!(detect_role("Gesendete Elemente", "/", &[]), FolderRole::Sent);
+        assert_eq!(
+            detect_role("Gesendete Elemente", "/", &[]),
+            FolderRole::Sent
+        );
         assert_eq!(detect_role("INBOX.Sent", ".", &[]), FolderRole::Sent);
         assert_eq!(detect_role("Entw&APw-rfe", "/", &[]), FolderRole::Drafts);
         assert_eq!(detect_role("Projekte/Sent", "/", &[]), FolderRole::Other);

@@ -124,10 +124,12 @@ pub(crate) fn dark_colors() -> ThemeColors {
 }
 
 pub(crate) fn category_palette() -> Vec<String> {
-    ["#E5484D", "#F76B15", "#FFC53D", "#30A46C", "#0A6CFF", "#8E4EC6", "#D6409F", "#8D8D93"]
-        .iter()
-        .map(|c| c.to_string())
-        .collect()
+    [
+        "#E5484D", "#F76B15", "#FFC53D", "#30A46C", "#0A6CFF", "#8E4EC6", "#D6409F", "#8D8D93",
+    ]
+    .iter()
+    .map(|c| c.to_string())
+    .collect()
 }
 
 /// Ruhige Farben für Absender-Kreise und Kontopunkte.
@@ -175,7 +177,9 @@ mod tests {
     use super::*;
 
     fn valid(c: &str) -> bool {
-        (c.len() == 7 || c.len() == 9) && c.starts_with('#') && c[1..].chars().all(|x| x.is_ascii_hexdigit())
+        (c.len() == 7 || c.len() == 9)
+            && c.starts_with('#')
+            && c[1..].chars().all(|x| x.is_ascii_hexdigit())
     }
 
     #[test]
@@ -184,9 +188,23 @@ mod tests {
             let t = build_theme(&AppSettings::default(), dark);
             let c = t.colors;
             for v in [
-                c.background, c.sidebar, c.list, c.surface, c.surface_hover, c.text_primary,
-                c.text_secondary, c.text_tertiary, c.separator, c.accent, c.on_accent, c.selection,
-                c.hover, c.unread_dot, c.flag, c.danger, c.success,
+                c.background,
+                c.sidebar,
+                c.list,
+                c.surface,
+                c.surface_hover,
+                c.text_primary,
+                c.text_secondary,
+                c.text_tertiary,
+                c.separator,
+                c.accent,
+                c.on_accent,
+                c.selection,
+                c.hover,
+                c.unread_dot,
+                c.flag,
+                c.danger,
+                c.success,
             ] {
                 assert!(valid(&v), "{v}");
             }

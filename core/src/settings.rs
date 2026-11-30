@@ -96,7 +96,10 @@ impl AppSettings {
                 }
                 .into(),
             ),
-            ("start_on_home", if self.start_on_home { "1" } else { "0" }.into()),
+            (
+                "start_on_home",
+                if self.start_on_home { "1" } else { "0" }.into(),
+            ),
         ]
     }
 
@@ -123,7 +126,9 @@ impl AppSettings {
                 Some("local") => AiProvider::Local,
                 _ => d.ai_provider,
             },
-            start_on_home: get("start_on_home").map(|v| v == "1").unwrap_or(d.start_on_home),
+            start_on_home: get("start_on_home")
+                .map(|v| v == "1")
+                .unwrap_or(d.start_on_home),
         }
     }
 }

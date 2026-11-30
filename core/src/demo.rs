@@ -251,7 +251,12 @@ Freundliche Grüße\nSteuerbüro Lindner",
 }
 
 fn rfc2822(ts: i64) -> String {
-    Local.timestamp_opt(ts, 0).single().unwrap_or_else(Local::now).format("%a, %d %b %Y %H:%M:%S %z").to_string()
+    Local
+        .timestamp_opt(ts, 0)
+        .single()
+        .unwrap_or_else(Local::now)
+        .format("%a, %d %b %Y %H:%M:%S %z")
+        .to_string()
 }
 
 fn build_raw(m: &DemoMail, ts: i64, n: usize) -> Vec<u8> {
@@ -310,7 +315,10 @@ fn encode_header(v: &str) -> String {
             &v[lt..]
         );
     }
-    format!("=?utf-8?B?{}?=", base64::engine::general_purpose::STANDARD.encode(v.as_bytes()))
+    format!(
+        "=?utf-8?B?{}?=",
+        base64::engine::general_purpose::STANDARD.encode(v.as_bytes())
+    )
 }
 
 pub(crate) fn create(store: &Store) -> Result<i64> {
@@ -339,7 +347,13 @@ pub(crate) fn create(store: &Store) -> Result<i64> {
         ids.insert(role, store.upsert_folder(account_id, path, name, role, 0)?);
     }
     store.upsert_folder(account_id, "Projekte", "Projekte", FolderRole::Other, 0)?;
-    store.upsert_folder(account_id, "Projekte/Kita Nord", "Kita Nord", FolderRole::Other, 1)?;
+    store.upsert_folder(
+        account_id,
+        "Projekte/Kita Nord",
+        "Kita Nord",
+        FolderRole::Other,
+        1,
+    )?;
 
     let now = chrono::Utc::now().timestamp();
     for (n, m) in mails().iter().enumerate() {

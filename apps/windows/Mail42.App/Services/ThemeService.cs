@@ -22,9 +22,9 @@ public static class ThemeService
         Light = AppCore.Engine.Theme(false);
         Dark = AppCore.Engine.Theme(true);
         var res = Application.Current.Resources;
-        var light = Build(Light);
-        res.ThemeDictionaries["Light"] = light;
-        res.ThemeDictionaries["Default"] = light;
+        // Jedes Wörterbuch darf nur einmal eingehängt werden, daher zwei getrennte für hell.
+        res.ThemeDictionaries["Light"] = Build(Light);
+        res.ThemeDictionaries["Default"] = Build(Light);
         res.ThemeDictionaries["Dark"] = Build(Dark);
 
         var t = Light.typography;

@@ -19,6 +19,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Version>0.1.0</Version>
+    <!-- Kleiner und schneller: nur deutsche/englische Sprachressourcen, Start ohne JIT-Wartezeit. -->
+    <SatelliteResourceLanguages>de;en</SatelliteResourceLanguages>
+    <PublishReadyToRun>true</PublishReadyToRun>
     <Product>Mail42</Product>
     <Description>Mail42 – E-Mail, klar und ruhig.</Description>
     <!-- Ordner mit mail42_core.dll (vom Rust-Build). -->

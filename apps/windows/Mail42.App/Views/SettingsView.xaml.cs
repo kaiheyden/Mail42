@@ -27,7 +27,7 @@ public sealed partial class SettingsView : UserControl
     private void Load()
     {
         _loading = true;
-        var s = Core.Engine.Settings();
+        var s = AppCore.Engine.Settings();
         ThemeChoice.SelectedIndex = s.themeMode switch { ThemeMode.Light => 1, ThemeMode.Dark => 2, _ => 0 };
         var fontIndex = Array.IndexOf(Fonts, s.fontFamily);
         FontChoice.SelectedIndex = string.IsNullOrEmpty(s.fontFamily) || fontIndex < 0 ? 0 : fontIndex;
@@ -38,13 +38,13 @@ public sealed partial class SettingsView : UserControl
         AiProviderChoice.SelectedIndex = s.aiProvider == AiProvider.Local ? 1 : 0;
         AiProviderChoice.IsEnabled = s.aiEnabled;
         VersionText.Text = $"Mail42 {typeof(App).Assembly.GetName().Version?.ToString(3)} · Kern {Mail42CoreMethods.CoreVersion()}";
-        DataDirText.Text = "Daten liegen lokal in " + Core.Engine.DataDir();
+        DataDirText.Text = "Daten liegen lokal in " + AppCore.Engine.DataDir();
         _loading = false;
     }
 
     private async Task LoadAccountsAsync()
     {
-        var accounts = await Core.Run(e => e.Accounts());
+        var accounts = await AppCore.Run(e => e.Accounts());
         AccountList.Children.Clear();
         foreach (var a in accounts)
         {
@@ -87,7 +87,7 @@ public sealed partial class SettingsView : UserControl
             DefaultButton = ContentDialogButton.Close,
         };
         if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
-        await Core.Run(en => en.RemoveAccount(account.id));
+        await AppCore.Run(en => en.RemoveAccount(account.id));
         await LoadAccountsAsync();
         if (App.Window != null) await App.Window.RefreshSidebarAsync();
     }
@@ -100,15 +100,19 @@ public sealed partial class SettingsView : UserControl
 
     private async void AddDemo_Click(object sender, RoutedEventArgs e)
     {
-        await Core.Run(en => en.AddDemoAccount());
+        await AppCore.Run(en => en.AddDemoAccount());
         await LoadAccountsAsync();
         if (App.Window != null) await App.Window.RefreshSidebarAsync();
     }
 
-    private void Changed(object sender, object e)
+    private void Selection_Changed(object sender, SelectionChangedEventArgs e) => Save();
+
+    private void Toggle_Changed(object sender, RoutedEventArgs e) => Save();
+
+    private void Save()
     {
         if (_loading) return;
-        var s = Core.Engine.Settings() with
+        var s = AppCore.Engine.Settings() with
         {
             themeMode = ThemeChoice.SelectedIndex switch { 1 => ThemeMode.Light, 2 => ThemeMode.Dark, _ => ThemeMode.System },
             fontFamily = FontChoice.SelectedIndex <= 0 ? string.Empty : Fonts[FontChoice.SelectedIndex],
@@ -119,7 +123,7 @@ public sealed partial class SettingsView : UserControl
             aiProvider = AiProviderChoice.SelectedIndex == 1 ? AiProvider.Local : AiProvider.Claude,
         };
         AiProviderChoice.IsEnabled = s.aiEnabled;
-        Core.Engine.SaveSettings(s);
+        AppCore.Engine.SaveSettings(s);
         // Neue Farben und Schriften sofort anwenden; die Ansichten werden beim nächsten Öffnen neu aufgebaut.
         App.Window?.ApplySettings();
     }

@@ -59,7 +59,7 @@ public sealed partial class ReaderView : UserControl
     {
         if (Uri.TryCreate(uri, UriKind.Absolute, out var u) && (u.Scheme is "http" or "https" or "mailto"))
         {
-            _ = Windows.System.Launcher.LaunchUriAsync(u);
+            Shell.Open(u.AbsoluteUri);
         }
     }
 
@@ -67,7 +67,7 @@ public sealed partial class ReaderView : UserControl
     {
         _item = null;
         _detail = null;
-        Content.Visibility = Visibility.Collapsed;
+        Body.Visibility = Visibility.Collapsed;
         EmptyState.Visibility = Visibility.Visible;
     }
 
@@ -86,11 +86,11 @@ public sealed partial class ReaderView : UserControl
         var id = _item.Id;
         var dark = App.Window?.IsDark ?? false;
         EmptyState.Visibility = Visibility.Collapsed;
-        Content.Visibility = Visibility.Visible;
+        Body.Visibility = Visibility.Visible;
         ErrorText.Visibility = Visibility.Collapsed;
         try
         {
-            var detail = await Core.Run(e => e.Message(id, dark));
+            var detail = await AppCore.Run(e => e.Message(id, dark));
             if (version != _version) return;
             _detail = detail;
             Subject.Text = detail.subject;
@@ -160,15 +160,14 @@ public sealed partial class ReaderView : UserControl
         var id = _detail.id;
         try
         {
-            var data = await Core.Run(en => en.Attachment(id, (uint)index));
-            var dir = Path.Combine(Core.DataDir, "Anhaenge", id.ToString());
+            var data = await AppCore.Run(en => en.Attachment(id, (uint)index));
+            var dir = Path.Combine(AppCore.DataDir, "Anhaenge", id.ToString());
             Directory.CreateDirectory(dir);
             var safeName = string.Concat(data.name.Split(Path.GetInvalidFileNameChars()));
             if (string.IsNullOrWhiteSpace(safeName)) safeName = "Anhang";
             var path = Path.Combine(dir, safeName);
             await File.WriteAllBytesAsync(path, data.data);
-            var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
-            await Windows.System.Launcher.LaunchFileAsync(file);
+            Shell.Open(path);
         }
         catch (Exception ex)
         {

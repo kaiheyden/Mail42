@@ -69,7 +69,7 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            var accounts = await Core.Run(e => e.Accounts());
+            var accounts = await AppCore.Run(e => e.Accounts());
             await RefreshSidebarAsync();
             if (accounts.Count == 0)
             {
@@ -91,7 +91,7 @@ public sealed partial class MainWindow : Window
 
     public async Task RefreshSidebarAsync()
     {
-        var sections = await Core.Run(e => e.Sidebar());
+        var sections = await AppCore.Run(e => e.Sidebar());
         _suppressSelection = true;
         Nav.MenuItems.Clear();
         foreach (var section in sections)
@@ -210,7 +210,7 @@ public sealed partial class MainWindow : Window
     public async Task ReloadAllAsync(string? key = null)
     {
         _mailView = null;
-        var accounts = await Core.Run(e => e.Accounts());
+        var accounts = await AppCore.Run(e => e.Accounts());
         await RefreshSidebarAsync();
         if (accounts.Count == 0)
         {
@@ -245,7 +245,7 @@ public sealed partial class MainWindow : Window
         _mailView?.SetBusy(true);
         try
         {
-            var report = await Core.Run(e => e.SyncAll());
+            var report = await AppCore.Run(e => e.SyncAll());
             SyncStatus.Text = report.errors.Count > 0
                 ? string.Join("\n", report.errors)
                 : $"Aktualisiert um {DateTime.Now:HH:mm}";
@@ -271,7 +271,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Lokale Änderungen (gelesen, markiert) im Hintergrund zum Server schicken.</summary>
     public void PushChangesSoon()
     {
-        _ = Core.Run(e => e.PushChanges());
+        _ = AppCore.Run(e => e.PushChanges());
     }
 
     public void SetUnreadCountsChanged() => _ = RefreshSidebarAsync();

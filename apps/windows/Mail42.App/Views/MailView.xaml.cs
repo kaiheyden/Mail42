@@ -43,7 +43,7 @@ public sealed partial class MailView : UserControl
             SearchBox.Text = string.Empty;
         }
         _key = key;
-        MailboxTitle.Text = await Core.Run(e => e.MailboxTitle(key));
+        MailboxTitle.Text = await AppCore.Run(e => e.MailboxTitle(key));
         await RefreshAsync(selectMessage);
     }
 
@@ -56,7 +56,7 @@ public sealed partial class MailView : UserControl
         var keep = selectMessage != 0 ? selectMessage : (List.SelectedItem as MessageItem)?.Id ?? 0;
         try
         {
-            var rows = await Core.Run(e => e.Messages(key, search));
+            var rows = await AppCore.Run(e => e.Messages(key, search));
             if (version != _loadVersion) return; // inzwischen neuere Anfrage
             _items = rows.Select(r => new MessageItem(r)).ToList();
             List.ItemsSource = _items;
@@ -110,7 +110,7 @@ public sealed partial class MailView : UserControl
         {
             item.Unread = false;
             Reader.UpdateState(item);
-            await Core.Run(e => e.SetRead(item.Id, true));
+            await AppCore.Run(e => e.SetRead(item.Id, true));
             App.Window?.PushChangesSoon();
             App.Window?.SetUnreadCountsChanged();
         }
@@ -120,7 +120,7 @@ public sealed partial class MailView : UserControl
     {
         item.Flagged = !item.Flagged;
         Reader.UpdateState(item);
-        await Core.Run(e => e.SetFlagged(item.Id, item.Flagged));
+        await AppCore.Run(e => e.SetFlagged(item.Id, item.Flagged));
         App.Window?.PushChangesSoon();
         App.Window?.SetUnreadCountsChanged();
     }
@@ -130,7 +130,7 @@ public sealed partial class MailView : UserControl
         _markReadDelay.Stop();
         item.Unread = !item.Unread;
         Reader.UpdateState(item);
-        await Core.Run(e => e.SetRead(item.Id, !item.Unread));
+        await AppCore.Run(e => e.SetRead(item.Id, !item.Unread));
         App.Window?.PushChangesSoon();
         App.Window?.SetUnreadCountsChanged();
     }

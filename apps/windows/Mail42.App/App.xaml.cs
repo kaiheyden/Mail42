@@ -19,7 +19,7 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        Core.Initialize();
+        AppCore.Initialize();
         ThemeService.Apply();
         Window = new MainWindow();
         Window.Activate();

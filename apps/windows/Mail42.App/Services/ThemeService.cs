@@ -18,9 +18,9 @@ public static class ThemeService
 
     public static void Apply()
     {
-        Settings = Core.Engine.Settings();
-        Light = Core.Engine.Theme(false);
-        Dark = Core.Engine.Theme(true);
+        Settings = AppCore.Engine.Settings();
+        Light = AppCore.Engine.Theme(false);
+        Dark = AppCore.Engine.Theme(true);
         var res = Application.Current.Resources;
         var light = Build(Light);
         res.ThemeDictionaries["Light"] = light;
@@ -98,7 +98,6 @@ public static class ThemeService
         Brush("NavigationViewItemBackgroundSelectedPointerOver", c.selection);
         Brush("NavigationViewItemBackgroundPointerOver", c.hover);
         Brush("AccentFillColorDefaultBrush", c.accent);
-        Brush("SystemAccentColor", c.accent);
         d["SystemAccentColor"] = Ui.ParseColor(c.accent);
         return d;
     }

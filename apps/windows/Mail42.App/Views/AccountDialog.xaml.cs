@@ -36,7 +36,7 @@ public sealed partial class AccountDialog : ContentDialog
         var email = EmailBox.Text.Trim();
         if (!email.Contains('@') || email == _suggestedFor) return;
         _suggestedFor = email;
-        var s = Core.Engine.SuggestSettings(email);
+        var s = AppCore.Engine.SuggestSettings(email);
         ImapHostBox.Text = s.imapHost;
         ImapPortBox.Value = s.imapPort;
         ImapSecurityBox.SelectedIndex = FromSecurity(s.imapSecurity);
@@ -75,7 +75,7 @@ public sealed partial class AccountDialog : ContentDialog
         BusyPanel.Visibility = Visibility.Visible;
         try
         {
-            CreatedAccountId = await Core.Run(e => e.AddImapAccount(settings));
+            CreatedAccountId = await AppCore.Run(e => e.AddImapAccount(settings));
             Hide();
         }
         catch (Mail42Exception ex)

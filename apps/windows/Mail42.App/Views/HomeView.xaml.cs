@@ -25,7 +25,7 @@ public sealed partial class HomeView : UserControl
         var dark = App.Window?.IsDark ?? false;
         try
         {
-            var home = await Core.Run(e => e.Home(dark));
+            var home = await AppCore.Run(e => e.Home(dark));
             Greeting.Text = home.greeting;
             DateLabel.Text = home.dateLabel;
             Note.Text = home.note;

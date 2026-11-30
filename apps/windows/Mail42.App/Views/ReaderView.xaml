@@ -10,7 +10,7 @@
             <TextBlock Foreground="{ThemeResource M42TextTertiary}" Text="Keine Nachricht ausgewählt" />
         </StackPanel>
 
-        <Grid x:Name="Content" Visibility="Collapsed">
+        <Grid x:Name="Body" Visibility="Collapsed">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />

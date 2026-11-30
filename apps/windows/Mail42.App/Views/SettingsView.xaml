@@ -23,27 +23,27 @@
             <TextBlock Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="Darstellung" />
             <Border Style="{StaticResource Card}">
                 <StackPanel Spacing="16">
-                    <RadioButtons x:Name="ThemeChoice" Header="Modus" MaxColumns="3" SelectionChanged="Changed">
+                    <RadioButtons x:Name="ThemeChoice" Header="Modus" MaxColumns="3" SelectionChanged="Selection_Changed">
                         <x:String>Wie System</x:String>
                         <x:String>Hell</x:String>
                         <x:String>Dunkel</x:String>
                     </RadioButtons>
-                    <ComboBox x:Name="FontChoice" MinWidth="260" Header="Schrift" SelectionChanged="Changed" />
-                    <ComboBox x:Name="SizeChoice" MinWidth="260" Header="Schriftgröße" SelectionChanged="Changed">
+                    <ComboBox x:Name="FontChoice" MinWidth="260" Header="Schrift" SelectionChanged="Selection_Changed" />
+                    <ComboBox x:Name="SizeChoice" MinWidth="260" Header="Schriftgröße" SelectionChanged="Selection_Changed">
                         <x:String>Klein</x:String>
                         <x:String>Mittel</x:String>
                         <x:String>Groß</x:String>
                     </ComboBox>
-                    <ToggleSwitch x:Name="CompactToggle" Header="Kompakte Liste (mehr Mails auf einen Blick, ohne Absender-Kreise)" Toggled="Changed" />
-                    <ToggleSwitch x:Name="HomeToggle" Header="Beim Start die Übersicht zeigen" Toggled="Changed" />
+                    <ToggleSwitch x:Name="CompactToggle" Header="Kompakte Liste (mehr Mails auf einen Blick, ohne Absender-Kreise)" Toggled="Toggle_Changed" />
+                    <ToggleSwitch x:Name="HomeToggle" Header="Beim Start die Übersicht zeigen" Toggled="Toggle_Changed" />
                 </StackPanel>
             </Border>
 
             <TextBlock Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="KI" />
             <Border Style="{StaticResource Card}">
                 <StackPanel Spacing="12">
-                    <ToggleSwitch x:Name="AiToggle" Header="KI-Funktionen" OffContent="Aus" OnContent="Ein" Toggled="Changed" />
-                    <ComboBox x:Name="AiProviderChoice" MinWidth="260" Header="Anbieter" SelectionChanged="Changed">
+                    <ToggleSwitch x:Name="AiToggle" Header="KI-Funktionen" OffContent="Aus" OnContent="Ein" Toggled="Toggle_Changed" />
+                    <ComboBox x:Name="AiProviderChoice" MinWidth="260" Header="Anbieter" SelectionChanged="Selection_Changed">
                         <x:String>Claude</x:String>
                         <x:String>Eigene KI im Firmennetz</x:String>
                     </ComboBox>

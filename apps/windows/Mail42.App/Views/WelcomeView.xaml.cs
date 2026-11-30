@@ -18,7 +18,7 @@ public sealed partial class WelcomeView : UserControl
 
     private async void Demo_Click(object sender, RoutedEventArgs e)
     {
-        await Core.Run(en => en.AddDemoAccount());
+        await AppCore.Run(en => en.AddDemoAccount());
         if (App.Window != null) await App.Window.ReloadAllAsync("home");
     }
 }

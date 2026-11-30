@@ -912,8 +912,20 @@ impl MailEngine {
     // ---------- Homescreen ----------
 
     pub fn home(&self, dark: bool) -> Result<HomeScreen> {
+        let _ = dark; // Farben kommen aus dem Design, nicht mehr aus der Startseite
         let settings = self.settings();
-        home::build(&self.store(), &settings, dark)
+        home::build(&self.store(), &settings)
+    }
+
+    /// Die Kacheln der Startseite neu anordnen: Reihenfolge und Größe wie übergeben.
+    /// Was nicht in der Liste steht, verschwindet von der Seite und lässt sich wieder hinzufügen.
+    pub fn set_home_layout(&self, items: Vec<HomeLayoutItem>) -> Result<()> {
+        home::save_layout(&self.store(), &items)
+    }
+
+    /// Zurück zur ruhigen Standard-Startseite.
+    pub fn reset_home_layout(&self) -> Result<()> {
+        home::reset_layout(&self.store())
     }
 }
 
@@ -1512,14 +1524,14 @@ mod tests {
 
         let home = e.home(false).unwrap();
         assert!(!home.brief.is_empty());
+        let focus = &home.widgets[0];
         assert_eq!(
-            e.messages(home.focus.mailbox_key.clone(), None)
-                .unwrap()
-                .len() as u32,
-            home.focus.count
+            e.messages(focus.mailbox_key.clone(), None).unwrap().len() as u32,
+            focus.count
         );
-        assert!(home.focus.cards.len() <= 6);
-        assert_eq!(home.counters.len(), 3);
+        assert!(focus.cards.len() <= 6);
+        assert_eq!(home.widgets.len(), 4);
+        assert_eq!(home.available.len(), 4);
         assert_eq!(e.intro().answer, "42");
     }
 
@@ -1587,19 +1599,22 @@ mod tests {
 
         let home = e.home(false).unwrap();
         // Markus hat geantwortet, Kai hat ihm vorher geschrieben → braucht Kais Antwort.
-        assert_eq!(home.focus.title, "Das braucht dich");
-        assert!(home.focus.cards.iter().any(|c| c.sender == "Markus Becker"));
+        assert_eq!(home.widgets[0].title, "Das braucht dich");
+        assert!(home.widgets[0]
+            .cards
+            .iter()
+            .any(|c| c.sender == "Markus Becker"));
         // Auf Kais zweite gesendete Mail hat noch niemand geantwortet → Kai wartet.
         let counter = |key: &str| {
-            home.counters
+            home.widgets
                 .iter()
                 .find(|c| c.mailbox_key == key)
                 .unwrap()
-                .value
+                .count
         };
         assert_eq!(counter("smart:waiting"), 1);
         assert_eq!(
-            counter("all-inboxes") as usize,
+            counter("unread") as usize,
             inbox.iter().filter(|m| m.unread).count()
         );
         assert_eq!(
@@ -1641,6 +1656,36 @@ mod tests {
         e.set_flagged(invoice.id, true).unwrap();
         let again = e.messages("flagged".into(), None).unwrap();
         assert!(again.iter().any(|m| m.id == invoice.id && !m.unread));
+    }
+
+    #[test]
+    fn home_widgets_can_be_rearranged() {
+        let (e, _d) = engine();
+        e.add_demo_account().unwrap();
+        let item = |kind: &str, size| HomeLayoutItem {
+            kind: kind.into(),
+            size,
+        };
+        e.set_home_layout(vec![
+            item("invoices", HomeSize::Medium),
+            item("gibt-es-nicht", HomeSize::Small),
+            item("reply", HomeSize::Small),
+            item("invoices", HomeSize::Large),
+        ])
+        .unwrap();
+        let home = e.home(false).unwrap();
+        let kinds: Vec<&str> = home.widgets.iter().map(|w| w.kind.as_str()).collect();
+        assert_eq!(kinds, ["invoices", "reply"]);
+        assert_eq!(home.widgets[0].size, HomeSize::Medium);
+        assert!(home.widgets[0].cards.len() <= 3);
+        assert!(home.widgets[1].cards.is_empty());
+        assert_eq!(home.available.len(), 6);
+
+        // Auch eine leere Seite bleibt leer, bis man zurücksetzt.
+        e.set_home_layout(vec![]).unwrap();
+        assert!(e.home(false).unwrap().widgets.is_empty());
+        e.reset_home_layout().unwrap();
+        assert_eq!(e.home(false).unwrap().widgets.len(), 4);
     }
 
     #[test]

@@ -1,5 +1,6 @@
-//! Startseite: bewusst ruhig. Begrüßung, ein Satz, eine Liste „Das braucht dich“
-//! und drei kleine Zähler. Alles aus festen Regeln, ohne KI.
+//! Startseite: Begrüßung, ein Satz und frei anordenbare Kacheln. Ohne eigene Auswahl
+//! bleibt sie bewusst ruhig: eine Liste „Das braucht dich“ und drei kleine Zähler.
+//! Alles aus festen Regeln, ohne KI.
 
 use std::collections::HashSet;
 
@@ -7,7 +8,7 @@ use chrono::Local;
 
 use crate::error::Result;
 use crate::format;
-use crate::model::{HomeCard, HomeColumn, HomeCounter, HomeScreen};
+use crate::model::{HomeCard, HomeChoice, HomeLayoutItem, HomeScreen, HomeSize, HomeWidget};
 use crate::settings::AppSettings;
 use crate::store::{MessageFilter, MsgRow, Store};
 
@@ -100,9 +101,9 @@ pub(crate) fn invites(store: &Store) -> Result<Vec<MsgRow>> {
         .collect())
 }
 
-fn cards(rows: &[MsgRow], now: chrono::DateTime<Local>, sent: bool) -> Vec<HomeCard> {
+fn cards(rows: &[MsgRow], now: chrono::DateTime<Local>, sent: bool, max: usize) -> Vec<HomeCard> {
     rows.iter()
-        .take(6)
+        .take(max)
         .map(|m| HomeCard {
             message_id: m.id,
             sender: if sent {
@@ -142,22 +143,132 @@ fn brief(reply: usize, unread: usize) -> String {
     }
 }
 
-pub(crate) fn build(store: &Store, settings: &AppSettings, dark: bool) -> Result<HomeScreen> {
-    let now = Local::now();
-    let palette = if dark {
-        crate::theme::dark_colors()
-    } else {
-        crate::theme::light_colors()
-    };
+/// Alle Kacheln, die es gibt: Art, Titel, Postfach, Text wenn leer.
+const KINDS: [(&str, &str, &str, &str); 8] = [
+    (
+        "reply",
+        "Das braucht dich",
+        "smart:reply",
+        "Hier ist gerade nichts zu tun.",
+    ),
+    ("unread", "Ungelesen", "unread", "Alles gelesen."),
+    (
+        "waiting",
+        "Warten auf Antwort",
+        "smart:waiting",
+        "Du wartest auf niemanden.",
+    ),
+    ("flagged", "Markiert", "flagged", "Nichts markiert."),
+    (
+        "important",
+        "Wichtig heute",
+        "smart:important",
+        "Heute nichts Dringendes.",
+    ),
+    (
+        "invoices",
+        "Rechnungen und Belege",
+        "smart:invoices",
+        "Keine neuen Rechnungen.",
+    ),
+    (
+        "invites",
+        "Termine und Einladungen",
+        "smart:invites",
+        "Keine neuen Einladungen.",
+    ),
+    (
+        "newsletters",
+        "Newsletter",
+        "smart:newsletters",
+        "Keine Newsletter.",
+    ),
+];
 
+const LAYOUT_KEY: &str = "home_layout";
+
+pub(crate) fn default_layout() -> Vec<HomeLayoutItem> {
+    let item = |kind: &str, size| HomeLayoutItem {
+        kind: kind.into(),
+        size,
+    };
+    vec![
+        item("reply", HomeSize::Large),
+        item("unread", HomeSize::Small),
+        item("waiting", HomeSize::Small),
+        item("flagged", HomeSize::Small),
+    ]
+}
+
+fn size_name(size: HomeSize) -> &'static str {
+    match size {
+        HomeSize::Small => "small",
+        HomeSize::Medium => "medium",
+        HomeSize::Large => "large",
+    }
+}
+
+/// Die gespeicherte Anordnung; unbekannte oder doppelte Einträge fallen weg.
+pub(crate) fn layout(store: &Store) -> Vec<HomeLayoutItem> {
+    let Some(saved) = store.setting(LAYOUT_KEY) else {
+        return default_layout();
+    };
+    let mut out: Vec<HomeLayoutItem> = vec![];
+    for part in saved.split(',') {
+        let (kind, size) = part.split_once(':').unwrap_or((part, "small"));
+        let known = KINDS.iter().any(|k| k.0 == kind);
+        if !known || out.iter().any(|i| i.kind == kind) {
+            continue;
+        }
+        out.push(HomeLayoutItem {
+            kind: kind.into(),
+            size: match size {
+                "large" => HomeSize::Large,
+                "medium" => HomeSize::Medium,
+                _ => HomeSize::Small,
+            },
+        });
+    }
+    out
+}
+
+pub(crate) fn save_layout(store: &Store, items: &[HomeLayoutItem]) -> Result<()> {
+    let mut seen = HashSet::new();
+    let text = items
+        .iter()
+        .filter(|i| KINDS.iter().any(|k| k.0 == i.kind) && seen.insert(i.kind.clone()))
+        .map(|i| format!("{}:{}", i.kind, size_name(i.size)))
+        .collect::<Vec<_>>()
+        .join(",");
+    store.set_setting(LAYOUT_KEY, &text)
+}
+
+pub(crate) fn reset_layout(store: &Store) -> Result<()> {
+    save_layout(store, &default_layout())
+}
+
+fn rows_for(store: &Store, kind: &str) -> Result<Vec<MsgRow>> {
+    Ok(match kind {
+        "reply" => needs_reply(store)?,
+        "unread" => store.list(&MessageFilter::Unread, None, 1000)?,
+        "waiting" => awaiting(store)?,
+        "flagged" => store.list(&MessageFilter::Flagged, None, 1000)?,
+        "important" => important(store)?,
+        "invoices" => invoices(store)?,
+        "invites" => invites(store)?,
+        "newsletters" => store.list(&MessageFilter::Newsletters, None, 1000)?,
+        _ => vec![],
+    })
+}
+
+pub(crate) fn build(store: &Store, settings: &AppSettings) -> Result<HomeScreen> {
+    let now = Local::now();
     let reply = needs_reply(store)?;
-    let awaiting = awaiting(store)?;
     let accounts = store.accounts()?;
     let mut unread = 0;
     for a in &accounts {
         unread += store.unread_in_inbox(a.id)?;
     }
-    let flagged = store.list(&MessageFilter::Flagged, None, 1000)?.len() as u32;
 
     // Anrede mit Vornamen aus dem ersten echten Konto („Kai Muster“ → „Kai“).
     let first_name = accounts
@@ -172,29 +283,43 @@ pub(crate) fn build(store: &Store, settings: &AppSettings, dark: bool) -> Result
         format!("{}, {first_name}", format::greeting(now))
     };
 
-    let counter = |title: &str, value: u32, key: &str| HomeCounter {
-        title: title.into(),
-        value,
-        mailbox_key: key.into(),
-    };
+    let chosen = layout(store);
+    let mut widgets = vec![];
+    for item in &chosen {
+        let Some(kind) = KINDS.iter().find(|k| k.0 == item.kind) else {
+            continue;
+        };
+        let rows = rows_for(store, kind.0)?;
+        let max = match item.size {
+            HomeSize::Small => 0,
+            HomeSize::Medium => 3,
+            HomeSize::Large => 6,
+        };
+        widgets.push(HomeWidget {
+            kind: kind.0.into(),
+            title: kind.1.into(),
+            size: item.size,
+            mailbox_key: kind.2.into(),
+            count: rows.len() as u32,
+            cards: cards(&rows, now, kind.0 == "waiting", max),
+            empty_text: kind.3.into(),
+        });
+    }
+    let available = KINDS
+        .iter()
+        .filter(|k| !chosen.iter().any(|i| i.kind == k.0))
+        .map(|k| HomeChoice {
+            kind: k.0.into(),
+            title: k.1.into(),
+        })
+        .collect();
 
     Ok(HomeScreen {
         greeting,
         date_label: format::home_date(now),
         brief: brief(reply.len(), unread as usize),
-        focus: HomeColumn {
-            title: "Das braucht dich".into(),
-            accent: palette.accent.clone(),
-            mailbox_key: "smart:reply".into(),
-            count: reply.len() as u32,
-            cards: cards(&reply, now, false),
-            empty_text: "Hier ist gerade nichts zu tun.".into(),
-        },
-        counters: vec![
-            counter("Ungelesen", unread, "all-inboxes"),
-            counter("Warten auf Antwort", awaiting.len() as u32, "smart:waiting"),
-            counter("Markiert", flagged, "flagged"),
-        ],
+        widgets,
+        available,
         ai_enabled: settings.ai_enabled,
         note: "Zusammengestellt nach festen Regeln auf diesem Gerät.".into(),
     })

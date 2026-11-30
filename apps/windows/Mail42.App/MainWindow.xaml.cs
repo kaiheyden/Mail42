@@ -191,6 +191,17 @@ public sealed partial class MainWindow : Window
                 Navigate("all-inboxes", newest.Count > 0 ? newest[0].id : 0);
                 if (newest.Count > 0) await ComposeAsync("reply", newest[0].id);
                 break;
+            case "widgets":
+                // Startseite im Anpassen-Modus mit einer zusätzlichen Kachel.
+                await AppCore.Run(e => e.SetHomeLayout(new List<HomeLayoutItem>
+                {
+                    new("reply", HomeSize.Large), new("unread", HomeSize.Small), new("waiting", HomeSize.Small),
+                    new("flagged", HomeSize.Small), new("invoices", HomeSize.Medium), new("invites", HomeSize.Medium),
+                }));
+                Navigate("home");
+                await Task.Delay(1500);
+                (Nav.Content as HomeView)?.SetEditing(true);
+                break;
             case "sort":
                 // Der Dialog „Mails in Ordner sortieren“ über dem Posteingang.
                 Navigate("all-inboxes");

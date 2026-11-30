@@ -823,6 +823,10 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -927,6 +931,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_reset_home_layout(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_save_settings(IntPtr @ptr,RustBuffer @settings,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -944,6 +952,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_set_flagged_many(IntPtr @ptr,RustBuffer @messageIds,sbyte @flagged,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_set_home_layout(IntPtr @ptr,RustBuffer @items,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1315,6 +1327,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_reset_home_layout(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_save_settings(
     );
 
@@ -1332,6 +1348,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_flagged_many(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_home_layout(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1537,6 +1557,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_reset_home_layout();
+            if (checksum != 47875) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_reset_home_layout` checksum `47875`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_save_settings();
             if (checksum != 57071) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_save_settings` checksum `57071`, library returned `{checksum}`");
@@ -1564,6 +1590,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_flagged_many();
             if (checksum != 15443) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_flagged_many` checksum `15443`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_home_layout();
+            if (checksum != 6261) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_home_layout` checksum `6261`, library returned `{checksum}`");
             }
         }
         {
@@ -1977,6 +2009,11 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     Draft ReplyDraft(long @messageId, bool @all);
+    /// <summary>
+    /// Zurück zur ruhigen Standard-Startseite.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void ResetHomeLayout();
     /// <exception cref="Mail42Exception"></exception>
     void SaveSettings(AppSettings @settings);
     /// <summary>
@@ -1993,6 +2030,12 @@ public interface IMailEngine {
     void SetFlagged(long @messageId, bool @flagged);
     /// <exception cref="Mail42Exception"></exception>
     void SetFlaggedMany(List<long> @messageIds, bool @flagged);
+    /// <summary>
+    /// Die Kacheln der Startseite neu anordnen: Reihenfolge und Größe wie übergeben.
+    /// Was nicht in der Liste steht, verschwindet von der Seite und lässt sich wieder hinzufügen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void SetHomeLayout(List<HomeLayoutItem> @items);
     /// <exception cref="Mail42Exception"></exception>
     void SetRead(long @messageId, bool @read);
     /// <summary>
@@ -2374,6 +2417,19 @@ public class MailEngine : IMailEngine, IDisposable {
     }
     
     
+    /// <summary>
+    /// Zurück zur ruhigen Standard-Startseite.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void ResetHomeLayout() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_reset_home_layout(thisPtr,  ref _status)
+));
+    }
+    
+    
+    
     /// <exception cref="Mail42Exception"></exception>
     public void SaveSettings(AppSettings @settings) {
         CallWithPointer(thisPtr =>
@@ -2424,6 +2480,20 @@ public class MailEngine : IMailEngine, IDisposable {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_flagged_many(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@messageIds), FfiConverterBoolean.INSTANCE.Lower(@flagged), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Die Kacheln der Startseite neu anordnen: Reihenfolge und Größe wie übergeben.
+    /// Was nicht in der Liste steht, verschwindet von der Seite und lässt sich wieder hinzufügen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void SetHomeLayout(List<HomeLayoutItem> @items) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_home_layout(thisPtr, FfiConverterSequenceTypeHomeLayoutItem.INSTANCE.Lower(@items), ref _status)
 ));
     }
     
@@ -3196,104 +3266,66 @@ class FfiConverterTypeHomeCard: FfiConverterRustBuffer<HomeCard> {
 
 
 /// <summary>
-/// Liste der Startseite, z. B. „Das braucht dich“.
+/// Eine Kachel, die sich noch hinzufügen lässt.
 /// </summary>
-/// <param name="mailbox_key">
-/// Postfach, das „Alle anzeigen“ öffnet.
-/// </param>
-/// <param name="count">
-/// Gesamtzahl (es werden nur die ersten Karten mitgeliefert).
-/// </param>
-/// <param name="empty_text">
-/// Text, wenn die Spalte leer ist.
-/// </param>
-public record HomeColumn (
-    string @title, 
-    string @accent, 
-    /// <summary>
-    /// Postfach, das „Alle anzeigen“ öffnet.
-    /// </summary>
-    string @mailboxKey, 
-    /// <summary>
-    /// Gesamtzahl (es werden nur die ersten Karten mitgeliefert).
-    /// </summary>
-    uint @count, 
-    List<HomeCard> @cards, 
-    /// <summary>
-    /// Text, wenn die Spalte leer ist.
-    /// </summary>
-    string @emptyText
+public record HomeChoice (
+    string @kind, 
+    string @title
 ) {
 }
 
-class FfiConverterTypeHomeColumn: FfiConverterRustBuffer<HomeColumn> {
-    public static FfiConverterTypeHomeColumn INSTANCE = new FfiConverterTypeHomeColumn();
+class FfiConverterTypeHomeChoice: FfiConverterRustBuffer<HomeChoice> {
+    public static FfiConverterTypeHomeChoice INSTANCE = new FfiConverterTypeHomeChoice();
 
-    public override HomeColumn Read(BigEndianStream stream) {
-        return new HomeColumn(
-            @title: FfiConverterString.INSTANCE.Read(stream),
-            @accent: FfiConverterString.INSTANCE.Read(stream),
-            @mailboxKey: FfiConverterString.INSTANCE.Read(stream),
-            @count: FfiConverterUInt32.INSTANCE.Read(stream),
-            @cards: FfiConverterSequenceTypeHomeCard.INSTANCE.Read(stream),
-            @emptyText: FfiConverterString.INSTANCE.Read(stream)
+    public override HomeChoice Read(BigEndianStream stream) {
+        return new HomeChoice(
+            @kind: FfiConverterString.INSTANCE.Read(stream),
+            @title: FfiConverterString.INSTANCE.Read(stream)
         );
     }
 
-    public override int AllocationSize(HomeColumn value) {
+    public override int AllocationSize(HomeChoice value) {
         return 0
-            + FfiConverterString.INSTANCE.AllocationSize(value.@title)
-            + FfiConverterString.INSTANCE.AllocationSize(value.@accent)
-            + FfiConverterString.INSTANCE.AllocationSize(value.@mailboxKey)
-            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@count)
-            + FfiConverterSequenceTypeHomeCard.INSTANCE.AllocationSize(value.@cards)
-            + FfiConverterString.INSTANCE.AllocationSize(value.@emptyText);
+            + FfiConverterString.INSTANCE.AllocationSize(value.@kind)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@title);
     }
 
-    public override void Write(HomeColumn value, BigEndianStream stream) {
+    public override void Write(HomeChoice value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@kind, stream);
             FfiConverterString.INSTANCE.Write(value.@title, stream);
-            FfiConverterString.INSTANCE.Write(value.@accent, stream);
-            FfiConverterString.INSTANCE.Write(value.@mailboxKey, stream);
-            FfiConverterUInt32.INSTANCE.Write(value.@count, stream);
-            FfiConverterSequenceTypeHomeCard.INSTANCE.Write(value.@cards, stream);
-            FfiConverterString.INSTANCE.Write(value.@emptyText, stream);
     }
 }
 
 
 
 /// <summary>
-/// Kleiner Zähler auf der Startseite; ein Klick öffnet das Postfach.
+/// Ein Platz in der selbst gewählten Anordnung der Startseite.
 /// </summary>
-public record HomeCounter (
-    string @title, 
-    uint @value, 
-    string @mailboxKey
+public record HomeLayoutItem (
+    string @kind, 
+    HomeSize @size
 ) {
 }
 
-class FfiConverterTypeHomeCounter: FfiConverterRustBuffer<HomeCounter> {
-    public static FfiConverterTypeHomeCounter INSTANCE = new FfiConverterTypeHomeCounter();
+class FfiConverterTypeHomeLayoutItem: FfiConverterRustBuffer<HomeLayoutItem> {
+    public static FfiConverterTypeHomeLayoutItem INSTANCE = new FfiConverterTypeHomeLayoutItem();
 
-    public override HomeCounter Read(BigEndianStream stream) {
-        return new HomeCounter(
-            @title: FfiConverterString.INSTANCE.Read(stream),
-            @value: FfiConverterUInt32.INSTANCE.Read(stream),
-            @mailboxKey: FfiConverterString.INSTANCE.Read(stream)
+    public override HomeLayoutItem Read(BigEndianStream stream) {
+        return new HomeLayoutItem(
+            @kind: FfiConverterString.INSTANCE.Read(stream),
+            @size: FfiConverterTypeHomeSize.INSTANCE.Read(stream)
         );
     }
 
-    public override int AllocationSize(HomeCounter value) {
+    public override int AllocationSize(HomeLayoutItem value) {
         return 0
-            + FfiConverterString.INSTANCE.AllocationSize(value.@title)
-            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@value)
-            + FfiConverterString.INSTANCE.AllocationSize(value.@mailboxKey);
+            + FfiConverterString.INSTANCE.AllocationSize(value.@kind)
+            + FfiConverterTypeHomeSize.INSTANCE.AllocationSize(value.@size);
     }
 
-    public override void Write(HomeCounter value, BigEndianStream stream) {
-            FfiConverterString.INSTANCE.Write(value.@title, stream);
-            FfiConverterUInt32.INSTANCE.Write(value.@value, stream);
-            FfiConverterString.INSTANCE.Write(value.@mailboxKey, stream);
+    public override void Write(HomeLayoutItem value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@kind, stream);
+            FfiConverterTypeHomeSize.INSTANCE.Write(value.@size, stream);
     }
 }
 
@@ -3305,11 +3337,11 @@ class FfiConverterTypeHomeCounter: FfiConverterRustBuffer<HomeCounter> {
 /// <param name="brief">
 /// Der Tag in einem Satz.
 /// </param>
-/// <param name="focus">
-/// Die eine Liste der Startseite: „Das braucht dich“.
+/// <param name="widgets">
+/// Die Kacheln in der Reihenfolge, die der Nutzer gewählt hat.
 /// </param>
-/// <param name="counters">
-/// Kleine Zähler darunter (Ungelesen, Warten auf Antwort, Markiert).
+/// <param name="available">
+/// Kacheln, die gerade nicht auf der Seite liegen.
 /// </param>
 /// <param name="note">
 /// Kleiner Hinweis ganz unten: woher die Texte kommen.
@@ -3325,13 +3357,13 @@ public record HomeScreen (
     /// </summary>
     string @brief, 
     /// <summary>
-    /// Die eine Liste der Startseite: „Das braucht dich“.
+    /// Die Kacheln in der Reihenfolge, die der Nutzer gewählt hat.
     /// </summary>
-    HomeColumn @focus, 
+    List<HomeWidget> @widgets, 
     /// <summary>
-    /// Kleine Zähler darunter (Ungelesen, Warten auf Antwort, Markiert).
+    /// Kacheln, die gerade nicht auf der Seite liegen.
     /// </summary>
-    List<HomeCounter> @counters, 
+    List<HomeChoice> @available, 
     bool @aiEnabled, 
     /// <summary>
     /// Kleiner Hinweis ganz unten: woher die Texte kommen.
@@ -3348,8 +3380,8 @@ class FfiConverterTypeHomeScreen: FfiConverterRustBuffer<HomeScreen> {
             @greeting: FfiConverterString.INSTANCE.Read(stream),
             @dateLabel: FfiConverterString.INSTANCE.Read(stream),
             @brief: FfiConverterString.INSTANCE.Read(stream),
-            @focus: FfiConverterTypeHomeColumn.INSTANCE.Read(stream),
-            @counters: FfiConverterSequenceTypeHomeCounter.INSTANCE.Read(stream),
+            @widgets: FfiConverterSequenceTypeHomeWidget.INSTANCE.Read(stream),
+            @available: FfiConverterSequenceTypeHomeChoice.INSTANCE.Read(stream),
             @aiEnabled: FfiConverterBoolean.INSTANCE.Read(stream),
             @note: FfiConverterString.INSTANCE.Read(stream)
         );
@@ -3360,8 +3392,8 @@ class FfiConverterTypeHomeScreen: FfiConverterRustBuffer<HomeScreen> {
             + FfiConverterString.INSTANCE.AllocationSize(value.@greeting)
             + FfiConverterString.INSTANCE.AllocationSize(value.@dateLabel)
             + FfiConverterString.INSTANCE.AllocationSize(value.@brief)
-            + FfiConverterTypeHomeColumn.INSTANCE.AllocationSize(value.@focus)
-            + FfiConverterSequenceTypeHomeCounter.INSTANCE.AllocationSize(value.@counters)
+            + FfiConverterSequenceTypeHomeWidget.INSTANCE.AllocationSize(value.@widgets)
+            + FfiConverterSequenceTypeHomeChoice.INSTANCE.AllocationSize(value.@available)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@aiEnabled)
             + FfiConverterString.INSTANCE.AllocationSize(value.@note);
     }
@@ -3370,10 +3402,87 @@ class FfiConverterTypeHomeScreen: FfiConverterRustBuffer<HomeScreen> {
             FfiConverterString.INSTANCE.Write(value.@greeting, stream);
             FfiConverterString.INSTANCE.Write(value.@dateLabel, stream);
             FfiConverterString.INSTANCE.Write(value.@brief, stream);
-            FfiConverterTypeHomeColumn.INSTANCE.Write(value.@focus, stream);
-            FfiConverterSequenceTypeHomeCounter.INSTANCE.Write(value.@counters, stream);
+            FfiConverterSequenceTypeHomeWidget.INSTANCE.Write(value.@widgets, stream);
+            FfiConverterSequenceTypeHomeChoice.INSTANCE.Write(value.@available, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@aiEnabled, stream);
             FfiConverterString.INSTANCE.Write(value.@note, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Eine Kachel der Startseite. Ein Klick öffnet ihr Postfach.
+/// </summary>
+/// <param name="kind">
+/// Art der Kachel, z. B. `reply` oder `unread`.
+/// </param>
+/// <param name="count">
+/// Gesamtzahl (es werden nur die ersten Karten mitgeliefert).
+/// </param>
+/// <param name="cards">
+/// Leer bei kleinen Kacheln.
+/// </param>
+/// <param name="empty_text">
+/// Text, wenn die Kachel nichts zu zeigen hat.
+/// </param>
+public record HomeWidget (
+    /// <summary>
+    /// Art der Kachel, z. B. `reply` oder `unread`.
+    /// </summary>
+    string @kind, 
+    string @title, 
+    HomeSize @size, 
+    string @mailboxKey, 
+    /// <summary>
+    /// Gesamtzahl (es werden nur die ersten Karten mitgeliefert).
+    /// </summary>
+    uint @count, 
+    /// <summary>
+    /// Leer bei kleinen Kacheln.
+    /// </summary>
+    List<HomeCard> @cards, 
+    /// <summary>
+    /// Text, wenn die Kachel nichts zu zeigen hat.
+    /// </summary>
+    string @emptyText
+) {
+}
+
+class FfiConverterTypeHomeWidget: FfiConverterRustBuffer<HomeWidget> {
+    public static FfiConverterTypeHomeWidget INSTANCE = new FfiConverterTypeHomeWidget();
+
+    public override HomeWidget Read(BigEndianStream stream) {
+        return new HomeWidget(
+            @kind: FfiConverterString.INSTANCE.Read(stream),
+            @title: FfiConverterString.INSTANCE.Read(stream),
+            @size: FfiConverterTypeHomeSize.INSTANCE.Read(stream),
+            @mailboxKey: FfiConverterString.INSTANCE.Read(stream),
+            @count: FfiConverterUInt32.INSTANCE.Read(stream),
+            @cards: FfiConverterSequenceTypeHomeCard.INSTANCE.Read(stream),
+            @emptyText: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(HomeWidget value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@kind)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@title)
+            + FfiConverterTypeHomeSize.INSTANCE.AllocationSize(value.@size)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@mailboxKey)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@count)
+            + FfiConverterSequenceTypeHomeCard.INSTANCE.AllocationSize(value.@cards)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@emptyText);
+    }
+
+    public override void Write(HomeWidget value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@kind, stream);
+            FfiConverterString.INSTANCE.Write(value.@title, stream);
+            FfiConverterTypeHomeSize.INSTANCE.Write(value.@size, stream);
+            FfiConverterString.INSTANCE.Write(value.@mailboxKey, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@count, stream);
+            FfiConverterSequenceTypeHomeCard.INSTANCE.Write(value.@cards, stream);
+            FfiConverterString.INSTANCE.Write(value.@emptyText, stream);
     }
 }
 
@@ -4578,6 +4687,43 @@ class FfiConverterTypeFontScale: FfiConverterRustBuffer<FontScale> {
 
 
 /// <summary>
+/// Größe einer Kachel: klein (nur Zahl), mittel (kurze Liste), groß (Liste mit Vorschau).
+/// </summary>
+public enum HomeSize: int {
+    
+    Small,
+    Medium,
+    Large
+}
+
+class FfiConverterTypeHomeSize: FfiConverterRustBuffer<HomeSize> {
+    public static FfiConverterTypeHomeSize INSTANCE = new FfiConverterTypeHomeSize();
+
+    public override HomeSize Read(BigEndianStream stream) {
+        var value = stream.ReadInt() - 1;
+        if (Enum.IsDefined(typeof(HomeSize), value)) {
+            return (HomeSize)value;
+        } else {
+            throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeHomeSize.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(HomeSize value) {
+        return 4;
+    }
+
+    public override void Write(HomeSize value, BigEndianStream stream) {
+        stream.WriteInt((int)value + 1);
+    }
+}
+
+
+
+
+
+
+
+/// <summary>
 /// Fehler, die an die Oberfläche gehen. Die Texte sind deutsch und so
 /// formuliert, dass die Oberfläche sie direkt anzeigen kann.
 /// </summary>
@@ -5206,20 +5352,20 @@ class FfiConverterSequenceTypeHomeCard: FfiConverterRustBuffer<List<HomeCard>> {
 
 
 
-class FfiConverterSequenceTypeHomeCounter: FfiConverterRustBuffer<List<HomeCounter>> {
-    public static FfiConverterSequenceTypeHomeCounter INSTANCE = new FfiConverterSequenceTypeHomeCounter();
+class FfiConverterSequenceTypeHomeChoice: FfiConverterRustBuffer<List<HomeChoice>> {
+    public static FfiConverterSequenceTypeHomeChoice INSTANCE = new FfiConverterSequenceTypeHomeChoice();
 
-    public override List<HomeCounter> Read(BigEndianStream stream) {
+    public override List<HomeChoice> Read(BigEndianStream stream) {
         var length = stream.ReadInt();
-        var result = new List<HomeCounter>(length);
-        var readFn = FfiConverterTypeHomeCounter.INSTANCE.Read;
+        var result = new List<HomeChoice>(length);
+        var readFn = FfiConverterTypeHomeChoice.INSTANCE.Read;
         for (int i = 0; i < length; i++) {
             result.Add(readFn(stream));
         }
         return result;
     }
 
-    public override int AllocationSize(List<HomeCounter> value) {
+    public override int AllocationSize(List<HomeChoice> value) {
         var sizeForLength = 4;
 
         // details/1-empty-list-as-default-method-parameter.md
@@ -5227,12 +5373,12 @@ class FfiConverterSequenceTypeHomeCounter: FfiConverterRustBuffer<List<HomeCount
             return sizeForLength;
         }
 
-        var allocationSizeFn = FfiConverterTypeHomeCounter.INSTANCE.AllocationSize;
+        var allocationSizeFn = FfiConverterTypeHomeChoice.INSTANCE.AllocationSize;
         var sizeForItems = value.Sum(item => allocationSizeFn(item));
         return sizeForLength + sizeForItems;
     }
 
-    public override void Write(List<HomeCounter> value, BigEndianStream stream) {
+    public override void Write(List<HomeChoice> value, BigEndianStream stream) {
         // details/1-empty-list-as-default-method-parameter.md
         if (value == null) {
             stream.WriteInt(0);
@@ -5240,7 +5386,91 @@ class FfiConverterSequenceTypeHomeCounter: FfiConverterRustBuffer<List<HomeCount
         }
 
         stream.WriteInt(value.Count);
-        var writerFn = FfiConverterTypeHomeCounter.INSTANCE.Write;
+        var writerFn = FfiConverterTypeHomeChoice.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeHomeLayoutItem: FfiConverterRustBuffer<List<HomeLayoutItem>> {
+    public static FfiConverterSequenceTypeHomeLayoutItem INSTANCE = new FfiConverterSequenceTypeHomeLayoutItem();
+
+    public override List<HomeLayoutItem> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<HomeLayoutItem>(length);
+        var readFn = FfiConverterTypeHomeLayoutItem.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<HomeLayoutItem> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeHomeLayoutItem.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<HomeLayoutItem> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeHomeLayoutItem.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeHomeWidget: FfiConverterRustBuffer<List<HomeWidget>> {
+    public static FfiConverterSequenceTypeHomeWidget INSTANCE = new FfiConverterSequenceTypeHomeWidget();
+
+    public override List<HomeWidget> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<HomeWidget>(length);
+        var readFn = FfiConverterTypeHomeWidget.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<HomeWidget> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeHomeWidget.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<HomeWidget> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeHomeWidget.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

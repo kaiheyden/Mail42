@@ -256,6 +256,9 @@ public sealed partial class MailView : UserControl
         }
         SelectLabel.Text = on ? "Fertig" : "Auswählen";
         SelectAllButton.Visibility = Ui.Visible(on);
+        // Platz für „Alle markieren“: die Filter ruhen, solange ausgewählt wird.
+        ChipAll.Visibility = Ui.Visible(!on);
+        ChipUnread.Visibility = Ui.Visible(!on);
         // Beim Beenden bleibt höchstens eine Mail offen, sonst wäre unklar, was noch markiert ist.
         SelectIds(on || keep.Count == 1 ? keep : new HashSet<long>());
     }

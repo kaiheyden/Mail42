@@ -266,26 +266,42 @@ pub struct HomeCard {
     pub line: String,
 }
 
-/// Kleiner Zähler auf der Startseite; ein Klick öffnet das Postfach.
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct HomeCounter {
-    pub title: String,
-    pub value: u32,
-    pub mailbox_key: String,
+/// Größe einer Kachel: klein (nur Zahl), mittel (kurze Liste), groß (Liste mit Vorschau).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum HomeSize {
+    Small,
+    Medium,
+    Large,
 }
 
-/// Liste der Startseite, z. B. „Das braucht dich“.
+/// Eine Kachel der Startseite. Ein Klick öffnet ihr Postfach.
 #[derive(Debug, Clone, uniffi::Record)]
-pub struct HomeColumn {
+pub struct HomeWidget {
+    /// Art der Kachel, z. B. `reply` oder `unread`.
+    pub kind: String,
     pub title: String,
-    pub accent: String,
-    /// Postfach, das „Alle anzeigen“ öffnet.
+    pub size: HomeSize,
     pub mailbox_key: String,
     /// Gesamtzahl (es werden nur die ersten Karten mitgeliefert).
     pub count: u32,
+    /// Leer bei kleinen Kacheln.
     pub cards: Vec<HomeCard>,
-    /// Text, wenn die Spalte leer ist.
+    /// Text, wenn die Kachel nichts zu zeigen hat.
     pub empty_text: String,
+}
+
+/// Eine Kachel, die sich noch hinzufügen lässt.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct HomeChoice {
+    pub kind: String,
+    pub title: String,
+}
+
+/// Ein Platz in der selbst gewählten Anordnung der Startseite.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct HomeLayoutItem {
+    pub kind: String,
+    pub size: HomeSize,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -295,10 +311,10 @@ pub struct HomeScreen {
     pub date_label: String,
     /// Der Tag in einem Satz.
     pub brief: String,
-    /// Die eine Liste der Startseite: „Das braucht dich“.
-    pub focus: HomeColumn,
-    /// Kleine Zähler darunter (Ungelesen, Warten auf Antwort, Markiert).
-    pub counters: Vec<HomeCounter>,
+    /// Die Kacheln in der Reihenfolge, die der Nutzer gewählt hat.
+    pub widgets: Vec<HomeWidget>,
+    /// Kacheln, die gerade nicht auf der Seite liegen.
+    pub available: Vec<HomeChoice>,
     pub ai_enabled: bool,
     /// Kleiner Hinweis ganz unten: woher die Texte kommen.
     pub note: String,

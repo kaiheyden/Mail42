@@ -25,7 +25,7 @@
                     <Button Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
                             Click="Action_Click" Tag="reply-all" ToolTipService.ToolTip="Allen antworten (Strg+Umschalt+R)">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xEE0A;" />
+                            <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE8C2;" />
                             <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Allen antworten" />
                         </StackPanel>
                     </Button>

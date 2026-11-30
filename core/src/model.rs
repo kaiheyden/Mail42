@@ -345,6 +345,8 @@ pub struct HomeWidget {
     pub people: String,
     /// Was die Zahl zählt, z. B. „Mails brauchen dich“.
     pub caption: String,
+    /// Pfad zu einem selbst gewählten Bild oder Logo für diese Kachel; leer ohne Bild.
+    pub image: String,
 }
 
 /// Ein Fach unter „Alles andere“ auf der Startseite.

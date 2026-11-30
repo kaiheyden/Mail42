@@ -1503,6 +1503,11 @@ impl MailEngine {
         home::save_layout(&self.store(), &items)
     }
 
+    /// Ein eigenes Bild oder Logo für eine Kachel der Startseite; ein leerer Pfad entfernt es.
+    pub fn set_home_tile_image(&self, kind: String, path: String) -> Result<()> {
+        home::set_image(&self.store(), &kind, &path)
+    }
+
     /// Zurück zur ruhigen Standard-Startseite.
     pub fn reset_home_layout(&self) -> Result<()> {
         home::reset_layout(&self.store())
@@ -2168,7 +2173,14 @@ mod tests {
         assert_eq!(home.widgets.len(), 8);
         assert_eq!(home.available.len(), 2);
         assert!(!focus.faces.is_empty() && !focus.people.is_empty());
+        e.set_home_tile_image("drafts".into(), "C:\\Bilder\\stift.png".into())
+            .unwrap();
+        assert!(e
+            .set_home_tile_image("gibt-es-nicht".into(), "x".into())
+            .is_err());
+        let home = e.home(false).unwrap();
         let drafts = home.widgets.iter().find(|w| w.kind == "drafts").unwrap();
+        assert_eq!(drafts.image, "C:\\Bilder\\stift.png");
         assert!(drafts.mailbox_key.starts_with("folder:"));
         assert!(home.chips.iter().any(|c| c.title == "Kunde" && c.count > 0));
         assert_eq!(e.intro().answer, "42");

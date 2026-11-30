@@ -184,12 +184,46 @@ public sealed partial class MainWindow : Window
             }
             Navigate(ThemeService.Settings.startOnHome ? "home" : "all-inboxes");
             _syncTimer.Start();
+            _ = OfferUpdateAsync();
             await SyncAsync();
         }
         catch (Exception e)
         {
             Log.Write("Start: " + e);
             SetStatus(OrbitState.Error, e.Message);
+        }
+    }
+
+    /// <summary>
+    /// Kurz nach dem Start still nachsehen, ob die Firma eine andere Version freigegeben hat, und sie dann anbieten.
+    /// Fehler (Server nicht erreichbar, keine Adresse) stören niemanden und landen nur im Protokoll.
+    /// </summary>
+    private async Task OfferUpdateAsync()
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(20));
+            var setup = await AppCore.Run(e => e.UpdateSetup());
+            if (!UpdateService.Ready(setup)) return;
+            var info = await UpdateService.CheckAsync();
+            if (!info.install || Root.XamlRoot == null) return;
+            var dialog = new ContentDialog
+            {
+                XamlRoot = Root.XamlRoot,
+                RequestedTheme = Root.ActualTheme,
+                Title = "Neue Version von Mail42",
+                Content = new TextBlock { Text = info.notes.Length > 0 ? info.message + "\n\n" + info.notes : info.message, TextWrapping = TextWrapping.Wrap },
+                PrimaryButtonText = "Installieren und neu starten",
+                CloseButtonText = "Später",
+                DefaultButton = ContentDialogButton.Primary,
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            SetStatus(OrbitState.Busy, "Die neue Version wird geladen und geprüft …");
+            await UpdateService.InstallAsync();
+        }
+        catch (Exception e)
+        {
+            Log.Write("Update: " + e.Message);
         }
     }
 

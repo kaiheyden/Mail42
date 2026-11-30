@@ -52,3 +52,16 @@ Name: "{autodesktop}\Mail42"; Filename: "{app}\Mail42.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\Mail42.exe"; Description: "Mail42 jetzt starten"; Flags: nowait postinstall skipifsilent
+; Nach einem Update aus Mail42 heraus (ohne Rückfragen) startet Mail42 von selbst wieder.
+Filename: "{app}\Mail42.exe"; Flags: nowait; Check: Relaunch
+
+[Code]
+function Relaunch: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/RELAUNCH') = 0 then
+      Result := True;
+end;

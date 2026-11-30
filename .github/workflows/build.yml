@@ -66,6 +66,10 @@ jobs:
         with:
           dotnet-version: "8.0.x"
       - name: Kern bauen (Release)
+        # Der öffentliche Schlüssel für Updates (kein Geheimnis) kommt aus den Einstellungen des Repos.
+        # Ohne ihn baut Mail42 trotzdem, sucht dann aber nicht nach Updates.
+        env:
+          MAIL42_UPDATE_KEY: ${{ vars.MAIL42_UPDATE_KEY }}
         run: cargo build -p mail42-core --release
       - name: Tests des Kerns unter Windows
         run: cargo test -p mail42-core
@@ -76,6 +80,7 @@ jobs:
           dotnet publish apps/windows/Mail42.App/Mail42.App.csproj
           -c Release -r win-x64 -p:Platform=x64 --self-contained
           -p:Mail42NativeDir=${{ github.workspace }}\target\release
+          -p:Version=0.1.${{ github.run_number }}
           -o publish\Mail42
       - name: Prüfen, dass alles drin ist
         shell: pwsh
@@ -112,7 +117,7 @@ jobs:
             choco install innosetup -y --no-progress
           }
           if (-not (Test-Path $iscc)) { Write-Error "Inno Setup fehlt"; exit 1 }
-          $version = ([xml](Get-Content apps\windows\Mail42.App\Mail42.App.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          $version = "0.1.${{ github.run_number }}"
           & $iscc "/DSourceDir=$PWD\publish\Mail42" "/DAppVersion=$version" "/O$PWD\publish\installer" apps\windows\installer\Mail42.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "Größe: {0:N0} MB" -f ((Get-Item publish\installer\Mail42-Setup.exe).Length / 1MB)

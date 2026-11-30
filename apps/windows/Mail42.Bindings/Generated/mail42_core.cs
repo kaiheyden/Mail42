@@ -867,6 +867,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1060,6 +1062,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_set_home_layout(IntPtr @ptr,RustBuffer @items,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_set_home_tile_image(IntPtr @ptr,RustBuffer @kind,RustBuffer @path,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1539,6 +1545,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_home_tile_image(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_oauth_setup(
     );
 
@@ -1892,6 +1902,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_home_layout();
             if (checksum != 6261) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_home_layout` checksum `6261`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_home_tile_image();
+            if (checksum != 41409) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_home_tile_image` checksum `41409`, library returned `{checksum}`");
             }
         }
         {
@@ -2434,6 +2450,11 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     void SetHomeLayout(List<HomeLayoutItem> @items);
+    /// <summary>
+    /// Ein eigenes Bild oder Logo für eine Kachel der Startseite; ein leerer Pfad entfernt es.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void SetHomeTileImage(string @kind, string @path);
     /// <summary>
     /// Trägt die Kennung ein, unter der Mail42 beim Anbieter registriert ist. Leer schaltet die Anmeldung ab.
     /// </summary>
@@ -3100,6 +3121,19 @@ public class MailEngine : IMailEngine, IDisposable {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_home_layout(thisPtr, FfiConverterSequenceTypeHomeLayoutItem.INSTANCE.Lower(@items), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Ein eigenes Bild oder Logo für eine Kachel der Startseite; ein leerer Pfad entfernt es.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void SetHomeTileImage(string @kind, string @path) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_home_tile_image(thisPtr, FfiConverterString.INSTANCE.Lower(@kind), FfiConverterString.INSTANCE.Lower(@path), ref _status)
 ));
     }
     
@@ -4237,6 +4271,9 @@ class FfiConverterTypeHomeScreen: FfiConverterRustBuffer<HomeScreen> {
 /// <param name="caption">
 /// Was die Zahl zählt, z. B. „Mails brauchen dich“.
 /// </param>
+/// <param name="image">
+/// Pfad zu einem selbst gewählten Bild oder Logo für diese Kachel; leer ohne Bild.
+/// </param>
 public record HomeWidget (
     /// <summary>
     /// Art der Kachel, z. B. `reply` oder `unread`.
@@ -4272,7 +4309,11 @@ public record HomeWidget (
     /// <summary>
     /// Was die Zahl zählt, z. B. „Mails brauchen dich“.
     /// </summary>
-    string @caption
+    string @caption, 
+    /// <summary>
+    /// Pfad zu einem selbst gewählten Bild oder Logo für diese Kachel; leer ohne Bild.
+    /// </summary>
+    string @image
 ) {
 }
 
@@ -4291,7 +4332,8 @@ class FfiConverterTypeHomeWidget: FfiConverterRustBuffer<HomeWidget> {
             @hint: FfiConverterString.INSTANCE.Read(stream),
             @faces: FfiConverterSequenceString.INSTANCE.Read(stream),
             @people: FfiConverterString.INSTANCE.Read(stream),
-            @caption: FfiConverterString.INSTANCE.Read(stream)
+            @caption: FfiConverterString.INSTANCE.Read(stream),
+            @image: FfiConverterString.INSTANCE.Read(stream)
         );
     }
 
@@ -4307,7 +4349,8 @@ class FfiConverterTypeHomeWidget: FfiConverterRustBuffer<HomeWidget> {
             + FfiConverterString.INSTANCE.AllocationSize(value.@hint)
             + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@faces)
             + FfiConverterString.INSTANCE.AllocationSize(value.@people)
-            + FfiConverterString.INSTANCE.AllocationSize(value.@caption);
+            + FfiConverterString.INSTANCE.AllocationSize(value.@caption)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@image);
     }
 
     public override void Write(HomeWidget value, BigEndianStream stream) {
@@ -4322,6 +4365,7 @@ class FfiConverterTypeHomeWidget: FfiConverterRustBuffer<HomeWidget> {
             FfiConverterSequenceString.INSTANCE.Write(value.@faces, stream);
             FfiConverterString.INSTANCE.Write(value.@people, stream);
             FfiConverterString.INSTANCE.Write(value.@caption, stream);
+            FfiConverterString.INSTANCE.Write(value.@image, stream);
     }
 }
 

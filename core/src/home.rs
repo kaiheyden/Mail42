@@ -257,6 +257,20 @@ pub(crate) fn save_layout(store: &Store, items: &[HomeLayoutItem]) -> Result<()>
     store.set_setting(LAYOUT_KEY, &text)
 }
 
+fn image_key(kind: &str) -> String {
+    format!("home_image:{kind}")
+}
+
+/// Ein eigenes Bild oder Logo für eine Kachel merken; ein leerer Pfad entfernt es wieder.
+pub(crate) fn set_image(store: &Store, kind: &str, path: &str) -> Result<()> {
+    if !KINDS.iter().any(|k| k.0 == kind) {
+        return Err(crate::error::Mail42Error::InvalidInput(format!(
+            "Unbekannte Kachel {kind}"
+        )));
+    }
+    store.set_setting(&image_key(kind), path.trim())
+}
+
 pub(crate) fn reset_layout(store: &Store) -> Result<()> {
     save_layout(store, &default_layout())
 }
@@ -472,6 +486,7 @@ pub(crate) fn build(store: &Store, settings: &AppSettings) -> Result<HomeScreen>
             faces,
             people,
             caption: caption(kind.0, rows.len()),
+            image: store.setting(&image_key(kind.0)).unwrap_or_default(),
         });
     }
     let available = KINDS

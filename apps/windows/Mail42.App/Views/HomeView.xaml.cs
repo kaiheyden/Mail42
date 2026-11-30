@@ -27,6 +27,7 @@ public sealed partial class HomeView : UserControl
     private List<HomeChoice> _available = new();
     private List<HomeChip> _chips = new();
     private bool _editing;
+    private int _dragIndex = -1;
     private bool _shown;
 
     public HomeView()
@@ -207,7 +208,8 @@ public sealed partial class HomeView : UserControl
             button.Click += Open_Click;
             chips.Add(button);
         }
-        Chips.ItemsSource = chips;
+        Chips.Children.Clear();
+        foreach (var chip in chips) Chips.Children.Add(chip);
         ChipRow.Visibility = Ui.Visible(chips.Count > 0 && !_editing);
     }
 
@@ -315,6 +317,22 @@ public sealed partial class HomeView : UserControl
         if (widget.kind == "reply" && widget.size == HomeSize.Large && !empty) card.Children.Add(Glow(colors));
         card.Children.Add(content);
 
+        // Eigenes Bild oder Logo der Kachel, oben rechts.
+        if (TileImage(widget.image) is { } picture)
+        {
+            card.Children.Add(new Border
+            {
+                Width = 34,
+                Height = 34,
+                CornerRadius = new CornerRadius(9),
+                Background = picture,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = _editing ? new Thickness(0, 46, 14, 0) : new Thickness(0, 16, 16, 0),
+                IsHitTestVisible = false,
+            });
+        }
+
         if (_editing)
         {
             var bar = MakeEditBar(widget, index);
@@ -322,14 +340,43 @@ public sealed partial class HomeView : UserControl
             bar.VerticalAlignment = VerticalAlignment.Top;
             bar.Margin = new Thickness(0, 10, 10, 0);
             card.Children.Add(bar);
-            return new Border
+            var frame = new Border
             {
                 Child = card,
                 Background = Ui.Brush(colors.card),
                 BorderBrush = Ui.Brush(colors.surfaceStrong),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(20),
+                // Im Anpassen-Modus lässt sich die Kachel auch mit der Maus an einen anderen Platz ziehen.
+                CanDrag = true,
+                AllowDrop = true,
             };
+            frame.DragStarting += (_, args) =>
+            {
+                _dragIndex = index;
+                args.Data.SetText(widget.title);
+                args.Data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
+            };
+            frame.DropCompleted += (_, _) => _dragIndex = -1;
+            frame.DragOver += (_, args) =>
+            {
+                if (_dragIndex < 0 || _dragIndex == index) return;
+                args.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
+                args.DragUIOverride.Caption = "Hierhin verschieben";
+                args.DragUIOverride.IsGlyphVisible = false;
+            };
+            frame.Drop += async (_, _) =>
+            {
+                var from = _dragIndex;
+                _dragIndex = -1;
+                var items = CurrentLayout();
+                if (from < 0 || from >= items.Count || index >= items.Count || from == index) return;
+                var moved = items[from];
+                items.RemoveAt(from);
+                items.Insert(index, moved);
+                await SaveAsync(items);
+            };
+            return frame;
         }
 
         var button = new Button
@@ -363,6 +410,21 @@ public sealed partial class HomeView : UserControl
             button.PointerCanceled += (_, _) => button.Translation = Vector3.Zero;
         }
         return button;
+    }
+
+    /// <summary>Das selbst gewählte Bild einer Kachel als Füllung; nichts, wenn keins gewählt ist oder die Datei fehlt.</summary>
+    private static ImageBrush? TileImage(string path)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
+            return new ImageBrush { ImageSource = new BitmapImage(new Uri(path)) { DecodePixelWidth = 96 }, Stretch = Stretch.UniformToFill };
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Kachelbild: " + ex.Message);
+            return null;
+        }
     }
 
     /// <summary>Das rote Glühen der Wichtig-Kachel: ein weicher Kreis oben rechts, der langsam atmet.</summary>
@@ -484,6 +546,18 @@ public sealed partial class HomeView : UserControl
         }
         var current = widget.size switch { HomeSize.Small => "Klein", HomeSize.Medium => "Breit", _ => "Groß" };
         bar.Children.Add(new DropDownButton { Content = current, Flyout = sizes, FontSize = 12, Height = 26, MinHeight = 26, Padding = new Thickness(8, 0, 6, 0) });
+
+        var pictures = new MenuFlyout();
+        var choose = new MenuFlyoutItem { Text = "Bild oder Logo wählen …", Tag = widget.kind };
+        choose.Click += ChooseImage_Click;
+        pictures.Items.Add(choose);
+        var clear = new MenuFlyoutItem { Text = "Bild entfernen", Tag = widget.kind, IsEnabled = widget.image.Length > 0 };
+        clear.Click += ClearImage_Click;
+        pictures.Items.Add(clear);
+        var picture = new Button { Content = new FontIcon { Glyph = "\uEB9F", FontSize = 11 }, Width = 28, Height = 26, MinHeight = 26, Padding = new Thickness(0), Flyout = pictures };
+        ToolTipService.SetToolTip(picture, "Bild oder Logo");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(picture, "Bild oder Logo");
+        bar.Children.Add(picture);
         bar.Children.Add(Small("", "Entfernen", Remove_Click));
         return bar;
     }
@@ -540,6 +614,41 @@ public sealed partial class HomeView : UserControl
         if (index < 0 || index >= items.Count || target < 0 || target >= items.Count) return;
         (items[index], items[target]) = (items[target], items[index]);
         await SaveAsync(items);
+    }
+
+    private async void ChooseImage_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuFlyoutItem { Tag: string kind }) return;
+        try
+        {
+            var picker = new Windows.Storage.Pickers.FileOpenPicker();
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(App.Window));
+            foreach (var type in new[] { ".png", ".jpg", ".jpeg", ".ico", ".bmp", ".gif" }) picker.FileTypeFilter.Add(type);
+            var file = await picker.PickSingleFileAsync();
+            if (file == null) return;
+            await AppCore.Run(en => en.SetHomeTileImage(kind, file.Path));
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Kachelbild wählen: " + ex);
+            Note.Text = ex.Message;
+        }
+    }
+
+    private async void ClearImage_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuFlyoutItem { Tag: string kind }) return;
+        try
+        {
+            await AppCore.Run(en => en.SetHomeTileImage(kind, string.Empty));
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Kachelbild entfernen: " + ex);
+            Note.Text = ex.Message;
+        }
     }
 
     private async void Size_Click(object sender, RoutedEventArgs e)

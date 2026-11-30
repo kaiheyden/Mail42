@@ -1,7 +1,8 @@
 <UserControl
     x:Class="Mail42.Views.HomeView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Mail42.Views">
 
     <UserControl.Resources>
         <!-- Ruhige runde Knöpfe oben rechts. -->
@@ -68,11 +69,7 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock Margin="0,10,0,0" VerticalAlignment="Top" CharacterSpacing="80" FontSize="11" FontWeight="Medium"
                            Foreground="{ThemeResource M42TextSecondary}" Text="ALLES ANDERE" />
-                <ItemsRepeater x:Name="Chips" Grid.Column="1">
-                    <ItemsRepeater.Layout>
-                        <FlowLayout MinColumnSpacing="8" MinRowSpacing="8" />
-                    </ItemsRepeater.Layout>
-                </ItemsRepeater>
+                <local:WrapPanel x:Name="Chips" Grid.Column="1" Spacing="8" />
             </Grid>
 
             <TextBlock x:Name="Note" Margin="0,24,0,0" FontSize="12" Foreground="{ThemeResource M42TextTertiary}" TextWrapping="Wrap" />

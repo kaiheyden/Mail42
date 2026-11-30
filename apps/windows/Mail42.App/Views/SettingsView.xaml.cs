@@ -47,6 +47,7 @@ public sealed partial class SettingsView : UserControl
         AiProviderChoice.IsEnabled = s.aiEnabled;
         VersionText.Text = $"Mail42 {typeof(App).Assembly.GetName().Version?.ToString(3)} · Kern {Mail42CoreMethods.CoreVersion()}";
         DataDirText.Text = "Daten liegen lokal in " + AppCore.Engine.DataDir();
+        ShowUpdateSetup(AppCore.Engine.UpdateSetup());
         _loading = false;
     }
 
@@ -405,6 +406,81 @@ public sealed partial class SettingsView : UserControl
         _companyLogo = string.Empty;
         ShowCompanyLogo();
         Save();
+    }
+
+    // ---------- Updates ----------
+
+    private void ShowUpdateSetup(UpdateSetup setup)
+    {
+        var loading = _loading;
+        _loading = true;
+        UpdateUrlBox.Text = setup.url;
+        UpdateChannelChoice.SelectedIndex = setup.channel == "test" ? 1 : 0;
+        _loading = loading;
+        UpdateCheckButton.IsEnabled = UpdateService.Ready(setup);
+        if (!setup.available)
+            UpdateStatus.Text = "Diese Ausgabe von Mail42 enthält noch nicht den Schlüssel der Firma. Updates sind deshalb abgeschaltet.";
+        else if (setup.url.Length == 0)
+            UpdateStatus.Text = "Es ist noch keine Adresse eingetragen.";
+        else if (UpdateStatus.Text.StartsWith("Diese Ausgabe") || UpdateStatus.Text.StartsWith("Es ist noch"))
+            UpdateStatus.Text = string.Empty;
+    }
+
+    private void SaveUpdateSetup()
+    {
+        if (_loading) return;
+        try
+        {
+            var before = AppCore.Engine.UpdateSetup();
+            var channel = UpdateChannelChoice.SelectedIndex == 1 ? "test" : "stabil";
+            if (before.url == UpdateUrlBox.Text.Trim().TrimEnd('/') && before.channel == channel) return;
+            AppCore.Engine.SetUpdateSetup(UpdateUrlBox.Text, UpdateChannelChoice.SelectedIndex == 1 ? "test" : "stabil");
+            UpdateInstallButton.Visibility = Visibility.Collapsed;
+            UpdateStatus.Text = string.Empty;
+            ShowUpdateSetup(AppCore.Engine.UpdateSetup());
+        }
+        catch (Exception ex)
+        {
+            UpdateStatus.Text = ex.Message;
+        }
+    }
+
+    private void UpdateSetup_Changed(object sender, RoutedEventArgs e) => SaveUpdateSetup();
+
+    private void UpdateChannel_Changed(object sender, SelectionChangedEventArgs e) => SaveUpdateSetup();
+
+    private async void UpdateCheck_Click(object sender, RoutedEventArgs e)
+    {
+        UpdateCheckButton.IsEnabled = false;
+        UpdateInstallButton.Visibility = Visibility.Collapsed;
+        UpdateStatus.Text = "Suche nach Updates …";
+        try
+        {
+            var info = await UpdateService.CheckAsync();
+            UpdateStatus.Text = info.notes.Length > 0 && info.install ? info.message + " " + info.notes : info.message;
+            UpdateInstallButton.Visibility = Ui.Visible(info.install);
+        }
+        catch (Exception ex)
+        {
+            UpdateStatus.Text = ex.Message;
+        }
+        UpdateCheckButton.IsEnabled = true;
+    }
+
+    private async void UpdateInstall_Click(object sender, RoutedEventArgs e)
+    {
+        UpdateInstallButton.IsEnabled = UpdateCheckButton.IsEnabled = false;
+        UpdateStatus.Text = "Die neue Version wird geladen und geprüft …";
+        try
+        {
+            await UpdateService.InstallAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Update: " + ex);
+            UpdateStatus.Text = ex.Message;
+            UpdateInstallButton.IsEnabled = UpdateCheckButton.IsEnabled = true;
+        }
     }
 
     private void Selection_Changed(object sender, SelectionChangedEventArgs e) => Save();

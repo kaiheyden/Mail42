@@ -202,6 +202,14 @@ public sealed partial class MainWindow : Window
                 await Task.Delay(1500);
                 (Nav.Content as HomeView)?.SetEditing(true);
                 break;
+            case "pdf":
+                // Mail mit PDF-Anhang öffnen und den eingebauten Betrachter zeigen.
+                var withPdf = (await AppCore.Run(e => e.Messages("all-inboxes", null))).FirstOrDefault(r => r.hasAttachments);
+                if (withPdf == null) break;
+                Navigate("all-inboxes", withPdf.id);
+                await Task.Delay(3000);
+                if (_mailView != null) await _mailView.OpenFirstAttachmentAsync();
+                break;
             case "sort":
                 // Der Dialog „Mails in Ordner sortieren“ über dem Posteingang.
                 Navigate("all-inboxes");

@@ -40,16 +40,31 @@ public static class AppCore
 
 public static class Shell
 {
-    /// <summary>Datei oder Link mit dem Standardprogramm von Windows öffnen.</summary>
-    public static void Open(string target)
+    /// <summary>Datei oder Link mit dem Standardprogramm von Windows öffnen. Liefert, ob das geklappt hat.</summary>
+    public static bool Open(string target)
     {
         try
         {
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true });
+            return true;
         }
         catch (Exception e)
         {
             Log.Write($"Öffnen von {target}: {e.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>Die Datei im Explorer zeigen und markieren.</summary>
+    public static void Reveal(string path)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{path}\"");
+        }
+        catch (Exception e)
+        {
+            Log.Write($"Im Ordner zeigen {path}: {e.Message}");
         }
     }
 }

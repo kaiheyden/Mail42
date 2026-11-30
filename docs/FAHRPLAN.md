@@ -12,7 +12,7 @@ Stand: 30.11.2026. Reihenfolge von Kai so freigegeben. Was fertig ist, steht im 
 
 - Bilder und Tracking aus dem Internet sind standardmäßig blockiert, pro Absender freischaltbar.
 - Phishing-Warnungen: Prüfergebnisse des Servers (SPF, DKIM, DMARC), Links, die woanders hinführen als angezeigt, fremde Absender, die sich als Kollegen ausgeben.
-- Gefährliche Anhänge (ausführbare Dateien, Makros) werden gewarnt oder gesperrt.
+- Gefährliche Anhänge (ausführbare Dateien, Makros) werden gewarnt oder gesperrt. Ein erster Schutz ist eingebaut: Solche Dateien öffnet Mail42 nicht direkt, PDFs zeigt der eingebaute Betrachter.
 - Mails werden abgeschottet und ohne Skripte angezeigt (gibt es schon, siehe ARCHITEKTUR.md).
 - Moderne Anmeldung (OAuth2 mit zweitem Faktor) für Microsoft 365 und Google.
 - Signierte App mit sicheren automatischen Updates.

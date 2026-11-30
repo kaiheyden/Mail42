@@ -240,6 +240,9 @@ public sealed partial class MailView : UserControl
     /// <summary>„Auswählen“: Häkchen an jeder Mail, ein Klick markiert oder entfernt die Markierung.</summary>
     private void SelectMode_Click(object sender, RoutedEventArgs e) => SetSelecting(!_selecting);
 
+    /// <summary>Für die Bildschirmfotos: den ersten Anhang der offenen Mail öffnen.</summary>
+    public Task OpenFirstAttachmentAsync() => Reader.OpenAttachmentAsync(0);
+
     private void SetSelecting(bool on)
     {
         if (_selecting == on) return;

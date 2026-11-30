@@ -135,8 +135,7 @@ public sealed partial class ReaderView : UserControl
             var to = detail.to.Count > 0 ? "An: " + string.Join(", ", detail.to) : string.Empty;
             var cc = detail.cc.Count > 0 ? "   Kopie: " + string.Join(", ", detail.cc) : string.Empty;
             Recipients.Text = to + cc + (to.Length + cc.Length > 0 ? " · " : string.Empty) + detail.dateLong;
-            Attachments.ItemsSource = detail.attachments;
-            Attachments.Visibility = Ui.Visible(detail.attachments.Count > 0);
+            BuildAttachments(detail);
             RemoteNote.Visibility = Ui.Visible(detail.remoteContentBlocked);
             UpdateState(_item);
 
@@ -179,29 +178,201 @@ public sealed partial class ReaderView : UserControl
         if (sender is Button { Tag: string action } button) ActionRequested?.Invoke(action, button);
     }
 
-    /// <summary>Anhang in einen eigenen Ordner speichern und mit der passenden App öffnen.</summary>
-    private async void Attachment_Click(object sender, RoutedEventArgs e)
+    // ---------- Anhänge ----------
+
+    /// <summary>Dateiarten, die Programme ausführen können. Mail42 öffnet sie nicht direkt.</summary>
+    private static readonly HashSet<string> Risky = new(StringComparer.OrdinalIgnoreCase)
     {
-        if (_detail == null || sender is not Button { DataContext: Attachment attachment }) return;
-        var index = _detail.attachments.IndexOf(attachment);
-        if (index < 0) return;
+        ".exe", ".com", ".scr", ".pif", ".bat", ".cmd", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta", ".msi", ".msp",
+        ".lnk", ".jar", ".reg", ".cpl", ".dll", ".iso", ".img", ".vhd", ".docm", ".xlsm", ".pptm", ".dotm", ".xlam", ".html", ".htm", ".svg",
+    };
+
+    private void BuildAttachments(MessageDetail detail)
+    {
+        AttachmentList.Children.Clear();
+        Attachments.Visibility = Ui.Visible(detail.attachments.Count > 0);
+        var colors = ThemeService.For(ActualTheme).colors;
+        for (var i = 0; i < detail.attachments.Count; i++)
+        {
+            var attachment = detail.attachments[i];
+            var index = i;
+            var pdf = PdfViewer.IsPdf(attachment.name, attachment.mimeType);
+
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock { Text = attachment.name, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Ui.Brush(colors.textPrimary), MaxWidth = 260, TextTrimming = TextTrimming.CharacterEllipsis });
+            text.Children.Add(new TextBlock { Text = attachment.sizeLabel, FontSize = 12, Foreground = Ui.Brush(colors.textSecondary) });
+            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+            content.Children.Add(new FontIcon { Glyph = pdf ? "\uEA90" : "\uE8A5", FontSize = 20, Foreground = Ui.Brush(colors.textSecondary) });
+            content.Children.Add(text);
+
+            var open = new MenuFlyoutItem { Text = pdf ? "In Mail42 ansehen" : "Öffnen", Icon = new FontIcon { Glyph = "\uE8E5" } };
+            open.Click += async (_, _) => await OpenAttachmentAsync(index);
+            var save = new MenuFlyoutItem { Text = "Speichern unter …", Icon = new FontIcon { Glyph = "\uE74E" } };
+            save.Click += async (_, _) => await SaveAttachmentAsync(index);
+            var menu = new MenuFlyout();
+            menu.Items.Add(open);
+            menu.Items.Add(save);
+
+            var button = new SplitButton
+            {
+                Content = content,
+                Flyout = menu,
+                Padding = new Thickness(12, 8, 12, 8),
+                CornerRadius = new CornerRadius(10),
+            };
+            ToolTipService.SetToolTip(button, pdf ? "Klick: ansehen. Pfeil: speichern." : "Klick: öffnen. Pfeil: speichern.");
+            button.Click += async (_, _) => await OpenAttachmentAsync(index);
+            AttachmentList.Children.Add(button);
+        }
+    }
+
+    private static string SafeName(string name)
+    {
+        var safe = string.Concat(Path.GetFileName(name).Split(Path.GetInvalidFileNameChars())).Trim().TrimEnd('.');
+        return string.IsNullOrWhiteSpace(safe) ? "Anhang" : safe;
+    }
+
+    /// <summary>Freier Dateiname im Ordner: „Rechnung.pdf“, sonst „Rechnung (2).pdf“ und so weiter.</summary>
+    private static string FreePath(string dir, string name)
+    {
+        var path = Path.Combine(dir, name);
+        for (var n = 2; File.Exists(path) && n < 500; n++)
+            path = Path.Combine(dir, $"{Path.GetFileNameWithoutExtension(name)} ({n}){Path.GetExtension(name)}");
+        return path;
+    }
+
+    private void Tell(string text)
+    {
+        if (App.Window != null) App.Window.ShowMessage(text);
+        else
+        {
+            ErrorText.Text = text;
+            ErrorText.Visibility = Visibility.Visible;
+        }
+    }
+
+    /// <summary>Anhang öffnen: PDFs im eingebauten Betrachter, alles andere mit dem Programm von Windows.</summary>
+    public async Task OpenAttachmentAsync(int index)
+    {
+        if (_detail == null || index < 0 || index >= _detail.attachments.Count) return;
         var id = _detail.id;
+        var info = _detail.attachments[index];
         try
         {
+            var name = SafeName(info.name);
+            if (Risky.Contains(Path.GetExtension(name)))
+            {
+                var warn = new ContentDialog
+                {
+                    XamlRoot = XamlRoot,
+                    RequestedTheme = ActualTheme,
+                    Title = "Diese Datei öffnet Mail42 nicht direkt",
+                    Content = $"„{name}“ kann Programme ausführen oder Inhalte nachladen. Solche Anhänge sind ein häufiger Weg für Schadsoftware. Wenn du dem Absender vertraust, kannst du die Datei speichern und selbst öffnen.",
+                    PrimaryButtonText = "Speichern unter …",
+                    CloseButtonText = "Abbrechen",
+                    DefaultButton = ContentDialogButton.Close,
+                };
+                if (await warn.ShowAsync() == ContentDialogResult.Primary) await SaveAttachmentAsync(index, confirmed: true);
+                return;
+            }
+
             var data = await AppCore.Run(en => en.Attachment(id, (uint)index));
             var dir = Path.Combine(AppCore.DataDir, "Anhaenge", id.ToString());
             Directory.CreateDirectory(dir);
-            var safeName = string.Concat(data.name.Split(Path.GetInvalidFileNameChars()));
-            if (string.IsNullOrWhiteSpace(safeName)) safeName = "Anhang";
-            var path = Path.Combine(dir, safeName);
-            await File.WriteAllBytesAsync(path, data.data);
-            Shell.Open(path);
+            var path = Path.Combine(dir, name);
+            try
+            {
+                await File.WriteAllBytesAsync(path, data.data);
+            }
+            catch (IOException)
+            {
+                // Die Datei ist noch in einem anderen Programm offen: unter neuem Namen ablegen.
+                path = FreePath(dir, name);
+                await File.WriteAllBytesAsync(path, data.data);
+            }
+
+            if (PdfViewer.IsPdf(name, info.mimeType))
+            {
+                try
+                {
+                    await PdfViewer.ShowAsync(path, name);
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("PDF-Betrachter: " + ex);
+                }
+            }
+            if (!Shell.Open(path))
+            {
+                Shell.Reveal(path);
+                Tell($"Für „{name}“ ist in Windows kein Programm eingerichtet. Die Datei liegt jetzt im geöffneten Ordner.");
+            }
         }
         catch (Exception ex)
         {
-            Log.Write("Anhang: " + ex);
-            ErrorText.Text = "Anhang konnte nicht geöffnet werden: " + ex.Message;
-            ErrorText.Visibility = Visibility.Visible;
+            Log.Write("Anhang öffnen: " + ex);
+            Tell("Der Anhang ließ sich nicht öffnen: " + ex.Message);
+        }
+    }
+
+    /// <summary>Anhang an einem selbst gewählten Ort speichern. Klappt die Auswahl nicht, landet er in „Downloads“.</summary>
+    public async Task SaveAttachmentAsync(int index, bool confirmed = false)
+    {
+        if (_detail == null || index < 0 || index >= _detail.attachments.Count) return;
+        var id = _detail.id;
+        var name = SafeName(_detail.attachments[index].name);
+        try
+        {
+            if (!confirmed && Risky.Contains(Path.GetExtension(name)))
+            {
+                var warn = new ContentDialog
+                {
+                    XamlRoot = XamlRoot,
+                    RequestedTheme = ActualTheme,
+                    Title = "Wirklich speichern?",
+                    Content = $"„{name}“ kann Programme ausführen oder Inhalte nachladen. Speichere die Datei nur, wenn du dem Absender vertraust.",
+                    PrimaryButtonText = "Speichern",
+                    CloseButtonText = "Abbrechen",
+                    DefaultButton = ContentDialogButton.Close,
+                };
+                if (await warn.ShowAsync() != ContentDialogResult.Primary) return;
+            }
+
+            var data = await AppCore.Run(en => en.Attachment(id, (uint)index));
+            string? path = null;
+            var picked = false;
+            try
+            {
+                var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = Path.GetFileNameWithoutExtension(name) };
+                WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(App.Window));
+                picker.SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.Downloads;
+                var extension = Path.GetExtension(name);
+                picker.FileTypeChoices.Add("Datei", new List<string> { string.IsNullOrEmpty(extension) ? "." : extension });
+                var file = await picker.PickSaveFileAsync();
+                picked = true;
+                if (file == null) return; // abgebrochen
+                path = file.Path;
+            }
+            catch (Exception ex) when (!picked)
+            {
+                Log.Write("Speichern-Dialog: " + ex);
+            }
+
+            if (path == null)
+            {
+                var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+                Directory.CreateDirectory(downloads);
+                path = FreePath(downloads, name);
+            }
+            await File.WriteAllBytesAsync(path, data.data);
+            Tell($"Gespeichert: {path}");
+            if (!picked) Shell.Reveal(path);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Anhang speichern: " + ex);
+            Tell("Der Anhang ließ sich nicht speichern: " + ex.Message);
         }
     }
 }

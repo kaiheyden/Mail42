@@ -291,7 +291,19 @@ fn build_raw(m: &DemoMail, ts: i64, n: usize) -> Vec<u8> {
             "Content-Type: multipart/mixed; boundary=\"b1\"\r\n\r\n--b1\r\nContent-Type: text/plain; charset=utf-8\r\n\
 Content-Transfer-Encoding: 8bit\r\n\r\n{}\r\n--b1\r\nContent-Type: application/pdf; name=\"{name}\"\r\n\
 Content-Disposition: attachment; filename=\"{name}\"\r\nContent-Transfer-Encoding: base64\r\n\r\n\
-JVBERi0xLjQKJcK1wrYKMSAwIG9iago8PC9UeXBlL0NhdGFsb2c+PgplbmRvYmoKdHJhaWxlcgo8PC9Sb290IDEgMCBSPj4KJSVFT0YK\r\n--b1--\r\n",
+JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2Jq\r\n\
+CjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2Jq\r\n\
+CjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUg\r\n\
+ODQyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4g\r\n\
+Pj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAxNjEgPj4Kc3RyZWFtCkJUIC9GMSAyMiBU\r\n\
+ZiA2MCA3NjAgVGQgKFJlY2hudW5nKSBUaiAwIC0zNCBUZCAvRjEgMTIgVGYgKEJlaXNwaWVsIGF1\r\n\
+cyBkZW0gRGVtby1Qb3N0ZmFjaCB2b24gTWFpbDQyKSBUaiAwIC0yMiBUZCAoQmV0cmFnOiAxLjI4\r\n\
+NCw2MCBFVVIsIHphaGxiYXIgaW4gMTQgVGFnZW4pIFRqIEVUCmVuZHN0cmVhbQplbmRvYmoKNSAw\r\n\
+IG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2Eg\r\n\
+Pj4KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBu\r\n\
+IAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMTUgMDAwMDAgbiAKMDAwMDAwMDI0MSAwMDAw\r\n\
+MCBuIAowMDAwMDAwNDUzIDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNiAvUm9vdCAxIDAgUiA+\r\n\
+PgpzdGFydHhyZWYKNTIzCiUlRU9GCg==\r\n--b1--\r\n",
             crlf(t)
         ),
         Body::WithInvite(t) => {

@@ -229,6 +229,11 @@ pub(crate) enum MessageFilter {
 }
 
 impl Store {
+    /// Kennung dieses Datenordners, damit sich mehrere im selben Programm nicht in die Quere kommen.
+    pub fn scope(&self) -> String {
+        self.conn.path().unwrap_or_default().to_string()
+    }
+
     pub fn open(path: &Path) -> Result<Store> {
         let conn = Connection::open(path)?;
         Self::init(conn)

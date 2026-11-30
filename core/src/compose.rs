@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use lettre::message::header::ContentType;
 use lettre::message::{Attachment as MimeAttachment, Mailbox, MultiPart, SinglePart};
-use lettre::transport::smtp::authentication::Credentials;
+use lettre::transport::smtp::authentication::{Credentials, Mechanism};
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{Message, SmtpTransport, Transport};
 use mail_parser::MimeHeaders;
@@ -509,7 +509,11 @@ pub(crate) fn build(
 }
 
 /// Verschickt die Mail über den Postausgangsserver des Kontos.
-pub(crate) fn send_smtp(account: &AccountRow, password: &str, message: &Message) -> Result<()> {
+pub(crate) fn send_smtp(
+    account: &AccountRow,
+    credential: &crate::oauth::Credential,
+    message: &Message,
+) -> Result<()> {
     let host = account.smtp_host.trim();
     if host.is_empty() {
         return Err(invalid(
@@ -529,10 +533,14 @@ pub(crate) fn send_smtp(account: &AccountRow, password: &str, message: &Message)
         Security::None => builder.tls(Tls::None),
     };
     if !account.username.is_empty() {
-        builder = builder.credentials(Credentials::new(
-            account.username.clone(),
-            password.to_string(),
-        ));
+        builder = match credential {
+            crate::oauth::Credential::Password(password) => {
+                builder.credentials(Credentials::new(account.username.clone(), password.clone()))
+            }
+            crate::oauth::Credential::Bearer(token) => builder
+                .credentials(Credentials::new(account.username.clone(), token.clone()))
+                .authentication(vec![Mechanism::Xoauth2]),
+        };
     }
     builder.build().send(message).map(|_| ()).map_err(|e| {
         let text = e.to_string();

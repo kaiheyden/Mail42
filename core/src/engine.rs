@@ -12,16 +12,20 @@ use chrono::Local;
 use crate::error::{Mail42Error, Result};
 use crate::format;
 use crate::model::*;
+use crate::oauth::Credential;
 use crate::settings::AppSettings;
 use crate::store::{MessageFilter, MsgRow, Store};
 use crate::theme::{build_theme, Theme};
-use crate::{compose, demo, drafts, home, imap_sync, mime, safety, secrets, signature};
+use crate::{compose, demo, drafts, home, imap_sync, mime, oauth, safety, secrets, signature};
 
 #[derive(uniffi::Object)]
 pub struct MailEngine {
     store: Mutex<Store>,
     sync_lock: Mutex<()>,
     data_dir: PathBuf,
+    /// Eine Anmeldung im Browser, auf deren Antwort Mail42 gerade wartet.
+    oauth_pending: Mutex<Option<oauth::Pending>>,
+    oauth_cancel: Mutex<Option<Arc<std::sync::atomic::AtomicBool>>>,
 }
 
 impl MailEngine {
@@ -112,6 +116,8 @@ impl MailEngine {
             store: Mutex::new(store),
             sync_lock: Mutex::new(()),
             data_dir: dir,
+            oauth_pending: Mutex::new(None),
+            oauth_cancel: Mutex::new(None),
         }))
     }
 
@@ -199,7 +205,7 @@ impl MailEngine {
             port: settings.imap_port,
             security: settings.imap_security,
             username: &settings.username,
-            password: &settings.password,
+            credential: &Credential::Password(settings.password.clone()),
         })?;
         let _ = session.logout();
         Ok(())
@@ -240,8 +246,177 @@ impl MailEngine {
         Ok(id)
     }
 
+    // ---------- Moderne Anmeldung (Microsoft 365, Google) ----------
+
+    /// Für die Einstellungen: bei welchen Anbietern die Anmeldung im Browser eingerichtet ist.
+    pub fn oauth_setups(&self) -> Vec<OAuthSetup> {
+        let s = self.store();
+        [OAuthProvider::Microsoft, OAuthProvider::Google]
+            .into_iter()
+            .map(|provider| {
+                let app = oauth::client_app(&s, provider);
+                OAuthSetup {
+                    provider,
+                    name: oauth::provider_name(provider).to_string(),
+                    client_id: app.id,
+                    client_secret: app.secret,
+                    needs_secret: provider == OAuthProvider::Google,
+                }
+            })
+            .collect()
+    }
+
+    /// Trägt die Kennung ein, unter der Mail42 beim Anbieter registriert ist. Leer schaltet die Anmeldung ab.
+    pub fn set_oauth_setup(
+        &self,
+        provider: OAuthProvider,
+        client_id: String,
+        client_secret: String,
+    ) -> Result<()> {
+        oauth::set_client_app(
+            &self.store(),
+            provider,
+            &oauth::ClientApp {
+                id: client_id,
+                secret: client_secret,
+            },
+        )
+    }
+
+    /// Welcher Anbieter zu einer Adresse passt, wenn dessen Anmeldung eingerichtet ist.
+    pub fn oauth_provider_for(&self, email: String) -> Option<OAuthProvider> {
+        let domain = email.trim().rsplit('@').next().unwrap_or("").to_lowercase();
+        let provider = match domain.as_str() {
+            "gmail.com" | "googlemail.com" => OAuthProvider::Google,
+            "outlook.com" | "outlook.de" | "hotmail.com" | "hotmail.de" | "live.com"
+            | "live.de" => OAuthProvider::Microsoft,
+            _ => return None,
+        };
+        (!oauth::client_app(&self.store(), provider).id.is_empty()).then_some(provider)
+    }
+
+    /// Bereitet die Anmeldung vor. Liefert die Adresse, die die App im Browser öffnet.
+    pub fn oauth_begin(&self, provider: OAuthProvider, email: String) -> Result<String> {
+        if !email.contains('@') {
+            return Err(Mail42Error::InvalidInput(
+                "Bitte zuerst die E-Mail-Adresse eingeben".into(),
+            ));
+        }
+        let app = oauth::client_app(&self.store(), provider);
+        let (url, pending) = oauth::begin(provider, oauth::endpoints(provider), app, &email)?;
+        // Eine ältere, nie beendete Anmeldung gilt damit als abgebrochen.
+        if let Some(old) = self
+            .oauth_cancel
+            .lock()
+            .unwrap()
+            .replace(pending.cancelled.clone())
+        {
+            old.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        *self.oauth_pending.lock().unwrap() = Some(pending);
+        Ok(url)
+    }
+
+    /// Bricht eine wartende Anmeldung ab (Nutzer hat das Fenster geschlossen).
+    pub fn oauth_cancel(&self) {
+        if let Some(flag) = self.oauth_cancel.lock().unwrap().take() {
+            flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.oauth_pending.lock().unwrap().take();
+    }
+
+    /// Wartet, bis die Anmeldung im Browser fertig ist (höchstens fünf Minuten), prüft den Zugang zum
+    /// Postfach und legt das Konto an. Gibt es das Konto schon, wird nur seine Anmeldung erneuert.
+    pub fn oauth_finish(&self, name: String, email: String) -> Result<i64> {
+        let pending =
+            self.oauth_pending.lock().unwrap().take().ok_or_else(|| {
+                Mail42Error::InvalidInput("Es läuft gerade keine Anmeldung".into())
+            })?;
+        let provider = pending.provider;
+        let tokens = oauth::finish(pending, std::time::Duration::from_secs(300))?;
+        self.oauth_cancel.lock().unwrap().take();
+        let endpoints = oauth::endpoints(provider);
+        let email = email.trim().to_string();
+        let credential = Credential::Bearer(tokens.access.clone());
+        let mut session = imap_sync::connect(&imap_sync::ConnectParams {
+            host: endpoints.imap.0,
+            port: endpoints.imap.1,
+            security: endpoints.imap.2,
+            username: &email,
+            credential: &credential,
+        })
+        .map_err(|e| match e {
+            Mail42Error::Authentication(text) => Mail42Error::Authentication(format!(
+                "{text} Hast du dich im Browser mit {email} angemeldet?"
+            )),
+            other => other,
+        })?;
+        let _ = session.logout();
+        self.store_oauth_account(provider, &name, &email, &tokens)
+    }
+}
+
+impl MailEngine {
+    /// Legt das Konto an oder erneuert die Anmeldung eines vorhandenen Kontos mit derselben Adresse.
+    fn store_oauth_account(
+        &self,
+        provider: OAuthProvider,
+        name: &str,
+        email: &str,
+        tokens: &oauth::Tokens,
+    ) -> Result<i64> {
+        let refresh = tokens
+            .refresh
+            .as_deref()
+            .ok_or_else(|| Mail42Error::Authentication("Der dauerhafte Schlüssel fehlt".into()))?;
+        let endpoints = oauth::endpoints(provider);
+        let secret = oauth::pack_secret(provider, refresh);
+        let s = self.store();
+        let existing = s
+            .accounts()?
+            .into_iter()
+            .find(|a| a.kind == AccountKind::Imap && a.email.eq_ignore_ascii_case(email));
+        let id = match existing {
+            Some(account) => {
+                secrets::set_password(&s, account.id, &secret)?;
+                account.id
+            }
+            None => {
+                let color_idx = s.accounts()?.len();
+                let id = s.insert_account(
+                    AccountKind::Imap,
+                    if name.trim().is_empty() {
+                        email
+                    } else {
+                        name.trim()
+                    },
+                    email,
+                    crate::theme::AVATAR_COLORS[color_idx % crate::theme::AVATAR_COLORS.len()],
+                    endpoints.imap.0,
+                    endpoints.imap.1,
+                    endpoints.imap.2,
+                    email,
+                    endpoints.smtp.0,
+                    endpoints.smtp.1,
+                    endpoints.smtp.2,
+                )?;
+                if let Err(e) = secrets::set_password(&s, id, &secret) {
+                    let _ = s.delete_account(id);
+                    return Err(e);
+                }
+                id
+            }
+        };
+        oauth::remember(&s.scope(), id, tokens);
+        Ok(id)
+    }
+}
+
+#[uniffi::export]
+impl MailEngine {
     pub fn remove_account(&self, account_id: i64) -> Result<()> {
         let s = self.store();
+        oauth::forget(&s.scope(), account_id);
         secrets::delete_password(&s, account_id);
         s.delete_account(account_id)
     }
@@ -1150,11 +1325,11 @@ impl MailEngine {
             });
         }
 
-        let password = {
-            let s = self.store();
-            crate::secrets::password(&s, account.id)?
+        let credential = {
+            let scope = self.store().scope();
+            oauth::credential(&self.store, &scope, account.id, &oauth::endpoints)?
         };
-        compose::send_smtp(&account, &password, &built.message)?;
+        compose::send_smtp(&account, &credential, &built.message)?;
 
         // Ab hier ist die Mail draußen. Was jetzt noch schiefgeht, ist nur ein Hinweis.
         if replied {

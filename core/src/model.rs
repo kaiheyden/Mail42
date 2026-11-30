@@ -8,6 +8,26 @@ pub enum AccountKind {
     Demo,
 }
 
+/// Anbieter, bei denen man sich im Browser anmeldet statt ein Passwort einzutippen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum OAuthProvider {
+    Microsoft,
+    Google,
+}
+
+/// Ob die Anmeldung über einen Anbieter eingerichtet ist, für die Einstellungen.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct OAuthSetup {
+    pub provider: OAuthProvider,
+    /// „Microsoft“ oder „Google“
+    pub name: String,
+    /// Die Kennung, unter der Mail42 beim Anbieter eingetragen ist. Leer = noch nicht eingerichtet.
+    pub client_id: String,
+    /// Nur Google: das mitgelieferte Clientgeheimnis.
+    pub client_secret: String,
+    pub needs_secret: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum Security {
     /// Verschlüsselt ab der ersten Sekunde (IMAPS 993, SMTPS 465).

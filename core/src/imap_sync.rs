@@ -13,6 +13,7 @@ use imap::{ClientBuilder, ConnectionMode, Session, TlsKind};
 use crate::error::{Mail42Error, Result};
 use crate::mime;
 use crate::model::{FolderRole, Security};
+use crate::oauth::Credential;
 use crate::store::{AccountRow, NewMessage, Store};
 
 type Conn = imap::Connection;
@@ -35,7 +36,7 @@ pub(crate) struct ConnectParams<'a> {
     pub port: u16,
     pub security: Security,
     pub username: &'a str,
-    pub password: &'a str,
+    pub credential: &'a Credential,
 }
 
 pub(crate) fn connect(p: &ConnectParams<'_>) -> Result<Session<Conn>> {
@@ -61,23 +62,50 @@ pub(crate) fn connect(p: &ConnectParams<'_>) -> Result<Session<Conn>> {
         .tls_kind(TlsKind::Native)
         .connect()
         .map_err(|e| Mail42Error::Connection(e.to_string()))?;
-    client
-        .login(p.username, p.password)
-        .map_err(|(e, _)| Mail42Error::Authentication(e.to_string()))
+    match p.credential {
+        Credential::Password(password) => client
+            .login(p.username, password)
+            .map_err(|(e, _)| Mail42Error::Authentication(e.to_string())),
+        Credential::Bearer(token) => client
+            .authenticate(
+                "XOAUTH2",
+                &crate::oauth::XOAuth2 {
+                    user: p.username.to_string(),
+                    token: token.clone(),
+                },
+            )
+            .map_err(|(e, _)| {
+                Mail42Error::Authentication(format!(
+                    "Der Mailserver nimmt die Anmeldung nicht an. Ist der Zugriff per IMAP für das Postfach erlaubt? ({e})"
+                ))
+            }),
+    }
 }
 
 pub(crate) fn connect_account(store: &Mutex<Store>, account: &AccountRow) -> Result<Session<Conn>> {
-    let password = {
-        let s = store.lock().unwrap();
-        crate::secrets::password(&s, account.id)?
+    let scope = store.lock().unwrap().scope();
+    let attempt = || {
+        let credential =
+            crate::oauth::credential(store, &scope, account.id, &crate::oauth::endpoints)
+                .map_err(|e| (e, false))?;
+        connect(&ConnectParams {
+            host: &account.imap_host,
+            port: account.imap_port,
+            security: account.imap_security,
+            username: &account.username,
+            credential: &credential,
+        })
+        .map_err(|e| (e, matches!(credential, Credential::Bearer(_))))
     };
-    connect(&ConnectParams {
-        host: &account.imap_host,
-        port: account.imap_port,
-        security: account.imap_security,
-        username: &account.username,
-        password: &password,
-    })
+    match attempt() {
+        Ok(session) => Ok(session),
+        // Ein kurzlebiger Schlüssel kann vorzeitig ungültig werden: einmal frisch holen.
+        Err((Mail42Error::Authentication(_), true)) => {
+            crate::oauth::forget(&scope, account.id);
+            attempt().map_err(|(e, _)| e)
+        }
+        Err((e, _)) => Err(e),
+    }
 }
 
 fn conn_err(e: imap::Error) -> Mail42Error {

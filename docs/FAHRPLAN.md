@@ -10,11 +10,11 @@ Stand: 30.11.2026. Reihenfolge von Kai so freigegeben. Was fertig ist, steht im 
 
 ## 2. Sicherheitsgrundlagen (vor dem Pilot mit den Kollegen)
 
-- Bilder und Tracking aus dem Internet sind standardmäßig blockiert, pro Absender freischaltbar.
-- Phishing-Warnungen: Prüfergebnisse des Servers (SPF, DKIM, DMARC), Links, die woanders hinführen als angezeigt, fremde Absender, die sich als Kollegen ausgeben.
+- Bilder und Tracking aus dem Internet sind standardmäßig blockiert, pro Absender freischaltbar. Eingebaut.
+- Phishing-Warnungen: Prüfergebnisse des Servers (SPF, DKIM, DMARC), Links, die woanders hinführen als angezeigt, fremde Absender, die sich als Kollegen ausgeben. Eingebaut.
 - Gefährliche Anhänge (ausführbare Dateien, Makros) werden gewarnt oder gesperrt. Ein erster Schutz ist eingebaut: Solche Dateien öffnet Mail42 nicht direkt, PDFs zeigt der eingebaute Betrachter.
 - Mails werden abgeschottet und ohne Skripte angezeigt (gibt es schon, siehe ARCHITEKTUR.md).
-- Moderne Anmeldung (OAuth2 mit zweitem Faktor) für Microsoft 365 und Google.
+- Moderne Anmeldung (OAuth2 mit zweitem Faktor) für Microsoft 365 und Google. Eingebaut. Damit sie nutzbar ist, muss die Firma Mail42 einmal beim Anbieter eintragen, siehe ANMELDUNG-MICROSOFT-GOOGLE.md. Mit einem echten Postfach ist sie noch nicht erprobt.
 - Signierte App mit sicheren automatischen Updates.
 - Updates kommen vom eigenen Server (Strato, dort laufen auch der Mail-MCP und der Leitstand) und werden zentral verwaltet: Kai gibt eine Version frei, die Apps der Kollegen holen sie sich selbst. Jedes Update ist signiert und wird vor dem Einspielen geprüft. Ist der Server nicht erreichbar, läuft die App normal weiter. Schrittweise Freigabe (erst ein Testrechner, dann alle) und Zurückrollen auf die vorige Version. Später über denselben Weg zentrale Vorgaben für alle Arbeitsplätze.
 

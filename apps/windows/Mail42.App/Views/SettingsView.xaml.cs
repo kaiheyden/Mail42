@@ -22,6 +22,7 @@ public sealed partial class SettingsView : UserControl
         foreach (var f in Fonts) FontChoice.Items.Add(f);
         Load();
         Loaded += async (_, _) => await LoadAccountsAsync();
+        Loaded += (_, _) => BuildOAuthSetup();
     }
 
     private void Load()
@@ -115,6 +116,54 @@ public sealed partial class SettingsView : UserControl
         await AppCore.Run(en => en.RemoveAccount(account.id));
         await LoadAccountsAsync();
         if (App.Window != null) await App.Window.RefreshSidebarAsync();
+    }
+
+    /// <summary>Felder für die Kennungen, unter denen Mail42 bei Microsoft und Google eingetragen ist.</summary>
+    private void BuildOAuthSetup()
+    {
+        try
+        {
+            OAuthSetupList.Children.Clear();
+            foreach (var setup in AppCore.Engine.OauthSetups())
+            {
+                var provider = setup.provider;
+                var id = new TextBox
+                {
+                    Header = setup.provider == OAuthProvider.Microsoft ? "Microsoft: Anwendungs-ID (Client-ID)" : "Google: Client-ID",
+                    Text = setup.clientId,
+                    PlaceholderText = "noch nicht eingerichtet",
+                    IsSpellCheckEnabled = false,
+                };
+                var secret = new TextBox
+                {
+                    Header = "Google: Clientschlüssel",
+                    Text = setup.clientSecret,
+                    IsSpellCheckEnabled = false,
+                    Visibility = Ui.Visible(setup.needsSecret),
+                };
+                async void Save(object sender, RoutedEventArgs e)
+                {
+                    try
+                    {
+                        var (newId, newSecret) = (id.Text.Trim(), secret.Text.Trim());
+                        await AppCore.Run(en => en.SetOauthSetup(provider, newId, newSecret));
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Write("Anmeldung einrichten: " + ex.Message);
+                        App.Window?.ShowMessage(ex.Message);
+                    }
+                }
+                id.LostFocus += Save;
+                secret.LostFocus += Save;
+                OAuthSetupList.Children.Add(id);
+                OAuthSetupList.Children.Add(secret);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Anmeldung einrichten: " + ex.Message);
+        }
     }
 
     private async void EditSignature_Click(object sender, RoutedEventArgs e)

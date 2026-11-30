@@ -18,6 +18,7 @@ mod home;
 mod imap_sync;
 mod mime;
 mod model;
+mod oauth;
 mod safety;
 mod secrets;
 mod settings;

@@ -847,6 +847,18 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -963,6 +975,26 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_oauth_begin(IntPtr @ptr,RustBuffer @provider,RustBuffer @email,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_oauth_cancel(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern long uniffi_mail42_core_fn_method_mailengine_oauth_finish(IntPtr @ptr,RustBuffer @name,RustBuffer @email,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_oauth_provider_for(IntPtr @ptr,RustBuffer @email,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_oauth_setups(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_print_document(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1012,6 +1044,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_set_home_layout(IntPtr @ptr,RustBuffer @items,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_set_oauth_setup(IntPtr @ptr,RustBuffer @provider,RustBuffer @clientId,RustBuffer @clientSecret,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1399,6 +1435,26 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_oauth_begin(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_oauth_cancel(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_oauth_finish(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_oauth_provider_for(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_oauth_setups(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_print_document(
     );
 
@@ -1448,6 +1504,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_home_layout(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_oauth_setup(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1675,6 +1735,36 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_oauth_begin();
+            if (checksum != 64816) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_oauth_begin` checksum `64816`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_oauth_cancel();
+            if (checksum != 51198) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_oauth_cancel` checksum `51198`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_oauth_finish();
+            if (checksum != 40931) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_oauth_finish` checksum `40931`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_oauth_provider_for();
+            if (checksum != 39874) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_oauth_provider_for` checksum `39874`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_oauth_setups();
+            if (checksum != 34895) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_oauth_setups` checksum `34895`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_print_document();
             if (checksum != 24412) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_print_document` checksum `24412`, library returned `{checksum}`");
@@ -1750,6 +1840,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_home_layout();
             if (checksum != 6261) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_home_layout` checksum `6261`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_oauth_setup();
+            if (checksum != 43327) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_oauth_setup` checksum `43327`, library returned `{checksum}`");
             }
         }
         {
@@ -2184,6 +2280,29 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     Draft NewDraft(long @accountId);
     /// <summary>
+    /// Bereitet die Anmeldung vor. Liefert die Adresse, die die App im Browser öffnet.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string OauthBegin(OAuthProvider @provider, string @email);
+    /// <summary>
+    /// Bricht eine wartende Anmeldung ab (Nutzer hat das Fenster geschlossen).
+    /// </summary>
+    void OauthCancel();
+    /// <summary>
+    /// Wartet, bis die Anmeldung im Browser fertig ist (höchstens fünf Minuten), prüft den Zugang zum
+    /// Postfach und legt das Konto an. Gibt es das Konto schon, wird nur seine Anmeldung erneuert.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    long OauthFinish(string @name, string @email);
+    /// <summary>
+    /// Welcher Anbieter zu einer Adresse passt, wenn dessen Anmeldung eingerichtet ist.
+    /// </summary>
+    OAuthProvider? OauthProviderFor(string @email);
+    /// <summary>
+    /// Für die Einstellungen: bei welchen Anbietern die Anmeldung im Browser eingerichtet ist.
+    /// </summary>
+    List<OAuthSetup> OauthSetups();
+    /// <summary>
     /// Die Mail als Dokument zum Drucken: immer hell, oben ein Kopf mit Absender, Empfängern,
     /// Datum und Betreff. Bilder aus dem Internet bleiben wie im Lesebereich gesperrt.
     /// </summary>
@@ -2240,6 +2359,11 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     void SetHomeLayout(List<HomeLayoutItem> @items);
+    /// <summary>
+    /// Trägt die Kennung ein, unter der Mail42 beim Anbieter registriert ist. Leer schaltet die Anmeldung ab.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void SetOauthSetup(OAuthProvider @provider, string @clientId, string @clientSecret);
     /// <exception cref="Mail42Exception"></exception>
     void SetRead(long @messageId, bool @read);
     /// <summary>
@@ -2661,6 +2785,65 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Bereitet die Anmeldung vor. Liefert die Adresse, die die App im Browser öffnet.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string OauthBegin(OAuthProvider @provider, string @email) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_oauth_begin(thisPtr, FfiConverterTypeOAuthProvider.INSTANCE.Lower(@provider), FfiConverterString.INSTANCE.Lower(@email), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Bricht eine wartende Anmeldung ab (Nutzer hat das Fenster geschlossen).
+    /// </summary>
+    public void OauthCancel() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_oauth_cancel(thisPtr,  ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Wartet, bis die Anmeldung im Browser fertig ist (höchstens fünf Minuten), prüft den Zugang zum
+    /// Postfach und legt das Konto an. Gibt es das Konto schon, wird nur seine Anmeldung erneuert.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public long OauthFinish(string @name, string @email) {
+        return CallWithPointer(thisPtr => FfiConverterInt64.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_oauth_finish(thisPtr, FfiConverterString.INSTANCE.Lower(@name), FfiConverterString.INSTANCE.Lower(@email), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Welcher Anbieter zu einer Adresse passt, wenn dessen Anmeldung eingerichtet ist.
+    /// </summary>
+    public OAuthProvider? OauthProviderFor(string @email) {
+        return CallWithPointer(thisPtr => FfiConverterOptionalTypeOAuthProvider.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_oauth_provider_for(thisPtr, FfiConverterString.INSTANCE.Lower(@email), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Für die Einstellungen: bei welchen Anbietern die Anmeldung im Browser eingerichtet ist.
+    /// </summary>
+    public List<OAuthSetup> OauthSetups() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeOAuthSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_oauth_setups(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Die Mail als Dokument zum Drucken: immer hell, oben ein Kopf mit Absender, Empfängern,
     /// Datum und Betreff. Bilder aus dem Internet bleiben wie im Lesebereich gesperrt.
     /// </summary>
@@ -2811,6 +2994,19 @@ public class MailEngine : IMailEngine, IDisposable {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_home_layout(thisPtr, FfiConverterSequenceTypeHomeLayoutItem.INSTANCE.Lower(@items), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Trägt die Kennung ein, unter der Mail42 beim Anbieter registriert ist. Leer schaltet die Anmeldung ab.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void SetOauthSetup(OAuthProvider @provider, string @clientId, string @clientSecret) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_oauth_setup(thisPtr, FfiConverterTypeOAuthProvider.INSTANCE.Lower(@provider), FfiConverterString.INSTANCE.Lower(@clientId), FfiConverterString.INSTANCE.Lower(@clientSecret), ref _status)
 ));
     }
     
@@ -4325,6 +4521,69 @@ class FfiConverterTypeMoveOutcome: FfiConverterRustBuffer<MoveOutcome> {
 
 
 /// <summary>
+/// Ob die Anmeldung über einen Anbieter eingerichtet ist, für die Einstellungen.
+/// </summary>
+/// <param name="name">
+/// „Microsoft“ oder „Google“
+/// </param>
+/// <param name="client_id">
+/// Die Kennung, unter der Mail42 beim Anbieter eingetragen ist. Leer = noch nicht eingerichtet.
+/// </param>
+/// <param name="client_secret">
+/// Nur Google: das mitgelieferte Clientgeheimnis.
+/// </param>
+public record OAuthSetup (
+    OAuthProvider @provider, 
+    /// <summary>
+    /// „Microsoft“ oder „Google“
+    /// </summary>
+    string @name, 
+    /// <summary>
+    /// Die Kennung, unter der Mail42 beim Anbieter eingetragen ist. Leer = noch nicht eingerichtet.
+    /// </summary>
+    string @clientId, 
+    /// <summary>
+    /// Nur Google: das mitgelieferte Clientgeheimnis.
+    /// </summary>
+    string @clientSecret, 
+    bool @needsSecret
+) {
+}
+
+class FfiConverterTypeOAuthSetup: FfiConverterRustBuffer<OAuthSetup> {
+    public static FfiConverterTypeOAuthSetup INSTANCE = new FfiConverterTypeOAuthSetup();
+
+    public override OAuthSetup Read(BigEndianStream stream) {
+        return new OAuthSetup(
+            @provider: FfiConverterTypeOAuthProvider.INSTANCE.Read(stream),
+            @name: FfiConverterString.INSTANCE.Read(stream),
+            @clientId: FfiConverterString.INSTANCE.Read(stream),
+            @clientSecret: FfiConverterString.INSTANCE.Read(stream),
+            @needsSecret: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(OAuthSetup value) {
+        return 0
+            + FfiConverterTypeOAuthProvider.INSTANCE.AllocationSize(value.@provider)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@name)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@clientId)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@clientSecret)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@needsSecret);
+    }
+
+    public override void Write(OAuthSetup value, BigEndianStream stream) {
+            FfiConverterTypeOAuthProvider.INSTANCE.Write(value.@provider, stream);
+            FfiConverterString.INSTANCE.Write(value.@name, stream);
+            FfiConverterString.INSTANCE.Write(value.@clientId, stream);
+            FfiConverterString.INSTANCE.Write(value.@clientSecret, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@needsSecret, stream);
+    }
+}
+
+
+
+/// <summary>
 /// Ergebnis des Sendens.
 /// </summary>
 /// <param name="message">
@@ -5327,6 +5586,42 @@ class FfiConverterTypeMail42Error : FfiConverterRustBuffer<Mail42Exception>, Cal
 
 
 
+/// <summary>
+/// Anbieter, bei denen man sich im Browser anmeldet statt ein Passwort einzutippen.
+/// </summary>
+public enum OAuthProvider: int {
+    
+    Microsoft,
+    Google
+}
+
+class FfiConverterTypeOAuthProvider: FfiConverterRustBuffer<OAuthProvider> {
+    public static FfiConverterTypeOAuthProvider INSTANCE = new FfiConverterTypeOAuthProvider();
+
+    public override OAuthProvider Read(BigEndianStream stream) {
+        var value = stream.ReadInt() - 1;
+        if (Enum.IsDefined(typeof(OAuthProvider), value)) {
+            return (OAuthProvider)value;
+        } else {
+            throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeOAuthProvider.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(OAuthProvider value) {
+        return 4;
+    }
+
+    public override void Write(OAuthProvider value, BigEndianStream stream) {
+        stream.WriteInt((int)value + 1);
+    }
+}
+
+
+
+
+
+
+
 public enum Security: int {
     
     /// <summary>
@@ -5484,6 +5779,37 @@ class FfiConverterOptionalString: FfiConverterRustBuffer<string?> {
         } else {
             stream.WriteByte(1);
             FfiConverterString.INSTANCE.Write((string)value, stream);
+        }
+    }
+}
+
+
+
+
+class FfiConverterOptionalTypeOAuthProvider: FfiConverterRustBuffer<OAuthProvider?> {
+    public static FfiConverterOptionalTypeOAuthProvider INSTANCE = new FfiConverterOptionalTypeOAuthProvider();
+
+    public override OAuthProvider? Read(BigEndianStream stream) {
+        if (stream.ReadByte() == 0) {
+            return null;
+        }
+        return FfiConverterTypeOAuthProvider.INSTANCE.Read(stream);
+    }
+
+    public override int AllocationSize(OAuthProvider? value) {
+        if (value == null) {
+            return 1;
+        } else {
+            return 1 + FfiConverterTypeOAuthProvider.INSTANCE.AllocationSize((OAuthProvider)value);
+        }
+    }
+
+    public override void Write(OAuthProvider? value, BigEndianStream stream) {
+        if (value == null) {
+            stream.WriteByte(0);
+        } else {
+            stream.WriteByte(1);
+            FfiConverterTypeOAuthProvider.INSTANCE.Write((OAuthProvider)value, stream);
         }
     }
 }
@@ -6030,6 +6356,48 @@ class FfiConverterSequenceTypeMessageRow: FfiConverterRustBuffer<List<MessageRow
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeMessageRow.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeOAuthSetup: FfiConverterRustBuffer<List<OAuthSetup>> {
+    public static FfiConverterSequenceTypeOAuthSetup INSTANCE = new FfiConverterSequenceTypeOAuthSetup();
+
+    public override List<OAuthSetup> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<OAuthSetup>(length);
+        var readFn = FfiConverterTypeOAuthSetup.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<OAuthSetup> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeOAuthSetup.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<OAuthSetup> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeOAuthSetup.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

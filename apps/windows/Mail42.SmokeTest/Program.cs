@@ -59,6 +59,12 @@ Check(theme.colors.background.StartsWith("#"), $"Dark-Theme Hintergrund {theme.c
 var s = engine.Settings() with { fontScale = FontScale.Large };
 engine.SaveSettings(s);
 Check(engine.Settings().fontScale == FontScale.Large, "Einstellungen speichern");
+Check(engine.OauthSetups().Count == 2 && engine.OauthSetups().All(o => o.clientId == ""), "Anmeldung im Browser ist erst nach dem Einrichten verfügbar");
+engine.SetOauthSetup(OAuthProvider.Microsoft, "kennung-zum-test", "");
+var signInUrl = engine.OauthBegin(OAuthProvider.Microsoft, "kai@firma.example");
+Check(signInUrl.StartsWith("https://login.microsoftonline.com/") && signInUrl.Contains("client_id=kennung-zum-test") && signInUrl.Contains("code_challenge="), "Anmeldung im Browser vorbereiten");
+engine.OauthCancel();
+engine.SetOauthSetup(OAuthProvider.Microsoft, "", "");
 try
 {
     engine.Messages("gibt-es-nicht", null);

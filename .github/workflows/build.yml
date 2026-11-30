@@ -21,7 +21,8 @@ env:
 jobs:
   core:
     name: Kern (Tests + Brücke)
-    runs-on: ubuntu-latest
+    # 24.04 bringt Dovecot 2.3 mit; das Testskript nutzt dessen Konfigurationsformat.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

@@ -17,8 +17,8 @@ public static class Ui
     public static Color ParseColor(string hex)
     {
         if (string.IsNullOrEmpty(hex) || hex[0] != '#') return Colors.Transparent;
-        var h = hex.AsSpan(1);
-        byte P(int i) => Convert.ToByte(h.Slice(i, 2).ToString(), 16);
+        var h = hex.Substring(1);
+        byte P(int i) => Convert.ToByte(h.Substring(i, 2), 16);
         return h.Length switch
         {
             6 => Color.FromArgb(255, P(0), P(2), P(4)),

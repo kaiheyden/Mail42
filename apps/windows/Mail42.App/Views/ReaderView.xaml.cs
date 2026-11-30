@@ -16,7 +16,7 @@ public sealed partial class ReaderView : UserControl
     private int _version;
 
     /// <summary>
-    /// Ein Knopf der Werkzeugleiste wurde gedrückt: archive, delete, move, toggle-read, toggle-flag.
+    /// Ein Knopf der Werkzeugleiste wurde gedrückt: reply, reply-all, forward, archive, delete, move, toggle-read, toggle-flag.
     /// Was damit geschieht, entscheidet die Liste (sie kennt die Auswahl).
     /// </summary>
     public event Action<string, FrameworkElement>? ActionRequested;
@@ -87,6 +87,7 @@ public sealed partial class ReaderView : UserControl
         Body.Visibility = Visibility.Collapsed;
         EmptyState.Visibility = Visibility.Collapsed;
         MultiState.Visibility = Visibility.Visible;
+        ReplyButtons.Visibility = Visibility.Collapsed;
         MultiText.Text = $"{count} Mails ausgewählt";
         SetLabels(anyUnread, allFlagged);
     }
@@ -118,6 +119,7 @@ public sealed partial class ReaderView : UserControl
         EmptyState.Visibility = Visibility.Collapsed;
         MultiState.Visibility = Visibility.Collapsed;
         Toolbar.Visibility = Visibility.Visible;
+        ReplyButtons.Visibility = Visibility.Visible;
         Body.Visibility = Visibility.Visible;
         ErrorText.Visibility = Visibility.Collapsed;
         try

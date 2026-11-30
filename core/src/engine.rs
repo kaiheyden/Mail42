@@ -15,7 +15,7 @@ use crate::model::*;
 use crate::settings::AppSettings;
 use crate::store::{MessageFilter, MsgRow, Store};
 use crate::theme::{build_theme, Theme};
-use crate::{demo, home, imap_sync, mime, secrets};
+use crate::{compose, demo, home, imap_sync, mime, secrets};
 
 #[derive(uniffi::Object)]
 pub struct MailEngine {
@@ -487,22 +487,7 @@ impl MailEngine {
 
     /// Öffnet eine Nachricht. Große Mails werden bei Bedarf vom Server nachgeladen.
     pub fn message(&self, message_id: i64, dark: bool) -> Result<MessageDetail> {
-        let (row, raw, account, folder_path) = {
-            let s = self.store();
-            let row = s.message(message_id)?;
-            let raw = s.raw(message_id)?;
-            let account = s.account(row.account_id)?;
-            let path = s.folder_path_of(message_id)?;
-            (row, raw, account, path)
-        };
-        let raw = match raw {
-            Some(r) => r,
-            None => {
-                let r = imap_sync::fetch_raw(&self.store, &account, &folder_path, row.uid)?;
-                self.store().set_raw(message_id, &r)?;
-                r
-            }
-        };
+        let (row, _account, raw) = self.loaded(message_id)?;
         let theme = self.theme(dark);
         let rendered = mime::render(&raw, &theme.colors, &theme.typography, dark);
         let sender = if row.from_name.is_empty() {
@@ -639,6 +624,128 @@ impl MailEngine {
         self.push(0)
     }
 
+    // ---------- Schreiben ----------
+
+    /// Leerer Entwurf. `account_id` 0 nimmt das erste Konto.
+    pub fn new_draft(&self, account_id: i64) -> Result<Draft> {
+        let signature = self.settings().signature;
+        let s = self.store();
+        let id = if account_id != 0 {
+            s.account(account_id)?.id
+        } else {
+            let accounts = s.accounts()?;
+            // Ein echtes Konto geht vor dem Demo-Postfach.
+            accounts
+                .iter()
+                .find(|a| a.kind == AccountKind::Imap)
+                .or(accounts.first())
+                .map(|a| a.id)
+                .ok_or_else(|| {
+                    Mail42Error::InvalidInput("Es ist noch kein Konto eingerichtet.".into())
+                })?
+        };
+        Ok(compose::new_draft(id, &signature))
+    }
+
+    /// Antwort vorbereiten: Empfänger, Betreff mit „AW:“, Signatur. Der Verlauf wird beim Senden angehängt.
+    pub fn reply_draft(&self, message_id: i64, all: bool) -> Result<Draft> {
+        self.derived(
+            message_id,
+            if all {
+                DraftKind::ReplyAll
+            } else {
+                DraftKind::Reply
+            },
+        )
+    }
+
+    /// Weiterleiten vorbereiten: Betreff mit „WG:“, Anhänge der Mail sind schon dabei.
+    pub fn forward_draft(&self, message_id: i64) -> Result<Draft> {
+        self.derived(message_id, DraftKind::Forward)
+    }
+
+    /// Adressen, die zur Eingabe passen (aus dem bisherigen Mailverkehr).
+    pub fn suggest_contacts(&self, query: String) -> Vec<String> {
+        self.store().contacts(&query, 8).unwrap_or_default()
+    }
+
+    /// Verschickt den Entwurf. Die Kopie landet in „Gesendet“, die Ursprungsmail gilt als beantwortet.
+    pub fn send(&self, draft: Draft) -> Result<SendOutcome> {
+        let account = self.store().account(draft.account_id)?;
+        let original = if draft.original_id != 0 {
+            Some(self.loaded(draft.original_id)?)
+        } else {
+            None
+        };
+        let built = compose::build(&account, &draft, original.as_ref().map(|o| o.2.as_slice()))?;
+        let bytes = built.message.formatted();
+        let replied = matches!(draft.kind, DraftKind::Reply | DraftKind::ReplyAll);
+
+        if account.kind != AccountKind::Imap {
+            // Demo-Postfach: nichts verlässt den Computer, die Mail liegt nur in „Gesendet“.
+            let s = self.store();
+            if let Some(sent) = s
+                .folders(account.id)?
+                .into_iter()
+                .find(|f| f.role == FolderRole::Sent)
+            {
+                let parsed = mime::summarize(&bytes, chrono::Utc::now().timestamp());
+                s.insert_message(
+                    account.id,
+                    sent.id,
+                    &crate::store::NewMessage {
+                        uid: s.next_local_uid(sent.id)?,
+                        parsed: &parsed,
+                        seen: true,
+                        flagged: false,
+                        answered: false,
+                        keywords: &[],
+                        raw: Some(&bytes),
+                    },
+                )?;
+            }
+            if replied {
+                s.set_answered(draft.original_id)?;
+            }
+            return Ok(SendOutcome {
+                message: "In „Gesendet“ abgelegt".into(),
+                warning: "Das Demo-Postfach verschickt nichts wirklich.".into(),
+            });
+        }
+
+        let password = {
+            let s = self.store();
+            crate::secrets::password(&s, account.id)?
+        };
+        compose::send_smtp(&account, &password, &built.message)?;
+
+        // Ab hier ist die Mail draußen. Was jetzt noch schiefgeht, ist nur ein Hinweis.
+        if replied {
+            let _ = self.store().set_answered(draft.original_id);
+        }
+        let origin = match &original {
+            Some((row, _, _)) => self
+                .store()
+                .folder_path_of(row.id)
+                .ok()
+                .map(|path| (path, row.uid, draft.kind == DraftKind::Forward)),
+            None => None,
+        };
+        // Läuft gerade ein Abgleich, holt der die Kopie ohnehin ab.
+        let free = self.sync_lock.try_lock();
+        let warning =
+            match imap_sync::file_sent(&self.store, &account, &bytes, origin, free.is_ok()) {
+                Ok(()) => String::new(),
+                Err(e) => format!(
+                    "Die Mail ist raus, aber die Kopie für „Gesendet“ ließ sich nicht ablegen: {e}"
+                ),
+            };
+        Ok(SendOutcome {
+            message: compose::sent_message(&built.recipients),
+            warning,
+        })
+    }
+
     // ---------- Zustand der Oberfläche ----------
 
     /// Kleiner Merkzettel für die Oberfläche (z. B. Spaltenbreite, aufgeklappte Ordner).
@@ -680,6 +787,37 @@ fn folder_icon(role: FolderRole) -> SidebarIcon {
 }
 
 impl MailEngine {
+    /// Nachricht samt Konto und vollständigem Inhalt. Große Mails werden bei Bedarf nachgeladen.
+    fn loaded(
+        &self,
+        message_id: i64,
+    ) -> Result<(crate::store::MsgRow, crate::store::AccountRow, Vec<u8>)> {
+        let (row, raw, account, folder_path) = {
+            let s = self.store();
+            let row = s.message(message_id)?;
+            let raw = s.raw(message_id)?;
+            let account = s.account(row.account_id)?;
+            let path = s.folder_path_of(message_id)?;
+            (row, raw, account, path)
+        };
+        let raw = match raw {
+            Some(r) => r,
+            None => {
+                let r = imap_sync::fetch_raw(&self.store, &account, &folder_path, row.uid)?;
+                self.store().set_raw(message_id, &r)?;
+                r
+            }
+        };
+        Ok((row, account, raw))
+    }
+
+    fn derived(&self, message_id: i64, kind: DraftKind) -> Result<Draft> {
+        let signature = self.settings().signature;
+        let (_row, account, raw) = self.loaded(message_id)?;
+        let own = self.store().own_addresses()?;
+        compose::derived_draft(&account, &own, message_id, &raw, kind, &signature)
+    }
+
     fn push(&self, grace: i64) -> SyncReport {
         let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
         let mut report = SyncReport {
@@ -989,6 +1127,74 @@ mod tests {
         assert!(rows.iter().all(|m| m.unread && m.flagged));
         // Unbekannte Nummern stören nicht.
         assert!(e.delete_messages(vec![-5, 999_999]).unwrap().ids.is_empty());
+    }
+
+    #[test]
+    fn write_reply_forward_in_demo_mailbox() {
+        let (e, _d) = engine();
+        e.add_demo_account().unwrap();
+        e.save_settings(AppSettings {
+            signature: "Viele Grüße\nKai".into(),
+            ..e.settings()
+        })
+        .unwrap();
+        let items = e.sidebar().unwrap()[1].items.clone();
+        let key = |title: &str| items.iter().find(|i| i.title == title).unwrap().key.clone();
+        let inbox = e.messages(key("Posteingang"), None).unwrap();
+        let first = &inbox[0];
+        assert!(!first.answered);
+
+        let fresh = e.new_draft(0).unwrap();
+        assert_eq!(fresh.kind, DraftKind::New);
+        assert_eq!(fresh.body, "\n\nViele Grüße\nKai");
+
+        let mut reply = e.reply_draft(first.id, false).unwrap();
+        assert!(reply.to.contains(&first.sender_email), "{}", reply.to);
+        assert_eq!(reply.subject, format!("AW: {}", first.subject));
+        assert!(
+            reply.history_label.contains("schrieb am"),
+            "{}",
+            reply.history_label
+        );
+        assert!(!reply.history_text.is_empty());
+        reply.body = format!("Danke, passt.{}", reply.body);
+        let sent_before = e.messages(key("Gesendet"), None).unwrap().len();
+        let out = e.send(reply).unwrap();
+        assert!(!out.warning.is_empty()); // Demo verschickt nichts wirklich
+        let sent = e.messages(key("Gesendet"), None).unwrap();
+        assert_eq!(sent.len(), sent_before + 1);
+        let copy = sent.iter().find(|m| m.subject.starts_with("AW: ")).unwrap();
+        let detail = e.message(copy.id, false).unwrap();
+        assert!(detail.plain_text.starts_with("Danke, passt."));
+        assert!(detail.plain_text.contains("Ursprüngliche Nachricht"));
+        assert!(detail.html_document.contains("<b>Von:</b>"));
+        assert!(e.messages(key("Posteingang"), None).unwrap()[0].answered);
+
+        // Weiterleiten nimmt die Anhänge mit, einzelne lassen sich vorher entfernen.
+        let with_file = inbox.iter().find(|m| m.has_attachments).unwrap();
+        let mut forward = e.forward_draft(with_file.id).unwrap();
+        assert!(forward.subject.starts_with("WG: "));
+        assert!(forward.to.is_empty());
+        assert!(!forward.attachments.is_empty());
+        let names: Vec<String> = forward.attachments.iter().map(|a| a.name.clone()).collect();
+        forward.to = "Jonas Weber <jonas@weber.example>; nochwer@x.example".into();
+        e.send(forward).unwrap();
+        let sent = e.messages(key("Gesendet"), None).unwrap();
+        let copy = sent.iter().find(|m| m.subject.starts_with("WG: ")).unwrap();
+        let detail = e.message(copy.id, false).unwrap();
+        let got: Vec<String> = detail.attachments.iter().map(|a| a.name.clone()).collect();
+        assert_eq!(got, names);
+        assert_eq!(detail.to.len(), 2);
+
+        // Falsche Adresse: verständlicher Fehler, nichts wird abgelegt.
+        let mut bad = e.new_draft(0).unwrap();
+        bad.to = "anna".into();
+        match e.send(bad) {
+            Err(Mail42Error::InvalidInput(t)) => assert!(t.contains("anna"), "{t}"),
+            other => panic!("Fehler erwartet, bekam {other:?}"),
+        }
+        assert!(!e.suggest_contacts("schmidt".into()).is_empty());
+        assert!(e.suggest_contacts("".into()).is_empty());
     }
 
     #[test]

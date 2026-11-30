@@ -36,6 +36,7 @@ public sealed partial class SettingsView : UserControl
         HomeToggle.IsOn = s.startOnHome;
         IntroToggle.IsOn = s.showIntro;
         AiToggle.IsOn = s.aiEnabled;
+        SignatureBox.Text = s.signature;
         AiProviderChoice.SelectedIndex = s.aiProvider == AiProvider.Local ? 1 : 0;
         AiProviderChoice.IsEnabled = s.aiEnabled;
         VersionText.Text = $"Mail42 {typeof(App).Assembly.GetName().Version?.ToString(3)} · Kern {Mail42CoreMethods.CoreVersion()}";
@@ -108,6 +109,8 @@ public sealed partial class SettingsView : UserControl
 
     private void Selection_Changed(object sender, SelectionChangedEventArgs e) => Save();
 
+    private void Signature_LostFocus(object sender, RoutedEventArgs e) => Save();
+
     private void Toggle_Changed(object sender, RoutedEventArgs e) => Save();
 
     private void Save()
@@ -123,6 +126,7 @@ public sealed partial class SettingsView : UserControl
             showIntro = IntroToggle.IsOn,
             aiEnabled = AiToggle.IsOn,
             aiProvider = AiProviderChoice.SelectedIndex == 1 ? AiProvider.Local : AiProvider.Claude,
+            signature = SignatureBox.Text.Replace("\r\n", "\n").Replace('\r', '\n').TrimEnd(),
         };
         AiProviderChoice.IsEnabled = s.aiEnabled;
         AppCore.Engine.SaveSettings(s);

@@ -13,6 +13,31 @@
         <!-- Werkzeugleiste: gilt für die geöffnete Mail oder für alle ausgewählten. Nur, was schon funktioniert. -->
         <Border x:Name="Toolbar" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,0,0,1" Visibility="Collapsed">
             <StackPanel Height="48" Padding="16,0,16,0" Orientation="Horizontal" Spacing="2">
+                <!-- Antworten gibt es nur für genau eine Mail -->
+                <StackPanel x:Name="ReplyButtons" Orientation="Horizontal" Spacing="2">
+                    <Button Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
+                            Click="Action_Click" Tag="reply" ToolTipService.ToolTip="Antworten (Strg+R)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE97A;" />
+                            <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Antworten" />
+                        </StackPanel>
+                    </Button>
+                    <Button Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
+                            Click="Action_Click" Tag="reply-all" ToolTipService.ToolTip="Allen antworten (Strg+Umschalt+R)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xEE0A;" />
+                            <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Allen antworten" />
+                        </StackPanel>
+                    </Button>
+                    <Button Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
+                            Click="Action_Click" Tag="forward" ToolTipService.ToolTip="Weiterleiten (Strg+Umschalt+F)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE89C;" />
+                            <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Weiterleiten" />
+                        </StackPanel>
+                    </Button>
+                    <Border Width="1" Height="20" Margin="8,0,8,0" VerticalAlignment="Center" Background="{ThemeResource M42Separator}" />
+                </StackPanel>
                     <Button Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
                             Click="Action_Click" Tag="archive" ToolTipService.ToolTip="Archivieren (Rücktaste)">
                         <StackPanel Orientation="Horizontal" Spacing="6">

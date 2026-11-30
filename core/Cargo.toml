@@ -19,6 +19,7 @@ imap = "3.0.0-alpha.15"
 native-tls = "0.2"
 html-escape = "0.2"
 base64 = "0.22"
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "native-tls", "hostname"] }
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3.6", features = ["windows-native"] }

@@ -8,6 +8,7 @@
 
 uniffi::setup_scaffolding!();
 
+mod compose;
 mod demo;
 mod engine;
 mod error;

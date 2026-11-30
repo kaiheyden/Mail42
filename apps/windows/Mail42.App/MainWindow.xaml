@@ -63,6 +63,18 @@
             OpenPaneLength="232"
             PaneDisplayMode="Left"
             SelectionChanged="Nav_SelectionChanged">
+            <NavigationView.PaneHeader>
+                <Button x:Name="NewMailButton" Height="34" Margin="12,8,12,2" Padding="12,0,14,0" HorizontalAlignment="Left"
+                        Click="NewMail_Click" Style="{StaticResource AccentButtonStyle}" ToolTipService.ToolTip="Neue Mail schreiben (Strg+N)">
+                    <Button.KeyboardAccelerators>
+                        <KeyboardAccelerator Key="N" Modifiers="Control" />
+                    </Button.KeyboardAccelerators>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon FontSize="13" Glyph="&#xE70F;" />
+                        <TextBlock FontWeight="SemiBold" Text="Neue Mail" />
+                    </StackPanel>
+                </Button>
+            </NavigationView.PaneHeader>
             <NavigationView.PaneFooter>
                 <StackPanel Margin="16,8,16,8">
                     <HyperlinkButton Padding="0" Click="AddAccount_Click">

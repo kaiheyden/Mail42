@@ -231,6 +231,19 @@ pub(crate) fn attachment(raw: &[u8], index: usize) -> Option<(String, Vec<u8>)> 
     ))
 }
 
+/// Namen und Größen der sichtbaren Anhänge (gleiche Reihenfolge wie in [`render`]).
+pub(crate) fn attachment_list(raw: &[u8]) -> Vec<(String, u64)> {
+    let Some(m) = parse(raw) else { return vec![] };
+    visible_attachments(&m)
+        .map(|p| {
+            (
+                p.attachment_name().unwrap_or("Anhang").to_string(),
+                p.contents().len() as u64,
+            )
+        })
+        .collect()
+}
+
 fn inline_cid_images(m: &Message<'_>, mut html: String) -> String {
     for part in m.parts.iter() {
         if let Some(cid) = part.content_id() {

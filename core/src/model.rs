@@ -294,3 +294,58 @@ pub struct HomeScreen {
     /// Kleiner Hinweis ganz unten: woher die Texte kommen.
     pub note: String,
 }
+
+// ---------- Schreiben ----------
+
+/// Wie ein Entwurf entstanden ist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum DraftKind {
+    New,
+    Reply,
+    ReplyAll,
+    Forward,
+}
+
+/// Anhang eines Entwurfs: eine Datei vom Computer oder ein Anhang der weitergeleiteten Mail.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct DraftAttachment {
+    pub name: String,
+    /// Pfad der Datei auf dem Computer. Leer bei Anhängen aus der Ursprungsmail.
+    pub path: String,
+    /// Nummer des Anhangs in der Ursprungsmail, -1 bei Dateien vom Computer.
+    pub original_index: i32,
+    pub size_label: String,
+}
+
+/// Eine Mail, die gerade geschrieben wird. Die Oberfläche zeigt die Felder an,
+/// der Mensch ändert sie, [`crate::MailEngine::send`] verschickt sie.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Draft {
+    /// Konto, von dem gesendet wird.
+    pub account_id: i64,
+    pub kind: DraftKind,
+    /// Mail, auf die geantwortet oder die weitergeleitet wird (0 = keine).
+    pub original_id: i64,
+    /// Empfänger, durch Komma oder Semikolon getrennt.
+    pub to: String,
+    pub cc: String,
+    pub bcc: String,
+    pub subject: String,
+    /// Der eigene Text (mit Signatur vorbelegt).
+    pub body: String,
+    pub attachments: Vec<DraftAttachment>,
+    /// Kopfzeile des bisherigen Verlaufs, der beim Senden vollständig angehängt wird,
+    /// z. B. „Anna Schmidt schrieb am 30. November 2026 um 10:00“. Leer bei neuen Mails.
+    pub history_label: String,
+    /// Der bisherige Verlauf als Text, nur zur Ansicht.
+    pub history_text: String,
+}
+
+/// Ergebnis des Sendens.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SendOutcome {
+    /// Kurzer Satz, z. B. „Gesendet an Anna Schmidt“.
+    pub message: String,
+    /// Hinweis, wenn zwar gesendet wurde, aber etwas Nebensächliches nicht geklappt hat. Sonst leer.
+    pub warning: String,
+}

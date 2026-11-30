@@ -86,6 +86,9 @@ pub(crate) struct AccountRow {
     pub imap_security: Security,
     pub username: String,
     pub last_sync: i64,
+    pub smtp_host: String,
+    pub smtp_port: u16,
+    pub smtp_security: Security,
 }
 
 #[derive(Debug, Clone)]
@@ -195,6 +198,9 @@ fn account_from_row(r: &Row<'_>) -> rusqlite::Result<AccountRow> {
         imap_security: Security::parse(&r.get::<_, String>(7)?),
         username: r.get(8)?,
         last_sync: r.get(9)?,
+        smtp_host: r.get(10)?,
+        smtp_port: r.get(11)?,
+        smtp_security: Security::parse(&r.get::<_, String>(12)?),
     })
 }
 
@@ -340,7 +346,7 @@ impl Store {
 
     pub fn accounts(&self) -> Result<Vec<AccountRow>> {
         let mut st = self.conn.prepare(
-            "SELECT id,kind,name,email,color,imap_host,imap_port,imap_security,username,last_sync FROM accounts ORDER BY id",
+            "SELECT id,kind,name,email,color,imap_host,imap_port,imap_security,username,last_sync,smtp_host,smtp_port,smtp_security FROM accounts ORDER BY id",
         )?;
         let rows = st
             .query_map([], account_from_row)?
@@ -351,7 +357,7 @@ impl Store {
     pub fn account(&self, id: i64) -> Result<AccountRow> {
         self.conn
             .query_row(
-                "SELECT id,kind,name,email,color,imap_host,imap_port,imap_security,username,last_sync FROM accounts WHERE id=?1",
+                "SELECT id,kind,name,email,color,imap_host,imap_port,imap_security,username,last_sync,smtp_host,smtp_port,smtp_security FROM accounts WHERE id=?1",
                 [id],
                 account_from_row,
             )
@@ -713,6 +719,69 @@ impl Store {
         self.conn
             .execute("UPDATE messages SET raw=?2 WHERE id=?1", params![id, raw])?;
         Ok(())
+    }
+
+    /// Nach dem Antworten: Die Ursprungsmail gilt als beantwortet.
+    pub fn set_answered(&self, id: i64) -> Result<()> {
+        self.conn
+            .execute("UPDATE messages SET answered=1 WHERE id=?1", [id])?;
+        Ok(())
+    }
+
+    /// Nächste freie Nummer in einem Ordner ohne Server (Demo-Postfach).
+    pub fn next_local_uid(&self, folder_id: i64) -> Result<u32> {
+        Ok(self.conn.query_row(
+            "SELECT MAX(COALESCE(MAX(uid),0),0)+1 FROM messages WHERE folder_id=?1",
+            [folder_id],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// Adressen, die zu einer Eingabe passen: zuerst Leute, denen man schon geschrieben hat,
+    /// dann häufige Absender. Als „Name <adresse>“.
+    pub fn contacts(&self, query: &str, limit: usize) -> Result<Vec<String>> {
+        let q = query.trim().to_lowercase();
+        if q.is_empty() {
+            return Ok(vec![]);
+        }
+        let like = format!("%{}%", q.replace(['%', '_'], ""));
+        let known = self.sent_recipients()?;
+        let own = self.own_addresses()?;
+        let mut st = self.conn.prepare(
+            "SELECT MAX(from_name), from_email, COUNT(*) FROM messages
+             WHERE from_email<>'' AND (from_email LIKE ?1 OR from_name LIKE ?1)
+             GROUP BY from_email ORDER BY COUNT(*) DESC LIMIT 40",
+        )?;
+        let mut rows: Vec<(bool, String, String)> = st
+            .query_map([&like], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })?
+            .filter_map(|r| r.ok())
+            .filter(|(_, email)| !own.contains(&email.to_lowercase()))
+            .map(|(name, email)| (known.contains(&email.to_lowercase()), name, email))
+            .collect();
+        // Empfänger, die nie selbst geschrieben haben, kennen wir nur als Adresse.
+        let mut extra: Vec<&String> = known
+            .iter()
+            .filter(|e| e.contains(&q) && !own.contains(*e))
+            .filter(|e| !rows.iter().any(|(_, _, have)| have.eq_ignore_ascii_case(e)))
+            .collect();
+        extra.sort();
+        rows.sort_by_key(|(known, _, _)| !*known); // stabil: Bekannte zuerst, sonst nach Häufigkeit
+        let mut out: Vec<String> = vec![];
+        for (known, name, email) in &rows {
+            if *known {
+                out.push(crate::mime::display_addr(name, email));
+            }
+        }
+        out.extend(extra.into_iter().cloned());
+        for (known, name, email) in &rows {
+            if !*known {
+                out.push(crate::mime::display_addr(name, email));
+            }
+        }
+        out.truncate(limit);
+        Ok(out)
     }
 
     pub fn folder_path_of(&self, id: i64) -> Result<String> {

@@ -185,6 +185,12 @@ public sealed partial class MainWindow : Window
                 await Task.Delay(4000); // damit die Meldung „Rückgängig“ beim Foto noch steht
                 if (_mailView != null && all.Count > 4) await _mailView.ShowTestSelectionAsync(all.Skip(1).Take(3).Select(r => r.id).ToList(), all[0].id);
                 break;
+            case "compose":
+                // Antwort auf die neueste Mail, damit das Schreibfenster mit Verlauf zu sehen ist.
+                var newest = await AppCore.Run(e => e.Messages("all-inboxes", null));
+                Navigate("all-inboxes", newest.Count > 0 ? newest[0].id : 0);
+                if (newest.Count > 0) await ComposeAsync("reply", newest[0].id);
+                break;
             case "settings":
                 _currentKey = "settings";
                 Nav.Content = new SettingsView();
@@ -619,6 +625,55 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Kurze Meldung unten rechts, z. B. wenn etwas nicht geklappt hat.</summary>
     public void ShowMessage(string text) => ShowToast(text, 4500);
+
+    // ---------- Schreiben ----------
+
+    private async void NewMail_Click(object sender, RoutedEventArgs e) => await ComposeAsync("new");
+
+    /// <summary>Fenster zum Schreiben öffnen: new, reply, reply-all oder forward (die letzten drei zu einer Mail).</summary>
+    public async Task ComposeAsync(string kind, long messageId = 0)
+    {
+        try
+        {
+            var accounts = await AppCore.Run(e => e.Accounts());
+            if (accounts.Count == 0)
+            {
+                ShowMessage("Richte zuerst ein Konto ein.");
+                return;
+            }
+            var draft = await AppCore.Run(e => kind switch
+            {
+                "reply" => e.ReplyDraft(messageId, false),
+                "reply-all" => e.ReplyDraft(messageId, true),
+                "forward" => e.ForwardDraft(messageId),
+                _ => e.NewDraft(0),
+            });
+            var window = new ComposeWindow(draft, accounts);
+            window.Sent += OnSent;
+            window.Activate();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Schreiben: " + ex);
+            ShowMessage(ex.Message);
+        }
+    }
+
+    private async void OnSent(SendOutcome outcome)
+    {
+        try
+        {
+            ShowToast(string.IsNullOrEmpty(outcome.warning) ? outcome.message : $"{outcome.message}. {outcome.warning}",
+                string.IsNullOrEmpty(outcome.warning) ? 3000 : 7000);
+            if (Nav.Content == _mailView && _mailView != null) await _mailView.RefreshAsync();
+            else if (Nav.Content is HomeView home) await home.LoadAsync();
+            await RefreshSidebarAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Nach dem Senden: " + ex);
+        }
+    }
 
     // ---------- Löschen, Verschieben, Rückgängig ----------
 

@@ -2,7 +2,7 @@
 
 E-Mail-Client, der Outlook und Thunderbird im Firmenalltag ersetzen soll: gleiche Kernfunktionen, weniger Ballast, klar und ruhig gestaltet, optional mit KI.
 
-**Stand: Prototyp für Windows.** IMAP-Postfach lesen, Mails löschen, archivieren und verschieben (auch mehrere auf einmal, mit Rückgängig), ruhige Startseite, Dark/Light Mode, Schriften und Dichte einstellbar, Demo-Postfach zum Ausprobieren. Wie es weitergeht, steht in `docs/FAHRPLAN.md`.
+**Stand: Prototyp für Windows.** IMAP-Postfach lesen, Mails löschen, archivieren und verschieben (auch mehrere auf einmal, mit Rückgängig), Mails schreiben, beantworten und weiterleiten mit Anhängen, ruhige Startseite, Dark/Light Mode, Schriften und Dichte einstellbar, Demo-Postfach zum Ausprobieren. Wie es weitergeht, steht in `docs/FAHRPLAN.md`.
 
 ## Aufbau
 

@@ -42,6 +42,57 @@ Content-Type: text/plain; charset=utf-8\r\n\r\n{body}\r\n"
     .into_bytes()
 }
 
+/// Winziger Postausgangsserver für den Test: nimmt jede Mail an und reicht sie durch den Kanal.
+fn smtp_sink() -> (u16, std::sync::mpsc::Receiver<(Vec<String>, String)>) {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let _ = stream.write_all(b"220 mock ESMTP\r\n");
+            let mut rcpt = vec![];
+            let mut line = String::new();
+            loop {
+                line.clear();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                    break;
+                }
+                let upper = line.to_uppercase();
+                let reply: &[u8] = if upper.starts_with("EHLO") {
+                    b"250-mock\r\n250-AUTH PLAIN LOGIN\r\n250 8BITMIME\r\n"
+                } else if upper.starts_with("AUTH") {
+                    b"235 ok\r\n"
+                } else if upper.starts_with("RCPT TO") {
+                    rcpt.push(line.trim().to_string());
+                    b"250 ok\r\n"
+                } else if upper.starts_with("DATA") {
+                    let _ = stream.write_all(b"354 go\r\n");
+                    let mut data = String::new();
+                    loop {
+                        line.clear();
+                        if reader.read_line(&mut line).unwrap_or(0) == 0 || line == ".\r\n" {
+                            break;
+                        }
+                        data.push_str(&line);
+                    }
+                    let _ = tx.send((std::mem::take(&mut rcpt), data));
+                    b"250 ok\r\n"
+                } else if upper.starts_with("QUIT") {
+                    let _ = stream.write_all(b"221 bye\r\n");
+                    break;
+                } else {
+                    b"250 ok\r\n"
+                };
+                let _ = stream.write_all(reply);
+            }
+        }
+    });
+    (port, rx)
+}
+
 fn settings(s: &Server, password: &str) -> ImapAccountSettings {
     ImapAccountSettings {
         name: "Test".into(),
@@ -140,7 +191,12 @@ fn sync_against_real_server() {
     }
     assert!(engine.accounts().unwrap().is_empty());
 
-    engine.add_imap_account(settings(&s, &s.pass)).unwrap();
+    let (smtp_port, outbox) = smtp_sink();
+    let mut account = settings(&s, &s.pass);
+    account.name = "Kai Test".into();
+    account.smtp_host = "127.0.0.1".into();
+    account.smtp_port = smtp_port;
+    engine.add_imap_account(account).unwrap();
     let report = engine.sync_all();
     assert!(report.errors.is_empty(), "{:?}", report.errors);
     assert_eq!(report.new_messages, 5);
@@ -348,5 +404,83 @@ fn sync_against_real_server() {
     assert!(report.errors.is_empty(), "{:?}", report.errors);
     assert_eq!(report.new_messages, 0);
     assert!(subjects("all-inboxes").is_empty());
+
+    // ---------- Antworten und Senden ----------
+    let angebot = moved.iter().find(|m| m.subject == "Angebot").unwrap().id;
+    let mut draft = engine.reply_draft(angebot, false).unwrap();
+    assert_eq!(draft.to, "Anna <anna@kunde.example>");
+    assert_eq!(draft.subject, "AW: Angebot");
+    assert!(draft.history_text.contains("Bitte bis Freitag."));
+    draft.body = "Passt, das Angebot kommt morgen.\n\nViele Grüße\nKai".into();
+    let dir_files = tempfile::tempdir().unwrap();
+    let file = dir_files.path().join("Angebot 42.txt");
+    std::fs::write(&file, "Summe: 42 EUR").unwrap();
+    draft.attachments.push(mail42_core::DraftAttachment {
+        name: "Angebot 42.txt".into(),
+        path: file.to_string_lossy().into_owned(),
+        original_index: -1,
+        size_label: String::new(),
+    });
+    let sent = engine.send(draft).unwrap();
+    assert_eq!(sent.message, "Gesendet an Anna");
+    assert_eq!(sent.warning, "");
+    let (rcpt, data) = outbox
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .unwrap();
+    assert_eq!(rcpt.len(), 1);
+    assert!(rcpt[0].contains("anna@kunde.example"), "{rcpt:?}");
+    assert!(data.contains("Subject: AW: Angebot"), "{data}");
+    assert!(data.contains("Kai Test"), "{data}");
+    assert!(
+        data.contains("Angebot 42.txt")
+            || data.contains("Angebot=2042")
+            || data.contains("Angebot%2042"),
+        "{data}"
+    );
+    // Kopie liegt in „Gesendet“, die Ursprungsmail ist beantwortet, lokal wie auf dem Server.
+    assert_eq!(count(&mut imap, "Sent", "AW: Angebot"), 1);
+    imap.select("Projekte").unwrap();
+    let uids = imap.uid_search("SUBJECT Angebot").unwrap();
+    let fetched = imap
+        .uid_fetch(uids.iter().next().unwrap().to_string(), "FLAGS")
+        .unwrap();
+    let flags = fetched.iter().next().unwrap().flags().to_vec();
+    assert!(flags.contains(&imap::types::Flag::Answered), "{flags:?}");
+    assert!(subjects(&key_of("Gesendet")).contains(&"AW: Angebot".to_string()));
+    let again = engine.messages(key_of("Projekte"), None).unwrap();
+    assert!(
+        again
+            .iter()
+            .find(|m| m.subject == "Angebot")
+            .unwrap()
+            .answered
+    );
+    // Die gesendete Mail enthält den Verlauf und den Anhang.
+    let copy = engine
+        .messages(key_of("Gesendet"), None)
+        .unwrap()
+        .into_iter()
+        .find(|m| m.subject == "AW: Angebot")
+        .unwrap();
+    let detail = engine.message(copy.id, false).unwrap();
+    assert!(detail
+        .plain_text
+        .contains("Passt, das Angebot kommt morgen."));
+    assert!(detail.plain_text.contains("Bitte bis Freitag."));
+    assert_eq!(detail.attachments.len(), 1);
+    assert_eq!(detail.attachments[0].name, "Angebot 42.txt");
+
+    // Fehlt der Empfänger, geht nichts raus.
+    let mut empty = engine.new_draft(0).unwrap();
+    empty.subject = "Ohne Empfänger".into();
+    assert!(matches!(
+        engine.send(empty),
+        Err(Mail42Error::InvalidInput(_))
+    ));
+    // Adressvorschläge aus dem bisherigen Verkehr.
+    assert!(engine
+        .suggest_contacts("ann".into())
+        .iter()
+        .any(|c| c.contains("anna@kunde.example")));
     let _ = imap.logout();
 }

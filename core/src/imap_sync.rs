@@ -313,6 +313,58 @@ pub(crate) fn push_only(store: &Mutex<Store>, account: &AccountRow, grace: i64) 
     r
 }
 
+/// Nach dem Senden: Kopie in „Gesendet“ ablegen und die Ursprungsmail als beantwortet
+/// bzw. weitergeleitet kennzeichnen. `original` = (Ordnerpfad, UID, weitergeleitet).
+pub(crate) fn file_sent(
+    store: &Mutex<Store>,
+    account: &AccountRow,
+    message: &[u8],
+    original: Option<(String, u32, bool)>,
+    sync_sent: bool,
+) -> Result<()> {
+    let mut session = connect_account(store, account)?;
+    let r = (|| {
+        let folders = store.lock().unwrap().folders(account.id)?;
+        let sent = folders.iter().find(|f| f.role == FolderRole::Sent);
+        // Gmail legt die Kopie selbst ab, sonst läge sie doppelt da.
+        let host = account.smtp_host.to_lowercase();
+        let saves_itself = host.ends_with("gmail.com") || host.ends_with("googlemail.com");
+        if !saves_itself {
+            let path = sent
+                .map(|f| f.path.clone())
+                .unwrap_or_else(|| "Sent".into());
+            if sent.is_none() {
+                let _ = session.create(&path);
+                let _ = session.subscribe(&path);
+            }
+            session
+                .append(&path, message)
+                .flag(imap::types::Flag::Seen)
+                .finish()
+                .map_err(conn_err)?;
+        }
+        if let Some((path, uid, forwarded)) = original {
+            if uid > 0 && session.select(&path).is_ok() {
+                let flag = if forwarded {
+                    "+FLAGS.SILENT ($Forwarded)"
+                } else {
+                    "+FLAGS.SILENT (\\Answered)"
+                };
+                // Manche Server kennen $Forwarded nicht; das ist kein Grund für eine Fehlermeldung.
+                let _ = session.uid_store(uid.to_string(), flag);
+            }
+        }
+        if sync_sent {
+            if let Some(f) = sent {
+                sync_folder(store, account, &mut session, f.id, &f.path, f.role)?;
+            }
+        }
+        Ok(())
+    })();
+    let _ = session.logout();
+    r
+}
+
 /// Wie lange eine Verschiebung nur lokal bleibt, damit „Rückgängig“ sicher funktioniert.
 pub(crate) const UNDO_SECONDS: i64 = 7;
 

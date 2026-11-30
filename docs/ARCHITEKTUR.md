@@ -50,4 +50,4 @@ Neu zu schreiben sind auf dem Mac also nur die Ansichten – Logik, Regeln, Text
 
 ## Phase 0 – bewusst noch nicht drin
 
-Senden/Antworten (SMTP), IMAP IDLE (Push), Exchange/Microsoft 365, Kalender, Verschlüsselung (S/MIME, OpenPGP), KI-Zusammenfassungen, Installer mit Signatur. Die Reihenfolge steht in `docs/FAHRPLAN.md`.
+IMAP IDLE (Push), Exchange/Microsoft 365, Kalender, Verschlüsselung (S/MIME, OpenPGP), KI-Zusammenfassungen, Installer mit Signatur. Die Reihenfolge steht in `docs/FAHRPLAN.md`.

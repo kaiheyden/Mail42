@@ -9,7 +9,7 @@ public sealed class LaunchOptions
 {
     public string? DataDir { get; private set; }
     public bool Demo { get; private set; }
-    /// <summary>home, inbox, message, selection, settings, intro</summary>
+    /// <summary>home, inbox, message, selection, compose, settings, intro</summary>
     public string? View { get; private set; }
     public string? Theme { get; private set; }
     public bool NoIntro { get; private set; }

@@ -248,7 +248,7 @@ public sealed partial class MailView : UserControl
         if (items.Count == 1 && items[0] is { Unread: true } item)
         {
             item.Unread = false;
-            Reader.UpdateState(item);
+            UpdateReaderState();
             await AppCore.Run(e => e.SetRead(item.Id, true));
             App.Window?.PushChangesSoon();
             App.Window?.SetUnreadCountsChanged();
@@ -270,6 +270,12 @@ public sealed partial class MailView : UserControl
         {
             switch (action)
             {
+                case "reply":
+                case "reply-all":
+                case "forward":
+                    // Schreiben geht immer von genau einer Mail aus.
+                    if (items.Count == 1 && App.Window != null) await App.Window.ComposeAsync(action, ids[0]);
+                    break;
                 case "delete":
                     await RelocateAsync(items, e => e.DeleteMessages(ids));
                     break;
@@ -410,6 +416,13 @@ public sealed partial class MailView : UserControl
                 entry.Click += (_, _) => _ = RunActionAsync(action);
                 menu.Items.Add(entry);
             }
+            if (items.Count == 1)
+            {
+                Add("Antworten", "\uE97A", "reply");
+                Add("Allen antworten", "\uEE0A", "reply-all");
+                Add("Weiterleiten", "\uE89C", "forward");
+                menu.Items.Add(new MenuFlyoutSeparator());
+            }
             Add(items.Any(i => i.Unread) ? "Als gelesen markieren" : "Als ungelesen markieren", items.Any(i => i.Unread) ? "\uE8C3" : "\uE715", "toggle-read");
             Add(items.Any(i => !i.Flagged) ? "Markieren" : "Markierung entfernen", "\uE7C1", "toggle-flag");
             menu.Items.Add(new MenuFlyoutSeparator());
@@ -426,7 +439,7 @@ public sealed partial class MailView : UserControl
         }
     }
 
-    /// <summary>Tastatur wie in Outlook: Entf löscht, Rücktaste archiviert, Strg+Umschalt+V verschiebt, Strg+Z nimmt zurück.</summary>
+    /// <summary>Tastatur wie in Outlook: Entf löscht, Rücktaste archiviert, Strg+Umschalt+V verschiebt, Strg+R antwortet, Strg+Z nimmt zurück.</summary>
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.OriginalSource is TextBox) return;
@@ -444,6 +457,9 @@ public sealed partial class MailView : UserControl
             VirtualKey.Delete when !ctrl => "delete",
             VirtualKey.Back when !ctrl => "archive",
             VirtualKey.V when ctrl && shift => "move",
+            VirtualKey.R when ctrl && shift => "reply-all",
+            VirtualKey.R when ctrl => "reply",
+            VirtualKey.F when ctrl && shift => "forward",
             _ => null,
         };
         if (action == null) return;

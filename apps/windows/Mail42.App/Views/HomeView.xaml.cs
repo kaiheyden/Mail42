@@ -56,7 +56,7 @@ public sealed partial class HomeView : UserControl
     {
         try
         {
-            await AppCore.Run(en => en.ResetHomeCurrentLayout());
+            await AppCore.Run(en => en.ResetHomeLayout());
             await LoadAsync();
         }
         catch (Exception ex)

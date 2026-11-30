@@ -202,6 +202,12 @@ public sealed partial class MainWindow : Window
                 await Task.Delay(1500);
                 (Nav.Content as HomeView)?.SetEditing(true);
                 break;
+            case "window":
+                // Doppelklick: Mail im eigenen Fenster.
+                Navigate("all-inboxes");
+                await Task.Delay(2500);
+                _mailView?.OpenFirstInWindow();
+                break;
             case "pdf":
                 // Mail mit PDF-Anhang öffnen und den eingebauten Betrachter zeigen.
                 var withPdf = (await AppCore.Run(e => e.Messages("all-inboxes", null))).FirstOrDefault(r => r.hasAttachments);

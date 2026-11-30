@@ -84,7 +84,7 @@
             </StackPanel>
 
             <ListView x:Name="List" Grid.Row="1" Padding="8,0,8,12" CanDragItems="True" DragItemsCompleted="List_DragItemsCompleted"
-                      DragItemsStarting="List_DragItemsStarting" IsItemClickEnabled="False"
+                      DragItemsStarting="List_DragItemsStarting" DoubleTapped="List_DoubleTapped" IsItemClickEnabled="False"
                       RightTapped="List_RightTapped" SelectionChanged="List_SelectionChanged" SelectionMode="Extended">
                 <ListView.ItemsPanel>
                     <ItemsPanelTemplate>

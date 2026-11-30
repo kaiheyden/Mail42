@@ -240,6 +240,12 @@ public sealed partial class MailView : UserControl
     /// <summary>„Auswählen“: Häkchen an jeder Mail, ein Klick markiert oder entfernt die Markierung.</summary>
     private void SelectMode_Click(object sender, RoutedEventArgs e) => SetSelecting(!_selecting);
 
+    /// <summary>Für die Bildschirmfotos: die erste Mail in einem eigenen Fenster öffnen.</summary>
+    public void OpenFirstInWindow()
+    {
+        if (_items.Count > 0) MessageWindow.Show(this, _items[0]);
+    }
+
     /// <summary>Für die Bildschirmfotos: den ersten Anhang der offenen Mail öffnen.</summary>
     public Task OpenFirstAttachmentAsync() => Reader.OpenAttachmentAsync(0);
 
@@ -339,9 +345,23 @@ public sealed partial class MailView : UserControl
     /// Führt eine Aktion für alle ausgewählten Mails aus. Kommt von der Werkzeugleiste,
     /// vom Rechtsklick-Menü oder von der Tastatur.
     /// </summary>
-    private async Task RunActionAsync(string action, FrameworkElement? anchor = null)
+    /// <summary>Wird gemeldet, wenn Mails gelöscht, archiviert oder verschoben wurden (für offene Mail-Fenster).</summary>
+    public event Action<IReadOnlyCollection<long>>? Relocated;
+
+    /// <summary>Dieselbe Aktion für genau eine Mail, die in einem eigenen Fenster offen ist.</summary>
+    public Task RunActionForAsync(string action, MessageItem item, FrameworkElement? anchor) =>
+        RunActionAsync(action, anchor, new List<MessageItem> { item });
+
+    /// <summary>Doppelklick: die Mail in einem eigenen Fenster öffnen.</summary>
+    private void List_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
-        var items = Selected;
+        if (_selecting) return;
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is MessageItem item) MessageWindow.Show(this, item);
+    }
+
+    private async Task RunActionAsync(string action, FrameworkElement? anchor = null, List<MessageItem>? only = null)
+    {
+        var items = only ?? Selected;
         if (items.Count == 0) return;
         var ids = items.Select(i => i.Id).ToList();
         try
@@ -420,6 +440,7 @@ public sealed partial class MailView : UserControl
         await RefreshAsync(next?.Id ?? 0, replaceSelection: true);
         FocusSelection();
         App.Window?.ShowMoved(outcome);
+        Relocated?.Invoke(gone);
     }
 
     /// <summary>Tastatur bleibt in der Liste, damit man mit Pfeiltasten und Entf weiterarbeiten kann.</summary>

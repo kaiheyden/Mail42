@@ -30,7 +30,7 @@
             </StackPanel>
 
             <TextBox x:Name="SearchBox" Grid.Column="1" Height="30" MinHeight="30" MaxWidth="420" Margin="16,0,16,0"
-                     Padding="12,5,8,5" VerticalAlignment="Center" BorderThickness="0" CornerRadius="8" FontSize="13"
+                     Padding="12,5,8,5" VerticalAlignment="Center" Background="{ThemeResource M42Surface}" BorderThickness="0" CornerRadius="8" FontSize="13"
                      KeyDown="SearchBox_KeyDown" PlaceholderText="Suchen in allen Konten   (Strg+K)" TextChanged="SearchBox_TextChanged">
                 <TextBox.KeyboardAccelerators>
                     <KeyboardAccelerator Key="K" Invoked="FocusSearch_Invoked" Modifiers="Control" />

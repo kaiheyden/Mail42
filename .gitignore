@@ -1,0 +1,8 @@
+/target/
+bin/
+obj/
+publish/
+*.user
+.vs/
+.idea/
+.DS_Store

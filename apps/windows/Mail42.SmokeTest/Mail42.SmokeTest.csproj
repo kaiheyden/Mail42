@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Prüft, dass die C#-Brücke den Rust-Kern wirklich aufrufen kann (läuft auf Windows und Linux). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Mail42.Bindings\Mail42.Bindings.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="$(Mail42NativeDir)\*mail42_core.*" Condition="'$(Mail42NativeDir)' != ''" CopyToOutputDirectory="PreserveNewest" Exclude="$(Mail42NativeDir)\*.d;$(Mail42NativeDir)\*.rlib;$(Mail42NativeDir)\*.a;$(Mail42NativeDir)\*.lib" />
+  </ItemGroup>
+</Project>

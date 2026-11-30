@@ -1,0 +1,550 @@
+//! Die zentrale Schnittstelle, die jede Oberfläche benutzt.
+//!
+//! Alle Methoden sind blockierend und threadsicher. Die Oberfläche ruft sie
+//! im Hintergrund auf (Windows: `Task.Run`, Mac: `Task.detached`), damit das
+//! Fenster nie hängt.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use chrono::Local;
+
+use crate::error::{Mail42Error, Result};
+use crate::format;
+use crate::model::*;
+use crate::settings::AppSettings;
+use crate::store::{MessageFilter, MsgRow, Store};
+use crate::theme::{build_theme, Theme};
+use crate::{demo, home, imap_sync, mime, secrets};
+
+#[derive(uniffi::Object)]
+pub struct MailEngine {
+    store: Mutex<Store>,
+    sync_lock: Mutex<()>,
+    data_dir: PathBuf,
+}
+
+impl MailEngine {
+    fn store(&self) -> std::sync::MutexGuard<'_, Store> {
+        self.store.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn row(&self, m: &MsgRow, palette: &[String], now: chrono::DateTime<Local>) -> MessageRow {
+        let sender = if m.from_name.is_empty() { m.from_email.clone() } else { m.from_name.clone() };
+        // In „Gesendet“ und „Entwürfe“ ist der Empfänger interessanter als man selbst.
+        let (shown, shown_email) = if matches!(m.role, FolderRole::Sent | FolderRole::Drafts) {
+            let to = m.to_list.split(',').next().unwrap_or("").to_string();
+            (format!("An: {to}"), to)
+        } else {
+            (sender.clone(), m.from_email.clone())
+        };
+        MessageRow {
+            id: m.id,
+            account_id: m.account_id,
+            initials: format::initials(if shown_email == m.from_email { &sender } else { &shown_email }),
+            avatar_color: format::avatar_color(&shown_email),
+            sender: shown,
+            sender_email: shown_email,
+            subject: if m.subject.is_empty() { "(Kein Betreff)".into() } else { m.subject.clone() },
+            preview: m.preview.clone(),
+            date_label: format::list_date(m.date, now),
+            timestamp: m.date,
+            unread: !m.seen,
+            flagged: m.flagged,
+            answered: m.answered,
+            has_attachments: m.has_attachments,
+            categories: categories(&m.keywords, palette),
+        }
+    }
+}
+
+fn categories(keywords: &str, palette: &[String]) -> Vec<Category> {
+    keywords
+        .split('\n')
+        .filter(|k| !k.is_empty())
+        .map(|k| {
+            let idx = match k {
+                "Wichtig" => 0,
+                "Rechnung" => 1,
+                "Kunde" => 4,
+                "Intern" => 3,
+                "Privat" => 5,
+                _ => k.bytes().fold(0usize, |a, b| a.wrapping_mul(31).wrapping_add(b as usize)),
+            };
+            Category { name: k.to_string(), color: palette[idx % palette.len()].clone() }
+        })
+        .collect()
+}
+
+#[uniffi::export]
+impl MailEngine {
+    /// Öffnet (oder erstellt) den lokalen Speicher im angegebenen Ordner.
+    /// Windows: `%LOCALAPPDATA%\Mail42`, Mac: `~/Library/Application Support/Mail42`.
+    #[uniffi::constructor]
+    pub fn open(data_dir: String) -> Result<Arc<Self>> {
+        let dir = PathBuf::from(&data_dir);
+        std::fs::create_dir_all(&dir).map_err(|e| Mail42Error::Storage(format!("{data_dir}: {e}")))?;
+        let store = Store::open(&dir.join("mail42.sqlite"))?;
+        Ok(Arc::new(MailEngine { store: Mutex::new(store), sync_lock: Mutex::new(()), data_dir: dir }))
+    }
+
+    pub fn data_dir(&self) -> String {
+        self.data_dir.to_string_lossy().into_owned()
+    }
+
+    // ---------- Einstellungen und Aussehen ----------
+
+    pub fn settings(&self) -> AppSettings {
+        let s = self.store();
+        AppSettings::from_lookup(|k| s.setting(k))
+    }
+
+    pub fn save_settings(&self, settings: AppSettings) -> Result<()> {
+        let s = self.store();
+        for (k, v) in settings.to_pairs() {
+            s.set_setting(k, &v)?;
+        }
+        Ok(())
+    }
+
+    /// Alle Design-Werte für hell (`dark = false`) oder dunkel.
+    pub fn theme(&self, dark: bool) -> Theme {
+        build_theme(&self.settings(), dark)
+    }
+
+    // ---------- Konten ----------
+
+    pub fn accounts(&self) -> Result<Vec<Account>> {
+        let s = self.store();
+        let now = Local::now();
+        s.accounts()?
+            .into_iter()
+            .map(|a| {
+                Ok(Account {
+                    unread: s.unread_in_inbox(a.id)?,
+                    id: a.id,
+                    name: a.name,
+                    email: a.email,
+                    kind: a.kind,
+                    color: a.color,
+                    last_sync_label: format::relative(a.last_sync, now),
+                })
+            })
+            .collect()
+    }
+
+    /// Legt das Demo-Postfach mit Beispielmails an (nur einmal).
+    pub fn add_demo_account(&self) -> Result<i64> {
+        let s = self.store();
+        if let Some(a) = s.accounts()?.into_iter().find(|a| a.kind == AccountKind::Demo) {
+            return Ok(a.id);
+        }
+        demo::create(&s)
+    }
+
+    /// Schlägt Servereinstellungen anhand der E-Mail-Adresse vor.
+    pub fn suggest_settings(&self, email: String) -> ImapAccountSettings {
+        suggest(&email)
+    }
+
+    /// Prüft Server und Anmeldung, ohne etwas zu speichern.
+    pub fn test_imap(&self, settings: ImapAccountSettings) -> Result<()> {
+        let mut session = imap_sync::connect(&imap_sync::ConnectParams {
+            host: &settings.imap_host,
+            port: settings.imap_port,
+            security: settings.imap_security,
+            username: &settings.username,
+            password: &settings.password,
+        })?;
+        let _ = session.logout();
+        Ok(())
+    }
+
+    /// Prüft die Anmeldung und legt das Konto an. Das Passwort geht in den
+    /// Schlüsselbund des Betriebssystems.
+    pub fn add_imap_account(&self, settings: ImapAccountSettings) -> Result<i64> {
+        if !settings.email.contains('@') {
+            return Err(Mail42Error::InvalidInput("Bitte eine gültige E-Mail-Adresse eingeben".into()));
+        }
+        self.test_imap(settings.clone())?;
+        let s = self.store();
+        let color_idx = s.accounts()?.len();
+        let id = s.insert_account(
+            AccountKind::Imap,
+            if settings.name.trim().is_empty() { &settings.email } else { settings.name.trim() },
+            settings.email.trim(),
+            crate::theme::AVATAR_COLORS[color_idx % crate::theme::AVATAR_COLORS.len()],
+            settings.imap_host.trim(),
+            settings.imap_port,
+            settings.imap_security,
+            settings.username.trim(),
+            settings.smtp_host.trim(),
+            settings.smtp_port,
+            settings.smtp_security,
+        )?;
+        if let Err(e) = secrets::set_password(&s, id, &settings.password) {
+            let _ = s.delete_account(id);
+            return Err(e);
+        }
+        Ok(id)
+    }
+
+    pub fn remove_account(&self, account_id: i64) -> Result<()> {
+        let s = self.store();
+        secrets::delete_password(&s, account_id);
+        s.delete_account(account_id)
+    }
+
+    // ---------- Abgleich ----------
+
+    /// Gleicht alle Konten ab. Fehler einzelner Konten stehen im Bericht,
+    /// die anderen Konten werden trotzdem abgeglichen.
+    pub fn sync_all(&self) -> SyncReport {
+        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
+        let accounts = match self.store().accounts() {
+            Ok(a) => a,
+            Err(e) => return SyncReport { accounts_synced: 0, new_messages: 0, errors: vec![e.to_string()] },
+        };
+        let mut report = SyncReport { accounts_synced: 0, new_messages: 0, errors: vec![] };
+        for a in accounts.iter().filter(|a| a.kind == AccountKind::Imap) {
+            match imap_sync::sync_account(&self.store, a) {
+                Ok(n) => {
+                    report.accounts_synced += 1;
+                    report.new_messages += n;
+                }
+                Err(e) => report.errors.push(format!("{}: {e}", a.name)),
+            }
+        }
+        report
+    }
+
+    // ---------- Seitenleiste und Listen ----------
+
+    pub fn sidebar(&self) -> Result<Vec<SidebarSection>> {
+        let s = self.store();
+        let accounts = s.accounts()?;
+        let all_unread = s.list(&MessageFilter::Unread, None, 100_000)?.len() as u32;
+        let flagged = s.list(&MessageFilter::Flagged, None, 100_000)?.len() as u32;
+        let item = |key: String, title: &str, icon, unread, depth| SidebarItem {
+            key,
+            title: title.into(),
+            icon,
+            unread,
+            depth,
+            color: String::new(),
+        };
+        let mut sections = vec![SidebarSection {
+            title: String::new(),
+            color: String::new(),
+            items: vec![
+                item("home".into(), "Übersicht", SidebarIcon::Home, 0, 0),
+                item("all-inboxes".into(), "Alle Eingänge", SidebarIcon::Inbox, all_unread, 0),
+                item("unread".into(), "Ungelesen", SidebarIcon::Unread, 0, 0),
+                item("flagged".into(), "Markiert", SidebarIcon::Flagged, flagged, 0),
+            ],
+        }];
+        for a in accounts {
+            let items = s
+                .folders(a.id)?
+                .into_iter()
+                .map(|f| {
+                    let icon = match f.role {
+                        FolderRole::Inbox => SidebarIcon::Inbox,
+                        FolderRole::Sent => SidebarIcon::Sent,
+                        FolderRole::Drafts => SidebarIcon::Drafts,
+                        FolderRole::Archive => SidebarIcon::Archive,
+                        FolderRole::Trash => SidebarIcon::Trash,
+                        FolderRole::Junk => SidebarIcon::Junk,
+                        FolderRole::Other => SidebarIcon::Folder,
+                    };
+                    let unread = if matches!(f.role, FolderRole::Inbox | FolderRole::Other | FolderRole::Archive) {
+                        f.unread
+                    } else {
+                        0
+                    };
+                    item(format!("folder:{}", f.id), &f.name, icon, unread, f.depth)
+                })
+                .collect();
+            sections.push(SidebarSection { title: a.name, color: a.color, items });
+        }
+        Ok(sections)
+    }
+
+    /// Titel für die Kopfzeile über der Liste.
+    pub fn mailbox_title(&self, mailbox_key: String) -> String {
+        match mailbox_key.as_str() {
+            "home" => "Übersicht".into(),
+            "all-inboxes" => "Alle Eingänge".into(),
+            "unread" => "Ungelesen".into(),
+            "flagged" => "Markiert".into(),
+            "everything" => "Suche".into(),
+            "smart:important" => "Wichtig heute".into(),
+            "smart:waiting" => "Wartet auf Antwort".into(),
+            "smart:invites" => "Termine und Einladungen".into(),
+            "smart:invoices" => "Rechnungen und Belege".into(),
+            "smart:newsletters" => "Newsletter".into(),
+            k => {
+                if let Some(id) = k.strip_prefix("folder:").and_then(|v| v.parse::<i64>().ok()) {
+                    if let Ok(f) = self.store().folder(id) {
+                        return f.name;
+                    }
+                }
+                "Postfach".into()
+            }
+        }
+    }
+
+    /// Nachrichten eines Postfachs, neueste zuerst. `search` filtert nach
+    /// Betreff, Absender und Vorschau.
+    pub fn messages(&self, mailbox_key: String, search: Option<String>) -> Result<Vec<MessageRow>> {
+        let s = self.store();
+        let search = search.as_deref();
+        let rows = match mailbox_key.as_str() {
+            "all-inboxes" => s.list(&MessageFilter::AllInboxes, search, 1000)?,
+            "unread" => s.list(&MessageFilter::Unread, search, 1000)?,
+            "flagged" => s.list(&MessageFilter::Flagged, search, 1000)?,
+            "everything" => s.list(&MessageFilter::Everything, search, 1000)?,
+            "smart:important" => ids_filtered(&s, home::important(&s)?, search)?,
+            "smart:waiting" => ids_filtered(&s, home::waiting(&s)?, search)?,
+            "smart:invites" => ids_filtered(&s, home::invites(&s)?, search)?,
+            "smart:invoices" => ids_filtered(&s, home::invoices(&s)?, search)?,
+            "smart:newsletters" => s.list(&MessageFilter::Newsletters, search, 1000)?,
+            k => {
+                if let Some(id) = k.strip_prefix("folder:").and_then(|v| v.parse().ok()) {
+                    s.list(&MessageFilter::Folder(id), search, 1000)?
+                } else if let Some(id) = k.strip_prefix("account:").and_then(|v| v.parse().ok()) {
+                    s.list(&MessageFilter::AccountInbox(id), search, 1000)?
+                } else {
+                    return Err(Mail42Error::InvalidInput(format!("Unbekanntes Postfach {k}")));
+                }
+            }
+        };
+        let palette = crate::theme::category_palette();
+        let now = Local::now();
+        Ok(rows.iter().map(|m| self.row(m, &palette, now)).collect())
+    }
+
+    /// Öffnet eine Nachricht. Große Mails werden bei Bedarf vom Server nachgeladen.
+    pub fn message(&self, message_id: i64, dark: bool) -> Result<MessageDetail> {
+        let (row, raw, account, folder_path) = {
+            let s = self.store();
+            let row = s.message(message_id)?;
+            let raw = s.raw(message_id)?;
+            let account = s.account(row.account_id)?;
+            let path = s.folder_path_of(message_id)?;
+            (row, raw, account, path)
+        };
+        let raw = match raw {
+            Some(r) => r,
+            None => {
+                let r = imap_sync::fetch_raw(&self.store, &account, &folder_path, row.uid)?;
+                self.store().set_raw(message_id, &r)?;
+                r
+            }
+        };
+        let theme = self.theme(dark);
+        let rendered = mime::render(&raw, &theme.colors, &theme.typography, dark);
+        let sender = if row.from_name.is_empty() { row.from_email.clone() } else { row.from_name.clone() };
+        Ok(MessageDetail {
+            id: row.id,
+            subject: if row.subject.is_empty() { "(Kein Betreff)".into() } else { row.subject.clone() },
+            initials: format::initials(&sender),
+            avatar_color: format::avatar_color(&row.from_email),
+            sender,
+            sender_email: row.from_email.clone(),
+            to: rendered.to,
+            cc: rendered.cc,
+            date_long: format::long_date(row.date),
+            html_document: rendered.html_document,
+            plain_text: rendered.plain_text,
+            attachments: rendered.attachments,
+            remote_content_blocked: rendered.remote_blocked,
+            unread: !row.seen,
+            flagged: row.flagged,
+        })
+    }
+
+    /// Inhalt des n-ten Anhangs einer Nachricht (Reihenfolge wie in `MessageDetail.attachments`).
+    pub fn attachment(&self, message_id: i64, index: u32) -> Result<AttachmentData> {
+        let raw = self.store().raw(message_id)?.ok_or_else(|| Mail42Error::NotFound("Nachricht nicht geladen".into()))?;
+        let (name, data) = mime::attachment(&raw, index as usize)
+            .ok_or_else(|| Mail42Error::NotFound(format!("Anhang {index}")))?;
+        // Keine Pfadbestandteile aus fremden Mails übernehmen.
+        let name = name.rsplit(['/', '\\']).next().unwrap_or("Anhang").to_string();
+        Ok(AttachmentData { name, data })
+    }
+
+    pub fn set_read(&self, message_id: i64, read: bool) -> Result<()> {
+        self.change_flags(message_id, Some(read), None)
+    }
+
+    pub fn set_flagged(&self, message_id: i64, flagged: bool) -> Result<()> {
+        self.change_flags(message_id, None, Some(flagged))
+    }
+
+    /// Schreibt lokale Änderungen (gelesen, markiert) sofort zum Server.
+    /// Schlägt das fehl, passiert es beim nächsten Abgleich.
+    pub fn push_changes(&self) -> SyncReport {
+        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
+        let mut report = SyncReport { accounts_synced: 0, new_messages: 0, errors: vec![] };
+        let accounts = self.store().accounts().unwrap_or_default();
+        for a in accounts.iter().filter(|a| a.kind == AccountKind::Imap) {
+            let pending = self.store().pending_flags(a.id).map(|p| !p.is_empty()).unwrap_or(false);
+            if !pending {
+                continue;
+            }
+            match imap_sync::push_only(&self.store, a) {
+                Ok(()) => report.accounts_synced += 1,
+                Err(e) => report.errors.push(format!("{}: {e}", a.name)),
+            }
+        }
+        report
+    }
+
+    // ---------- Homescreen ----------
+
+    pub fn home(&self, dark: bool) -> Result<HomeScreen> {
+        let settings = self.settings();
+        home::build(&self.store(), &settings, dark)
+    }
+}
+
+impl MailEngine {
+    fn change_flags(&self, id: i64, seen: Option<bool>, flagged: Option<bool>) -> Result<()> {
+        let s = self.store();
+        let row = s.message(id)?;
+        s.set_local_flags(id, seen, flagged)?;
+        if s.account(row.account_id)?.kind == AccountKind::Imap {
+            s.queue_flags(id)?;
+        }
+        Ok(())
+    }
+}
+
+fn ids_filtered(s: &Store, rows: Vec<MsgRow>, search: Option<&str>) -> Result<Vec<MsgRow>> {
+    match search.map(str::trim).filter(|q| !q.is_empty()) {
+        None => Ok(rows),
+        Some(q) => s.list(&MessageFilter::Ids(rows.iter().map(|r| r.id).collect()), Some(q), 1000),
+    }
+}
+
+pub(crate) fn suggest(email: &str) -> ImapAccountSettings {
+    let email = email.trim().to_string();
+    let domain = email.rsplit('@').next().unwrap_or("").to_lowercase();
+    let (imap, smtp, smtp_port, smtp_sec) = match domain.as_str() {
+        "gmail.com" | "googlemail.com" => ("imap.gmail.com".into(), "smtp.gmail.com".into(), 465, Security::Tls),
+        "outlook.com" | "hotmail.com" | "hotmail.de" | "live.com" | "live.de" | "outlook.de" => {
+            ("outlook.office365.com".into(), "smtp.office365.com".into(), 587, Security::StartTls)
+        }
+        "gmx.de" | "gmx.net" | "gmx.at" | "gmx.ch" => ("imap.gmx.net".into(), "mail.gmx.net".into(), 587, Security::StartTls),
+        "web.de" => ("imap.web.de".into(), "smtp.web.de".into(), 587, Security::StartTls),
+        "t-online.de" => ("secureimap.t-online.de".into(), "securesmtp.t-online.de".into(), 465, Security::Tls),
+        "icloud.com" | "me.com" | "mac.com" => ("imap.mail.me.com".into(), "smtp.mail.me.com".into(), 587, Security::StartTls),
+        "" => (String::new(), String::new(), 587, Security::StartTls),
+        d => (format!("imap.{d}"), format!("smtp.{d}"), 587, Security::StartTls),
+    };
+    ImapAccountSettings {
+        name: String::new(),
+        email: email.clone(),
+        imap_host: imap,
+        imap_port: 993,
+        imap_security: Security::Tls,
+        username: email,
+        password: String::new(),
+        smtp_host: smtp,
+        smtp_port,
+        smtp_security: smtp_sec,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn engine() -> (Arc<MailEngine>, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        (MailEngine::open(dir.path().to_string_lossy().into_owned()).unwrap(), dir)
+    }
+
+    #[test]
+    fn demo_account_fills_everything() {
+        let (e, _d) = engine();
+        e.add_demo_account().unwrap();
+        e.add_demo_account().unwrap(); // nur einmal
+        assert_eq!(e.accounts().unwrap().len(), 1);
+
+        let sidebar = e.sidebar().unwrap();
+        assert_eq!(sidebar.len(), 2);
+        assert!(sidebar[1].items.iter().any(|i| i.title == "Posteingang"));
+        assert!(sidebar[1].items.iter().any(|i| i.title == "Kita Nord" && i.depth == 1));
+
+        let inbox = e.messages("all-inboxes".into(), None).unwrap();
+        assert_eq!(inbox.len(), 10);
+        assert!(inbox.windows(2).all(|w| w[0].timestamp >= w[1].timestamp));
+        assert_eq!(inbox[0].subject, "Angebot Videoüberwachung Lagerhalle");
+        assert_eq!(inbox[0].sender, "Anna Schmidt");
+        assert_eq!(inbox[0].initials, "AS");
+        assert!(inbox[0].categories.iter().any(|c| c.name == "Kunde"));
+
+        let found = e.messages("all-inboxes".into(), Some("rechnung".into())).unwrap();
+        assert_eq!(found.len(), 2);
+
+        let home = e.home(false).unwrap();
+        let tile = |k: TileKind| home.tiles.iter().find(|t| t.kind == k).unwrap().clone();
+        assert_eq!(tile(TileKind::Invitations).headline, "1");
+        assert_eq!(tile(TileKind::Invoices).headline, "3");
+        assert_eq!(tile(TileKind::Newsletters).headline, "1");
+        // Markus hat geantwortet, Kai hat ihm vorher geschrieben → wartet.
+        assert!(tile(TileKind::WaitingForReply).items.iter().any(|i| i.title == "Markus Becker"));
+        assert!(tile(TileKind::ImportantToday).items.iter().any(|i| i.title == "Anna Schmidt"));
+        for key in ["smart:important", "smart:waiting", "smart:invites", "smart:invoices", "smart:newsletters"] {
+            assert!(!e.messages(key.into(), None).unwrap().is_empty(), "{key}");
+        }
+
+        let newsletter = inbox.iter().find(|m| m.subject.starts_with("Neue Norm")).unwrap();
+        let detail = e.message(newsletter.id, true).unwrap();
+        assert!(detail.remote_content_blocked);
+        assert!(detail.html_document.contains("invert"));
+
+        let invoice = inbox.iter().find(|m| m.subject == "Rechnung 2026-11873").unwrap();
+        let detail = e.message(invoice.id, false).unwrap();
+        assert_eq!(detail.attachments.len(), 1);
+        assert_eq!(detail.attachments[0].name, "Rechnung_2026-11873.pdf");
+        assert_eq!(detail.sender, "Elektro Großhandel Süd");
+        let file = e.attachment(invoice.id, 0).unwrap();
+        assert_eq!(file.name, "Rechnung_2026-11873.pdf");
+        assert!(file.data.starts_with(b"%PDF"));
+
+        e.set_read(invoice.id, true).unwrap();
+        e.set_flagged(invoice.id, true).unwrap();
+        let again = e.messages("flagged".into(), None).unwrap();
+        assert!(again.iter().any(|m| m.id == invoice.id && !m.unread));
+    }
+
+    #[test]
+    fn settings_roundtrip_and_theme() {
+        let (e, _d) = engine();
+        let mut s = e.settings();
+        assert_eq!(s, AppSettings::default());
+        s.theme_mode = crate::ThemeMode::Dark;
+        s.font_family = "Inter".into();
+        s.font_scale = crate::FontScale::Large;
+        s.density = crate::Density::Compact;
+        s.ai_enabled = true;
+        e.save_settings(s.clone()).unwrap();
+        assert_eq!(e.settings(), s);
+        let t = e.theme(true);
+        assert!(t.dark);
+        assert_eq!(t.typography.font_family, "Inter");
+        assert!(t.typography.body > 14.0);
+        assert_eq!(t.metrics.avatar_size, 0.0);
+    }
+
+    #[test]
+    fn suggestions() {
+        let s = suggest("kai@firma.de");
+        assert_eq!(s.imap_host, "imap.firma.de");
+        assert_eq!(s.username, "kai@firma.de");
+        assert_eq!(suggest("x@gmx.de").imap_host, "imap.gmx.net");
+    }
+}

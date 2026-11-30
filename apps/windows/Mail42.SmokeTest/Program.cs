@@ -1,0 +1,46 @@
+using Mail42.Core;
+
+// Ruft den Rust-Kern über die erzeugte C#-Brücke auf und prüft die wichtigsten Wege.
+var dir = Path.Combine(Path.GetTempPath(), "mail42-smoke-" + Guid.NewGuid().ToString("N"));
+var engine = MailEngine.Open(dir);
+int failures = 0;
+void Check(bool ok, string what)
+{
+    Console.WriteLine((ok ? "OK    " : "FEHLER ") + what);
+    if (!ok) failures++;
+}
+
+Check(Mail42CoreMethods.CoreVersion().Length > 0, $"Kern-Version {Mail42CoreMethods.CoreVersion()}");
+engine.AddDemoAccount();
+var accounts = engine.Accounts();
+Check(accounts.Count == 1 && accounts[0].kind == AccountKind.Demo, "Demo-Konto angelegt");
+var sidebar = engine.Sidebar();
+Check(sidebar.Count == 2, $"Seitenleiste mit {sidebar.Count} Abschnitten");
+var inbox = engine.Messages("all-inboxes", null);
+Check(inbox.Count == 10, $"{inbox.Count} Mails in „Alle Eingänge“");
+var first = inbox[0];
+Check(first.subject == "Angebot Videoüberwachung Lagerhalle", $"Neueste Mail: {first.subject} ({first.dateLabel})");
+var detail = engine.Message(first.id, false);
+Check(detail.htmlDocument.Contains("Lagerhalle"), "Mail öffnen liefert HTML");
+engine.SetRead(first.id, true);
+Check(!engine.Messages("all-inboxes", null)[0].unread, "Als gelesen markieren");
+var home = engine.Home(true);
+Check(home.tiles.Count == 6, $"Homescreen: {home.greeting}, {home.tiles.Count} Kacheln");
+var theme = engine.Theme(true);
+Check(theme.colors.background.StartsWith("#"), $"Dark-Theme Hintergrund {theme.colors.background}");
+var s = engine.Settings() with { fontScale = FontScale.Large };
+engine.SaveSettings(s);
+Check(engine.Settings().fontScale == FontScale.Large, "Einstellungen speichern");
+try
+{
+    engine.Messages("gibt-es-nicht", null);
+    Check(false, "Fehler kommt als Exception an");
+}
+catch (Mail42Exception.InvalidInput e)
+{
+    Check(true, $"Fehler kommt als Exception an: {e.Message}");
+}
+engine.Dispose();
+try { Directory.Delete(dir, true); } catch { }
+Console.WriteLine(failures == 0 ? "Alles in Ordnung." : $"{failures} Fehler.");
+return failures == 0 ? 0 : 1;

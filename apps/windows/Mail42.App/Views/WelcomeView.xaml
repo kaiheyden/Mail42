@@ -1,0 +1,19 @@
+<UserControl
+    x:Class="Mail42.Views.WelcomeView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid Background="{ThemeResource M42Background}">
+        <StackPanel MaxWidth="480" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
+            <Image Width="72" Height="72" HorizontalAlignment="Left" Source="ms-appx:///Assets/Mail42.png" />
+            <TextBlock FontSize="{StaticResource M42Display}" FontWeight="SemiBold" Foreground="{ThemeResource M42TextPrimary}"
+                       Text="Willkommen bei Mail42" />
+            <TextBlock FontSize="{StaticResource M42Headline}" Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap"
+                       Text="Füge dein E-Mail-Konto hinzu. Deine Mails werden direkt vom Server auf diesen Computer geladen, ohne Umweg über fremde Dienste." />
+            <StackPanel Margin="0,10,0,0" Orientation="Horizontal" Spacing="10">
+                <Button Click="AddAccount_Click" Content="Konto hinzufügen" Style="{StaticResource AccentButtonStyle}" />
+                <Button Click="Demo_Click" Content="Erst mal mit Beispielmails ansehen" />
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</UserControl>

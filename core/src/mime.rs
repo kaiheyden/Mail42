@@ -1,0 +1,343 @@
+//! Mails lesen (MIME) und für die Anzeige aufbereiten.
+
+use base64::Engine as _;
+use mail_parser::{Message, MessageParser, MimeHeaders, PartType};
+
+use crate::model::Attachment;
+use crate::theme::{ThemeColors, ThemeTypography};
+
+/// Was beim Abgleich aus einer Mail gelesen und gespeichert wird.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Parsed {
+    pub message_id: String,
+    pub subject: String,
+    pub from_name: String,
+    pub from_email: String,
+    /// Empfänger als E-Mail-Adressen (klein geschrieben).
+    pub to_emails: Vec<String>,
+    pub date: i64,
+    pub preview: String,
+    pub has_attachments: bool,
+    pub is_newsletter: bool,
+    pub has_invite: bool,
+    pub is_invoice: bool,
+}
+
+pub(crate) fn parse(raw: &[u8]) -> Option<Message<'_>> {
+    MessageParser::default().parse(raw)
+}
+
+fn addr_list(a: Option<&mail_parser::Address<'_>>) -> Vec<(String, String)> {
+    a.map(|a| {
+        a.iter()
+            .map(|x| {
+                (
+                    x.name().unwrap_or_default().trim().to_string(),
+                    x.address().unwrap_or_default().trim().to_lowercase(),
+                )
+            })
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
+pub(crate) fn display_addr(name: &str, email: &str) -> String {
+    if name.is_empty() {
+        email.to_string()
+    } else if email.is_empty() {
+        name.to_string()
+    } else {
+        format!("{name} <{email}>")
+    }
+}
+
+const INVOICE_WORDS: [&str; 7] =
+    ["rechnung", "invoice", "beleg", "quittung", "receipt", "zahlungserinnerung", "gutschrift"];
+
+pub(crate) fn summarize(raw: &[u8], fallback_date: i64) -> Parsed {
+    let Some(m) = parse(raw) else {
+        return Parsed { subject: "(Nicht lesbar)".into(), date: fallback_date, ..Default::default() };
+    };
+    let from = addr_list(m.from());
+    let (from_name, from_email) = from.into_iter().next().unwrap_or_default();
+    let subject = m.subject().unwrap_or("").trim().to_string();
+    let attachment_names: Vec<String> =
+        m.attachments().map(|p| p.attachment_name().unwrap_or("").to_lowercase()).collect();
+    let has_invite = m.parts.iter().any(|p| {
+        p.content_type()
+            .map(|ct| {
+                ct.ctype().eq_ignore_ascii_case("text")
+                    && ct.subtype().map(|s| s.eq_ignore_ascii_case("calendar")).unwrap_or(false)
+            })
+            .unwrap_or(false)
+    }) || attachment_names.iter().any(|n| n.ends_with(".ics"));
+    let lower_subject = subject.to_lowercase();
+    let is_invoice = INVOICE_WORDS
+        .iter()
+        .any(|w| lower_subject.contains(w) || attachment_names.iter().any(|n| n.contains(w)));
+    let mut to_emails: Vec<String> = addr_list(m.to()).into_iter().map(|(_, e)| e).collect();
+    to_emails.extend(addr_list(m.cc()).into_iter().map(|(_, e)| e));
+    Parsed {
+        message_id: m.message_id().unwrap_or("").to_string(),
+        subject,
+        from_name,
+        from_email,
+        to_emails,
+        date: m.date().map(|d| d.to_timestamp()).unwrap_or(fallback_date),
+        preview: preview_text(&m),
+        has_attachments: m.attachment_count() > 0 && !attachment_names.iter().all(|n| n.ends_with(".ics")),
+        is_newsletter: m.header("List-Unsubscribe").is_some() || m.header("List-Id").is_some(),
+        has_invite,
+        is_invoice,
+    }
+}
+
+fn preview_text(m: &Message<'_>) -> String {
+    let text = m.body_text(0).map(|t| t.into_owned()).unwrap_or_default();
+    let mut out = String::new();
+    for line in text.lines() {
+        let l = line.trim();
+        if l.is_empty() || l.starts_with('>') {
+            continue;
+        }
+        // Zitat-Einleitung („Am … schrieb …:“) beendet die Vorschau.
+        if (l.starts_with("Am ") || l.starts_with("On ")) && l.ends_with(':') {
+            break;
+        }
+        if l == "--" || l == "-- " {
+            break;
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(l);
+        if out.chars().count() > 200 {
+            break;
+        }
+    }
+    let collapsed: String = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    collapsed.chars().take(180).collect()
+}
+
+pub(crate) struct Rendered {
+    pub html_document: String,
+    pub plain_text: String,
+    pub remote_blocked: bool,
+    pub to: Vec<String>,
+    pub cc: Vec<String>,
+    pub attachments: Vec<Attachment>,
+}
+
+const FONT_STACK: &str =
+    "'Segoe UI Variable Text','Segoe UI',-apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif";
+
+/// Baut das komplette HTML-Dokument für den Lesebereich.
+pub(crate) fn render(raw: &[u8], colors: &ThemeColors, typo: &ThemeTypography, dark: bool) -> Rendered {
+    let Some(m) = parse(raw) else {
+        return Rendered {
+            html_document: wrap_document("<p>Diese Nachricht konnte nicht gelesen werden.</p>", colors, typo, false, dark),
+            plain_text: String::new(),
+            remote_blocked: false,
+            to: vec![],
+            cc: vec![],
+            attachments: vec![],
+        };
+    };
+    let plain_text = m.body_text(0).map(|t| t.into_owned()).unwrap_or_default();
+    let real_html = m.html_part(0).map(|p| matches!(p.body, PartType::Html(_))).unwrap_or(false);
+
+    let (body, is_html, remote_blocked) = if real_html {
+        let mut html = m.body_html(0).map(|t| t.into_owned()).unwrap_or_default();
+        html = inline_cid_images(&m, html);
+        let lower = html.to_lowercase();
+        let remote = lower.contains("src=\"http")
+            || lower.contains("src='http")
+            || lower.contains("src=http")
+            || lower.contains("url(http")
+            || lower.contains("url('http")
+            || lower.contains("url(\"http");
+        (html, true, remote)
+    } else {
+        (text_to_html(&plain_text), false, false)
+    };
+
+    let attachments = visible_attachments(&m)
+        .map(|p| Attachment {
+            name: p.attachment_name().unwrap_or("Anhang").to_string(),
+            mime_type: p
+                .content_type()
+                .map(|c| format!("{}/{}", c.ctype(), c.subtype().unwrap_or("")))
+                .unwrap_or_default(),
+            size_label: crate::format::size(p.contents().len() as u64),
+        })
+        .collect();
+
+    let fmt = |v: Vec<(String, String)>| v.into_iter().map(|(n, e)| display_addr(&n, &e)).collect();
+    Rendered {
+        html_document: wrap_document(&body, colors, typo, is_html, dark),
+        plain_text,
+        remote_blocked,
+        to: fmt(addr_list(m.to())),
+        cc: fmt(addr_list(m.cc())),
+        attachments,
+    }
+}
+
+fn visible_attachments<'a>(m: &'a Message<'a>) -> impl Iterator<Item = &'a mail_parser::MessagePart<'a>> {
+    m.attachments().filter(|p| p.content_id().is_none() || p.attachment_name().is_some())
+}
+
+/// Name und Inhalt des n-ten sichtbaren Anhangs (gleiche Reihenfolge wie in [`render`]).
+pub(crate) fn attachment(raw: &[u8], index: usize) -> Option<(String, Vec<u8>)> {
+    let m = parse(raw)?;
+    let part = visible_attachments(&m).nth(index)?;
+    Some((part.attachment_name().unwrap_or("Anhang").to_string(), part.contents().to_vec()))
+}
+
+fn inline_cid_images(m: &Message<'_>, mut html: String) -> String {
+    for part in m.parts.iter() {
+        if let Some(cid) = part.content_id() {
+            let cid = cid.trim_matches(|c| c == '<' || c == '>');
+            let needle = format!("cid:{cid}");
+            if html.contains(&needle) {
+                let ct = part
+                    .content_type()
+                    .map(|c| format!("{}/{}", c.ctype(), c.subtype().unwrap_or("octet-stream")))
+                    .unwrap_or_else(|| "application/octet-stream".into());
+                let data = base64::engine::general_purpose::STANDARD.encode(part.contents());
+                html = html.replace(&needle, &format!("data:{ct};base64,{data}"));
+            }
+        }
+    }
+    html
+}
+
+fn text_to_html(text: &str) -> String {
+    let mut out = String::from("<div class=\"m42-text\">");
+    let mut in_quote = false;
+    for line in text.lines() {
+        let quoted = line.trim_start().starts_with('>');
+        if quoted && !in_quote {
+            out.push_str("<blockquote>");
+            in_quote = true;
+        } else if !quoted && in_quote {
+            out.push_str("</blockquote>");
+            in_quote = false;
+        }
+        let content = if quoted { line.trim_start().trim_start_matches('>').trim_start() } else { line };
+        out.push_str(&linkify(&html_escape::encode_text(content)));
+        out.push('\n');
+    }
+    if in_quote {
+        out.push_str("</blockquote>");
+    }
+    out.push_str("</div>");
+    out
+}
+
+fn linkify(escaped: &str) -> String {
+    let mut out = String::with_capacity(escaped.len());
+    for (i, word) in escaped.split(' ').enumerate() {
+        if i > 0 {
+            out.push(' ');
+        }
+        if word.starts_with("https://") || word.starts_with("http://") {
+            out.push_str(&format!("<a href=\"{word}\">{word}</a>"));
+        } else {
+            out.push_str(word);
+        }
+    }
+    out
+}
+
+fn css_color(hex: &str) -> String {
+    // #AARRGGBB → rgba(), #RRGGBB bleibt.
+    if hex.len() == 9 {
+        let p = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).unwrap_or(0);
+        format!("rgba({},{},{},{:.3})", p(3), p(5), p(7), p(1) as f64 / 255.0)
+    } else {
+        hex.to_string()
+    }
+}
+
+fn wrap_document(body: &str, c: &ThemeColors, t: &ThemeTypography, is_html: bool, dark: bool) -> String {
+    let font = if t.font_family.trim().is_empty() {
+        FONT_STACK.to_string()
+    } else {
+        format!("'{}',{}", t.font_family.replace('\'', ""), FONT_STACK)
+    };
+    // HTML-Mails sind für weißen Hintergrund gestaltet. Im Dark Mode werden sie
+    // behutsam umgekehrt (Bilder bleiben, wie sie sind).
+    let html_mail_css = if is_html && dark {
+        "html{background:#fff;filter:invert(.9) hue-rotate(180deg);} body{background:#fff;color:#111;} \
+         img,video,picture,[style*=\"background-image\"]{filter:invert(1) hue-rotate(180deg);}"
+            .to_string()
+    } else if is_html {
+        "html,body{background:#fff;}".to_string()
+    } else {
+        String::new()
+    };
+    format!(
+        r#"<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:;">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+html,body{{margin:0;padding:0;background:{bg};color:{fg};}}
+body{{font-family:{font};font-size:{size}px;line-height:1.55;-webkit-font-smoothing:antialiased;word-wrap:break-word;}}
+.m42-wrap{{padding:4px 28px 48px 28px;max-width:860px;}}
+.m42-text{{white-space:pre-wrap;}}
+a{{color:{accent};}}
+blockquote{{margin:6px 0;padding-left:12px;border-left:3px solid {sep};color:{fg2};}}
+img{{max-width:100%;height:auto;}}
+table{{max-width:100%;}}
+{html_mail_css}
+</style></head>
+<body><div class="m42-wrap">{body}</div></body></html>"#,
+        bg = css_color(&c.background),
+        fg = css_color(&c.text_primary),
+        fg2 = css_color(&c.text_secondary),
+        sep = css_color(&c.separator),
+        accent = css_color(&c.accent),
+        size = t.reading,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RAW: &[u8] = b"From: Anna Schmidt <anna@example.com>\r\n\
+To: Kai <kai@example.com>\r\n\
+Subject: Rechnung 2026-114\r\n\
+Date: Mon, 30 Nov 2026 09:12:00 +0100\r\n\
+Message-ID: <abc@example.com>\r\n\
+List-Unsubscribe: <mailto:off@example.com>\r\n\
+Content-Type: text/plain; charset=utf-8\r\n\
+\r\n\
+Hallo Kai,\r\n\
+anbei die Rechnung.\r\n\
+\r\n\
+> alte Nachricht\r\n";
+
+    #[test]
+    fn summarize_reads_headers() {
+        let p = summarize(RAW, 0);
+        assert_eq!(p.from_name, "Anna Schmidt");
+        assert_eq!(p.from_email, "anna@example.com");
+        assert_eq!(p.subject, "Rechnung 2026-114");
+        assert_eq!(p.preview, "Hallo Kai, anbei die Rechnung.");
+        assert!(p.is_invoice);
+        assert!(p.is_newsletter);
+        assert_eq!(p.to_emails, vec!["kai@example.com"]);
+        assert!(p.date > 0);
+    }
+
+    #[test]
+    fn render_blocks_scripts_and_remote_images() {
+        let raw = b"From: a@b.de\r\nSubject: x\r\nContent-Type: text/html\r\n\r\n<p>Hi<img src=\"https://tracker.example/p.gif\"></p>";
+        let r = render(raw, &crate::theme::light_colors(), &crate::theme::build_theme(&Default::default(), false).typography, false);
+        assert!(r.remote_blocked);
+        assert!(r.html_document.contains("default-src 'none'"));
+    }
+}

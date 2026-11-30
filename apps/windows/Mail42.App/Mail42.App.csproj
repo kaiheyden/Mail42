@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Mail42 für Windows: native WinUI-3-Oberfläche über dem gemeinsamen Rust-Kern. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <RootNamespace>Mail42</RootNamespace>
+    <AssemblyName>Mail42</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Mail42.ico</ApplicationIcon>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>0.1.0</Version>
+    <Product>Mail42</Product>
+    <Description>Mail42 – E-Mail, klar und ruhig.</Description>
+    <!-- Ordner mit mail42_core.dll (vom Rust-Build). -->
+    <Mail42NativeDir Condition="'$(Mail42NativeDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\target\release</Mail42NativeDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.9457" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Mail42.Bindings\Mail42.Bindings.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Mail42NativeDir)\mail42_core.dll" Link="mail42_core.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(Mail42NativeDir)\mail42_core.dll')" />
+  </ItemGroup>
+</Project>

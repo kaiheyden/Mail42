@@ -1,0 +1,105 @@
+using Mail42.Core;
+using Microsoft.UI;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI;
+
+namespace Mail42.Services;
+
+/// <summary>
+/// Übersetzt die Design-Werte des Kerns (core/src/theme.rs) in WinUI-Ressourcen.
+/// Die Mac-App macht dasselbe in SwiftUI, damit beide gleich aussehen.
+/// </summary>
+public static class ThemeService
+{
+    public static Theme Light { get; private set; } = null!;
+    public static Theme Dark { get; private set; } = null!;
+    public static AppSettings Settings { get; private set; } = null!;
+
+    public static void Apply()
+    {
+        Settings = Core.Engine.Settings();
+        Light = Core.Engine.Theme(false);
+        Dark = Core.Engine.Theme(true);
+        var res = Application.Current.Resources;
+        var light = Build(Light);
+        res.ThemeDictionaries["Light"] = light;
+        res.ThemeDictionaries["Default"] = light;
+        res.ThemeDictionaries["Dark"] = Build(Dark);
+
+        var t = Light.typography;
+        var font = new FontFamily(string.IsNullOrWhiteSpace(t.fontFamily) ? "Segoe UI Variable Text, Segoe UI" : t.fontFamily);
+        res["M42Font"] = font;
+        res["ContentControlThemeFontFamily"] = font;
+        res["M42Display"] = t.display;
+        res["M42Title"] = t.title;
+        res["M42Headline"] = t.headline;
+        res["M42Body"] = t.body;
+        res["M42Caption"] = t.caption;
+        res["ControlContentThemeFontSize"] = t.body;
+
+        var m = Light.metrics;
+        res["M42RowPadding"] = new Thickness(m.gutter, m.rowPadding, m.gutter, m.rowPadding);
+        res["M42Gutter"] = m.gutter;
+        res["M42SidebarWidth"] = m.sidebarWidth;
+        res["M42ListWidth"] = new GridLength(m.listWidth);
+        res["M42AvatarSize"] = m.avatarSize;
+        res["M42Radius"] = new CornerRadius(m.cornerRadius);
+        res["M42TileRadius"] = new CornerRadius(m.tileRadius);
+        res["M42TileMinWidth"] = m.tileMinWidth;
+        res["M42TileSpacing"] = m.tileSpacing;
+        Ui.ShowAvatars = m.avatarSize > 0;
+    }
+
+    public static ElementTheme RequestedTheme => Settings.themeMode switch
+    {
+        ThemeMode.Light => ElementTheme.Light,
+        ThemeMode.Dark => ElementTheme.Dark,
+        _ => ElementTheme.Default,
+    };
+
+    public static Theme For(ElementTheme actual) => actual == ElementTheme.Dark ? Dark : Light;
+
+    private static ResourceDictionary Build(Theme theme)
+    {
+        var c = theme.colors;
+        var d = new ResourceDictionary();
+        void Brush(string key, string hex) => d[key] = new SolidColorBrush(Ui.ParseColor(hex));
+        Brush("M42Background", c.background);
+        Brush("M42Sidebar", c.sidebar);
+        Brush("M42List", c.list);
+        Brush("M42Surface", c.surface);
+        Brush("M42SurfaceHover", c.surfaceHover);
+        Brush("M42TextPrimary", c.textPrimary);
+        Brush("M42TextSecondary", c.textSecondary);
+        Brush("M42TextTertiary", c.textTertiary);
+        Brush("M42Separator", c.separator);
+        Brush("M42Accent", c.accent);
+        Brush("M42OnAccent", c.onAccent);
+        Brush("M42Selection", c.selection);
+        Brush("M42Hover", c.hover);
+        Brush("M42UnreadDot", c.unreadDot);
+        Brush("M42Flag", c.flag);
+        Brush("M42Danger", c.danger);
+
+        // Systemsteuerelemente an unsere Farben anpassen.
+        Brush("NavigationViewExpandedPaneBackground", c.sidebar);
+        Brush("NavigationViewDefaultPaneBackground", c.sidebar);
+        Brush("NavigationViewTopPaneBackground", c.sidebar);
+        Brush("NavigationViewContentBackground", c.background);
+        d["NavigationViewContentGridBorderBrush"] = new SolidColorBrush(Colors.Transparent);
+        d["NavigationViewContentGridBorderThickness"] = new Thickness(0);
+        d["NavigationViewContentGridCornerRadius"] = new CornerRadius(0);
+        Brush("ListViewItemBackgroundSelected", c.selection);
+        Brush("ListViewItemBackgroundSelectedPointerOver", c.selection);
+        Brush("ListViewItemBackgroundSelectedPressed", c.selection);
+        Brush("ListViewItemBackgroundPointerOver", c.hover);
+        Brush("NavigationViewItemBackgroundSelected", c.selection);
+        Brush("NavigationViewItemBackgroundSelectedPointerOver", c.selection);
+        Brush("NavigationViewItemBackgroundPointerOver", c.hover);
+        Brush("AccentFillColorDefaultBrush", c.accent);
+        Brush("SystemAccentColor", c.accent);
+        d["SystemAccentColor"] = Ui.ParseColor(c.accent);
+        return d;
+    }
+}

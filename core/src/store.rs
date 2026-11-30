@@ -1,0 +1,582 @@
+//! Lokaler Speicher (SQLite). Alle Mails liegen offline auf dem Gerät.
+
+use std::collections::HashMap;
+use std::path::Path;
+
+use rusqlite::{params, Connection, OptionalExtension, Row};
+
+use crate::error::Result;
+use crate::mime::Parsed;
+use crate::model::{AccountKind, FolderRole, Security};
+
+const SCHEMA: &str = r#"
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS accounts (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    color TEXT NOT NULL,
+    imap_host TEXT NOT NULL DEFAULT '',
+    imap_port INTEGER NOT NULL DEFAULT 993,
+    imap_security TEXT NOT NULL DEFAULT 'tls',
+    username TEXT NOT NULL DEFAULT '',
+    smtp_host TEXT NOT NULL DEFAULT '',
+    smtp_port INTEGER NOT NULL DEFAULT 587,
+    smtp_security TEXT NOT NULL DEFAULT 'starttls',
+    last_sync INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS folders (
+    id INTEGER PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    depth INTEGER NOT NULL DEFAULT 0,
+    uidvalidity INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(account_id, path)
+);
+CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    folder_id INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+    uid INTEGER NOT NULL,
+    message_id TEXT NOT NULL DEFAULT '',
+    subject TEXT NOT NULL DEFAULT '',
+    from_name TEXT NOT NULL DEFAULT '',
+    from_email TEXT NOT NULL DEFAULT '',
+    to_list TEXT NOT NULL DEFAULT '',
+    date INTEGER NOT NULL DEFAULT 0,
+    preview TEXT NOT NULL DEFAULT '',
+    seen INTEGER NOT NULL DEFAULT 0,
+    flagged INTEGER NOT NULL DEFAULT 0,
+    answered INTEGER NOT NULL DEFAULT 0,
+    has_attachments INTEGER NOT NULL DEFAULT 0,
+    is_newsletter INTEGER NOT NULL DEFAULT 0,
+    has_invite INTEGER NOT NULL DEFAULT 0,
+    is_invoice INTEGER NOT NULL DEFAULT 0,
+    keywords TEXT NOT NULL DEFAULT '',
+    raw BLOB,
+    UNIQUE(folder_id, uid)
+);
+CREATE INDEX IF NOT EXISTS messages_folder_date ON messages(folder_id, date DESC);
+CREATE INDEX IF NOT EXISTS messages_date ON messages(date DESC);
+CREATE TABLE IF NOT EXISTS pending_flags (
+    message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    seen INTEGER NOT NULL,
+    flagged INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS dev_secrets (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+"#;
+
+pub(crate) struct Store {
+    conn: Connection,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct AccountRow {
+    pub id: i64,
+    pub kind: AccountKind,
+    pub name: String,
+    pub email: String,
+    pub color: String,
+    pub imap_host: String,
+    pub imap_port: u16,
+    pub imap_security: Security,
+    pub username: String,
+    pub last_sync: i64,
+}
+
+#[derive(Debug, Clone)]
+#[allow(dead_code)]
+pub(crate) struct FolderRow {
+    pub id: i64,
+    pub account_id: i64,
+    pub path: String,
+    pub name: String,
+    pub role: FolderRole,
+    pub depth: u32,
+    pub uidvalidity: u32,
+    pub unread: u32,
+}
+
+#[derive(Debug, Clone)]
+#[allow(dead_code)]
+pub(crate) struct MsgRow {
+    pub id: i64,
+    pub account_id: i64,
+    pub folder_id: i64,
+    pub uid: u32,
+    pub subject: String,
+    pub from_name: String,
+    pub from_email: String,
+    pub to_list: String,
+    pub date: i64,
+    pub preview: String,
+    pub seen: bool,
+    pub flagged: bool,
+    pub answered: bool,
+    pub has_attachments: bool,
+    pub is_newsletter: bool,
+    pub has_invite: bool,
+    pub is_invoice: bool,
+    pub keywords: String,
+    pub role: FolderRole,
+}
+
+pub(crate) struct NewMessage<'a> {
+    pub uid: u32,
+    pub parsed: &'a Parsed,
+    pub seen: bool,
+    pub flagged: bool,
+    pub answered: bool,
+    pub keywords: &'a [String],
+    pub raw: Option<&'a [u8]>,
+}
+
+const MSG_COLS: &str = "m.id, m.account_id, m.folder_id, m.uid, m.subject, m.from_name, m.from_email, \
+    m.to_list, m.date, m.preview, m.seen, m.flagged, m.answered, m.has_attachments, m.is_newsletter, \
+    m.has_invite, m.is_invoice, m.keywords, f.role";
+
+fn msg_from_row(r: &Row<'_>) -> rusqlite::Result<MsgRow> {
+    Ok(MsgRow {
+        id: r.get(0)?,
+        account_id: r.get(1)?,
+        folder_id: r.get(2)?,
+        uid: r.get(3)?,
+        subject: r.get(4)?,
+        from_name: r.get(5)?,
+        from_email: r.get(6)?,
+        to_list: r.get(7)?,
+        date: r.get(8)?,
+        preview: r.get(9)?,
+        seen: r.get(10)?,
+        flagged: r.get(11)?,
+        answered: r.get(12)?,
+        has_attachments: r.get(13)?,
+        is_newsletter: r.get(14)?,
+        has_invite: r.get(15)?,
+        is_invoice: r.get(16)?,
+        keywords: r.get(17)?,
+        role: FolderRole::parse(&r.get::<_, String>(18)?),
+    })
+}
+
+fn account_from_row(r: &Row<'_>) -> rusqlite::Result<AccountRow> {
+    Ok(AccountRow {
+        id: r.get(0)?,
+        kind: if r.get::<_, String>(1)? == "demo" { AccountKind::Demo } else { AccountKind::Imap },
+        name: r.get(2)?,
+        email: r.get(3)?,
+        color: r.get(4)?,
+        imap_host: r.get(5)?,
+        imap_port: r.get(6)?,
+        imap_security: Security::parse(&r.get::<_, String>(7)?),
+        username: r.get(8)?,
+        last_sync: r.get(9)?,
+    })
+}
+
+/// Filter für die Nachrichtenliste.
+pub(crate) enum MessageFilter {
+    AllInboxes,
+    Unread,
+    Flagged,
+    Folder(i64),
+    AccountInbox(i64),
+    Invites,
+    Invoices,
+    Newsletters,
+    Ids(Vec<i64>),
+    Everything,
+}
+
+impl Store {
+    pub fn open(path: &Path) -> Result<Store> {
+        let conn = Connection::open(path)?;
+        Self::init(conn)
+    }
+
+    #[cfg(test)]
+    pub fn in_memory() -> Result<Store> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(conn: Connection) -> Result<Store> {
+        conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL;")?;
+        conn.execute_batch(SCHEMA)?;
+        Ok(Store { conn })
+    }
+
+    // ---------- Einstellungen ----------
+
+    pub fn setting(&self, key: &str) -> Option<String> {
+        self.conn
+            .query_row("SELECT value FROM settings WHERE key=?1", [key], |r| r.get(0))
+            .optional()
+            .ok()
+            .flatten()
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            params![key, value],
+        )?;
+        Ok(())
+    }
+
+    pub fn dev_secret(&self, key: &str) -> Option<String> {
+        self.conn
+            .query_row("SELECT value FROM dev_secrets WHERE key=?1", [key], |r| r.get(0))
+            .optional()
+            .ok()
+            .flatten()
+    }
+
+    pub fn set_dev_secret(&self, key: &str, value: Option<&str>) -> Result<()> {
+        match value {
+            Some(v) => self.conn.execute(
+                "INSERT INTO dev_secrets(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                params![key, v],
+            )?,
+            None => self.conn.execute("DELETE FROM dev_secrets WHERE key=?1", [key])?,
+        };
+        Ok(())
+    }
+
+    // ---------- Konten ----------
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn insert_account(
+        &self,
+        kind: AccountKind,
+        name: &str,
+        email: &str,
+        color: &str,
+        imap_host: &str,
+        imap_port: u16,
+        imap_security: Security,
+        username: &str,
+        smtp_host: &str,
+        smtp_port: u16,
+        smtp_security: Security,
+    ) -> Result<i64> {
+        self.conn.execute(
+            "INSERT INTO accounts(kind,name,email,color,imap_host,imap_port,imap_security,username,smtp_host,smtp_port,smtp_security,created_at)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,strftime('%s','now'))",
+            params![
+                if kind == AccountKind::Demo { "demo" } else { "imap" },
+                name,
+                email,
+                color,
+                imap_host,
+                imap_port,
+                imap_security.as_str(),
+                username,
+                smtp_host,
+                smtp_port,
+                smtp_security.as_str()
+            ],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    pub fn accounts(&self) -> Result<Vec<AccountRow>> {
+        let mut st = self.conn.prepare(
+            "SELECT id,kind,name,email,color,imap_host,imap_port,imap_security,username,last_sync FROM accounts ORDER BY id",
+        )?;
+        let rows = st.query_map([], account_from_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    pub fn account(&self, id: i64) -> Result<AccountRow> {
+        self.conn
+            .query_row(
+                "SELECT id,kind,name,email,color,imap_host,imap_port,imap_security,username,last_sync FROM accounts WHERE id=?1",
+                [id],
+                account_from_row,
+            )
+            .optional()?
+            .ok_or_else(|| crate::Mail42Error::NotFound(format!("Konto {id}")))
+    }
+
+    pub fn delete_account(&self, id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM accounts WHERE id=?1", [id])?;
+        Ok(())
+    }
+
+    pub fn set_last_sync(&self, id: i64, ts: i64) -> Result<()> {
+        self.conn.execute("UPDATE accounts SET last_sync=?2 WHERE id=?1", params![id, ts])?;
+        Ok(())
+    }
+
+    pub fn unread_in_inbox(&self, account_id: i64) -> Result<u32> {
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*) FROM messages m JOIN folders f ON f.id=m.folder_id
+             WHERE m.account_id=?1 AND f.role='inbox' AND m.seen=0",
+            [account_id],
+            |r| r.get(0),
+        )?)
+    }
+
+    // ---------- Ordner ----------
+
+    pub fn upsert_folder(&self, account_id: i64, path: &str, name: &str, role: FolderRole, depth: u32) -> Result<i64> {
+        self.conn.execute(
+            "INSERT INTO folders(account_id,path,name,role,depth) VALUES(?1,?2,?3,?4,?5)
+             ON CONFLICT(account_id,path) DO UPDATE SET name=excluded.name, role=excluded.role, depth=excluded.depth",
+            params![account_id, path, name, role.as_str(), depth],
+        )?;
+        Ok(self.conn.query_row(
+            "SELECT id FROM folders WHERE account_id=?1 AND path=?2",
+            params![account_id, path],
+            |r| r.get(0),
+        )?)
+    }
+
+    pub fn folders(&self, account_id: i64) -> Result<Vec<FolderRow>> {
+        let mut st = self.conn.prepare(
+            "SELECT f.id,f.account_id,f.path,f.name,f.role,f.depth,f.uidvalidity,
+                    (SELECT COUNT(*) FROM messages m WHERE m.folder_id=f.id AND m.seen=0)
+             FROM folders f WHERE f.account_id=?1",
+        )?;
+        let mut rows = st
+            .query_map([account_id], |r| {
+                Ok(FolderRow {
+                    id: r.get(0)?,
+                    account_id: r.get(1)?,
+                    path: r.get(2)?,
+                    name: r.get(3)?,
+                    role: FolderRole::parse(&r.get::<_, String>(4)?),
+                    depth: r.get(5)?,
+                    uidvalidity: r.get(6)?,
+                    unread: r.get(7)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        rows.sort_by(|a, b| a.role.order().cmp(&b.role.order()).then(a.path.to_lowercase().cmp(&b.path.to_lowercase())));
+        Ok(rows)
+    }
+
+    pub fn folder(&self, id: i64) -> Result<FolderRow> {
+        let account_id: i64 = self
+            .conn
+            .query_row("SELECT account_id FROM folders WHERE id=?1", [id], |r| r.get(0))
+            .optional()?
+            .ok_or_else(|| crate::Mail42Error::NotFound(format!("Ordner {id}")))?;
+        self.folders(account_id)?
+            .into_iter()
+            .find(|f| f.id == id)
+            .ok_or_else(|| crate::Mail42Error::NotFound(format!("Ordner {id}")))
+    }
+
+    /// Wenn sich UIDVALIDITY ändert, sind alle gespeicherten UIDs ungültig.
+    pub fn reset_folder_if_uidvalidity_changed(&self, folder_id: i64, uidvalidity: u32) -> Result<()> {
+        let old: u32 = self.conn.query_row("SELECT uidvalidity FROM folders WHERE id=?1", [folder_id], |r| r.get(0))?;
+        if old != uidvalidity {
+            self.conn.execute("DELETE FROM messages WHERE folder_id=?1", [folder_id])?;
+            self.conn.execute("UPDATE folders SET uidvalidity=?2 WHERE id=?1", params![folder_id, uidvalidity])?;
+        }
+        Ok(())
+    }
+
+    // ---------- Nachrichten ----------
+
+    pub fn known_uids(&self, folder_id: i64) -> Result<HashMap<u32, i64>> {
+        let mut st = self.conn.prepare("SELECT uid,id FROM messages WHERE folder_id=?1")?;
+        let map = st
+            .query_map([folder_id], |r| Ok((r.get::<_, u32>(0)?, r.get::<_, i64>(1)?)))?
+            .collect::<rusqlite::Result<HashMap<_, _>>>()?;
+        Ok(map)
+    }
+
+    pub fn insert_message(&self, account_id: i64, folder_id: i64, m: &NewMessage<'_>) -> Result<i64> {
+        let p = m.parsed;
+        self.conn.execute(
+            "INSERT INTO messages(account_id,folder_id,uid,message_id,subject,from_name,from_email,to_list,date,preview,
+                                  seen,flagged,answered,has_attachments,is_newsletter,has_invite,is_invoice,keywords,raw)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
+             ON CONFLICT(folder_id,uid) DO NOTHING",
+            params![
+                account_id,
+                folder_id,
+                m.uid,
+                p.message_id,
+                p.subject,
+                p.from_name,
+                p.from_email,
+                p.to_emails.join(","),
+                p.date,
+                p.preview,
+                m.seen,
+                m.flagged,
+                m.answered,
+                p.has_attachments,
+                p.is_newsletter,
+                p.has_invite,
+                p.is_invoice,
+                m.keywords.join("\n"),
+                m.raw
+            ],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    pub fn update_flags(&self, id: i64, seen: bool, flagged: bool, answered: bool, keywords: &[String]) -> Result<()> {
+        // Lokale Änderungen, die noch nicht beim Server sind, gewinnen.
+        let pending: bool = self
+            .conn
+            .query_row("SELECT 1 FROM pending_flags WHERE message_id=?1", [id], |_| Ok(true))
+            .optional()?
+            .unwrap_or(false);
+        if pending {
+            self.conn.execute(
+                "UPDATE messages SET answered=?2, keywords=?3 WHERE id=?1",
+                params![id, answered, keywords.join("\n")],
+            )?;
+        } else {
+            self.conn.execute(
+                "UPDATE messages SET seen=?2, flagged=?3, answered=?4, keywords=?5 WHERE id=?1",
+                params![id, seen, flagged, answered, keywords.join("\n")],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn delete_messages(&self, ids: &[i64]) -> Result<()> {
+        let mut st = self.conn.prepare("DELETE FROM messages WHERE id=?1")?;
+        for id in ids {
+            st.execute([id])?;
+        }
+        Ok(())
+    }
+
+    pub fn set_local_flags(&self, id: i64, seen: Option<bool>, flagged: Option<bool>) -> Result<()> {
+        if let Some(s) = seen {
+            self.conn.execute("UPDATE messages SET seen=?2 WHERE id=?1", params![id, s])?;
+        }
+        if let Some(f) = flagged {
+            self.conn.execute("UPDATE messages SET flagged=?2 WHERE id=?1", params![id, f])?;
+        }
+        Ok(())
+    }
+
+    pub fn queue_flags(&self, id: i64) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO pending_flags(message_id,seen,flagged) SELECT id,seen,flagged FROM messages WHERE id=?1
+             ON CONFLICT(message_id) DO UPDATE SET seen=excluded.seen, flagged=excluded.flagged",
+            [id],
+        )?;
+        Ok(())
+    }
+
+    /// (Nachrichten-ID, Ordnerpfad, UID, gelesen, markiert) für ein Konto.
+    pub fn pending_flags(&self, account_id: i64) -> Result<Vec<(i64, String, u32, bool, bool)>> {
+        let mut st = self.conn.prepare(
+            "SELECT m.id, f.path, m.uid, p.seen, p.flagged FROM pending_flags p
+             JOIN messages m ON m.id=p.message_id JOIN folders f ON f.id=m.folder_id
+             WHERE m.account_id=?1 AND m.uid>0",
+        )?;
+        let rows = st
+            .query_map([account_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    pub fn clear_pending(&self, id: i64) -> Result<()> {
+        self.conn.execute("DELETE FROM pending_flags WHERE message_id=?1", [id])?;
+        Ok(())
+    }
+
+    pub fn message(&self, id: i64) -> Result<MsgRow> {
+        self.conn
+            .query_row(
+                &format!("SELECT {MSG_COLS} FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.id=?1"),
+                [id],
+                msg_from_row,
+            )
+            .optional()?
+            .ok_or_else(|| crate::Mail42Error::NotFound(format!("Nachricht {id}")))
+    }
+
+    pub fn raw(&self, id: i64) -> Result<Option<Vec<u8>>> {
+        Ok(self.conn.query_row("SELECT raw FROM messages WHERE id=?1", [id], |r| r.get(0))?)
+    }
+
+    pub fn set_raw(&self, id: i64, raw: &[u8]) -> Result<()> {
+        self.conn.execute("UPDATE messages SET raw=?2 WHERE id=?1", params![id, raw])?;
+        Ok(())
+    }
+
+    pub fn folder_path_of(&self, id: i64) -> Result<String> {
+        Ok(self.conn.query_row(
+            "SELECT f.path FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.id=?1",
+            [id],
+            |r| r.get(0),
+        )?)
+    }
+
+    pub fn list(&self, filter: &MessageFilter, search: Option<&str>, limit: u32) -> Result<Vec<MsgRow>> {
+        let mut sql = format!("SELECT {MSG_COLS} FROM messages m JOIN folders f ON f.id=m.folder_id WHERE ");
+        let mut args: Vec<rusqlite::types::Value> = vec![];
+        match filter {
+            MessageFilter::AllInboxes => sql.push_str("f.role='inbox'"),
+            MessageFilter::Unread => sql.push_str("f.role='inbox' AND m.seen=0"),
+            MessageFilter::Flagged => sql.push_str("m.flagged=1 AND f.role NOT IN ('trash','junk')"),
+            MessageFilter::Folder(id) => {
+                sql.push_str("m.folder_id=?");
+                args.push((*id).into());
+            }
+            MessageFilter::AccountInbox(id) => {
+                sql.push_str("m.account_id=? AND f.role='inbox'");
+                args.push((*id).into());
+            }
+            MessageFilter::Invites => sql.push_str("m.has_invite=1 AND f.role='inbox'"),
+            MessageFilter::Invoices => sql.push_str("m.is_invoice=1 AND f.role NOT IN ('trash','junk','sent','drafts')"),
+            MessageFilter::Newsletters => sql.push_str("m.is_newsletter=1 AND f.role='inbox'"),
+            MessageFilter::Ids(ids) => {
+                if ids.is_empty() {
+                    return Ok(vec![]);
+                }
+                sql.push_str(&format!("m.id IN ({})", ids.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",")));
+            }
+            MessageFilter::Everything => sql.push_str("f.role NOT IN ('trash','junk')"),
+        }
+        if let Some(q) = search.map(str::trim).filter(|q| !q.is_empty()) {
+            let like = format!("%{}%", q.replace('%', "").replace('_', ""));
+            sql.push_str(" AND (m.subject LIKE ? OR m.from_name LIKE ? OR m.from_email LIKE ? OR m.preview LIKE ?)");
+            for _ in 0..4 {
+                args.push(like.clone().into());
+            }
+        }
+        sql.push_str(&format!(" ORDER BY m.date DESC LIMIT {limit}"));
+        let mut st = self.conn.prepare(&sql)?;
+        let rows = st
+            .query_map(rusqlite::params_from_iter(args), msg_from_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    /// Alle Adressen, an die aus „Gesendet“ geschrieben wurde (für „Wartet auf Antwort“).
+    pub fn sent_recipients(&self) -> Result<std::collections::HashSet<String>> {
+        let mut st = self.conn.prepare(
+            "SELECT m.to_list FROM messages m JOIN folders f ON f.id=m.folder_id WHERE f.role='sent'",
+        )?;
+        let mut set = std::collections::HashSet::new();
+        for row in st.query_map([], |r| r.get::<_, String>(0))? {
+            for e in row?.split(',') {
+                let e = e.trim();
+                if !e.is_empty() {
+                    set.insert(e.to_lowercase());
+                }
+            }
+        }
+        Ok(set)
+    }
+
+    pub fn own_addresses(&self) -> Result<std::collections::HashSet<String>> {
+        Ok(self.accounts()?.into_iter().map(|a| a.email.to_lowercase()).collect())
+    }
+}

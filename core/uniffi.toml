@@ -1,0 +1,7 @@
+[bindings.csharp]
+namespace = "Mail42.Core"
+global_methods_class_name = "Mail42CoreMethods"
+access_modifier = "public"
+
+[bindings.swift]
+module_name = "Mail42Core"

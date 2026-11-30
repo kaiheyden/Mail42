@@ -1,0 +1,148 @@
+//! Deutsche Datums- und Größenangaben, für alle Plattformen gleich.
+
+use chrono::{DateTime, Datelike, Local, TimeZone, Timelike};
+
+const WEEKDAYS: [&str; 7] = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
+const MONTHS: [&str; 12] = [
+    "Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober",
+    "November", "Dezember",
+];
+
+fn local(ts: i64) -> DateTime<Local> {
+    Local.timestamp_opt(ts, 0).single().unwrap_or_else(Local::now)
+}
+
+/// Datum in der Nachrichtenliste: „14:32“, „Gestern“, „Montag“, „28.11.26“.
+pub(crate) fn list_date(ts: i64, now: DateTime<Local>) -> String {
+    let d = local(ts);
+    let days = (now.date_naive() - d.date_naive()).num_days();
+    match days {
+        i64::MIN..=0 => format!("{:02}:{:02}", d.hour(), d.minute()),
+        1 => "Gestern".into(),
+        2..=6 => WEEKDAYS[d.weekday().num_days_from_monday() as usize].into(),
+        _ => format!("{:02}.{:02}.{:02}", d.day(), d.month(), d.year() % 100),
+    }
+}
+
+/// Datum im Lesebereich: „Montag, 30. November 2026 um 14:32“.
+pub(crate) fn long_date(ts: i64) -> String {
+    let d = local(ts);
+    format!(
+        "{}, {}. {} {} um {:02}:{:02}",
+        WEEKDAYS[d.weekday().num_days_from_monday() as usize],
+        d.day(),
+        MONTHS[d.month0() as usize],
+        d.year(),
+        d.hour(),
+        d.minute()
+    )
+}
+
+/// Datum über dem Homescreen: „Montag, 30. November“.
+pub(crate) fn home_date(now: DateTime<Local>) -> String {
+    format!(
+        "{}, {}. {}",
+        WEEKDAYS[now.weekday().num_days_from_monday() as usize],
+        now.day(),
+        MONTHS[now.month0() as usize]
+    )
+}
+
+pub(crate) fn greeting(now: DateTime<Local>) -> String {
+    match now.hour() {
+        5..=10 => "Guten Morgen",
+        11..=17 => "Guten Tag",
+        _ => "Guten Abend",
+    }
+    .into()
+}
+
+/// „vor 3 Minuten“ – für den letzten Abgleich.
+pub(crate) fn relative(ts: i64, now: DateTime<Local>) -> String {
+    if ts <= 0 {
+        return String::new();
+    }
+    let secs = (now.timestamp() - ts).max(0);
+    match secs {
+        0..=59 => "gerade eben".into(),
+        60..=119 => "vor 1 Minute".into(),
+        120..=3599 => format!("vor {} Minuten", secs / 60),
+        3600..=7199 => "vor 1 Stunde".into(),
+        7200..=86_399 => format!("vor {} Stunden", secs / 3600),
+        _ => list_date(ts, now),
+    }
+}
+
+pub(crate) fn size(bytes: u64) -> String {
+    if bytes < 1024 {
+        format!("{bytes} B")
+    } else if bytes < 1024 * 1024 {
+        format!("{} KB", (bytes + 512) / 1024)
+    } else {
+        format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0)).replace('.', ",")
+    }
+}
+
+/// Initialen für den Absender-Kreis: „Anna Schmidt“ → „AS“, „info@x.de“ → „I“.
+pub(crate) fn initials(name: &str) -> String {
+    let words: Vec<&str> = name
+        .split(|c: char| c.is_whitespace() || c == '@' || c == '.' || c == ',')
+        .filter(|w| w.chars().next().map(|c| c.is_alphanumeric()).unwrap_or(false))
+        .collect();
+    let mut out = String::new();
+    if let Some(first) = words.first() {
+        out.extend(first.chars().next().map(|c| c.to_uppercase()).into_iter().flatten());
+    }
+    if words.len() > 1 && !name.contains('@') {
+        if let Some(last) = words.last() {
+            out.extend(last.chars().next().map(|c| c.to_uppercase()).into_iter().flatten());
+        }
+    }
+    if out.is_empty() {
+        out.push('?');
+    }
+    out
+}
+
+/// Stabile Farbe pro Absender.
+pub(crate) fn avatar_color(key: &str) -> String {
+    let mut h: u32 = 2166136261;
+    for b in key.to_lowercase().bytes() {
+        h ^= b as u32;
+        h = h.wrapping_mul(16777619);
+    }
+    crate::theme::AVATAR_COLORS[(h as usize) % crate::theme::AVATAR_COLORS.len()].to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn list_dates() {
+        let now = Local.with_ymd_and_hms(2026, 11, 30, 15, 0, 0).unwrap();
+        let today = Local.with_ymd_and_hms(2026, 11, 30, 9, 5, 0).unwrap().timestamp();
+        let yesterday = Local.with_ymd_and_hms(2026, 11, 29, 22, 0, 0).unwrap().timestamp();
+        let thursday = Local.with_ymd_and_hms(2026, 11, 26, 8, 0, 0).unwrap().timestamp();
+        let old = Local.with_ymd_and_hms(2026, 10, 3, 8, 0, 0).unwrap().timestamp();
+        assert_eq!(list_date(today, now), "09:05");
+        assert_eq!(list_date(yesterday, now), "Gestern");
+        assert_eq!(list_date(thursday, now), "Donnerstag");
+        assert_eq!(list_date(old, now), "03.10.26");
+    }
+
+    #[test]
+    fn initials_work() {
+        assert_eq!(initials("Anna Schmidt"), "AS");
+        assert_eq!(initials("Schmidt, Anna"), "SA");
+        assert_eq!(initials("info@klug.de"), "I");
+        assert_eq!(initials(""), "?");
+    }
+
+    #[test]
+    fn sizes() {
+        assert_eq!(size(500), "500 B");
+        assert_eq!(size(2048), "2 KB");
+        assert_eq!(size(1_572_864), "1,5 MB");
+    }
+}

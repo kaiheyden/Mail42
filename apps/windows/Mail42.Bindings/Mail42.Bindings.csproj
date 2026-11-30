@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Automatisch erzeugte C#-Brücke zum Rust-Kern (UniFFI). Nicht von Hand ändern:
+       scripts/generate-bindings.sh erzeugt Generated/mail42_core.cs neu. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>Mail42.Core</RootNamespace>
+    <NoWarn>$(NoWarn);CS1591;CS8981;CS0108;CS8618;CS8625;CS8603;CS8604;CS8600;CS8601;CS8602;CS8765;CS8767</NoWarn>
+  </PropertyGroup>
+</Project>

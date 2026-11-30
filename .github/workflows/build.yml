@@ -1,0 +1,99 @@
+name: Build
+
+# Baut und prüft bei jedem Push:
+#  1. den gemeinsamen Kern (Rust) samt Tests und der erzeugten C#-Brücke (Linux),
+#  2. die Windows-App (WinUI 3) und legt sie als ZIP zum Herunterladen ab.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  UNIFFI_BINDGEN_CS: v0.9.2+v0.28.3
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  core:
+    name: Kern (Tests + Brücke)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Tests des Kerns
+        run: cargo test -p mail42-core
+      - name: uniffi-bindgen-cs aus dem Cache
+        id: bindgen-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/uniffi-bindgen-cs
+          key: uniffi-bindgen-cs-${{ env.UNIFFI_BINDGEN_CS }}-${{ runner.os }}
+      - name: uniffi-bindgen-cs installieren
+        if: steps.bindgen-cache.outputs.cache-hit != 'true'
+        run: cargo install uniffi-bindgen-cs --git https://github.com/NordSecurity/uniffi-bindgen-cs --tag "$UNIFFI_BINDGEN_CS"
+      - name: C#-Brücke ist aktuell
+        run: |
+          ./scripts/generate-bindings.sh
+          git diff --exit-code -- apps/windows/Mail42.Bindings/Generated \
+            || (echo "::error::Die C#-Brücke ist veraltet. Bitte scripts/generate-bindings.sh ausführen und das Ergebnis einchecken." && exit 1)
+      - name: C# ruft den Kern auf (Linux)
+        run: dotnet run --project apps/windows/Mail42.SmokeTest -p:Mail42NativeDir=$PWD/target/debug
+
+  windows:
+    name: Windows-App
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Kern bauen (Release)
+        run: cargo build -p mail42-core --release
+      - name: Tests des Kerns unter Windows
+        run: cargo test -p mail42-core
+      - name: C# ruft den Kern auf (Windows)
+        run: dotnet run --project apps/windows/Mail42.SmokeTest -p:Mail42NativeDir=${{ github.workspace }}\target\release
+      - name: Windows-App bauen
+        run: >
+          dotnet publish apps/windows/Mail42.App/Mail42.App.csproj
+          -c Release -r win-x64 -p:Platform=x64 --self-contained
+          -p:Mail42NativeDir=${{ github.workspace }}\target\release
+          -o publish\Mail42
+      - name: Prüfen, dass alles drin ist
+        shell: pwsh
+        run: |
+          foreach ($f in @("Mail42.exe", "mail42_core.dll", "Assets\Mail42.ico")) {
+            if (-not (Test-Path "publish\Mail42\$f")) { Write-Error "$f fehlt im Paket"; exit 1 }
+          }
+          "Größe: {0:N0} MB" -f ((Get-ChildItem publish\Mail42 -Recurse | Measure-Object Length -Sum).Sum / 1MB)
+      - name: Startet die App? (10 Sekunden)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "publish\Mail42\Mail42.exe" -PassThru
+          Start-Sleep -Seconds 10
+          if ($p.HasExited) {
+            Write-Host "Exitcode: $($p.ExitCode)"
+            Get-Content "$env:LOCALAPPDATA\Mail42\mail42.log" -ErrorAction SilentlyContinue
+            Get-WinEvent -LogName Application -MaxEvents 15 | Where-Object { $_.LevelDisplayName -eq "Error" } | Format-List TimeCreated, ProviderName, Message
+            Write-Error "Mail42 hat sich sofort beendet"
+            exit 1
+          }
+          Stop-Process -Id $p.Id -Force
+          Write-Host "Mail42 läuft."
+      - name: Als Download ablegen
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mail42-Windows-x64
+          path: publish/Mail42
+          retention-days: 30

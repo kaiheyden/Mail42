@@ -1,0 +1,34 @@
+//! Mail42 – gemeinsamer Kern.
+//!
+//! Alles, was nicht reine Darstellung ist, lebt hier: Konten, IMAP-Abgleich,
+//! lokaler Speicher, Suche, Homescreen-Kacheln, Datumsformate und die
+//! Design-Werte (Farben, Schriften, Abstände). Die nativen Oberflächen
+//! (Windows: WinUI 3, später Mac: SwiftUI) rufen nur diese Schnittstelle auf.
+//! Die Brücke in C# bzw. Swift wird mit UniFFI automatisch erzeugt.
+
+uniffi::setup_scaffolding!();
+
+mod demo;
+mod engine;
+mod error;
+mod format;
+mod home;
+mod imap_sync;
+mod mime;
+mod model;
+mod secrets;
+mod settings;
+mod store;
+mod theme;
+
+pub use engine::MailEngine;
+pub use error::Mail42Error;
+pub use model::*;
+pub use settings::*;
+pub use theme::*;
+
+/// Versionsnummer des Kerns, z. B. für den „Über Mail42“-Dialog.
+#[uniffi::export]
+pub fn core_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}

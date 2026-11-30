@@ -1,0 +1,30 @@
+[package]
+name = "mail42-core"
+description = "Gemeinsamer Kern von Mail42: Konten, IMAP, Speicher, Suche, Homescreen, Design-Werte"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "mail42_core"
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[dependencies]
+uniffi = "=0.28.3"
+thiserror = "2"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+mail-parser = "0.11"
+imap = "3.0.0-alpha.15"
+native-tls = "0.2"
+html-escape = "0.2"
+base64 = "0.22"
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3.6", features = ["windows-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6", features = ["apple-native"] }
+
+[dev-dependencies]
+tempfile = "3"

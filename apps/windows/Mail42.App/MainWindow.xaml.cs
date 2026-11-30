@@ -202,6 +202,15 @@ public sealed partial class MainWindow : Window
                 await Task.Delay(1500);
                 (Nav.Content as HomeView)?.SetEditing(true);
                 break;
+            case "signature":
+                // Signatur-Assistent über den Einstellungen.
+                _currentKey = "settings";
+                var settingsView = new SettingsView();
+                Nav.Content = settingsView;
+                await Task.Delay(1500);
+                var firstAccount = (await AppCore.Run(e => e.Accounts())).FirstOrDefault();
+                if (firstAccount != null) _ = settingsView.ShowSignatureDialogAsync(firstAccount);
+                break;
             case "window":
                 // Doppelklick: Mail im eigenen Fenster.
                 Navigate("all-inboxes");

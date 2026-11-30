@@ -322,6 +322,34 @@ pub struct HomeScreen {
 
 // ---------- Schreiben ----------
 
+/// Antworten für den Signatur-Assistenten: „Wer bist du, was machst du?“
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SignatureAnswers {
+    /// Grußformel, z. B. „Mit freundlichen Grüßen“.
+    pub greeting: String,
+    pub name: String,
+    /// Funktion, z. B. „Projektleitung“.
+    pub role: String,
+    pub company: String,
+    pub address: String,
+    pub phone: String,
+    pub mobile: String,
+    pub email: String,
+    pub website: String,
+    /// Pflichtangaben für Geschäftsmails (Geschäftsführung, Registergericht, USt-IdNr.), eine Zeile je Angabe.
+    pub legal: String,
+}
+
+/// Signatur eines Kontos samt der Antworten, aus denen sie entstanden ist.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct AccountSignature {
+    pub answers: SignatureAnswers,
+    /// Der Text, der unter neuen Mails steht (frei bearbeitbar).
+    pub text: String,
+    /// Hat dieses Konto eine eigene Signatur? Sonst gilt die allgemeine.
+    pub own: bool,
+}
+
 /// Wie ein Entwurf entstanden ist.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum DraftKind {

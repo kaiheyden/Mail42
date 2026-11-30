@@ -43,10 +43,10 @@
             <TextBlock Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="Schreiben" />
             <Border Style="{StaticResource Card}">
                 <StackPanel Spacing="8">
-                    <TextBox x:Name="SignatureBox" MinHeight="96" AcceptsReturn="True" Header="Signatur" LostFocus="Signature_LostFocus"
+                    <TextBox x:Name="SignatureBox" MinHeight="96" AcceptsReturn="True" Header="Allgemeine Signatur" LostFocus="Signature_LostFocus"
                              PlaceholderText="Viele Grüße&#x0a;Vorname Nachname&#x0a;Firma, Telefon" TextWrapping="Wrap" />
                     <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap"
-                               Text="Steht unter jeder neuen Mail und jeder Antwort. Leer lassen, wenn du keine möchtest." />
+                               Text="Gilt für Konten ohne eigene Signatur. Eine eigene Signatur pro Konto erstellst du oben bei den Konten über „Signatur“: ein paar Fragen, und Mail42 baut sie für dich." />
                 </StackPanel>
             </Border>
 

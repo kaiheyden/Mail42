@@ -827,6 +827,12 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -844,6 +850,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr uniffi_mail42_core_fn_constructor_mailengine_open(RustBuffer @dataDir,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_account_signature(IntPtr @ptr,long @accountId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -868,6 +878,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_attachment(IntPtr @ptr,long @messageId,uint @index,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_build_signature(IntPtr @ptr,RustBuffer @answers,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -932,6 +946,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_reset_home_layout(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_save_account_signature(IntPtr @ptr,long @accountId,RustBuffer @answers,RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1243,6 +1261,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_account_signature(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_accounts(
     );
 
@@ -1264,6 +1286,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_attachment(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_build_signature(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1328,6 +1354,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_reset_home_layout(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_save_account_signature(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1431,6 +1461,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_account_signature();
+            if (checksum != 56922) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_account_signature` checksum `56922`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_accounts();
             if (checksum != 28922) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_accounts` checksum `28922`, library returned `{checksum}`");
@@ -1464,6 +1500,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_attachment();
             if (checksum != 52621) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_attachment` checksum `52621`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_build_signature();
+            if (checksum != 33411) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_build_signature` checksum `33411`, library returned `{checksum}`");
             }
         }
         {
@@ -1560,6 +1602,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_reset_home_layout();
             if (checksum != 47875) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_reset_home_layout` checksum `47875`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_save_account_signature();
+            if (checksum != 58696) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_save_account_signature` checksum `58696`, library returned `{checksum}`");
             }
         }
         {
@@ -1917,6 +1965,12 @@ class FfiConverterByteArray: FfiConverterRustBuffer<byte[]> {
 
 
 public interface IMailEngine {
+    /// <summary>
+    /// Signatur eines Kontos mit den Antworten des Assistenten. Beim ersten Mal sind Name,
+    /// Mailadresse und, wenn erkennbar, die Webseite der Firma schon eingetragen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    AccountSignature AccountSignature(long @accountId);
     /// <exception cref="Mail42Exception"></exception>
     List<Account> Accounts();
     /// <summary>
@@ -1942,6 +1996,10 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     AttachmentData Attachment(long @messageId, uint @index);
+    /// <summary>
+    /// Aus den Antworten die Signatur bauen (feste Vorlage, ohne KI). Speichert nichts.
+    /// </summary>
+    string BuildSignature(SignatureAnswers @answers);
     string DataDir();
     /// <summary>
     /// In den Papierkorb legen. Was schon im Papierkorb liegt, wird endgültig gelöscht.
@@ -2014,6 +2072,11 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     void ResetHomeLayout();
+    /// <summary>
+    /// Signatur und Antworten für dieses Konto speichern.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void SaveAccountSignature(long @accountId, SignatureAnswers @answers, string @text);
     /// <exception cref="Mail42Exception"></exception>
     void SaveSettings(AppSettings @settings);
     /// <summary>
@@ -2177,6 +2240,19 @@ public class MailEngine : IMailEngine, IDisposable {
     }
 
     
+    /// <summary>
+    /// Signatur eines Kontos mit den Antworten des Assistenten. Beim ersten Mal sind Name,
+    /// Mailadresse und, wenn erkennbar, die Webseite der Firma schon eingetragen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public AccountSignature AccountSignature(long @accountId) {
+        return CallWithPointer(thisPtr => FfiConverterTypeAccountSignature.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_account_signature(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), ref _status)
+)));
+    }
+    
+    
     /// <exception cref="Mail42Exception"></exception>
     public List<Account> Accounts() {
         return CallWithPointer(thisPtr => FfiConverterSequenceTypeAccount.INSTANCE.Lift(
@@ -2240,6 +2316,17 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeAttachmentData.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_attachment(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), FfiConverterUInt32.INSTANCE.Lower(@index), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Aus den Antworten die Signatur bauen (feste Vorlage, ohne KI). Speichert nichts.
+    /// </summary>
+    public string BuildSignature(SignatureAnswers @answers) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_build_signature(thisPtr, FfiConverterTypeSignatureAnswers.INSTANCE.Lower(@answers), ref _status)
 )));
     }
     
@@ -2425,6 +2512,19 @@ public class MailEngine : IMailEngine, IDisposable {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_reset_home_layout(thisPtr,  ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Signatur und Antworten für dieses Konto speichern.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void SaveAccountSignature(long @accountId, SignatureAnswers @answers, string @text) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_save_account_signature(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), FfiConverterTypeSignatureAnswers.INSTANCE.Lower(@answers), FfiConverterString.INSTANCE.Lower(@text), ref _status)
 ));
     }
     
@@ -2771,6 +2871,55 @@ class FfiConverterTypeAccount: FfiConverterRustBuffer<Account> {
             FfiConverterString.INSTANCE.Write(value.@color, stream);
             FfiConverterUInt32.INSTANCE.Write(value.@unread, stream);
             FfiConverterString.INSTANCE.Write(value.@lastSyncLabel, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Signatur eines Kontos samt der Antworten, aus denen sie entstanden ist.
+/// </summary>
+/// <param name="text">
+/// Der Text, der unter neuen Mails steht (frei bearbeitbar).
+/// </param>
+/// <param name="own">
+/// Hat dieses Konto eine eigene Signatur? Sonst gilt die allgemeine.
+/// </param>
+public record AccountSignature (
+    SignatureAnswers @answers, 
+    /// <summary>
+    /// Der Text, der unter neuen Mails steht (frei bearbeitbar).
+    /// </summary>
+    string @text, 
+    /// <summary>
+    /// Hat dieses Konto eine eigene Signatur? Sonst gilt die allgemeine.
+    /// </summary>
+    bool @own
+) {
+}
+
+class FfiConverterTypeAccountSignature: FfiConverterRustBuffer<AccountSignature> {
+    public static FfiConverterTypeAccountSignature INSTANCE = new FfiConverterTypeAccountSignature();
+
+    public override AccountSignature Read(BigEndianStream stream) {
+        return new AccountSignature(
+            @answers: FfiConverterTypeSignatureAnswers.INSTANCE.Read(stream),
+            @text: FfiConverterString.INSTANCE.Read(stream),
+            @own: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(AccountSignature value) {
+        return 0
+            + FfiConverterTypeSignatureAnswers.INSTANCE.AllocationSize(value.@answers)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@text)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@own);
+    }
+
+    public override void Write(AccountSignature value, BigEndianStream stream) {
+            FfiConverterTypeSignatureAnswers.INSTANCE.Write(value.@answers, stream);
+            FfiConverterString.INSTANCE.Write(value.@text, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@own, stream);
     }
 }
 
@@ -4073,6 +4222,89 @@ class FfiConverterTypeSidebarSection: FfiConverterRustBuffer<SidebarSection> {
             FfiConverterString.INSTANCE.Write(value.@logo, stream);
             FfiConverterString.INSTANCE.Write(value.@color, stream);
             FfiConverterSequenceTypeSidebarItem.INSTANCE.Write(value.@items, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Antworten für den Signatur-Assistenten: „Wer bist du, was machst du?“
+/// </summary>
+/// <param name="greeting">
+/// Grußformel, z. B. „Mit freundlichen Grüßen“.
+/// </param>
+/// <param name="role">
+/// Funktion, z. B. „Projektleitung“.
+/// </param>
+/// <param name="legal">
+/// Pflichtangaben für Geschäftsmails (Geschäftsführung, Registergericht, USt-IdNr.), eine Zeile je Angabe.
+/// </param>
+public record SignatureAnswers (
+    /// <summary>
+    /// Grußformel, z. B. „Mit freundlichen Grüßen“.
+    /// </summary>
+    string @greeting, 
+    string @name, 
+    /// <summary>
+    /// Funktion, z. B. „Projektleitung“.
+    /// </summary>
+    string @role, 
+    string @company, 
+    string @address, 
+    string @phone, 
+    string @mobile, 
+    string @email, 
+    string @website, 
+    /// <summary>
+    /// Pflichtangaben für Geschäftsmails (Geschäftsführung, Registergericht, USt-IdNr.), eine Zeile je Angabe.
+    /// </summary>
+    string @legal
+) {
+}
+
+class FfiConverterTypeSignatureAnswers: FfiConverterRustBuffer<SignatureAnswers> {
+    public static FfiConverterTypeSignatureAnswers INSTANCE = new FfiConverterTypeSignatureAnswers();
+
+    public override SignatureAnswers Read(BigEndianStream stream) {
+        return new SignatureAnswers(
+            @greeting: FfiConverterString.INSTANCE.Read(stream),
+            @name: FfiConverterString.INSTANCE.Read(stream),
+            @role: FfiConverterString.INSTANCE.Read(stream),
+            @company: FfiConverterString.INSTANCE.Read(stream),
+            @address: FfiConverterString.INSTANCE.Read(stream),
+            @phone: FfiConverterString.INSTANCE.Read(stream),
+            @mobile: FfiConverterString.INSTANCE.Read(stream),
+            @email: FfiConverterString.INSTANCE.Read(stream),
+            @website: FfiConverterString.INSTANCE.Read(stream),
+            @legal: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(SignatureAnswers value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@greeting)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@name)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@role)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@company)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@address)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@phone)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@mobile)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@email)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@website)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@legal);
+    }
+
+    public override void Write(SignatureAnswers value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@greeting, stream);
+            FfiConverterString.INSTANCE.Write(value.@name, stream);
+            FfiConverterString.INSTANCE.Write(value.@role, stream);
+            FfiConverterString.INSTANCE.Write(value.@company, stream);
+            FfiConverterString.INSTANCE.Write(value.@address, stream);
+            FfiConverterString.INSTANCE.Write(value.@phone, stream);
+            FfiConverterString.INSTANCE.Write(value.@mobile, stream);
+            FfiConverterString.INSTANCE.Write(value.@email, stream);
+            FfiConverterString.INSTANCE.Write(value.@website, stream);
+            FfiConverterString.INSTANCE.Write(value.@legal, stream);
     }
 }
 

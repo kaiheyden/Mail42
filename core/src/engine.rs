@@ -15,7 +15,7 @@ use crate::model::*;
 use crate::settings::AppSettings;
 use crate::store::{MessageFilter, MsgRow, Store};
 use crate::theme::{build_theme, Theme};
-use crate::{compose, demo, home, imap_sync, mime, secrets};
+use crate::{compose, demo, home, imap_sync, mime, secrets, signature};
 
 #[derive(uniffi::Object)]
 pub struct MailEngine {
@@ -793,7 +793,54 @@ impl MailEngine {
                     Mail42Error::InvalidInput("Es ist noch kein Konto eingerichtet.".into())
                 })?
         };
+        let signature = signature::for_account(&s, id, &signature);
         Ok(compose::new_draft(id, &signature))
+    }
+
+    /// Signatur eines Kontos mit den Antworten des Assistenten. Beim ersten Mal sind Name,
+    /// Mailadresse und, wenn erkennbar, die Webseite der Firma schon eingetragen.
+    pub fn account_signature(&self, account_id: i64) -> Result<AccountSignature> {
+        let general = self.settings().signature;
+        let s = self.store();
+        let account = s.account(account_id)?;
+        let answers =
+            signature::saved_answers(&s, account_id).unwrap_or_else(|| SignatureAnswers {
+                greeting: "Mit freundlichen Grüßen".into(),
+                name: account.name.clone(),
+                role: String::new(),
+                company: String::new(),
+                address: String::new(),
+                phone: String::new(),
+                mobile: String::new(),
+                email: account.email.clone(),
+                website: company_domain(&account.email)
+                    .map(|d| format!("www.{d}"))
+                    .unwrap_or_default(),
+                legal: String::new(),
+            });
+        let own = signature::saved_text(&s, account_id);
+        Ok(AccountSignature {
+            answers,
+            own: own.is_some(),
+            text: own.unwrap_or(general),
+        })
+    }
+
+    /// Aus den Antworten die Signatur bauen (feste Vorlage, ohne KI). Speichert nichts.
+    pub fn build_signature(&self, answers: SignatureAnswers) -> String {
+        signature::build(&answers)
+    }
+
+    /// Signatur und Antworten für dieses Konto speichern.
+    pub fn save_account_signature(
+        &self,
+        account_id: i64,
+        answers: SignatureAnswers,
+        text: String,
+    ) -> Result<()> {
+        let s = self.store();
+        s.account(account_id)?;
+        signature::save(&s, account_id, &answers, &text)
     }
 
     /// Antwort vorbereiten: Empfänger, Betreff mit „AW:“, Signatur. Der Verlauf wird beim Senden angehängt.
@@ -1014,6 +1061,7 @@ impl MailEngine {
     fn derived(&self, message_id: i64, kind: DraftKind) -> Result<Draft> {
         let signature = self.settings().signature;
         let (_row, account, raw) = self.loaded(message_id)?;
+        let signature = signature::for_account(&self.store(), account.id, &signature);
         let own = self.store().own_addresses()?;
         compose::derived_draft(&account, &own, message_id, &raw, kind, &signature)
     }
@@ -1656,6 +1704,30 @@ mod tests {
         e.set_flagged(invoice.id, true).unwrap();
         let again = e.messages("flagged".into(), None).unwrap();
         assert!(again.iter().any(|m| m.id == invoice.id && !m.unread));
+    }
+
+    #[test]
+    fn signature_per_account_from_answers() {
+        let (e, _d) = engine();
+        let id = e.add_demo_account().unwrap();
+        let mut sig = e.account_signature(id).unwrap();
+        assert!(!sig.own);
+        assert_eq!(sig.answers.greeting, "Mit freundlichen Grüßen");
+        sig.answers.name = "Kai Muster".into();
+        sig.answers.role = "Technik".into();
+        let text = e.build_signature(sig.answers.clone());
+        assert!(text.contains("Kai Muster\nTechnik"));
+        e.save_account_signature(id, sig.answers.clone(), text.clone())
+            .unwrap();
+        let again = e.account_signature(id).unwrap();
+        assert!(again.own);
+        assert_eq!(again.answers, sig.answers);
+        assert_eq!(again.text, text);
+        assert!(e
+            .new_draft(id)
+            .unwrap()
+            .body
+            .contains("Kai Muster\nTechnik"));
     }
 
     #[test]

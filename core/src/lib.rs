@@ -19,6 +19,7 @@ mod mime;
 mod model;
 mod secrets;
 mod settings;
+mod signature;
 mod store;
 mod theme;
 

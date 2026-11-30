@@ -134,6 +134,7 @@ jobs:
           Shot "auswahl" @("--view=selection", "--theme=light", "--no-intro") 11
           Shot "schreiben" @("--view=compose", "--theme=light", "--no-intro")
           Shot "kacheln" @("--view=widgets", "--theme=light", "--no-intro")
+          Shot "signatur" @("--view=signature", "--theme=light", "--no-intro")
           Shot "fenster" @("--view=window", "--theme=light", "--no-intro") 12
           Shot "pdf" @("--view=pdf", "--theme=light", "--no-intro") 14
           Shot "sortieren" @("--view=sort", "--theme=light", "--no-intro")

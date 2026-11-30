@@ -55,6 +55,7 @@ public sealed partial class SettingsView : UserControl
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             FrameworkElement mark = new Ellipse { Width = 10, Height = 10, Margin = new Thickness(9, 0, 9, 0), Fill = Ui.Brush(a.color), VerticalAlignment = VerticalAlignment.Center };
             try
             {
@@ -79,9 +80,13 @@ public sealed partial class SettingsView : UserControl
             edit.Click += EditLook_Click;
             Grid.SetColumn(edit, 2);
             row.Children.Add(edit);
+            var sign = new Button { Content = "Signatur", Tag = a };
+            sign.Click += EditSignature_Click;
+            Grid.SetColumn(sign, 3);
+            row.Children.Add(sign);
             var remove = new Button { Content = "Entfernen", Tag = a };
             remove.Click += Remove_Click;
-            Grid.SetColumn(remove, 3);
+            Grid.SetColumn(remove, 4);
             row.Children.Add(remove);
             AccountList.Children.Add(row);
         }
@@ -109,6 +114,120 @@ public sealed partial class SettingsView : UserControl
         await AppCore.Run(en => en.RemoveAccount(account.id));
         await LoadAccountsAsync();
         if (App.Window != null) await App.Window.RefreshSidebarAsync();
+    }
+
+    private async void EditSignature_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: Account account }) await ShowSignatureDialogAsync(account);
+    }
+
+    /// <summary>
+    /// Signatur-Assistent: ein paar Fragen („Wer bist du, was machst du?“), daraus baut Mail42 die Signatur.
+    /// Das Ergebnis steht unten und lässt sich frei nachbearbeiten.
+    /// </summary>
+    public async Task ShowSignatureDialogAsync(Account account)
+    {
+        try
+        {
+            var current = await AppCore.Run(en => en.AccountSignature(account.id));
+            var a = current.answers;
+
+            TextBox Field(string header, string value, string hint = "") => new() { Header = header, Text = value, PlaceholderText = hint };
+            var greeting = new ComboBox { Header = "Grußformel", IsEditable = true, HorizontalAlignment = HorizontalAlignment.Stretch };
+            foreach (var g in new[] { "Mit freundlichen Grüßen", "Viele Grüße", "Freundliche Grüße", "Beste Grüße" }) greeting.Items.Add(g);
+            greeting.Text = a.greeting;
+            var name = Field("Wer bist du?", a.name, "Vorname Nachname");
+            var role = Field("Was machst du?", a.role, "z. B. Projektleitung, Technik, Büro");
+            var company = Field("Firma", a.company);
+            var address = Field("Adresse", a.address, "Straße Nr., PLZ Ort");
+            var phone = Field("Telefon", a.phone);
+            var mobile = Field("Mobil", a.mobile);
+            var email = Field("E-Mail", a.email);
+            var website = Field("Webseite", a.website);
+            var legal = new TextBox
+            {
+                Header = "Pflichtangaben für Geschäftsmails (freiwillig auszufüllen)",
+                Text = a.legal,
+                AcceptsReturn = true,
+                TextWrapping = TextWrapping.Wrap,
+                MinHeight = 64,
+                PlaceholderText = "Geschäftsführung: …\rAmtsgericht …, HRB …\rUSt-IdNr. …",
+            };
+            var result = new TextBox { Header = "Deine Signatur (frei bearbeitbar)", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 150, Text = current.own ? current.text : string.Empty };
+
+            SignatureAnswers Answers() => new(
+                (greeting.Text ?? string.Empty).Trim(), name.Text, role.Text, company.Text, address.Text, phone.Text, mobile.Text, email.Text, website.Text,
+                legal.Text.Replace("\r\n", "\n").Replace('\r', '\n'));
+
+            // Solange niemand unten von Hand geändert hat, folgt die Signatur den Antworten.
+            var generated = result.Text;
+            void Regenerate(bool force)
+            {
+                try
+                {
+                    if (!force && result.Text.Replace("\r\n", "\n").Replace('\r', '\n') != generated) return;
+                    generated = AppCore.Engine.BuildSignature(Answers());
+                    result.Text = generated;
+                    generated = result.Text.Replace("\r\n", "\n").Replace('\r', '\n');
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("Signatur erzeugen: " + ex);
+                }
+            }
+            if (!current.own) Regenerate(true);
+            foreach (var box in new[] { name, role, company, address, phone, mobile, email, website, legal }) box.TextChanged += (_, _) => Regenerate(false);
+            greeting.SelectionChanged += (_, _) => DispatcherQueue.TryEnqueue(() => Regenerate(false));
+            greeting.TextSubmitted += (_, _) => DispatcherQueue.TryEnqueue(() => Regenerate(false));
+            greeting.LostFocus += (_, _) => Regenerate(false);
+
+            Grid Pair(FrameworkElement left, FrameworkElement right)
+            {
+                var grid = new Grid { ColumnSpacing = 12 };
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                Grid.SetColumn(right, 1);
+                grid.Children.Add(left);
+                grid.Children.Add(right);
+                return grid;
+            }
+
+            var again = new HyperlinkButton { Content = "Aus den Antworten neu erzeugen", Padding = new Thickness(0) };
+            again.Click += (_, _) => Regenerate(true);
+
+            var form = new StackPanel { Spacing = 10, Width = 500 };
+            form.Children.Add(new TextBlock { Text = "Beantworte kurz, wer du bist. Mail42 baut daraus die Signatur für dieses Konto. Was du leer lässt, fällt weg.", TextWrapping = TextWrapping.Wrap, Opacity = 0.75 });
+            form.Children.Add(Pair(name, role));
+            form.Children.Add(Pair(company, greeting));
+            form.Children.Add(address);
+            form.Children.Add(Pair(phone, mobile));
+            form.Children.Add(Pair(email, website));
+            form.Children.Add(legal);
+            form.Children.Add(result);
+            form.Children.Add(again);
+
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                RequestedTheme = ActualTheme,
+                Title = $"Signatur für „{account.label}“",
+                Content = new ScrollViewer { Content = form, MaxHeight = 560, Padding = new Thickness(0, 0, 14, 0) },
+                PrimaryButtonText = "Speichern",
+                CloseButtonText = "Abbrechen",
+                DefaultButton = ContentDialogButton.Primary,
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+            var answers = Answers();
+            var text = result.Text.Replace("\r\n", "\n").Replace('\r', '\n').TrimEnd();
+            await AppCore.Run(en => en.SaveAccountSignature(account.id, answers, text));
+            App.Window?.ShowMessage($"Signatur für „{account.label}“ gespeichert.");
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Signatur: " + ex);
+            App.Window?.ShowMessage("Die Signatur ließ sich nicht speichern: " + ex.Message);
+        }
     }
 
     /// <summary>Anzeigename („Klug“, „Google“) und Logo eines Kontos ändern.</summary>

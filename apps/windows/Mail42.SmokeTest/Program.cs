@@ -34,6 +34,9 @@ Check(home.widgets.Count == 4 && home.widgets[0].title == "Das braucht dich" && 
 engine.SetHomeLayout(new List<HomeLayoutItem> { new("invoices", HomeSize.Medium), new("reply", HomeSize.Small) });
 Check(engine.Home(true).widgets.Count == 2 && engine.Home(true).available.Count == 6, "Startseite lässt sich umbauen");
 engine.ResetHomeLayout();
+var sig = engine.AccountSignature(engine.Accounts()[0].id);
+var sigText = engine.BuildSignature(sig.answers with { name = "Kai Muster", role = "Technik" });
+Check(sigText.Contains("Kai Muster\nTechnik") && !sig.own, "Signatur aus Antworten");
 var gone = engine.DeleteMessages(new List<long> { inbox[1].id, inbox[2].id });
 Check(gone.ids.Count == 2 && engine.Messages("all-inboxes", null).Count == 8, $"Löschen: {gone.message}");
 Check(engine.UndoMove(gone.ids) == 2 && engine.Messages("all-inboxes", null).Count == 10, "Rückgängig holt beide zurück");

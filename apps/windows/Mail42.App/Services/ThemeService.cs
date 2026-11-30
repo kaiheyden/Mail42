@@ -22,10 +22,26 @@ public static class ThemeService
         Light = AppCore.Engine.Theme(false);
         Dark = AppCore.Engine.Theme(true);
         var res = Application.Current.Resources;
+        // Unsere Farben hängen als eigenes Wörterbuch hinter den Systemfarben. Nur so gewinnen sie auch dort,
+        // wo die Steuerelemente von Windows eigene Einträge mitbringen (gefüllte Knöpfe, Schalter, Auswahl).
         // Jedes Wörterbuch darf nur einmal eingehängt werden, daher zwei getrennte für hell.
-        res.ThemeDictionaries["Light"] = Build(Light);
-        res.ThemeDictionaries["Default"] = Build(Light);
-        res.ThemeDictionaries["Dark"] = Build(Dark);
+        var own = new ResourceDictionary();
+        own.ThemeDictionaries["Light"] = Build(Light);
+        own.ThemeDictionaries["Default"] = Build(Light);
+        own.ThemeDictionaries["Dark"] = Build(Dark);
+        // Die Akzentfarbe von Windows (blau) durch die Textfarbe ersetzen, wie im Leitstand:
+        // helle Ansicht nutzt die „Dark“-Stufen, dunkle Ansicht die „Light“-Stufen.
+        var onLight = Ui.ParseColor(Light.colors.accent);
+        var onDark = Ui.ParseColor(Dark.colors.accent);
+        own["SystemAccentColor"] = onLight;
+        foreach (var step in new[] { "1", "2", "3" })
+        {
+            own["SystemAccentColorDark" + step] = onLight;
+            own["SystemAccentColorLight" + step] = onDark;
+        }
+        if (_own != null) res.MergedDictionaries.Remove(_own);
+        res.MergedDictionaries.Add(own);
+        _own = own;
 
         var t = Light.typography;
         // Ohne eigene Wahl: Inter, wie im Leitstand. Die Schrift liegt der App bei.
@@ -55,6 +71,8 @@ public static class ThemeService
         res["M42TileSpacing"] = m.tileSpacing;
         Ui.ShowAvatars = m.avatarSize > 0;
     }
+
+    private static ResourceDictionary? _own;
 
     /// <summary>Nur die Einstellungen neu lesen (z. B. nach KI an/aus), ohne Farben neu aufzubauen.</summary>
     public static void ReloadSettings() => Settings = AppCore.Engine.Settings();
@@ -120,6 +138,10 @@ public static class ThemeService
         Brush("NavigationViewItemBackgroundSelectedPointerOver", c.selection);
         Brush("NavigationViewItemBackgroundPointerOver", c.hover);
         Brush("AccentFillColorDefaultBrush", c.accent);
+        Brush("AccentFillColorSecondaryBrush", c.textSecondary);
+        Brush("AccentFillColorTertiaryBrush", c.textSecondary);
+        Brush("NavigationViewSelectionIndicatorForeground", c.textPrimary);
+        Brush("TextControlBorderBrushFocused", c.textPrimary);
         // Eingabefelder: ruhige Fläche ohne Rahmen, wie das Suchfeld im Entwurf.
         Brush("TextControlBackground", c.surface);
         Brush("TextControlBackgroundPointerOver", c.surfaceHover);
@@ -143,7 +165,6 @@ public static class ThemeService
         Brush("HyperlinkButtonForegroundPressed", c.textSecondary);
         Brush("TextOnAccentFillColorPrimaryBrush", c.onAccent);
         Brush("TextOnAccentFillColorSelectedTextBrush", c.onAccent);
-        d["SystemAccentColor"] = Ui.ParseColor(c.accent);
         return d;
     }
 }

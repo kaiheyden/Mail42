@@ -250,7 +250,10 @@ public sealed partial class HomeView : UserControl
 
         // Oben die Beschriftung, unten Zahl und Hinweis.
         var content = new Grid { Padding = widget.size == HomeSize.Large ? new Thickness(24, 22, 24, 22) : new Thickness(20, 18, 20, 18) };
-        content.Children.Add(Label(widget.title, colors));
+        var label = Label(widget.title, colors);
+        // Beim Anpassen liegt oben die Leiste mit den Knöpfen; auf schmalen Kacheln rückt die Beschriftung darunter.
+        if (_editing && widget.size == HomeSize.Small) label.Margin = new Thickness(0, 30, 0, 0);
+        content.Children.Add(label);
 
         var bottom = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom };
         var number = new TextBlock
@@ -307,7 +310,7 @@ public sealed partial class HomeView : UserControl
                 break;
             default:
                 bottom.Children.Add(number);
-                bottom.Children.Add(new TextBlock { Text = hint, FontSize = 12.5, Foreground = soft, Margin = new Thickness(0, 7, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis });
+                if (!_editing) bottom.Children.Add(new TextBlock { Text = hint, FontSize = 12.5, Foreground = soft, Margin = new Thickness(0, 7, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis });
                 break;
         }
         content.Children.Add(bottom);

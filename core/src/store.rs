@@ -302,6 +302,35 @@ impl Store {
         Ok(())
     }
 
+    pub fn delete_setting(&self, key: &str) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM settings WHERE key=?1", [key])?;
+        Ok(())
+    }
+
+    /// Nachricht in einem Ordner anhand ihrer Message-ID (ohne spitze Klammern).
+    pub fn find_by_message_id(&self, folder_id: i64, message_id: &str) -> Result<Option<i64>> {
+        let bare = message_id.trim_matches(|c| c == '<' || c == '>' || c == ' ');
+        let mut st = self.conn.prepare(
+            "SELECT id FROM messages WHERE folder_id=?1 AND (message_id=?2 OR message_id=?3) AND expunge=0
+             ORDER BY id DESC LIMIT 1",
+        )?;
+        let mut rows = st.query(params![folder_id, bare, format!("<{bare}>")])?;
+        Ok(match rows.next()? {
+            Some(r) => Some(r.get(0)?),
+            None => None,
+        })
+    }
+
+    /// Die Message-ID einer Nachricht (leer, wenn unbekannt).
+    pub fn message_id_header(&self, id: i64) -> String {
+        self.conn
+            .query_row("SELECT message_id FROM messages WHERE id=?1", [id], |r| {
+                r.get::<_, String>(0)
+            })
+            .unwrap_or_default()
+    }
+
     pub fn dev_secret(&self, key: &str) -> Option<String> {
         self.conn
             .query_row("SELECT value FROM dev_secrets WHERE key=?1", [key], |r| {

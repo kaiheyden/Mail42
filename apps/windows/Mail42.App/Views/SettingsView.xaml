@@ -37,6 +37,7 @@
                     <ToggleSwitch OffContent="Aus" OnContent="Ein" x:Name="CompactToggle" Header="Kompakte Liste (mehr Mails auf einen Blick)" Toggled="Toggle_Changed" />
                     <ToggleSwitch OffContent="Aus" OnContent="Ein" x:Name="HomeToggle" Header="Nach dem Start die Startseite zeigen" Toggled="Toggle_Changed" />
                     <ToggleSwitch OffContent="Aus" OnContent="Ein" x:Name="IntroToggle" Header="Beim Start das kurze 42-Intro zeigen" Toggled="Toggle_Changed" />
+                    <ToggleSwitch x:Name="NotifyToggle" Header="Bei neuer Mail benachrichtigen (wenn Mail42 nicht im Vordergrund ist)" OffContent="Aus" OnContent="Ein" Toggled="Toggle_Changed" />
                 </StackPanel>
             </Border>
 

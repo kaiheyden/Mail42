@@ -15,7 +15,7 @@ use crate::model::*;
 use crate::settings::AppSettings;
 use crate::store::{MessageFilter, MsgRow, Store};
 use crate::theme::{build_theme, Theme};
-use crate::{compose, demo, home, imap_sync, mime, secrets, signature};
+use crate::{compose, demo, drafts, home, imap_sync, mime, secrets, signature};
 
 #[derive(uniffi::Object)]
 pub struct MailEngine {
@@ -533,6 +533,54 @@ impl MailEngine {
         })
     }
 
+    /// Die Mail als Dokument zum Drucken: immer hell, oben ein Kopf mit Absender, Empfängern,
+    /// Datum und Betreff. Bilder aus dem Internet bleiben wie im Lesebereich gesperrt.
+    pub fn print_document(&self, message_id: i64) -> Result<String> {
+        let (row, _account, raw) = self.loaded(message_id)?;
+        let theme = self.theme(false);
+        let rendered = mime::render(&raw, &theme.colors, &theme.typography, false);
+        let esc = compose::escape;
+        let from = if row.from_name.is_empty() {
+            esc(&row.from_email)
+        } else {
+            format!("{} &lt;{}&gt;", esc(&row.from_name), esc(&row.from_email))
+        };
+        let mut lines = vec![("Von", from)];
+        if !rendered.to.is_empty() {
+            lines.push(("An", esc(&rendered.to.join(", "))));
+        }
+        if !rendered.cc.is_empty() {
+            lines.push(("Kopie", esc(&rendered.cc.join(", "))));
+        }
+        lines.push(("Datum", esc(&format::long_date(row.date))));
+        if !rendered.attachments.is_empty() {
+            let names: Vec<String> = rendered.attachments.iter().map(|a| esc(&a.name)).collect();
+            lines.push(("Anhänge", names.join(", ")));
+        }
+        let subject = if row.subject.is_empty() {
+            "(Kein Betreff)".to_string()
+        } else {
+            esc(&row.subject)
+        };
+        let rows: String = lines
+            .iter()
+            .map(|(k, v)| {
+                format!(
+                    "<tr><td style=\"padding:1px 14px 1px 0;color:#666;vertical-align:top;white-space:nowrap\">{k}</td><td style=\"padding:1px 0\">{v}</td></tr>"
+                )
+            })
+            .collect();
+        let head = format!(
+            "<div style=\"font-family:'Segoe UI',Arial,sans-serif;color:#111;background:#fff;padding:0 0 12px 0;margin:0 0 16px 0;border-bottom:1px solid #999\">\
+<div style=\"font-size:18px;font-weight:600;margin:0 0 8px 0\">{subject}</div>\
+<table style=\"font-size:12.5px;border-collapse:collapse\">{rows}</table></div>"
+        );
+        let marker = "<div class=\"m42-wrap\">";
+        Ok(rendered
+            .html_document
+            .replacen(marker, &format!("{marker}{head}"), 1))
+    }
+
     /// Inhalt des n-ten Anhangs einer Nachricht (Reihenfolge wie in `MessageDetail.attachments`).
     pub fn attachment(&self, message_id: i64, index: u32) -> Result<AttachmentData> {
         let raw = self
@@ -797,6 +845,123 @@ impl MailEngine {
         Ok(compose::new_draft(id, &signature))
     }
 
+    // ---------- Entwürfe ----------
+
+    /// Liegt diese Nachricht im Ordner „Entwürfe“? Dann öffnet ein Doppelklick sie zum Weiterschreiben.
+    pub fn is_draft(&self, message_id: i64) -> bool {
+        let s = self.store();
+        s.message(message_id)
+            .and_then(|m| s.folder(m.folder_id))
+            .map(|f| f.role == FolderRole::Drafts)
+            .unwrap_or(false)
+    }
+
+    /// Speichert den Entwurf im Ordner „Entwürfe“ des Kontos (auf dem Server, damit er überall da ist).
+    /// Eine frühere Fassung wird ersetzt. Liefert den Entwurf mit seiner neuen Nummer zurück.
+    pub fn save_draft(&self, draft: Draft) -> Result<Draft> {
+        let account = self.store().account(draft.account_id)?;
+        let original = if draft.original_id != 0 {
+            Some(self.loaded(draft.original_id)?)
+        } else {
+            None
+        };
+        let built = compose::build(
+            &account,
+            &draft,
+            original.as_ref().map(|o| o.2.as_slice()),
+            true,
+        )?;
+        let bytes = built.message.formatted();
+        let header = built
+            .message
+            .headers()
+            .get_raw("Message-ID")
+            .unwrap_or_default()
+            .to_string();
+        let old = if draft.draft_id != 0 {
+            self.store().message(draft.draft_id).ok()
+        } else {
+            None
+        };
+
+        let new_id = if account.kind != AccountKind::Imap {
+            // Demo-Postfach: der Entwurf liegt nur auf diesem Computer.
+            let s = self.store();
+            let folder = s
+                .folders(account.id)?
+                .into_iter()
+                .find(|f| f.role == FolderRole::Drafts)
+                .ok_or_else(|| Mail42Error::NotFound("Ordner „Entwürfe“".into()))?;
+            let parsed = mime::summarize(&bytes, chrono::Utc::now().timestamp());
+            s.insert_message(
+                account.id,
+                folder.id,
+                &crate::store::NewMessage {
+                    uid: s.next_local_uid(folder.id)?,
+                    parsed: &parsed,
+                    seen: true,
+                    flagged: false,
+                    answered: false,
+                    keywords: &[],
+                    raw: Some(&bytes),
+                },
+            )?;
+            s.find_by_message_id(folder.id, &header)?
+        } else {
+            // Ein laufender Abgleich wird abgewartet, damit der Ordner danach sicher stimmt.
+            let _guard = self.sync_lock.lock().unwrap();
+            let folder =
+                imap_sync::store_draft(&self.store, &account, &bytes, old.as_ref().map(|o| o.uid))?;
+            self.store().find_by_message_id(folder, &header)?
+        };
+        let new_id = new_id.ok_or_else(|| {
+            Mail42Error::NotFound(
+                "Der Entwurf wurde gespeichert, ist aber im Ordner noch nicht zu sehen.".into(),
+            )
+        })?;
+
+        let s = self.store();
+        if let Some(o) = &old {
+            drafts::forget(&s, &s.message_id_header(o.id));
+            if o.id != new_id {
+                let _ = s.delete_messages(&[o.id]);
+            }
+        }
+        let mut saved = draft;
+        // War der Entwurf eine wieder geöffnete Fassung, hängen seine Anhänge jetzt an der neuen.
+        if saved.kind == DraftKind::Edit {
+            saved.original_id = new_id;
+        }
+        saved.draft_id = 0;
+        drafts::remember(&s, &header, &saved)?;
+        saved.draft_id = new_id;
+        Ok(saved)
+    }
+
+    /// Öffnet einen gespeicherten Entwurf zum Weiterschreiben.
+    pub fn edit_draft(&self, message_id: i64) -> Result<Draft> {
+        if !self.is_draft(message_id) {
+            return Err(Mail42Error::InvalidInput(
+                "Diese Nachricht ist kein Entwurf.".into(),
+            ));
+        }
+        let (row, account, raw) = self.loaded(message_id)?;
+        let s = self.store();
+        if let Some(mut d) = drafts::recall(&s, &s.message_id_header(row.id), account.id) {
+            // Antwort oder Weiterleitung: nur, wenn die Ursprungsmail noch da ist.
+            let original_there =
+                d.original_id == 0 || d.kind == DraftKind::Edit || s.message(d.original_id).is_ok();
+            if original_there {
+                if d.kind == DraftKind::Edit {
+                    d.original_id = message_id;
+                }
+                d.draft_id = message_id;
+                return Ok(d);
+            }
+        }
+        compose::draft_from_message(account.id, message_id, &raw)
+    }
+
     /// Signatur eines Kontos mit den Antworten des Assistenten. Beim ersten Mal sind Name,
     /// Mailadresse und, wenn erkennbar, die Webseite der Firma schon eingetragen.
     pub fn account_signature(&self, account_id: i64) -> Result<AccountSignature> {
@@ -873,9 +1038,24 @@ impl MailEngine {
         } else {
             None
         };
-        let built = compose::build(&account, &draft, original.as_ref().map(|o| o.2.as_slice()))?;
+        let built = compose::build(
+            &account,
+            &draft,
+            original.as_ref().map(|o| o.2.as_slice()),
+            false,
+        )?;
         let bytes = built.message.formatted();
         let replied = matches!(draft.kind, DraftKind::Reply | DraftKind::ReplyAll);
+        // Der gespeicherte Entwurf, der mit dem Senden verschwinden soll.
+        let saved = if draft.draft_id != 0 {
+            let s = self.store();
+            match (s.message(draft.draft_id), s.folder_path_of(draft.draft_id)) {
+                (Ok(row), Ok(path)) => Some((row, path)),
+                _ => None,
+            }
+        } else {
+            None
+        };
 
         if account.kind != AccountKind::Imap {
             // Demo-Postfach: nichts verlässt den Computer, die Mail liegt nur in „Gesendet“.
@@ -903,6 +1083,10 @@ impl MailEngine {
             if replied {
                 s.set_answered(draft.original_id)?;
             }
+            if let Some((row, _)) = &saved {
+                drafts::forget(&s, &s.message_id_header(row.id));
+                s.delete_messages(&[row.id])?;
+            }
             return Ok(SendOutcome {
                 message: "In „Gesendet“ abgelegt".into(),
                 warning: "Das Demo-Postfach verschickt nichts wirklich.".into(),
@@ -919,7 +1103,15 @@ impl MailEngine {
         if replied {
             let _ = self.store().set_answered(draft.original_id);
         }
+        if let Some((row, path)) = &saved {
+            // Der Entwurf ist verschickt und verschwindet aus „Entwürfe“.
+            let _ = imap_sync::remove_draft(&self.store, &account, path, row.uid);
+            let s = self.store();
+            drafts::forget(&s, &s.message_id_header(row.id));
+            let _ = s.delete_messages(&[row.id]);
+        }
         let origin = match &original {
+            Some(_) if draft.kind == DraftKind::Edit => None,
             Some((row, _, _)) => self
                 .store()
                 .folder_path_of(row.id)
@@ -1704,6 +1896,62 @@ mod tests {
         e.set_flagged(invoice.id, true).unwrap();
         let again = e.messages("flagged".into(), None).unwrap();
         assert!(again.iter().any(|m| m.id == invoice.id && !m.unread));
+    }
+
+    #[test]
+    fn drafts_are_saved_reopened_and_sent() {
+        let (e, _d) = engine();
+        let id = e.add_demo_account().unwrap();
+        let first = e.messages("all-inboxes".into(), None).unwrap()[0].clone();
+
+        // Antwort ohne Empfänger-Prüfung als Entwurf speichern.
+        let mut draft = e.reply_draft(first.id, false).unwrap();
+        draft.body = "Kommt morgen.\n".into();
+        let saved = e.save_draft(draft).unwrap();
+        assert!(saved.draft_id != 0);
+        assert!(e.is_draft(saved.draft_id));
+        assert!(!e.is_draft(first.id));
+
+        // Wieder öffnen: alles wie vorher, inklusive Bezug zur Ursprungsmail.
+        let again = e.edit_draft(saved.draft_id).unwrap();
+        assert_eq!(again.kind, DraftKind::Reply);
+        assert_eq!(again.original_id, first.id);
+        assert_eq!(again.body, "Kommt morgen.\n");
+        assert_eq!(again.draft_id, saved.draft_id);
+
+        // Erneut speichern ersetzt die alte Fassung.
+        let mut changed = again;
+        changed.body = "Kommt übermorgen.\n".into();
+        let second = e.save_draft(changed).unwrap();
+        assert!(!e.is_draft(saved.draft_id));
+        assert_eq!(
+            e.edit_draft(second.draft_id).unwrap().body,
+            "Kommt übermorgen.\n"
+        );
+
+        // Neuer Entwurf ganz ohne Empfänger.
+        let mut blank = e.new_draft(id).unwrap();
+        blank.subject = "Notiz".into();
+        let note = e.save_draft(blank).unwrap();
+        assert_eq!(e.edit_draft(note.draft_id).unwrap().subject, "Notiz");
+
+        // Senden räumt den Entwurf weg.
+        let to_send = e.edit_draft(second.draft_id).unwrap();
+        e.send(to_send).unwrap();
+        assert!(!e.is_draft(second.draft_id));
+    }
+
+    #[test]
+    fn print_document_has_a_header() {
+        let (e, _d) = engine();
+        e.add_demo_account().unwrap();
+        let first = e.messages("all-inboxes".into(), None).unwrap()[0].clone();
+        let doc = e.print_document(first.id).unwrap();
+        assert!(doc.contains("<div class=\"m42-wrap\"><div style="));
+        assert!(doc.contains(">Von</td>"));
+        assert!(doc.contains(">Datum</td>"));
+        assert!(doc.contains(&first.subject));
+        assert!(doc.contains("default-src 'none'"));
     }
 
     #[test]

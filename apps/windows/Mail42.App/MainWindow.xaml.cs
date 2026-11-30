@@ -27,6 +27,7 @@ public sealed partial class MainWindow : Window
     private bool _suppressSelection;
     private bool _suppressSearch;
     private bool _syncing;
+    private bool _active = true;
     private bool _buildingSidebar;
     private readonly Dictionary<string, NavigationViewItem> _navItems = new();
     private readonly HashSet<string> _expanded = new();
@@ -104,8 +105,27 @@ public sealed partial class MainWindow : Window
         _moveTimer.Tick += async (_, _) => await PushMovesAsync();
         // Beim Schließen noch kurz versuchen, Verschobenes zum Server zu bringen.
         // Klappt das nicht, holt es der nächste Start nach, verloren geht nichts.
+        Activated += (_, args) => _active = args.WindowActivationState != WindowActivationState.Deactivated;
+        if (string.IsNullOrEmpty(LaunchOptions.Current.View))
+        {
+            Notifier.Start();
+            Notifier.Clicked += () => DispatcherQueue.TryEnqueue(() =>
+            {
+                try
+                {
+                    if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } minimized) minimized.Restore();
+                    Activate();
+                    Navigate("all-inboxes");
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("Benachrichtigung angeklickt: " + ex.Message);
+                }
+            });
+        }
         Closed += (_, _) =>
         {
+            Notifier.Stop();
             try
             {
                 Task.Run(() => AppCore.Engine.FlushChanges()).Wait(2500);
@@ -211,6 +231,13 @@ public sealed partial class MainWindow : Window
                 var firstAccount = (await AppCore.Run(e => e.Accounts())).FirstOrDefault();
                 if (firstAccount != null) _ = settingsView.ShowSignatureDialogAsync(firstAccount);
                 break;
+            case "print":
+                // Druckansicht der neuesten Mail mit Druckdialog.
+                var toPrint = await AppCore.Run(e => e.Messages("all-inboxes", null));
+                Navigate("all-inboxes", toPrint.Count > 0 ? toPrint[0].id : 0);
+                await Task.Delay(3000);
+                if (_mailView != null) await _mailView.PrintOpenMailAsync();
+                break;
             case "window":
                 // Doppelklick: Mail im eigenen Fenster.
                 Navigate("all-inboxes");
@@ -234,6 +261,7 @@ public sealed partial class MainWindow : Window
             case "settings":
                 _currentKey = "settings";
                 Nav.Content = new SettingsView();
+            Ui.FadeIn(Nav.Content as UIElement);
                 break;
             default:
                 Navigate("home");
@@ -422,6 +450,7 @@ public sealed partial class MainWindow : Window
             ClearSearchBox();
             _currentKey = "settings";
             Nav.Content = new SettingsView();
+            Ui.FadeIn(Nav.Content as UIElement);
             return;
         }
         if (args.SelectedItem is NavigationViewItem { Tag: string key })
@@ -453,12 +482,14 @@ public sealed partial class MainWindow : Window
         if (key == "home")
         {
             Nav.Content = new HomeView();
+            Ui.FadeIn(Nav.Content as UIElement);
             return;
         }
         _mailView ??= new MailView();
         if (Nav.Content != _mailView)
         {
             Nav.Content = _mailView;
+            Ui.FadeIn(Nav.Content as UIElement);
         }
         var search = key == "everything" ? SearchBox.Text.Trim() : null;
         _ = _mailView.LoadAsync(key, selectMessage, search);
@@ -731,8 +762,31 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>Die Zahl neuer Mails „rechnet“ kurz, dann steht sie fest. Dazu eine kleine Meldung unten rechts.</summary>
+    /// <summary>
+    /// Windows-Benachrichtigung für neue Mails, nur wenn Mail42 gerade nicht im Vordergrund ist.
+    /// Bei einer neuen Mail stehen Absender und Betreff drin, bei mehreren die Absender.
+    /// </summary>
+    private async Task NotifyNewMailsAsync(uint count)
+    {
+        try
+        {
+            if (_active || !ThemeService.Settings.notifications) return;
+            // Sehr viele auf einmal sind der erste Abgleich eines Kontos, keine Neuigkeit.
+            if (count > 25) return;
+            var fresh = (await AppCore.Run(e => e.Messages("all-inboxes", null))).Where(r => r.unread).Take((int)count).ToList();
+            if (fresh.Count == 0) return;
+            if (fresh.Count == 1) Notifier.Show(fresh[0].sender, fresh[0].subject);
+            else Notifier.Show($"{fresh.Count} neue Mails", string.Join(", ", fresh.Select(r => r.sender).Distinct().Take(4)));
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Neue Mails melden: " + ex.Message);
+        }
+    }
+
     private async Task AnnounceNewMailsAsync(uint count)
     {
+        _ = NotifyNewMailsAsync(count);
         Orbit.State = OrbitState.Idle;
         ToolTipService.SetToolTip(StatusText, null);
         if (Ui.AnimationsEnabled)
@@ -804,16 +858,32 @@ public sealed partial class MainWindow : Window
                 "reply" => e.ReplyDraft(messageId, false),
                 "reply-all" => e.ReplyDraft(messageId, true),
                 "forward" => e.ForwardDraft(messageId),
+                "draft" => e.EditDraft(messageId),
                 _ => e.NewDraft(0),
             });
             var window = new ComposeWindow(draft, accounts);
             window.Sent += OnSent;
+            window.DraftSaved += OnDraftSaved;
             window.Activate();
         }
         catch (Exception ex)
         {
             Log.Write("Schreiben: " + ex);
             ShowMessage(ex.Message);
+        }
+    }
+
+    private async void OnDraftSaved()
+    {
+        try
+        {
+            ShowToast("Entwurf gespeichert", 2500);
+            await RefreshSidebarAsync();
+            if (Nav.Content == _mailView && _mailView != null) await _mailView.RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Nach dem Speichern des Entwurfs: " + ex.Message);
         }
     }
 

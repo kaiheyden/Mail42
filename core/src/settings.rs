@@ -45,6 +45,8 @@ pub struct AppSettings {
     pub show_intro: bool,
     /// Signatur, die unter jede neue Mail gesetzt wird (leer = keine).
     pub signature: String,
+    /// Bei neuer Mail eine Windows-Benachrichtigung zeigen (nur wenn Mail42 nicht im Vordergrund ist).
+    pub notifications: bool,
 }
 
 impl Default for AppSettings {
@@ -59,6 +61,7 @@ impl Default for AppSettings {
             start_on_home: true,
             show_intro: true,
             signature: String::new(),
+            notifications: true,
         }
     }
 }
@@ -108,6 +111,10 @@ impl AppSettings {
             ),
             ("show_intro", if self.show_intro { "1" } else { "0" }.into()),
             ("signature", self.signature.clone()),
+            (
+                "notifications",
+                if self.notifications { "1" } else { "0" }.into(),
+            ),
         ]
     }
 
@@ -139,6 +146,9 @@ impl AppSettings {
                 .unwrap_or(d.start_on_home),
             show_intro: get("show_intro").map(|v| v == "1").unwrap_or(d.show_intro),
             signature: get("signature").unwrap_or(d.signature),
+            notifications: get("notifications")
+                .map(|v| v == "1")
+                .unwrap_or(d.notifications),
         }
     }
 }

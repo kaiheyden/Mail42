@@ -833,6 +833,14 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -893,6 +901,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_edit_draft(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_flush_changes(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -906,6 +918,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_intro(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_mail42_core_fn_method_mailengine_is_draft(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -933,6 +949,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_print_document(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_push_changes(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -950,6 +970,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_save_account_signature(IntPtr @ptr,long @accountId,RustBuffer @answers,RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_save_draft(IntPtr @ptr,RustBuffer @draft,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1301,6 +1325,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_edit_draft(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_flush_changes(
     );
 
@@ -1314,6 +1342,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_intro(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_is_draft(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1341,6 +1373,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_print_document(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_push_changes(
     );
 
@@ -1358,6 +1394,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_save_account_signature(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_save_draft(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1521,6 +1561,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_edit_draft();
+            if (checksum != 32794) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_edit_draft` checksum `32794`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_flush_changes();
             if (checksum != 28992) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_flush_changes` checksum `28992`, library returned `{checksum}`");
@@ -1542,6 +1588,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_intro();
             if (checksum != 8362) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_intro` checksum `8362`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_is_draft();
+            if (checksum != 44929) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_is_draft` checksum `44929`, library returned `{checksum}`");
             }
         }
         {
@@ -1581,6 +1633,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_print_document();
+            if (checksum != 24412) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_print_document` checksum `24412`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_push_changes();
             if (checksum != 60252) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_push_changes` checksum `60252`, library returned `{checksum}`");
@@ -1608,6 +1666,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_save_account_signature();
             if (checksum != 58696) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_save_account_signature` checksum `58696`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_save_draft();
+            if (checksum != 61739) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_save_draft` checksum `61739`, library returned `{checksum}`");
             }
         }
         {
@@ -2009,6 +2073,11 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     MoveOutcome DeleteMessages(List<long> @messageIds);
     /// <summary>
+    /// Öffnet einen gespeicherten Entwurf zum Weiterschreiben.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    Draft EditDraft(long @messageId);
+    /// <summary>
     /// Wie [`MailEngine::push_changes`], aber ohne Bedenkzeit: alles sofort zum Server.
     /// Gedacht für das Beenden der App.
     /// </summary>
@@ -2024,6 +2093,10 @@ public interface IMailEngine {
     /// Texte und Farben des „42“-Startbildschirms.
     /// </summary>
     IntroSpec Intro();
+    /// <summary>
+    /// Liegt diese Nachricht im Ordner „Entwürfe“? Dann öffnet ein Doppelklick sie zum Weiterschreiben.
+    /// </summary>
+    bool IsDraft(long @messageId);
     /// <summary>
     /// Titel für die Kopfzeile über der Liste.
     /// </summary>
@@ -2055,6 +2128,12 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     Draft NewDraft(long @accountId);
     /// <summary>
+    /// Die Mail als Dokument zum Drucken: immer hell, oben ein Kopf mit Absender, Empfängern,
+    /// Datum und Betreff. Bilder aus dem Internet bleiben wie im Lesebereich gesperrt.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string PrintDocument(long @messageId);
+    /// <summary>
     /// Schreibt lokale Änderungen (gelesen, markiert, verschoben) zum Server.
     /// Schlägt das fehl, passiert es beim nächsten Abgleich.
     /// Verschobenes und Gelöschtes folgt erst nach der Bedenkzeit für „Rückgängig“.
@@ -2077,6 +2156,12 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     void SaveAccountSignature(long @accountId, SignatureAnswers @answers, string @text);
+    /// <summary>
+    /// Speichert den Entwurf im Ordner „Entwürfe“ des Kontos (auf dem Server, damit er überall da ist).
+    /// Eine frühere Fassung wird ersetzt. Liefert den Entwurf mit seiner neuen Nummer zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    Draft SaveDraft(Draft @draft);
     /// <exception cref="Mail42Exception"></exception>
     void SaveSettings(AppSettings @settings);
     /// <summary>
@@ -2354,6 +2439,18 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Öffnet einen gespeicherten Entwurf zum Weiterschreiben.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public Draft EditDraft(long @messageId) {
+        return CallWithPointer(thisPtr => FfiConverterTypeDraft.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_edit_draft(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Wie [`MailEngine::push_changes`], aber ohne Bedenkzeit: alles sofort zum Server.
     /// Gedacht für das Beenden der App.
     /// </summary>
@@ -2393,6 +2490,17 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeIntroSpec.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_intro(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Liegt diese Nachricht im Ordner „Entwürfe“? Dann öffnet ein Doppelklick sie zum Weiterschreiben.
+    /// </summary>
+    public bool IsDraft(long @messageId) {
+        return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_is_draft(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
 )));
     }
     
@@ -2470,6 +2578,19 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Die Mail als Dokument zum Drucken: immer hell, oben ein Kopf mit Absender, Empfängern,
+    /// Datum und Betreff. Bilder aus dem Internet bleiben wie im Lesebereich gesperrt.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string PrintDocument(long @messageId) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_print_document(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Schreibt lokale Änderungen (gelesen, markiert, verschoben) zum Server.
     /// Schlägt das fehl, passiert es beim nächsten Abgleich.
     /// Verschobenes und Gelöschtes folgt erst nach der Bedenkzeit für „Rückgängig“.
@@ -2528,6 +2649,19 @@ public class MailEngine : IMailEngine, IDisposable {
 ));
     }
     
+    
+    
+    /// <summary>
+    /// Speichert den Entwurf im Ordner „Entwürfe“ des Kontos (auf dem Server, damit er überall da ist).
+    /// Eine frühere Fassung wird ersetzt. Liefert den Entwurf mit seiner neuen Nummer zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public Draft SaveDraft(Draft @draft) {
+        return CallWithPointer(thisPtr => FfiConverterTypeDraft.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_save_draft(thisPtr, FfiConverterTypeDraft.INSTANCE.Lower(@draft), ref _status)
+)));
+    }
     
     
     /// <exception cref="Mail42Exception"></exception>
@@ -2937,6 +3071,9 @@ class FfiConverterTypeAccountSignature: FfiConverterRustBuffer<AccountSignature>
 /// <param name="signature">
 /// Signatur, die unter jede neue Mail gesetzt wird (leer = keine).
 /// </param>
+/// <param name="notifications">
+/// Bei neuer Mail eine Windows-Benachrichtigung zeigen (nur wenn Mail42 nicht im Vordergrund ist).
+/// </param>
 public record AppSettings (
     ThemeMode @themeMode, 
     /// <summary>
@@ -2958,7 +3095,11 @@ public record AppSettings (
     /// <summary>
     /// Signatur, die unter jede neue Mail gesetzt wird (leer = keine).
     /// </summary>
-    string @signature
+    string @signature, 
+    /// <summary>
+    /// Bei neuer Mail eine Windows-Benachrichtigung zeigen (nur wenn Mail42 nicht im Vordergrund ist).
+    /// </summary>
+    bool @notifications
 ) {
 }
 
@@ -2975,7 +3116,8 @@ class FfiConverterTypeAppSettings: FfiConverterRustBuffer<AppSettings> {
             @aiProvider: FfiConverterTypeAiProvider.INSTANCE.Read(stream),
             @startOnHome: FfiConverterBoolean.INSTANCE.Read(stream),
             @showIntro: FfiConverterBoolean.INSTANCE.Read(stream),
-            @signature: FfiConverterString.INSTANCE.Read(stream)
+            @signature: FfiConverterString.INSTANCE.Read(stream),
+            @notifications: FfiConverterBoolean.INSTANCE.Read(stream)
         );
     }
 
@@ -2989,7 +3131,8 @@ class FfiConverterTypeAppSettings: FfiConverterRustBuffer<AppSettings> {
             + FfiConverterTypeAiProvider.INSTANCE.AllocationSize(value.@aiProvider)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@startOnHome)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@showIntro)
-            + FfiConverterString.INSTANCE.AllocationSize(value.@signature);
+            + FfiConverterString.INSTANCE.AllocationSize(value.@signature)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@notifications);
     }
 
     public override void Write(AppSettings value, BigEndianStream stream) {
@@ -3002,6 +3145,7 @@ class FfiConverterTypeAppSettings: FfiConverterRustBuffer<AppSettings> {
             FfiConverterBoolean.INSTANCE.Write(value.@startOnHome, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@showIntro, stream);
             FfiConverterString.INSTANCE.Write(value.@signature, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@notifications, stream);
     }
 }
 
@@ -3127,6 +3271,9 @@ class FfiConverterTypeCategory: FfiConverterRustBuffer<Category> {
 /// <param name="history_text">
 /// Der bisherige Verlauf als Text, nur zur Ansicht.
 /// </param>
+/// <param name="draft_id">
+/// Nachricht im Ordner „Entwürfe“, als die dieser Entwurf gespeichert ist (0 = noch nicht gespeichert).
+/// </param>
 public record Draft (
     /// <summary>
     /// Konto, von dem gesendet wird.
@@ -3157,7 +3304,11 @@ public record Draft (
     /// <summary>
     /// Der bisherige Verlauf als Text, nur zur Ansicht.
     /// </summary>
-    string @historyText
+    string @historyText, 
+    /// <summary>
+    /// Nachricht im Ordner „Entwürfe“, als die dieser Entwurf gespeichert ist (0 = noch nicht gespeichert).
+    /// </summary>
+    long @draftId
 ) {
 }
 
@@ -3176,7 +3327,8 @@ class FfiConverterTypeDraft: FfiConverterRustBuffer<Draft> {
             @body: FfiConverterString.INSTANCE.Read(stream),
             @attachments: FfiConverterSequenceTypeDraftAttachment.INSTANCE.Read(stream),
             @historyLabel: FfiConverterString.INSTANCE.Read(stream),
-            @historyText: FfiConverterString.INSTANCE.Read(stream)
+            @historyText: FfiConverterString.INSTANCE.Read(stream),
+            @draftId: FfiConverterInt64.INSTANCE.Read(stream)
         );
     }
 
@@ -3192,7 +3344,8 @@ class FfiConverterTypeDraft: FfiConverterRustBuffer<Draft> {
             + FfiConverterString.INSTANCE.AllocationSize(value.@body)
             + FfiConverterSequenceTypeDraftAttachment.INSTANCE.AllocationSize(value.@attachments)
             + FfiConverterString.INSTANCE.AllocationSize(value.@historyLabel)
-            + FfiConverterString.INSTANCE.AllocationSize(value.@historyText);
+            + FfiConverterString.INSTANCE.AllocationSize(value.@historyText)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@draftId);
     }
 
     public override void Write(Draft value, BigEndianStream stream) {
@@ -3207,6 +3360,7 @@ class FfiConverterTypeDraft: FfiConverterRustBuffer<Draft> {
             FfiConverterSequenceTypeDraftAttachment.INSTANCE.Write(value.@attachments, stream);
             FfiConverterString.INSTANCE.Write(value.@historyLabel, stream);
             FfiConverterString.INSTANCE.Write(value.@historyText, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@draftId, stream);
     }
 }
 
@@ -4816,7 +4970,12 @@ public enum DraftKind: int {
     New,
     Reply,
     ReplyAll,
-    Forward
+    Forward,
+    /// <summary>
+    /// Ein gespeicherter Entwurf, der ohne die Notizen dieses Geräts wieder geöffnet wurde:
+    /// Text und Anhänge kommen aus dem Entwurf selbst, es wird kein Verlauf mehr angehängt.
+    /// </summary>
+    Edit
 }
 
 class FfiConverterTypeDraftKind: FfiConverterRustBuffer<DraftKind> {

@@ -365,6 +365,76 @@ pub(crate) fn file_sent(
     r
 }
 
+/// Legt einen Entwurf im Ordner „Entwürfe“ ab, entfernt dort die vorige Fassung (`old_uid`)
+/// und gleicht den Ordner ab. Liefert den Ordner.
+pub(crate) fn store_draft(
+    store: &Mutex<Store>,
+    account: &AccountRow,
+    message: &[u8],
+    old_uid: Option<u32>,
+) -> Result<i64> {
+    let drafts = store
+        .lock()
+        .unwrap()
+        .folders(account.id)?
+        .into_iter()
+        .find(|f| f.role == FolderRole::Drafts)
+        .ok_or_else(|| {
+            Mail42Error::NotFound(
+                "Dieses Konto hat keinen Ordner für Entwürfe. Lege auf dem Server einen Ordner „Entwürfe“ an und gleiche neu ab.".into(),
+            )
+        })?;
+    let mut session = connect_account(store, account)?;
+    let r = (|| {
+        session
+            .append(&drafts.path, message)
+            .flag(imap::types::Flag::Draft)
+            .flag(imap::types::Flag::Seen)
+            .finish()
+            .map_err(conn_err)?;
+        if let Some(uid) = old_uid.filter(|u| *u > 0) {
+            expunge_uid(&mut session, &drafts.path, uid);
+        }
+        sync_folder(
+            store,
+            account,
+            &mut session,
+            drafts.id,
+            &drafts.path,
+            drafts.role,
+        )?;
+        Ok(drafts.id)
+    })();
+    let _ = session.logout();
+    r
+}
+
+/// Entfernt einen Entwurf endgültig vom Server (nach dem Senden).
+pub(crate) fn remove_draft(
+    store: &Mutex<Store>,
+    account: &AccountRow,
+    path: &str,
+    uid: u32,
+) -> Result<()> {
+    let mut session = connect_account(store, account)?;
+    expunge_uid(&mut session, path, uid);
+    let _ = session.logout();
+    Ok(())
+}
+
+/// Eine einzelne Nachricht endgültig löschen. Fehler sind hier nur ärgerlich, nicht schlimm.
+fn expunge_uid(session: &mut Session<Conn>, path: &str, uid: u32) {
+    if session.select(path).is_err() {
+        return;
+    }
+    let set = uid.to_string();
+    if session.uid_store(&set, "+FLAGS.SILENT (\\Deleted)").is_ok()
+        && session.uid_expunge(&set).is_err()
+    {
+        let _ = session.expunge();
+    }
+}
+
 /// Wie lange eine Verschiebung nur lokal bleibt, damit „Rückgängig“ sicher funktioniert.
 pub(crate) const UNDO_SECONDS: i64 = 7;
 

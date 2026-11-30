@@ -357,6 +357,9 @@ pub enum DraftKind {
     Reply,
     ReplyAll,
     Forward,
+    /// Ein gespeicherter Entwurf, der ohne die Notizen dieses Geräts wieder geöffnet wurde:
+    /// Text und Anhänge kommen aus dem Entwurf selbst, es wird kein Verlauf mehr angehängt.
+    Edit,
 }
 
 /// Anhang eines Entwurfs: eine Datei vom Computer oder ein Anhang der weitergeleiteten Mail.
@@ -392,6 +395,8 @@ pub struct Draft {
     pub history_label: String,
     /// Der bisherige Verlauf als Text, nur zur Ansicht.
     pub history_text: String,
+    /// Nachricht im Ordner „Entwürfe“, als die dieser Entwurf gespeichert ist (0 = noch nicht gespeichert).
+    pub draft_id: i64,
 }
 
 /// Ergebnis des Sendens.

@@ -32,7 +32,7 @@ fn prefixed(subject: &str, kind: DraftKind) -> String {
     let (prefix, known): (&str, &[&str]) = match kind {
         DraftKind::Reply | DraftKind::ReplyAll => ("AW: ", &["aw:", "re:", "antwort:"]),
         DraftKind::Forward => ("WG: ", &["wg:", "fw:", "fwd:"]),
-        DraftKind::New => return s.to_string(),
+        DraftKind::New | DraftKind::Edit => return s.to_string(),
     };
     if known.iter().any(|k| lower.starts_with(k)) {
         s.to_string()
@@ -77,6 +77,7 @@ pub(crate) fn new_draft(account_id: i64, signature: &str) -> Draft {
         attachments: vec![],
         history_label: String::new(),
         history_text: String::new(),
+        draft_id: 0,
     }
 }
 
@@ -90,6 +91,36 @@ fn body_with_signature(signature: &str) -> String {
 }
 
 /// Entwurf für Antworten oder Weiterleiten aus der Ursprungsmail vorbereiten.
+/// Einen gespeicherten Entwurf nur aus der Nachricht selbst wieder aufmachen (ohne Notizen dieses Geräts).
+pub(crate) fn draft_from_message(account_id: i64, message_id: i64, raw: &[u8]) -> Result<Draft> {
+    let m =
+        mime::parse(raw).ok_or_else(|| invalid("Dieser Entwurf konnte nicht gelesen werden."))?;
+    let attachments = mime::attachment_list(raw)
+        .into_iter()
+        .enumerate()
+        .map(|(i, (name, size))| DraftAttachment {
+            name,
+            path: String::new(),
+            original_index: i as i32,
+            size_label: format::size(size),
+        })
+        .collect();
+    Ok(Draft {
+        account_id,
+        kind: DraftKind::Edit,
+        original_id: message_id,
+        to: join(&addresses(m.to())),
+        cc: join(&addresses(m.cc())),
+        bcc: join(&addresses(m.bcc())),
+        subject: m.subject().unwrap_or_default().to_string(),
+        body: m.body_text(0).map(|t| t.into_owned()).unwrap_or_default(),
+        attachments,
+        history_label: String::new(),
+        history_text: String::new(),
+        draft_id: message_id,
+    })
+}
+
 pub(crate) fn derived_draft(
     account: &AccountRow,
     own: &std::collections::HashSet<String>,
@@ -176,6 +207,7 @@ pub(crate) fn derived_draft(
             format!("{sender} schrieb")
         },
         history_text: m.body_text(0).map(|t| t.into_owned()).unwrap_or_default(),
+        draft_id: 0,
     })
 }
 
@@ -219,7 +251,7 @@ fn split_recipients(field: &str) -> Vec<String> {
     out
 }
 
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     html_escape::encode_text(text).into_owned()
 }
 
@@ -276,14 +308,21 @@ pub(crate) struct Built {
 }
 
 /// Baut aus dem Entwurf die fertige Mail. `original` ist die Ursprungsmail (roh), wenn es eine gibt.
-pub(crate) fn build(account: &AccountRow, draft: &Draft, original: Option<&[u8]>) -> Result<Built> {
+/// `as_draft`: zum Speichern als Entwurf. Dann darf der Empfänger noch fehlen.
+pub(crate) fn build(
+    account: &AccountRow,
+    draft: &Draft,
+    original: Option<&[u8]>,
+    as_draft: bool,
+) -> Result<Built> {
     let to = mailboxes(&draft.to, "An")?;
     let cc = mailboxes(&draft.cc, "Kopie")?;
     let bcc = mailboxes(&draft.bcc, "Blindkopie")?;
-    if to.is_empty() && cc.is_empty() && bcc.is_empty() {
+    let nobody = to.is_empty() && cc.is_empty() && bcc.is_empty();
+    if nobody && !as_draft {
         return Err(invalid("Es fehlt ein Empfänger."));
     }
-    let from_address = account.email.parse().map_err(|_| {
+    let from_address: lettre::Address = account.email.parse().map_err(|_| {
         invalid(format!(
             "Die Adresse des Kontos stimmt nicht: {}",
             account.email
@@ -302,8 +341,16 @@ pub(crate) fn build(account: &AccountRow, draft: &Draft, original: Option<&[u8]>
         .collect();
 
     let mut builder = Message::builder()
-        .from(Mailbox::new(from_name, from_address))
+        .from(Mailbox::new(from_name, from_address.clone()))
+        .message_id(None)
         .subject(draft.subject.trim());
+    if nobody {
+        // Ein Entwurf ohne Empfänger: Der Umschlag braucht trotzdem eine Adresse, verschickt wird er nie.
+        let envelope =
+            lettre::address::Envelope::new(Some(from_address.clone()), vec![from_address.clone()])
+                .map_err(|e| invalid(format!("Der Entwurf lässt sich so nicht bauen: {e}")))?;
+        builder = builder.envelope(envelope);
+    }
     for m in to {
         builder = builder.to(m);
     }
@@ -323,7 +370,12 @@ pub(crate) fn build(account: &AccountRow, draft: &Draft, original: Option<&[u8]>
     let mut files: Vec<SinglePart> = vec![];
     let mut total: u64 = 0;
 
-    let parsed = original.and_then(mime::parse);
+    // Ein wieder geöffneter Entwurf (`Edit`) trägt seinen Verlauf schon im Text.
+    let parsed = if draft.kind == DraftKind::Edit {
+        None
+    } else {
+        original.and_then(mime::parse)
+    };
     if let Some(m) = &parsed {
         // Antwort gehört in denselben Verlauf.
         if matches!(draft.kind, DraftKind::Reply | DraftKind::ReplyAll) {

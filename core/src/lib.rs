@@ -10,6 +10,7 @@ uniffi::setup_scaffolding!();
 
 mod compose;
 mod demo;
+mod drafts;
 mod engine;
 mod error;
 mod format;

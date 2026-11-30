@@ -34,6 +34,9 @@ Check(home.widgets.Count == 4 && home.widgets[0].title == "Das braucht dich" && 
 engine.SetHomeLayout(new List<HomeLayoutItem> { new("invoices", HomeSize.Medium), new("reply", HomeSize.Small) });
 Check(engine.Home(true).widgets.Count == 2 && engine.Home(true).available.Count == 6, "Startseite lässt sich umbauen");
 engine.ResetHomeLayout();
+var savedDraft = engine.SaveDraft(engine.NewDraft(0) with { subject = "Notiz", body = "Später fertig" });
+Check(engine.IsDraft(savedDraft.draftId) && engine.EditDraft(savedDraft.draftId).subject == "Notiz", "Entwurf speichern und wieder öffnen");
+Check(engine.PrintDocument(inbox[0].id).Contains(">Von</td>"), "Druckansicht hat einen Kopf");
 var sig = engine.AccountSignature(engine.Accounts()[0].id);
 var sigText = engine.BuildSignature(sig.answers with { name = "Kai Muster", role = "Technik" });
 Check(sigText.Contains("Kai Muster\nTechnik") && !sig.own, "Signatur aus Antworten");

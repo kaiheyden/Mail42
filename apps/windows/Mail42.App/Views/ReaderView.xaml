@@ -80,6 +80,16 @@
                             <TextBlock x:Name="FlagLabel" FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Markieren" />
                         </StackPanel>
                     </Button>
+                    <Button x:Name="PrintButton" Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
+                            Click="Print_Click" ToolTipService.ToolTip="Drucken (Strg+P)">
+                        <Button.KeyboardAccelerators>
+                            <KeyboardAccelerator Key="P" Modifiers="Control" />
+                        </Button.KeyboardAccelerators>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE749;" />
+                            <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Drucken" />
+                        </StackPanel>
+                    </Button>
             </StackPanel>
         </Border>
 

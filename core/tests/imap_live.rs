@@ -490,6 +490,32 @@ fn sync_against_real_server() {
         engine.send(empty),
         Err(Mail42Error::InvalidInput(_))
     ));
+    // ---------- Entwürfe auf dem Server ----------
+    let mut note = engine.new_draft(0).unwrap();
+    note.subject = "Entwurf Eins".into();
+    note.body = "Noch nicht fertig.".into();
+    let saved = engine.save_draft(note).unwrap();
+    assert!(saved.draft_id != 0);
+    assert!(engine.is_draft(saved.draft_id));
+    assert_eq!(count(&mut imap, "Drafts", "Entwurf Eins"), 1);
+    // Weiterschreiben und erneut speichern ersetzt die alte Fassung auf dem Server.
+    let mut again = engine.edit_draft(saved.draft_id).unwrap();
+    assert_eq!(again.body, "Noch nicht fertig.");
+    again.subject = "Entwurf Zwei".into();
+    again.to = "anna@kunde.example".into();
+    let second = engine.save_draft(again).unwrap();
+    assert_eq!(count(&mut imap, "Drafts", "Entwurf Eins"), 0);
+    assert_eq!(count(&mut imap, "Drafts", "Entwurf Zwei"), 1);
+    // Senden räumt den Entwurf weg.
+    let to_send = engine.edit_draft(second.draft_id).unwrap();
+    assert_eq!(engine.send(to_send).unwrap().warning, "");
+    let (_, data) = outbox
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .unwrap();
+    assert!(data.contains("Subject: Entwurf Zwei"), "{data}");
+    assert_eq!(count(&mut imap, "Drafts", "Entwurf Zwei"), 0);
+    assert!(!engine.is_draft(second.draft_id));
+
     // Adressvorschläge aus dem bisherigen Verkehr.
     assert!(engine
         .suggest_contacts("ann".into())

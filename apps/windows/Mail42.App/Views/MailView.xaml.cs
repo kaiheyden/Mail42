@@ -246,6 +246,9 @@ public sealed partial class MailView : UserControl
         if (_items.Count > 0) MessageWindow.Show(this, _items[0]);
     }
 
+    /// <summary>Für die Bildschirmfotos: die offene Mail drucken.</summary>
+    public Task PrintOpenMailAsync() => Reader.PrintAsync();
+
     /// <summary>Für die Bildschirmfotos: den ersten Anhang der offenen Mail öffnen.</summary>
     public Task OpenFirstAttachmentAsync() => Reader.OpenAttachmentAsync(0);
 
@@ -358,7 +361,9 @@ public sealed partial class MailView : UserControl
         if (_selecting) return;
         if ((e.OriginalSource as FrameworkElement)?.DataContext is not MessageItem item) return;
         e.Handled = true;
-        MessageWindow.Show(this, item);
+        // Ein Entwurf öffnet sich zum Weiterschreiben, alles andere zum Lesen.
+        if (AppCore.Engine.IsDraft(item.Id) && App.Window != null) _ = App.Window.ComposeAsync("draft", item.Id);
+        else MessageWindow.Show(this, item);
     }
 
     private async Task RunActionAsync(string action, FrameworkElement? anchor = null, List<MessageItem>? only = null)

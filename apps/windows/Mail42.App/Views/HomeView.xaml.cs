@@ -16,6 +16,7 @@ public sealed partial class HomeView : UserControl
     private List<HomeWidget> _widgets = new();
     private List<HomeChoice> _available = new();
     private bool _editing;
+    private bool _shown;
 
     public HomeView()
     {
@@ -35,6 +36,8 @@ public sealed partial class HomeView : UserControl
             _widgets = home.widgets;
             _available = home.available;
             Build();
+            if (!_shown) Ui.FadeIn(Tiles, 220);
+            _shown = true;
         }
         catch (Exception ex)
         {

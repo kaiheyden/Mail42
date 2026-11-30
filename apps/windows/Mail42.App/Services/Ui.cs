@@ -52,6 +52,38 @@ public static class Ui
         }
     }
 
+    /// <summary>
+    /// Weicher Übergang: das Element blendet kurz ein. Ohne Animationen in Windows erscheint es sofort.
+    /// </summary>
+    public static void FadeIn(UIElement? element, int milliseconds = 170)
+    {
+        if (element == null) return;
+        try
+        {
+            if (!AnimationsEnabled)
+            {
+                element.Opacity = 1;
+                return;
+            }
+            var fade = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+            {
+                From = 0,
+                To = 1,
+                Duration = new Duration(TimeSpan.FromMilliseconds(milliseconds)),
+                EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase { EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut },
+            };
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(fade, element);
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(fade, "Opacity");
+            var board = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+            board.Children.Add(fade);
+            board.Begin();
+        }
+        catch
+        {
+            element.Opacity = 1;
+        }
+    }
+
     public static Visibility Visible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
 
     public static Visibility VisibleIfText(string? value) => string.IsNullOrWhiteSpace(value) ? Visibility.Collapsed : Visibility.Visible;

@@ -35,6 +35,7 @@ public sealed partial class SettingsView : UserControl
         CompactToggle.IsOn = s.density == Density.Compact;
         HomeToggle.IsOn = s.startOnHome;
         IntroToggle.IsOn = s.showIntro;
+        NotifyToggle.IsOn = s.notifications;
         AiToggle.IsOn = s.aiEnabled;
         SignatureBox.Text = s.signature;
         AiProviderChoice.SelectedIndex = s.aiProvider == AiProvider.Local ? 1 : 0;
@@ -336,6 +337,7 @@ public sealed partial class SettingsView : UserControl
             density = CompactToggle.IsOn ? Density.Compact : Density.Comfortable,
             startOnHome = HomeToggle.IsOn,
             showIntro = IntroToggle.IsOn,
+            notifications = NotifyToggle.IsOn,
             aiEnabled = AiToggle.IsOn,
             aiProvider = AiProviderChoice.SelectedIndex == 1 ? AiProvider.Local : AiProvider.Claude,
             signature = SignatureBox.Text.Replace("\r\n", "\n").Replace('\r', '\n').TrimEnd(),

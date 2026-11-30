@@ -27,14 +27,17 @@ public sealed partial class ComposeWindow : Window
 {
     private static readonly List<ComposeWindow> Open = new(); // hält die Fenster am Leben
 
-    private readonly Draft _draft;
+    private Draft _draft;
     private readonly ObservableCollection<DraftAttachment> _attachments = new();
-    private readonly string _initial;
+    private string _initial;
     private bool _sending;
     private bool _done;
 
     /// <summary>Die Mail ist raus (oder im Demo-Postfach abgelegt).</summary>
     public event Action<SendOutcome>? Sent;
+
+    /// <summary>Der Entwurf wurde im Ordner „Entwürfe“ gespeichert.</summary>
+    public event Action? DraftSaved;
 
     public ComposeWindow(Draft draft, List<Account> accounts)
     {
@@ -283,6 +286,47 @@ public sealed partial class ComposeWindow : Window
 
     private async void Send_Click(object sender, RoutedEventArgs e) => await SendAsync();
 
+    private async Task ResetSaveLabelAsync()
+    {
+        await Task.Delay(2500);
+        if (!_done) SaveDraftLabel.Text = "Entwurf speichern";
+    }
+
+    private async void SaveDraft_Click(object sender, RoutedEventArgs e) => await SaveDraftAsync();
+
+    /// <summary>
+    /// Speichert den Stand im Ordner „Entwürfe“ des Kontos. Liefert, ob es geklappt hat.
+    /// Das Fenster bleibt offen, man kann weiterschreiben und später erneut speichern.
+    /// </summary>
+    private async Task<bool> SaveDraftAsync()
+    {
+        if (_sending) return false;
+        _sending = true;
+        Progress.IsActive = true;
+        Error.IsOpen = false;
+        try
+        {
+            var draft = Collect();
+            _draft = await AppCore.Run(en => en.SaveDraft(draft));
+            _initial = Fingerprint();
+            SaveDraftLabel.Text = "Gespeichert";
+            DraftSaved?.Invoke();
+            _ = ResetSaveLabelAsync();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Entwurf speichern: " + ex);
+            ShowError("Der Entwurf ließ sich nicht speichern: " + ex.Message);
+            return false;
+        }
+        finally
+        {
+            _sending = false;
+            Progress.IsActive = false;
+        }
+    }
+
     /// <summary>Strg+Eingabe sendet auch aus dem Textfeld heraus (dort wäre es sonst ein Zeilenumbruch).</summary>
     private async void Body_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
@@ -349,13 +393,16 @@ public sealed partial class ComposeWindow : Window
             {
                 XamlRoot = Root.XamlRoot,
                 RequestedTheme = Root.ActualTheme,
-                Title = "Diese Mail verwerfen?",
-                Content = "Der Text ist noch nicht gesendet und geht beim Schließen verloren.",
-                PrimaryButtonText = "Verwerfen",
+                Title = "Als Entwurf speichern?",
+                Content = "Die Mail ist noch nicht gesendet. Als Entwurf liegt sie im Ordner „Entwürfe“ und du kannst später weiterschreiben.",
+                PrimaryButtonText = "Entwurf speichern",
+                SecondaryButtonText = "Verwerfen",
                 CloseButtonText = "Weiter schreiben",
-                DefaultButton = ContentDialogButton.Close,
+                DefaultButton = ContentDialogButton.Primary,
             };
-            if (await ask.ShowAsync() == ContentDialogResult.Primary)
+            var answer = await ask.ShowAsync();
+            if (answer == ContentDialogResult.Primary && !await SaveDraftAsync()) return;
+            if (answer != ContentDialogResult.None)
             {
                 _done = true;
                 Close();

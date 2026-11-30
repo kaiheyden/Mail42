@@ -36,13 +36,25 @@
                     <TextBlock FontWeight="SemiBold" Text="Senden" />
                 </StackPanel>
             </Button>
-            <Button Grid.Column="1" Height="34" Padding="12,0,14,0" Background="Transparent" BorderBrush="{ThemeResource M42Separator}"
-                    Click="Attach_Click" ToolTipService.ToolTip="Datei anhängen. Dateien lassen sich auch ins Fenster ziehen.">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon FontSize="14" Glyph="&#xE723;" />
-                    <TextBlock Text="Anhängen" />
-                </StackPanel>
-            </Button>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button Height="34" Padding="12,0,14,0" Background="Transparent" BorderBrush="{ThemeResource M42Separator}"
+                        Click="Attach_Click" ToolTipService.ToolTip="Datei anhängen. Dateien lassen sich auch ins Fenster ziehen.">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon FontSize="14" Glyph="&#xE723;" />
+                        <TextBlock Text="Anhängen" />
+                    </StackPanel>
+                </Button>
+                <Button Height="34" Padding="12,0,14,0" Background="Transparent" BorderBrush="{ThemeResource M42Separator}"
+                        Click="SaveDraft_Click" ToolTipService.ToolTip="Als Entwurf speichern (Strg+S). Der Entwurf liegt dann im Ordner „Entwürfe“.">
+                    <Button.KeyboardAccelerators>
+                        <KeyboardAccelerator Key="S" Modifiers="Control" />
+                    </Button.KeyboardAccelerators>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon FontSize="14" Glyph="&#xE74E;" />
+                        <TextBlock x:Name="SaveDraftLabel" Text="Entwurf speichern" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
             <ProgressRing x:Name="Progress" Grid.Column="2" Width="20" Height="20" Margin="6,0,0,0" IsActive="False" />
             <ComboBox x:Name="From" Grid.Column="4" MinWidth="240" VerticalAlignment="Center" DisplayMemberPath="Label"
                       ToolTipService.ToolTip="Konto, von dem gesendet wird" />

@@ -14,6 +14,7 @@ public sealed partial class ReaderView : UserControl
     private MessageDetail? _detail;
     private bool _webReady;
     private int _version;
+    private long _shownId;
 
     /// <summary>
     /// Ein Knopf der Werkzeugleiste wurde gedrückt: reply, reply-all, forward, archive, delete, move, toggle-read, toggle-flag.
@@ -88,6 +89,7 @@ public sealed partial class ReaderView : UserControl
         EmptyState.Visibility = Visibility.Collapsed;
         MultiState.Visibility = Visibility.Visible;
         ReplyButtons.Visibility = Visibility.Collapsed;
+        PrintButton.Visibility = Visibility.Collapsed;
         MultiText.Text = $"{count} Mails ausgewählt";
         SetLabels(anyUnread, allFlagged);
     }
@@ -120,6 +122,7 @@ public sealed partial class ReaderView : UserControl
         MultiState.Visibility = Visibility.Collapsed;
         Toolbar.Visibility = Visibility.Visible;
         ReplyButtons.Visibility = Visibility.Visible;
+        PrintButton.Visibility = Visibility.Visible;
         Body.Visibility = Visibility.Visible;
         ErrorText.Visibility = Visibility.Collapsed;
         try
@@ -145,6 +148,8 @@ public sealed partial class ReaderView : UserControl
             Web.DefaultBackgroundColor = Ui.ParseColor(theme.colors.background);
             Web.Visibility = Visibility.Visible;
             Web.NavigateToString(detail.htmlDocument);
+            if (_shownId != detail.id) Ui.FadeIn(Body, 140);
+            _shownId = detail.id;
         }
         catch (Exception ex)
         {
@@ -176,6 +181,26 @@ public sealed partial class ReaderView : UserControl
     private void Action_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: string action } button) ActionRequested?.Invoke(action, button);
+    }
+
+    private async void Print_Click(object sender, RoutedEventArgs e) => await PrintAsync();
+
+    /// <summary>Die offene Mail drucken: Druckansicht mit Kopf, danach der Druckdialog.</summary>
+    public async Task PrintAsync()
+    {
+        if (_detail == null) return;
+        var id = _detail.id;
+        var subject = _detail.subject;
+        try
+        {
+            var html = await AppCore.Run(en => en.PrintDocument(id));
+            await PrintWindow.ShowAsync(html, subject);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Drucken: " + ex);
+            Tell("Die Mail ließ sich nicht drucken: " + ex.Message);
+        }
     }
 
     // ---------- Anhänge ----------

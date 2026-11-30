@@ -2165,8 +2165,12 @@ mod tests {
             focus.count
         );
         assert!(focus.cards.len() <= 6);
-        assert_eq!(home.widgets.len(), 4);
-        assert_eq!(home.available.len(), 4);
+        assert_eq!(home.widgets.len(), 8);
+        assert_eq!(home.available.len(), 2);
+        assert!(!focus.faces.is_empty() && !focus.people.is_empty());
+        let drafts = home.widgets.iter().find(|w| w.kind == "drafts").unwrap();
+        assert!(drafts.mailbox_key.starts_with("folder:"));
+        assert!(home.chips.iter().any(|c| c.title == "Kunde" && c.count > 0));
         assert_eq!(e.intro().answer, "42");
     }
 
@@ -2234,7 +2238,7 @@ mod tests {
 
         let home = e.home(false).unwrap();
         // Markus hat geantwortet, Kai hat ihm vorher geschrieben → braucht Kais Antwort.
-        assert_eq!(home.widgets[0].title, "Das braucht dich");
+        assert_eq!(home.widgets[0].title, "Wichtig");
         assert!(home.widgets[0]
             .cards
             .iter()
@@ -2248,9 +2252,11 @@ mod tests {
                 .count
         };
         assert_eq!(counter("smart:waiting"), 1);
+        assert_eq!(counter("all-inboxes") as usize, inbox.len());
+        let inbox_tile = home.widgets.iter().find(|w| w.kind == "inbox").unwrap();
         assert_eq!(
-            counter("unread") as usize,
-            inbox.iter().filter(|m| m.unread).count()
+            inbox_tile.hint,
+            format!("{} ungelesen", inbox.iter().filter(|m| m.unread).count())
         );
         assert_eq!(
             counter("flagged") as usize,
@@ -2412,13 +2418,13 @@ mod tests {
         assert_eq!(home.widgets[0].size, HomeSize::Medium);
         assert!(home.widgets[0].cards.len() <= 3);
         assert!(home.widgets[1].cards.is_empty());
-        assert_eq!(home.available.len(), 6);
+        assert_eq!(home.available.len(), 8);
 
         // Auch eine leere Seite bleibt leer, bis man zurücksetzt.
         e.set_home_layout(vec![]).unwrap();
         assert!(e.home(false).unwrap().widgets.is_empty());
         e.reset_home_layout().unwrap();
-        assert_eq!(e.home(false).unwrap().widgets.len(), 4);
+        assert_eq!(e.home(false).unwrap().widgets.len(), 8);
     }
 
     #[test]

@@ -8,7 +8,9 @@ use chrono::Local;
 
 use crate::error::Result;
 use crate::format;
-use crate::model::{HomeCard, HomeChoice, HomeLayoutItem, HomeScreen, HomeSize, HomeWidget};
+use crate::model::{
+    FolderRole, HomeCard, HomeChip, HomeChoice, HomeLayoutItem, HomeScreen, HomeSize, HomeWidget,
+};
 use crate::settings::AppSettings;
 use crate::store::{MessageFilter, MsgRow, Store};
 
@@ -130,34 +132,41 @@ fn plural(n: usize, one: &str, many: &str) -> String {
     }
 }
 
-/// Der Tag in einem Satz. Entsteht aus festen Regeln, nicht aus einer KI.
+/// Der Tag in einer Zeile. Entsteht aus festen Regeln, nicht aus einer KI.
 fn brief(reply: usize, unread: usize) -> String {
+    let unread_part = plural(unread, "ungelesene Mail", "ungelesene Mails");
     match (reply, unread) {
         (0, 0) => "Alles ruhig. Niemand wartet auf dich.".into(),
-        (0, n) => format!(
-            "Niemand wartet auf dich. {} im Eingang.",
-            plural(n, "ungelesene Mail", "ungelesene Mails")
-        ),
-        (1, _) => "1 Mail braucht deine Antwort.".into(),
-        (n, _) => format!("{n} Mails brauchen deine Antwort."),
+        (0, _) => format!("Niemand wartet auf dich · {unread_part} im Eingang"),
+        (1, 0) => "1 Mail braucht dich".into(),
+        (n, 0) => format!("{n} Mails brauchen dich"),
+        (1, _) => format!("1 Mail braucht dich · {unread_part}"),
+        (n, _) => format!("{n} Mails brauchen dich · {unread_part}"),
     }
 }
 
 /// Alle Kacheln, die es gibt: Art, Titel, Postfach, Text wenn leer.
-const KINDS: [(&str, &str, &str, &str); 8] = [
+const KINDS: [(&str, &str, &str, &str); 10] = [
     (
         "reply",
-        "Das braucht dich",
+        "Wichtig",
         "smart:reply",
-        "Hier ist gerade nichts zu tun.",
+        "Nichts mehr offen. Keine Panik.",
+    ),
+    (
+        "inbox",
+        "Posteingang",
+        "all-inboxes",
+        "Der Eingang ist leer.",
     ),
     ("unread", "Ungelesen", "unread", "Alles gelesen."),
     (
         "waiting",
-        "Warten auf Antwort",
+        "Warte auf Antwort",
         "smart:waiting",
         "Du wartest auf niemanden.",
     ),
+    ("drafts", "Entwürfe", "", "Keine Entwürfe."),
     ("flagged", "Markiert", "flagged", "Nichts markiert."),
     (
         "important",
@@ -167,13 +176,13 @@ const KINDS: [(&str, &str, &str, &str); 8] = [
     ),
     (
         "invoices",
-        "Rechnungen und Belege",
+        "Rechnungen",
         "smart:invoices",
         "Keine neuen Rechnungen.",
     ),
     (
         "invites",
-        "Termine und Einladungen",
+        "Termine",
         "smart:invites",
         "Keine neuen Einladungen.",
     ),
@@ -185,7 +194,8 @@ const KINDS: [(&str, &str, &str, &str); 8] = [
     ),
 ];
 
-const LAYOUT_KEY: &str = "home_layout";
+/// „v2“: Mit dem Aussehen im Stil des Leitstands beginnt jede Startseite einmal mit der neuen Anordnung.
+const LAYOUT_KEY: &str = "home_layout_v2";
 
 pub(crate) fn default_layout() -> Vec<HomeLayoutItem> {
     let item = |kind: &str, size| HomeLayoutItem {
@@ -194,9 +204,13 @@ pub(crate) fn default_layout() -> Vec<HomeLayoutItem> {
     };
     vec![
         item("reply", HomeSize::Large),
-        item("unread", HomeSize::Small),
-        item("waiting", HomeSize::Small),
+        item("waiting", HomeSize::Medium),
+        item("inbox", HomeSize::Small),
+        item("drafts", HomeSize::Small),
         item("flagged", HomeSize::Small),
+        item("invoices", HomeSize::Small),
+        item("invites", HomeSize::Small),
+        item("newsletters", HomeSize::Small),
     ]
 }
 
@@ -247,11 +261,33 @@ pub(crate) fn reset_layout(store: &Store) -> Result<()> {
     save_layout(store, &default_layout())
 }
 
+/// Alle Entwurfsordner: Schlüssel des ersten (zum Öffnen) und ihre Mails, neueste zuerst.
+fn drafts(store: &Store) -> Result<(String, Vec<MsgRow>)> {
+    let mut key = String::new();
+    let mut rows = vec![];
+    for account in store.accounts()? {
+        for folder in store.folders(account.id)? {
+            if folder.role != FolderRole::Drafts {
+                continue;
+            }
+            let found = store.list(&MessageFilter::Folder(folder.id), None, 200)?;
+            if key.is_empty() || (rows.is_empty() && !found.is_empty()) {
+                key = format!("folder:{}", folder.id);
+            }
+            rows.extend(found);
+        }
+    }
+    rows.sort_by_key(|m| std::cmp::Reverse(m.date));
+    Ok((key, rows))
+}
+
 fn rows_for(store: &Store, kind: &str) -> Result<Vec<MsgRow>> {
     Ok(match kind {
         "reply" => needs_reply(store)?,
+        "inbox" => store.list(&MessageFilter::AllInboxes, None, 1000)?,
         "unread" => store.list(&MessageFilter::Unread, None, 1000)?,
         "waiting" => awaiting(store)?,
+        "drafts" => drafts(store)?.1,
         "flagged" => store.list(&MessageFilter::Flagged, None, 1000)?,
         "important" => important(store)?,
         "invoices" => invoices(store)?,
@@ -259,6 +295,130 @@ fn rows_for(store: &Store, kind: &str) -> Result<Vec<MsgRow>> {
         "newsletters" => store.list(&MessageFilter::Newsletters, None, 1000)?,
         _ => vec![],
     })
+}
+
+fn first_recipient(m: &MsgRow) -> String {
+    m.to_list.split(',').next().unwrap_or("").trim().to_string()
+}
+
+fn subject(m: &MsgRow) -> String {
+    if m.subject.is_empty() {
+        "(Kein Betreff)".into()
+    } else {
+        m.subject.clone()
+    }
+}
+
+/// „AK“ aus „Andreas Klug“, „H“ aus „hausverwaltung@…“.
+pub(crate) fn initials(name: &str) -> String {
+    let letters: Vec<char> = name
+        .split(|c: char| c.is_whitespace() || c == '.' || c == '-' || c == '@')
+        .filter_map(|w| w.chars().find(|c| c.is_alphanumeric()))
+        .collect();
+    match letters.as_slice() {
+        [] => "?".into(),
+        [one] => one.to_uppercase().collect(),
+        [first, .., last] => first.to_uppercase().chain(last.to_uppercase()).collect(),
+    }
+}
+
+/// Die verschiedenen Absender in Reihenfolge: Initialen der ersten drei und ein Satz mit Namen.
+fn people(rows: &[MsgRow]) -> (Vec<String>, String) {
+    let mut names: Vec<String> = vec![];
+    for m in rows {
+        let name = sender(m);
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    let faces = names.iter().take(3).map(|n| initials(n)).collect();
+    let text = match names.len() {
+        0 => String::new(),
+        1 => names[0].clone(),
+        2 => format!("{} und {}", names[0], names[1]),
+        n => format!("{}, {} und {} weitere", names[0], names[1], n - 2),
+    };
+    (faces, text)
+}
+
+/// Die Zeile unter der Zahl.
+fn hint(kind: &str, rows: &[MsgRow], now: chrono::DateTime<Local>) -> String {
+    let Some(first) = rows.first() else {
+        return String::new();
+    };
+    match kind {
+        "inbox" => {
+            let unread = rows.iter().filter(|m| !m.seen).count();
+            if unread == 0 {
+                "alles gelesen".into()
+            } else {
+                format!("{unread} ungelesen")
+            }
+        }
+        "waiting" => {
+            // Die Mail, die am längsten ohne Antwort ist.
+            let oldest = rows.iter().min_by_key(|m| m.date).unwrap_or(first);
+            let days = (now.timestamp() - oldest.date).max(0) / DAY;
+            let since = match days {
+                0 => "seit heute".to_string(),
+                1 => "seit gestern".to_string(),
+                n => format!("seit {n} Tagen"),
+            };
+            format!(
+                "{since} · {} · {}",
+                first_recipient(oldest),
+                subject(oldest)
+            )
+        }
+        "drafts" => {
+            let to = first_recipient(first);
+            if to.is_empty() {
+                subject(first)
+            } else {
+                format!("An {to}")
+            }
+        }
+        "unread" | "flagged" | "invoices" | "invites" | "newsletters" | "important" => {
+            format!("zuletzt {}", sender(first))
+        }
+        _ => String::new(),
+    }
+}
+
+fn caption(kind: &str, count: usize) -> String {
+    match (kind, count) {
+        ("reply", 1) => "Mail braucht dich".into(),
+        ("reply", _) => "Mails brauchen dich".into(),
+        ("waiting", _) => "ohne Antwort".into(),
+        (_, 1) => "Mail".into(),
+        _ => "Mails".into(),
+    }
+}
+
+/// „Alles andere“: Kategorien und Newsletter, jeweils mit Anzahl.
+fn chips(store: &Store) -> Result<Vec<HomeChip>> {
+    let mut out = vec![];
+    for (name, _) in store.categories()? {
+        let count = store
+            .list(&MessageFilter::Category(name.clone()), None, 1000)?
+            .len();
+        if count > 0 {
+            out.push(HomeChip {
+                mailbox_key: format!("category:{name}"),
+                title: name,
+                count: count as u32,
+            });
+        }
+    }
+    let newsletters = store.list(&MessageFilter::Newsletters, None, 1000)?.len();
+    if newsletters > 0 {
+        out.push(HomeChip {
+            title: "Newsletter".into(),
+            count: newsletters as u32,
+            mailbox_key: "smart:newsletters".into(),
+        });
+    }
+    Ok(out)
 }
 
 pub(crate) fn build(store: &Store, settings: &AppSettings) -> Result<HomeScreen> {
@@ -295,14 +455,23 @@ pub(crate) fn build(store: &Store, settings: &AppSettings) -> Result<HomeScreen>
             HomeSize::Medium => 3,
             HomeSize::Large => 6,
         };
+        let (faces, people) = people(&rows);
         widgets.push(HomeWidget {
             kind: kind.0.into(),
             title: kind.1.into(),
             size: item.size,
-            mailbox_key: kind.2.into(),
+            mailbox_key: if kind.0 == "drafts" {
+                drafts(store)?.0
+            } else {
+                kind.2.into()
+            },
             count: rows.len() as u32,
             cards: cards(&rows, now, kind.0 == "waiting", max),
             empty_text: kind.3.into(),
+            hint: hint(kind.0, &rows, now),
+            faces,
+            people,
+            caption: caption(kind.0, rows.len()),
         });
     }
     let available = KINDS
@@ -320,6 +489,7 @@ pub(crate) fn build(store: &Store, settings: &AppSettings) -> Result<HomeScreen>
         brief: brief(reply.len(), unread as usize),
         widgets,
         available,
+        chips: chips(store)?,
         ai_enabled: settings.ai_enabled,
         note: "Zusammengestellt nach festen Regeln auf diesem Gerät.".into(),
     })
@@ -327,16 +497,25 @@ pub(crate) fn build(store: &Store, settings: &AppSettings) -> Result<HomeScreen>
 
 #[cfg(test)]
 mod tests {
-    use super::brief;
+    use super::{brief, initials};
 
     #[test]
-    fn brief_is_one_sentence() {
+    fn brief_is_one_line() {
         assert_eq!(brief(0, 0), "Alles ruhig. Niemand wartet auf dich.");
-        assert_eq!(brief(1, 9), "1 Mail braucht deine Antwort.");
-        assert_eq!(brief(3, 0), "3 Mails brauchen deine Antwort.");
+        assert_eq!(brief(1, 9), "1 Mail braucht dich · 9 ungelesene Mails");
+        assert_eq!(brief(3, 0), "3 Mails brauchen dich");
         assert_eq!(
             brief(0, 2),
-            "Niemand wartet auf dich. 2 ungelesene Mails im Eingang."
+            "Niemand wartet auf dich · 2 ungelesene Mails im Eingang"
         );
+    }
+
+    #[test]
+    fn initials_for_the_small_circles() {
+        assert_eq!(initials("Andreas Klug"), "AK");
+        assert_eq!(initials("petra"), "P");
+        assert_eq!(initials("Hausverwaltung Sommer GmbH"), "HG");
+        assert_eq!(initials("info@firma.example"), "IE");
+        assert_eq!(initials(""), "?");
     }
 }

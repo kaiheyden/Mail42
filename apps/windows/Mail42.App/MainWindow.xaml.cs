@@ -7,6 +7,7 @@ using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
@@ -62,11 +63,17 @@ public sealed partial class MainWindow : Window
 
         var sidebar = ThemeService.Light.metrics.sidebarWidth;
         Nav.OpenPaneLength = sidebar;
-        TitleSidebarColumn.Width = new GridLength(sidebar);
 
-        Root.RequestedTheme = ThemeService.RequestedTheme;
+        ApplyRootTheme();
         Root.ActualThemeChanged += (_, _) => OnThemeChanged();
         AppTitleBar.Loaded += (_, _) => UpdateTitleBarLayout();
+        AppTitleBar.Loaded += (_, _) => UpdateBranding();
+        // Wer die Startseite verlässt, bekommt Seitenleiste und gewählten Modus zurück.
+        Nav.RegisterPropertyChangedCallback(ContentControl.ContentProperty, (_, _) =>
+        {
+            if (Nav.Content is not HomeView) Nav.IsPaneVisible = true;
+            ApplyRootTheme();
+        });
         Nav.Loaded += (_, _) =>
         {
             if (Nav.SettingsItem is NavigationViewItem settings) settings.Content = "Einstellungen";
@@ -460,6 +467,42 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    // ---------- Aussehen ----------
+
+    /// <summary>Die Startseite ist wie im Leitstand dunkel, wenn das so eingestellt ist. Alles andere folgt dem gewählten Modus.</summary>
+    private void ApplyRootTheme()
+    {
+        var home = _currentKey == "home" && Nav.Content is HomeView && ThemeService.Settings.homeDark;
+        Root.RequestedTheme = home ? ElementTheme.Dark : ThemeService.RequestedTheme;
+    }
+
+    /// <summary>Firmenname in der Titelleiste (aus den Einstellungen) und das rote Glühen der Wortmarke.</summary>
+    private void UpdateBranding()
+    {
+        var company = ThemeService.Settings.companyName.Trim();
+        CompanyLabel.Text = company.ToUpperInvariant();
+        CompanyLabel.Visibility = CompanyDivider.Visibility = Ui.Visible(company.Length > 0);
+        try
+        {
+            var colors = ThemeService.For(Root.ActualTheme).colors;
+            var compositor = ElementCompositionPreview.GetElementVisual(Wordmark).Compositor;
+            var shadow = compositor.CreateDropShadow();
+            shadow.BlurRadius = 18;
+            shadow.Offset = System.Numerics.Vector3.Zero;
+            var glow = Ui.ParseColor(colors.brand);
+            shadow.Color = Windows.UI.Color.FromArgb((byte)(Root.ActualTheme == ElementTheme.Dark ? 150 : 90), glow.R, glow.G, glow.B);
+            shadow.Mask = Wordmark.GetAlphaMask();
+            var visual = compositor.CreateSpriteVisual();
+            visual.Size = new System.Numerics.Vector2((float)Math.Max(Wordmark.ActualWidth, 70), (float)Math.Max(Wordmark.ActualHeight, 18));
+            visual.Shadow = shadow;
+            ElementCompositionPreview.SetElementChildVisual(WordmarkGlow, visual);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Wortmarke: " + ex.Message);
+        }
+    }
+
     // ---------- Navigation ----------
 
     /// <summary>Zeigt ein Postfach (oder die Startseite) und wählt es in der Seitenleiste aus.</summary>
@@ -481,14 +524,19 @@ public sealed partial class MainWindow : Window
         _currentKey = key;
         if (key == "home")
         {
+            // Die Startseite steht für sich, ohne Seitenleiste. Jede Kachel führt in ihre Liste.
+            Nav.IsPaneVisible = false;
             Nav.Content = new HomeView();
+            ApplyRootTheme();
             Ui.FadeIn(Nav.Content as UIElement);
             return;
         }
+        Nav.IsPaneVisible = true;
         _mailView ??= new MailView();
         if (Nav.Content != _mailView)
         {
             Nav.Content = _mailView;
+            ApplyRootTheme();
             Ui.FadeIn(Nav.Content as UIElement);
         }
         var search = key == "everything" ? SearchBox.Text.Trim() : null;
@@ -674,7 +722,7 @@ public sealed partial class MainWindow : Window
         var settings = AppCore.Engine.Settings();
         AppCore.Engine.SaveSettings(settings with { themeMode = IsDark ? ThemeMode.Light : ThemeMode.Dark });
         ThemeService.ReloadSettings();
-        Root.RequestedTheme = ThemeService.RequestedTheme;
+        ApplyRootTheme();
         if (Nav.Content is SettingsView) Nav.Content = new SettingsView();
     }
 
@@ -842,6 +890,18 @@ public sealed partial class MainWindow : Window
 
     private async void NewMail_Click(object sender, RoutedEventArgs e) => await ComposeAsync("new");
 
+    /// <summary>Für die Startseite, die keine Seitenleiste hat.</summary>
+    public void NewMail() => _ = ComposeAsync("new");
+
+    public void OpenSettings()
+    {
+        _currentKey = "settings";
+        _suppressSelection = true;
+        Nav.SelectedItem = Nav.SettingsItem;
+        _suppressSelection = false;
+        Nav.Content = new SettingsView();
+    }
+
     /// <summary>Fenster zum Schreiben öffnen: new, reply, reply-all oder forward (die letzten drei zu einer Mail).</summary>
     public async Task ComposeAsync(string kind, long messageId = 0)
     {
@@ -981,6 +1041,7 @@ public sealed partial class MainWindow : Window
 
     private void OnThemeChanged()
     {
+        UpdateBranding();
         UpdateCaptionButtons();
         UpdateAiButton();
         if (Nav.Content is HomeView home) _ = home.LoadAsync();
@@ -991,7 +1052,8 @@ public sealed partial class MainWindow : Window
     {
         ThemeService.Apply();
         _mailView = null; // mit neuen Schriften und Abständen neu aufbauen
-        Root.RequestedTheme = ThemeService.RequestedTheme;
+        ApplyRootTheme();
+        UpdateBranding();
         UpdateCaptionButtons();
         UpdateAiButton();
     }

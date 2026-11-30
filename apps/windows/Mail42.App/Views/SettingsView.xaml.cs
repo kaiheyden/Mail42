@@ -11,7 +11,7 @@ public sealed partial class SettingsView : UserControl
 {
     private static readonly string[] Fonts =
     {
-        "Systemschrift", "Segoe UI", "Aptos", "Calibri", "Arial", "Verdana", "Tahoma", "Georgia", "Cambria",
+        "Inter (Standard)", "Segoe UI", "Aptos", "Calibri", "Arial", "Verdana", "Tahoma", "Georgia", "Cambria",
     };
 
     private bool _loading = true;
@@ -37,6 +37,10 @@ public sealed partial class SettingsView : UserControl
         HomeToggle.IsOn = s.startOnHome;
         IntroToggle.IsOn = s.showIntro;
         NotifyToggle.IsOn = s.notifications;
+        HomeDarkToggle.IsOn = s.homeDark;
+        CompanyBox.Text = s.companyName;
+        _companyLogo = s.companyLogo;
+        ShowCompanyLogo();
         AiToggle.IsOn = s.aiEnabled;
         SignatureBox.Text = s.signature;
         AiProviderChoice.SelectedIndex = s.aiProvider == AiProvider.Local ? 1 : 0;
@@ -369,6 +373,40 @@ public sealed partial class SettingsView : UserControl
         if (App.Window != null) await App.Window.RefreshSidebarAsync();
     }
 
+    private string _companyLogo = string.Empty;
+
+    private void ShowCompanyLogo()
+    {
+        CompanyLogoText.Text = string.IsNullOrEmpty(_companyLogo) ? "Kein Logo gewählt." : System.IO.Path.GetFileName(_companyLogo);
+        CompanyLogoClear.IsEnabled = !string.IsNullOrEmpty(_companyLogo);
+    }
+
+    private async void CompanyLogoChoose_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var picker = new Windows.Storage.Pickers.FileOpenPicker();
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(App.Window));
+            foreach (var type in new[] { ".png", ".jpg", ".jpeg", ".ico", ".bmp", ".gif" }) picker.FileTypeFilter.Add(type);
+            var file = await picker.PickSingleFileAsync();
+            if (file == null) return;
+            _companyLogo = file.Path;
+            ShowCompanyLogo();
+            Save();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Firmenlogo wählen: " + ex);
+        }
+    }
+
+    private void CompanyLogoClear_Click(object sender, RoutedEventArgs e)
+    {
+        _companyLogo = string.Empty;
+        ShowCompanyLogo();
+        Save();
+    }
+
     private void Selection_Changed(object sender, SelectionChangedEventArgs e) => Save();
 
     private void Signature_LostFocus(object sender, RoutedEventArgs e) => Save();
@@ -387,6 +425,9 @@ public sealed partial class SettingsView : UserControl
             startOnHome = HomeToggle.IsOn,
             showIntro = IntroToggle.IsOn,
             notifications = NotifyToggle.IsOn,
+            homeDark = HomeDarkToggle.IsOn,
+            companyName = CompanyBox.Text.Trim(),
+            companyLogo = _companyLogo,
             aiEnabled = AiToggle.IsOn,
             aiProvider = AiProviderChoice.SelectedIndex == 1 ? AiProvider.Local : AiProvider.Claude,
             signature = SignatureBox.Text.Replace("\r\n", "\n").Replace('\r', '\n').TrimEnd(),

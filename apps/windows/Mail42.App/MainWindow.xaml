@@ -11,26 +11,32 @@
         </Grid.RowDefinitions>
 
         <!-- Eigene Titelleiste: links „Deep Thought“ (zeigt, ob Mail42 arbeitet), Mitte Suche, rechts KI und Hell/Dunkel. -->
-        <Grid x:Name="AppTitleBar" Height="44">
+        <Grid x:Name="AppTitleBar" Height="48">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="TitleSidebarColumn" Width="232" />
+                <ColumnDefinition x:Name="TitleSidebarColumn" Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition x:Name="CaptionColumn" Width="140" />
             </Grid.ColumnDefinitions>
-            <Border Background="{ThemeResource M42Sidebar}" />
-            <Border Grid.Column="1" Grid.ColumnSpan="3" Background="{ThemeResource M42Background}"
-                    BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,0,0,1" />
+            <Border Grid.ColumnSpan="4" Background="{ThemeResource M42Page}" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,0,0,1" />
 
-            <StackPanel Margin="18,0,8,0" VerticalAlignment="Center" Orientation="Horizontal" Spacing="10">
+            <!-- Wie im Leitstand: Deep Thought, Wortmarke, Firmenname, dann was Mail42 gerade tut. -->
+            <StackPanel Margin="20,0,8,0" VerticalAlignment="Center" Orientation="Horizontal" Spacing="12">
                 <views:OrbitLogo x:Name="Orbit" VerticalAlignment="Center" />
-                <TextBlock x:Name="StatusText" MaxWidth="176" VerticalAlignment="Center" FontSize="12" LineHeight="15"
-                           Foreground="{ThemeResource M42TextSecondary}" MaxLines="2" Text="Mail42"
-                           TextTrimming="CharacterEllipsis" TextWrapping="Wrap" />
+                <Grid VerticalAlignment="Center">
+                    <Canvas x:Name="WordmarkGlow" />
+                    <TextBlock x:Name="Wordmark" CharacterSpacing="80" FontFamily="{StaticResource M42Wordmark}" FontSize="14"
+                               Foreground="{ThemeResource M42TextPrimary}" Text="MAIL42" />
+                </Grid>
+                <Border x:Name="CompanyDivider" Width="1" Height="16" Background="{ThemeResource M42Separator}" Visibility="Collapsed" />
+                <TextBlock x:Name="CompanyLabel" MaxWidth="260" VerticalAlignment="Center" CharacterSpacing="80" FontSize="11" FontWeight="Medium"
+                           Foreground="{ThemeResource M42TextSecondary}" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
+                <TextBlock x:Name="StatusText" MaxWidth="220" VerticalAlignment="Center" FontSize="12"
+                           Foreground="{ThemeResource M42TextSecondary}" Text="" TextTrimming="CharacterEllipsis" />
             </StackPanel>
 
             <TextBox x:Name="SearchBox" Grid.Column="1" Height="30" MinHeight="30" MaxWidth="420" Margin="16,0,16,0"
-                     Padding="12,5,8,5" VerticalAlignment="Center" Background="{ThemeResource M42Surface}" BorderThickness="0" CornerRadius="8" FontSize="13"
+                     Padding="12,5,8,5" VerticalAlignment="Center" Background="{ThemeResource M42Surface}" BorderThickness="0" CornerRadius="15" FontSize="13"
                      KeyDown="SearchBox_KeyDown" PlaceholderText="Suchen in allen Konten   (Strg+K)" TextChanged="SearchBox_TextChanged">
                 <TextBox.KeyboardAccelerators>
                     <KeyboardAccelerator Key="K" Invoked="FocusSearch_Invoked" Modifiers="Control" />
@@ -107,9 +113,9 @@
                 <TextBlock x:Name="ToastText" Margin="0,0,8,0" VerticalAlignment="Center" FontSize="13"
                            Foreground="{ThemeResource M42Background}" />
                 <Button x:Name="ToastUndo" Height="30" MinHeight="30" Padding="10,0,10,0" VerticalAlignment="Center"
-                        Background="{ThemeResource M42Accent}" BorderThickness="0" Click="ToastUndo_Click" CornerRadius="7"
+                        Background="{ThemeResource M42Background}" BorderThickness="0" Click="ToastUndo_Click" CornerRadius="7"
                         ToolTipService.ToolTip="Rückgängig (Strg+Z)" Visibility="Collapsed">
-                    <TextBlock FontSize="12.5" FontWeight="SemiBold" Foreground="White" Text="Rückgängig" />
+                    <TextBlock FontSize="12.5" FontWeight="SemiBold" Foreground="{ThemeResource M42TextPrimary}" Text="Rückgängig" />
                 </Button>
             </StackPanel>
         </Border>

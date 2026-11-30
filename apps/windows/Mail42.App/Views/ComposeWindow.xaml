@@ -29,7 +29,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <Button x:Name="SendButton" Height="34" Padding="14,0,16,0" Click="Send_Click" Style="{StaticResource AccentButtonStyle}"
+            <Button x:Name="SendButton" Height="34" Padding="14,0,16,0" Click="Send_Click" Background="{ThemeResource M42Brand}" Foreground="{ThemeResource M42OnBrand}" BorderThickness="0" CornerRadius="9" FontWeight="SemiBold"
                     ToolTipService.ToolTip="Senden (Strg+Eingabe)">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon FontSize="14" Glyph="&#xE724;" />

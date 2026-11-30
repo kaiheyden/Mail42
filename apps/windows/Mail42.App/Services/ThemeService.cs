@@ -28,7 +28,9 @@ public static class ThemeService
         res.ThemeDictionaries["Dark"] = Build(Dark);
 
         var t = Light.typography;
-        var font = new FontFamily(string.IsNullOrWhiteSpace(t.fontFamily) ? "Segoe UI Variable Text, Segoe UI" : t.fontFamily);
+        // Ohne eigene Wahl: Inter, wie im Leitstand. Die Schrift liegt der App bei.
+        var font = new FontFamily(string.IsNullOrWhiteSpace(t.fontFamily) ? InterFont : t.fontFamily);
+        res["M42Wordmark"] = new FontFamily(JostFont);
         res["M42Font"] = font;
         res["ContentControlThemeFontFamily"] = font;
         res["M42Display"] = t.display;
@@ -57,6 +59,11 @@ public static class ThemeService
     /// <summary>Nur die Einstellungen neu lesen (z. B. nach KI an/aus), ohne Farben neu aufzubauen.</summary>
     public static void ReloadSettings() => Settings = AppCore.Engine.Settings();
 
+    public const string InterFont = "ms-appx:///Assets/Fonts/Inter.ttf#Inter, Segoe UI Variable Text, Segoe UI";
+
+    /// <summary>Nur für die Wortmarke MAIL42 und den Firmennamen.</summary>
+    public const string JostFont = "ms-appx:///Assets/Fonts/Jost.ttf#Jost, Century Gothic, Segoe UI";
+
     public static ElementTheme RequestedTheme => Settings.themeMode switch
     {
         ThemeMode.Light => ElementTheme.Light,
@@ -71,6 +78,11 @@ public static class ThemeService
         var c = theme.colors;
         var d = new ResourceDictionary();
         void Brush(string key, string hex) => d[key] = new SolidColorBrush(Ui.ParseColor(hex));
+        Brush("M42Page", c.page);
+        Brush("M42Card", c.card);
+        Brush("M42Brand", c.brand);
+        Brush("M42OnBrand", c.onBrand);
+        Brush("M42Link", c.link);
         Brush("M42Background", c.background);
         Brush("M42Sidebar", c.sidebar);
         Brush("M42List", c.list);
@@ -116,6 +128,21 @@ public static class ThemeService
         Brush("TextControlBorderBrushPointerOver", c.separator);
         Brush("TextControlPlaceholderForeground", c.textSecondary);
         Brush("TextControlPlaceholderForegroundPointerOver", c.textSecondary);
+        // Gefüllte Knöpfe in Textfarbe, wie im Leitstand. Rot bleibt dem Wenigen vorbehalten, das zählt.
+        Brush("AccentButtonBackground", c.accent);
+        Brush("AccentButtonBackgroundPointerOver", c.textSecondary);
+        Brush("AccentButtonBackgroundPressed", c.textSecondary);
+        Brush("AccentButtonForeground", c.onAccent);
+        Brush("AccentButtonForegroundPointerOver", c.onAccent);
+        Brush("AccentButtonForegroundPressed", c.onAccent);
+        Brush("AccentButtonBorderBrush", c.accent);
+        Brush("AccentButtonBorderBrushPointerOver", c.textSecondary);
+        Brush("AccentButtonBorderBrushPressed", c.textSecondary);
+        Brush("HyperlinkButtonForeground", c.link);
+        Brush("HyperlinkButtonForegroundPointerOver", c.textPrimary);
+        Brush("HyperlinkButtonForegroundPressed", c.textSecondary);
+        Brush("TextOnAccentFillColorPrimaryBrush", c.onAccent);
+        Brush("TextOnAccentFillColorSelectedTextBrush", c.onAccent);
         d["SystemAccentColor"] = Ui.ParseColor(c.accent);
         return d;
     }

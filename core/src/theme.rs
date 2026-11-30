@@ -9,6 +9,10 @@ use crate::settings::{AppSettings, Density, FontScale};
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ThemeColors {
+    /// Grund der Seite: Startseite, Spalte mit der Mail-Liste.
+    pub page: String,
+    /// Karten und Kacheln auf dem Grund, mit feiner Haarlinie.
+    pub card: String,
     /// Hintergrund des Fensters / Lesebereichs.
     pub background: String,
     /// Seitenleiste links (leicht abgesetzt, wie in Mac Mail).
@@ -27,10 +31,16 @@ pub struct ThemeColors {
     pub text_secondary: String,
     pub text_tertiary: String,
     pub separator: String,
-    /// Die eine Akzentfarbe.
+    /// Gefüllte Knöpfe und Schalter: die Textfarbe, wie im Leitstand.
     pub accent: String,
     /// Text auf Akzentfläche.
     pub on_accent: String,
+    /// Klug-Rot. Nur für Ungelesen-Punkte, das Glühen der Wichtig-Kachel, den Senden-Knopf und Deep Thought.
+    pub brand: String,
+    pub on_brand: String,
+    /// Dasselbe Rot, durchscheinend, für das Glühen.
+    pub brand_glow: String,
+    pub link: String,
     /// Ausgewählte Zeile in Liste und Seitenleiste.
     pub selection: String,
     pub hover: String,
@@ -97,9 +107,9 @@ pub struct IntroSpec {
 
 pub(crate) fn intro() -> IntroSpec {
     IntroSpec {
-        background: s("#070A14"),
-        text: s("#EEF2FF"),
-        accent: s("#5B8CFF"),
+        background: s("#000000"),
+        text: s("#F2F2EF"),
+        accent: s("#FF4D6A"),
         answer: s("42"),
         wordmark: s("MAIL42"),
         tagline: s("Die Antwort auf die Frage nach Mails, dem Universum und dem ganzen Rest."),
@@ -114,51 +124,63 @@ fn s(v: &str) -> String {
 
 pub(crate) fn light_colors() -> ThemeColors {
     ThemeColors {
+        page: s("#FAFAF9"),
+        card: s("#FFFFFF"),
         background: s("#FFFFFF"),
-        sidebar: s("#F4F4F6"),
-        list: s("#FFFFFF"),
-        surface: s("#F0F0F3"),
-        surface_hover: s("#E9E9ED"),
-        surface_strong: s("#E4E4E9"),
-        ai_background: s("#F3F6FD"),
-        text_primary: s("#1D1D1F"),
-        text_secondary: s("#68686D"),
-        text_tertiary: s("#76767B"),
-        separator: s("#E6E6EB"),
-        accent: s("#0A6CFF"),
+        sidebar: s("#F1F1EE"),
+        list: s("#FAFAF9"),
+        surface: s("#F1F1EE"),
+        surface_hover: s("#EBEBE7"),
+        surface_strong: s("#E2E2DD"),
+        ai_background: s("#F1F1EE"),
+        text_primary: s("#1C1C1A"),
+        text_secondary: s("#6E6E69"),
+        text_tertiary: s("#757570"),
+        separator: s("#EBEBE7"),
+        accent: s("#1C1C1A"),
         on_accent: s("#FFFFFF"),
-        selection: s("#E3EDFF"),
-        hover: s("#EFEFF2"),
-        unread_dot: s("#0A6CFF"),
+        brand: s("#E4002B"),
+        on_brand: s("#FFFFFF"),
+        brand_glow: s("#33E4002B"),
+        link: s("#0068D9"),
+        selection: s("#E6E6E1"),
+        hover: s("#EFEFEC"),
+        unread_dot: s("#E4002B"),
         flag: s("#FF9500"),
-        danger: s("#D93A3F"),
-        success: s("#1F7A4D"),
+        danger: s("#C4001F"),
+        success: s("#0A7A3D"),
         success_background: s("#E6F4EC"),
     }
 }
 
 pub(crate) fn dark_colors() -> ThemeColors {
     ThemeColors {
-        background: s("#1C1C1E"),
-        sidebar: s("#232326"),
-        list: s("#1C1C1E"),
-        surface: s("#2C2C2F"),
-        surface_hover: s("#333337"),
-        surface_strong: s("#3A3A3E"),
-        ai_background: s("#22283A"),
-        text_primary: s("#F2F2F4"),
-        text_secondary: s("#A3A3A9"),
-        text_tertiary: s("#8E8E94"),
-        separator: s("#333337"),
-        accent: s("#3D8BFF"),
-        on_accent: s("#FFFFFF"),
-        selection: s("#1F3A66"),
-        hover: s("#2A2A2D"),
-        unread_dot: s("#3D8BFF"),
+        page: s("#000000"),
+        card: s("#0D0D0D"),
+        background: s("#0D0D0D"),
+        sidebar: s("#1A1A19"),
+        list: s("#000000"),
+        surface: s("#1A1A19"),
+        surface_hover: s("#222221"),
+        surface_strong: s("#2E2E2C"),
+        ai_background: s("#1A1A19"),
+        text_primary: s("#F2F2EF"),
+        text_secondary: s("#A3A39E"),
+        text_tertiary: s("#8F8F8A"),
+        separator: s("#262624"),
+        accent: s("#F2F2EF"),
+        on_accent: s("#000000"),
+        brand: s("#FF4D6A"),
+        on_brand: s("#000000"),
+        brand_glow: s("#38FF4D6A"),
+        link: s("#0A84FF"),
+        selection: s("#2A2A28"),
+        hover: s("#1F1F1E"),
+        unread_dot: s("#FF4D6A"),
         flag: s("#FF9F0A"),
-        danger: s("#E5484D"),
-        success: s("#6FD39C"),
-        success_background: s("#183A2A"),
+        danger: s("#FF6B81"),
+        success: s("#52D48F"),
+        success_background: s("#12301F"),
     }
 }
 
@@ -202,9 +224,9 @@ pub(crate) fn build_theme(settings: &AppSettings, dark: bool) -> Theme {
             sidebar_width: 232.0,
             list_width: 384.0,
             corner_radius: 8.0,
-            tile_radius: 14.0,
+            tile_radius: 20.0,
             tile_min_width: 300.0,
-            tile_spacing: 16.0,
+            tile_spacing: 12.0,
             // Entwurf „Klar“: keine Absender-Kreise in der Liste.
             avatar_size: 0.0,
         },
@@ -248,6 +270,12 @@ mod tests {
                 c.success_background,
                 c.surface_strong,
                 c.ai_background,
+                c.page,
+                c.card,
+                c.brand,
+                c.on_brand,
+                c.brand_glow,
+                c.link,
             ] {
                 assert!(valid(&v), "{v}");
             }

@@ -49,7 +49,7 @@ public sealed partial class OrbitLogo : UserControl
         Ring.Stroke = Ui.Brush(_state == OrbitState.Error ? colors.flag : colors.surfaceStrong);
         Dot.Fill = Ui.Brush(_state switch
         {
-            OrbitState.Busy => colors.accent,
+            OrbitState.Busy => colors.brand,
             OrbitState.Error => colors.flag,
             _ => colors.textTertiary,
         });

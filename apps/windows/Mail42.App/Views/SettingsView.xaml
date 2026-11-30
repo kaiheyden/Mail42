@@ -41,6 +41,25 @@
                 </StackPanel>
             </Border>
 
+            <TextBlock Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="Startseite und Firma" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel Spacing="16">
+                    <ToggleSwitch x:Name="HomeDarkToggle" Header="Startseite immer dunkel zeigen" OffContent="Aus" OnContent="Ein" Toggled="Toggle_Changed" />
+                    <TextBox x:Name="CompanyBox" MaxWidth="360" HorizontalAlignment="Left" MinWidth="260" Header="Firmenname (steht oben neben MAIL42)"
+                             LostFocus="Signature_LostFocus" PlaceholderText="Zum Beispiel Sicherheitstechnik Klug" />
+                    <StackPanel Spacing="8">
+                        <TextBlock Foreground="{ThemeResource M42TextPrimary}" Text="Firmenlogo auf der Startseite" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="CompanyLogoChoose" Click="CompanyLogoChoose_Click" Content="Logo wählen …" />
+                            <Button x:Name="CompanyLogoClear" Click="CompanyLogoClear_Click" Content="Logo entfernen" />
+                        </StackPanel>
+                        <TextBlock x:Name="CompanyLogoText" FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap"
+                               Text="Die Kacheln der Startseite stellst du direkt dort über „Anpassen“ zusammen: hinzufügen, entfernen, verschieben und in der Größe ändern." />
+                </StackPanel>
+            </Border>
+
             <TextBlock Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="Schreiben" />
             <Border Style="{StaticResource Card}">
                 <StackPanel Spacing="8">

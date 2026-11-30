@@ -337,6 +337,22 @@ pub struct HomeWidget {
     pub cards: Vec<HomeCard>,
     /// Text, wenn die Kachel nichts zu zeigen hat.
     pub empty_text: String,
+    /// Kurze Zeile unter der Zahl, z. B. „12 ungelesen“ oder „seit 4 Tagen · Hausverwaltung · Zugang“.
+    pub hint: String,
+    /// Initialen der ersten Absender für die kleinen Kreise der großen Kachel.
+    pub faces: Vec<String>,
+    /// „Andreas Klug, Petra Weiß und 1 weitere“
+    pub people: String,
+    /// Was die Zahl zählt, z. B. „Mails brauchen dich“.
+    pub caption: String,
+}
+
+/// Ein Fach unter „Alles andere“ auf der Startseite.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct HomeChip {
+    pub title: String,
+    pub count: u32,
+    pub mailbox_key: String,
 }
 
 /// Eine Kachel, die sich noch hinzufügen lässt.
@@ -364,6 +380,8 @@ pub struct HomeScreen {
     pub widgets: Vec<HomeWidget>,
     /// Kacheln, die gerade nicht auf der Seite liegen.
     pub available: Vec<HomeChoice>,
+    /// „Alles andere“: Kategorien und Newsletter mit Anzahl.
+    pub chips: Vec<HomeChip>,
     pub ai_enabled: bool,
     /// Kleiner Hinweis ganz unten: woher die Texte kommen.
     pub note: String,

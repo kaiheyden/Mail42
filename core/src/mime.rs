@@ -377,7 +377,7 @@ table{{max-width:100%;}}
         fg = css_color(&c.text_primary),
         fg2 = css_color(&c.text_secondary),
         sep = css_color(&c.separator),
-        accent = css_color(&c.accent),
+        accent = css_color(&c.link),
         size = t.reading,
     )
 }

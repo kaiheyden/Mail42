@@ -1,20 +1,31 @@
+using System.Numerics;
 using Mail42.Core;
 using Mail42.Services;
 using Microsoft.UI;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Microsoft.UI.Xaml.Shapes;
 
 namespace Mail42.Views;
 
 /// <summary>
-/// Startseite: Begrüßung, ein Satz und Kacheln. Über „Anpassen“ lassen sich Kacheln hinzufügen,
-/// entfernen, verschieben und in der Größe ändern. Inhalt und Regeln kommen komplett aus dem Kern.
+/// Startseite im Stil des Leitstands: Begrüßung, Kacheln in einem Raster mit vier Spalten und darunter „Alles andere“.
+/// Über „Anpassen“ lassen sich Kacheln hinzufügen, entfernen, verschieben und in der Größe ändern.
+/// Inhalt und Regeln kommen komplett aus dem Kern.
 /// </summary>
 public sealed partial class HomeView : UserControl
 {
+    private const int Columns = 4;
+    private const double RowHeight = 164;
+
     private List<HomeWidget> _widgets = new();
     private List<HomeChoice> _available = new();
+    private List<HomeChip> _chips = new();
     private bool _editing;
     private bool _shown;
 
@@ -35,8 +46,9 @@ public sealed partial class HomeView : UserControl
             Note.Text = home.note;
             _widgets = home.widgets;
             _available = home.available;
-            Build();
-            if (!_shown) Ui.FadeIn(Tiles, 220);
+            _chips = home.chips;
+            ShowLogo();
+            Build(rise: !_shown);
             _shown = true;
         }
         catch (Exception ex)
@@ -46,14 +58,38 @@ public sealed partial class HomeView : UserControl
         }
     }
 
+    /// <summary>Das Firmenlogo aus den Einstellungen, oben rechts.</summary>
+    private void ShowLogo()
+    {
+        var path = ThemeService.Settings.companyLogo;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
+            {
+                Logo.Background = new ImageBrush { ImageSource = new BitmapImage(new Uri(path)), Stretch = Stretch.UniformToFill };
+                Logo.Visibility = Visibility.Visible;
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Firmenlogo: " + ex.Message);
+        }
+        Logo.Visibility = Visibility.Collapsed;
+    }
+
     /// <summary>Den Anpassen-Modus ein- oder ausschalten (auch für die Bildschirmfotos).</summary>
     public void SetEditing(bool on)
     {
         _editing = on;
-        Build();
+        Build(rise: false);
     }
 
     private void Edit_Click(object sender, RoutedEventArgs e) => SetEditing(!_editing);
+
+    private void NewMail_Click(object sender, RoutedEventArgs e) => App.Window?.NewMail();
+
+    private void Settings_Click(object sender, RoutedEventArgs e) => App.Window?.OpenSettings();
 
     private async void Reset_Click(object sender, RoutedEventArgs e)
     {
@@ -70,20 +106,24 @@ public sealed partial class HomeView : UserControl
 
     // ---------- Aufbau ----------
 
-    private static int Span(HomeSize size) => size switch
+    private static (int Width, int Height) Span(HomeSize size) => size switch
     {
-        HomeSize.Small => 2,
-        HomeSize.Medium => 3,
-        _ => 6,
+        HomeSize.Small => (1, 1),
+        HomeSize.Medium => (2, 1),
+        _ => (2, 2),
     };
 
-    /// <summary>Kacheln der Reihe nach in Zeilen mit sechs Spalten legen: klein 2, mittel 3, groß 6.</summary>
-    private void Build()
+    /// <summary>
+    /// Legt die Kacheln der Reihe nach ins Raster: jede auf den ersten freien Platz, an den sie passt.
+    /// So bleiben keine Löcher, und die gewählte Reihenfolge bleibt erkennbar.
+    /// </summary>
+    private void Build(bool rise)
     {
         var colors = ThemeService.For(ActualTheme).colors;
         EditButton.Content = _editing ? "Fertig" : "Anpassen";
         ResetButton.Visibility = Ui.Visible(_editing);
         AddButton.Visibility = Ui.Visible(_editing && _available.Count > 0);
+        NewMailButton.Visibility = SettingsButton.Visibility = Ui.Visible(!_editing);
         EmptyHint.Visibility = Ui.Visible(_widgets.Count == 0);
 
         var add = new MenuFlyout();
@@ -96,113 +136,321 @@ public sealed partial class HomeView : UserControl
         AddButton.Flyout = add;
 
         Tiles.Children.Clear();
-        Grid? row = null;
-        var used = 0;
+        Tiles.RowDefinitions.Clear();
+        var taken = new List<bool[]>();
+        bool Free(int row, int column, int width, int height)
+        {
+            for (var r = row; r < row + height; r++)
+            {
+                while (taken.Count <= r) taken.Add(new bool[Columns]);
+                for (var c = column; c < column + width; c++)
+                {
+                    if (taken[r][c]) return false;
+                }
+            }
+            return true;
+        }
+
         for (var i = 0; i < _widgets.Count; i++)
         {
             var widget = _widgets[i];
-            var span = Span(widget.size);
-            if (row == null || used + span > 6)
+            var (width, height) = Span(widget.size);
+            var placed = false;
+            for (var row = 0; !placed; row++)
             {
-                row = new Grid { ColumnSpacing = 12 };
-                for (var c = 0; c < 6; c++) row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                Tiles.Children.Add(row);
-                used = 0;
+                for (var column = 0; column + width <= Columns && !placed; column++)
+                {
+                    if (!Free(row, column, width, height)) continue;
+                    for (var r = row; r < row + height; r++)
+                    {
+                        for (var c = column; c < column + width; c++) taken[r][c] = true;
+                    }
+                    var tile = MakeTile(widget, i, colors);
+                    Grid.SetRow(tile, row);
+                    Grid.SetColumn(tile, column);
+                    Grid.SetRowSpan(tile, height);
+                    Grid.SetColumnSpan(tile, width);
+                    Tiles.Children.Add(tile);
+                    if (rise) RiseIn(tile, i * 70);
+                    placed = true;
+                }
             }
-            var tile = MakeTile(widget, i, colors);
-            Grid.SetColumn(tile, used);
-            Grid.SetColumnSpan(tile, span);
-            row.Children.Add(tile);
-            used += span;
         }
+        // Nur so viele Zeilen, wie wirklich belegt sind.
+        var rows = taken.FindLastIndex(r => r.Any(x => x)) + 1;
+        for (var r = 0; r < rows; r++) Tiles.RowDefinitions.Add(new RowDefinition { Height = new GridLength(RowHeight) });
+
+        BuildChips(colors);
     }
+
+    private void BuildChips(ThemeColors colors)
+    {
+        var chips = new List<UIElement>();
+        foreach (var chip in _chips)
+        {
+            var text = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            text.Children.Add(new TextBlock { Text = chip.title, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Ui.Brush(colors.textPrimary) });
+            text.Children.Add(new TextBlock { Text = chip.count.ToString(), FontSize = 13, Foreground = Ui.Brush(colors.textSecondary) });
+            var button = new Button
+            {
+                Content = text,
+                Tag = chip.mailboxKey,
+                Height = 34,
+                MinHeight = 34,
+                Padding = new Thickness(14, 0, 14, 0),
+                CornerRadius = new CornerRadius(17),
+                Background = Ui.Brush(colors.card),
+                BorderBrush = Ui.Brush(colors.separator),
+                BorderThickness = new Thickness(1),
+            };
+            Calm(button, colors);
+            button.Click += Open_Click;
+            chips.Add(button);
+        }
+        Chips.ItemsSource = chips;
+        ChipRow.Visibility = Ui.Visible(chips.Count > 0 && !_editing);
+    }
+
+    /// <summary>Knöpfe auf der Startseite ändern beim Überfahren nur leicht die Fläche, nicht die Schriftfarbe.</summary>
+    private static void Calm(Button button, ThemeColors colors)
+    {
+        var card = Ui.Brush(colors.card);
+        var hover = Ui.Brush(colors.surface);
+        var line = Ui.Brush(colors.separator);
+        var strong = Ui.Brush(colors.surfaceStrong);
+        var text = Ui.Brush(colors.textPrimary);
+        button.Resources["ButtonBackground"] = card;
+        button.Resources["ButtonBackgroundPointerOver"] = hover;
+        button.Resources["ButtonBackgroundPressed"] = hover;
+        button.Resources["ButtonBorderBrush"] = line;
+        button.Resources["ButtonBorderBrushPointerOver"] = strong;
+        button.Resources["ButtonBorderBrushPressed"] = strong;
+        button.Resources["ButtonForeground"] = text;
+        button.Resources["ButtonForegroundPointerOver"] = text;
+        button.Resources["ButtonForegroundPressed"] = text;
+    }
+
+    private static TextBlock Label(string text, ThemeColors colors) => new()
+    {
+        Text = text.ToUpperInvariant(),
+        FontSize = 11,
+        FontWeight = FontWeights.Medium,
+        CharacterSpacing = 80,
+        Foreground = Ui.Brush(colors.textSecondary),
+        TextTrimming = TextTrimming.CharacterEllipsis,
+    };
 
     private FrameworkElement MakeTile(HomeWidget widget, int index, ThemeColors colors)
     {
         var primary = Ui.Brush(colors.textPrimary);
-        var secondary = Ui.Brush(colors.textSecondary);
-        var separator = Ui.Brush(colors.separator);
-        var stack = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Top };
+        var soft = Ui.Brush(colors.textSecondary);
+        var empty = widget.count == 0;
 
-        if (widget.size == HomeSize.Small)
+        // Oben die Beschriftung, unten Zahl und Hinweis.
+        var content = new Grid { Padding = widget.size == HomeSize.Large ? new Thickness(24, 22, 24, 22) : new Thickness(20, 18, 20, 18) };
+        content.Children.Add(Label(widget.title, colors));
+
+        var bottom = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom };
+        var number = new TextBlock
         {
-            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-            content.Children.Add(new TextBlock { Text = widget.count.ToString(), FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = primary, VerticalAlignment = VerticalAlignment.Center });
-            content.Children.Add(new TextBlock { Text = widget.title, FontSize = 13, Foreground = secondary, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
-            var button = new Button
-            {
-                Content = content,
-                Tag = widget.mailboxKey,
-                Padding = new Thickness(16, 10, 16, 11),
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Left,
-                Background = Ui.Brush(colors.surface),
-                BorderThickness = new Thickness(0),
-                CornerRadius = new CornerRadius(12),
-            };
-            button.Click += Open_Click;
-            stack.Children.Add(button);
-        }
-        else
+            Text = widget.count.ToString(),
+            Foreground = primary,
+            FontSize = widget.size switch { HomeSize.Large => 112, HomeSize.Medium => 54, _ => 46 },
+            FontWeight = widget.size == HomeSize.Large ? FontWeights.ExtraLight : FontWeights.Light,
+            CharacterSpacing = widget.size == HomeSize.Large ? -60 : -45,
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+            LineHeight = widget.size switch { HomeSize.Large => 112, HomeSize.Medium => 56, _ => 48 },
+        };
+        var hint = empty ? widget.emptyText : widget.hint;
+
+        switch (widget.size)
         {
-            var header = new Grid { Margin = new Thickness(20, 12, 12, 8) };
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            header.Children.Add(new TextBlock { Text = widget.title, FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = primary, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
-            if (widget.count > 0)
-            {
-                var more = new HyperlinkButton { Content = widget.count > widget.cards.Count ? $"Alle {widget.count} anzeigen" : "Öffnen", Tag = widget.mailboxKey, Padding = new Thickness(6, 2, 6, 2), FontSize = 12 };
-                more.Click += Open_Click;
-                Grid.SetColumn(more, 1);
-                header.Children.Add(more);
-            }
-
-            var body = new StackPanel();
-            body.Children.Add(header);
-            if (widget.cards.Count == 0)
-            {
-                body.Children.Add(new TextBlock { Text = widget.emptyText, Margin = new Thickness(20, 0, 20, 16), FontSize = 14, Foreground = secondary, TextWrapping = TextWrapping.Wrap });
-            }
-            foreach (var card in widget.cards)
-            {
-                var text = new StackPanel { Spacing = 2 };
-                text.Children.Add(new TextBlock { Text = card.sender, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = primary, TextTrimming = TextTrimming.CharacterEllipsis });
-                text.Children.Add(new TextBlock { Text = card.title, FontSize = 13.5, Foreground = primary, TextTrimming = TextTrimming.CharacterEllipsis });
-                if (widget.size == HomeSize.Large)
-                    text.Children.Add(new TextBlock { Text = card.line, FontSize = 12.5, Foreground = secondary, MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis });
-
-                var line = new Grid { ColumnSpacing = 16 };
-                line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                line.Children.Add(text);
-                var time = new TextBlock { Text = card.time, FontSize = 12, Foreground = secondary, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, 0, 0) };
-                Grid.SetColumn(time, 1);
-                line.Children.Add(time);
-
-                var button = new Button
+            case HomeSize.Large:
+                bottom.Children.Add(number);
+                bottom.Children.Add(new TextBlock { Text = empty ? widget.emptyText : widget.caption, FontSize = 14, Foreground = primary, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap });
+                if (!empty && widget.faces.Count > 0)
                 {
-                    Content = line,
-                    Tag = new CardTarget(widget.mailboxKey, card.messageId),
-                    Padding = new Thickness(20, 10, 20, 11),
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                    Background = new SolidColorBrush(Colors.Transparent),
-                    BorderBrush = separator,
-                    BorderThickness = new Thickness(0, 1, 0, 0),
-                    CornerRadius = new CornerRadius(0),
-                };
-                button.Click += Card_Click;
-                body.Children.Add(button);
-            }
-            stack.Children.Add(new Border { Child = body, BorderBrush = separator, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12) });
+                    var people = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
+                    for (var f = 0; f < widget.faces.Count; f++)
+                    {
+                        people.Children.Add(new Border
+                        {
+                            Width = 26,
+                            Height = 26,
+                            CornerRadius = new CornerRadius(13),
+                            Margin = new Thickness(f == 0 ? 0 : -7, 0, 0, 0),
+                            Background = Ui.Brush(colors.surface),
+                            BorderBrush = Ui.Brush(colors.card),
+                            BorderThickness = new Thickness(2),
+                            Child = new TextBlock { Text = widget.faces[f], FontSize = 9.5, FontWeight = FontWeights.Medium, Foreground = primary, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+                        });
+                    }
+                    people.Children.Add(new TextBlock { Text = widget.people, FontSize = 12.5, Foreground = soft, Margin = new Thickness(9, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+                    bottom.Children.Add(people);
+                }
+                else if (!empty && widget.hint.Length > 0)
+                {
+                    bottom.Children.Add(new TextBlock { Text = widget.hint, FontSize = 12.5, Foreground = soft, Margin = new Thickness(0, 8, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis });
+                }
+                break;
+            case HomeSize.Medium:
+                var line = new Grid { ColumnSpacing = 16 };
+                line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                line.Children.Add(number);
+                var side = new TextBlock { Text = hint, FontSize = 12.5, Foreground = soft, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 7), TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis };
+                Grid.SetColumn(side, 1);
+                line.Children.Add(side);
+                bottom.Children.Add(line);
+                break;
+            default:
+                bottom.Children.Add(number);
+                bottom.Children.Add(new TextBlock { Text = hint, FontSize = 12.5, Foreground = soft, Margin = new Thickness(0, 7, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis });
+                break;
+        }
+        content.Children.Add(bottom);
+
+        // Kartenfläche mit Haarlinie. Die Wichtig-Kachel glüht oben rechts in Klug-Rot.
+        var card = new Grid { CornerRadius = new CornerRadius(20) };
+        if (widget.kind == "reply" && widget.size == HomeSize.Large && !empty) card.Children.Add(Glow(colors));
+        card.Children.Add(content);
+
+        if (_editing)
+        {
+            var bar = MakeEditBar(widget, index);
+            bar.HorizontalAlignment = HorizontalAlignment.Right;
+            bar.VerticalAlignment = VerticalAlignment.Top;
+            bar.Margin = new Thickness(0, 10, 10, 0);
+            card.Children.Add(bar);
+            return new Border
+            {
+                Child = card,
+                Background = Ui.Brush(colors.card),
+                BorderBrush = Ui.Brush(colors.surfaceStrong),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(20),
+            };
         }
 
-        if (_editing) stack.Children.Add(MakeEditBar(widget, index));
-        return stack;
+        var button = new Button
+        {
+            Content = card,
+            Tag = widget.mailboxKey,
+            Padding = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Background = Ui.Brush(colors.card),
+            BorderBrush = Ui.Brush(colors.separator),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(20),
+            IsEnabled = widget.mailboxKey.Length > 0,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"{widget.title}: {widget.count}");
+        Calm(button, colors);
+        button.Resources["ButtonBackgroundPointerOver"] = Ui.Brush(colors.card);
+        button.Resources["ButtonBackgroundPressed"] = Ui.Brush(colors.surface);
+        button.Resources["ButtonBackgroundDisabled"] = Ui.Brush(colors.card);
+        button.Resources["ButtonBorderBrushDisabled"] = Ui.Brush(colors.separator);
+        button.Click += Open_Click;
+        if (Ui.AnimationsEnabled)
+        {
+            // Beim Überfahren hebt sich die Kachel ein wenig.
+            button.TranslationTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(300) };
+            button.PointerEntered += (_, _) => button.Translation = new Vector3(0, -3, 0);
+            button.PointerExited += (_, _) => button.Translation = Vector3.Zero;
+            button.PointerCanceled += (_, _) => button.Translation = Vector3.Zero;
+        }
+        return button;
     }
 
-    /// <summary>Leiste unter jeder Kachel im Anpassen-Modus: nach vorn, nach hinten, Größe, entfernen.</summary>
-    private FrameworkElement MakeEditBar(HomeWidget widget, int index)
+    /// <summary>Das rote Glühen der Wichtig-Kachel: ein weicher Kreis oben rechts, der langsam atmet.</summary>
+    private static FrameworkElement Glow(ThemeColors colors)
+    {
+        var glow = Ui.ParseColor(colors.brandGlow);
+        var brush = new RadialGradientBrush { Center = new Windows.Foundation.Point(0.5, 0.5), RadiusX = 0.5, RadiusY = 0.5, GradientOrigin = new Windows.Foundation.Point(0.5, 0.5) };
+        brush.GradientStops.Add(new GradientStop { Color = glow, Offset = 0 });
+        brush.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(0, glow.R, glow.G, glow.B), Offset = 0.66 });
+        var scale = new ScaleTransform { CenterX = 150, CenterY = 150 };
+        var circle = new Ellipse
+        {
+            Width = 300,
+            Height = 300,
+            Fill = brush,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, -90, -90, 0),
+            IsHitTestVisible = false,
+            RenderTransform = scale,
+        };
+        if (Ui.AnimationsEnabled)
+        {
+            circle.Loaded += (_, _) =>
+            {
+                try
+                {
+                    var board = new Storyboard { RepeatBehavior = RepeatBehavior.Forever, AutoReverse = true };
+                    void Add(DependencyObject target, string property, double from, double to)
+                    {
+                        var animation = new DoubleAnimation
+                        {
+                            From = from,
+                            To = to,
+                            Duration = new Duration(TimeSpan.FromSeconds(3.5)),
+                            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+                            EnableDependentAnimation = true,
+                        };
+                        Storyboard.SetTarget(animation, target);
+                        Storyboard.SetTargetProperty(animation, property);
+                        board.Children.Add(animation);
+                    }
+                    Add(circle, "Opacity", 1, 0.72);
+                    Add(scale, "ScaleX", 1, 1.18);
+                    Add(scale, "ScaleY", 1, 1.18);
+                    board.Begin();
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("Glühen: " + ex.Message);
+                }
+            };
+        }
+        return circle;
+    }
+
+    /// <summary>Beim Öffnen steigen die Kacheln nacheinander auf.</summary>
+    private static void RiseIn(FrameworkElement tile, int delayMilliseconds)
+    {
+        if (!Ui.AnimationsEnabled) return;
+        try
+        {
+            var move = new TranslateTransform { Y = 10 };
+            tile.RenderTransform = move;
+            tile.Opacity = 0;
+            var begin = TimeSpan.FromMilliseconds(delayMilliseconds);
+            var duration = new Duration(TimeSpan.FromMilliseconds(600));
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            var fade = new DoubleAnimation { From = 0, To = 1, BeginTime = begin, Duration = duration, EasingFunction = ease };
+            Storyboard.SetTarget(fade, tile);
+            Storyboard.SetTargetProperty(fade, "Opacity");
+            var rise = new DoubleAnimation { From = 10, To = 0, BeginTime = begin, Duration = duration, EasingFunction = ease };
+            Storyboard.SetTarget(rise, move);
+            Storyboard.SetTargetProperty(rise, "Y");
+            var board = new Storyboard();
+            board.Children.Add(fade);
+            board.Children.Add(rise);
+            board.Begin();
+        }
+        catch (Exception ex)
+        {
+            tile.Opacity = 1;
+            Log.Write("Aufsteigen: " + ex.Message);
+        }
+    }
+
+    /// <summary>Leiste in jeder Kachel im Anpassen-Modus: nach vorn, nach hinten, Größe, entfernen.</summary>
+    private StackPanel MakeEditBar(HomeWidget widget, int index)
     {
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
 
@@ -219,6 +467,7 @@ public sealed partial class HomeView : UserControl
                 IsEnabled = enabled,
             };
             ToolTipService.SetToolTip(b, tip);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, tip);
             b.Click += click;
             return b;
         }
@@ -227,13 +476,13 @@ public sealed partial class HomeView : UserControl
         bar.Children.Add(Small("", "Nach hinten", MoveForward_Click, index < _widgets.Count - 1));
 
         var sizes = new MenuFlyout();
-        foreach (var (size, name) in new[] { (HomeSize.Small, "Klein"), (HomeSize.Medium, "Mittel"), (HomeSize.Large, "Groß") })
+        foreach (var (size, name) in new[] { (HomeSize.Small, "Klein"), (HomeSize.Medium, "Breit"), (HomeSize.Large, "Groß") })
         {
             var item = new RadioMenuFlyoutItem { Text = name, GroupName = "size" + index, IsChecked = widget.size == size, Tag = new SizeTarget(index, size) };
             item.Click += Size_Click;
             sizes.Items.Add(item);
         }
-        var current = widget.size switch { HomeSize.Small => "Klein", HomeSize.Medium => "Mittel", _ => "Groß" };
+        var current = widget.size switch { HomeSize.Small => "Klein", HomeSize.Medium => "Breit", _ => "Groß" };
         bar.Children.Add(new DropDownButton { Content = current, Flyout = sizes, FontSize = 12, Height = 26, MinHeight = 26, Padding = new Thickness(8, 0, 6, 0) });
         bar.Children.Add(Small("", "Entfernen", Remove_Click));
         return bar;
@@ -261,7 +510,7 @@ public sealed partial class HomeView : UserControl
     {
         if (sender is not MenuFlyoutItem { Tag: string kind }) return;
         var items = CurrentLayout();
-        items.Add(new HomeLayoutItem(kind, HomeSize.Medium));
+        items.Add(new HomeLayoutItem(kind, HomeSize.Small));
         await SaveAsync(items);
     }
 
@@ -304,17 +553,10 @@ public sealed partial class HomeView : UserControl
 
     // ---------- Öffnen ----------
 
-    private void Card_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: CardTarget target }) App.Window?.Navigate(target.Key, target.Id);
-    }
-
     private void Open_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: string key }) App.Window?.Navigate(key);
+        if (sender is FrameworkElement { Tag: string key } && key.Length > 0) App.Window?.Navigate(key);
     }
-
-    private sealed record CardTarget(string Key, long Id);
 
     private sealed record SizeTarget(int Index, HomeSize Size);
 }

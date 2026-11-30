@@ -859,6 +859,14 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -911,11 +919,19 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_check_update(IntPtr @ptr,RustBuffer @currentVersion,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_data_dir(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_delete_messages(IntPtr @ptr,RustBuffer @messageIds,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_download_update(IntPtr @ptr,RustBuffer @currentVersion,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1063,6 +1079,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_set_update_setup(IntPtr @ptr,RustBuffer @url,RustBuffer @channel,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_settings(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1104,6 +1124,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern uint uniffi_mail42_core_fn_method_mailengine_undo_move(IntPtr @ptr,RustBuffer @messageIds,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_update_setup(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1371,11 +1395,19 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_check_update(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_data_dir(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_delete_messages(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_download_update(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1523,6 +1555,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_update_setup(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_settings(
     );
 
@@ -1564,6 +1600,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_undo_move(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_update_setup(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1639,6 +1679,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_check_update();
+            if (checksum != 29959) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_check_update` checksum `29959`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_data_dir();
             if (checksum != 2623) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_data_dir` checksum `2623`, library returned `{checksum}`");
@@ -1648,6 +1694,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_delete_messages();
             if (checksum != 57994) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_delete_messages` checksum `57994`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_download_update();
+            if (checksum != 9959) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_download_update` checksum `9959`, library returned `{checksum}`");
             }
         }
         {
@@ -1867,6 +1919,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_update_setup();
+            if (checksum != 30908) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_update_setup` checksum `30908`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_settings();
             if (checksum != 59041) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_settings` checksum `59041`, library returned `{checksum}`");
@@ -1930,6 +1988,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_undo_move();
             if (checksum != 15192) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_undo_move` checksum `15192`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_update_setup();
+            if (checksum != 30000) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_update_setup` checksum `30000`, library returned `{checksum}`");
             }
         }
         {
@@ -2208,6 +2272,11 @@ public interface IMailEngine {
     /// Aus den Antworten die Signatur bauen (feste Vorlage, ohne KI). Speichert nichts.
     /// </summary>
     string BuildSignature(SignatureAnswers @answers);
+    /// <summary>
+    /// Fragt den eigenen Server, ob eine andere Version freigegeben ist. `current_version` ist die laufende.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    UpdateInfo CheckUpdate(string @currentVersion);
     string DataDir();
     /// <summary>
     /// In den Papierkorb legen. Was schon im Papierkorb liegt, wird endgültig gelöscht.
@@ -2216,6 +2285,12 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     MoveOutcome DeleteMessages(List<long> @messageIds);
+    /// <summary>
+    /// Lädt die freigegebene Version, prüft sie gegen die Unterschrift und liefert den Pfad der
+    /// Installationsdatei. Die App startet sie und beendet sich.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string DownloadUpdate(string @currentVersion);
     /// <summary>
     /// Öffnet einen gespeicherten Entwurf zum Weiterschreiben.
     /// </summary>
@@ -2373,6 +2448,11 @@ public interface IMailEngine {
     void SetReadMany(List<long> @messageIds, bool @read);
     /// <exception cref="Mail42Exception"></exception>
     void SetUiState(string @key, string @value);
+    /// <summary>
+    /// Adresse des Update-Ordners und Kanal speichern. Eine leere Adresse schaltet Updates ab.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void SetUpdateSetup(string @url, string @channel);
     AppSettings Settings();
     /// <exception cref="Mail42Exception"></exception>
     List<SidebarSection> Sidebar();
@@ -2420,6 +2500,7 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     uint UndoMove(List<long> @messageIds);
+    UpdateSetup UpdateSetup();
 }
 public class MailEngine : IMailEngine, IDisposable {
     protected IntPtr pointer;
@@ -2601,6 +2682,18 @@ public class MailEngine : IMailEngine, IDisposable {
     }
     
     
+    /// <summary>
+    /// Fragt den eigenen Server, ob eine andere Version freigegeben ist. `current_version` ist die laufende.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public UpdateInfo CheckUpdate(string @currentVersion) {
+        return CallWithPointer(thisPtr => FfiConverterTypeUpdateInfo.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_check_update(thisPtr, FfiConverterString.INSTANCE.Lower(@currentVersion), ref _status)
+)));
+    }
+    
+    
     public string DataDir() {
         return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
@@ -2619,6 +2712,19 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeMoveOutcome.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_delete_messages(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@messageIds), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Lädt die freigegebene Version, prüft sie gegen die Unterschrift und liefert den Pfad der
+    /// Installationsdatei. Die App startet sie und beendet sich.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string DownloadUpdate(string @currentVersion) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_download_update(thisPtr, FfiConverterString.INSTANCE.Lower(@currentVersion), ref _status)
 )));
     }
     
@@ -3045,6 +3151,19 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     
+    /// <summary>
+    /// Adresse des Update-Ordners und Kanal speichern. Eine leere Adresse schaltet Updates ab.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void SetUpdateSetup(string @url, string @channel) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_update_setup(thisPtr, FfiConverterString.INSTANCE.Lower(@url), FfiConverterString.INSTANCE.Lower(@channel), ref _status)
+));
+    }
+    
+    
+    
     public AppSettings Settings() {
         return CallWithPointer(thisPtr => FfiConverterTypeAppSettings.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
@@ -3167,6 +3286,14 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterUInt32.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_undo_move(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@messageIds), ref _status)
+)));
+    }
+    
+    
+    public UpdateSetup UpdateSetup() {
+        return CallWithPointer(thisPtr => FfiConverterTypeUpdateSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_update_setup(thisPtr,  ref _status)
 )));
     }
     
@@ -3366,6 +3493,15 @@ class FfiConverterTypeAccountSignature: FfiConverterRustBuffer<AccountSignature>
 /// <param name="notifications">
 /// Bei neuer Mail eine Windows-Benachrichtigung zeigen (nur wenn Mail42 nicht im Vordergrund ist).
 /// </param>
+/// <param name="home_dark">
+/// Die Startseite ist wie im Leitstand immer dunkel, auch wenn der Rest hell ist.
+/// </param>
+/// <param name="company_name">
+/// Name der Firma für die Titelleiste, leer = keiner.
+/// </param>
+/// <param name="company_logo">
+/// Pfad zum Firmenlogo für die Startseite, leer = keins.
+/// </param>
 public record AppSettings (
     ThemeMode @themeMode, 
     /// <summary>
@@ -3391,7 +3527,19 @@ public record AppSettings (
     /// <summary>
     /// Bei neuer Mail eine Windows-Benachrichtigung zeigen (nur wenn Mail42 nicht im Vordergrund ist).
     /// </summary>
-    bool @notifications
+    bool @notifications, 
+    /// <summary>
+    /// Die Startseite ist wie im Leitstand immer dunkel, auch wenn der Rest hell ist.
+    /// </summary>
+    bool @homeDark, 
+    /// <summary>
+    /// Name der Firma für die Titelleiste, leer = keiner.
+    /// </summary>
+    string @companyName, 
+    /// <summary>
+    /// Pfad zum Firmenlogo für die Startseite, leer = keins.
+    /// </summary>
+    string @companyLogo
 ) {
 }
 
@@ -3409,7 +3557,10 @@ class FfiConverterTypeAppSettings: FfiConverterRustBuffer<AppSettings> {
             @startOnHome: FfiConverterBoolean.INSTANCE.Read(stream),
             @showIntro: FfiConverterBoolean.INSTANCE.Read(stream),
             @signature: FfiConverterString.INSTANCE.Read(stream),
-            @notifications: FfiConverterBoolean.INSTANCE.Read(stream)
+            @notifications: FfiConverterBoolean.INSTANCE.Read(stream),
+            @homeDark: FfiConverterBoolean.INSTANCE.Read(stream),
+            @companyName: FfiConverterString.INSTANCE.Read(stream),
+            @companyLogo: FfiConverterString.INSTANCE.Read(stream)
         );
     }
 
@@ -3424,7 +3575,10 @@ class FfiConverterTypeAppSettings: FfiConverterRustBuffer<AppSettings> {
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@startOnHome)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@showIntro)
             + FfiConverterString.INSTANCE.AllocationSize(value.@signature)
-            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@notifications);
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@notifications)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@homeDark)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@companyName)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@companyLogo);
     }
 
     public override void Write(AppSettings value, BigEndianStream stream) {
@@ -3438,6 +3592,9 @@ class FfiConverterTypeAppSettings: FfiConverterRustBuffer<AppSettings> {
             FfiConverterBoolean.INSTANCE.Write(value.@showIntro, stream);
             FfiConverterString.INSTANCE.Write(value.@signature, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@notifications, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@homeDark, stream);
+            FfiConverterString.INSTANCE.Write(value.@companyName, stream);
+            FfiConverterString.INSTANCE.Write(value.@companyLogo, stream);
     }
 }
 
@@ -3861,6 +4018,43 @@ class FfiConverterTypeHomeCard: FfiConverterRustBuffer<HomeCard> {
 
 
 /// <summary>
+/// Ein Fach unter „Alles andere“ auf der Startseite.
+/// </summary>
+public record HomeChip (
+    string @title, 
+    uint @count, 
+    string @mailboxKey
+) {
+}
+
+class FfiConverterTypeHomeChip: FfiConverterRustBuffer<HomeChip> {
+    public static FfiConverterTypeHomeChip INSTANCE = new FfiConverterTypeHomeChip();
+
+    public override HomeChip Read(BigEndianStream stream) {
+        return new HomeChip(
+            @title: FfiConverterString.INSTANCE.Read(stream),
+            @count: FfiConverterUInt32.INSTANCE.Read(stream),
+            @mailboxKey: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(HomeChip value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@title)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@count)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@mailboxKey);
+    }
+
+    public override void Write(HomeChip value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@title, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@count, stream);
+            FfiConverterString.INSTANCE.Write(value.@mailboxKey, stream);
+    }
+}
+
+
+
+/// <summary>
 /// Eine Kachel, die sich noch hinzufügen lässt.
 /// </summary>
 public record HomeChoice (
@@ -3938,6 +4132,9 @@ class FfiConverterTypeHomeLayoutItem: FfiConverterRustBuffer<HomeLayoutItem> {
 /// <param name="available">
 /// Kacheln, die gerade nicht auf der Seite liegen.
 /// </param>
+/// <param name="chips">
+/// „Alles andere“: Kategorien und Newsletter mit Anzahl.
+/// </param>
 /// <param name="note">
 /// Kleiner Hinweis ganz unten: woher die Texte kommen.
 /// </param>
@@ -3959,6 +4156,10 @@ public record HomeScreen (
     /// Kacheln, die gerade nicht auf der Seite liegen.
     /// </summary>
     List<HomeChoice> @available, 
+    /// <summary>
+    /// „Alles andere“: Kategorien und Newsletter mit Anzahl.
+    /// </summary>
+    List<HomeChip> @chips, 
     bool @aiEnabled, 
     /// <summary>
     /// Kleiner Hinweis ganz unten: woher die Texte kommen.
@@ -3977,6 +4178,7 @@ class FfiConverterTypeHomeScreen: FfiConverterRustBuffer<HomeScreen> {
             @brief: FfiConverterString.INSTANCE.Read(stream),
             @widgets: FfiConverterSequenceTypeHomeWidget.INSTANCE.Read(stream),
             @available: FfiConverterSequenceTypeHomeChoice.INSTANCE.Read(stream),
+            @chips: FfiConverterSequenceTypeHomeChip.INSTANCE.Read(stream),
             @aiEnabled: FfiConverterBoolean.INSTANCE.Read(stream),
             @note: FfiConverterString.INSTANCE.Read(stream)
         );
@@ -3989,6 +4191,7 @@ class FfiConverterTypeHomeScreen: FfiConverterRustBuffer<HomeScreen> {
             + FfiConverterString.INSTANCE.AllocationSize(value.@brief)
             + FfiConverterSequenceTypeHomeWidget.INSTANCE.AllocationSize(value.@widgets)
             + FfiConverterSequenceTypeHomeChoice.INSTANCE.AllocationSize(value.@available)
+            + FfiConverterSequenceTypeHomeChip.INSTANCE.AllocationSize(value.@chips)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@aiEnabled)
             + FfiConverterString.INSTANCE.AllocationSize(value.@note);
     }
@@ -3999,6 +4202,7 @@ class FfiConverterTypeHomeScreen: FfiConverterRustBuffer<HomeScreen> {
             FfiConverterString.INSTANCE.Write(value.@brief, stream);
             FfiConverterSequenceTypeHomeWidget.INSTANCE.Write(value.@widgets, stream);
             FfiConverterSequenceTypeHomeChoice.INSTANCE.Write(value.@available, stream);
+            FfiConverterSequenceTypeHomeChip.INSTANCE.Write(value.@chips, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@aiEnabled, stream);
             FfiConverterString.INSTANCE.Write(value.@note, stream);
     }
@@ -4021,6 +4225,18 @@ class FfiConverterTypeHomeScreen: FfiConverterRustBuffer<HomeScreen> {
 /// <param name="empty_text">
 /// Text, wenn die Kachel nichts zu zeigen hat.
 /// </param>
+/// <param name="hint">
+/// Kurze Zeile unter der Zahl, z. B. „12 ungelesen“ oder „seit 4 Tagen · Hausverwaltung · Zugang“.
+/// </param>
+/// <param name="faces">
+/// Initialen der ersten Absender für die kleinen Kreise der großen Kachel.
+/// </param>
+/// <param name="people">
+/// „Andreas Klug, Petra Weiß und 1 weitere“
+/// </param>
+/// <param name="caption">
+/// Was die Zahl zählt, z. B. „Mails brauchen dich“.
+/// </param>
 public record HomeWidget (
     /// <summary>
     /// Art der Kachel, z. B. `reply` oder `unread`.
@@ -4040,7 +4256,23 @@ public record HomeWidget (
     /// <summary>
     /// Text, wenn die Kachel nichts zu zeigen hat.
     /// </summary>
-    string @emptyText
+    string @emptyText, 
+    /// <summary>
+    /// Kurze Zeile unter der Zahl, z. B. „12 ungelesen“ oder „seit 4 Tagen · Hausverwaltung · Zugang“.
+    /// </summary>
+    string @hint, 
+    /// <summary>
+    /// Initialen der ersten Absender für die kleinen Kreise der großen Kachel.
+    /// </summary>
+    List<string> @faces, 
+    /// <summary>
+    /// „Andreas Klug, Petra Weiß und 1 weitere“
+    /// </summary>
+    string @people, 
+    /// <summary>
+    /// Was die Zahl zählt, z. B. „Mails brauchen dich“.
+    /// </summary>
+    string @caption
 ) {
 }
 
@@ -4055,7 +4287,11 @@ class FfiConverterTypeHomeWidget: FfiConverterRustBuffer<HomeWidget> {
             @mailboxKey: FfiConverterString.INSTANCE.Read(stream),
             @count: FfiConverterUInt32.INSTANCE.Read(stream),
             @cards: FfiConverterSequenceTypeHomeCard.INSTANCE.Read(stream),
-            @emptyText: FfiConverterString.INSTANCE.Read(stream)
+            @emptyText: FfiConverterString.INSTANCE.Read(stream),
+            @hint: FfiConverterString.INSTANCE.Read(stream),
+            @faces: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @people: FfiConverterString.INSTANCE.Read(stream),
+            @caption: FfiConverterString.INSTANCE.Read(stream)
         );
     }
 
@@ -4067,7 +4303,11 @@ class FfiConverterTypeHomeWidget: FfiConverterRustBuffer<HomeWidget> {
             + FfiConverterString.INSTANCE.AllocationSize(value.@mailboxKey)
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.@count)
             + FfiConverterSequenceTypeHomeCard.INSTANCE.AllocationSize(value.@cards)
-            + FfiConverterString.INSTANCE.AllocationSize(value.@emptyText);
+            + FfiConverterString.INSTANCE.AllocationSize(value.@emptyText)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@hint)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@faces)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@people)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@caption);
     }
 
     public override void Write(HomeWidget value, BigEndianStream stream) {
@@ -4078,6 +4318,10 @@ class FfiConverterTypeHomeWidget: FfiConverterRustBuffer<HomeWidget> {
             FfiConverterUInt32.INSTANCE.Write(value.@count, stream);
             FfiConverterSequenceTypeHomeCard.INSTANCE.Write(value.@cards, stream);
             FfiConverterString.INSTANCE.Write(value.@emptyText, stream);
+            FfiConverterString.INSTANCE.Write(value.@hint, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@faces, stream);
+            FfiConverterString.INSTANCE.Write(value.@people, stream);
+            FfiConverterString.INSTANCE.Write(value.@caption, stream);
     }
 }
 
@@ -4937,6 +5181,12 @@ class FfiConverterTypeTheme: FfiConverterRustBuffer<Theme> {
 
 
 
+/// <param name="page">
+/// Grund der Seite: Startseite, Spalte mit der Mail-Liste.
+/// </param>
+/// <param name="card">
+/// Karten und Kacheln auf dem Grund, mit feiner Haarlinie.
+/// </param>
 /// <param name="background">
 /// Hintergrund des Fensters / Lesebereichs.
 /// </param>
@@ -4959,15 +5209,29 @@ class FfiConverterTypeTheme: FfiConverterRustBuffer<Theme> {
 /// Ruhiger Hintergrund für alles, was die KI geschrieben hat.
 /// </param>
 /// <param name="accent">
-/// Die eine Akzentfarbe.
+/// Gefüllte Knöpfe und Schalter: die Textfarbe, wie im Leitstand.
 /// </param>
 /// <param name="on_accent">
 /// Text auf Akzentfläche.
+/// </param>
+/// <param name="brand">
+/// Klug-Rot. Nur für Ungelesen-Punkte, das Glühen der Wichtig-Kachel, den Senden-Knopf und Deep Thought.
+/// </param>
+/// <param name="brand_glow">
+/// Dasselbe Rot, durchscheinend, für das Glühen.
 /// </param>
 /// <param name="selection">
 /// Ausgewählte Zeile in Liste und Seitenleiste.
 /// </param>
 public record ThemeColors (
+    /// <summary>
+    /// Grund der Seite: Startseite, Spalte mit der Mail-Liste.
+    /// </summary>
+    string @page, 
+    /// <summary>
+    /// Karten und Kacheln auf dem Grund, mit feiner Haarlinie.
+    /// </summary>
+    string @card, 
     /// <summary>
     /// Hintergrund des Fensters / Lesebereichs.
     /// </summary>
@@ -5001,13 +5265,23 @@ public record ThemeColors (
     string @textTertiary, 
     string @separator, 
     /// <summary>
-    /// Die eine Akzentfarbe.
+    /// Gefüllte Knöpfe und Schalter: die Textfarbe, wie im Leitstand.
     /// </summary>
     string @accent, 
     /// <summary>
     /// Text auf Akzentfläche.
     /// </summary>
     string @onAccent, 
+    /// <summary>
+    /// Klug-Rot. Nur für Ungelesen-Punkte, das Glühen der Wichtig-Kachel, den Senden-Knopf und Deep Thought.
+    /// </summary>
+    string @brand, 
+    string @onBrand, 
+    /// <summary>
+    /// Dasselbe Rot, durchscheinend, für das Glühen.
+    /// </summary>
+    string @brandGlow, 
+    string @link, 
     /// <summary>
     /// Ausgewählte Zeile in Liste und Seitenleiste.
     /// </summary>
@@ -5026,6 +5300,8 @@ class FfiConverterTypeThemeColors: FfiConverterRustBuffer<ThemeColors> {
 
     public override ThemeColors Read(BigEndianStream stream) {
         return new ThemeColors(
+            @page: FfiConverterString.INSTANCE.Read(stream),
+            @card: FfiConverterString.INSTANCE.Read(stream),
             @background: FfiConverterString.INSTANCE.Read(stream),
             @sidebar: FfiConverterString.INSTANCE.Read(stream),
             @list: FfiConverterString.INSTANCE.Read(stream),
@@ -5039,6 +5315,10 @@ class FfiConverterTypeThemeColors: FfiConverterRustBuffer<ThemeColors> {
             @separator: FfiConverterString.INSTANCE.Read(stream),
             @accent: FfiConverterString.INSTANCE.Read(stream),
             @onAccent: FfiConverterString.INSTANCE.Read(stream),
+            @brand: FfiConverterString.INSTANCE.Read(stream),
+            @onBrand: FfiConverterString.INSTANCE.Read(stream),
+            @brandGlow: FfiConverterString.INSTANCE.Read(stream),
+            @link: FfiConverterString.INSTANCE.Read(stream),
             @selection: FfiConverterString.INSTANCE.Read(stream),
             @hover: FfiConverterString.INSTANCE.Read(stream),
             @unreadDot: FfiConverterString.INSTANCE.Read(stream),
@@ -5051,6 +5331,8 @@ class FfiConverterTypeThemeColors: FfiConverterRustBuffer<ThemeColors> {
 
     public override int AllocationSize(ThemeColors value) {
         return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@page)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@card)
             + FfiConverterString.INSTANCE.AllocationSize(value.@background)
             + FfiConverterString.INSTANCE.AllocationSize(value.@sidebar)
             + FfiConverterString.INSTANCE.AllocationSize(value.@list)
@@ -5064,6 +5346,10 @@ class FfiConverterTypeThemeColors: FfiConverterRustBuffer<ThemeColors> {
             + FfiConverterString.INSTANCE.AllocationSize(value.@separator)
             + FfiConverterString.INSTANCE.AllocationSize(value.@accent)
             + FfiConverterString.INSTANCE.AllocationSize(value.@onAccent)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@brand)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@onBrand)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@brandGlow)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@link)
             + FfiConverterString.INSTANCE.AllocationSize(value.@selection)
             + FfiConverterString.INSTANCE.AllocationSize(value.@hover)
             + FfiConverterString.INSTANCE.AllocationSize(value.@unreadDot)
@@ -5074,6 +5360,8 @@ class FfiConverterTypeThemeColors: FfiConverterRustBuffer<ThemeColors> {
     }
 
     public override void Write(ThemeColors value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@page, stream);
+            FfiConverterString.INSTANCE.Write(value.@card, stream);
             FfiConverterString.INSTANCE.Write(value.@background, stream);
             FfiConverterString.INSTANCE.Write(value.@sidebar, stream);
             FfiConverterString.INSTANCE.Write(value.@list, stream);
@@ -5087,6 +5375,10 @@ class FfiConverterTypeThemeColors: FfiConverterRustBuffer<ThemeColors> {
             FfiConverterString.INSTANCE.Write(value.@separator, stream);
             FfiConverterString.INSTANCE.Write(value.@accent, stream);
             FfiConverterString.INSTANCE.Write(value.@onAccent, stream);
+            FfiConverterString.INSTANCE.Write(value.@brand, stream);
+            FfiConverterString.INSTANCE.Write(value.@onBrand, stream);
+            FfiConverterString.INSTANCE.Write(value.@brandGlow, stream);
+            FfiConverterString.INSTANCE.Write(value.@link, stream);
             FfiConverterString.INSTANCE.Write(value.@selection, stream);
             FfiConverterString.INSTANCE.Write(value.@hover, stream);
             FfiConverterString.INSTANCE.Write(value.@unreadDot, stream);
@@ -5232,6 +5524,120 @@ class FfiConverterTypeThemeTypography: FfiConverterRustBuffer<ThemeTypography> {
             FfiConverterDouble.INSTANCE.Write(value.@body, stream);
             FfiConverterDouble.INSTANCE.Write(value.@caption, stream);
             FfiConverterDouble.INSTANCE.Write(value.@reading, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Ergebnis der Suche nach einem Update.
+/// </summary>
+/// <param name="install">
+/// Wahr, wenn eine andere Version freigegeben ist als die laufende.
+/// </param>
+/// <param name="notes">
+/// Was neu ist.
+/// </param>
+/// <param name="message">
+/// Fertiger Satz für die Anzeige.
+/// </param>
+public record UpdateInfo (
+    /// <summary>
+    /// Wahr, wenn eine andere Version freigegeben ist als die laufende.
+    /// </summary>
+    bool @install, 
+    string @version, 
+    /// <summary>
+    /// Was neu ist.
+    /// </summary>
+    string @notes, 
+    /// <summary>
+    /// Fertiger Satz für die Anzeige.
+    /// </summary>
+    string @message
+) {
+}
+
+class FfiConverterTypeUpdateInfo: FfiConverterRustBuffer<UpdateInfo> {
+    public static FfiConverterTypeUpdateInfo INSTANCE = new FfiConverterTypeUpdateInfo();
+
+    public override UpdateInfo Read(BigEndianStream stream) {
+        return new UpdateInfo(
+            @install: FfiConverterBoolean.INSTANCE.Read(stream),
+            @version: FfiConverterString.INSTANCE.Read(stream),
+            @notes: FfiConverterString.INSTANCE.Read(stream),
+            @message: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(UpdateInfo value) {
+        return 0
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@install)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@version)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@notes)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@message);
+    }
+
+    public override void Write(UpdateInfo value, BigEndianStream stream) {
+            FfiConverterBoolean.INSTANCE.Write(value.@install, stream);
+            FfiConverterString.INSTANCE.Write(value.@version, stream);
+            FfiConverterString.INSTANCE.Write(value.@notes, stream);
+            FfiConverterString.INSTANCE.Write(value.@message, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Woher Mail42 seine Updates holt, für die Einstellungen.
+/// </summary>
+/// <param name="url">
+/// Adresse des Ordners auf dem eigenen Server, leer = keine Updates.
+/// </param>
+/// <param name="channel">
+/// „stabil“ (alle) oder „test“ (Testrechner, bekommt Freigaben zuerst).
+/// </param>
+/// <param name="available">
+/// Falsch, wenn diese App ohne den Schlüssel der Firma gebaut wurde. Dann gibt es keine Updates.
+/// </param>
+public record UpdateSetup (
+    /// <summary>
+    /// Adresse des Ordners auf dem eigenen Server, leer = keine Updates.
+    /// </summary>
+    string @url, 
+    /// <summary>
+    /// „stabil“ (alle) oder „test“ (Testrechner, bekommt Freigaben zuerst).
+    /// </summary>
+    string @channel, 
+    /// <summary>
+    /// Falsch, wenn diese App ohne den Schlüssel der Firma gebaut wurde. Dann gibt es keine Updates.
+    /// </summary>
+    bool @available
+) {
+}
+
+class FfiConverterTypeUpdateSetup: FfiConverterRustBuffer<UpdateSetup> {
+    public static FfiConverterTypeUpdateSetup INSTANCE = new FfiConverterTypeUpdateSetup();
+
+    public override UpdateSetup Read(BigEndianStream stream) {
+        return new UpdateSetup(
+            @url: FfiConverterString.INSTANCE.Read(stream),
+            @channel: FfiConverterString.INSTANCE.Read(stream),
+            @available: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(UpdateSetup value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@url)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@channel)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@available);
+    }
+
+    public override void Write(UpdateSetup value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@url, stream);
+            FfiConverterString.INSTANCE.Write(value.@channel, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@available, stream);
     }
 }
 
@@ -6188,6 +6594,48 @@ class FfiConverterSequenceTypeHomeCard: FfiConverterRustBuffer<List<HomeCard>> {
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeHomeCard.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeHomeChip: FfiConverterRustBuffer<List<HomeChip>> {
+    public static FfiConverterSequenceTypeHomeChip INSTANCE = new FfiConverterSequenceTypeHomeChip();
+
+    public override List<HomeChip> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<HomeChip>(length);
+        var readFn = FfiConverterTypeHomeChip.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<HomeChip> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeHomeChip.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<HomeChip> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeHomeChip.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

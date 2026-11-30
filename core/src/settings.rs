@@ -47,6 +47,12 @@ pub struct AppSettings {
     pub signature: String,
     /// Bei neuer Mail eine Windows-Benachrichtigung zeigen (nur wenn Mail42 nicht im Vordergrund ist).
     pub notifications: bool,
+    /// Die Startseite ist wie im Leitstand immer dunkel, auch wenn der Rest hell ist.
+    pub home_dark: bool,
+    /// Name der Firma für die Titelleiste, leer = keiner.
+    pub company_name: String,
+    /// Pfad zum Firmenlogo für die Startseite, leer = keins.
+    pub company_logo: String,
 }
 
 impl Default for AppSettings {
@@ -62,6 +68,9 @@ impl Default for AppSettings {
             show_intro: true,
             signature: String::new(),
             notifications: true,
+            home_dark: true,
+            company_name: String::new(),
+            company_logo: String::new(),
         }
     }
 }
@@ -115,6 +124,9 @@ impl AppSettings {
                 "notifications",
                 if self.notifications { "1" } else { "0" }.into(),
             ),
+            ("home_dark", if self.home_dark { "1" } else { "0" }.into()),
+            ("company_name", self.company_name.clone()),
+            ("company_logo", self.company_logo.clone()),
         ]
     }
 
@@ -149,6 +161,9 @@ impl AppSettings {
             notifications: get("notifications")
                 .map(|v| v == "1")
                 .unwrap_or(d.notifications),
+            home_dark: get("home_dark").map(|v| v == "1").unwrap_or(d.home_dark),
+            company_name: get("company_name").unwrap_or(d.company_name),
+            company_logo: get("company_logo").unwrap_or(d.company_logo),
         }
     }
 }

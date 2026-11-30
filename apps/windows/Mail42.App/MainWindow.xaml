@@ -75,11 +75,19 @@
             </NavigationView.PaneFooter>
         </NavigationView>
 
-        <!-- Kurze Meldung unten rechts, z. B. „Keine Panik. 3 neue Mails.“ -->
-        <Border x:Name="Toast" Grid.Row="1" Margin="0,0,24,24" Padding="16,10,16,10" HorizontalAlignment="Right"
+        <!-- Kurze Meldung unten rechts, z. B. „Keine Panik. 3 neue Mails.“ oder „2 Mails gelöscht · Rückgängig“ -->
+        <Border x:Name="Toast" Grid.Row="1" MinHeight="40" Margin="0,0,24,24" Padding="16,4,8,4" HorizontalAlignment="Right"
                 VerticalAlignment="Bottom" Background="{ThemeResource M42TextPrimary}" CornerRadius="10" IsHitTestVisible="False"
                 Opacity="0">
-            <TextBlock x:Name="ToastText" FontSize="13" Foreground="{ThemeResource M42Background}" />
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock x:Name="ToastText" Margin="0,0,8,0" VerticalAlignment="Center" FontSize="13"
+                           Foreground="{ThemeResource M42Background}" />
+                <Button x:Name="ToastUndo" Height="30" MinHeight="30" Padding="10,0,10,0" VerticalAlignment="Center"
+                        Background="{ThemeResource M42Accent}" BorderThickness="0" Click="ToastUndo_Click" CornerRadius="7"
+                        ToolTipService.ToolTip="Rückgängig (Strg+Z)" Visibility="Collapsed">
+                    <TextBlock FontSize="12.5" FontWeight="SemiBold" Foreground="White" Text="Rückgängig" />
+                </Button>
+            </StackPanel>
         </Border>
     </Grid>
 </Window>

@@ -558,31 +558,85 @@ impl MailEngine {
         self.change_flags(message_id, None, Some(flagged))
     }
 
-    /// Schreibt lokale Änderungen (gelesen, markiert) sofort zum Server.
-    /// Schlägt das fehl, passiert es beim nächsten Abgleich.
-    pub fn push_changes(&self) -> SyncReport {
-        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
-        let mut report = SyncReport {
-            accounts_synced: 0,
-            new_messages: 0,
-            errors: vec![],
-        };
-        let accounts = self.store().accounts().unwrap_or_default();
-        for a in accounts.iter().filter(|a| a.kind == AccountKind::Imap) {
-            let pending = self
-                .store()
-                .pending_flags(a.id)
-                .map(|p| !p.is_empty())
-                .unwrap_or(false);
-            if !pending {
-                continue;
-            }
-            match imap_sync::push_only(&self.store, a) {
-                Ok(()) => report.accounts_synced += 1,
-                Err(e) => report.errors.push(format!("{}: {e}", a.name)),
+    /// Mehrere Mails auf einmal als gelesen oder ungelesen markieren.
+    pub fn set_read_many(&self, message_ids: Vec<i64>, read: bool) -> Result<()> {
+        for id in message_ids {
+            self.change_flags(id, Some(read), None)?;
+        }
+        Ok(())
+    }
+
+    pub fn set_flagged_many(&self, message_ids: Vec<i64>, flagged: bool) -> Result<()> {
+        for id in message_ids {
+            self.change_flags(id, None, Some(flagged))?;
+        }
+        Ok(())
+    }
+
+    // ---------- Löschen, Archivieren, Verschieben ----------
+
+    /// In den Papierkorb legen. Was schon im Papierkorb liegt, wird endgültig gelöscht.
+    /// Lokal sofort sichtbar; der Server folgt nach wenigen Sekunden, bis dahin
+    /// nimmt [`MailEngine::undo_move`] alles zurück.
+    pub fn delete_messages(&self, message_ids: Vec<i64>) -> Result<MoveOutcome> {
+        self.relocate(message_ids, Relocate::Role(FolderRole::Trash))
+    }
+
+    pub fn archive_messages(&self, message_ids: Vec<i64>) -> Result<MoveOutcome> {
+        self.relocate(message_ids, Relocate::Role(FolderRole::Archive))
+    }
+
+    /// In einen bestimmten Ordner verschieben (`folder:<id>` aus der Seitenleiste).
+    pub fn move_messages(&self, message_ids: Vec<i64>, folder_key: String) -> Result<MoveOutcome> {
+        let id = folder_key
+            .strip_prefix("folder:")
+            .and_then(|v| v.parse::<i64>().ok())
+            .ok_or_else(|| Mail42Error::InvalidInput(format!("Kein Ordner: {folder_key}")))?;
+        self.relocate(message_ids, Relocate::Folder(id))
+    }
+
+    /// Löschen oder Verschieben zurücknehmen. Liefert, wie viele Mails wieder da sind.
+    pub fn undo_move(&self, message_ids: Vec<i64>) -> Result<u32> {
+        let s = self.store();
+        let mut n = 0;
+        for id in message_ids {
+            if s.undo_move(id)? {
+                n += 1;
             }
         }
-        report
+        Ok(n)
+    }
+
+    /// Ordner, in die sich diese Nachricht verschieben lässt (gleiches Konto, ohne den aktuellen).
+    pub fn move_targets(&self, message_id: i64) -> Result<Vec<SidebarItem>> {
+        let s = self.store();
+        let row = s.message(message_id)?;
+        Ok(s.folders(row.account_id)?
+            .into_iter()
+            .filter(|f| f.id != row.folder_id && f.role != FolderRole::Drafts)
+            .map(|f| SidebarItem {
+                key: format!("folder:{}", f.id),
+                title: f.name.clone(),
+                icon: folder_icon(f.role),
+                unread: 0,
+                depth: f.depth,
+                parent_key: String::new(),
+                color: String::new(),
+            })
+            .collect())
+    }
+
+    /// Schreibt lokale Änderungen (gelesen, markiert, verschoben) zum Server.
+    /// Schlägt das fehl, passiert es beim nächsten Abgleich.
+    /// Verschobenes und Gelöschtes folgt erst nach der Bedenkzeit für „Rückgängig“.
+    pub fn push_changes(&self) -> SyncReport {
+        self.push(imap_sync::UNDO_SECONDS)
+    }
+
+    /// Wie [`MailEngine::push_changes`], aber ohne Bedenkzeit: alles sofort zum Server.
+    /// Gedacht für das Beenden der App.
+    pub fn flush_changes(&self) -> SyncReport {
+        self.push(0)
     }
 
     // ---------- Zustand der Oberfläche ----------
@@ -607,7 +661,158 @@ impl MailEngine {
     }
 }
 
+/// Wohin eine Mail soll: in den Ordner mit einer Rolle (Papierkorb, Archiv) oder in einen bestimmten.
+enum Relocate {
+    Role(FolderRole),
+    Folder(i64),
+}
+
+fn folder_icon(role: FolderRole) -> SidebarIcon {
+    match role {
+        FolderRole::Inbox => SidebarIcon::Inbox,
+        FolderRole::Sent => SidebarIcon::Sent,
+        FolderRole::Drafts => SidebarIcon::Drafts,
+        FolderRole::Archive => SidebarIcon::Archive,
+        FolderRole::Trash => SidebarIcon::Trash,
+        FolderRole::Junk => SidebarIcon::Junk,
+        FolderRole::Other => SidebarIcon::Folder,
+    }
+}
+
 impl MailEngine {
+    fn push(&self, grace: i64) -> SyncReport {
+        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
+        let mut report = SyncReport {
+            accounts_synced: 0,
+            new_messages: 0,
+            errors: vec![],
+        };
+        let accounts = self.store().accounts().unwrap_or_default();
+        let due = chrono::Utc::now().timestamp() - grace;
+        for a in &accounts {
+            let (flags, moves) = {
+                let s = self.store();
+                (
+                    s.pending_flags(a.id)
+                        .map(|p| !p.is_empty())
+                        .unwrap_or(false),
+                    s.pending_moves(a.id, due).unwrap_or_default(),
+                )
+            };
+            if a.kind != AccountKind::Imap {
+                // Ohne Server (Demo-Postfach) gilt die Verschiebung nach der Bedenkzeit einfach.
+                let s = self.store();
+                for m in &moves {
+                    if let Err(e) = s.settle_move_locally(m.id) {
+                        report.errors.push(format!("{}: {e}", a.name));
+                    }
+                }
+                continue;
+            }
+            if !flags && moves.is_empty() {
+                continue;
+            }
+            match imap_sync::push_only(&self.store, a, grace) {
+                Ok(()) => report.accounts_synced += 1,
+                Err(e) => report.errors.push(format!("{}: {e}", a.name)),
+            }
+        }
+        report
+    }
+
+    fn relocate(&self, ids: Vec<i64>, to: Relocate) -> Result<MoveOutcome> {
+        let s = self.store();
+        let now = chrono::Utc::now().timestamp();
+        let mut moved = vec![];
+        let mut erased = 0;
+        let mut target_name = String::new();
+        for id in ids {
+            let Ok(row) = s.message(id) else { continue }; // inzwischen verschwunden
+            let folders = s.folders(row.account_id)?;
+            let target = match &to {
+                Relocate::Folder(folder_id) => {
+                    // Verschieben geht nur innerhalb desselben Kontos; fremde Mails bleiben liegen.
+                    let Some(f) = folders.iter().find(|f| f.id == *folder_id) else {
+                        continue;
+                    };
+                    Some((f.id, f.name.clone()))
+                }
+                Relocate::Role(FolderRole::Trash) if row.role == FolderRole::Trash => None,
+                Relocate::Role(role) => {
+                    let found = folders.iter().find(|f| f.role == *role);
+                    Some(match found {
+                        Some(f) => (f.id, f.name.clone()),
+                        None => {
+                            // Ordner fehlt noch: lokal anlegen, der Server bekommt ihn beim Übertragen.
+                            let (leaf, name) = match role {
+                                FolderRole::Archive => ("Archive", "Archiv"),
+                                _ => ("Trash", "Papierkorb"),
+                            };
+                            let delim = folders
+                                .first()
+                                .map(|f| f.delim.clone())
+                                .unwrap_or_else(|| "/".into());
+                            // Manche Server legen alles unter INBOX ab.
+                            let prefix = format!("INBOX{delim}");
+                            let nested = folders.iter().any(|f| f.path.starts_with(&prefix))
+                                && folders.iter().all(|f| {
+                                    f.role == FolderRole::Inbox || f.path.starts_with(&prefix)
+                                });
+                            let path = if nested {
+                                format!("{prefix}{leaf}")
+                            } else {
+                                leaf.to_string()
+                            };
+                            (
+                                s.upsert_folder(row.account_id, &path, name, *role, 0, &delim)?,
+                                name.to_string(),
+                            )
+                        }
+                    })
+                }
+            };
+            match target {
+                Some((folder_id, _)) if folder_id == row.folder_id => continue, // liegt schon dort
+                Some((folder_id, name)) => {
+                    if s.move_origin(id)? == Some(folder_id) {
+                        // Zurück an den Ursprung, bevor der Server gefolgt ist: einfach zurücknehmen.
+                        s.undo_move(id)?;
+                    } else {
+                        s.begin_move(id, Some(folder_id), now)?;
+                    }
+                    target_name = name;
+                }
+                None => {
+                    s.begin_move(id, None, now)?;
+                    erased += 1;
+                }
+            }
+            moved.push(id);
+        }
+        let n = moved.len();
+        let mails = if n == 1 {
+            "1 Mail".to_string()
+        } else {
+            format!("{n} Mails")
+        };
+        let message = if n == 0 {
+            "Nichts zu verschieben".to_string()
+        } else if erased == n {
+            format!("{mails} endgültig gelöscht")
+        } else {
+            match to {
+                Relocate::Role(FolderRole::Trash) => format!("{mails} gelöscht"),
+                Relocate::Role(FolderRole::Archive) => format!("{mails} archiviert"),
+                _ => format!("{mails} nach „{target_name}“ verschoben"),
+            }
+        };
+        Ok(MoveOutcome {
+            ids: moved,
+            message,
+            undo_seconds: imap_sync::UNDO_SECONDS as u32,
+        })
+    }
+
     fn change_flags(&self, id: i64, seen: Option<bool>, flagged: Option<bool>) -> Result<()> {
         let s = self.store();
         let row = s.message(id)?;
@@ -705,6 +910,88 @@ mod tests {
     }
 
     #[test]
+    fn delete_archive_move_and_undo() {
+        let (e, _d) = engine();
+        e.add_demo_account().unwrap();
+        let items = e.sidebar().unwrap()[1].items.clone();
+        let key = |title: &str| items.iter().find(|i| i.title == title).unwrap().key.clone();
+        let ids = |k: &str| -> Vec<i64> {
+            e.messages(k.to_string(), None)
+                .unwrap()
+                .iter()
+                .map(|m| m.id)
+                .collect()
+        };
+        let inbox = key("Posteingang");
+        let trash = key("Papierkorb");
+        let before = ids(&inbox);
+        let trash_before = ids(&trash).len();
+        assert!(before.len() >= 4);
+
+        // Zwei Mails löschen: sofort weg aus dem Eingang, im Papierkorb sichtbar.
+        let gone = vec![before[0], before[1]];
+        let out = e.delete_messages(gone.clone()).unwrap();
+        assert_eq!(out.ids, gone);
+        assert_eq!(out.message, "2 Mails gelöscht");
+        assert!(out.undo_seconds > 0);
+        assert_eq!(ids(&inbox).len(), before.len() - 2);
+        assert_eq!(ids(&trash).len(), trash_before + 2);
+
+        // Innerhalb der Bedenkzeit wird nichts endgültig; Rückgängig stellt alles wieder her.
+        e.push_changes();
+        assert_eq!(e.undo_move(gone.clone()).unwrap(), 2);
+        assert_eq!(ids(&inbox), before);
+        assert_eq!(ids(&trash).len(), trash_before);
+        assert_eq!(e.undo_move(gone.clone()).unwrap(), 0);
+
+        // Löschen und abschließen: bleibt im Papierkorb, Rückgängig gibt es dann nicht mehr.
+        e.delete_messages(vec![before[0]]).unwrap();
+        assert!(e.flush_changes().errors.is_empty());
+        assert_eq!(e.undo_move(vec![before[0]]).unwrap(), 0);
+        assert!(ids(&trash).contains(&before[0]));
+        assert!(e.message(before[0], false).is_ok());
+
+        // Im Papierkorb löschen heißt endgültig; bis zum Abschluss noch rücknehmbar.
+        let out = e.delete_messages(vec![before[0]]).unwrap();
+        assert_eq!(out.message, "1 Mail endgültig gelöscht");
+        assert!(!ids(&trash).contains(&before[0]));
+        assert_eq!(e.undo_move(vec![before[0]]).unwrap(), 1);
+        assert!(ids(&trash).contains(&before[0]));
+        e.delete_messages(vec![before[0]]).unwrap();
+        e.flush_changes();
+        assert!(e.message(before[0], false).is_err());
+
+        // Archivieren und in einen Ordner verschieben.
+        let out = e.archive_messages(vec![before[1]]).unwrap();
+        assert_eq!(out.message, "1 Mail archiviert");
+        assert!(ids(&key("Archiv")).contains(&before[1]));
+        let targets = e.move_targets(before[2]).unwrap();
+        assert!(targets.iter().all(|t| t.key != inbox));
+        let projekte = key("Projekte");
+        assert!(targets.iter().any(|t| t.key == projekte));
+        let out = e
+            .move_messages(vec![before[2], before[1]], projekte.clone())
+            .unwrap();
+        assert_eq!(out.message, "2 Mails nach „Projekte“ verschoben");
+        e.flush_changes();
+        let moved = ids(&projekte);
+        assert!(moved.contains(&before[1]) && moved.contains(&before[2]));
+        assert!(!ids(&key("Archiv")).contains(&before[1]));
+        // Zurück in den Eingang geht auch.
+        e.move_messages(vec![before[2]], inbox.clone()).unwrap();
+        assert!(ids(&inbox).contains(&before[2]));
+
+        // Mehrere auf einmal als gelesen / markiert.
+        let rest = ids(&inbox);
+        e.set_read_many(rest.clone(), false).unwrap();
+        e.set_flagged_many(rest.clone(), true).unwrap();
+        let rows = e.messages(inbox.clone(), None).unwrap();
+        assert!(rows.iter().all(|m| m.unread && m.flagged));
+        // Unbekannte Nummern stören nicht.
+        assert!(e.delete_messages(vec![-5, 999_999]).unwrap().ids.is_empty());
+    }
+
+    #[test]
     fn subfolders_hang_under_inbox_and_ui_state_is_kept() {
         let (e, _d) = engine();
         e.add_demo_account().unwrap();
@@ -789,15 +1076,15 @@ mod tests {
         assert_eq!(e.mailbox_title(kunde.key.clone()), "Kunde");
 
         let home = e.home(false).unwrap();
-        assert_eq!(home.columns.len(), 3);
         assert!(!home.brief.is_empty());
-        for c in &home.columns {
-            assert_eq!(
-                e.messages(c.mailbox_key.clone(), None).unwrap().len() as u32,
-                c.count
-            );
-            assert!(c.cards.len() <= 4);
-        }
+        assert_eq!(
+            e.messages(home.focus.mailbox_key.clone(), None)
+                .unwrap()
+                .len() as u32,
+            home.focus.count
+        );
+        assert!(home.focus.cards.len() <= 6);
+        assert_eq!(home.counters.len(), 3);
         assert_eq!(e.intro().answer, "42");
     }
 
@@ -809,11 +1096,18 @@ mod tests {
             let e = MailEngine::open(path.clone()).unwrap();
             e.add_demo_account().unwrap();
         }
-        // Stand der ersten Testversion nachstellen: Spalte fehlt, Version 0.
+        // Stand der ersten Testversion nachstellen: Spalten fehlen, Version 0.
         {
             let conn = rusqlite::Connection::open(dir.path().join("mail42.sqlite")).unwrap();
-            conn.execute_batch("ALTER TABLE folders DROP COLUMN delim; PRAGMA user_version = 0;")
-                .unwrap();
+            conn.execute_batch(
+                "ALTER TABLE folders DROP COLUMN delim;
+                 ALTER TABLE messages DROP COLUMN orig_folder;
+                 ALTER TABLE messages DROP COLUMN orig_uid;
+                 ALTER TABLE messages DROP COLUMN expunge;
+                 ALTER TABLE messages DROP COLUMN moved_at;
+                 PRAGMA user_version = 0;",
+            )
+            .unwrap();
         }
         let e = MailEngine::open(path.clone()).unwrap();
         assert_eq!(e.messages("all-inboxes".into(), None).unwrap().len(), 10);
@@ -855,30 +1149,26 @@ mod tests {
         assert_eq!(found.len(), 2);
 
         let home = e.home(false).unwrap();
-        let tile = |k: TileKind| home.tiles.iter().find(|t| t.kind == k).unwrap().clone();
-        assert_eq!(tile(TileKind::Invoices).headline, "3");
-        assert_eq!(tile(TileKind::Newsletters).headline, "1");
-        assert!(tile(TileKind::ImportantToday)
-            .items
-            .iter()
-            .any(|i| i.title == "Anna Schmidt"));
-        let column = |key: &str| {
-            home.columns
+        // Markus hat geantwortet, Kai hat ihm vorher geschrieben → braucht Kais Antwort.
+        assert_eq!(home.focus.title, "Das braucht dich");
+        assert!(home.focus.cards.iter().any(|c| c.sender == "Markus Becker"));
+        // Auf Kais zweite gesendete Mail hat noch niemand geantwortet → Kai wartet.
+        let counter = |key: &str| {
+            home.counters
                 .iter()
                 .find(|c| c.mailbox_key == key)
                 .unwrap()
-                .clone()
+                .value
         };
-        assert_eq!(column("smart:invites").count, 1);
-        // Markus hat geantwortet, Kai hat ihm vorher geschrieben → braucht Kais Antwort.
-        assert!(column("smart:reply")
-            .cards
-            .iter()
-            .any(|c| c.sender == "Markus Becker"));
-        // Auf Kais zweite gesendete Mail hat noch niemand geantwortet → Kai wartet.
-        let waiting = column("smart:waiting");
-        assert_eq!(waiting.count, 1, "{:?}", waiting.cards);
-        assert!(waiting.cards[0].sender.starts_with("An "));
+        assert_eq!(counter("smart:waiting"), 1);
+        assert_eq!(
+            counter("all-inboxes") as usize,
+            inbox.iter().filter(|m| m.unread).count()
+        );
+        assert_eq!(
+            counter("flagged") as usize,
+            e.messages("flagged".into(), None).unwrap().len()
+        );
         for key in [
             "smart:important",
             "smart:reply",

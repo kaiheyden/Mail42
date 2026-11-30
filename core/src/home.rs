@@ -1,7 +1,5 @@
-//! Homescreen: die wichtigsten Dinge auf einen Blick, in Kacheln.
-//!
-//! Ohne KI (Phase 0) zeigen die Kacheln Zähler und einfache Regeln.
-//! Mit KI (Phase 3) kommt pro Kachel eine kurze Zusammenfassung dazu.
+//! Startseite: bewusst ruhig. Begrüßung, ein Satz, eine Liste „Das braucht dich“
+//! und drei kleine Zähler. Alles aus festen Regeln, ohne KI.
 
 use std::collections::HashSet;
 
@@ -9,7 +7,7 @@ use chrono::Local;
 
 use crate::error::Result;
 use crate::format;
-use crate::model::{HomeCard, HomeColumn, HomeScreen, HomeTile, TileItem, TileKind};
+use crate::model::{HomeCard, HomeColumn, HomeCounter, HomeScreen};
 use crate::settings::AppSettings;
 use crate::store::{MessageFilter, MsgRow, Store};
 
@@ -93,14 +91,6 @@ pub(crate) fn invoices(store: &Store) -> Result<Vec<MsgRow>> {
         .collect())
 }
 
-pub(crate) fn newsletters(store: &Store) -> Result<Vec<MsgRow>> {
-    Ok(store
-        .list(&MessageFilter::Newsletters, None, 300)?
-        .into_iter()
-        .filter(|m| !m.seen)
-        .collect())
-}
-
 pub(crate) fn invites(store: &Store) -> Result<Vec<MsgRow>> {
     let since = chrono::Utc::now().timestamp() - 30 * DAY;
     Ok(store
@@ -110,20 +100,9 @@ pub(crate) fn invites(store: &Store) -> Result<Vec<MsgRow>> {
         .collect())
 }
 
-fn items(rows: &[MsgRow], subtitle: impl Fn(&MsgRow) -> String) -> Vec<TileItem> {
-    rows.iter()
-        .take(3)
-        .map(|m| TileItem {
-            message_id: m.id,
-            title: sender(m),
-            subtitle: subtitle(m),
-        })
-        .collect()
-}
-
 fn cards(rows: &[MsgRow], now: chrono::DateTime<Local>, sent: bool) -> Vec<HomeCard> {
     rows.iter()
-        .take(4)
+        .take(6)
         .map(|m| HomeCard {
             message_id: m.id,
             sender: if sent {
@@ -150,60 +129,17 @@ fn plural(n: usize, one: &str, many: &str) -> String {
     }
 }
 
-/// Der Tag in zwei, drei Sätzen. Entsteht aus festen Regeln, nicht aus einer KI.
-fn brief(reply: usize, dates: usize, awaiting: usize, newsletters: usize) -> String {
-    if reply + dates + awaiting == 0 {
-        return if newsletters > 0 {
-            format!(
-                "Alles ruhig. Niemand wartet auf dich, und {} zum späteren Lesen.",
-                if newsletters == 1 {
-                    "1 Newsletter liegt".to_string()
-                } else {
-                    format!("{newsletters} Newsletter liegen")
-                }
-            )
-        } else {
-            "Alles ruhig. Niemand wartet auf dich.".into()
-        };
+/// Der Tag in einem Satz. Entsteht aus festen Regeln, nicht aus einer KI.
+fn brief(reply: usize, unread: usize) -> String {
+    match (reply, unread) {
+        (0, 0) => "Alles ruhig. Niemand wartet auf dich.".into(),
+        (0, n) => format!(
+            "Niemand wartet auf dich. {} im Eingang.",
+            plural(n, "ungelesene Mail", "ungelesene Mails")
+        ),
+        (1, _) => "1 Mail braucht deine Antwort.".into(),
+        (n, _) => format!("{n} Mails brauchen deine Antwort."),
     }
-    let mut parts = vec![];
-    if reply > 0 {
-        parts.push(if reply == 1 {
-            "1 Mail braucht deine Antwort".to_string()
-        } else {
-            format!("{reply} Mails brauchen deine Antwort")
-        });
-    }
-    if dates > 0 {
-        parts.push(if dates == 1 {
-            "1 Termin steht an".to_string()
-        } else {
-            format!("{dates} Termine stehen an")
-        });
-    }
-    if awaiting > 0 {
-        parts.push(format!(
-            "bei {} wartest du noch auf andere",
-            plural(awaiting, "Mail", "Mails")
-        ));
-    }
-    let mut text = match parts.len() {
-        1 => parts[0].clone(),
-        2 => format!("{} und {}", parts[0], parts[1]),
-        _ => format!("{}, {} und {}", parts[0], parts[1], parts[2]),
-    };
-    text.push('.');
-    if newsletters > 0 {
-        text.push_str(&format!(
-            " {} warten.",
-            if newsletters == 1 {
-                "1 Newsletter kann".to_string()
-            } else {
-                format!("{newsletters} Newsletter können")
-            }
-        ));
-    }
-    text
 }
 
 pub(crate) fn build(store: &Store, settings: &AppSettings, dark: bool) -> Result<HomeScreen> {
@@ -213,37 +149,15 @@ pub(crate) fn build(store: &Store, settings: &AppSettings, dark: bool) -> Result
     } else {
         crate::theme::light_colors()
     };
-    let subject = |m: &MsgRow| {
-        if m.subject.is_empty() {
-            "(Kein Betreff)".to_string()
-        } else {
-            m.subject.clone()
-        }
-    };
 
-    let important = important(store)?;
     let reply = needs_reply(store)?;
     let awaiting = awaiting(store)?;
-    let invites = invites(store)?;
-    let invoices = invoices(store)?;
-    let newsletters = newsletters(store)?;
     let accounts = store.accounts()?;
-
-    let mut account_items = vec![];
-    let mut unread_total = 0;
+    let mut unread = 0;
     for a in &accounts {
-        let unread = store.unread_in_inbox(a.id)?;
-        unread_total += unread;
-        account_items.push(TileItem {
-            message_id: 0,
-            title: a.name.clone(),
-            subtitle: match unread {
-                0 => "Alles gelesen".into(),
-                1 => "1 ungelesen".into(),
-                n => format!("{n} ungelesen"),
-            },
-        });
+        unread += store.unread_in_inbox(a.id)?;
     }
+    let flagged = store.list(&MessageFilter::Flagged, None, 1000)?.len() as u32;
 
     // Anrede mit Vornamen aus dem ersten echten Konto („Kai Muster“ → „Kai“).
     let first_name = accounts
@@ -258,114 +172,31 @@ pub(crate) fn build(store: &Store, settings: &AppSettings, dark: bool) -> Result
         format!("{}, {first_name}", format::greeting(now))
     };
 
-    let columns = vec![
-        HomeColumn {
-            title: "Braucht deine Antwort".into(),
-            accent: palette.accent.clone(),
-            mailbox_key: "smart:reply".into(),
-            count: reply.len() as u32,
-            cards: cards(&reply, now, false),
-            empty_text: "Niemand wartet auf dich.".into(),
-        },
-        HomeColumn {
-            title: "Termine und Fristen".into(),
-            accent: palette.flag.clone(),
-            mailbox_key: "smart:invites".into(),
-            count: invites.len() as u32,
-            cards: cards(&invites, now, false),
-            empty_text: "Keine offenen Einladungen.".into(),
-        },
-        HomeColumn {
-            title: "Wartet auf andere".into(),
-            accent: palette.text_tertiary.clone(),
-            mailbox_key: "smart:waiting".into(),
-            count: awaiting.len() as u32,
-            cards: cards(&awaiting, now, true),
-            empty_text: "Du wartest auf niemanden.".into(),
-        },
-    ];
-
-    let count_caption = |n: usize, one: &str, many: &str, none: &str| match n {
-        0 => none.to_string(),
-        1 => one.to_string(),
-        _ => many.to_string(),
+    let counter = |title: &str, value: u32, key: &str| HomeCounter {
+        title: title.into(),
+        value,
+        mailbox_key: key.into(),
     };
-
-    let tiles = vec![
-        HomeTile {
-            kind: TileKind::ImportantToday,
-            title: "Wichtig heute".into(),
-            headline: important.len().to_string(),
-            caption: count_caption(
-                important.len(),
-                "wichtige Mail",
-                "wichtige Mails",
-                "Nichts Dringendes",
-            ),
-            items: items(&important, subject),
-            mailbox_key: "smart:important".into(),
-            ai_summary: String::new(),
-            accent: palette.danger.clone(),
-        },
-        HomeTile {
-            kind: TileKind::Invoices,
-            title: "Rechnungen und Belege".into(),
-            headline: invoices.len().to_string(),
-            caption: count_caption(
-                invoices.len(),
-                "in den letzten 30 Tagen",
-                "in den letzten 30 Tagen",
-                "Keine neuen Rechnungen",
-            ),
-            items: items(&invoices, subject),
-            mailbox_key: "smart:invoices".into(),
-            ai_summary: String::new(),
-            accent: palette.success.clone(),
-        },
-        HomeTile {
-            kind: TileKind::Newsletters,
-            title: "Später lesen".into(),
-            headline: newsletters.len().to_string(),
-            caption: count_caption(
-                newsletters.len(),
-                "ungelesener Newsletter",
-                "ungelesene Newsletter",
-                "Alles gelesen",
-            ),
-            items: items(&newsletters, subject),
-            mailbox_key: "smart:newsletters".into(),
-            ai_summary: String::new(),
-            accent: "#8E4EC6".into(),
-        },
-        HomeTile {
-            kind: TileKind::Accounts,
-            title: "Konten".into(),
-            headline: unread_total.to_string(),
-            caption: "ungelesen insgesamt".into(),
-            items: account_items,
-            mailbox_key: "all-inboxes".into(),
-            ai_summary: String::new(),
-            accent: palette.text_secondary.clone(),
-        },
-    ];
 
     Ok(HomeScreen {
         greeting,
         date_label: format::home_date(now),
-        brief: brief(
-            reply.len(),
-            invites.len(),
-            awaiting.len(),
-            newsletters.len(),
-        ),
-        columns,
-        tiles,
-        ai_enabled: settings.ai_enabled,
-        note: if settings.ai_enabled {
-            "Zusammengestellt nach festen Regeln auf diesem Gerät. Zusammenfassungen der KI folgen, sobald eine KI verbunden ist.".into()
-        } else {
-            "Zusammengestellt nach festen Regeln auf diesem Gerät. Die KI ist aus, keine Mail verlässt den Computer.".into()
+        brief: brief(reply.len(), unread as usize),
+        focus: HomeColumn {
+            title: "Das braucht dich".into(),
+            accent: palette.accent.clone(),
+            mailbox_key: "smart:reply".into(),
+            count: reply.len() as u32,
+            cards: cards(&reply, now, false),
+            empty_text: "Hier ist gerade nichts zu tun.".into(),
         },
+        counters: vec![
+            counter("Ungelesen", unread, "all-inboxes"),
+            counter("Warten auf Antwort", awaiting.len() as u32, "smart:waiting"),
+            counter("Markiert", flagged, "flagged"),
+        ],
+        ai_enabled: settings.ai_enabled,
+        note: "Zusammengestellt nach festen Regeln auf diesem Gerät.".into(),
     })
 }
 
@@ -374,16 +205,13 @@ mod tests {
     use super::brief;
 
     #[test]
-    fn brief_reads_like_a_sentence() {
-        assert_eq!(brief(0, 0, 0, 0), "Alles ruhig. Niemand wartet auf dich.");
-        assert_eq!(brief(1, 0, 0, 0), "1 Mail braucht deine Antwort.");
+    fn brief_is_one_sentence() {
+        assert_eq!(brief(0, 0), "Alles ruhig. Niemand wartet auf dich.");
+        assert_eq!(brief(1, 9), "1 Mail braucht deine Antwort.");
+        assert_eq!(brief(3, 0), "3 Mails brauchen deine Antwort.");
         assert_eq!(
-            brief(3, 1, 2, 5),
-            "3 Mails brauchen deine Antwort, 1 Termin steht an und bei 2 Mails wartest du noch auf andere. 5 Newsletter können warten."
-        );
-        assert_eq!(
-            brief(0, 2, 1, 0),
-            "2 Termine stehen an und bei 1 Mail wartest du noch auf andere."
+            brief(0, 2),
+            "Niemand wartet auf dich. 2 ungelesene Mails im Eingang."
         );
     }
 }

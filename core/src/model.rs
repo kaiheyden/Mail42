@@ -227,47 +227,23 @@ pub struct MessageDetail {
     pub flagged: bool,
 }
 
+/// Ergebnis von Löschen, Archivieren oder Verschieben.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MoveOutcome {
+    /// Die tatsächlich bewegten Nachrichten (für „Rückgängig“).
+    pub ids: Vec<i64>,
+    /// Kurzer Satz für die Meldung, z. B. „3 Mails gelöscht“.
+    pub message: String,
+    /// So viele Sekunden lässt sich die Aktion sicher zurücknehmen.
+    pub undo_seconds: u32,
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct SyncReport {
     pub accounts_synced: u32,
     pub new_messages: u32,
     /// Ein Eintrag pro Konto, das nicht abgeglichen werden konnte.
     pub errors: Vec<String>,
-}
-
-/// Welche Kachel auf dem Homescreen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum TileKind {
-    ImportantToday,
-    WaitingForReply,
-    Invitations,
-    Invoices,
-    Newsletters,
-    Accounts,
-}
-
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct TileItem {
-    /// Nachricht, die beim Klick geöffnet wird (0 = keine).
-    pub message_id: i64,
-    pub title: String,
-    pub subtitle: String,
-}
-
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct HomeTile {
-    pub kind: TileKind,
-    pub title: String,
-    /// Große Zahl oder kurzer Text oben in der Kachel.
-    pub headline: String,
-    pub caption: String,
-    pub items: Vec<TileItem>,
-    /// Postfach, das beim Klick auf die Kachel geöffnet wird.
-    pub mailbox_key: String,
-    /// Zusammenfassung der KI. Leer, solange KI aus ist (Phase 3).
-    pub ai_summary: String,
-    /// Akzentfarbe der Kachel (#RRGGBB).
-    pub accent: String,
 }
 
 /// Eine Karte in einer Spalte der Startseite: eine Mail, die etwas von dir will.
@@ -281,7 +257,15 @@ pub struct HomeCard {
     pub line: String,
 }
 
-/// Spalte der Startseite, z. B. „Braucht deine Antwort“.
+/// Kleiner Zähler auf der Startseite; ein Klick öffnet das Postfach.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct HomeCounter {
+    pub title: String,
+    pub value: u32,
+    pub mailbox_key: String,
+}
+
+/// Liste der Startseite, z. B. „Das braucht dich“.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct HomeColumn {
     pub title: String,
@@ -300,10 +284,12 @@ pub struct HomeScreen {
     /// „Guten Abend, Kai“
     pub greeting: String,
     pub date_label: String,
-    /// Der Tag in zwei, drei Sätzen.
+    /// Der Tag in einem Satz.
     pub brief: String,
-    pub columns: Vec<HomeColumn>,
-    pub tiles: Vec<HomeTile>,
+    /// Die eine Liste der Startseite: „Das braucht dich“.
+    pub focus: HomeColumn,
+    /// Kleine Zähler darunter (Ungelesen, Warten auf Antwort, Markiert).
+    pub counters: Vec<HomeCounter>,
     pub ai_enabled: bool,
     /// Kleiner Hinweis ganz unten: woher die Texte kommen.
     pub note: String,

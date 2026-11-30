@@ -15,8 +15,11 @@ public sealed partial class ReaderView : UserControl
     private bool _webReady;
     private int _version;
 
-    public event Action<MessageItem>? FlagChanged;
-    public event Action<MessageItem>? UnreadChanged;
+    /// <summary>
+    /// Ein Knopf der Werkzeugleiste wurde gedrückt: archive, delete, move, toggle-read, toggle-flag.
+    /// Was damit geschieht, entscheidet die Liste (sie kennt die Auswahl).
+    /// </summary>
+    public event Action<string, FrameworkElement>? ActionRequested;
 
     public ReaderView()
     {
@@ -67,8 +70,25 @@ public sealed partial class ReaderView : UserControl
     {
         _item = null;
         _detail = null;
+        _version++; // eine noch ladende Mail soll nicht mehr auftauchen
+        Toolbar.Visibility = Visibility.Collapsed;
         Body.Visibility = Visibility.Collapsed;
+        MultiState.Visibility = Visibility.Collapsed;
         EmptyState.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Mehrere Mails sind ausgewählt: statt einer Mail die Anzahl zeigen, die Leiste gilt für alle.</summary>
+    public void ShowSelection(int count, bool anyUnread, bool allFlagged)
+    {
+        _item = null;
+        _detail = null;
+        _version++;
+        Toolbar.Visibility = Visibility.Visible;
+        Body.Visibility = Visibility.Collapsed;
+        EmptyState.Visibility = Visibility.Collapsed;
+        MultiState.Visibility = Visibility.Visible;
+        MultiText.Text = $"{count} Mails ausgewählt";
+        SetLabels(anyUnread, allFlagged);
     }
 
     /// <summary>Nachricht, die gerade angezeigt wird (0 = keine).</summary>
@@ -96,6 +116,8 @@ public sealed partial class ReaderView : UserControl
         var id = _item.Id;
         var dark = App.Window?.IsDark ?? false;
         EmptyState.Visibility = Visibility.Collapsed;
+        MultiState.Visibility = Visibility.Collapsed;
+        Toolbar.Visibility = Visibility.Visible;
         Body.Visibility = Visibility.Visible;
         ErrorText.Visibility = Visibility.Collapsed;
         try
@@ -136,23 +158,23 @@ public sealed partial class ReaderView : UserControl
     public void UpdateState(MessageItem item)
     {
         if (_item?.Id != item.Id) return;
-        UnreadIcon.Glyph = item.Unread ? "\uE8C3" : "\uE715";
-        UnreadLabel.Text = item.Unread ? "Gelesen" : "Ungelesen";
-        FlagLabel.Text = item.Flagged ? "Markiert" : "Markieren";
-        ToolTipService.SetToolTip(UnreadButton, item.Unread ? "Als gelesen markieren (Strg+U)" : "Als ungelesen markieren (Strg+U)");
+        SetLabels(item.Unread, item.Flagged);
+    }
+
+    private void SetLabels(bool unread, bool flagged)
+    {
+        UnreadIcon.Glyph = unread ? "\uE8C3" : "\uE715";
+        UnreadLabel.Text = unread ? "Gelesen" : "Ungelesen";
+        FlagLabel.Text = flagged ? "Markiert" : "Markieren";
+        ToolTipService.SetToolTip(UnreadButton, unread ? "Als gelesen markieren (Strg+U)" : "Als ungelesen markieren (Strg+U)");
         var colors = ThemeService.For(App.Window?.IsDark == true ? ElementTheme.Dark : ElementTheme.Light).colors;
-        FlagIcon.Foreground = Ui.Brush(item.Flagged ? colors.flag : colors.textSecondary);
-        ToolTipService.SetToolTip(FlagButton, item.Flagged ? "Markierung entfernen (Strg+Umschalt+G)" : "Markieren (Strg+Umschalt+G)");
+        FlagIcon.Foreground = Ui.Brush(flagged ? colors.flag : colors.textSecondary);
+        ToolTipService.SetToolTip(FlagButton, flagged ? "Markierung entfernen (Strg+Umschalt+G)" : "Markieren (Strg+Umschalt+G)");
     }
 
-    private void Unread_Click(object sender, RoutedEventArgs e)
+    private void Action_Click(object sender, RoutedEventArgs e)
     {
-        if (_item != null) UnreadChanged?.Invoke(_item);
-    }
-
-    private void Flag_Click(object sender, RoutedEventArgs e)
-    {
-        if (_item != null) FlagChanged?.Invoke(_item);
+        if (sender is Button { Tag: string action } button) ActionRequested?.Invoke(action, button);
     }
 
     /// <summary>Anhang in einen eigenen Ordner speichern und mit der passenden App öffnen.</summary>

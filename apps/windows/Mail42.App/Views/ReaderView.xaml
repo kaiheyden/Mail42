@@ -5,25 +5,38 @@
     xmlns:core="using:Mail42.Core">
 
     <Grid Background="{ThemeResource M42Background}">
-        <StackPanel x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
-            <FontIcon FontSize="40" Foreground="{ThemeResource M42TextTertiary}" Glyph="&#xE715;" />
-            <TextBlock Foreground="{ThemeResource M42TextTertiary}" Text="Keine Nachricht ausgewählt" />
-        </StackPanel>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-        <Grid x:Name="Body" Visibility="Collapsed">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-
-            <!-- Werkzeugleiste: nur, was schon funktioniert -->
-            <Border BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,0,0,1">
-                <StackPanel Height="48" Padding="16,0,16,0" Orientation="Horizontal" Spacing="2">
+        <!-- Werkzeugleiste: gilt für die geöffnete Mail oder für alle ausgewählten. Nur, was schon funktioniert. -->
+        <Border x:Name="Toolbar" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,0,0,1" Visibility="Collapsed">
+            <StackPanel Height="48" Padding="16,0,16,0" Orientation="Horizontal" Spacing="2">
+                    <Button Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
+                            Click="Action_Click" Tag="archive" ToolTipService.ToolTip="Archivieren (Rücktaste)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE7B8;" />
+                            <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Archivieren" />
+                        </StackPanel>
+                    </Button>
+                    <Button Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
+                            Click="Action_Click" Tag="delete" ToolTipService.ToolTip="Löschen (Entf)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE74D;" />
+                            <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Löschen" />
+                        </StackPanel>
+                    </Button>
+                    <Button Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
+                            Click="Action_Click" Tag="move" ToolTipService.ToolTip="In einen Ordner verschieben (Strg+Umschalt+V)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE8DE;" />
+                            <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Verschieben" />
+                        </StackPanel>
+                    </Button>
+                    <Border Width="1" Height="20" Margin="8,0,8,0" Background="{ThemeResource M42Separator}" />
                     <Button x:Name="UnreadButton" Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
-                            Click="Unread_Click" ToolTipService.ToolTip="Als ungelesen markieren (Strg+U)">
+                            Click="Action_Click" Tag="toggle-read" ToolTipService.ToolTip="Als ungelesen markieren (Strg+U)">
                         <Button.KeyboardAccelerators>
                             <KeyboardAccelerator Key="U" Modifiers="Control" />
                         </Button.KeyboardAccelerators>
@@ -33,7 +46,7 @@
                         </StackPanel>
                     </Button>
                     <Button x:Name="FlagButton" Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
-                            Click="Flag_Click" ToolTipService.ToolTip="Markieren (Strg+Umschalt+G)">
+                            Click="Action_Click" Tag="toggle-flag" ToolTipService.ToolTip="Markieren (Strg+Umschalt+G)">
                         <Button.KeyboardAccelerators>
                             <KeyboardAccelerator Key="G" Modifiers="Control,Shift" />
                         </Button.KeyboardAccelerators>
@@ -42,11 +55,34 @@
                             <TextBlock x:Name="FlagLabel" FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Markieren" />
                         </StackPanel>
                     </Button>
-                </StackPanel>
-            </Border>
+            </StackPanel>
+        </Border>
+
+        <StackPanel x:Name="EmptyState" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+            <FontIcon FontSize="40" Foreground="{ThemeResource M42TextTertiary}" Glyph="&#xE715;" />
+            <TextBlock Foreground="{ThemeResource M42TextTertiary}" Text="Keine Nachricht ausgewählt" />
+        </StackPanel>
+
+        <!-- Mehrere Mails ausgewählt: Die Leiste oben gilt dann für alle. -->
+        <StackPanel x:Name="MultiState" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8"
+                    Visibility="Collapsed">
+            <FontIcon FontSize="40" Foreground="{ThemeResource M42TextTertiary}" Glyph="&#xE8B3;" />
+            <TextBlock x:Name="MultiText" HorizontalAlignment="Center" FontSize="18" FontWeight="SemiBold"
+                       Foreground="{ThemeResource M42TextPrimary}" />
+            <TextBlock HorizontalAlignment="Center" FontSize="13" Foreground="{ThemeResource M42TextSecondary}"
+                       Text="Die Knöpfe oben gelten für alle ausgewählten Mails." />
+        </StackPanel>
+
+        <Grid x:Name="Body" Grid.Row="1" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
 
             <!-- Kopf: Betreff, Absender, Empfänger, Datum -->
-            <StackPanel Grid.Row="1" MaxWidth="856" Padding="48,28,48,14" HorizontalAlignment="Left" Spacing="16">
+            <StackPanel Grid.Row="0" MaxWidth="856" Padding="48,28,48,14" HorizontalAlignment="Left" Spacing="16">
                 <TextBlock x:Name="Subject" FontSize="24" FontWeight="SemiBold" LineHeight="30"
                            Foreground="{ThemeResource M42TextPrimary}" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
                 <Grid ColumnSpacing="12">
@@ -77,7 +113,7 @@
             </StackPanel>
 
             <!-- Anhänge -->
-            <ItemsControl x:Name="Attachments" Grid.Row="2" Margin="48,0,48,12">
+            <ItemsControl x:Name="Attachments" Grid.Row="1" Margin="48,0,48,12">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <StackPanel Orientation="Horizontal" Spacing="8" />
@@ -99,14 +135,14 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <StackPanel x:Name="RemoteNote" Grid.Row="3" Margin="48,0,48,10" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+            <StackPanel x:Name="RemoteNote" Grid.Row="2" Margin="48,0,48,10" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
                 <FontIcon FontSize="12" Foreground="{ThemeResource M42TextTertiary}" Glyph="&#xE72E;" />
                 <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextTertiary}"
                            Text="Bilder aus dem Internet wurden zu deinem Schutz nicht geladen." />
             </StackPanel>
 
-            <WebView2 x:Name="Web" Grid.Row="4" Margin="20,0,0,0" />
-            <TextBlock x:Name="ErrorText" Grid.Row="4" Margin="48,16" Foreground="{ThemeResource M42Danger}" TextWrapping="Wrap" Visibility="Collapsed" />
+            <WebView2 x:Name="Web" Grid.Row="3" Margin="20,0,0,0" />
+            <TextBlock x:Name="ErrorText" Grid.Row="3" Margin="48,16" Foreground="{ThemeResource M42Danger}" TextWrapping="Wrap" Visibility="Collapsed" />
         </Grid>
     </Grid>
 </UserControl>

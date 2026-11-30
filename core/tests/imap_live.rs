@@ -57,6 +57,9 @@ fn settings(s: &Server, password: &str) -> ImapAccountSettings {
     }
 }
 
+/// Papierkorb des Testservers, so wie ihn IMAP auf der Leitung nennt (modifiziertes UTF-7).
+const TRASH: &str = "Gel&APY-schte Elemente";
+
 #[test]
 fn sync_against_real_server() {
     let Some(s) = server() else {
@@ -66,8 +69,11 @@ fn sync_against_real_server() {
 
     // Postfach leeren und mit Testmails füllen.
     let mut imap = session(&s);
-    for folder in ["INBOX", "Sent"] {
-        imap.select(folder).unwrap();
+    imap.delete("Archive").ok();
+    for folder in ["INBOX", "Sent", TRASH, "Projekte"] {
+        if imap.select(folder).is_err() {
+            continue;
+        }
         imap.store("1:*", "+FLAGS (\\Deleted)").ok();
         imap.expunge().ok();
     }
@@ -232,5 +238,115 @@ fn sync_against_real_server() {
             .unwrap()
             .flagged
     );
+
+    // ---------- Löschen, Archivieren, Verschieben ----------
+    let count = |imap: &mut imap::Session<imap::Connection>, folder: &str, subject: &str| {
+        imap.select(folder).unwrap();
+        imap.uid_search(format!("SUBJECT \"{subject}\""))
+            .unwrap()
+            .len()
+    };
+    let id_of = |subject: &str| {
+        inbox
+            .iter()
+            .find(|m| m.subject == subject)
+            .unwrap_or_else(|| panic!("{subject} fehlt"))
+            .id
+    };
+    let subjects = |key: &str| -> Vec<String> {
+        engine
+            .messages(key.into(), None)
+            .unwrap()
+            .into_iter()
+            .map(|m| m.subject)
+            .collect()
+    };
+    let key_of = |title: &str| {
+        engine.sidebar().unwrap()[1]
+            .items
+            .iter()
+            .find(|i| i.title == title)
+            .unwrap_or_else(|| panic!("{title} fehlt"))
+            .key
+            .clone()
+    };
+
+    // Löschen: lokal sofort weg, auf dem Server erst nach der Bedenkzeit.
+    let out = engine.delete_messages(vec![id_of("Neu")]).unwrap();
+    assert_eq!(out.ids.len(), 1);
+    assert!(!subjects("all-inboxes").contains(&"Neu".to_string()));
+    assert!(subjects(&key_of("Papierkorb")).contains(&"Neu".to_string()));
+    assert!(engine.push_changes().errors.is_empty());
+    assert_eq!(count(&mut imap, "INBOX", "Neu"), 1, "Bedenkzeit läuft noch");
+    // Ein Abgleich in der Bedenkzeit holt die Mail nicht doppelt zurück.
+    assert!(engine.sync_all().errors.is_empty());
+    assert!(!subjects("all-inboxes").contains(&"Neu".to_string()));
+    // Rückgängig: wieder im Eingang, auf dem Server ist nie etwas passiert.
+    assert_eq!(engine.undo_move(out.ids.clone()).unwrap(), 1);
+    assert!(subjects("all-inboxes").contains(&"Neu".to_string()));
+    assert!(engine.flush_changes().errors.is_empty());
+    assert_eq!(count(&mut imap, "INBOX", "Neu"), 1);
+
+    // Jetzt wirklich löschen.
+    engine.delete_messages(vec![id_of("Neu")]).unwrap();
+    let r = engine.flush_changes();
+    assert!(r.errors.is_empty(), "{:?}", r.errors);
+    assert_eq!(count(&mut imap, "INBOX", "Neu"), 0);
+    assert_eq!(count(&mut imap, TRASH, "Neu"), 1);
+    let trash = key_of("Papierkorb");
+    let in_trash = engine.messages(trash.clone(), None).unwrap();
+    assert_eq!(in_trash.iter().filter(|m| m.subject == "Neu").count(), 1);
+    // Die Mail im Papierkorb lässt sich weiter öffnen (echte Server-Nummer).
+    let neu = in_trash.iter().find(|m| m.subject == "Neu").unwrap().id;
+    assert!(engine
+        .message(neu, false)
+        .unwrap()
+        .plain_text
+        .contains("Hallo"));
+
+    // Im Papierkorb löschen = endgültig.
+    engine.delete_messages(vec![neu]).unwrap();
+    assert!(engine.flush_changes().errors.is_empty());
+    assert_eq!(count(&mut imap, TRASH, "Neu"), 0);
+    assert!(!subjects(&trash).contains(&"Neu".to_string()));
+
+    // Archivieren: der Ordner fehlt auf dem Server und wird angelegt.
+    engine.archive_messages(vec![id_of("Rechnung 42")]).unwrap();
+    let r = engine.flush_changes();
+    assert!(r.errors.is_empty(), "{:?}", r.errors);
+    assert_eq!(count(&mut imap, "INBOX", "Rechnung 42"), 0);
+    assert_eq!(count(&mut imap, "Archive", "Rechnung 42"), 1);
+    assert_eq!(subjects(&key_of("Archiv")), vec!["Rechnung 42".to_string()]);
+
+    // Mehrere auf einmal in einen eigenen Ordner; die große, noch ungeladene Mail ist dabei.
+    let projekte = key_of("Projekte");
+    let out = engine
+        .move_messages(
+            vec![id_of("Angebot"), id_of("Große Datei")],
+            projekte.clone(),
+        )
+        .unwrap();
+    assert_eq!(out.ids.len(), 2);
+    let r = engine.flush_changes();
+    assert!(r.errors.is_empty(), "{:?}", r.errors);
+    assert_eq!(count(&mut imap, "Projekte", "Angebot"), 1);
+    assert_eq!(count(&mut imap, "INBOX", "Angebot"), 0);
+    let moved = engine.messages(projekte, None).unwrap();
+    assert_eq!(moved.len(), 2);
+    // Markierungen wandern mit.
+    assert!(
+        moved
+            .iter()
+            .find(|m| m.subject == "Angebot")
+            .unwrap()
+            .flagged
+    );
+    assert!(subjects("all-inboxes").is_empty());
+
+    // Ein voller Abgleich danach ändert nichts mehr.
+    let report = engine.sync_all();
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    assert_eq!(report.new_messages, 0);
+    assert!(subjects("all-inboxes").is_empty());
     let _ = imap.logout();
 }

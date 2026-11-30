@@ -131,6 +131,7 @@ jobs:
           Shot "home-dunkel" @("--view=home", "--theme=dark", "--no-intro")
           Shot "mail-hell" @("--view=message", "--theme=light", "--no-intro")
           Shot "mail-dunkel" @("--view=message", "--theme=dark", "--no-intro")
+          Shot "auswahl" @("--view=selection", "--theme=light", "--no-intro") 11
           Shot "einstellungen" @("--view=settings", "--theme=light", "--no-intro")
           Shot "intro" @("--view=intro", "--theme=light") 3
           # Die Bilder zusätzlich ins Protokoll schreiben (für die automatische Sichtprüfung).

@@ -130,6 +130,17 @@ pub(crate) struct MsgRow {
 /// (Nachrichten-ID, Ordnerpfad, UID, gelesen, markiert)
 pub(crate) type PendingFlags = (i64, String, u32, bool, bool);
 
+/// Eine Mail, die lokal schon verschoben ist und auf dem Server noch nachgezogen werden muss.
+#[derive(Debug, Clone)]
+pub(crate) struct PendingMove {
+    pub id: i64,
+    pub source_path: String,
+    pub uid: u32,
+    /// `None` = endgültig löschen.
+    pub target_path: Option<String>,
+    pub target_folder: i64,
+}
+
 pub(crate) struct NewMessage<'a> {
     pub uid: u32,
     pub parsed: &'a Parsed,
@@ -140,7 +151,7 @@ pub(crate) struct NewMessage<'a> {
     pub raw: Option<&'a [u8]>,
 }
 
-const MSG_COLS: &str = "m.id, m.account_id, m.folder_id, m.uid, m.subject, m.from_name, m.from_email, \
+const MSG_COLS: &str = "m.id, m.account_id, m.folder_id, COALESCE(m.orig_uid, m.uid), m.subject, m.from_name, m.from_email, \
     m.to_list, m.date, m.preview, m.seen, m.flagged, m.answered, m.has_attachments, m.is_newsletter, \
     m.has_invite, m.is_invoice, m.keywords, f.role";
 
@@ -230,6 +241,19 @@ impl Store {
                 "BEGIN;
                  ALTER TABLE folders ADD COLUMN delim TEXT NOT NULL DEFAULT '/';
                  PRAGMA user_version = 1;
+                 COMMIT;",
+            )?;
+        }
+        if version < 2 {
+            // Verschieben und Löschen: Die Mail wandert lokal sofort, der Server folgt.
+            // Bis dahin merken wir uns, wo sie auf dem Server noch liegt (orig_*).
+            conn.execute_batch(
+                "BEGIN;
+                 ALTER TABLE messages ADD COLUMN orig_folder INTEGER;
+                 ALTER TABLE messages ADD COLUMN orig_uid INTEGER;
+                 ALTER TABLE messages ADD COLUMN expunge INTEGER NOT NULL DEFAULT 0;
+                 ALTER TABLE messages ADD COLUMN moved_at INTEGER NOT NULL DEFAULT 0;
+                 PRAGMA user_version = 2;
                  COMMIT;",
             )?;
         }
@@ -352,7 +376,7 @@ impl Store {
     pub fn unread_in_inbox(&self, account_id: i64) -> Result<u32> {
         Ok(self.conn.query_row(
             "SELECT COUNT(*) FROM messages m JOIN folders f ON f.id=m.folder_id
-             WHERE m.account_id=?1 AND f.role='inbox' AND m.seen=0",
+             WHERE m.account_id=?1 AND f.role='inbox' AND m.seen=0 AND m.expunge=0",
             [account_id],
             |r| r.get(0),
         )?)
@@ -384,7 +408,7 @@ impl Store {
     pub fn folders(&self, account_id: i64) -> Result<Vec<FolderRow>> {
         let mut st = self.conn.prepare(
             "SELECT f.id,f.account_id,f.path,f.name,f.role,f.depth,f.uidvalidity,f.delim,
-                    (SELECT COUNT(*) FROM messages m WHERE m.folder_id=f.id AND m.seen=0)
+                    (SELECT COUNT(*) FROM messages m WHERE m.folder_id=f.id AND m.seen=0 AND m.expunge=0)
              FROM folders f WHERE f.account_id=?1",
         )?;
         let mut rows = st
@@ -449,10 +473,15 @@ impl Store {
 
     // ---------- Nachrichten ----------
 
+    /// Was lokal von diesem Ordner bekannt ist (UID auf dem Server → Nachricht).
+    /// Mails, die gerade verschoben werden, zählen noch zu ihrem alten Ordner,
+    /// bis der Server die Verschiebung bestätigt hat.
     pub fn known_uids(&self, folder_id: i64) -> Result<HashMap<u32, i64>> {
-        let mut st = self
-            .conn
-            .prepare("SELECT uid,id FROM messages WHERE folder_id=?1")?;
+        let mut st = self.conn.prepare(
+            "SELECT uid,id FROM messages WHERE folder_id=?1 AND orig_folder IS NULL AND uid>0
+             UNION ALL
+             SELECT orig_uid,id FROM messages WHERE orig_folder=?1 AND orig_uid>0",
+        )?;
         let map = st
             .query_map([folder_id], |r| {
                 Ok((r.get::<_, u32>(0)?, r.get::<_, i64>(1)?))
@@ -567,9 +596,10 @@ impl Store {
     /// (Nachrichten-ID, Ordnerpfad, UID, gelesen, markiert) für ein Konto.
     pub fn pending_flags(&self, account_id: i64) -> Result<Vec<PendingFlags>> {
         let mut st = self.conn.prepare(
-            "SELECT m.id, f.path, m.uid, p.seen, p.flagged FROM pending_flags p
-             JOIN messages m ON m.id=p.message_id JOIN folders f ON f.id=m.folder_id
-             WHERE m.account_id=?1 AND m.uid>0",
+            "SELECT m.id, f.path, COALESCE(m.orig_uid, m.uid), p.seen, p.flagged FROM pending_flags p
+             JOIN messages m ON m.id=p.message_id
+             JOIN folders f ON f.id=COALESCE(m.orig_folder, m.folder_id)
+             WHERE m.account_id=?1 AND COALESCE(m.orig_uid, m.uid)>0",
         )?;
         let rows = st
             .query_map([account_id], |r| {
@@ -582,6 +612,83 @@ impl Store {
     pub fn clear_pending(&self, id: i64) -> Result<()> {
         self.conn
             .execute("DELETE FROM pending_flags WHERE message_id=?1", [id])?;
+        Ok(())
+    }
+
+    // ---------- Verschieben und Löschen ----------
+
+    /// Mail lokal sofort in den Zielordner legen (`None` = endgültig löschen).
+    /// Der Server folgt später; bis dahin lässt sich das rückgängig machen.
+    pub fn begin_move(&self, id: i64, target_folder: Option<i64>, now: i64) -> Result<()> {
+        // Der Platzhalter für die UID ist negativ und damit nie eine echte Server-UID.
+        match target_folder {
+            Some(target) => self.conn.execute(
+                "UPDATE messages SET orig_folder=COALESCE(orig_folder, folder_id), orig_uid=COALESCE(orig_uid, uid),
+                        folder_id=?2, uid=-id, expunge=0, moved_at=?3 WHERE id=?1",
+                params![id, target, now],
+            )?,
+            None => self.conn.execute(
+                "UPDATE messages SET orig_folder=COALESCE(orig_folder, folder_id), orig_uid=COALESCE(orig_uid, uid),
+                        uid=-id, expunge=1, moved_at=?2 WHERE id=?1",
+                params![id, now],
+            )?,
+        };
+        Ok(())
+    }
+
+    /// Ordner, in dem die Mail auf dem Server noch liegt, falls sie gerade verschoben wird.
+    pub fn move_origin(&self, id: i64) -> Result<Option<i64>> {
+        Ok(self
+            .conn
+            .query_row("SELECT orig_folder FROM messages WHERE id=?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()?
+            .flatten())
+    }
+
+    /// Verschieben zurücknehmen. `false`, wenn der Server schon gefolgt ist.
+    pub fn undo_move(&self, id: i64) -> Result<bool> {
+        let n = self.conn.execute(
+            "UPDATE messages SET folder_id=orig_folder, uid=orig_uid, orig_folder=NULL, orig_uid=NULL, expunge=0, moved_at=0
+             WHERE id=?1 AND orig_folder IS NOT NULL",
+            [id],
+        )?;
+        Ok(n > 0)
+    }
+
+    /// Offene Verschiebungen eines Kontos, die älter als `before` sind.
+    pub fn pending_moves(&self, account_id: i64, before: i64) -> Result<Vec<PendingMove>> {
+        let mut st = self.conn.prepare(
+            "SELECT m.id, src.path, m.orig_uid, CASE WHEN m.expunge=1 THEN NULL ELSE dst.path END, m.folder_id
+             FROM messages m JOIN folders src ON src.id=m.orig_folder JOIN folders dst ON dst.id=m.folder_id
+             WHERE m.account_id=?1 AND m.orig_folder IS NOT NULL AND m.moved_at<=?2
+             ORDER BY src.path, dst.path",
+        )?;
+        let rows = st
+            .query_map(params![account_id, before], |r| {
+                Ok(PendingMove {
+                    id: r.get(0)?,
+                    source_path: r.get(1)?,
+                    uid: r.get::<_, i64>(2)?.max(0) as u32,
+                    target_path: r.get(3)?,
+                    target_folder: r.get(4)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    /// Verschiebung ohne Server abschließen (Demo-Konto): Die Mail gehört jetzt fest in den Zielordner.
+    pub fn settle_move_locally(&self, id: i64) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM messages WHERE id=?1 AND expunge=1", [id])?;
+        self.conn.execute(
+            "UPDATE messages SET orig_folder=NULL, orig_uid=NULL, moved_at=0,
+                    uid=(SELECT MAX(COALESCE(MAX(x.uid),0),0)+1 FROM messages x WHERE x.folder_id=messages.folder_id)
+             WHERE id=?1 AND orig_folder IS NOT NULL",
+            [id],
+        )?;
         Ok(())
     }
 
@@ -610,7 +717,7 @@ impl Store {
 
     pub fn folder_path_of(&self, id: i64) -> Result<String> {
         Ok(self.conn.query_row(
-            "SELECT f.path FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.id=?1",
+            "SELECT f.path FROM messages m JOIN folders f ON f.id=COALESCE(m.orig_folder, m.folder_id) WHERE m.id=?1",
             [id],
             |r| r.get(0),
         )?)
@@ -623,7 +730,7 @@ impl Store {
         limit: u32,
     ) -> Result<Vec<MsgRow>> {
         let mut sql =
-            format!("SELECT {MSG_COLS} FROM messages m JOIN folders f ON f.id=m.folder_id WHERE ");
+            format!("SELECT {MSG_COLS} FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.expunge=0 AND ");
         let mut args: Vec<rusqlite::types::Value> = vec![];
         match filter {
             MessageFilter::AllInboxes => sql.push_str("f.role='inbox'"),
@@ -702,7 +809,7 @@ impl Store {
     pub fn categories(&self) -> Result<Vec<(String, u32)>> {
         let mut st = self.conn.prepare(
             "SELECT m.keywords, m.seen FROM messages m JOIN folders f ON f.id=m.folder_id \
-             WHERE m.keywords<>'' AND f.role NOT IN ('trash','junk')",
+             WHERE m.keywords<>'' AND m.expunge=0 AND f.role NOT IN ('trash','junk')",
         )?;
         let mut map = std::collections::BTreeMap::<String, u32>::new();
         for row in st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?)))? {

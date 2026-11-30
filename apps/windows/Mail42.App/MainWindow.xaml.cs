@@ -21,6 +21,7 @@ public sealed partial class MainWindow : Window
     private readonly DispatcherQueueTimer _retryTimer;
     private readonly DispatcherQueueTimer _statusTimer;
     private readonly DispatcherQueueTimer _searchDelay;
+    private readonly DispatcherQueueTimer _moveTimer;
     private MailView? _mailView;
     private IntroView? _intro;
     private bool _suppressSelection;
@@ -98,6 +99,23 @@ public sealed partial class MainWindow : Window
         _statusTimer.Tick += (_, _) => ShowIdleStatus();
         _statusTimer.Start();
 
+        _moveTimer = DispatcherQueue.CreateTimer();
+        _moveTimer.IsRepeating = false;
+        _moveTimer.Tick += async (_, _) => await PushMovesAsync();
+        // Beim Schließen noch kurz versuchen, Verschobenes zum Server zu bringen.
+        // Klappt das nicht, holt es der nächste Start nach, verloren geht nichts.
+        Closed += (_, _) =>
+        {
+            try
+            {
+                Task.Run(() => AppCore.Engine.FlushChanges()).Wait(2500);
+            }
+            catch (Exception e)
+            {
+                Log.Write("Beenden: " + e.Message);
+            }
+        };
+
         _searchDelay = DispatcherQueue.CreateTimer();
         _searchDelay.Interval = TimeSpan.FromMilliseconds(250);
         _searchDelay.IsRepeating = false;
@@ -159,6 +177,13 @@ public sealed partial class MainWindow : Window
             case "message":
                 var rows = await AppCore.Run(e => e.Messages("all-inboxes", null));
                 Navigate("all-inboxes", rows.Count > 0 ? rows[0].id : 0);
+                break;
+            case "selection":
+                // Drei Mails markiert, eine davon gerade gelöscht: zeigt Mehrfachauswahl und „Rückgängig“.
+                var all = await AppCore.Run(e => e.Messages("all-inboxes", null));
+                Navigate("all-inboxes");
+                await Task.Delay(4000); // damit die Meldung „Rückgängig“ beim Foto noch steht
+                if (_mailView != null && all.Count > 4) await _mailView.ShowTestSelectionAsync(all.Skip(1).Take(3).Select(r => r.id).ToList(), all[0].id);
                 break;
             case "settings":
                 _currentKey = "settings";
@@ -565,19 +590,100 @@ public sealed partial class MainWindow : Window
         ShowToast(count == 1 ? "Keine Panik. 1 neue Mail." : $"Keine Panik. {count} neue Mails.");
     }
 
-    private void ShowToast(string text)
+    private Storyboard? _toastStoryboard;
+
+    private void ShowToast(string text, int milliseconds = 3000, bool undo = false)
     {
+        _toastStoryboard?.Stop();
         ToastText.Text = text;
+        ToastUndo.Visibility = Ui.Visible(undo);
+        Toast.IsHitTestVisible = undo;
         var animation = new DoubleAnimationUsingKeyFrames();
         animation.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = 0 });
         animation.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(180), Value = 1 });
-        animation.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(2800), Value = 1 });
-        animation.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(3000), Value = 0 });
+        animation.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(milliseconds - 200), Value = 1 });
+        animation.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(milliseconds), Value = 0 });
         Storyboard.SetTarget(animation, Toast);
         Storyboard.SetTargetProperty(animation, "Opacity");
         var storyboard = new Storyboard();
         storyboard.Children.Add(animation);
+        storyboard.Completed += (_, _) =>
+        {
+            if (!ReferenceEquals(_toastStoryboard, storyboard)) return;
+            Toast.IsHitTestVisible = false;
+            ToastUndo.Visibility = Visibility.Collapsed;
+        };
+        _toastStoryboard = storyboard;
         storyboard.Begin();
+    }
+
+    /// <summary>Kurze Meldung unten rechts, z. B. wenn etwas nicht geklappt hat.</summary>
+    public void ShowMessage(string text) => ShowToast(text, 4500);
+
+    // ---------- Löschen, Verschieben, Rückgängig ----------
+
+    private List<long>? _undoIds;
+    private DateTime _undoUntil = DateTime.MinValue;
+
+    /// <summary>
+    /// Nach dem Löschen oder Verschieben: Meldung mit „Rückgängig“. Lokal ist alles sofort erledigt,
+    /// der Server folgt erst nach der Bedenkzeit.
+    /// </summary>
+    public void ShowMoved(MoveOutcome outcome)
+    {
+        var seconds = Math.Max(3, (int)outcome.undoSeconds - 2); // etwas Abstand zum Server-Schritt
+        _undoIds = outcome.ids;
+        _undoUntil = DateTime.Now.AddSeconds(seconds);
+        ShowToast(outcome.message, seconds * 1000, undo: true);
+        _moveTimer.Stop();
+        _moveTimer.Interval = TimeSpan.FromSeconds(outcome.undoSeconds + 1);
+        _moveTimer.Start();
+        SetUnreadCountsChanged();
+    }
+
+    private async void ToastUndo_Click(object sender, RoutedEventArgs e) => await UndoLastMoveAsync();
+
+    /// <summary>Das letzte Löschen oder Verschieben zurücknehmen (Knopf in der Meldung oder Strg+Z).</summary>
+    public async Task UndoLastMoveAsync()
+    {
+        var ids = _undoIds;
+        if (ids == null || ids.Count == 0 || DateTime.Now > _undoUntil) return;
+        _undoIds = null;
+        try
+        {
+            var back = await AppCore.Run(e => e.UndoMove(ids));
+            ShowToast(back switch
+            {
+                0 => "Dafür war es schon zu spät.",
+                1 => "1 Mail ist wieder da.",
+                _ => $"{back} Mails sind wieder da.",
+            });
+            if (Nav.Content == _mailView && _mailView != null) await _mailView.RefreshAsync(back > 0 ? ids[0] : 0);
+            await RefreshSidebarAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Rückgängig: " + ex);
+            ShowMessage(ex.Message);
+        }
+    }
+
+    /// <summary>Verschobenes nach der Bedenkzeit zum Server bringen.</summary>
+    private async Task PushMovesAsync()
+    {
+        try
+        {
+            var report = await AppCore.Run(e => e.PushChanges());
+            foreach (var error in report.errors) Log.Write("Verschieben: " + error);
+            // Lehnt der Server ab, liegen die Mails wieder am alten Platz. Das soll man erfahren.
+            if (report.errors.Any(x => x.Contains("abgelehnt"))) ShowMessage("Der Server hat das Verschieben abgelehnt. Die Mails liegen wieder am alten Platz.");
+            if (Nav.Content == _mailView && _mailView != null) await _mailView.RefreshAsync();
+            await RefreshSidebarAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Verschieben: " + ex);
+        }
     }
 
     /// <summary>Lokale Änderungen (gelesen, markiert) im Hintergrund zum Server schicken.</summary>

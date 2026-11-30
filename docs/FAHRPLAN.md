@@ -1,0 +1,36 @@
+# Fahrplan für Mail42
+
+Stand: 30.11.2026. Reihenfolge von Kai so freigegeben. Was fertig ist, steht im README.
+
+## 1. Grundfunktionen (läuft)
+
+1. **Aufräumen:** Löschen, Archivieren, Verschieben, Entf-Taste, mehrere Mails markieren, Rechtsklick-Menü, Rückgängig.
+2. **Schreiben:** Neue Mail, Antworten, Allen antworten, Weiterleiten, Anhänge, Entwürfe, Signatur (SMTP).
+3. **Komfort:** Mails in Ordner ziehen, Sortieren, Tastenkürzel wie in Outlook, Benachrichtigungen, Drucken.
+
+## 2. Sicherheitsgrundlagen (vor dem Pilot mit den Kollegen)
+
+- Bilder und Tracking aus dem Internet sind standardmäßig blockiert, pro Absender freischaltbar.
+- Phishing-Warnungen: Prüfergebnisse des Servers (SPF, DKIM, DMARC), Links, die woanders hinführen als angezeigt, fremde Absender, die sich als Kollegen ausgeben.
+- Gefährliche Anhänge (ausführbare Dateien, Makros) werden gewarnt oder gesperrt.
+- Mails werden abgeschottet und ohne Skripte angezeigt (gibt es schon, siehe ARCHITEKTUR.md).
+- Moderne Anmeldung (OAuth2 mit zweitem Faktor) für Microsoft 365 und Google.
+- Signierte App mit sicheren automatischen Updates.
+
+## 3. Verschlüsselung und Datenschutz (direkt danach)
+
+- OpenPGP und S/MIME: Signieren, Verschlüsseln, Schlüssel verwalten, Schlüssel von Kontakten automatisch übernehmen, automatisch verschlüsseln, wenn der Schlüssel des Empfängers bekannt ist, klares Schloss-Symbol.
+- Verschlüsselter lokaler Speicher.
+- Regeln für die KI: verschlüsselte oder vertrauliche Mails gehen nur an eine lokale KI.
+- Zentrale Vorgaben für die Firma.
+- Absturzberichte ohne Mail-Inhalte.
+
+## 4. Gemeinsame Postfächer (z. B. info@)
+
+- Kategorien und Bearbeitungsstand liegen auf dem Server (IMAP-Schlagwörter, bei Exchange Kategorien), damit alle dasselbe sehen. Der Kern speichert Kategorien bereits so.
+- „In Bearbeitung von …“, Zuweisen, Schutz vor doppelten Antworten.
+- Live-Anzeige „Simone hat die Mail gerade offen“ über einen kleinen Echtzeit-Dienst auf dem eigenen Server, mit IMAP-Markierung als Rückfall.
+
+## Außerdem geplant
+
+Echte KI-Anbindung (Claude oder lokale KI, abschaltbar), Anbindung des firmeneigenen Mail-Servers (Vorlagen, Kontakte, geplantes Senden), Exchange/Microsoft 365, sofortige Zustellung (IMAP IDLE), Mac-App, später Android und iOS.

@@ -1,10 +1,16 @@
+using Mail42.Core;
 using Mail42.Services;
 using Mail42.ViewModels;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using CoreVirtualKeyStates = Windows.UI.Core.CoreVirtualKeyStates;
+using VirtualKey = Windows.System.VirtualKey;
 
 namespace Mail42.Views;
 
@@ -18,6 +24,7 @@ public sealed partial class MailView : UserControl
     private List<MessageItem> _all = new();
     private List<MessageItem> _items = new();
     private int _loadVersion;
+    private bool _restoring; // Auswahl wird gerade vom Programm gesetzt, nicht vom Menschen
 
     public MailView()
     {
@@ -40,15 +47,15 @@ public sealed partial class MailView : UserControl
         _markReadDelay.IsRepeating = false;
         _markReadDelay.Tick += async (_, _) => await MarkSelectedReadAsync();
 
-        Reader.FlagChanged += item => _ = SetFlaggedAsync(item);
-        Reader.UnreadChanged += item => _ = SetUnreadAsync(item);
+        Reader.ActionRequested += (action, anchor) => _ = RunActionAsync(action, anchor);
         Loaded += (_, _) => UpdateChips();
     }
 
     /// <summary>Postfach zeigen. <paramref name="search"/> kommt aus dem Suchfeld der Titelleiste.</summary>
     public async Task LoadAsync(string key, long selectMessage = 0, string? search = null)
     {
-        if (key != _key)
+        var other = key != _key;
+        if (other)
         {
             _filter = "all";
             UpdateChips();
@@ -56,20 +63,44 @@ public sealed partial class MailView : UserControl
         _key = key;
         _search = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
         MailboxTitle.Text = await AppCore.Run(e => e.MailboxTitle(key));
-        await RefreshAsync(selectMessage);
+        // Anderes Postfach: Auswahl nicht mitnehmen und die Liste auf jeden Fall neu aufbauen.
+        await RefreshAsync(selectMessage, replaceSelection: other, rebuild: other);
     }
 
-    /// <summary>Liste neu laden, Auswahl möglichst behalten.</summary>
-    public async Task RefreshAsync(long selectMessage = 0)
+    /// <summary>Die ausgewählten Mails in der Reihenfolge der Liste.</summary>
+    private List<MessageItem> Selected
+    {
+        get
+        {
+            var chosen = List.SelectedItems.OfType<MessageItem>().ToHashSet();
+            return chosen.Count == 0 ? new List<MessageItem>() : _items.Where(chosen.Contains).ToList();
+        }
+    }
+
+    /// <summary>
+    /// Liste neu laden. Die Auswahl bleibt, außer es wird eine bestimmte Mail verlangt
+    /// (<paramref name="selectMessage"/>) oder die Auswahl soll ersetzt werden.
+    /// </summary>
+    public async Task RefreshAsync(long selectMessage = 0, bool replaceSelection = false, bool rebuild = false)
     {
         var version = ++_loadVersion;
         var key = _key;
         var search = _search;
-        var keep = selectMessage != 0 ? selectMessage : (List.SelectedItem as MessageItem)?.Id ?? 0;
         try
         {
             var rows = await AppCore.Run(e => e.Messages(key, search));
             if (version != _loadVersion) return; // inzwischen neuere Anfrage
+            var keep = selectMessage != 0 || replaceSelection
+                ? new HashSet<long> { selectMessage }
+                : Selected.Select(i => i.Id).ToHashSet();
+            // Hat sich nichts geändert (häufig nach einem Abgleich), bleibt die Liste, wie sie ist:
+            // kein Flackern, die Stelle beim Blättern bleibt erhalten.
+            var same = !rebuild && rows.Count == _all.Count && rows.Zip(_all).All(p => SameRow(p.First, p.Second));
+            if (same)
+            {
+                if (!keep.SetEquals(Selected.Select(i => i.Id))) SelectIds(keep);
+                return;
+            }
             var dark = ActualTheme == ElementTheme.Dark;
             _all = rows.Select(r => new MessageItem(r, dark)).ToList();
             ShowItems(keep);
@@ -81,8 +112,13 @@ public sealed partial class MailView : UserControl
         }
     }
 
+    private static bool SameRow(MessageRow row, MessageItem item) =>
+        row.id == item.Id && row.unread == item.Unread && row.flagged == item.Flagged && row.answered == item.Row.answered
+        && row.section == item.Row.section && row.dateLabel == item.Row.dateLabel && row.important == item.Row.important
+        && row.categories.Count == item.Row.categories.Count;
+
     /// <summary>Liste nach dem gewählten Filter (Alle, Ungelesen, Wichtig) und in Gruppen anzeigen.</summary>
-    private void ShowItems(long keep)
+    private void ShowItems(ICollection<long> keep)
     {
         _items = _filter switch
         {
@@ -100,7 +136,15 @@ public sealed partial class MailView : UserControl
             }
             groups[^1].Add(item);
         }
-        List.ItemsSource = new CollectionViewSource { IsSourceGrouped = true, Source = groups }.View;
+        _restoring = true;
+        try
+        {
+            List.ItemsSource = new CollectionViewSource { IsSourceGrouped = true, Source = groups }.View;
+        }
+        finally
+        {
+            _restoring = false;
+        }
 
         var unread = _all.Count(i => i.Unread);
         CountLabel.Text = _search != null
@@ -111,17 +155,51 @@ public sealed partial class MailView : UserControl
             : _filter == "important" ? "Nichts Wichtiges"
             : "Keine Nachrichten";
         EmptyLabel.Visibility = Ui.Visible(_items.Count == 0);
+        SelectIds(keep);
+    }
 
-        var selected = _items.FirstOrDefault(i => i.Id == keep);
-        if (selected != null)
+    /// <summary>Genau diese Mails auswählen (soweit sie in der Liste stehen) und den Lesebereich nachziehen.</summary>
+    private void SelectIds(ICollection<long> ids)
+    {
+        var wanted = ids.Count == 0 ? new List<MessageItem>() : _items.Where(i => ids.Contains(i.Id)).ToList();
+        _restoring = true;
+        try
         {
-            List.SelectedItem = selected;
-            List.ScrollIntoView(selected);
+            List.SelectedItems.Clear();
+            foreach (var item in wanted) List.SelectedItems.Add(item);
         }
-        else
+        finally
+        {
+            _restoring = false;
+        }
+        if (wanted.Count > 0) List.ScrollIntoView(wanted[0]);
+        _ = ApplySelectionAsync();
+    }
+
+    /// <summary>Lesebereich an die Auswahl anpassen: keine, eine oder mehrere Mails.</summary>
+    private async Task ApplySelectionAsync()
+    {
+        _markReadDelay.Stop();
+        var items = Selected;
+        if (items.Count == 0)
         {
             Reader.Clear();
+            return;
         }
+        if (items.Count > 1)
+        {
+            Reader.ShowSelection(items.Count, items.Any(i => i.Unread), items.All(i => i.Flagged));
+            return;
+        }
+        var item = items[0];
+        if (item.Id == Reader.CurrentId)
+        {
+            // Dieselbe Mail nach einem Abgleich: nicht neu laden, das würde flackern.
+            Reader.Rebind(item);
+            return;
+        }
+        if (item.Unread) _markReadDelay.Start();
+        await Reader.ShowAsync(item);
     }
 
     private void Chip_Click(object sender, RoutedEventArgs e)
@@ -129,7 +207,7 @@ public sealed partial class MailView : UserControl
         if (sender is not Button { Tag: string filter } || filter == _filter) return;
         _filter = filter;
         UpdateChips();
-        ShowItems((List.SelectedItem as MessageItem)?.Id ?? 0);
+        ShowItems(Selected.Select(i => i.Id).ToHashSet());
     }
 
     private void UpdateChips()
@@ -154,29 +232,20 @@ public sealed partial class MailView : UserControl
     {
         SetSplitterHighlight(false);
         UpdateChips();
-        _ = RefreshAsync(); // Kategorie-Farben passen sich an hell/dunkel an
+        _ = RefreshAsync(rebuild: true); // Kategorie-Farben passen sich an hell/dunkel an
         _ = Reader.ReloadAsync();
     }
 
     private async void List_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        _markReadDelay.Stop();
-        if (List.SelectedItem is MessageItem item)
-        {
-            if (item.Id == Reader.CurrentId)
-            {
-                // Dieselbe Mail nach einem Abgleich: nicht neu laden, das würde flackern.
-                Reader.Rebind(item);
-                return;
-            }
-            await Reader.ShowAsync(item);
-            if (item.Unread) _markReadDelay.Start();
-        }
+        if (_restoring) return;
+        await ApplySelectionAsync();
     }
 
     private async Task MarkSelectedReadAsync()
     {
-        if (List.SelectedItem is MessageItem { Unread: true } item)
+        var items = Selected;
+        if (items.Count == 1 && items[0] is { Unread: true } item)
         {
             item.Unread = false;
             Reader.UpdateState(item);
@@ -186,23 +255,209 @@ public sealed partial class MailView : UserControl
         }
     }
 
-    private async Task SetFlaggedAsync(MessageItem item)
+    // ---------- Aktionen: Löschen, Archivieren, Verschieben, Gelesen, Markieren ----------
+
+    /// <summary>
+    /// Führt eine Aktion für alle ausgewählten Mails aus. Kommt von der Werkzeugleiste,
+    /// vom Rechtsklick-Menü oder von der Tastatur.
+    /// </summary>
+    private async Task RunActionAsync(string action, FrameworkElement? anchor = null)
     {
-        item.Flagged = !item.Flagged;
-        Reader.UpdateState(item);
-        await AppCore.Run(e => e.SetFlagged(item.Id, item.Flagged));
-        App.Window?.PushChangesSoon();
-        App.Window?.SetUnreadCountsChanged();
+        var items = Selected;
+        if (items.Count == 0) return;
+        var ids = items.Select(i => i.Id).ToList();
+        try
+        {
+            switch (action)
+            {
+                case "delete":
+                    await RelocateAsync(items, e => e.DeleteMessages(ids));
+                    break;
+                case "archive":
+                    await RelocateAsync(items, e => e.ArchiveMessages(ids));
+                    break;
+                case "move":
+                    var flyout = new MenuFlyout();
+                    await AddMoveTargetsAsync(flyout.Items, items);
+                    if (flyout.Items.Count > 0) flyout.ShowAt(anchor ?? List);
+                    break;
+                case "toggle-read":
+                    // Ist etwas ungelesen, wird alles gelesen; sonst alles ungelesen.
+                    _markReadDelay.Stop();
+                    var read = items.Any(i => i.Unread);
+                    foreach (var i in items) i.Unread = !read;
+                    UpdateReaderState();
+                    await AppCore.Run(e => e.SetReadMany(ids, read));
+                    App.Window?.PushChangesSoon();
+                    App.Window?.SetUnreadCountsChanged();
+                    break;
+                case "toggle-flag":
+                    var flag = items.Any(i => !i.Flagged);
+                    foreach (var i in items) i.Flagged = flag;
+                    UpdateReaderState();
+                    await AppCore.Run(e => e.SetFlaggedMany(ids, flag));
+                    App.Window?.PushChangesSoon();
+                    App.Window?.SetUnreadCountsChanged();
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"Aktion {action}: {ex}");
+            App.Window?.ShowMessage(ex.Message);
+            await RefreshAsync(rebuild: true);
+        }
     }
 
-    private async Task SetUnreadAsync(MessageItem item)
+    private void UpdateReaderState()
     {
-        _markReadDelay.Stop();
-        item.Unread = !item.Unread;
-        Reader.UpdateState(item);
-        await AppCore.Run(e => e.SetRead(item.Id, !item.Unread));
-        App.Window?.PushChangesSoon();
-        App.Window?.SetUnreadCountsChanged();
+        var items = Selected;
+        if (items.Count == 1) Reader.UpdateState(items[0]);
+        else if (items.Count > 1) Reader.ShowSelection(items.Count, items.Any(i => i.Unread), items.All(i => i.Flagged));
+        var unread = _all.Count(i => i.Unread);
+        if (_search == null) CountLabel.Text = unread > 0 ? $"{unread} ungelesen" : string.Empty;
+    }
+
+    /// <summary>
+    /// Löschen, Archivieren oder Verschieben. Die Mails verschwinden sofort, danach ist die
+    /// nächste Mail ausgewählt, und unten rechts steht „Rückgängig“.
+    /// </summary>
+    private async Task RelocateAsync(List<MessageItem> items, Func<MailEngine, MoveOutcome> work)
+    {
+        var gone = items.Select(i => i.Id).ToHashSet();
+        var last = _items.FindLastIndex(i => gone.Contains(i.Id));
+        var next = _items.Skip(last + 1).FirstOrDefault() ?? _items.Take(Math.Max(last, 0)).LastOrDefault(i => !gone.Contains(i.Id));
+        var outcome = await AppCore.Run(work);
+        if (outcome.ids.Count == 0)
+        {
+            App.Window?.ShowMessage(outcome.message);
+            return;
+        }
+        await RefreshAsync(next?.Id ?? 0, replaceSelection: true);
+        FocusSelection();
+        App.Window?.ShowMoved(outcome);
+    }
+
+    /// <summary>Tastatur bleibt in der Liste, damit man mit Pfeiltasten und Entf weiterarbeiten kann.</summary>
+    private void FocusSelection()
+    {
+        try
+        {
+            var item = Selected.FirstOrDefault();
+            if (item == null)
+            {
+                List.Focus(FocusState.Programmatic);
+                return;
+            }
+            List.UpdateLayout();
+            if (List.ContainerFromItem(item) is Control container) container.Focus(FocusState.Programmatic);
+            else List.Focus(FocusState.Programmatic);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Fokus: " + ex.Message);
+        }
+    }
+
+    /// <summary>Ordner des Kontos als Menüpunkte, eingerückt wie in der Seitenleiste.</summary>
+    private async Task AddMoveTargetsAsync(IList<MenuFlyoutItemBase> into, List<MessageItem> items)
+    {
+        var first = items[0].Id;
+        var ids = items.Select(i => i.Id).ToList();
+        var targets = await AppCore.Run(e => e.MoveTargets(first));
+        foreach (var target in targets)
+        {
+            var key = target.key;
+            var entry = new MenuFlyoutItem
+            {
+                Text = new string('\u2003', (int)target.depth) + target.title,
+                Icon = new FontIcon { Glyph = Ui.Glyph(target.icon) },
+            };
+            entry.Click += async (_, _) =>
+            {
+                try
+                {
+                    await RelocateAsync(items, e => e.MoveMessages(ids, key));
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("Verschieben: " + ex);
+                    App.Window?.ShowMessage(ex.Message);
+                }
+            };
+            into.Add(entry);
+        }
+    }
+
+    /// <summary>Rechtsklick auf eine Mail: Menü für diese Mail oder, wenn sie zur Auswahl gehört, für alle ausgewählten.</summary>
+    private async void List_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        try
+        {
+            var element = e.OriginalSource as DependencyObject;
+            while (element != null && element is not ListViewItem) element = VisualTreeHelper.GetParent(element);
+            if (element is not ListViewItem row || List.ItemFromContainer(row) is not MessageItem clicked) return;
+            e.Handled = true;
+            var position = e.GetPosition(List);
+            if (!List.SelectedItems.Contains(clicked)) SelectIds(new HashSet<long> { clicked.Id });
+            var items = Selected;
+            if (items.Count == 0) return;
+
+            var menu = new MenuFlyout();
+            void Add(string text, string glyph, string action)
+            {
+                var entry = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
+                entry.Click += (_, _) => _ = RunActionAsync(action);
+                menu.Items.Add(entry);
+            }
+            Add(items.Any(i => i.Unread) ? "Als gelesen markieren" : "Als ungelesen markieren", items.Any(i => i.Unread) ? "\uE8C3" : "\uE715", "toggle-read");
+            Add(items.Any(i => !i.Flagged) ? "Markieren" : "Markierung entfernen", "\uE7C1", "toggle-flag");
+            menu.Items.Add(new MenuFlyoutSeparator());
+            Add("Archivieren", "\uE7B8", "archive");
+            var move = new MenuFlyoutSubItem { Text = "Verschieben nach", Icon = new FontIcon { Glyph = "\uE8DE" } };
+            await AddMoveTargetsAsync(move.Items, items);
+            if (move.Items.Count > 0) menu.Items.Add(move);
+            Add(items.Count == 1 ? "Löschen" : $"{items.Count} Mails löschen", "\uE74D", "delete");
+            menu.ShowAt(List, new FlyoutShowOptions { Position = position });
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Menü: " + ex);
+        }
+    }
+
+    /// <summary>Tastatur wie in Outlook: Entf löscht, Rücktaste archiviert, Strg+Umschalt+V verschiebt, Strg+Z nimmt zurück.</summary>
+    private void OnKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.OriginalSource is TextBox) return;
+        static bool Down(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
+        var ctrl = Down(VirtualKey.Control);
+        var shift = Down(VirtualKey.Shift);
+        if (e.Key == VirtualKey.Z && ctrl && !shift)
+        {
+            e.Handled = true;
+            _ = App.Window?.UndoLastMoveAsync();
+            return;
+        }
+        var action = e.Key switch
+        {
+            VirtualKey.Delete when !ctrl => "delete",
+            VirtualKey.Back when !ctrl => "archive",
+            VirtualKey.V when ctrl && shift => "move",
+            _ => null,
+        };
+        if (action == null) return;
+        e.Handled = true;
+        _ = RunActionAsync(action, List);
+    }
+
+    /// <summary>Nur für Bildschirmfotos: mehrere Mails auswählen und eine löschen, damit „Rückgängig“ zu sehen ist.</summary>
+    public async Task ShowTestSelectionAsync(List<long> select, long delete)
+    {
+        await LoadAsync("all-inboxes");
+        SelectIds(new HashSet<long> { delete });
+        await RunActionAsync("delete");
+        SelectIds(select.ToHashSet());
     }
 
     // ---------- Trennlinie zwischen Liste und Lesebereich ----------

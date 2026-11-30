@@ -791,6 +791,22 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -823,11 +839,23 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_archive_messages(IntPtr @ptr,RustBuffer @messageIds,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_attachment(IntPtr @ptr,long @messageId,uint @index,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_data_dir(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_delete_messages(IntPtr @ptr,RustBuffer @messageIds,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_flush_changes(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -851,6 +879,14 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_move_messages(IntPtr @ptr,RustBuffer @messageIds,RustBuffer @folderKey,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_move_targets(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_push_changes(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -867,7 +903,15 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_set_flagged_many(IntPtr @ptr,RustBuffer @messageIds,sbyte @flagged,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_set_read(IntPtr @ptr,long @messageId,sbyte @read,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_set_read_many(IntPtr @ptr,RustBuffer @messageIds,sbyte @read,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -900,6 +944,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_ui_state(IntPtr @ptr,RustBuffer @key,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern uint uniffi_mail42_core_fn_method_mailengine_undo_move(IntPtr @ptr,RustBuffer @messageIds,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1147,11 +1195,23 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_archive_messages(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_attachment(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_data_dir(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_delete_messages(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_flush_changes(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1175,6 +1235,14 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_move_messages(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_move_targets(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_push_changes(
     );
 
@@ -1191,7 +1259,15 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_flagged_many(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_read(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_read_many(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1224,6 +1300,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ui_state(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_undo_move(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1269,6 +1349,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_archive_messages();
+            if (checksum != 43031) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_archive_messages` checksum `43031`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_attachment();
             if (checksum != 52621) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_attachment` checksum `52621`, library returned `{checksum}`");
@@ -1278,6 +1364,18 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_data_dir();
             if (checksum != 2623) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_data_dir` checksum `2623`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_delete_messages();
+            if (checksum != 57994) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_delete_messages` checksum `57994`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_flush_changes();
+            if (checksum != 28992) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_flush_changes` checksum `28992`, library returned `{checksum}`");
             }
         }
         {
@@ -1311,9 +1409,21 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_move_messages();
+            if (checksum != 23645) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_move_messages` checksum `23645`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_move_targets();
+            if (checksum != 19179) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_move_targets` checksum `19179`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_push_changes();
-            if (checksum != 3795) {
-                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_push_changes` checksum `3795`, library returned `{checksum}`");
+            if (checksum != 60252) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_push_changes` checksum `60252`, library returned `{checksum}`");
             }
         }
         {
@@ -1335,9 +1445,21 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_flagged_many();
+            if (checksum != 15443) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_flagged_many` checksum `15443`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_read();
             if (checksum != 29758) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_read` checksum `29758`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_read_many();
+            if (checksum != 50543) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_read_many` checksum `50543`, library returned `{checksum}`");
             }
         }
         {
@@ -1386,6 +1508,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ui_state();
             if (checksum != 56687) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ui_state` checksum `56687`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_undo_move();
+            if (checksum != 15192) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_undo_move` checksum `15192`, library returned `{checksum}`");
             }
         }
         {
@@ -1616,12 +1744,26 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     long AddImapAccount(ImapAccountSettings @settings);
+    /// <exception cref="Mail42Exception"></exception>
+    MoveOutcome ArchiveMessages(List<long> @messageIds);
     /// <summary>
     /// Inhalt des n-ten Anhangs einer Nachricht (Reihenfolge wie in `MessageDetail.attachments`).
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     AttachmentData Attachment(long @messageId, uint @index);
     string DataDir();
+    /// <summary>
+    /// In den Papierkorb legen. Was schon im Papierkorb liegt, wird endgültig gelöscht.
+    /// Lokal sofort sichtbar; der Server folgt nach wenigen Sekunden, bis dahin
+    /// nimmt [`MailEngine::undo_move`] alles zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    MoveOutcome DeleteMessages(List<long> @messageIds);
+    /// <summary>
+    /// Wie [`MailEngine::push_changes`], aber ohne Bedenkzeit: alles sofort zum Server.
+    /// Gedacht für das Beenden der App.
+    /// </summary>
+    SyncReport FlushChanges();
     /// <exception cref="Mail42Exception"></exception>
     HomeScreen Home(bool @dark);
     /// <summary>
@@ -1644,8 +1786,19 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     List<MessageRow> Messages(string @mailboxKey, string? @search);
     /// <summary>
-    /// Schreibt lokale Änderungen (gelesen, markiert) sofort zum Server.
+    /// In einen bestimmten Ordner verschieben (`folder:<id>` aus der Seitenleiste).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    MoveOutcome MoveMessages(List<long> @messageIds, string @folderKey);
+    /// <summary>
+    /// Ordner, in die sich diese Nachricht verschieben lässt (gleiches Konto, ohne den aktuellen).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<SidebarItem> MoveTargets(long @messageId);
+    /// <summary>
+    /// Schreibt lokale Änderungen (gelesen, markiert, verschoben) zum Server.
     /// Schlägt das fehl, passiert es beim nächsten Abgleich.
+    /// Verschobenes und Gelöschtes folgt erst nach der Bedenkzeit für „Rückgängig“.
     /// </summary>
     SyncReport PushChanges();
     /// <exception cref="Mail42Exception"></exception>
@@ -1655,7 +1808,14 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     void SetFlagged(long @messageId, bool @flagged);
     /// <exception cref="Mail42Exception"></exception>
+    void SetFlaggedMany(List<long> @messageIds, bool @flagged);
+    /// <exception cref="Mail42Exception"></exception>
     void SetRead(long @messageId, bool @read);
+    /// <summary>
+    /// Mehrere Mails auf einmal als gelesen oder ungelesen markieren.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void SetReadMany(List<long> @messageIds, bool @read);
     /// <exception cref="Mail42Exception"></exception>
     void SetUiState(string @key, string @value);
     AppSettings Settings();
@@ -1684,6 +1844,11 @@ public interface IMailEngine {
     /// Leer, wenn noch nichts gespeichert ist.
     /// </summary>
     string UiState(string @key);
+    /// <summary>
+    /// Löschen oder Verschieben zurücknehmen. Liefert, wie viele Mails wieder da sind.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    uint UndoMove(List<long> @messageIds);
 }
 public class MailEngine : IMailEngine, IDisposable {
     protected IntPtr pointer;
@@ -1808,6 +1973,15 @@ public class MailEngine : IMailEngine, IDisposable {
     }
     
     
+    /// <exception cref="Mail42Exception"></exception>
+    public MoveOutcome ArchiveMessages(List<long> @messageIds) {
+        return CallWithPointer(thisPtr => FfiConverterTypeMoveOutcome.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_archive_messages(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@messageIds), ref _status)
+)));
+    }
+    
+    
     /// <summary>
     /// Inhalt des n-ten Anhangs einer Nachricht (Reihenfolge wie in `MessageDetail.attachments`).
     /// </summary>
@@ -1824,6 +1998,32 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_data_dir(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// In den Papierkorb legen. Was schon im Papierkorb liegt, wird endgültig gelöscht.
+    /// Lokal sofort sichtbar; der Server folgt nach wenigen Sekunden, bis dahin
+    /// nimmt [`MailEngine::undo_move`] alles zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public MoveOutcome DeleteMessages(List<long> @messageIds) {
+        return CallWithPointer(thisPtr => FfiConverterTypeMoveOutcome.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_delete_messages(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@messageIds), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Wie [`MailEngine::push_changes`], aber ohne Bedenkzeit: alles sofort zum Server.
+    /// Gedacht für das Beenden der App.
+    /// </summary>
+    public SyncReport FlushChanges() {
+        return CallWithPointer(thisPtr => FfiConverterTypeSyncReport.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_flush_changes(thisPtr,  ref _status)
 )));
     }
     
@@ -1885,8 +2085,33 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
-    /// Schreibt lokale Änderungen (gelesen, markiert) sofort zum Server.
+    /// In einen bestimmten Ordner verschieben (`folder:<id>` aus der Seitenleiste).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public MoveOutcome MoveMessages(List<long> @messageIds, string @folderKey) {
+        return CallWithPointer(thisPtr => FfiConverterTypeMoveOutcome.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_move_messages(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@messageIds), FfiConverterString.INSTANCE.Lower(@folderKey), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Ordner, in die sich diese Nachricht verschieben lässt (gleiches Konto, ohne den aktuellen).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<SidebarItem> MoveTargets(long @messageId) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeSidebarItem.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_move_targets(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Schreibt lokale Änderungen (gelesen, markiert, verschoben) zum Server.
     /// Schlägt das fehl, passiert es beim nächsten Abgleich.
+    /// Verschobenes und Gelöschtes folgt erst nach der Bedenkzeit für „Rückgängig“.
     /// </summary>
     public SyncReport PushChanges() {
         return CallWithPointer(thisPtr => FfiConverterTypeSyncReport.INSTANCE.Lift(
@@ -1927,10 +2152,33 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <exception cref="Mail42Exception"></exception>
+    public void SetFlaggedMany(List<long> @messageIds, bool @flagged) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_flagged_many(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@messageIds), FfiConverterBoolean.INSTANCE.Lower(@flagged), ref _status)
+));
+    }
+    
+    
+    
+    /// <exception cref="Mail42Exception"></exception>
     public void SetRead(long @messageId, bool @read) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_read(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), FfiConverterBoolean.INSTANCE.Lower(@read), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Mehrere Mails auf einmal als gelesen oder ungelesen markieren.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void SetReadMany(List<long> @messageIds, bool @read) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_read_many(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@messageIds), FfiConverterBoolean.INSTANCE.Lower(@read), ref _status)
 ));
     }
     
@@ -2018,6 +2266,18 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_ui_state(thisPtr, FfiConverterString.INSTANCE.Lower(@key), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Löschen oder Verschieben zurücknehmen. Liefert, wie viele Mails wieder da sind.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public uint UndoMove(List<long> @messageIds) {
+        return CallWithPointer(thisPtr => FfiConverterUInt32.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_undo_move(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@messageIds), ref _status)
 )));
     }
     
@@ -2348,7 +2608,7 @@ class FfiConverterTypeHomeCard: FfiConverterRustBuffer<HomeCard> {
 
 
 /// <summary>
-/// Spalte der Startseite, z. B. „Braucht deine Antwort“.
+/// Liste der Startseite, z. B. „Das braucht dich“.
 /// </summary>
 /// <param name="mailbox_key">
 /// Postfach, das „Alle anzeigen“ öffnet.
@@ -2414,11 +2674,54 @@ class FfiConverterTypeHomeColumn: FfiConverterRustBuffer<HomeColumn> {
 
 
 
+/// <summary>
+/// Kleiner Zähler auf der Startseite; ein Klick öffnet das Postfach.
+/// </summary>
+public record HomeCounter (
+    string @title, 
+    uint @value, 
+    string @mailboxKey
+) {
+}
+
+class FfiConverterTypeHomeCounter: FfiConverterRustBuffer<HomeCounter> {
+    public static FfiConverterTypeHomeCounter INSTANCE = new FfiConverterTypeHomeCounter();
+
+    public override HomeCounter Read(BigEndianStream stream) {
+        return new HomeCounter(
+            @title: FfiConverterString.INSTANCE.Read(stream),
+            @value: FfiConverterUInt32.INSTANCE.Read(stream),
+            @mailboxKey: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(HomeCounter value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@title)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@value)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@mailboxKey);
+    }
+
+    public override void Write(HomeCounter value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@title, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@value, stream);
+            FfiConverterString.INSTANCE.Write(value.@mailboxKey, stream);
+    }
+}
+
+
+
 /// <param name="greeting">
 /// „Guten Abend, Kai“
 /// </param>
 /// <param name="brief">
-/// Der Tag in zwei, drei Sätzen.
+/// Der Tag in einem Satz.
+/// </param>
+/// <param name="focus">
+/// Die eine Liste der Startseite: „Das braucht dich“.
+/// </param>
+/// <param name="counters">
+/// Kleine Zähler darunter (Ungelesen, Warten auf Antwort, Markiert).
 /// </param>
 /// <param name="note">
 /// Kleiner Hinweis ganz unten: woher die Texte kommen.
@@ -2430,11 +2733,17 @@ public record HomeScreen (
     string @greeting, 
     string @dateLabel, 
     /// <summary>
-    /// Der Tag in zwei, drei Sätzen.
+    /// Der Tag in einem Satz.
     /// </summary>
     string @brief, 
-    List<HomeColumn> @columns, 
-    List<HomeTile> @tiles, 
+    /// <summary>
+    /// Die eine Liste der Startseite: „Das braucht dich“.
+    /// </summary>
+    HomeColumn @focus, 
+    /// <summary>
+    /// Kleine Zähler darunter (Ungelesen, Warten auf Antwort, Markiert).
+    /// </summary>
+    List<HomeCounter> @counters, 
     bool @aiEnabled, 
     /// <summary>
     /// Kleiner Hinweis ganz unten: woher die Texte kommen.
@@ -2451,8 +2760,8 @@ class FfiConverterTypeHomeScreen: FfiConverterRustBuffer<HomeScreen> {
             @greeting: FfiConverterString.INSTANCE.Read(stream),
             @dateLabel: FfiConverterString.INSTANCE.Read(stream),
             @brief: FfiConverterString.INSTANCE.Read(stream),
-            @columns: FfiConverterSequenceTypeHomeColumn.INSTANCE.Read(stream),
-            @tiles: FfiConverterSequenceTypeHomeTile.INSTANCE.Read(stream),
+            @focus: FfiConverterTypeHomeColumn.INSTANCE.Read(stream),
+            @counters: FfiConverterSequenceTypeHomeCounter.INSTANCE.Read(stream),
             @aiEnabled: FfiConverterBoolean.INSTANCE.Read(stream),
             @note: FfiConverterString.INSTANCE.Read(stream)
         );
@@ -2463,8 +2772,8 @@ class FfiConverterTypeHomeScreen: FfiConverterRustBuffer<HomeScreen> {
             + FfiConverterString.INSTANCE.AllocationSize(value.@greeting)
             + FfiConverterString.INSTANCE.AllocationSize(value.@dateLabel)
             + FfiConverterString.INSTANCE.AllocationSize(value.@brief)
-            + FfiConverterSequenceTypeHomeColumn.INSTANCE.AllocationSize(value.@columns)
-            + FfiConverterSequenceTypeHomeTile.INSTANCE.AllocationSize(value.@tiles)
+            + FfiConverterTypeHomeColumn.INSTANCE.AllocationSize(value.@focus)
+            + FfiConverterSequenceTypeHomeCounter.INSTANCE.AllocationSize(value.@counters)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@aiEnabled)
             + FfiConverterString.INSTANCE.AllocationSize(value.@note);
     }
@@ -2473,88 +2782,10 @@ class FfiConverterTypeHomeScreen: FfiConverterRustBuffer<HomeScreen> {
             FfiConverterString.INSTANCE.Write(value.@greeting, stream);
             FfiConverterString.INSTANCE.Write(value.@dateLabel, stream);
             FfiConverterString.INSTANCE.Write(value.@brief, stream);
-            FfiConverterSequenceTypeHomeColumn.INSTANCE.Write(value.@columns, stream);
-            FfiConverterSequenceTypeHomeTile.INSTANCE.Write(value.@tiles, stream);
+            FfiConverterTypeHomeColumn.INSTANCE.Write(value.@focus, stream);
+            FfiConverterSequenceTypeHomeCounter.INSTANCE.Write(value.@counters, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@aiEnabled, stream);
             FfiConverterString.INSTANCE.Write(value.@note, stream);
-    }
-}
-
-
-
-/// <param name="headline">
-/// Große Zahl oder kurzer Text oben in der Kachel.
-/// </param>
-/// <param name="mailbox_key">
-/// Postfach, das beim Klick auf die Kachel geöffnet wird.
-/// </param>
-/// <param name="ai_summary">
-/// Zusammenfassung der KI. Leer, solange KI aus ist (Phase 3).
-/// </param>
-/// <param name="accent">
-/// Akzentfarbe der Kachel (#RRGGBB).
-/// </param>
-public record HomeTile (
-    TileKind @kind, 
-    string @title, 
-    /// <summary>
-    /// Große Zahl oder kurzer Text oben in der Kachel.
-    /// </summary>
-    string @headline, 
-    string @caption, 
-    List<TileItem> @items, 
-    /// <summary>
-    /// Postfach, das beim Klick auf die Kachel geöffnet wird.
-    /// </summary>
-    string @mailboxKey, 
-    /// <summary>
-    /// Zusammenfassung der KI. Leer, solange KI aus ist (Phase 3).
-    /// </summary>
-    string @aiSummary, 
-    /// <summary>
-    /// Akzentfarbe der Kachel (#RRGGBB).
-    /// </summary>
-    string @accent
-) {
-}
-
-class FfiConverterTypeHomeTile: FfiConverterRustBuffer<HomeTile> {
-    public static FfiConverterTypeHomeTile INSTANCE = new FfiConverterTypeHomeTile();
-
-    public override HomeTile Read(BigEndianStream stream) {
-        return new HomeTile(
-            @kind: FfiConverterTypeTileKind.INSTANCE.Read(stream),
-            @title: FfiConverterString.INSTANCE.Read(stream),
-            @headline: FfiConverterString.INSTANCE.Read(stream),
-            @caption: FfiConverterString.INSTANCE.Read(stream),
-            @items: FfiConverterSequenceTypeTileItem.INSTANCE.Read(stream),
-            @mailboxKey: FfiConverterString.INSTANCE.Read(stream),
-            @aiSummary: FfiConverterString.INSTANCE.Read(stream),
-            @accent: FfiConverterString.INSTANCE.Read(stream)
-        );
-    }
-
-    public override int AllocationSize(HomeTile value) {
-        return 0
-            + FfiConverterTypeTileKind.INSTANCE.AllocationSize(value.@kind)
-            + FfiConverterString.INSTANCE.AllocationSize(value.@title)
-            + FfiConverterString.INSTANCE.AllocationSize(value.@headline)
-            + FfiConverterString.INSTANCE.AllocationSize(value.@caption)
-            + FfiConverterSequenceTypeTileItem.INSTANCE.AllocationSize(value.@items)
-            + FfiConverterString.INSTANCE.AllocationSize(value.@mailboxKey)
-            + FfiConverterString.INSTANCE.AllocationSize(value.@aiSummary)
-            + FfiConverterString.INSTANCE.AllocationSize(value.@accent);
-    }
-
-    public override void Write(HomeTile value, BigEndianStream stream) {
-            FfiConverterTypeTileKind.INSTANCE.Write(value.@kind, stream);
-            FfiConverterString.INSTANCE.Write(value.@title, stream);
-            FfiConverterString.INSTANCE.Write(value.@headline, stream);
-            FfiConverterString.INSTANCE.Write(value.@caption, stream);
-            FfiConverterSequenceTypeTileItem.INSTANCE.Write(value.@items, stream);
-            FfiConverterString.INSTANCE.Write(value.@mailboxKey, stream);
-            FfiConverterString.INSTANCE.Write(value.@aiSummary, stream);
-            FfiConverterString.INSTANCE.Write(value.@accent, stream);
     }
 }
 
@@ -2907,6 +3138,61 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             FfiConverterSequenceTypeCategory.INSTANCE.Write(value.@categories, stream);
             FfiConverterString.INSTANCE.Write(value.@section, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@important, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Ergebnis von Löschen, Archivieren oder Verschieben.
+/// </summary>
+/// <param name="ids">
+/// Die tatsächlich bewegten Nachrichten (für „Rückgängig“).
+/// </param>
+/// <param name="message">
+/// Kurzer Satz für die Meldung, z. B. „3 Mails gelöscht“.
+/// </param>
+/// <param name="undo_seconds">
+/// So viele Sekunden lässt sich die Aktion sicher zurücknehmen.
+/// </param>
+public record MoveOutcome (
+    /// <summary>
+    /// Die tatsächlich bewegten Nachrichten (für „Rückgängig“).
+    /// </summary>
+    List<long> @ids, 
+    /// <summary>
+    /// Kurzer Satz für die Meldung, z. B. „3 Mails gelöscht“.
+    /// </summary>
+    string @message, 
+    /// <summary>
+    /// So viele Sekunden lässt sich die Aktion sicher zurücknehmen.
+    /// </summary>
+    uint @undoSeconds
+) {
+}
+
+class FfiConverterTypeMoveOutcome: FfiConverterRustBuffer<MoveOutcome> {
+    public static FfiConverterTypeMoveOutcome INSTANCE = new FfiConverterTypeMoveOutcome();
+
+    public override MoveOutcome Read(BigEndianStream stream) {
+        return new MoveOutcome(
+            @ids: FfiConverterSequenceInt64.INSTANCE.Read(stream),
+            @message: FfiConverterString.INSTANCE.Read(stream),
+            @undoSeconds: FfiConverterUInt32.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(MoveOutcome value) {
+        return 0
+            + FfiConverterSequenceInt64.INSTANCE.AllocationSize(value.@ids)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@message)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@undoSeconds);
+    }
+
+    public override void Write(MoveOutcome value, BigEndianStream stream) {
+            FfiConverterSequenceInt64.INSTANCE.Write(value.@ids, stream);
+            FfiConverterString.INSTANCE.Write(value.@message, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@undoSeconds, stream);
     }
 }
 
@@ -3418,46 +3704,6 @@ class FfiConverterTypeThemeTypography: FfiConverterRustBuffer<ThemeTypography> {
 
 
 
-/// <param name="message_id">
-/// Nachricht, die beim Klick geöffnet wird (0 = keine).
-/// </param>
-public record TileItem (
-    /// <summary>
-    /// Nachricht, die beim Klick geöffnet wird (0 = keine).
-    /// </summary>
-    long @messageId, 
-    string @title, 
-    string @subtitle
-) {
-}
-
-class FfiConverterTypeTileItem: FfiConverterRustBuffer<TileItem> {
-    public static FfiConverterTypeTileItem INSTANCE = new FfiConverterTypeTileItem();
-
-    public override TileItem Read(BigEndianStream stream) {
-        return new TileItem(
-            @messageId: FfiConverterInt64.INSTANCE.Read(stream),
-            @title: FfiConverterString.INSTANCE.Read(stream),
-            @subtitle: FfiConverterString.INSTANCE.Read(stream)
-        );
-    }
-
-    public override int AllocationSize(TileItem value) {
-        return 0
-            + FfiConverterInt64.INSTANCE.AllocationSize(value.@messageId)
-            + FfiConverterString.INSTANCE.AllocationSize(value.@title)
-            + FfiConverterString.INSTANCE.AllocationSize(value.@subtitle);
-    }
-
-    public override void Write(TileItem value, BigEndianStream stream) {
-            FfiConverterInt64.INSTANCE.Write(value.@messageId, stream);
-            FfiConverterString.INSTANCE.Write(value.@title, stream);
-            FfiConverterString.INSTANCE.Write(value.@subtitle, stream);
-    }
-}
-
-
-
 
 
 public enum AccountKind: int {
@@ -3860,46 +4106,6 @@ class FfiConverterTypeThemeMode: FfiConverterRustBuffer<ThemeMode> {
 
 
 
-
-/// <summary>
-/// Welche Kachel auf dem Homescreen.
-/// </summary>
-public enum TileKind: int {
-    
-    ImportantToday,
-    WaitingForReply,
-    Invitations,
-    Invoices,
-    Newsletters,
-    Accounts
-}
-
-class FfiConverterTypeTileKind: FfiConverterRustBuffer<TileKind> {
-    public static FfiConverterTypeTileKind INSTANCE = new FfiConverterTypeTileKind();
-
-    public override TileKind Read(BigEndianStream stream) {
-        var value = stream.ReadInt() - 1;
-        if (Enum.IsDefined(typeof(TileKind), value)) {
-            return (TileKind)value;
-        } else {
-            throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeTileKind.Read()", value));
-        }
-    }
-
-    public override int AllocationSize(TileKind value) {
-        return 4;
-    }
-
-    public override void Write(TileKind value, BigEndianStream stream) {
-        stream.WriteInt((int)value + 1);
-    }
-}
-
-
-
-
-
-
 class FfiConverterOptionalString: FfiConverterRustBuffer<string?> {
     public static FfiConverterOptionalString INSTANCE = new FfiConverterOptionalString();
 
@@ -3925,6 +4131,48 @@ class FfiConverterOptionalString: FfiConverterRustBuffer<string?> {
             stream.WriteByte(1);
             FfiConverterString.INSTANCE.Write((string)value, stream);
         }
+    }
+}
+
+
+
+
+class FfiConverterSequenceInt64: FfiConverterRustBuffer<List<long>> {
+    public static FfiConverterSequenceInt64 INSTANCE = new FfiConverterSequenceInt64();
+
+    public override List<long> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<long>(length);
+        var readFn = FfiConverterInt64.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<long> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterInt64.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<long> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterInt64.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
     }
 }
 
@@ -4141,20 +4389,20 @@ class FfiConverterSequenceTypeHomeCard: FfiConverterRustBuffer<List<HomeCard>> {
 
 
 
-class FfiConverterSequenceTypeHomeColumn: FfiConverterRustBuffer<List<HomeColumn>> {
-    public static FfiConverterSequenceTypeHomeColumn INSTANCE = new FfiConverterSequenceTypeHomeColumn();
+class FfiConverterSequenceTypeHomeCounter: FfiConverterRustBuffer<List<HomeCounter>> {
+    public static FfiConverterSequenceTypeHomeCounter INSTANCE = new FfiConverterSequenceTypeHomeCounter();
 
-    public override List<HomeColumn> Read(BigEndianStream stream) {
+    public override List<HomeCounter> Read(BigEndianStream stream) {
         var length = stream.ReadInt();
-        var result = new List<HomeColumn>(length);
-        var readFn = FfiConverterTypeHomeColumn.INSTANCE.Read;
+        var result = new List<HomeCounter>(length);
+        var readFn = FfiConverterTypeHomeCounter.INSTANCE.Read;
         for (int i = 0; i < length; i++) {
             result.Add(readFn(stream));
         }
         return result;
     }
 
-    public override int AllocationSize(List<HomeColumn> value) {
+    public override int AllocationSize(List<HomeCounter> value) {
         var sizeForLength = 4;
 
         // details/1-empty-list-as-default-method-parameter.md
@@ -4162,12 +4410,12 @@ class FfiConverterSequenceTypeHomeColumn: FfiConverterRustBuffer<List<HomeColumn
             return sizeForLength;
         }
 
-        var allocationSizeFn = FfiConverterTypeHomeColumn.INSTANCE.AllocationSize;
+        var allocationSizeFn = FfiConverterTypeHomeCounter.INSTANCE.AllocationSize;
         var sizeForItems = value.Sum(item => allocationSizeFn(item));
         return sizeForLength + sizeForItems;
     }
 
-    public override void Write(List<HomeColumn> value, BigEndianStream stream) {
+    public override void Write(List<HomeCounter> value, BigEndianStream stream) {
         // details/1-empty-list-as-default-method-parameter.md
         if (value == null) {
             stream.WriteInt(0);
@@ -4175,49 +4423,7 @@ class FfiConverterSequenceTypeHomeColumn: FfiConverterRustBuffer<List<HomeColumn
         }
 
         stream.WriteInt(value.Count);
-        var writerFn = FfiConverterTypeHomeColumn.INSTANCE.Write;
-        value.ForEach(item => writerFn(item, stream));
-    }
-}
-
-
-
-
-class FfiConverterSequenceTypeHomeTile: FfiConverterRustBuffer<List<HomeTile>> {
-    public static FfiConverterSequenceTypeHomeTile INSTANCE = new FfiConverterSequenceTypeHomeTile();
-
-    public override List<HomeTile> Read(BigEndianStream stream) {
-        var length = stream.ReadInt();
-        var result = new List<HomeTile>(length);
-        var readFn = FfiConverterTypeHomeTile.INSTANCE.Read;
-        for (int i = 0; i < length; i++) {
-            result.Add(readFn(stream));
-        }
-        return result;
-    }
-
-    public override int AllocationSize(List<HomeTile> value) {
-        var sizeForLength = 4;
-
-        // details/1-empty-list-as-default-method-parameter.md
-        if (value == null) {
-            return sizeForLength;
-        }
-
-        var allocationSizeFn = FfiConverterTypeHomeTile.INSTANCE.AllocationSize;
-        var sizeForItems = value.Sum(item => allocationSizeFn(item));
-        return sizeForLength + sizeForItems;
-    }
-
-    public override void Write(List<HomeTile> value, BigEndianStream stream) {
-        // details/1-empty-list-as-default-method-parameter.md
-        if (value == null) {
-            stream.WriteInt(0);
-            return;
-        }
-
-        stream.WriteInt(value.Count);
-        var writerFn = FfiConverterTypeHomeTile.INSTANCE.Write;
+        var writerFn = FfiConverterTypeHomeCounter.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }
@@ -4344,48 +4550,6 @@ class FfiConverterSequenceTypeSidebarSection: FfiConverterRustBuffer<List<Sideba
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeSidebarSection.INSTANCE.Write;
-        value.ForEach(item => writerFn(item, stream));
-    }
-}
-
-
-
-
-class FfiConverterSequenceTypeTileItem: FfiConverterRustBuffer<List<TileItem>> {
-    public static FfiConverterSequenceTypeTileItem INSTANCE = new FfiConverterSequenceTypeTileItem();
-
-    public override List<TileItem> Read(BigEndianStream stream) {
-        var length = stream.ReadInt();
-        var result = new List<TileItem>(length);
-        var readFn = FfiConverterTypeTileItem.INSTANCE.Read;
-        for (int i = 0; i < length; i++) {
-            result.Add(readFn(stream));
-        }
-        return result;
-    }
-
-    public override int AllocationSize(List<TileItem> value) {
-        var sizeForLength = 4;
-
-        // details/1-empty-list-as-default-method-parameter.md
-        if (value == null) {
-            return sizeForLength;
-        }
-
-        var allocationSizeFn = FfiConverterTypeTileItem.INSTANCE.AllocationSize;
-        var sizeForItems = value.Sum(item => allocationSizeFn(item));
-        return sizeForLength + sizeForItems;
-    }
-
-    public override void Write(List<TileItem> value, BigEndianStream stream) {
-        // details/1-empty-list-as-default-method-parameter.md
-        if (value == null) {
-            stream.WriteInt(0);
-            return;
-        }
-
-        stream.WriteInt(value.Count);
-        var writerFn = FfiConverterTypeTileItem.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

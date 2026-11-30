@@ -232,6 +232,12 @@ pub struct MessageDetail {
     pub attachments: Vec<Attachment>,
     /// true, wenn die Mail Bilder aus dem Internet laden wollte (blockiert).
     pub remote_content_blocked: bool,
+    /// true, wenn Bilder aus dem Internet für diese Mail geladen wurden (einmalig oder weil dem Absender vertraut wird).
+    pub remote_content_loaded: bool,
+    /// Dem Absender wird vertraut: seine Bilder laden immer.
+    pub sender_trusted: bool,
+    /// Warnungen vor Täuschung (gefälschter Absender, Links, die woanders hinführen). Leer, wenn nichts auffällt.
+    pub warnings: Vec<String>,
     pub unread: bool,
     pub flagged: bool,
 }

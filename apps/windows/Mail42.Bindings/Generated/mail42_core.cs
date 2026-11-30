@@ -841,6 +841,12 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -930,6 +936,14 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_message(IntPtr @ptr,long @messageId,sbyte @dark,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_message_detail(IntPtr @ptr,long @messageId,sbyte @dark,sbyte @images,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_message_with_images(IntPtr @ptr,long @messageId,sbyte @dark,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1042,6 +1056,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_theme(IntPtr @ptr,sbyte @dark,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_trust_images(IntPtr @ptr,RustBuffer @senderEmail,sbyte @trusted,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1357,6 +1375,14 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_message_detail(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_message_with_images(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_messages(
     );
 
@@ -1466,6 +1492,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_theme(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_trust_images(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1606,6 +1636,18 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_message();
             if (checksum != 34878) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_message` checksum `34878`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_message_detail();
+            if (checksum != 30340) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_message_detail` checksum `30340`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_message_with_images();
+            if (checksum != 8639) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_message_with_images` checksum `8639`, library returned `{checksum}`");
             }
         }
         {
@@ -1774,6 +1816,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_theme();
             if (checksum != 48552) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_theme` checksum `48552`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_trust_images();
+            if (checksum != 25984) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_trust_images` checksum `25984`, library returned `{checksum}`");
             }
         }
         {
@@ -2106,6 +2154,14 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     MessageDetail Message(long @messageId, bool @dark);
+    /// <exception cref="Mail42Exception"></exception>
+    MessageDetail MessageDetail(long @messageId, bool @dark, bool @images);
+    /// <summary>
+    /// Dieselbe Mail, aber mit ihren Bildern aus dem Internet (nur für dieses eine Mal).
+    /// Der Absender kann dadurch sehen, dass die Mail geöffnet wurde.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    MessageDetail MessageWithImages(long @messageId, bool @dark);
     /// <summary>
     /// Nachrichten eines Postfachs, neueste zuerst. `search` filtert nach
     /// Betreff, Absender und Vorschau.
@@ -2225,6 +2281,11 @@ public interface IMailEngine {
     /// Alle Design-Werte für hell (`dark = false`) oder dunkel.
     /// </summary>
     Theme Theme(bool @dark);
+    /// <summary>
+    /// Bilder dieses Absenders künftig immer laden (oder das Vertrauen wieder entziehen).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void TrustImages(string @senderEmail, bool @trusted);
     /// <summary>
     /// Kleiner Merkzettel für die Oberfläche (z. B. Spaltenbreite, aufgeklappte Ordner).
     /// Leer, wenn noch nichts gespeichert ist.
@@ -2524,6 +2585,28 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeMessageDetail.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_message(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), FfiConverterBoolean.INSTANCE.Lower(@dark), ref _status)
+)));
+    }
+    
+    
+    /// <exception cref="Mail42Exception"></exception>
+    public MessageDetail MessageDetail(long @messageId, bool @dark, bool @images) {
+        return CallWithPointer(thisPtr => FfiConverterTypeMessageDetail.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_message_detail(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), FfiConverterBoolean.INSTANCE.Lower(@dark), FfiConverterBoolean.INSTANCE.Lower(@images), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Dieselbe Mail, aber mit ihren Bildern aus dem Internet (nur für dieses eine Mal).
+    /// Der Absender kann dadurch sehen, dass die Mail geöffnet wurde.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public MessageDetail MessageWithImages(long @messageId, bool @dark) {
+        return CallWithPointer(thisPtr => FfiConverterTypeMessageDetail.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_message_with_images(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), FfiConverterBoolean.INSTANCE.Lower(@dark), ref _status)
 )));
     }
     
@@ -2853,6 +2936,19 @@ public class MailEngine : IMailEngine, IDisposable {
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_theme(thisPtr, FfiConverterBoolean.INSTANCE.Lower(@dark), ref _status)
 )));
     }
+    
+    
+    /// <summary>
+    /// Bilder dieses Absenders künftig immer laden (oder das Vertrauen wieder entziehen).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void TrustImages(string @senderEmail, bool @trusted) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_trust_images(thisPtr, FfiConverterString.INSTANCE.Lower(@senderEmail), FfiConverterBoolean.INSTANCE.Lower(@trusted), ref _status)
+));
+    }
+    
     
     
     /// <summary>
@@ -3935,6 +4031,15 @@ class FfiConverterTypeIntroSpec: FfiConverterRustBuffer<IntroSpec> {
 /// <param name="remote_content_blocked">
 /// true, wenn die Mail Bilder aus dem Internet laden wollte (blockiert).
 /// </param>
+/// <param name="remote_content_loaded">
+/// true, wenn Bilder aus dem Internet für diese Mail geladen wurden (einmalig oder weil dem Absender vertraut wird).
+/// </param>
+/// <param name="sender_trusted">
+/// Dem Absender wird vertraut: seine Bilder laden immer.
+/// </param>
+/// <param name="warnings">
+/// Warnungen vor Täuschung (gefälschter Absender, Links, die woanders hinführen). Leer, wenn nichts auffällt.
+/// </param>
 public record MessageDetail (
     long @id, 
     string @subject, 
@@ -3956,6 +4061,18 @@ public record MessageDetail (
     /// true, wenn die Mail Bilder aus dem Internet laden wollte (blockiert).
     /// </summary>
     bool @remoteContentBlocked, 
+    /// <summary>
+    /// true, wenn Bilder aus dem Internet für diese Mail geladen wurden (einmalig oder weil dem Absender vertraut wird).
+    /// </summary>
+    bool @remoteContentLoaded, 
+    /// <summary>
+    /// Dem Absender wird vertraut: seine Bilder laden immer.
+    /// </summary>
+    bool @senderTrusted, 
+    /// <summary>
+    /// Warnungen vor Täuschung (gefälschter Absender, Links, die woanders hinführen). Leer, wenn nichts auffällt.
+    /// </summary>
+    List<string> @warnings, 
     bool @unread, 
     bool @flagged
 ) {
@@ -3979,6 +4096,9 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
             @plainText: FfiConverterString.INSTANCE.Read(stream),
             @attachments: FfiConverterSequenceTypeAttachment.INSTANCE.Read(stream),
             @remoteContentBlocked: FfiConverterBoolean.INSTANCE.Read(stream),
+            @remoteContentLoaded: FfiConverterBoolean.INSTANCE.Read(stream),
+            @senderTrusted: FfiConverterBoolean.INSTANCE.Read(stream),
+            @warnings: FfiConverterSequenceString.INSTANCE.Read(stream),
             @unread: FfiConverterBoolean.INSTANCE.Read(stream),
             @flagged: FfiConverterBoolean.INSTANCE.Read(stream)
         );
@@ -3999,6 +4119,9 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
             + FfiConverterString.INSTANCE.AllocationSize(value.@plainText)
             + FfiConverterSequenceTypeAttachment.INSTANCE.AllocationSize(value.@attachments)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@remoteContentBlocked)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@remoteContentLoaded)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@senderTrusted)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@warnings)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@unread)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@flagged);
     }
@@ -4017,6 +4140,9 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
             FfiConverterString.INSTANCE.Write(value.@plainText, stream);
             FfiConverterSequenceTypeAttachment.INSTANCE.Write(value.@attachments, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@remoteContentBlocked, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@remoteContentLoaded, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@senderTrusted, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@warnings, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@unread, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@flagged, stream);
     }

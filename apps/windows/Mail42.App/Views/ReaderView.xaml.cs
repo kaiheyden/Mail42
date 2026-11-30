@@ -112,7 +112,7 @@ public sealed partial class ReaderView : UserControl
 
     public Task ReloadAsync() => _item == null ? Task.CompletedTask : LoadAsync();
 
-    private async Task LoadAsync()
+    private async Task LoadAsync(bool withImages = false)
     {
         if (_item == null) return;
         var version = ++_version;
@@ -127,7 +127,7 @@ public sealed partial class ReaderView : UserControl
         ErrorText.Visibility = Visibility.Collapsed;
         try
         {
-            var detail = await AppCore.Run(e => e.Message(id, dark));
+            var detail = await AppCore.Run(e => withImages ? e.MessageWithImages(id, dark) : e.Message(id, dark));
             if (version != _version) return;
             _detail = detail;
             Subject.Text = detail.subject;
@@ -139,7 +139,7 @@ public sealed partial class ReaderView : UserControl
             var cc = detail.cc.Count > 0 ? "   Kopie: " + string.Join(", ", detail.cc) : string.Empty;
             Recipients.Text = to + cc + (to.Length + cc.Length > 0 ? " · " : string.Empty) + detail.dateLong;
             BuildAttachments(detail);
-            RemoteNote.Visibility = Ui.Visible(detail.remoteContentBlocked);
+            ShowNotices(detail);
             UpdateState(_item);
 
             await EnsureWebAsync();
@@ -181,6 +181,62 @@ public sealed partial class ReaderView : UserControl
     private void Action_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: string action } button) ActionRequested?.Invoke(action, button);
+    }
+
+    // ---------- Warnungen und Bilder aus dem Internet ----------
+
+    private void ShowNotices(MessageDetail detail)
+    {
+        var colors = ThemeService.For(ActualTheme).colors;
+        Warnings.Children.Clear();
+        foreach (var warning in detail.warnings)
+        {
+            var row = new Grid { ColumnSpacing = 10 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.Children.Add(new FontIcon { Glyph = "\uE7BA", FontSize = 15, Foreground = Ui.Brush(colors.danger), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) });
+            var text = new TextBlock { Text = warning, FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Brush(colors.textPrimary) };
+            Grid.SetColumn(text, 1);
+            row.Children.Add(text);
+            Warnings.Children.Add(new Border
+            {
+                Child = row,
+                Padding = new Thickness(12, 9, 12, 10),
+                CornerRadius = new CornerRadius(8),
+                Background = Ui.Brush(colors.danger, 26),
+                BorderBrush = Ui.Brush(colors.danger, 90),
+                BorderThickness = new Thickness(1),
+            });
+        }
+        Warnings.Visibility = Ui.Visible(detail.warnings.Count > 0);
+
+        // Bilder: gesperrt (mit Angebot zum Laden) oder geladen, weil dem Absender vertraut wird.
+        var blocked = detail.remoteContentBlocked;
+        RemoteNote.Visibility = Ui.Visible(blocked || (detail.remoteContentLoaded && detail.senderTrusted));
+        RemoteText.Text = blocked
+            ? "Bilder aus dem Internet wurden zu deinem Schutz nicht geladen."
+            : "Bilder dieses Absenders werden immer geladen.";
+        RemoteOnce.Visibility = Ui.Visible(blocked);
+        RemoteAlways.Content = blocked ? "Von diesem Absender immer laden" : "Nicht mehr automatisch laden";
+    }
+
+    private async void RemoteOnce_Click(object sender, RoutedEventArgs e) => await LoadAsync(withImages: true);
+
+    private async void RemoteAlways_Click(object sender, RoutedEventArgs e)
+    {
+        if (_detail == null) return;
+        try
+        {
+            var email = _detail.senderEmail;
+            var trust = !_detail.senderTrusted;
+            await AppCore.Run(en => en.TrustImages(email, trust));
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Bilder freigeben: " + ex);
+            Tell(ex.Message);
+        }
     }
 
     private async void Print_Click(object sender, RoutedEventArgs e) => await PrintAsync();
@@ -247,6 +303,9 @@ public sealed partial class ReaderView : UserControl
             };
             ToolTipService.SetToolTip(button, pdf ? "Klick: ansehen. Pfeil: speichern." : "Klick: öffnen. Pfeil: speichern.");
             button.Click += async (_, _) => await OpenAttachmentAsync(index);
+            // Für Vorlesehilfen und die automatischen Klicktests.
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(button, "Attachment" + index);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, "Anhang " + attachment.name);
             AttachmentList.Children.Add(button);
         }
     }

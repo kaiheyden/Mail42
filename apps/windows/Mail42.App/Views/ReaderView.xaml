@@ -16,21 +16,21 @@
                 <!-- Antworten gibt es nur für genau eine Mail -->
                 <StackPanel x:Name="ReplyButtons" Orientation="Horizontal" Spacing="2">
                     <Button Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
-                            Click="Action_Click" Tag="reply" ToolTipService.ToolTip="Antworten (Strg+R)">
+                            Click="Action_Click" Tag="reply" AutomationProperties.AutomationId="ActionReply" AutomationProperties.Name="Antworten" ToolTipService.ToolTip="Antworten (Strg+R)">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE97A;" />
                             <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Antworten" />
                         </StackPanel>
                     </Button>
                     <Button Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
-                            Click="Action_Click" Tag="reply-all" ToolTipService.ToolTip="Allen antworten (Strg+Umschalt+R)">
+                            Click="Action_Click" Tag="reply-all" AutomationProperties.AutomationId="ActionReplyAll" AutomationProperties.Name="Allen antworten" ToolTipService.ToolTip="Allen antworten (Strg+Umschalt+R)">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE8C2;" />
                             <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Allen antworten" />
                         </StackPanel>
                     </Button>
                     <Button Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
-                            Click="Action_Click" Tag="forward" ToolTipService.ToolTip="Weiterleiten (Strg+Umschalt+F)">
+                            Click="Action_Click" Tag="forward" AutomationProperties.AutomationId="ActionForward" AutomationProperties.Name="Weiterleiten" ToolTipService.ToolTip="Weiterleiten (Strg+Umschalt+F)">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE89C;" />
                             <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Weiterleiten" />
@@ -39,21 +39,21 @@
                     <Border Width="1" Height="20" Margin="8,0,8,0" VerticalAlignment="Center" Background="{ThemeResource M42Separator}" />
                 </StackPanel>
                     <Button Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
-                            Click="Action_Click" Tag="archive" ToolTipService.ToolTip="Archivieren (Rücktaste)">
+                            Click="Action_Click" Tag="archive" AutomationProperties.AutomationId="ActionArchive" AutomationProperties.Name="Archivieren" ToolTipService.ToolTip="Archivieren (Rücktaste)">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE7B8;" />
                             <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Archivieren" />
                         </StackPanel>
                     </Button>
                     <Button Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
-                            Click="Action_Click" Tag="delete" ToolTipService.ToolTip="Löschen (Entf)">
+                            Click="Action_Click" Tag="delete" AutomationProperties.AutomationId="ActionDelete" AutomationProperties.Name="Löschen" ToolTipService.ToolTip="Löschen (Entf)">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE74D;" />
                             <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Löschen" />
                         </StackPanel>
                     </Button>
                     <Button Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
-                            Click="Action_Click" Tag="move" ToolTipService.ToolTip="In einen Ordner verschieben (Strg+Umschalt+V)">
+                            Click="Action_Click" Tag="move" AutomationProperties.AutomationId="ActionMove" AutomationProperties.Name="Verschieben" ToolTipService.ToolTip="In einen Ordner verschieben (Strg+Umschalt+V)">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE8DE;" />
                             <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Verschieben" />
@@ -61,7 +61,7 @@
                     </Button>
                     <Border Width="1" Height="20" Margin="8,0,8,0" Background="{ThemeResource M42Separator}" />
                     <Button x:Name="UnreadButton" Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
-                            Click="Action_Click" Tag="toggle-read" ToolTipService.ToolTip="Als ungelesen markieren (Strg+U)">
+                            Click="Action_Click" Tag="toggle-read" AutomationProperties.Name="Gelesen oder ungelesen" ToolTipService.ToolTip="Als ungelesen markieren (Strg+U)">
                         <Button.KeyboardAccelerators>
                             <KeyboardAccelerator Key="U" Modifiers="Control" />
                         </Button.KeyboardAccelerators>
@@ -71,7 +71,7 @@
                         </StackPanel>
                     </Button>
                     <Button x:Name="FlagButton" Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
-                            Click="Action_Click" Tag="toggle-flag" ToolTipService.ToolTip="Markieren (Strg+Umschalt+G)">
+                            Click="Action_Click" Tag="toggle-flag" AutomationProperties.Name="Markieren" ToolTipService.ToolTip="Markieren (Strg+Umschalt+G)">
                         <Button.KeyboardAccelerators>
                             <KeyboardAccelerator Key="G" Modifiers="Control,Shift" />
                         </Button.KeyboardAccelerators>
@@ -81,7 +81,7 @@
                         </StackPanel>
                     </Button>
                     <Button x:Name="PrintButton" Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
-                            Click="Print_Click" ToolTipService.ToolTip="Drucken (Strg+P)">
+                            Click="Print_Click" AutomationProperties.Name="Drucken" ToolTipService.ToolTip="Drucken (Strg+P)">
                         <Button.KeyboardAccelerators>
                             <KeyboardAccelerator Key="P" Modifiers="Control" />
                         </Button.KeyboardAccelerators>
@@ -154,10 +154,19 @@
                 <StackPanel x:Name="AttachmentList" Padding="0,0,0,4" Orientation="Horizontal" Spacing="8" />
             </ScrollViewer>
 
-            <StackPanel x:Name="RemoteNote" Grid.Row="2" Margin="48,0,48,10" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
-                <FontIcon FontSize="12" Foreground="{ThemeResource M42TextTertiary}" Glyph="&#xE72E;" />
-                <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextTertiary}"
-                           Text="Bilder aus dem Internet wurden zu deinem Schutz nicht geladen." />
+            <StackPanel Grid.Row="2" Margin="48,0,48,10" Spacing="8">
+                <!-- Warnungen vor Täuschung; die Zeilen baut ReaderView.xaml.cs. -->
+                <StackPanel x:Name="Warnings" Spacing="6" Visibility="Collapsed" />
+                <StackPanel x:Name="RemoteNote" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                    <FontIcon VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource M42TextTertiary}" Glyph="&#xE72E;" />
+                    <TextBlock x:Name="RemoteText" VerticalAlignment="Center" FontSize="{StaticResource M42Caption}"
+                               Foreground="{ThemeResource M42TextTertiary}" Text="Bilder aus dem Internet wurden zu deinem Schutz nicht geladen." />
+                    <HyperlinkButton x:Name="RemoteOnce" Padding="6,1,6,2" Click="RemoteOnce_Click" Content="Einmal laden"
+                                     FontSize="{StaticResource M42Caption}"
+                                     ToolTipService.ToolTip="Lädt die Bilder dieser Mail. Der Absender kann dadurch sehen, dass du sie geöffnet hast." />
+                    <HyperlinkButton x:Name="RemoteAlways" Padding="6,1,6,2" Click="RemoteAlways_Click" Content="Von diesem Absender immer laden"
+                                     FontSize="{StaticResource M42Caption}" />
+                </StackPanel>
             </StackPanel>
 
             <WebView2 x:Name="Web" Grid.Row="3" Margin="20,0,0,0" />

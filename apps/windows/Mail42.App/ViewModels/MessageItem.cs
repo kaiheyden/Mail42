@@ -15,6 +15,9 @@ public sealed class MessageItem : INotifyPropertyChanged
     private bool _unread;
     private bool _flagged;
 
+    /// <summary>So nennt die Liste die Zeile für Vorlesehilfen und Klicktests.</summary>
+    public override string ToString() => $"{Sender}: {Subject}";
+
     public MessageItem(MessageRow row, bool dark = false)
     {
         Row = row;

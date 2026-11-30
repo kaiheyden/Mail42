@@ -15,7 +15,7 @@ use crate::model::*;
 use crate::settings::AppSettings;
 use crate::store::{MessageFilter, MsgRow, Store};
 use crate::theme::{build_theme, Theme};
-use crate::{compose, demo, drafts, home, imap_sync, mime, secrets, signature};
+use crate::{compose, demo, drafts, home, imap_sync, mime, safety, secrets, signature};
 
 #[derive(uniffi::Object)]
 pub struct MailEngine {
@@ -502,9 +502,63 @@ impl MailEngine {
 
     /// Öffnet eine Nachricht. Große Mails werden bei Bedarf vom Server nachgeladen.
     pub fn message(&self, message_id: i64, dark: bool) -> Result<MessageDetail> {
+        self.message_detail(message_id, dark, false)
+    }
+
+    /// Dieselbe Mail, aber mit ihren Bildern aus dem Internet (nur für dieses eine Mal).
+    /// Der Absender kann dadurch sehen, dass die Mail geöffnet wurde.
+    pub fn message_with_images(&self, message_id: i64, dark: bool) -> Result<MessageDetail> {
+        self.message_detail(message_id, dark, true)
+    }
+
+    /// Bilder dieses Absenders künftig immer laden (oder das Vertrauen wieder entziehen).
+    pub fn trust_images(&self, sender_email: String, trusted: bool) -> Result<()> {
+        let email = sender_email.trim().to_lowercase();
+        if email.is_empty() {
+            return Ok(());
+        }
+        let s = self.store();
+        let key = format!("trusted_images:{email}");
+        if trusted {
+            s.set_setting(&key, "1")
+        } else {
+            s.delete_setting(&key)
+        }
+    }
+
+    fn message_detail(&self, message_id: i64, dark: bool, images: bool) -> Result<MessageDetail> {
         let (row, _account, raw) = self.loaded(message_id)?;
         let theme = self.theme(dark);
-        let rendered = mime::render(&raw, &theme.colors, &theme.typography, dark);
+        let (sender_trusted, own_names, own_addresses) = {
+            let s = self.store();
+            let trusted = s
+                .setting(&format!("trusted_images:{}", row.from_email.to_lowercase()))
+                .is_some();
+            let names: std::collections::HashSet<String> = s
+                .accounts()?
+                .iter()
+                .filter(|a| a.kind == AccountKind::Imap && !a.name.trim().is_empty())
+                .map(|a| a.name.trim().to_lowercase())
+                .collect();
+            (trusted, names, s.own_addresses()?)
+        };
+        let rendered = mime::render(
+            &raw,
+            &theme.colors,
+            &theme.typography,
+            dark,
+            images || sender_trusted,
+        );
+        let warnings = mime::parse(&raw)
+            .map(|m| {
+                let html = m
+                    .html_part(0)
+                    .filter(|p| matches!(p.body, mail_parser::PartType::Html(_)))
+                    .and_then(|_| m.body_html(0))
+                    .map(|h| h.into_owned());
+                safety::warnings(&m, html.as_deref(), &own_names, &own_addresses)
+            })
+            .unwrap_or_default();
         let sender = if row.from_name.is_empty() {
             row.from_email.clone()
         } else {
@@ -528,6 +582,9 @@ impl MailEngine {
             plain_text: rendered.plain_text,
             attachments: rendered.attachments,
             remote_content_blocked: rendered.remote_blocked,
+            remote_content_loaded: rendered.remote_loaded,
+            sender_trusted,
+            warnings,
             unread: !row.seen,
             flagged: row.flagged,
         })
@@ -538,7 +595,7 @@ impl MailEngine {
     pub fn print_document(&self, message_id: i64) -> Result<String> {
         let (row, _account, raw) = self.loaded(message_id)?;
         let theme = self.theme(false);
-        let rendered = mime::render(&raw, &theme.colors, &theme.typography, false);
+        let rendered = mime::render(&raw, &theme.colors, &theme.typography, false, false);
         let esc = compose::escape;
         let from = if row.from_name.is_empty() {
             esc(&row.from_email)
@@ -1879,6 +1936,24 @@ mod tests {
         let detail = e.message(newsletter.id, true).unwrap();
         assert!(detail.remote_content_blocked);
         assert!(detail.html_document.contains("invert"));
+        assert!(detail.warnings.is_empty(), "{:?}", detail.warnings);
+        // Einmal laden ändert nichts Dauerhaftes, Vertrauen gilt für alle Mails des Absenders.
+        let once = e.message_with_images(newsletter.id, true).unwrap();
+        assert!(once.remote_content_loaded && !once.remote_content_blocked && !once.sender_trusted);
+        assert!(
+            e.message(newsletter.id, true)
+                .unwrap()
+                .remote_content_blocked
+        );
+        e.trust_images(once.sender_email.clone(), true).unwrap();
+        let trusted = e.message(newsletter.id, true).unwrap();
+        assert!(trusted.sender_trusted && trusted.remote_content_loaded);
+        e.trust_images(once.sender_email.clone(), false).unwrap();
+        assert!(
+            e.message(newsletter.id, true)
+                .unwrap()
+                .remote_content_blocked
+        );
 
         let invoice = inbox
             .iter()

@@ -140,6 +140,8 @@ pub(crate) struct Rendered {
     pub html_document: String,
     pub plain_text: String,
     pub remote_blocked: bool,
+    /// Die Mail enthält Bilder aus dem Internet, und sie durften geladen werden.
+    pub remote_loaded: bool,
     pub to: Vec<String>,
     pub cc: Vec<String>,
     pub attachments: Vec<Attachment>,
@@ -154,6 +156,7 @@ pub(crate) fn render(
     colors: &ThemeColors,
     typo: &ThemeTypography,
     dark: bool,
+    allow_images: bool,
 ) -> Rendered {
     let Some(m) = parse(raw) else {
         return Rendered {
@@ -163,9 +166,11 @@ pub(crate) fn render(
                 typo,
                 false,
                 dark,
+                false,
             ),
             plain_text: String::new(),
             remote_blocked: false,
+            remote_loaded: false,
             to: vec![],
             cc: vec![],
             attachments: vec![],
@@ -205,9 +210,10 @@ pub(crate) fn render(
 
     let fmt = |v: Vec<(String, String)>| v.into_iter().map(|(n, e)| display_addr(&n, &e)).collect();
     Rendered {
-        html_document: wrap_document(&body, colors, typo, is_html, dark),
+        html_document: wrap_document(&body, colors, typo, is_html, dark, allow_images),
         plain_text,
-        remote_blocked,
+        remote_blocked: remote_blocked && !allow_images,
+        remote_loaded: remote_blocked && allow_images,
         to: fmt(addr_list(m.to())),
         cc: fmt(addr_list(m.cc())),
         attachments,
@@ -326,7 +332,14 @@ fn wrap_document(
     t: &ThemeTypography,
     is_html: bool,
     dark: bool,
+    allow_images: bool,
 ) -> String {
+    // Freigegebene Bilder kommen nur verschlüsselt (https); Skripte und alles andere bleiben gesperrt.
+    let img_src = if allow_images {
+        "data: https:"
+    } else {
+        "data:"
+    };
     let font = if t.font_family.trim().is_empty() {
         FONT_STACK.to_string()
     } else {
@@ -346,7 +359,7 @@ fn wrap_document(
     format!(
         r#"<!DOCTYPE html>
 <html><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src {img_src}; style-src 'unsafe-inline'; font-src data:;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 html,body{{margin:0;padding:0;background:{bg};color:{fg};}}
@@ -407,8 +420,21 @@ anbei die Rechnung.\r\n\
             &crate::theme::light_colors(),
             &crate::theme::build_theme(&Default::default(), false).typography,
             false,
+            false,
         );
         assert!(r.remote_blocked);
-        assert!(r.html_document.contains("default-src 'none'"));
+        assert!(r
+            .html_document
+            .contains("default-src 'none'; img-src data:;"));
+        let allowed = render(
+            raw,
+            &crate::theme::light_colors(),
+            &crate::theme::build_theme(&Default::default(), false).typography,
+            false,
+            true,
+        );
+        assert!(!allowed.remote_blocked && allowed.remote_loaded);
+        assert!(allowed.html_document.contains("img-src data: https:;"));
+        assert!(allowed.html_document.contains("default-src 'none'"));
     }
 }

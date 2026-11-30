@@ -785,6 +785,10 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -861,6 +865,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_set_ui_state(IntPtr @ptr,RustBuffer @key,RustBuffer @value,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_settings(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -882,6 +890,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_theme(IntPtr @ptr,sbyte @dark,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_ui_state(IntPtr @ptr,RustBuffer @key,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1173,6 +1185,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_ui_state(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_settings(
     );
 
@@ -1194,6 +1210,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_theme(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ui_state(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1305,6 +1325,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_ui_state();
+            if (checksum != 12474) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_ui_state` checksum `12474`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_settings();
             if (checksum != 59041) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_settings` checksum `59041`, library returned `{checksum}`");
@@ -1338,6 +1364,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_theme();
             if (checksum != 48552) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_theme` checksum `48552`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ui_state();
+            if (checksum != 56687) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ui_state` checksum `56687`, library returned `{checksum}`");
             }
         }
         {
@@ -1604,6 +1636,8 @@ public interface IMailEngine {
     void SetFlagged(long @messageId, bool @flagged);
     /// <exception cref="Mail42Exception"></exception>
     void SetRead(long @messageId, bool @read);
+    /// <exception cref="Mail42Exception"></exception>
+    void SetUiState(string @key, string @value);
     AppSettings Settings();
     /// <exception cref="Mail42Exception"></exception>
     List<SidebarSection> Sidebar();
@@ -1625,6 +1659,11 @@ public interface IMailEngine {
     /// Alle Design-Werte für hell (`dark = false`) oder dunkel.
     /// </summary>
     Theme Theme(bool @dark);
+    /// <summary>
+    /// Kleiner Merkzettel für die Oberfläche (z. B. Spaltenbreite, aufgeklappte Ordner).
+    /// Leer, wenn noch nichts gespeichert ist.
+    /// </summary>
+    string UiState(string @key);
 }
 public class MailEngine : IMailEngine, IDisposable {
     protected IntPtr pointer;
@@ -1866,6 +1905,16 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     
+    /// <exception cref="Mail42Exception"></exception>
+    public void SetUiState(string @key, string @value) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_ui_state(thisPtr, FfiConverterString.INSTANCE.Lower(@key), FfiConverterString.INSTANCE.Lower(@value), ref _status)
+));
+    }
+    
+    
+    
     public AppSettings Settings() {
         return CallWithPointer(thisPtr => FfiConverterTypeAppSettings.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
@@ -1926,6 +1975,18 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeTheme.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_theme(thisPtr, FfiConverterBoolean.INSTANCE.Lower(@dark), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Kleiner Merkzettel für die Oberfläche (z. B. Spaltenbreite, aufgeklappte Ordner).
+    /// Leer, wenn noch nichts gespeichert ist.
+    /// </summary>
+    public string UiState(string @key) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_ui_state(thisPtr, FfiConverterString.INSTANCE.Lower(@key), ref _status)
 )));
     }
     
@@ -2585,7 +2646,12 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
 /// Schlüssel für [`crate::MailEngine::messages`], z. B. `home`, `all-inboxes`, `folder:12`.
 /// </param>
 /// <param name="depth">
-/// Einrückung für Unterordner.
+/// Tiefe in der Ordnerhierarchie (0 = oberste Ebene).
+/// </param>
+/// <param name="parent_key">
+/// Schlüssel des Eintrags, unter dem dieser aufklappbar einsortiert ist. Leer = oberste
+/// Ebene. Eigene Ordner hängen unter ihrem Elternordner, sonst unter dem Posteingang,
+/// damit die Seitenleiste zugeklappt ruhig bleibt.
 /// </param>
 /// <param name="color">
 /// Farbe (#RRGGBB) für Kontoeinträge, sonst leer.
@@ -2599,9 +2665,15 @@ public record SidebarItem (
     SidebarIcon @icon, 
     uint @unread, 
     /// <summary>
-    /// Einrückung für Unterordner.
+    /// Tiefe in der Ordnerhierarchie (0 = oberste Ebene).
     /// </summary>
     uint @depth, 
+    /// <summary>
+    /// Schlüssel des Eintrags, unter dem dieser aufklappbar einsortiert ist. Leer = oberste
+    /// Ebene. Eigene Ordner hängen unter ihrem Elternordner, sonst unter dem Posteingang,
+    /// damit die Seitenleiste zugeklappt ruhig bleibt.
+    /// </summary>
+    string @parentKey, 
     /// <summary>
     /// Farbe (#RRGGBB) für Kontoeinträge, sonst leer.
     /// </summary>
@@ -2619,6 +2691,7 @@ class FfiConverterTypeSidebarItem: FfiConverterRustBuffer<SidebarItem> {
             @icon: FfiConverterTypeSidebarIcon.INSTANCE.Read(stream),
             @unread: FfiConverterUInt32.INSTANCE.Read(stream),
             @depth: FfiConverterUInt32.INSTANCE.Read(stream),
+            @parentKey: FfiConverterString.INSTANCE.Read(stream),
             @color: FfiConverterString.INSTANCE.Read(stream)
         );
     }
@@ -2630,6 +2703,7 @@ class FfiConverterTypeSidebarItem: FfiConverterRustBuffer<SidebarItem> {
             + FfiConverterTypeSidebarIcon.INSTANCE.AllocationSize(value.@icon)
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.@unread)
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.@depth)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@parentKey)
             + FfiConverterString.INSTANCE.AllocationSize(value.@color);
     }
 
@@ -2639,6 +2713,7 @@ class FfiConverterTypeSidebarItem: FfiConverterRustBuffer<SidebarItem> {
             FfiConverterTypeSidebarIcon.INSTANCE.Write(value.@icon, stream);
             FfiConverterUInt32.INSTANCE.Write(value.@unread, stream);
             FfiConverterUInt32.INSTANCE.Write(value.@depth, stream);
+            FfiConverterString.INSTANCE.Write(value.@parentKey, stream);
             FfiConverterString.INSTANCE.Write(value.@color, stream);
     }
 }

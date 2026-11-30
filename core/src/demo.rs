@@ -344,15 +344,26 @@ pub(crate) fn create(store: &Store) -> Result<i64> {
     ];
     let mut ids = std::collections::HashMap::new();
     for (role, path, name) in folders {
-        ids.insert(role, store.upsert_folder(account_id, path, name, role, 0)?);
+        ids.insert(
+            role,
+            store.upsert_folder(account_id, path, name, role, 0, "/")?,
+        );
     }
-    store.upsert_folder(account_id, "Projekte", "Projekte", FolderRole::Other, 0)?;
+    store.upsert_folder(
+        account_id,
+        "Projekte",
+        "Projekte",
+        FolderRole::Other,
+        0,
+        "/",
+    )?;
     store.upsert_folder(
         account_id,
         "Projekte/Kita Nord",
         "Kita Nord",
         FolderRole::Other,
         1,
+        "/",
     )?;
 
     let now = chrono::Utc::now().timestamp();

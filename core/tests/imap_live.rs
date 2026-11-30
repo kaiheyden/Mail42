@@ -120,6 +120,10 @@ fn sync_against_real_server() {
     .finish()
     .unwrap();
 
+    imap.create("Projekte").ok();
+    imap.create("Projekte/Alt").ok();
+    imap.create("INBOX/Kunden").ok();
+
     let dir = tempfile::tempdir().unwrap();
     let engine = MailEngine::open(dir.path().to_string_lossy().into_owned()).unwrap();
 
@@ -141,6 +145,20 @@ fn sync_against_real_server() {
     assert_eq!(titles.first().map(String::as_str), Some("Posteingang"));
     assert!(titles.contains(&"Gesendet".to_string()), "{titles:?}");
     assert!(titles.contains(&"Papierkorb".to_string()), "{titles:?}");
+
+    // Eigene Ordner hängen aufklappbar unter dem Posteingang bzw. ihrem Elternordner.
+    let items = &sidebar[1].items;
+    let find = |t: &str| {
+        items
+            .iter()
+            .find(|i| i.title == t)
+            .unwrap_or_else(|| panic!("{t} fehlt in {titles:?}"))
+    };
+    let inbox_key = find("Posteingang").key.clone();
+    assert_eq!(find("Projekte").parent_key, inbox_key);
+    assert_eq!(find("Kunden").parent_key, inbox_key);
+    assert_eq!(find("Alt").parent_key, find("Projekte").key);
+    assert_eq!(find("Gesendet").parent_key, "");
 
     let inbox = engine.messages("all-inboxes".into(), None).unwrap();
     assert_eq!(inbox.len(), 4);

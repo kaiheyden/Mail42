@@ -18,6 +18,9 @@ public sealed partial class MainWindow : Window
     private MailView? _mailView;
     private bool _suppressSelection;
     private bool _syncing;
+    private bool _buildingSidebar;
+    private readonly Dictionary<string, NavigationViewItem> _navItems = new();
+    private readonly HashSet<string> _expanded = new();
     private string _currentKey = "home";
 
     public MainWindow()
@@ -44,6 +47,14 @@ public sealed partial class MainWindow : Window
         Root.RequestedTheme = ThemeService.RequestedTheme;
         Root.ActualThemeChanged += (_, _) => OnThemeChanged();
         UpdateCaptionButtons();
+
+        // Welche Ordner aufgeklappt sind, merkt sich die App (zugeklappt ist der Normalfall).
+        foreach (var key in AppCore.Engine.UiState("expanded_folders").Split('|', StringSplitOptions.RemoveEmptyEntries))
+        {
+            _expanded.Add(key);
+        }
+        Nav.Expanding += (_, a) => SetExpanded(a.ExpandingItemContainer, true);
+        Nav.Collapsed += (_, a) => SetExpanded(a.CollapsedItemContainer, false);
 
         _syncTimer = DispatcherQueue.CreateTimer();
         _syncTimer.Interval = TimeSpan.FromMinutes(3);
@@ -93,7 +104,9 @@ public sealed partial class MainWindow : Window
     {
         var sections = await AppCore.Run(e => e.Sidebar());
         _suppressSelection = true;
+        _buildingSidebar = true;
         Nav.MenuItems.Clear();
+        _navItems.Clear();
         foreach (var section in sections)
         {
             if (!string.IsNullOrEmpty(section.title))
@@ -102,9 +115,25 @@ public sealed partial class MainWindow : Window
             }
             foreach (var item in section.items)
             {
-                Nav.MenuItems.Add(MakeItem(item));
+                var nav = MakeItem(item);
+                _navItems[item.key] = nav;
+                // Unterordner hängen aufklappbar unter ihrem Elterneintrag (der Kern liefert Eltern zuerst).
+                if (!string.IsNullOrEmpty(item.parentKey) && _navItems.TryGetValue(item.parentKey, out var parent))
+                {
+                    parent.MenuItems.Add(nav);
+                }
+                else
+                {
+                    Nav.MenuItems.Add(nav);
+                }
             }
         }
+        foreach (var (key, nav) in _navItems)
+        {
+            if (nav.MenuItems.Count > 0) nav.IsExpanded = _expanded.Contains(key);
+        }
+        _expanded.IntersectWith(_navItems.Keys);
+        _buildingSidebar = false;
         SelectKey(_currentKey);
         _suppressSelection = false;
     }
@@ -118,6 +147,15 @@ public sealed partial class MainWindow : Window
         }
         panel.Children.Add(new TextBlock { Text = section.title, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Opacity = 0.6 });
         return panel;
+    }
+
+    private void SetExpanded(NavigationViewItemBase? container, bool expanded)
+    {
+        if (_buildingSidebar || container is not NavigationViewItem { Tag: string key }) return;
+        var changed = expanded ? _expanded.Add(key) : _expanded.Remove(key);
+        if (!changed) return;
+        var value = string.Join('|', _expanded);
+        _ = AppCore.Run(e => e.SetUiState("expanded_folders", value));
     }
 
     private static NavigationViewItem MakeItem(SidebarItem item)
@@ -137,15 +175,13 @@ public sealed partial class MainWindow : Window
             Content = grid,
             Tag = item.key,
             Icon = new FontIcon { Glyph = Ui.Glyph(item.icon), FontSize = 15 },
-            Margin = new Thickness(item.depth * 16, 0, 0, 0),
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
     }
 
     private void SelectKey(string key)
     {
-        var match = Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => (string)i.Tag == key);
-        if (match != null)
+        if (_navItems.TryGetValue(key, out var match))
         {
             Nav.SelectedItem = match;
         }
@@ -173,7 +209,7 @@ public sealed partial class MainWindow : Window
     {
         _suppressSelection = true;
         SelectKey(key);
-        if (!Nav.MenuItems.OfType<NavigationViewItem>().Any(i => (string)i.Tag == key))
+        if (!_navItems.ContainsKey(key))
         {
             Nav.SelectedItem = null; // z. B. Kachel-Ansichten ohne eigenen Eintrag
         }

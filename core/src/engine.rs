@@ -273,6 +273,7 @@ impl MailEngine {
             icon,
             unread,
             depth,
+            parent_key: String::new(),
             color: String::new(),
         };
         let mut sections = vec![SidebarSection {
@@ -298,9 +299,14 @@ impl MailEngine {
             ],
         }];
         for a in accounts {
-            let items = s
-                .folders(a.id)?
-                .into_iter()
+            let folders = s.folders(a.id)?;
+            let inbox_key = folders
+                .iter()
+                .find(|f| f.role == FolderRole::Inbox)
+                .map(|f| format!("folder:{}", f.id))
+                .unwrap_or_default();
+            let items = folders
+                .iter()
                 .map(|f| {
                     let icon = match f.role {
                         FolderRole::Inbox => SidebarIcon::Inbox,
@@ -319,7 +325,17 @@ impl MailEngine {
                     } else {
                         0
                     };
-                    item(format!("folder:{}", f.id), &f.name, icon, unread, f.depth)
+                    let mut it = item(format!("folder:{}", f.id), &f.name, icon, unread, f.depth);
+                    if f.role == FolderRole::Other {
+                        // Elternordner auf dem Server, sonst der Posteingang.
+                        it.parent_key = f
+                            .path
+                            .rsplit_once(f.delim.as_str())
+                            .and_then(|(parent, _)| folders.iter().find(|p| p.path == parent))
+                            .map(|p| format!("folder:{}", p.id))
+                            .unwrap_or_else(|| inbox_key.clone());
+                    }
+                    it
                 })
                 .collect();
             sections.push(SidebarSection {
@@ -490,6 +506,20 @@ impl MailEngine {
         report
     }
 
+    // ---------- Zustand der Oberfläche ----------
+
+    /// Kleiner Merkzettel für die Oberfläche (z. B. Spaltenbreite, aufgeklappte Ordner).
+    /// Leer, wenn noch nichts gespeichert ist.
+    pub fn ui_state(&self, key: String) -> String {
+        self.store()
+            .setting(&format!("ui.{key}"))
+            .unwrap_or_default()
+    }
+
+    pub fn set_ui_state(&self, key: String, value: String) -> Result<()> {
+        self.store().set_setting(&format!("ui.{key}"), &value)
+    }
+
     // ---------- Homescreen ----------
 
     pub fn home(&self, dark: bool) -> Result<HomeScreen> {
@@ -593,6 +623,61 @@ mod tests {
             MailEngine::open(dir.path().to_string_lossy().into_owned()).unwrap(),
             dir,
         )
+    }
+
+    #[test]
+    fn subfolders_hang_under_inbox_and_ui_state_is_kept() {
+        let (e, _d) = engine();
+        e.add_demo_account().unwrap();
+        let items = e.sidebar().unwrap()[1].items.clone();
+        let key = |title: &str| items.iter().find(|i| i.title == title).unwrap().key.clone();
+        let parent = |title: &str| {
+            items
+                .iter()
+                .find(|i| i.title == title)
+                .unwrap()
+                .parent_key
+                .clone()
+        };
+        assert_eq!(parent("Posteingang"), "");
+        assert_eq!(parent("Gesendet"), "");
+        assert_eq!(parent("Papierkorb"), "");
+        assert_eq!(parent("Projekte"), key("Posteingang"));
+        assert_eq!(parent("Kita Nord"), key("Projekte"));
+        // Eltern stehen immer vor ihren Kindern.
+        let pos = |title: &str| items.iter().position(|i| i.title == title).unwrap();
+        assert!(pos("Posteingang") < pos("Projekte") && pos("Projekte") < pos("Kita Nord"));
+
+        assert_eq!(e.ui_state("list_width".into()), "");
+        e.set_ui_state("list_width".into(), "412".into()).unwrap();
+        assert_eq!(e.ui_state("list_width".into()), "412");
+        // Der Merkzettel der Oberfläche kommt den Einstellungen nicht in die Quere.
+        assert_eq!(e.settings(), AppSettings::default());
+    }
+
+    #[test]
+    fn older_database_is_upgraded_without_losing_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().to_string_lossy().into_owned();
+        {
+            let e = MailEngine::open(path.clone()).unwrap();
+            e.add_demo_account().unwrap();
+        }
+        // Stand der ersten Testversion nachstellen: Spalte fehlt, Version 0.
+        {
+            let conn = rusqlite::Connection::open(dir.path().join("mail42.sqlite")).unwrap();
+            conn.execute_batch("ALTER TABLE folders DROP COLUMN delim; PRAGMA user_version = 0;")
+                .unwrap();
+        }
+        let e = MailEngine::open(path.clone()).unwrap();
+        assert_eq!(e.messages("all-inboxes".into(), None).unwrap().len(), 10);
+        let items = e.sidebar().unwrap()[1].items.clone();
+        let projekte = items.iter().find(|i| i.title == "Projekte").unwrap();
+        let kita = items.iter().find(|i| i.title == "Kita Nord").unwrap();
+        assert_eq!(kita.parent_key, projekte.key);
+        // Zweites Öffnen darf die Stufe nicht noch einmal ausführen.
+        drop(e);
+        MailEngine::open(path).unwrap();
     }
 
     #[test]

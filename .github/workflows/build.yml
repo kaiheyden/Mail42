@@ -3,8 +3,10 @@ name: Build
 # Baut und prüft bei jedem Push:
 #  1. den gemeinsamen Kern (Rust) samt Tests und der erzeugten C#-Brücke (Linux),
 #  2. die Windows-App (WinUI 3) und legt sie als ZIP zum Herunterladen ab.
+# Nur einmal pro Änderung bauen (spart Build-Minuten): bei Pull Requests und auf main.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 

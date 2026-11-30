@@ -98,6 +98,8 @@ pub(crate) struct FolderRow {
     pub role: FolderRole,
     pub depth: u32,
     pub uidvalidity: u32,
+    /// Trennzeichen der Ordnerhierarchie auf dem Server.
+    pub delim: String,
     pub unread: u32,
 }
 
@@ -210,7 +212,24 @@ impl Store {
             "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL;",
         )?;
         conn.execute_batch(SCHEMA)?;
+        Self::migrate(&conn)?;
         Ok(Store { conn })
+    }
+
+    /// Bringt eine ältere Datenbank auf den aktuellen Stand. Jede Stufe läuft
+    /// genau einmal und in einer Transaktion, damit nach einem Absturz nichts halb fertig ist.
+    fn migrate(conn: &Connection) -> Result<()> {
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if version < 1 {
+            // Trennzeichen der Ordnerhierarchie („/“ oder „.“), für aufklappbare Unterordner.
+            conn.execute_batch(
+                "BEGIN;
+                 ALTER TABLE folders ADD COLUMN delim TEXT NOT NULL DEFAULT '/';
+                 PRAGMA user_version = 1;
+                 COMMIT;",
+            )?;
+        }
+        Ok(())
     }
 
     // ---------- Einstellungen ----------
@@ -344,11 +363,12 @@ impl Store {
         name: &str,
         role: FolderRole,
         depth: u32,
+        delim: &str,
     ) -> Result<i64> {
         self.conn.execute(
-            "INSERT INTO folders(account_id,path,name,role,depth) VALUES(?1,?2,?3,?4,?5)
-             ON CONFLICT(account_id,path) DO UPDATE SET name=excluded.name, role=excluded.role, depth=excluded.depth",
-            params![account_id, path, name, role.as_str(), depth],
+            "INSERT INTO folders(account_id,path,name,role,depth,delim) VALUES(?1,?2,?3,?4,?5,?6)
+             ON CONFLICT(account_id,path) DO UPDATE SET name=excluded.name, role=excluded.role, depth=excluded.depth, delim=excluded.delim",
+            params![account_id, path, name, role.as_str(), depth, delim],
         )?;
         Ok(self.conn.query_row(
             "SELECT id FROM folders WHERE account_id=?1 AND path=?2",
@@ -359,7 +379,7 @@ impl Store {
 
     pub fn folders(&self, account_id: i64) -> Result<Vec<FolderRow>> {
         let mut st = self.conn.prepare(
-            "SELECT f.id,f.account_id,f.path,f.name,f.role,f.depth,f.uidvalidity,
+            "SELECT f.id,f.account_id,f.path,f.name,f.role,f.depth,f.uidvalidity,f.delim,
                     (SELECT COUNT(*) FROM messages m WHERE m.folder_id=f.id AND m.seen=0)
              FROM folders f WHERE f.account_id=?1",
         )?;
@@ -373,7 +393,8 @@ impl Store {
                     role: FolderRole::parse(&r.get::<_, String>(4)?),
                     depth: r.get(5)?,
                     uidvalidity: r.get(6)?,
-                    unread: r.get(7)?,
+                    delim: r.get(7)?,
+                    unread: r.get(8)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;

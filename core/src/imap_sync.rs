@@ -132,7 +132,7 @@ fn sync_with_session(
         let id = store
             .lock()
             .unwrap()
-            .upsert_folder(account.id, &path, &display, role, depth)?;
+            .upsert_folder(account.id, &path, &display, role, depth, delim)?;
         folders.push((id, path, role));
     }
     folders.sort_by_key(|f| f.2.order());

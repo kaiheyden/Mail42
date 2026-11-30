@@ -19,7 +19,17 @@ public sealed partial class MailView : UserControl
     public MailView()
     {
         InitializeComponent();
-        ListColumn.Width = new GridLength(ThemeService.Light.metrics.listWidth);
+        // Gemerkte Breite der Liste wiederherstellen (sonst Standard aus den Design-Werten).
+        var width = ThemeService.Light.metrics.listWidth;
+        if (double.TryParse(AppCore.Engine.UiState("list_width"), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var saved) && saved >= MinListWidth)
+        {
+            width = saved;
+        }
+        _preferredListWidth = width;
+        ListColumn.Width = new GridLength(width);
+        // Fenster schmaler oder breiter: Wunschbreite bleibt, wird nur vorübergehend begrenzt.
+        SizeChanged += (_, _) => ApplyListWidth();
 
         _searchDelay = DispatcherQueue.CreateTimer();
         _searchDelay.Interval = TimeSpan.FromMilliseconds(250);
@@ -92,7 +102,11 @@ public sealed partial class MailView : UserControl
         RefreshButton.IsEnabled = !busy;
     }
 
-    public void OnThemeChanged() => _ = Reader.ReloadAsync();
+    public void OnThemeChanged()
+    {
+        SetSplitterHighlight(false);
+        _ = Reader.ReloadAsync();
+    }
 
     private async void List_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -133,6 +147,83 @@ public sealed partial class MailView : UserControl
         await AppCore.Run(e => e.SetRead(item.Id, !item.Unread));
         App.Window?.PushChangesSoon();
         App.Window?.SetUnreadCountsChanged();
+    }
+
+    // ---------- Trennlinie zwischen Liste und Lesebereich ----------
+
+    private const double MinListWidth = 260;
+    private const double MinReaderWidth = 360;
+    private bool _dragging;
+    private double _dragStartX;
+    private double _dragStartWidth;
+
+    private double _preferredListWidth;
+
+    private double MaxListWidth => Math.Max(MinListWidth, ActualWidth - MinReaderWidth);
+
+    private void SetListWidth(double width)
+    {
+        if (ActualWidth <= 0) return;
+        _preferredListWidth = Math.Clamp(width, MinListWidth, MaxListWidth);
+        ApplyListWidth();
+    }
+
+    private void ApplyListWidth()
+    {
+        if (ActualWidth <= 0) return;
+        // Der Lesebereich behält immer genug Platz, auch in einem schmalen Fenster.
+        var clamped = Math.Clamp(_preferredListWidth, MinListWidth, MaxListWidth);
+        if (Math.Abs(clamped - ListColumn.Width.Value) > 0.5) ListColumn.Width = new GridLength(clamped);
+    }
+
+    private void SaveListWidth()
+    {
+        var value = _preferredListWidth.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+        _ = AppCore.Run(e => e.SetUiState("list_width", value));
+    }
+
+    private void Splitter_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        _dragging = Splitter.CapturePointer(e.Pointer);
+        _dragStartX = e.GetCurrentPoint(this).Position.X;
+        _dragStartWidth = ListColumn.Width.Value;
+        e.Handled = true;
+    }
+
+    private void Splitter_PointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_dragging) return;
+        SetListWidth(_dragStartWidth + e.GetCurrentPoint(this).Position.X - _dragStartX);
+        e.Handled = true;
+    }
+
+    private void Splitter_PointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_dragging) return;
+        _dragging = false;
+        Splitter.ReleasePointerCapture(e.Pointer);
+        SetSplitterHighlight(false);
+        SaveListWidth();
+    }
+
+    private void Splitter_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        SetListWidth(ThemeService.Light.metrics.listWidth);
+        SaveListWidth();
+    }
+
+    private void Splitter_PointerEntered(object sender, PointerRoutedEventArgs e) => SetSplitterHighlight(true);
+
+    private void Splitter_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_dragging) SetSplitterHighlight(false);
+    }
+
+    private void SetSplitterHighlight(bool on)
+    {
+        var theme = ThemeService.For(ActualTheme);
+        SplitterLine.Fill = Ui.Brush(on ? theme.colors.accent : theme.colors.separator);
+        SplitterLine.Width = on ? 2 : 1;
     }
 
     private void Search_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)

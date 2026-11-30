@@ -135,8 +135,12 @@ pub struct SidebarItem {
     pub title: String,
     pub icon: SidebarIcon,
     pub unread: u32,
-    /// Einrückung für Unterordner.
+    /// Tiefe in der Ordnerhierarchie (0 = oberste Ebene).
     pub depth: u32,
+    /// Schlüssel des Eintrags, unter dem dieser aufklappbar einsortiert ist. Leer = oberste
+    /// Ebene. Eigene Ordner hängen unter ihrem Elternordner, sonst unter dem Posteingang,
+    /// damit die Seitenleiste zugeklappt ruhig bleibt.
+    pub parent_key: String,
     /// Farbe (#RRGGBB) für Kontoeinträge, sonst leer.
     pub color: String,
 }

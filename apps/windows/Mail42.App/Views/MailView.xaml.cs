@@ -356,7 +356,9 @@ public sealed partial class MailView : UserControl
     private void List_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
         if (_selecting) return;
-        if ((e.OriginalSource as FrameworkElement)?.DataContext is MessageItem item) MessageWindow.Show(this, item);
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is not MessageItem item) return;
+        e.Handled = true;
+        MessageWindow.Show(this, item);
     }
 
     private async Task RunActionAsync(string action, FrameworkElement? anchor = null, List<MessageItem>? only = null)

@@ -48,8 +48,12 @@ public static class MessageWindow
             {
                 Log.Write("Mail-Fenster: " + ex.Message);
             }
+            // Der Doppelklick endet erst nach dem Öffnen: Die Liste im Hauptfenster bekommt dann noch einmal
+            // den Fokus und würde das neue Fenster verdecken. Darum kurz warten und es danach nach vorn holen.
+            await Task.Delay(250);
             window.Activate();
             await reader.ShowAsync(item);
+            if (Open.Contains(window)) window.Activate();
         }
         catch (Exception ex)
         {

@@ -135,7 +135,8 @@ public sealed partial class SettingsView : UserControl
             TextBox Field(string header, string value, string hint = "") => new() { Header = header, Text = value, PlaceholderText = hint };
             var greeting = new ComboBox { Header = "Grußformel", IsEditable = true, HorizontalAlignment = HorizontalAlignment.Stretch };
             foreach (var g in new[] { "Mit freundlichen Grüßen", "Viele Grüße", "Freundliche Grüße", "Beste Grüße" }) greeting.Items.Add(g);
-            greeting.Text = a.greeting;
+            if (!string.IsNullOrWhiteSpace(a.greeting) && !greeting.Items.Contains(a.greeting)) greeting.Items.Add(a.greeting);
+            greeting.SelectedItem = string.IsNullOrWhiteSpace(a.greeting) ? null : a.greeting;
             var name = Field("Wer bist du?", a.name, "Vorname Nachname");
             var role = Field("Was machst du?", a.role, "z. B. Projektleitung, Technik, Büro");
             var company = Field("Firma", a.company);
@@ -156,7 +157,7 @@ public sealed partial class SettingsView : UserControl
             var result = new TextBox { Header = "Deine Signatur (frei bearbeitbar)", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 150, Text = current.own ? current.text : string.Empty };
 
             SignatureAnswers Answers() => new(
-                (greeting.Text ?? string.Empty).Trim(), name.Text, role.Text, company.Text, address.Text, phone.Text, mobile.Text, email.Text, website.Text,
+                (string.IsNullOrEmpty(greeting.Text) ? greeting.SelectedItem as string ?? string.Empty : greeting.Text).Trim(), name.Text, role.Text, company.Text, address.Text, phone.Text, mobile.Text, email.Text, website.Text,
                 legal.Text.Replace("\r\n", "\n").Replace('\r', '\n'));
 
             // Solange niemand unten von Hand geändert hat, folgt die Signatur den Antworten.
@@ -195,7 +196,7 @@ public sealed partial class SettingsView : UserControl
             var again = new HyperlinkButton { Content = "Aus den Antworten neu erzeugen", Padding = new Thickness(0) };
             again.Click += (_, _) => Regenerate(true);
 
-            var form = new StackPanel { Spacing = 10, Width = 500 };
+            var form = new StackPanel { Spacing = 10, Width = 452 };
             form.Children.Add(new TextBlock { Text = "Beantworte kurz, wer du bist. Mail42 baut daraus die Signatur für dieses Konto. Was du leer lässt, fällt weg.", TextWrapping = TextWrapping.Wrap, Opacity = 0.75 });
             form.Children.Add(Pair(name, role));
             form.Children.Add(Pair(company, greeting));
@@ -211,7 +212,7 @@ public sealed partial class SettingsView : UserControl
                 XamlRoot = XamlRoot,
                 RequestedTheme = ActualTheme,
                 Title = $"Signatur für „{account.label}“",
-                Content = new ScrollViewer { Content = form, MaxHeight = 560, Padding = new Thickness(0, 0, 14, 0) },
+                Content = new ScrollViewer { Content = form, MaxHeight = 560, Padding = new Thickness(0, 0, 16, 0), HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled },
                 PrimaryButtonText = "Speichern",
                 CloseButtonText = "Abbrechen",
                 DefaultButton = ContentDialogButton.Primary,

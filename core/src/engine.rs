@@ -74,6 +74,7 @@ impl MailEngine {
             categories: categories(&m.keywords, palette),
             section: String::new(),
             important: false,
+            thread_id: String::new(),
         }
     }
 }
@@ -758,11 +759,14 @@ impl MailEngine {
         let mut needs_you: std::collections::HashSet<i64> =
             home::needs_reply(&s)?.iter().map(|m| m.id).collect();
         needs_you.extend(home::important(&s)?.iter().map(|m| m.id));
+        let threads = crate::threads::assign(&rows);
         let mut out: Vec<MessageRow> = rows
             .iter()
-            .map(|m| {
+            .zip(threads)
+            .map(|(m, thread)| {
                 let mut row = self.row(m, &palette, now);
                 row.important = m.flagged || needs_you.contains(&m.id);
+                row.thread_id = thread;
                 row
             })
             .collect();
@@ -2210,6 +2214,7 @@ mod tests {
                  ALTER TABLE messages DROP COLUMN moved_at;
                  ALTER TABLE accounts DROP COLUMN label;
                  ALTER TABLE accounts DROP COLUMN logo;
+                 ALTER TABLE messages DROP COLUMN refs;
                  PRAGMA user_version = 0;",
             )
             .unwrap();
@@ -2223,6 +2228,16 @@ mod tests {
         // Zweites Öffnen darf die Stufe nicht noch einmal ausführen.
         drop(e);
         MailEngine::open(path).unwrap();
+        // Worauf schon geladene Mails antworten, wird beim Aufrüsten nachgetragen.
+        let conn = rusqlite::Connection::open(dir.path().join("mail42.sqlite")).unwrap();
+        let refs: String = conn
+            .query_row(
+                "SELECT refs FROM messages WHERE subject LIKE 'Re: Wartungstermin%'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(refs, "wartung-1@mail42.example");
     }
 
     #[test]

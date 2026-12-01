@@ -26,6 +26,7 @@ mod settings;
 mod signature;
 mod store;
 mod theme;
+mod threads;
 mod update;
 
 pub use engine::MailEngine;

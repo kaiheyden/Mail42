@@ -240,6 +240,8 @@ pub struct MessageRow {
     pub section: String,
     /// Für den Filter „Wichtig“: markiert oder wartet auf eine Antwort von dir.
     pub important: bool,
+    /// Kennung der Unterhaltung: Mails mit derselben Kennung gehören zusammen (Antworten aufeinander).
+    pub thread_id: String,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]

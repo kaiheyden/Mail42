@@ -132,6 +132,10 @@ pub(crate) struct MsgRow {
     pub is_invoice: bool,
     pub keywords: String,
     pub role: FolderRole,
+    /// Message-ID der Mail (kann leer sein).
+    pub message_id: String,
+    /// Message-IDs, auf die sie antwortet, mit Leerzeichen getrennt.
+    pub refs: String,
 }
 
 /// (Nachrichten-ID, Ordnerpfad, UID, gelesen, markiert)
@@ -160,7 +164,7 @@ pub(crate) struct NewMessage<'a> {
 
 const MSG_COLS: &str = "m.id, m.account_id, m.folder_id, COALESCE(m.orig_uid, m.uid), m.subject, m.from_name, m.from_email, \
     m.to_list, m.date, m.preview, m.seen, m.flagged, m.answered, m.has_attachments, m.is_newsletter, \
-    m.has_invite, m.is_invoice, m.keywords, f.role";
+    m.has_invite, m.is_invoice, m.keywords, f.role, m.message_id, m.refs";
 
 fn msg_from_row(r: &Row<'_>) -> rusqlite::Result<MsgRow> {
     Ok(MsgRow {
@@ -183,6 +187,8 @@ fn msg_from_row(r: &Row<'_>) -> rusqlite::Result<MsgRow> {
         is_invoice: r.get(16)?,
         keywords: r.get(17)?,
         role: FolderRole::parse(&r.get::<_, String>(18)?),
+        message_id: r.get(19)?,
+        refs: r.get(20)?,
     })
 }
 
@@ -283,6 +289,31 @@ impl Store {
                  PRAGMA user_version = 3;
                  COMMIT;",
             )?;
+        }
+        if version < 4 {
+            // Unterhaltungen: Wir merken uns, auf welche Mails eine Mail antwortet.
+            conn.execute_batch(
+                "BEGIN;
+                 ALTER TABLE messages ADD COLUMN refs TEXT NOT NULL DEFAULT '';
+                 PRAGMA user_version = 4;
+                 COMMIT;",
+            )?;
+            // Für schon geladene Mails aus dem gespeicherten Original nachtragen.
+            let known: Vec<(i64, Vec<u8>)> = {
+                let mut st = conn.prepare("SELECT id, raw FROM messages WHERE raw IS NOT NULL")?;
+                let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+                rows.collect::<rusqlite::Result<_>>()?
+            };
+            let tx = conn.unchecked_transaction()?;
+            for (id, raw) in known {
+                if let Some(m) = crate::mime::parse(&raw) {
+                    let refs = crate::mime::thread_refs(&m).join(" ");
+                    if !refs.is_empty() {
+                        tx.execute("UPDATE messages SET refs=?2 WHERE id=?1", params![id, refs])?;
+                    }
+                }
+            }
+            tx.commit()?;
         }
         Ok(())
     }
@@ -563,8 +594,8 @@ impl Store {
         let p = m.parsed;
         self.conn.execute(
             "INSERT INTO messages(account_id,folder_id,uid,message_id,subject,from_name,from_email,to_list,date,preview,
-                                  seen,flagged,answered,has_attachments,is_newsletter,has_invite,is_invoice,keywords,raw)
-             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
+                                  seen,flagged,answered,has_attachments,is_newsletter,has_invite,is_invoice,keywords,raw,refs)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)
              ON CONFLICT(folder_id,uid) DO NOTHING",
             params![
                 account_id,
@@ -585,7 +616,8 @@ impl Store {
                 p.has_invite,
                 p.is_invoice,
                 m.keywords.join("\n"),
-                m.raw
+                m.raw,
+                p.refs.join(" ")
             ],
         )?;
         Ok(self.conn.last_insert_rowid())

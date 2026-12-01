@@ -234,6 +234,7 @@ public sealed class GameView : UserControl
         root.Children.Add(footer);
         Content = root;
 
+        _lives = (int)spec.lives;
         UpdateHud();
         UpdateSoundButton();
         ShowReady();
@@ -320,6 +321,7 @@ public sealed class GameView : UserControl
         StopLoop();
         GameAudio.Stop();
         SaveBest();
+        WriteTestState();
         Closed?.Invoke();
     }
 
@@ -330,7 +332,7 @@ public sealed class GameView : UserControl
         try
         {
             var alive = _foes.Count(f => f.Alive);
-            File.WriteAllText(System.IO.Path.Combine(AppCore.DataDir, "game-state.txt"), $"{_mode};{_score};{_lives};{alive};{_shotsFired}");
+            File.WriteAllText(System.IO.Path.Combine(AppCore.DataDir, "game-state.txt"), $"{(_closing ? "Closed" : _mode.ToString())};{_score};{_lives};{alive};{_shotsFired}");
         }
         catch
         {
@@ -391,6 +393,7 @@ public sealed class GameView : UserControl
     {
         _mode = Mode.Over;
         _overSince = _time;
+        ClearAll(); // die Tafel steht dann frei vor den Sternen
         _keys.Clear();
         _ship.El.Visibility = Visibility.Collapsed;
         SaveBest();
@@ -433,8 +436,8 @@ public sealed class GameView : UserControl
         _fx = 0;
         _fy = 0;
         _fdir = 1;
-        _diveTimer = 2.5;
-        _fireTimer = 1.6;
+        _diveTimer = 4;
+        _fireTimer = 2;
         var row = 0;
         foreach (var kind in _spec.enemies)
         {
@@ -606,7 +609,7 @@ public sealed class GameView : UserControl
             _fireTimer -= dt;
             if (_fireTimer <= 0)
             {
-                _fireTimer = Math.Max(0.45, 1.5 - _wave * 0.12) * (0.6 + _random.NextDouble() * 0.8);
+                _fireTimer = Math.Max(0.5, 2.0 - _wave * 0.16) * (0.6 + _random.NextDouble() * 0.8);
                 var shooters = _foes.Where(f => f.Alive && f.Y > 0 && f.Y < 440).ToList();
                 if (shooters.Count > 0) DropFrom(shooters[_random.Next(shooters.Count)]);
             }
@@ -626,7 +629,7 @@ public sealed class GameView : UserControl
                 case 1:
                     foe.T += dt;
                     foe.Y += (150 + _wave * 12) * dt;
-                    foe.X += Math.Cos(foe.T * 3.2) * 150 * dt + Math.Sign(_px - foe.X) * 45 * dt;
+                    foe.X += Math.Cos(foe.T * 3.2) * 150 * dt + Math.Sign(_px - foe.X) * 30 * dt;
                     foe.X = Math.Clamp(foe.X, 20, _width - 20);
                     if (foe.Y > _height + 30)
                     {
@@ -732,12 +735,12 @@ public sealed class GameView : UserControl
             var word = _spec.poemWords[_random.Next(_spec.poemWords.Count)];
             var text = Label(word, 13, Ui.Brush("#D9B8F5"));
             text.FontStyle = Windows.UI.Text.FontStyle.Italic;
-            drop = new Drop { El = text, W = Math.Max(20, word.Length * 7.2), H = 16, Vy = 135 + _wave * 8, Wiggle = 26 };
+            drop = new Drop { El = text, W = Math.Max(20, word.Length * 7.2), H = 16, Vy = 120 + _wave * 10, Wiggle = 26 };
         }
         else
         {
             var label = _spec.formLabels.Count > 0 ? _spec.formLabels[_random.Next(_spec.formLabels.Count)] : "";
-            drop = new Drop { El = FormFigure(label), W = 30, H = 18, Vy = 180 + _wave * 12 };
+            drop = new Drop { El = FormFigure(label), W = 30, H = 18, Vy = 150 + _wave * 14 };
         }
         drop.BaseX = foe.X;
         drop.X = foe.X;

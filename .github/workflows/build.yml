@@ -8,6 +8,11 @@ on:
   push:
     branches: [main]
   pull_request:
+    # Die Mac-App hat ihren eigenen Ablauf (mac.yml); Änderungen nur dort brauchen keinen Windows-Build.
+    paths-ignore:
+      - 'apps/macos/**'
+      - '.github/workflows/mac.yml'
+      - 'docs/MAC.md'
   workflow_dispatch:
 
 concurrency:
@@ -153,6 +158,9 @@ jobs:
           & apps\windows\tests\klicktest.ps1 -Exe publish\Mail42\Mail42.exe -ShotDir screenshots
           exit $LASTEXITCODE
       - name: Geprüfte Testversion als Release ablegen
+        # Nicht aus Pull Requests, die auf einem anderen Zweig aufbauen (z. B. die Mac-App): Deren Stand
+        # kann älter sein und würde die Testversion sonst überschreiben.
+        if: github.event_name != 'pull_request' || github.base_ref == 'main'
         # Nur wenn alle Klicktests bestanden sind. Der Link bleibt immer derselbe und führt direkt
         # zur Installationsdatei: .../releases/download/testversion/Mail42-Setup.exe
         shell: pwsh

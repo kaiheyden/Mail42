@@ -32,4 +32,4 @@ baut die App und legt `apps/macos/dist/Mail42.app` und `apps/macos/dist/Mail42.d
 - `apps/macos/tools/uniffi-bindgen/`: Werkzeug, das die Swift-Brücke aus dem Kern erzeugt
 - Startoptionen für Tests: `--data-dir=… --demo --view=home|inbox|message|… --theme=light|dark --no-intro --shot=bild.png`
 
-Updates über den eigenen Server gibt es am Mac noch nicht; der Kern kennt dafür bisher nur das Windows-Paket.
+Updates über den eigenen Server laufen wie unter Windows (siehe docs/UPDATES.md), mit eigenen Freigaben `stabil-mac.json`/`test-mac.json` und einer .dmg-Datei. Zum Einspielen beendet sich Mail42, ein kleines Skript tauscht `Mail42.app` aus und startet es wieder (Sources/Mail42/Updater.swift). Die Version ist wie unter Windows `0.1.<Laufnummer des Baus>`.

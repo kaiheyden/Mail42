@@ -67,6 +67,7 @@ final class GameModel: ObservableObject {
         width = Double(spec.fieldWidth)
         height = Double(spec.fieldHeight)
         px = width / 2
+        lives = Int(spec.lives)
         best = Int(AppCore.engine.uiState(key: "game_highscore")) ?? 0
         soundOn = !demo && AppCore.engine.uiState(key: "game_sound") != "0"
         GameAudio.shared.enabled = soundOn
@@ -163,6 +164,7 @@ final class GameModel: ObservableObject {
     private func gameOver() {
         mode = .over
         overSince = time
+        foes = []; shots = []; drops = []; towels = []; floaters = [] // die Tafel steht dann frei vor den Sternen
         keys.removeAll()
         saveBest()
         GameAudio.shared.play("over")
@@ -175,8 +177,8 @@ final class GameModel: ObservableObject {
     private func buildFormation() {
         foes = []
         fx = 0; fy = 0; fdir = 1
-        diveTimer = 2.5
-        fireTimer = 1.6
+        diveTimer = 4
+        fireTimer = 2
         var row = 0
         for kind in spec.enemies {
             for _ in 0..<Int(kind.rows) {
@@ -290,7 +292,7 @@ final class GameModel: ObservableObject {
 
             fireTimer -= dt
             if fireTimer <= 0 {
-                fireTimer = max(0.45, 1.5 - Double(wave) * 0.12) * (0.6 + .random(in: 0..<0.8))
+                fireTimer = max(0.5, 2.0 - Double(wave) * 0.16) * (0.6 + .random(in: 0..<0.8))
                 let shooters = foes.indices.filter { foes[$0].alive && foes[$0].y > 0 && foes[$0].y < 440 }
                 if let j = shooters.randomElement() { dropFrom(foes[j]) }
             }
@@ -307,7 +309,7 @@ final class GameModel: ObservableObject {
                 foes[j].t += dt
                 foes[j].y += Double(150 + wave * 12) * dt
                 let toward: Double = px > foes[j].x ? 1 : (px < foes[j].x ? -1 : 0)
-                foes[j].x += cos(foes[j].t * 3.2) * 150 * dt + toward * 45 * dt
+                foes[j].x += cos(foes[j].t * 3.2) * 150 * dt + toward * 30 * dt
                 foes[j].x = min(max(foes[j].x, 20), width - 20)
                 if foes[j].y > height + 30 {
                     foes[j].y = -30
@@ -382,9 +384,9 @@ final class GameModel: ObservableObject {
     private func dropFrom(_ foe: Foe) {
         var drop: Drop
         if foe.kind.kind == "poet", let word = spec.poemWords.randomElement() {
-            drop = Drop(look: .word(word), w: max(20, Double(word.count) * 7.2), h: 16, vy: Double(135 + wave * 8), wiggle: 26)
+            drop = Drop(look: .word(word), w: max(20, Double(word.count) * 7.2), h: 16, vy: Double(120 + wave * 10), wiggle: 26)
         } else {
-            drop = Drop(look: .form(spec.formLabels.randomElement() ?? ""), w: 30, h: 18, vy: Double(180 + wave * 12))
+            drop = Drop(look: .form(spec.formLabels.randomElement() ?? ""), w: 30, h: 18, vy: Double(150 + wave * 14))
         }
         drop.baseX = foe.x
         drop.x = foe.x

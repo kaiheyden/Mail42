@@ -3,17 +3,23 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Einstellungen wie unter Windows: Darstellung, Startseite und Firma, Schreiben, KI, Konten,
-/// Anmeldung über Microsoft und Google, Über Mail42. Jede Änderung gilt sofort.
-/// (Updates kommen am Mac später; der Kern kennt dafür bisher nur das Windows-Paket.)
+/// Anmeldung über Microsoft und Google, Updates, Über Mail42. Jede Änderung gilt sofort.
 struct SettingsView: View {
     @EnvironmentObject var app: AppModel
     @State private var accounts: [Account] = []
     @State private var oauth: [OAuthSetup] = []
+    @State private var updateSetup: UpdateSetup?
+    @State private var updateUrl = ""
+    @State private var updateStatus = ""
+    @State private var updateOffered = false
+    @State private var updateBusy = false
+    @FocusState private var updateUrlFocused: Bool
 
     static let fonts = ["Inter (Standard)", "SF Pro (System)", "Helvetica Neue", "Avenir Next", "Arial", "Verdana", "Georgia", "Palatino"]
 
     var body: some View {
         let p = app.palette
+        ScrollViewReader { scroller in
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Einstellungen")
@@ -134,6 +140,42 @@ struct SettingsView: View {
                     }
                 }
 
+                section("Updates", p) {
+                    note("Mail42 holt neue Versionen vom eigenen Server der Firma. Jede Version ist unterschrieben und wird vor dem Einspielen geprüft. Ist der Server nicht erreichbar, läuft Mail42 normal weiter.", p)
+                    field("Adresse des Update-Ordners", p) {
+                        TextField("https://…", text: $updateUrl)
+                            .textFieldStyle(.roundedBorder).frame(width: 460)
+                            .focused($updateUrlFocused)
+                            .onSubmit { saveUpdateSetup() }
+                            .onChange(of: updateUrlFocused) { focused in if !focused { saveUpdateSetup() } }
+                    }
+                    field("Dieser Mac bekommt", p) {
+                        Picker("", selection: Binding(
+                            get: { updateSetup?.channel == "test" ? "test" : "stabil" },
+                            set: { saveUpdateSetup(channel: $0) }
+                        )) {
+                            Text("Freigegebene Versionen").tag("stabil")
+                            Text("Testversionen zuerst (Testrechner)").tag("test")
+                        }
+                        .labelsHidden().frame(width: 300)
+                    }
+                    HStack(spacing: 8) {
+                        Button("Jetzt nach Updates suchen") { Task { await checkForUpdate() } }
+                            .buttonStyle(SoftButtonStyle(palette: p))
+                            .disabled(updateBusy || !(updateSetup.map(Updater.ready) ?? false))
+                        if updateOffered {
+                            Button("Installieren und neu starten") { Task { await installUpdate() } }
+                                .buttonStyle(AccentButtonStyle(palette: p))
+                                .disabled(updateBusy)
+                        }
+                    }
+                    if !updateStatus.isEmpty {
+                        Text(updateStatus).font(Fonts.ui(13)).foregroundColor(p.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .id("updates")
+
                 section("Über Mail42", p) {
                     Text("Mail42 \(appVersion) · Kern \(coreVersion())").font(Fonts.ui(13)).foregroundColor(p.textPrimary)
                     HStack(spacing: 8) {
@@ -151,7 +193,71 @@ struct SettingsView: View {
         .task(id: app.accountsVersion) {
             accounts = (try? await AppCore.run { try $0.accounts() }) ?? []
         }
-        .onAppear { oauth = AppCore.engine.oauthSetups() }
+        .onAppear {
+            oauth = AppCore.engine.oauthSetups()
+            showUpdateSetup(AppCore.engine.updateSetup())
+            if LaunchOptions.current.view == "updates" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { scroller.scrollTo("updates", anchor: .top) }
+            }
+        }
+        }
+    }
+
+    // ---------- Updates ----------
+
+    private func showUpdateSetup(_ setup: UpdateSetup) {
+        updateSetup = setup
+        updateUrl = setup.url
+        if !setup.available {
+            updateStatus = "Diese Ausgabe von Mail42 enthält noch nicht den Schlüssel der Firma. Updates sind deshalb abgeschaltet."
+        } else if setup.url.isEmpty {
+            updateStatus = "Es ist noch keine Adresse eingetragen."
+        } else if updateStatus.hasPrefix("Diese Ausgabe") || updateStatus.hasPrefix("Es ist noch") {
+            updateStatus = ""
+        }
+    }
+
+    private func saveUpdateSetup(channel: String? = nil) {
+        guard let before = updateSetup else { return }
+        let url = updateUrl.trimmingCharacters(in: .whitespaces)
+        let trimmed = url.hasSuffix("/") ? String(url.dropLast()) : url
+        let newChannel = channel ?? before.channel
+        if before.url == trimmed && before.channel == newChannel { return }
+        do {
+            try AppCore.engine.setUpdateSetup(url: url, channel: newChannel)
+            updateOffered = false
+            updateStatus = ""
+            showUpdateSetup(AppCore.engine.updateSetup())
+        } catch {
+            updateStatus = error.text
+        }
+    }
+
+    private func checkForUpdate() async {
+        saveUpdateSetup()
+        updateBusy = true
+        updateOffered = false
+        updateStatus = "Suche nach Updates …"
+        do {
+            let info = try await Updater.check()
+            updateStatus = info.install && !info.notes.isEmpty ? info.message + " " + info.notes : info.message
+            updateOffered = info.install
+        } catch {
+            updateStatus = error.text
+        }
+        updateBusy = false
+    }
+
+    private func installUpdate() async {
+        updateBusy = true
+        updateStatus = "Die neue Version wird geladen und geprüft …"
+        do {
+            try await Updater.install()
+        } catch {
+            Log.write("Update: \(error.text)")
+            updateStatus = error.text
+            updateBusy = false
+        }
     }
 
     private var appVersion: String {

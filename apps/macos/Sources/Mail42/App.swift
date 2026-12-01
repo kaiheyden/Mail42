@@ -1,4 +1,5 @@
 import AppKit
+import PDFKit
 import SwiftUI
 import WebKit
 
@@ -172,28 +173,47 @@ enum Snapshot {
         }
     }
 
-    /// Fensterinhalt zeichnen. Webansichten zeichnen sich so nicht mit; ihr Bild wird darübergelegt.
+    /// Fensterinhalt zeichnen. Web- und PDF-Ansichten zeichnen sich so nicht mit; ihr Bild wird darübergelegt.
     @MainActor
     private static func render(_ window: NSWindow) async -> NSBitmapImageRep? {
         guard let view = window.contentView?.superview ?? window.contentView else { return nil }
         let bounds = view.bounds
         guard let rep = view.bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
         view.cacheDisplay(in: bounds, to: rep)
-        let webs = allSubviews(of: view).compactMap { $0 as? WKWebView }.filter { !$0.isHiddenOrHasHiddenAncestor && $0.bounds.width > 10 }
-        guard !webs.isEmpty else { return rep }
-        var shots: [(NSRect, NSImage)] = []
+        let all = allSubviews(of: view)
+        let webs = all.compactMap { $0 as? WKWebView }.filter { !$0.isHiddenOrHasHiddenAncestor && $0.bounds.width > 10 }
+        let pdfs = all.compactMap { $0 as? PDFView }.filter { !$0.isHiddenOrHasHiddenAncestor && $0.bounds.width > 10 }
+        guard !webs.isEmpty || !pdfs.isEmpty else { return rep }
+        // (Bereich, Bild, sichtbarer Ausschnitt)
+        var shots: [(NSRect, NSImage, NSRect)] = []
+        for pdf in pdfs {
+            let visible = pdf.convert(pdf.bounds, to: view)
+            for page in pdf.visiblePages {
+                let box = pdf.displayBox
+                let rect = pdf.convert(pdf.convert(page.bounds(for: box), from: page), to: view)
+                guard rect.width > 1, rect.height > 1 else { continue }
+                let image = page.thumbnail(of: NSSize(width: rect.width * 2, height: rect.height * 2), for: box)
+                shots.append((rect, image, visible))
+            }
+        }
         for web in webs {
             let image: NSImage? = await withCheckedContinuation { done in
                 web.takeSnapshot(with: nil) { image, _ in done.resume(returning: image) }
             }
-            if let image { shots.append((web.convert(web.bounds, to: view), image)) }
+            if let image {
+                let rect = web.convert(web.bounds, to: view)
+                shots.append((rect, image, rect))
+            }
         }
         NSGraphicsContext.saveGraphicsState()
         if let context = NSGraphicsContext(bitmapImageRep: rep) {
             NSGraphicsContext.current = context
-            for (rect, image) in shots {
-                let flipped = view.isFlipped ? NSRect(x: rect.minX, y: bounds.height - rect.maxY, width: rect.width, height: rect.height) : rect
-                image.draw(in: flipped)
+            let flip = { (r: NSRect) in view.isFlipped ? NSRect(x: r.minX, y: bounds.height - r.maxY, width: r.width, height: r.height) : r }
+            for (rect, image, visible) in shots {
+                NSGraphicsContext.saveGraphicsState()
+                NSBezierPath(rect: flip(visible)).addClip()
+                image.draw(in: flip(rect))
+                NSGraphicsContext.restoreGraphicsState()
             }
             context.flushGraphics()
         }

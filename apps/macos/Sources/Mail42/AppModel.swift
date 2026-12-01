@@ -165,10 +165,33 @@ final class AppModel: ObservableObject {
             syncTimer = Timer.scheduledTimer(withTimeInterval: 180, repeats: true) { [weak self] _ in
                 Task { @MainActor in await self?.sync() }
             }
+            Task { await offerUpdate() }
             await sync()
         } catch {
             Log.write("Start: \(error.text)")
             setStatus(.error, error.text)
+        }
+    }
+
+    /// Kurz nach dem Start still nachsehen, ob die Firma eine andere Version freigegeben hat, und sie dann anbieten.
+    /// Fehler (Server nicht erreichbar, keine Adresse) stören niemanden und landen nur im Protokoll.
+    private func offerUpdate() async {
+        do {
+            try await Task.sleep(nanoseconds: 20_000_000_000)
+            guard Updater.ready(AppCore.engine.updateSetup()) else { return }
+            let info = try await Updater.check()
+            guard info.install else { return }
+            let alert = NSAlert()
+            alert.messageText = "Neue Version von Mail42"
+            alert.informativeText = info.notes.isEmpty ? info.message : info.message + "\n\n" + info.notes
+            alert.addButton(withTitle: "Installieren und neu starten")
+            alert.addButton(withTitle: "Später")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            setStatus(.busy, "Die neue Version wird geladen und geprüft …")
+            try await Updater.install()
+        } catch {
+            Log.write("Update: \(error.text)")
+            showIdleStatus()
         }
     }
 
@@ -218,7 +241,7 @@ final class AppModel: ObservableObject {
             navigate("all-inboxes")
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             await showFolderSort()
-        case "settings":
+        case "settings", "updates":
             openSettings()
         case "game":
             navigate("home")

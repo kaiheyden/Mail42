@@ -4,8 +4,10 @@
 //!       Erzeugt einmalig das Schlüsselpaar der Firma. Der geheime Schlüssel bleibt bei der Person,
 //!       die Versionen freigibt. Der öffentliche wird in die App eingebaut (MAIL42_UPDATE_KEY).
 //!
-//!   mail42-freigabe freigeben <geheimer Schlüssel> <kanal> <nummer> <version> <Setup.exe> <Zielordner> [Was ist neu]
+//!   mail42-freigabe freigeben <geheimer Schlüssel> <kanal> <nummer> <version> <Setup.exe|Mail42.dmg> <Zielordner> [Was ist neu]
 //!       Schreibt <kanal>.json, <kanal>.json.sig und die Installationsdatei in den Zielordner.
+//!       Für den Mac (eine .dmg-Datei) heißen die Freigaben <kanal>-mac.json und <kanal>-mac.json.sig;
+//!       Windows und Mac können so im selben Update-Ordner liegen.
 //!       Dessen Inhalt kommt in den Update-Ordner auf dem Server.
 //!
 //! Was die Apps daraus machen, steht in core/src/update.rs und docs/UPDATES.md.
@@ -32,7 +34,7 @@ fn main() -> ExitCode {
             Path::new(&args[6]),
             args.get(7).map(String::as_str).unwrap_or(""),
         ),
-        _ => Err("Aufruf:\n  mail42-freigabe schluessel <Datei>\n  mail42-freigabe freigeben <Schlüsseldatei> <stabil|test> <nummer> <version> <Setup.exe> <Zielordner> [Was ist neu]".into()),
+        _ => Err("Aufruf:\n  mail42-freigabe schluessel <Datei>\n  mail42-freigabe freigeben <Schlüsseldatei> <stabil|test> <nummer> <version> <Setup.exe|Mail42.dmg> <Zielordner> [Was ist neu]".into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -99,7 +101,14 @@ fn release(
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    let file = format!("Mail42-Setup-{version}.exe");
+    let mac = setup
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("dmg"));
+    let (file, channel) = if mac {
+        (format!("Mail42-{version}.dmg"), format!("{channel}-mac"))
+    } else {
+        (format!("Mail42-Setup-{version}.exe"), channel.to_string())
+    };
     let manifest = serde_json::json!({
         "serial": serial,
         "version": version,
@@ -118,7 +127,8 @@ fn release(
     write(&file, &bytes)?;
     write(&format!("{channel}.json"), manifest.as_bytes())?;
     write(&format!("{channel}.json.sig"), signature.as_bytes())?;
-    println!("Freigabe {serial}: Version {version} im Kanal „{channel}“.");
+    let system = if mac { "Mac" } else { "Windows" };
+    println!("Freigabe {serial}: Version {version} für {system} im Kanal „{channel}“.");
     println!("Diese drei Dateien in den Update-Ordner auf dem Server legen (die Installationsdatei zuerst):");
     println!("  {file}\n  {channel}.json\n  {channel}.json.sig");
     Ok(())

@@ -1865,14 +1865,15 @@ mod tests {
             .contains("kein Update-Server"));
 
         let installer = b"neue Version".repeat(100);
-        let release = manifest(21, "0.2.0", &installer);
+        let here = crate::update::HERE;
+        let release = manifest_for(here, 21, "0.2.0", &installer);
         let mut files = std::collections::HashMap::new();
         files.insert(
-            "stabil.json.sig".to_string(),
+            format!("stabil{}.json.sig", here.suffix),
             sign(&key, &release).into_bytes(),
         );
-        files.insert("stabil.json".to_string(), release);
-        files.insert("Mail42-Setup-0.2.0.exe".to_string(), installer.clone());
+        files.insert(format!("stabil{}.json", here.suffix), release);
+        files.insert(installer_name(here, "0.2.0"), installer.clone());
         let base = server(files);
         e.store().set_setting("update_url", &base).unwrap();
 

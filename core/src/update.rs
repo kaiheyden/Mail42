@@ -24,6 +24,32 @@ use crate::error::{Mail42Error, Result};
 const MAX_SETUP_BYTES: u64 = 600 * 1024 * 1024;
 const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
 
+/// Für welches Betriebssystem eine Freigabe gilt. Windows und Mac liegen im selben Ordner,
+/// aber in getrennten Freigaben: `stabil.json` (Windows, Setup.exe) und `stabil-mac.json` (Mac, .dmg).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Platform {
+    /// Wird an den Kanalnamen gehängt.
+    pub suffix: &'static str,
+    /// Endung der Installationsdatei.
+    pub extension: &'static str,
+}
+
+pub(crate) const WINDOWS: Platform = Platform {
+    suffix: "",
+    extension: ".exe",
+};
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) const MAC: Platform = Platform {
+    suffix: "-mac",
+    extension: ".dmg",
+};
+
+/// Die Plattform, auf der Mail42 gerade läuft.
+#[cfg(target_os = "macos")]
+pub(crate) const HERE: Platform = MAC;
+#[cfg(not(target_os = "macos"))]
+pub(crate) const HERE: Platform = WINDOWS;
+
 /// Eine freigegebene Version, so wie sie unterschrieben auf dem Server liegt.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Release {
@@ -58,7 +84,8 @@ fn decode_key(public_key: &str) -> Result<VerifyingKey> {
 }
 
 /// Prüft die Unterschrift und liest erst danach, was in der Freigabe steht.
-pub(crate) fn verify_release(
+pub(crate) fn verify_release_for(
+    platform: Platform,
     manifest: &[u8],
     signature: &str,
     public_key: &str,
@@ -95,7 +122,7 @@ pub(crate) fn verify_release(
     // Nur ein schlichter Dateiname: kein Pfad, keine andere Adresse.
     let plain_name = !release.file.is_empty()
         && release.file.len() <= 120
-        && release.file.to_lowercase().ends_with(".exe")
+        && release.file.to_lowercase().ends_with(platform.extension)
         && !release.file.starts_with('.')
         && release
             .file
@@ -196,11 +223,34 @@ pub(crate) fn check(
     public_key: &str,
     last_serial: u64,
 ) -> Result<Found> {
+    check_for(
+        HERE,
+        base_url,
+        channel,
+        current_version,
+        public_key,
+        last_serial,
+    )
+}
+
+pub(crate) fn check_for(
+    platform: Platform,
+    base_url: &str,
+    channel: &str,
+    current_version: &str,
+    public_key: &str,
+    last_serial: u64,
+) -> Result<Found> {
     let base = check_address(base_url)?;
-    let name = channel_name(channel);
+    let name = format!("{}{}", channel_name(channel), platform.suffix);
     let manifest = fetch_small(&format!("{base}/{name}.json"))?;
     let signature = fetch_small(&format!("{base}/{name}.json.sig"))?;
-    let release = verify_release(&manifest, &String::from_utf8_lossy(&signature), public_key)?;
+    let release = verify_release_for(
+        platform,
+        &manifest,
+        &String::from_utf8_lossy(&signature),
+        public_key,
+    )?;
     if release.serial < last_serial {
         return Err(bad(
             "Der Server bietet eine ältere Freigabe an als die zuletzt gesehene.",
@@ -276,12 +326,30 @@ pub(crate) mod testing {
     }
 
     pub(crate) fn manifest(serial: u64, version: &str, setup: &[u8]) -> Vec<u8> {
+        manifest_for(WINDOWS, serial, version, setup)
+    }
+
+    /// So heißt die Installationsdatei, wie das Freigabe-Werkzeug sie ablegt.
+    pub(crate) fn installer_name(platform: Platform, version: &str) -> String {
+        if platform == MAC {
+            format!("Mail42-{version}.dmg")
+        } else {
+            format!("Mail42-Setup-{version}.exe")
+        }
+    }
+
+    pub(crate) fn manifest_for(
+        platform: Platform,
+        serial: u64,
+        version: &str,
+        setup: &[u8],
+    ) -> Vec<u8> {
         let digest: String = Sha256::digest(setup)
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
         serde_json::json!({
-            "serial": serial, "version": version, "file": format!("Mail42-Setup-{version}.exe"),
+            "serial": serial, "version": version, "file": installer_name(platform, version),
             "sha256": digest, "size": setup.len(), "notes": "Drucken und Entwürfe"
         })
         .to_string()
@@ -342,21 +410,23 @@ mod tests {
         let (key, public) = keys(7);
         let (stranger, _) = keys(9);
         let m = manifest(5, "0.3.0", b"setup");
-        let release = verify_release(&m, &sign(&key, &m), &public).unwrap();
+        let release = verify_release_for(WINDOWS, &m, &sign(&key, &m), &public).unwrap();
         assert_eq!((release.serial, release.version.as_str()), (5, "0.3.0"));
         assert_eq!(release.file, "Mail42-Setup-0.3.0.exe");
 
         // Fremde Unterschrift, veränderter Inhalt, kaputte Unterschrift.
-        assert!(verify_release(&m, &sign(&stranger, &m), &public)
-            .unwrap_err()
-            .to_string()
-            .contains("Unterschrift passt nicht"));
+        assert!(
+            verify_release_for(WINDOWS, &m, &sign(&stranger, &m), &public)
+                .unwrap_err()
+                .to_string()
+                .contains("Unterschrift passt nicht")
+        );
         let mut changed = m.clone();
         let at = changed.iter().position(|b| *b == b'5').unwrap();
         changed[at] = b'6';
-        assert!(verify_release(&changed, &sign(&key, &m), &public).is_err());
-        assert!(verify_release(&m, "kein base64 !!", &public).is_err());
-        assert!(verify_release(&m, &sign(&key, &m), "zu kurz").is_err());
+        assert!(verify_release_for(WINDOWS, &changed, &sign(&key, &m), &public).is_err());
+        assert!(verify_release_for(WINDOWS, &m, "kein base64 !!", &public).is_err());
+        assert!(verify_release_for(WINDOWS, &m, &sign(&key, &m), "zu kurz").is_err());
 
         // Auch richtig unterschrieben gilt: kein Pfad, keine fremde Adresse als Dateiname.
         for file in [
@@ -370,7 +440,7 @@ mod tests {
                 .to_string()
                 .into_bytes();
             assert!(
-                verify_release(&m, &sign(&key, &m), &public).is_err(),
+                verify_release_for(WINDOWS, &m, &sign(&key, &m), &public).is_err(),
                 "{file}"
             );
         }
@@ -411,30 +481,34 @@ mod tests {
         let base = server(files);
 
         assert!(matches!(
-            check(&base, "stabil", "0.3.0", &public, 12).unwrap(),
+            check_for(WINDOWS, &base, "stabil", "0.3.0", &public, 12).unwrap(),
             Found::UpToDate(_)
         ));
-        let Found::Install(release) = check(&base, "stabil", "0.2.9", &public, 3).unwrap() else {
+        let Found::Install(release) =
+            check_for(WINDOWS, &base, "stabil", "0.2.9", &public, 3).unwrap()
+        else {
             panic!("Update erwartet")
         };
         // Zurückrollen: läuft schon eine neuere Version, wird die freigegebene ältere angeboten.
         assert!(matches!(
-            check(&base, "stabil", "0.5.0", &public, 12).unwrap(),
+            check_for(WINDOWS, &base, "stabil", "0.5.0", &public, 12).unwrap(),
             Found::Install(_)
         ));
         // Eine ältere Freigabe als die zuletzt gesehene wird nicht angenommen.
-        assert!(check(&base, "stabil", "0.2.9", &public, 40)
+        assert!(check_for(WINDOWS, &base, "stabil", "0.2.9", &public, 40)
             .unwrap_err()
             .to_string()
             .contains("ältere Freigabe"));
         // Falscher Schlüssel in der App: nichts geht.
-        assert!(check(&base, "stabil", "0.2.9", &keys(9).1, 0).is_err());
+        assert!(check_for(WINDOWS, &base, "stabil", "0.2.9", &keys(9).1, 0).is_err());
 
         let dir = tempfile::tempdir().unwrap();
         let path = download(&base, &release, dir.path()).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), setup);
 
-        let Found::Install(swapped) = check(&base, "test", "0.3.0", &public, 12).unwrap() else {
+        let Found::Install(swapped) =
+            check_for(WINDOWS, &base, "test", "0.3.0", &public, 12).unwrap()
+        else {
             panic!("Update erwartet")
         };
         let error = download(&base, &swapped, dir.path())
@@ -447,10 +521,66 @@ mod tests {
         assert!(!dir.path().join("Mail42-Setup-0.4.0.exe").exists());
         assert!(!dir.path().join("Mail42-Setup-0.4.0.exe.teil").exists());
 
-        let nowhere = check("http://127.0.0.1:9/updates", "stabil", "0.1", &public, 0).unwrap_err();
+        let nowhere = check_for(
+            WINDOWS,
+            "http://127.0.0.1:9/updates",
+            "stabil",
+            "0.1",
+            &public,
+            0,
+        )
+        .unwrap_err();
         assert!(
             nowhere.to_string().contains("nicht erreichbar"),
             "{nowhere}"
         );
+    }
+
+    #[test]
+    fn mac_and_windows_have_separate_releases() {
+        let (key, public) = keys(7);
+        let dmg = b"Das ist das Mac-Abbild.".repeat(3000);
+        let digest: String = Sha256::digest(&dmg)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let mac = serde_json::json!({
+            "serial": 4, "version": "0.5.0", "file": "Mail42-0.5.0.dmg",
+            "sha256": digest, "size": dmg.len(), "notes": ""
+        })
+        .to_string()
+        .into_bytes();
+        let windows = manifest(4, "0.6.0", b"setup");
+        // Eine Windows-Datei gilt auf dem Mac nicht und umgekehrt.
+        assert!(verify_release_for(MAC, &windows, &sign(&key, &windows), &public).is_err());
+        assert!(verify_release_for(WINDOWS, &mac, &sign(&key, &mac), &public).is_err());
+
+        let mut files = HashMap::new();
+        files.insert(
+            "stabil-mac.json.sig".to_string(),
+            sign(&key, &mac).into_bytes(),
+        );
+        files.insert("stabil-mac.json".to_string(), mac);
+        files.insert(
+            "stabil.json.sig".to_string(),
+            sign(&key, &windows).into_bytes(),
+        );
+        files.insert("stabil.json".to_string(), windows);
+        files.insert("Mail42-0.5.0.dmg".to_string(), dmg.clone());
+        let base = server(files);
+
+        let Found::Install(release) = check_for(MAC, &base, "stabil", "0.4.0", &public, 0).unwrap()
+        else {
+            panic!("Update erwartet")
+        };
+        assert_eq!(release.version, "0.5.0");
+        let Found::Install(win) = check_for(WINDOWS, &base, "stabil", "0.4.0", &public, 0).unwrap()
+        else {
+            panic!("Update erwartet")
+        };
+        assert_eq!(win.version, "0.6.0");
+        let dir = tempfile::tempdir().unwrap();
+        let path = download(&base, &release, dir.path()).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), dmg);
     }
 }

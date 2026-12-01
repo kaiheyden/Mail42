@@ -69,6 +69,9 @@ struct MainView: View {
                 .transition(.opacity)
         case .welcome:
             WelcomeView()
+        case .attachments:
+            AttachmentsView()
+                .transition(.opacity)
         }
     }
 }

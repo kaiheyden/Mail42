@@ -3,7 +3,7 @@ import Combine
 import SwiftUI
 
 enum Page: Equatable {
-    case home, mail, settings, welcome
+    case home, mail, settings, welcome, attachments
 }
 
 enum OrbitState {
@@ -241,6 +241,8 @@ final class AppModel: ObservableObject {
             navigate("all-inboxes")
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             await showFolderSort()
+        case "attachments":
+            navigate("attachments")
         case "settings", "updates":
             openSettings()
         case "game":
@@ -312,6 +314,11 @@ final class AppModel: ObservableObject {
             Task { await home.open() }
             return
         }
+        if key == "attachments" {
+            // Die Übersicht aller Anhänge ist eine eigene Seite, keine Mailliste.
+            withAnimation(.easeOut(duration: 0.17)) { page = .attachments }
+            return
+        }
         withAnimation(.easeOut(duration: 0.17)) { page = .mail }
         let search = key == "everything" ? searchText.trimmingCharacters(in: .whitespaces) : nil
         Task { await mail.load(key, select: select, search: search) }
@@ -344,7 +351,7 @@ final class AppModel: ObservableObject {
                 Task { @MainActor in await self?.sync() }
             }
         }
-        let fallback = ["welcome", "settings", "everything"].contains(currentKey) ? "home" : currentKey
+        let fallback = ["welcome", "settings", "everything", "attachments"].contains(currentKey) ? "home" : currentKey
         navigate(key ?? fallback)
     }
 
@@ -380,7 +387,7 @@ final class AppModel: ObservableObject {
             return
         }
         if currentKey != "everything" {
-            keyBeforeSearch = ["settings", "home"].contains(currentKey) ? "all-inboxes" : currentKey
+            keyBeforeSearch = ["settings", "home", "attachments"].contains(currentKey) ? "all-inboxes" : currentKey
         }
         show("everything", select: 0)
     }

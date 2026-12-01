@@ -199,17 +199,18 @@ final class MailListModel: ObservableObject {
     }
 
     /// Unterhaltungen bilden: Die neueste Mail bleibt an ihrem Platz und zeigt die Anzahl, die älteren
-    /// Mails mit demselben Betreff rücken eingerückt direkt darunter.
+    /// Mails derselben Unterhaltung rücken eingerückt direkt darunter. Was zusammengehört, bestimmt der Kern:
+    /// Mails, die aufeinander antworten (nicht bloß derselbe Betreff).
     private static func arrangeThreads(_ items: [MailRow], section: @escaping (MailRow) -> String) -> ([MailRow], (MailRow) -> String) {
         var threads: [String: Int] = [:]
         var order: [[MailRow]] = []
         for item in items {
-            let subject = plainSubject(item.row.subject).lowercased()
-            if !subject.isEmpty, let index = threads[subject] {
+            let key = item.row.threadId
+            if !key.isEmpty, let index = threads[key] {
                 order[index].append(item)
             } else {
                 order.append([item])
-                if !subject.isEmpty { threads[subject] = order.count - 1 }
+                if !key.isEmpty { threads[key] = order.count - 1 }
             }
         }
         var result: [MailRow] = []
@@ -584,29 +585,41 @@ final class ReaderModel: ObservableObject {
         a.mimeType.lowercased() == "application/pdf" || a.name.lowercased().hasSuffix(".pdf")
     }
 
-    /// Anhang öffnen: PDFs im eingebauten Betrachter, alles andere mit dem Programm des Mac.
     func openAttachment(_ index: Int) async {
         guard let d = detail, index >= 0, index < d.attachments.count else { return }
-        let info = d.attachments[index]
-        let name = Self.safeName(info.name)
+        let a = d.attachments[index]
+        await Self.openAttachment(messageId: d.id, index: index, name: a.name, mimeType: a.mimeType)
+    }
+
+    func saveAttachment(_ index: Int, confirmed: Bool = false) async {
+        guard let d = detail, index >= 0, index < d.attachments.count else { return }
+        await Self.saveAttachment(messageId: d.id, index: index, name: d.attachments[index].name, confirmed: confirmed)
+    }
+
+    /// Anhang öffnen: PDFs im eingebauten Betrachter, alles andere mit dem Programm des Mac.
+    /// Gilt für den Lesebereich und die Anhang-Übersicht.
+    static func openAttachment(messageId id: Int64, index: Int, name original: String, mimeType: String) async {
+        let name = safeName(original)
         let ext = (name as NSString).pathExtension.lowercased()
-        if Self.risky.contains(ext) {
+        if risky.contains(ext) {
             let alert = NSAlert()
             alert.messageText = "Diese Datei öffnet Mail42 nicht direkt"
             alert.informativeText = "„\(name)“ kann Programme ausführen oder Inhalte nachladen. Solche Anhänge sind ein häufiger Weg für Schadsoftware. Wenn du dem Absender vertraust, kannst du die Datei speichern und selbst öffnen."
             alert.addButton(withTitle: "Abbrechen")
             alert.addButton(withTitle: "Sichern unter …")
-            if alert.runModal() == .alertSecondButtonReturn { await saveAttachment(index, confirmed: true) }
+            if alert.runModal() == .alertSecondButtonReturn {
+                await saveAttachment(messageId: id, index: index, name: original, confirmed: true)
+            }
             return
         }
-        let id = d.id
         do {
             let data = try await AppCore.run { try $0.attachment(messageId: id, index: UInt32(index)) }
             let dir = (AppCore.dataDir as NSString).appendingPathComponent("Anhaenge/\(id)")
             try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
             let path = (dir as NSString).appendingPathComponent(name)
             try data.data.write(to: URL(fileURLWithPath: path))
-            if Self.isPdf(info), PdfWindow.show(path: path, title: name) { return }
+            let pdf = mimeType.lowercased() == "application/pdf" || name.lowercased().hasSuffix(".pdf")
+            if pdf, PdfWindow.show(path: path, title: name) { return }
             if !Shell.open(path) {
                 Shell.reveal(path)
                 AppModel.shared.showMessage("Für „\(name)“ ist auf diesem Mac kein Programm eingerichtet. Die Datei liegt jetzt im geöffneten Ordner.")
@@ -618,10 +631,9 @@ final class ReaderModel: ObservableObject {
     }
 
     /// Anhang an einem selbst gewählten Ort sichern.
-    func saveAttachment(_ index: Int, confirmed: Bool = false) async {
-        guard let d = detail, index >= 0, index < d.attachments.count else { return }
-        let name = Self.safeName(d.attachments[index].name)
-        if !confirmed && Self.risky.contains((name as NSString).pathExtension.lowercased()) {
+    static func saveAttachment(messageId id: Int64, index: Int, name original: String, confirmed: Bool = false) async {
+        let name = safeName(original)
+        if !confirmed && risky.contains((name as NSString).pathExtension.lowercased()) {
             let alert = NSAlert()
             alert.messageText = "Wirklich sichern?"
             alert.informativeText = "„\(name)“ kann Programme ausführen oder Inhalte nachladen. Sichere die Datei nur, wenn du dem Absender vertraust."
@@ -633,7 +645,6 @@ final class ReaderModel: ObservableObject {
         panel.nameFieldStringValue = name
         panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let id = d.id
         do {
             let data = try await AppCore.run { try $0.attachment(messageId: id, index: UInt32(index)) }
             try data.data.write(to: url)

@@ -36,8 +36,14 @@ struct MainView: View {
                     .transition(.opacity)
             }
 
+            if let game = app.game {
+                GameView(model: game)
+                    .transition(.opacity)
+                    .ignoresSafeArea()
+            }
+
             if app.introShown {
-                IntroView(spec: AppCore.engine.intro(), hold: LaunchOptions.current.view == "intro") { app.endIntro() }
+                IntroView(spec: AppCore.engine.intro()) { app.endIntro() }
                     .transition(.opacity)
                     .ignoresSafeArea()
             }
@@ -83,7 +89,12 @@ struct TitleBar: View {
                             app.toggleSidebar()
                         }
                     }
+                    // Wer auf die 42 klickt, findet ein kleines Spiel. Absichtlich ohne Hinweis.
                     OrbitLogo(state: app.orbit, palette: p)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Circle())
+                        .onTapGesture { app.openGame() }
+                        .padding(.horizontal, -4)
                     Wordmark(palette: p)
                     let company = app.settings.companyName.trimmingCharacters(in: .whitespaces)
                     if !company.isEmpty {

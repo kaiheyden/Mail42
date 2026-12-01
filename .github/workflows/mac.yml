@@ -70,7 +70,8 @@ jobs:
           shot fenster --view=window --theme=light --no-intro --shot-delay=8
           shot pdf --view=pdf --theme=light --no-intro --shot-delay=9
           shot drucken --view=print --theme=light --no-intro --shot-delay=9
-          shot intro --view=intro --theme=light --shot-delay=3
+          shot intro --view=intro --theme=light --shot-delay=8
+          shot spiel-demo --view=game --theme=light --no-intro --shot-delay=10
           ls -la screenshots
           # Die Bilder zusätzlich ins Protokoll schreiben (für die automatische Sichtprüfung).
           for f in screenshots/*.png; do

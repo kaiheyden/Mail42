@@ -98,6 +98,8 @@ final class AppModel: ObservableObject {
 
     // ---------- Sonstiges ----------
     @Published var introShown = false
+    /// Das versteckte Mini-Spiel hinter der 42 (nil, solange es zu ist).
+    @Published var game: GameModel?
     @Published var sheet: Sheet?
     @Published var accountsCount = 0
     /// Zählt bei jeder Änderung an Konten oder Ordnern hoch, damit die Einstellungen die Kontoliste neu laden.
@@ -218,6 +220,10 @@ final class AppModel: ObservableObject {
             await showFolderSort()
         case "settings":
             openSettings()
+        case "game":
+            navigate("home")
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            openGame(demo: true)
         default:
             navigate("home")
         }
@@ -227,6 +233,19 @@ final class AppModel: ObservableObject {
 
     func endIntro() {
         withAnimation(.easeOut(duration: 0.22)) { introShown = false }
+    }
+
+    // ---------- Mini-Spiel hinter der 42 ----------
+
+    func openGame(demo: Bool = false) {
+        if game != nil || introShown { return }
+        let model = GameModel(spec: AppCore.engine.game(), demo: demo)
+        model.onClose = { Task { @MainActor in AppModel.shared.closeGame() } }
+        withAnimation(.easeOut(duration: 0.2)) { game = model }
+    }
+
+    func closeGame() {
+        withAnimation(.easeIn(duration: 0.2)) { game = nil }
     }
 
     // ---------- Seitenleiste ----------
@@ -579,15 +598,22 @@ final class AppModel: ObservableObject {
 
     /// Tasten wie in Mac Mail. Nur, wenn gerade nicht in ein Textfeld geschrieben wird.
     private func installKeyMonitor() {
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
             let handled = MainActor.assumeIsolated { self?.handleKey(event) ?? false }
             return handled ? nil : event
         }
     }
 
     private func handleKey(_ event: NSEvent) -> Bool {
-        if introShown {
-            endIntro()
+        let mainKey = NSApp.keyWindow?.identifier?.rawValue == "main"
+        if let game, mainKey {
+            if event.type == .keyDown { game.keyDown(event) } else { game.keyUp(event) }
+            return true
+        }
+        guard event.type == .keyDown else { return false }
+        if introShown && mainKey {
+            // Enter, Leertaste oder Esc starten; andere Tasten tun nichts.
+            if [36, 76, 49, 53].contains(event.keyCode) { endIntro() }
             return true
         }
         guard let window = NSApp.keyWindow, window.identifier?.rawValue == "main", sheet == nil else { return false }

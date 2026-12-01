@@ -1,13 +1,12 @@
 import AppKit
 import SwiftUI
 
-/// Startbildschirm „42“: Sterne, ein Ring, Zahlen rattern und bleiben bei 42 stehen.
-/// Kurz, überspringbar mit jeder Taste oder einem Klick. Texte und Farben kommen aus dem Kern,
-/// damit Windows und Mac dasselbe zeigen.
+/// Startbildschirm „42“: Sterne, ein Ring, Zahlen rattern und bleiben bei 42 stehen. Danach erscheint
+/// der Start-Knopf dort, wo eben der Balken lief; das Intro bleibt stehen, bis jemand ihn drückt.
+/// Enter, Leertaste oder Esc starten jederzeit (siehe AppModel.handleKey). Texte und Farben kommen
+/// aus dem Kern, damit Windows und Mac dasselbe zeigen.
 struct IntroView: View {
     let spec: IntroSpec
-    /// Stehen lassen, bis jemand klickt (nur für Bildschirmfotos).
-    let hold: Bool
     let finished: () -> Void
 
     @State private var start = Date()
@@ -33,13 +32,19 @@ struct IntroView: View {
                     }
                 }
             }
-            Text("Überspringen mit jeder Taste")
-                .font(Fonts.ui(12)).foregroundColor(Color(hex: "#8E9BC4"))
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                .padding(.trailing, 28).padding(.bottom, 24)
+            TimelineView(.animation(paused: !animationsEnabled)) { context in
+                let t = animationsEnabled ? context.date.timeIntervalSince(start) : 10
+                Text(spec.startHint)
+                    .font(Fonts.ui(12)).foregroundColor(Color(hex: "#8E9BC4"))
+                    .opacity(phase(t, 5.7, 0.7, ease: false))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(.trailing, 28).padding(.bottom, 24)
+            }
+            .allowsHitTesting(false)
         }
+        // Ein Klick daneben startet nichts.
         .contentShape(Rectangle())
-        .onTapGesture { close() }
+        .onTapGesture {}
         .task { await run() }
     }
 
@@ -109,13 +114,24 @@ struct IntroView: View {
                 Rectangle().fill(accent).frame(width: 200 * phase(t, 2.5, 3.1, ease: false))
             }
             .frame(width: 200, height: 2)
-            .opacity(phase(t, 2.38, 0.62, ease: false))
-            .position(x: 720, y: 741)
+            // Der Balken ist voll: Er macht dem Start-Knopf Platz.
+            .opacity(phase(t, 2.38, 0.62, ease: false) * (1 - phase(t, 5.6, 0.3, ease: false)))
+            .position(x: 720, y: 743)
+
+            // Der Start-Knopf erscheint dort, wo eben noch der Balken lief.
+            let appear = phase(t, 5.7, 0.7)
+            let halo = t < 6.4 ? 0 : 0.55 * (0.5 - 0.5 * cos((t - 6.4) / 1.4 * .pi))
+            StartButton(label: spec.startLabel, text: text, accent: accent, halo: halo) { close() }
+                .opacity(phase(t, 5.7, 0.7, ease: false))
+                .offset(y: 10 * (1 - appear))
+                .allowsHitTesting(t * 1000 >= Double(spec.durationMs))
+                .position(x: 720, y: 743)
+
             Text(spec.footer)
                 .font(Fonts.ui(13)).tracking(0.8).foregroundColor(Color(hex: "#8E9BC4"))
                 .opacity(phase(t, 2.75, 0.88, ease: false))
                 .frame(width: 1440)
-                .position(x: 720, y: 766)
+                .position(x: 720, y: 800)
         }
     }
 
@@ -130,16 +146,39 @@ struct IntroView: View {
             }
         }
         digits = spec.answer
-        if hold { return }
-        let rest = max(0, Double(spec.durationMs) / 1000 - Date().timeIntervalSince(start))
-        try? await Task.sleep(nanoseconds: UInt64(rest * 1_000_000_000))
-        close()
     }
 
     private func close() {
         if closing { return }
         closing = true
         finished()
+    }
+}
+
+/// Der Start-Knopf des Intros: zart gefüllt in der Akzentfarbe, beim Überfahren kräftiger, mit pulsierendem Ring.
+private struct StartButton: View {
+    let label: String
+    let text: Color
+    let accent: Color
+    let halo: Double
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(label)
+                .font(Fonts.grotesk(14, .semibold)).tracking(2.2)
+                .foregroundColor(text)
+                .padding(.horizontal, 32)
+                .frame(height: 46)
+                .background(Capsule().fill(accent.opacity(hover ? 0.38 : 0.18)))
+                .overlay(Capsule().stroke(accent, lineWidth: 1))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .background(Capsule().stroke(accent, lineWidth: 1).padding(-7).opacity(halo))
+        .accessibilityLabel(label)
     }
 }
 

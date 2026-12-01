@@ -307,6 +307,28 @@ try {
         }
     }
 
+    Test "Textbaustein einfügen" {
+        Open-Row (Get-Rows)[0] | Out-Null
+        Click (Need (Find-One (ById "ActionReply") $script:Main) "Knopf 'Antworten' fehlt")
+        $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 }) "Das Schreibfenster ist nicht aufgegangen"
+        Click (Need (Find-One (ById "SnippetButton") $window) "Im Schreibfenster fehlt der Knopf 'Textbaustein'")
+        $entry = Need (Menu-Entry "Danke*") "Das Menü mit den Textbausteinen ist nicht aufgegangen"
+        Need (Menu-Entry "Textbausteine bearbeiten*") "Im Menü fehlt 'Textbausteine bearbeiten'" | Out-Null
+        Save-Shot "textbaustein-menue.png"
+        Click $entry
+        $body = Need (Find-One (Both (ById "Body") (ByType $Type::Edit)) $window) "Im Schreibfenster fehlt das Textfeld"
+        $text = Wait-For {
+            $value = $body.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+            if ($value -like "*vielen Dank für Ihre Nachricht*") { $value }
+        } 6
+        Need $text "Der Textbaustein steht nicht im Text" | Out-Null
+        if ($text -like "*{vorname}*") { throw "Der Platzhalter {vorname} wurde nicht ersetzt" }
+        if ($text -notlike "Hallo*") { throw "Der Textbaustein steht nicht am Anfang: '$($text.Substring(0, [Math]::Min(40, $text.Length)))'" }
+        Save-Shot "textbaustein.png"
+        Close-Compose
+        if ((Compose-Windows).Count -gt 0) { throw "Das Schreibfenster lässt sich nicht schließen" }
+    }
+
     Test "Löschen und zurückholen" {
         $row = (Get-Rows)[0]
         $name = Name-Of $row

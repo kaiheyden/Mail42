@@ -24,6 +24,7 @@ mod safety;
 mod secrets;
 mod settings;
 mod signature;
+mod snippets;
 mod store;
 mod theme;
 mod threads;

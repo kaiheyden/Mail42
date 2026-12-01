@@ -968,6 +968,38 @@ impl MailEngine {
         ))
     }
 
+    /// Die Textbausteine für häufige Antworten. Beim ersten Mal stehen drei Beispiele drin.
+    pub fn snippets(&self) -> Vec<TextSnippet> {
+        crate::snippets::all(&self.store())
+    }
+
+    /// Legt einen Textbaustein an (leere `id`) oder ändert ihn.
+    pub fn save_snippet(&self, snippet: TextSnippet) -> Result<TextSnippet> {
+        crate::snippets::save(&self.store(), snippet)
+    }
+
+    pub fn delete_snippet(&self, id: String) -> Result<()> {
+        crate::snippets::delete(&self.store(), &id)
+    }
+
+    /// Der Text eines Bausteins zum Einfügen: `{vorname}` und `{name}` kommen vom ersten Empfänger
+    /// aus `to`, `{datum}` ist heute.
+    pub fn snippet_text(&self, id: String, to: String) -> Result<String> {
+        let snippet = self
+            .snippets()
+            .into_iter()
+            .find(|s| s.id == id)
+            .ok_or_else(|| {
+                Mail42Error::InvalidInput("Den Textbaustein gibt es nicht mehr.".into())
+            })?;
+        let today = chrono::Local::now().format("%d.%m.%Y").to_string();
+        Ok(crate::snippets::fill(
+            &snippet.text,
+            &to.replace(',', ";"),
+            &today,
+        ))
+    }
+
     /// Die Mail als Dokument zum Drucken: immer hell, oben ein Kopf mit Absender, Empfängern,
     /// Datum und Betreff. Bilder aus dem Internet bleiben wie im Lesebereich gesperrt.
     pub fn print_document(&self, message_id: i64) -> Result<String> {
@@ -2649,6 +2681,45 @@ mod tests {
         assert!(doc.contains(">Datum</td>"));
         assert!(doc.contains(&first.subject));
         assert!(doc.contains("default-src 'none'"));
+    }
+
+    #[test]
+    fn snippets_save_change_delete() {
+        let (e, _dir) = engine();
+        assert_eq!(e.snippets().len(), 3);
+        let new = e
+            .save_snippet(TextSnippet {
+                id: String::new(),
+                title: " Rückruf ".into(),
+                text: "Hallo {vorname},\nich rufe Sie zurück.\n".into(),
+            })
+            .unwrap();
+        assert_eq!(new.title, "Rückruf");
+        assert_eq!(e.snippets().len(), 4);
+        let text = e
+            .snippet_text(new.id.clone(), "Arthur Dent <a@erde.example>".into())
+            .unwrap();
+        assert_eq!(text, "Hallo Arthur,\nich rufe Sie zurück.");
+        e.save_snippet(TextSnippet {
+            title: "Rückruf heute".into(),
+            ..new.clone()
+        })
+        .unwrap();
+        assert_eq!(e.snippets().len(), 4);
+        assert_eq!(e.snippets()[3].title, "Rückruf heute");
+        e.delete_snippet(new.id.clone()).unwrap();
+        assert_eq!(e.snippets().len(), 3);
+        assert!(e
+            .save_snippet(TextSnippet {
+                id: String::new(),
+                title: " ".into(),
+                text: "x".into()
+            })
+            .is_err());
+        for s in e.snippets() {
+            e.delete_snippet(s.id).unwrap();
+        }
+        assert!(e.snippets().is_empty());
     }
 
     #[test]

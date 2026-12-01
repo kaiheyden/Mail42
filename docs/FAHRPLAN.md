@@ -38,7 +38,7 @@ Reihenfolge: erst, was ohne KI auskommt und jeden Tag hilft, dann die KI.
 
 1. Anhang-Übersicht: alle Anhänge eines Postfachs auf einen Blick.
 2. Abmelden von Newslettern mit einem Klick.
-3. Textbausteine für häufige Antworten.
+3. Textbausteine für häufige Antworten. Eingebaut (Windows): Knopf „Textbaustein“ beim Schreiben, Verwaltung in den Einstellungen.
 4. Senden rückgängig (ein paar Sekunden Bedenkzeit) und später senden.
 5. Erinnern (Mail verschwindet und kommt zum gewählten Zeitpunkt wieder) und Nachfassen (Hinweis, wenn auf eine gesendete Mail keine Antwort kam).
 6. Termin-Erkennung: Datum in der Mail erkennen und als Termin anbieten.

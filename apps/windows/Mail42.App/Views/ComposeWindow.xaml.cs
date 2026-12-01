@@ -262,6 +262,72 @@ public sealed partial class ComposeWindow : Window
 
     // ---------- Senden und Schließen ----------
 
+    /// <summary>Menü mit allen Textbausteinen, darunter „verwalten“.</summary>
+    private async void Snippet_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var snippets = await AppCore.Run(en => en.Snippets());
+            var menu = new MenuFlyout();
+            for (var i = 0; i < snippets.Count; i++)
+            {
+                var snippet = snippets[i];
+                var item = new MenuFlyoutItem { Text = snippet.title };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(item, "Snippet" + i);
+                item.Click += async (_, _) => await InsertSnippetAsync(snippet.id);
+                menu.Items.Add(item);
+            }
+            if (snippets.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
+            var manage = new MenuFlyoutItem { Text = "Textbausteine bearbeiten …" };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(manage, "SnippetManage");
+            manage.Click += async (_, _) =>
+            {
+                try
+                {
+                    await SnippetsDialog.ShowAsync(Root.XamlRoot, Root.ActualTheme);
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("Textbausteine: " + ex);
+                }
+            };
+            menu.Items.Add(manage);
+            menu.ShowAt(SnippetButton, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions
+            {
+                Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft,
+            });
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Textbausteine: " + ex);
+            ShowError(ex.Message);
+        }
+    }
+
+    /// <summary>Fügt den Baustein an der Schreibmarke ein, mit dem Namen des Empfängers.</summary>
+    private async Task InsertSnippetAsync(string id)
+    {
+        try
+        {
+            var to = To.Text;
+            var text = (await AppCore.Run(en => en.SnippetText(id, to))).Replace("\n", "\r");
+            var at = Math.Clamp(Body.SelectionStart, 0, Body.Text.Length);
+            var length = Math.Clamp(Body.SelectionLength, 0, Body.Text.Length - at);
+            // Steht direkt dahinter schon Text (etwa die Signatur), kommt eine Leerzeile dazwischen.
+            var rest = Body.Text[(at + length)..];
+            if (rest.Length > 0 && !rest.StartsWith('\r') && !rest.StartsWith('\n')) text += "\r\r";
+            else if (rest.Length > 0 && !rest.StartsWith("\r\r")) text += "\r";
+            Body.Text = Body.Text[..at] + text + rest;
+            Body.SelectionStart = at + text.Length;
+            Body.Focus(FocusState.Programmatic);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Textbaustein: " + ex);
+            ShowError(ex.Message);
+        }
+    }
+
     private Draft Collect() => _draft with
     {
         accountId = (From.SelectedItem as SenderChoice)?.Id ?? _draft.accountId,

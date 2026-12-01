@@ -44,6 +44,14 @@
                         <TextBlock Text="Anhängen" />
                     </StackPanel>
                 </Button>
+                <Button x:Name="SnippetButton" Height="34" Padding="12,0,14,0" Background="Transparent" BorderBrush="{ThemeResource M42Separator}"
+                        AutomationProperties.AutomationId="SnippetButton" Click="Snippet_Click"
+                        ToolTipService.ToolTip="Textbaustein einfügen: häufige Antworten mit zwei Klicks">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon FontSize="14" Glyph="&#xE8FD;" />
+                        <TextBlock Text="Textbaustein" />
+                    </StackPanel>
+                </Button>
                 <Button Height="34" Padding="12,0,14,0" Background="Transparent" BorderBrush="{ThemeResource M42Separator}"
                         Click="SaveDraft_Click" ToolTipService.ToolTip="Als Entwurf speichern (Strg+S). Der Entwurf liegt dann im Ordner „Entwürfe“.">
                     <Button.KeyboardAccelerators>

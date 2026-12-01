@@ -189,9 +189,9 @@ struct MailListView: View {
                     }
                 }
             } label: {
-                chipLabel(model.period.isEmpty ? "Zeitraum" : model.periodTitle, active: !model.period.isEmpty, p)
+                menuText(model.period.isEmpty ? "Zeitraum" : model.periodTitle, active: !model.period.isEmpty, p)
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .modifier(MenuChip(active: !model.period.isEmpty, palette: p))
             Menu {
                 Button("Alle Absender") { model.searchSender = ""; model.searchFiltersChanged() }
                 Divider()
@@ -199,9 +199,9 @@ struct MailListView: View {
                     Button(name) { model.searchSender = name; model.searchFiltersChanged() }
                 }
             } label: {
-                chipLabel(model.searchSender.isEmpty ? "Absender" : model.searchSender, active: !model.searchSender.isEmpty, p)
+                menuText(model.searchSender.isEmpty ? "Absender" : model.searchSender, active: !model.searchSender.isEmpty, p)
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .modifier(MenuChip(active: !model.searchSender.isEmpty, palette: p))
             Menu {
                 Button("Alle Konten") { model.searchAccount = 0; model.searchFiltersChanged() }
                 Divider()
@@ -214,11 +214,17 @@ struct MailListView: View {
                     }
                 }
             } label: {
-                chipLabel(model.searchAccount == 0 ? "Konto" : model.searchAccountTitle, active: model.searchAccount != 0, p)
+                menuText(model.searchAccount == 0 ? "Konto" : model.searchAccountTitle, active: model.searchAccount != 0, p)
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .modifier(MenuChip(active: model.searchAccount != 0, palette: p))
         }
         .task { searchAccounts = (try? await AppCore.run { try $0.accounts() }) ?? [] }
+    }
+
+    private func menuText(_ title: String, active: Bool, _ p: Palette) -> some View {
+        Text(title).font(Fonts.ui(12, active ? .semibold : .regular))
+            .foregroundColor(active ? p.textPrimary : p.textSecondary)
+            .lineLimit(1)
     }
 
     private func chipLabel(_ title: String, active: Bool, _ p: Palette) -> some View {
@@ -242,6 +248,21 @@ struct MailListView: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Ein Menü im Aussehen der Filter-Chips (die Fläche liegt außen, weil macOS sie am Menü-Etikett weglässt).
+private struct MenuChip: ViewModifier {
+    let active: Bool
+    let palette: Palette
+
+    func body(content: Content) -> some View {
+        content
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .padding(.horizontal, 12).frame(height: 26)
+            .background(Capsule().fill(active ? palette.surfaceStrong : palette.list))
+            .overlay(Capsule().stroke(active ? palette.surfaceStrong : palette.separator))
+            .contentShape(Capsule())
     }
 }
 

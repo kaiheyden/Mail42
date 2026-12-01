@@ -30,6 +30,19 @@ public static class M42Input {
         Thread.Sleep(60);
         mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
     }
+    // Ein unruhiger Klick: Die Maus rutscht bei gedrückter Taste ein Stück weiter.
+    public static void SlipClick(int x, int y) {
+        SetCursorPos(x, y);
+        Thread.Sleep(600);
+        mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+        for (int i = 1; i <= 4; i++) {
+            Thread.Sleep(25);
+            SetCursorPos(x + i * 3, y + i);
+            mouse_event(0x0001, 0, 0, 0, UIntPtr.Zero);
+        }
+        Thread.Sleep(40);
+        mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+    }
     public static void DoubleClick(int x, int y) {
         SetCursorPos(x, y);
         Thread.Sleep(200);
@@ -412,6 +425,47 @@ try {
         Click (Need (Wait-For { Find-One (ById "ClearSelection") $script:Main } 4) "Der Knopf 'Auswahl aufheben' fehlt")
         Need (Wait-For { if ((Marked) -eq 0) { $true } } 6) "'Auswahl aufheben' hat die Markierung nicht entfernt" | Out-Null
         Need (Wait-For { $b = Find-One (ById "SelectAll") $script:Main; if ($b -and (Name-Of $b) -eq "Alle auswählen") { $b } } 6) "Nach dem Aufheben steht über der Liste nicht wieder 'Alle auswählen'" | Out-Null
+        Open-Row (Get-Rows)[0] | Out-Null
+    }
+
+    Test "Mails mit der Maus anklicken, auch nach dem Markieren und mit unruhiger Hand" {
+        $selection = [System.Windows.Automation.SelectionItemPattern]::Pattern
+        function Marked { return @((Get-Rows) | Where-Object { $_.GetCurrentPattern($selection).Current.IsSelected }).Count }
+        function Middle($row) { $b = $row.Current.BoundingRectangle; return @([int]($b.X + $b.Width * 0.6), [int]($b.Y + $b.Height / 2)) }
+        function Shown([string]$rowName, [string]$what) {
+            $subject = Subject-Of $rowName
+            Need (Wait-For { $s = Find-One (ById "Subject") $script:Main; if ($s -and (Name-Of $s) -eq $subject) { $s } } 6) "$what`: Die Mail '$subject' wird rechts nicht angezeigt" | Out-Null
+            if ((Marked) -ne 1) { throw "$what`: Es sind $(Marked) Mails markiert statt einer" }
+        }
+        Open-Row (Get-Rows)[0] | Out-Null
+
+        # Ein gewöhnlicher Mausklick auf eine andere Mail.
+        $row = (Get-Rows)[3]; $name = Name-Of $row; $at = Middle $row
+        Click-Screen $at[0] $at[1]
+        Shown $name "Einfacher Klick"
+
+        # Zwei Mails markiert, dann ein Klick auf eine dritte.
+        $circle = Need (Find-One (Both (ByType $Type::Button) (ByName "Mail markieren")) (Get-Rows)[1]) "An der Mail fehlt der Kreis zum Markieren"
+        $box = $circle.Current.BoundingRectangle
+        Click-Screen ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+        Need (Wait-For { if ((Marked) -eq 2) { $true } } 6) "Nach dem Klick auf den Kreis sind $(Marked) Mails markiert statt zwei" | Out-Null
+        $row = (Get-Rows)[4]; $name = Name-Of $row; $at = Middle $row
+        Click-Screen $at[0] $at[1]
+        Shown $name "Klick auf eine dritte Mail nach dem Markieren"
+
+        # Zwei Mails markiert, dann ein Klick auf eine der beiden.
+        Click-Screen ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+        Need (Wait-For { if ((Marked) -eq 2) { $true } } 6) "Nach dem Klick auf den Kreis sind $(Marked) Mails markiert statt zwei" | Out-Null
+        $row = (Get-Rows)[1]; $name = Name-Of $row; $at = Middle $row
+        Click-Screen $at[0] $at[1]
+        Shown $name "Klick auf eine der markierten Mails"
+
+        # Die Maus rutscht beim Klicken ein Stück: Die Mail geht trotzdem auf.
+        $row = (Get-Rows)[2]; $name = Name-Of $row; $at = Middle $row
+        [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null
+        Start-Sleep -Milliseconds 200
+        [M42Input]::SlipClick($at[0], $at[1])
+        Shown $name "Klick mit unruhiger Hand"
         Open-Row (Get-Rows)[0] | Out-Null
     }
 

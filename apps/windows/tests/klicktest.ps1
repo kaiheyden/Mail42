@@ -456,6 +456,14 @@ try {
         Open-Row (Get-Rows)[0] | Out-Null
         Start-Sleep -Milliseconds 600
         Save-Shot "seitenleiste-schwarz.png"
+        # Auch der markierte Eintrag muss dunkel hinterlegt sein, sonst ist seine helle Schrift nicht lesbar.
+        $entry = (Find-One (ById "Nav_all-inboxes") $script:Main).Current.BoundingRectangle
+        $bitmap = New-Object System.Drawing.Bitmap 1, 1
+        $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+        $graphics.CopyFromScreen([int]($entry.Right - 40), [int]($entry.Y + $entry.Height / 2), 0, 0, (New-Object System.Drawing.Size 1, 1))
+        $pixel = $bitmap.GetPixel(0, 0)
+        $graphics.Dispose(); $bitmap.Dispose()
+        if (([int]$pixel.R + [int]$pixel.G + [int]$pixel.B) -gt 300) { throw "In der schwarzen Seitenleiste ist der markierte Eintrag hell hinterlegt und damit nicht lesbar" }
         Open-Nav "settings"
         $switch = Need (Wait-For { Find-One (ById "SidebarBlackToggle") $script:Main } 10) "Der Schalter für die schwarze Seitenleiste fehlt beim zweiten Öffnen"
         $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()

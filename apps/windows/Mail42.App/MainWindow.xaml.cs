@@ -193,6 +193,22 @@ public sealed partial class MainWindow : Window
                 return;
             }
             pane.RequestedTheme = black ? ElementTheme.Dark : ElementTheme.Default;
+            // Markierung und Überfahren der Einträge: auf Schwarz ein zartes Weiß statt der hellen Fläche.
+            var marks = new (string Key, byte Alpha)[]
+            {
+                ("NavigationViewItemBackgroundSelected", 36),
+                ("NavigationViewItemBackgroundSelectedPointerOver", 44),
+                ("NavigationViewItemBackgroundSelectedPressed", 30),
+                ("NavigationViewItemBackgroundPointerOver", 22),
+                ("NavigationViewItemBackgroundPressed", 16),
+            };
+            foreach (var (key, alpha) in marks)
+            {
+                if (black) pane.Resources[key] = new SolidColorBrush(Windows.UI.Color.FromArgb(alpha, 255, 255, 255));
+                else pane.Resources.Remove(key);
+            }
+            // Die Einträge neu aufbauen, damit sie die Farben sicher übernehmen.
+            _ = RefreshSidebarAsync();
             if (black) pane.Background = new SolidColorBrush(Colors.Black);
             else pane.ClearValue(Panel.BackgroundProperty);
         }

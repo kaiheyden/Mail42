@@ -869,6 +869,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -946,6 +948,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_forward_draft(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_game(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1429,6 +1435,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_game(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_home(
     );
 
@@ -1728,6 +1738,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_forward_draft();
             if (checksum != 5666) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_forward_draft` checksum `5666`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_game();
+            if (checksum != 1592) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_game` checksum `1592`, library returned `{checksum}`");
             }
         }
         {
@@ -2322,6 +2338,10 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     Draft ForwardDraft(long @messageId);
+    /// <summary>
+    /// Texte, Figuren und Töne des versteckten Mini-Spiels hinter der 42.
+    /// </summary>
+    GameSpec Game();
     /// <exception cref="Mail42Exception"></exception>
     HomeScreen Home(bool @dark);
     /// <summary>
@@ -2782,6 +2802,17 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeDraft.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_forward_draft(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Texte, Figuren und Töne des versteckten Mini-Spiels hinter der 42.
+    /// </summary>
+    public GameSpec Game() {
+        return CallWithPointer(thisPtr => FfiConverterTypeGameSpec.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_game(thisPtr,  ref _status)
 )));
     }
     
@@ -4001,6 +4032,299 @@ class FfiConverterTypeFolderSuggestion: FfiConverterRustBuffer<FolderSuggestion>
 
 
 /// <summary>
+/// Eine Sorte Gegner.
+/// </summary>
+/// <param name="kind">
+/// Kennung für die Zeichnung: `clerk`, `chief` oder `poet`.
+/// </param>
+/// <param name="color">
+/// Körperfarbe (#RRGGBB).
+/// </param>
+/// <param name="rows">
+/// So viele Reihen dieser Sorte stehen in der Formation (von oben nach unten: poet, chief, clerk).
+/// </param>
+public record GameEnemy (
+    /// <summary>
+    /// Kennung für die Zeichnung: `clerk`, `chief` oder `poet`.
+    /// </summary>
+    string @kind, 
+    string @name, 
+    uint @points, 
+    /// <summary>
+    /// Körperfarbe (#RRGGBB).
+    /// </summary>
+    string @color, 
+    /// <summary>
+    /// So viele Reihen dieser Sorte stehen in der Formation (von oben nach unten: poet, chief, clerk).
+    /// </summary>
+    uint @rows
+) {
+}
+
+class FfiConverterTypeGameEnemy: FfiConverterRustBuffer<GameEnemy> {
+    public static FfiConverterTypeGameEnemy INSTANCE = new FfiConverterTypeGameEnemy();
+
+    public override GameEnemy Read(BigEndianStream stream) {
+        return new GameEnemy(
+            @kind: FfiConverterString.INSTANCE.Read(stream),
+            @name: FfiConverterString.INSTANCE.Read(stream),
+            @points: FfiConverterUInt32.INSTANCE.Read(stream),
+            @color: FfiConverterString.INSTANCE.Read(stream),
+            @rows: FfiConverterUInt32.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(GameEnemy value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@kind)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@name)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@points)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@color)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@rows);
+    }
+
+    public override void Write(GameEnemy value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@kind, stream);
+            FfiConverterString.INSTANCE.Write(value.@name, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@points, stream);
+            FfiConverterString.INSTANCE.Write(value.@color, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@rows, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Ein kurzer Ton: gleitet von `from_hz` nach `to_hz`.
+/// </summary>
+/// <param name="name">
+/// `shoot`, `hit`, `lost`, `towel`, `wave` oder `over`.
+/// </param>
+/// <param name="square">
+/// Rechteckwelle (kantig, wie alte Spielautomaten) statt Sinus.
+/// </param>
+public record GameSound (
+    /// <summary>
+    /// `shoot`, `hit`, `lost`, `towel`, `wave` oder `over`.
+    /// </summary>
+    string @name, 
+    uint @fromHz, 
+    uint @toHz, 
+    uint @millis, 
+    /// <summary>
+    /// Rechteckwelle (kantig, wie alte Spielautomaten) statt Sinus.
+    /// </summary>
+    bool @square
+) {
+}
+
+class FfiConverterTypeGameSound: FfiConverterRustBuffer<GameSound> {
+    public static FfiConverterTypeGameSound INSTANCE = new FfiConverterTypeGameSound();
+
+    public override GameSound Read(BigEndianStream stream) {
+        return new GameSound(
+            @name: FfiConverterString.INSTANCE.Read(stream),
+            @fromHz: FfiConverterUInt32.INSTANCE.Read(stream),
+            @toHz: FfiConverterUInt32.INSTANCE.Read(stream),
+            @millis: FfiConverterUInt32.INSTANCE.Read(stream),
+            @square: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(GameSound value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@name)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@fromHz)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@toHz)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@millis)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@square);
+    }
+
+    public override void Write(GameSound value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@name, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@fromHz, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@toHz, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@millis, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@square, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Alles, was das Spiel braucht.
+/// </summary>
+/// <param name="hint">
+/// Bedienung in einer Zeile.
+/// </param>
+/// <param name="wave_message">
+/// `{n}` wird durch die Nummer der nächsten Welle ersetzt.
+/// </param>
+/// <param name="answer_message">
+/// Erscheint, wenn der Punktestand 42 erreicht (die App rundet beim ersten Überschreiten auf genau 42).
+/// </param>
+/// <param name="over_lines">
+/// Eine davon steht unter „Game over“.
+/// </param>
+/// <param name="poem_words">
+/// Was die Dichter herunterwerfen: einzelne Wörter miserabler Gedichte.
+/// </param>
+/// <param name="form_labels">
+/// Aufschriften der Formulare, die die Sachbearbeiter fallen lassen.
+/// </param>
+/// <param name="field_width">
+/// Spielfeld in gedachten Punkten; die App skaliert es auf ihr Fenster.
+/// </param>
+/// <param name="towel_seconds">
+/// Sekunden zwischen zwei Handtüchern.
+/// </param>
+public record GameSpec (
+    string @title, 
+    string @subtitle, 
+    /// <summary>
+    /// Bedienung in einer Zeile.
+    /// </summary>
+    string @hint, 
+    string @startMessage, 
+    /// <summary>
+    /// `{n}` wird durch die Nummer der nächsten Welle ersetzt.
+    /// </summary>
+    string @waveMessage, 
+    string @towelMessage, 
+    string @hitMessage, 
+    /// <summary>
+    /// Erscheint, wenn der Punktestand 42 erreicht (die App rundet beim ersten Überschreiten auf genau 42).
+    /// </summary>
+    string @answerMessage, 
+    string @overTitle, 
+    /// <summary>
+    /// Eine davon steht unter „Game over“.
+    /// </summary>
+    List<string> @overLines, 
+    string @againLabel, 
+    string @closeLabel, 
+    string @scoreLabel, 
+    string @bestLabel, 
+    string @livesLabel, 
+    List<GameEnemy> @enemies, 
+    /// <summary>
+    /// Was die Dichter herunterwerfen: einzelne Wörter miserabler Gedichte.
+    /// </summary>
+    List<string> @poemWords, 
+    /// <summary>
+    /// Aufschriften der Formulare, die die Sachbearbeiter fallen lassen.
+    /// </summary>
+    List<string> @formLabels, 
+    List<GameSound> @sounds, 
+    /// <summary>
+    /// Spielfeld in gedachten Punkten; die App skaliert es auf ihr Fenster.
+    /// </summary>
+    uint @fieldWidth, 
+    uint @fieldHeight, 
+    uint @columns, 
+    uint @lives, 
+    uint @maxLives, 
+    /// <summary>
+    /// Sekunden zwischen zwei Handtüchern.
+    /// </summary>
+    uint @towelSeconds
+) {
+}
+
+class FfiConverterTypeGameSpec: FfiConverterRustBuffer<GameSpec> {
+    public static FfiConverterTypeGameSpec INSTANCE = new FfiConverterTypeGameSpec();
+
+    public override GameSpec Read(BigEndianStream stream) {
+        return new GameSpec(
+            @title: FfiConverterString.INSTANCE.Read(stream),
+            @subtitle: FfiConverterString.INSTANCE.Read(stream),
+            @hint: FfiConverterString.INSTANCE.Read(stream),
+            @startMessage: FfiConverterString.INSTANCE.Read(stream),
+            @waveMessage: FfiConverterString.INSTANCE.Read(stream),
+            @towelMessage: FfiConverterString.INSTANCE.Read(stream),
+            @hitMessage: FfiConverterString.INSTANCE.Read(stream),
+            @answerMessage: FfiConverterString.INSTANCE.Read(stream),
+            @overTitle: FfiConverterString.INSTANCE.Read(stream),
+            @overLines: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @againLabel: FfiConverterString.INSTANCE.Read(stream),
+            @closeLabel: FfiConverterString.INSTANCE.Read(stream),
+            @scoreLabel: FfiConverterString.INSTANCE.Read(stream),
+            @bestLabel: FfiConverterString.INSTANCE.Read(stream),
+            @livesLabel: FfiConverterString.INSTANCE.Read(stream),
+            @enemies: FfiConverterSequenceTypeGameEnemy.INSTANCE.Read(stream),
+            @poemWords: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @formLabels: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @sounds: FfiConverterSequenceTypeGameSound.INSTANCE.Read(stream),
+            @fieldWidth: FfiConverterUInt32.INSTANCE.Read(stream),
+            @fieldHeight: FfiConverterUInt32.INSTANCE.Read(stream),
+            @columns: FfiConverterUInt32.INSTANCE.Read(stream),
+            @lives: FfiConverterUInt32.INSTANCE.Read(stream),
+            @maxLives: FfiConverterUInt32.INSTANCE.Read(stream),
+            @towelSeconds: FfiConverterUInt32.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(GameSpec value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@title)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@subtitle)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@hint)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@startMessage)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@waveMessage)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@towelMessage)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@hitMessage)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@answerMessage)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@overTitle)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@overLines)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@againLabel)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@closeLabel)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@scoreLabel)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@bestLabel)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@livesLabel)
+            + FfiConverterSequenceTypeGameEnemy.INSTANCE.AllocationSize(value.@enemies)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@poemWords)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@formLabels)
+            + FfiConverterSequenceTypeGameSound.INSTANCE.AllocationSize(value.@sounds)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@fieldWidth)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@fieldHeight)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@columns)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@lives)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@maxLives)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@towelSeconds);
+    }
+
+    public override void Write(GameSpec value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@title, stream);
+            FfiConverterString.INSTANCE.Write(value.@subtitle, stream);
+            FfiConverterString.INSTANCE.Write(value.@hint, stream);
+            FfiConverterString.INSTANCE.Write(value.@startMessage, stream);
+            FfiConverterString.INSTANCE.Write(value.@waveMessage, stream);
+            FfiConverterString.INSTANCE.Write(value.@towelMessage, stream);
+            FfiConverterString.INSTANCE.Write(value.@hitMessage, stream);
+            FfiConverterString.INSTANCE.Write(value.@answerMessage, stream);
+            FfiConverterString.INSTANCE.Write(value.@overTitle, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@overLines, stream);
+            FfiConverterString.INSTANCE.Write(value.@againLabel, stream);
+            FfiConverterString.INSTANCE.Write(value.@closeLabel, stream);
+            FfiConverterString.INSTANCE.Write(value.@scoreLabel, stream);
+            FfiConverterString.INSTANCE.Write(value.@bestLabel, stream);
+            FfiConverterString.INSTANCE.Write(value.@livesLabel, stream);
+            FfiConverterSequenceTypeGameEnemy.INSTANCE.Write(value.@enemies, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@poemWords, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@formLabels, stream);
+            FfiConverterSequenceTypeGameSound.INSTANCE.Write(value.@sounds, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@fieldWidth, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@fieldHeight, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@columns, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@lives, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@maxLives, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@towelSeconds, stream);
+    }
+}
+
+
+
+/// <summary>
 /// Eine Karte in einer Spalte der Startseite: eine Mail, die etwas von dir will.
 /// </summary>
 /// <param name="line">
@@ -4443,7 +4767,14 @@ class FfiConverterTypeImapAccountSettings: FfiConverterRustBuffer<ImapAccountSet
 /// Die große Zahl in der Mitte.
 /// </param>
 /// <param name="duration_ms">
-/// So lange läuft das Intro höchstens, bevor die App erscheint.
+/// So lange läuft die Animation. Danach erscheint der Start-Knopf; das Intro bleibt stehen,
+/// bis jemand ihn drückt (oder Enter).
+/// </param>
+/// <param name="start_label">
+/// Aufschrift des Start-Knopfs.
+/// </param>
+/// <param name="start_hint">
+/// Kleiner Hinweis unten rechts.
 /// </param>
 public record IntroSpec (
     string @background, 
@@ -4457,9 +4788,18 @@ public record IntroSpec (
     string @tagline, 
     string @footer, 
     /// <summary>
-    /// So lange läuft das Intro höchstens, bevor die App erscheint.
+    /// So lange läuft die Animation. Danach erscheint der Start-Knopf; das Intro bleibt stehen,
+    /// bis jemand ihn drückt (oder Enter).
     /// </summary>
-    uint @durationMs
+    uint @durationMs, 
+    /// <summary>
+    /// Aufschrift des Start-Knopfs.
+    /// </summary>
+    string @startLabel, 
+    /// <summary>
+    /// Kleiner Hinweis unten rechts.
+    /// </summary>
+    string @startHint
 ) {
 }
 
@@ -4475,7 +4815,9 @@ class FfiConverterTypeIntroSpec: FfiConverterRustBuffer<IntroSpec> {
             @wordmark: FfiConverterString.INSTANCE.Read(stream),
             @tagline: FfiConverterString.INSTANCE.Read(stream),
             @footer: FfiConverterString.INSTANCE.Read(stream),
-            @durationMs: FfiConverterUInt32.INSTANCE.Read(stream)
+            @durationMs: FfiConverterUInt32.INSTANCE.Read(stream),
+            @startLabel: FfiConverterString.INSTANCE.Read(stream),
+            @startHint: FfiConverterString.INSTANCE.Read(stream)
         );
     }
 
@@ -4488,7 +4830,9 @@ class FfiConverterTypeIntroSpec: FfiConverterRustBuffer<IntroSpec> {
             + FfiConverterString.INSTANCE.AllocationSize(value.@wordmark)
             + FfiConverterString.INSTANCE.AllocationSize(value.@tagline)
             + FfiConverterString.INSTANCE.AllocationSize(value.@footer)
-            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@durationMs);
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@durationMs)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@startLabel)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@startHint);
     }
 
     public override void Write(IntroSpec value, BigEndianStream stream) {
@@ -4500,6 +4844,8 @@ class FfiConverterTypeIntroSpec: FfiConverterRustBuffer<IntroSpec> {
             FfiConverterString.INSTANCE.Write(value.@tagline, stream);
             FfiConverterString.INSTANCE.Write(value.@footer, stream);
             FfiConverterUInt32.INSTANCE.Write(value.@durationMs, stream);
+            FfiConverterString.INSTANCE.Write(value.@startLabel, stream);
+            FfiConverterString.INSTANCE.Write(value.@startHint, stream);
     }
 }
 
@@ -6596,6 +6942,90 @@ class FfiConverterSequenceTypeFolderSuggestion: FfiConverterRustBuffer<List<Fold
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeFolderSuggestion.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeGameEnemy: FfiConverterRustBuffer<List<GameEnemy>> {
+    public static FfiConverterSequenceTypeGameEnemy INSTANCE = new FfiConverterSequenceTypeGameEnemy();
+
+    public override List<GameEnemy> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<GameEnemy>(length);
+        var readFn = FfiConverterTypeGameEnemy.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<GameEnemy> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeGameEnemy.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<GameEnemy> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeGameEnemy.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeGameSound: FfiConverterRustBuffer<List<GameSound>> {
+    public static FfiConverterSequenceTypeGameSound INSTANCE = new FfiConverterSequenceTypeGameSound();
+
+    public override List<GameSound> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<GameSound>(length);
+        var readFn = FfiConverterTypeGameSound.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<GameSound> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeGameSound.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<GameSound> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeGameSound.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

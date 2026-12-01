@@ -25,6 +25,7 @@ public sealed partial class MainWindow : Window
     private readonly DispatcherQueueTimer _moveTimer;
     private MailView? _mailView;
     private IntroView? _intro;
+    private GameView? _game;
     private bool _suppressSelection;
     private bool _suppressSearch;
     private bool _syncing;
@@ -205,6 +206,13 @@ public sealed partial class MainWindow : Window
             foreach (var (key, alpha) in marks)
             {
                 if (black) pane.Resources[key] = new SolidColorBrush(Windows.UI.Color.FromArgb(alpha, 255, 255, 255));
+                else pane.Resources.Remove(key);
+            }
+            // Die Schrift des markierten Eintrags käme sonst aus der hellen Darstellung und wäre auf Schwarz nicht lesbar.
+            foreach (var state in new[] { "Selected", "SelectedPointerOver", "SelectedPressed", "PointerOver", "Pressed" })
+            {
+                var key = "NavigationViewItemForeground" + state;
+                if (black) pane.Resources[key] = new SolidColorBrush(Colors.White);
                 else pane.Resources.Remove(key);
             }
             // Nach dem Umschalten in den Einstellungen die Einträge neu aufbauen, damit sie die Farben sicher
@@ -408,6 +416,10 @@ public sealed partial class MainWindow : Window
                 await Task.Delay(1500);
                 _ = ShowFolderSortAsync();
                 break;
+            case "game":
+                Navigate("home");
+                OpenGame(demo: true);
+                break;
             case "settings":
                 _currentKey = "settings";
                 Nav.Content = new SettingsView();
@@ -430,7 +442,7 @@ public sealed partial class MainWindow : Window
         if (!hold && (options.NoIntro || !ThemeService.Settings.showIntro)) return;
         try
         {
-            _intro = new IntroView(AppCore.Engine.Intro(), hold);
+            _intro = new IntroView(AppCore.Engine.Intro());
             Grid.SetRowSpan(_intro, 2);
             Canvas.SetZIndex(_intro, 100);
             _intro.Finished += EndIntro;
@@ -451,6 +463,39 @@ public sealed partial class MainWindow : Window
         Root.Children.Remove(_intro);
         _intro = null;
         UpdateCaptionButtons();
+    }
+
+    // ---------- Mini-Spiel hinter der 42 ----------
+
+    private void Orbit_Click(object sender, RoutedEventArgs e) => OpenGame();
+
+    private void OpenGame(bool demo = false)
+    {
+        if (_game != null || _intro != null) return;
+        try
+        {
+            _game = new GameView(AppCore.Engine.Game(), demo);
+            Grid.SetRowSpan(_game, 2);
+            Canvas.SetZIndex(_game, 90);
+            _game.Closed += CloseGame;
+            Root.Children.Add(_game);
+            UpdateCaptionButtons();
+        }
+        catch (Exception e)
+        {
+            // Das Spiel ist ein Spaß; die App läuft auch ohne.
+            Log.Write("Spiel: " + e);
+            CloseGame();
+        }
+    }
+
+    private void CloseGame()
+    {
+        if (_game == null) return;
+        Root.Children.Remove(_game);
+        _game = null;
+        UpdateCaptionButtons();
+        Nav.Focus(FocusState.Programmatic);
     }
 
     // ---------- Seitenleiste ----------
@@ -1277,9 +1322,9 @@ public sealed partial class MainWindow : Window
         var bar = AppWindow.TitleBar;
         bar.ButtonBackgroundColor = Colors.Transparent;
         bar.ButtonInactiveBackgroundColor = Colors.Transparent;
-        if (_intro != null)
+        if (_intro != null || _game != null)
         {
-            // Über dem dunklen Intro bleiben die Fensterknöpfe hell.
+            // Über dem dunklen Intro und dem Spiel bleiben die Fensterknöpfe hell.
             bar.ButtonForegroundColor = Colors.White;
             bar.ButtonInactiveForegroundColor = Colors.Gray;
             bar.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(40, 255, 255, 255);
@@ -1307,7 +1352,7 @@ public sealed partial class MainWindow : Window
             if (inset > 0) CaptionColumn.Width = new GridLength(inset);
 
             var rects = new List<RectInt32>();
-            foreach (var element in new FrameworkElement[] { SidebarButton, SearchBox, AiButton, ThemeButton })
+            foreach (var element in new FrameworkElement[] { SidebarButton, OrbitButton, SearchBox, AiButton, ThemeButton })
             {
                 if (element.ActualWidth <= 0) continue;
                 var bounds = element.TransformToVisual(null)

@@ -31,7 +31,12 @@
                     </Button.KeyboardAccelerators>
                     <FontIcon x:Name="SidebarToggleIcon" FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE89F;" />
                 </Button>
-                <views:OrbitLogo x:Name="Orbit" VerticalAlignment="Center" />
+                <!-- Wer auf die 42 klickt, findet ein kleines Spiel. Absichtlich ohne Hinweis. -->
+                <Button x:Name="OrbitButton" Width="28" Height="28" MinWidth="28" MinHeight="28" Margin="-4,0,-4,0" Padding="0"
+                        AutomationProperties.AutomationId="Orbit42" AutomationProperties.Name="42" Background="Transparent" BorderThickness="0"
+                        Click="Orbit_Click" CornerRadius="14" IsTabStop="False">
+                    <views:OrbitLogo x:Name="Orbit" />
+                </Button>
                 <Grid VerticalAlignment="Center">
                     <Canvas x:Name="WordmarkGlow" />
                     <TextBlock x:Name="Wordmark" CharacterSpacing="80" FontFamily="{StaticResource M42Wordmark}" FontSize="14"

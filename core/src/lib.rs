@@ -14,6 +14,7 @@ mod drafts;
 mod engine;
 mod error;
 mod format;
+mod game;
 mod home;
 mod imap_sync;
 mod mime;

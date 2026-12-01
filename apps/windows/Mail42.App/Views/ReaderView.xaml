@@ -168,6 +168,14 @@
                     <HyperlinkButton x:Name="RemoteAlways" Padding="6,1,6,2" Click="RemoteAlways_Click" Content="Von diesem Absender immer laden"
                                      FontSize="{StaticResource M42Caption}" />
                 </StackPanel>
+                <!-- Newsletter: abbestellen mit einem Klick (nutzt nur die Angaben des Absenders in den Kopfzeilen). -->
+                <StackPanel x:Name="UnsubscribeNote" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                    <FontIcon VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource M42TextTertiary}" Glyph="&#xE715;" />
+                    <TextBlock x:Name="UnsubscribeText" VerticalAlignment="Center" FontSize="{StaticResource M42Caption}"
+                               Foreground="{ThemeResource M42TextTertiary}" Text="Das ist ein Newsletter." />
+                    <HyperlinkButton x:Name="UnsubscribeButton" Padding="6,1,6,2" AutomationProperties.AutomationId="Unsubscribe"
+                                     Click="Unsubscribe_Click" Content="Abmelden" FontSize="{StaticResource M42Caption}" />
+                </StackPanel>
             </StackPanel>
 
             <WebView2 x:Name="Web" Grid.Row="3" Margin="20,0,0,0" />

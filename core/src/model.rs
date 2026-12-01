@@ -305,6 +305,32 @@ pub struct MessageDetail {
     pub warnings: Vec<String>,
     pub unread: bool,
     pub flagged: bool,
+    /// Ob und wie sich dieser Newsletter abbestellen lässt.
+    pub unsubscribe: UnsubscribeWay,
+}
+
+/// Wie sich ein Newsletter abbestellen lässt (aus seinen Kopfzeilen).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum UnsubscribeWay {
+    /// Die Mail bietet keine Abmeldung an.
+    None,
+    /// Abmeldung mit einem Klick, ohne Webseite.
+    OneClick,
+    /// Mail42 schickt eine Abmelde-Mail.
+    Mail,
+    /// Es gibt nur eine Abmeldeseite; die App öffnet sie im Browser.
+    Web,
+    /// Von diesem Absender wurde schon abgemeldet.
+    Done,
+}
+
+/// Ergebnis von [`crate::MailEngine::unsubscribe`].
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct UnsubscribeOutcome {
+    /// Kurzer Satz für die Meldung.
+    pub message: String,
+    /// Nicht leer: Diese Abmeldeseite soll die App im Browser öffnen.
+    pub open_url: String,
 }
 
 /// Ergebnis von Löschen, Archivieren oder Verschieben.

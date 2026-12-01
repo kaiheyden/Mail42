@@ -864,6 +864,24 @@ impl MailEngine {
         } else {
             row.from_name.clone()
         };
+        let unsubscribe = {
+            let t = crate::unsubscribe::targets(&raw);
+            if !t.any() {
+                UnsubscribeWay::None
+            } else if self
+                .store()
+                .setting(&unsubscribed_key(&row.from_email))
+                .is_some()
+            {
+                UnsubscribeWay::Done
+            } else if t.one_click {
+                UnsubscribeWay::OneClick
+            } else if t.mailto.is_some() {
+                UnsubscribeWay::Mail
+            } else {
+                UnsubscribeWay::Web
+            }
+        };
         Ok(MessageDetail {
             id: row.id,
             subject: if row.subject.is_empty() {
@@ -887,7 +905,67 @@ impl MailEngine {
             warnings,
             unread: !row.seen,
             flagged: row.flagged,
+            unsubscribe,
         })
+    }
+
+    /// Bestellt den Newsletter ab, zu dem diese Mail gehört: mit einem Klick, wenn der Absender das
+    /// unterstützt, sonst mit einer Abmelde-Mail. Gibt es nur eine Abmeldeseite, nennt das Ergebnis
+    /// ihre Adresse, und die App öffnet sie im Browser.
+    pub fn unsubscribe(&self, message_id: i64) -> Result<UnsubscribeOutcome> {
+        let (row, account, raw) = self.loaded(message_id)?;
+        let targets = crate::unsubscribe::targets(&raw);
+        let who = if row.from_name.is_empty() {
+            row.from_email.clone()
+        } else {
+            row.from_name.clone()
+        };
+        let remember = || {
+            let _ = self.store().set_setting(
+                &unsubscribed_key(&row.from_email),
+                &chrono::Utc::now().timestamp().to_string(),
+            );
+        };
+        if let (true, Some(url)) = (targets.one_click, &targets.https) {
+            if account.kind == AccountKind::Imap {
+                crate::unsubscribe::one_click(url)?;
+            }
+            remember();
+            return Ok(UnsubscribeOutcome {
+                message: format!("Abgemeldet von {who}"),
+                open_url: String::new(),
+            });
+        }
+        if let Some((address, subject)) = targets.mailto {
+            self.send(Draft {
+                account_id: row.account_id,
+                kind: DraftKind::New,
+                original_id: 0,
+                to: address,
+                cc: String::new(),
+                bcc: String::new(),
+                subject,
+                body: "unsubscribe".into(),
+                attachments: vec![],
+                history_label: String::new(),
+                history_text: String::new(),
+                draft_id: 0,
+            })?;
+            remember();
+            return Ok(UnsubscribeOutcome {
+                message: format!("Abmeldung an {who} geschickt"),
+                open_url: String::new(),
+            });
+        }
+        if let Some(url) = targets.https {
+            return Ok(UnsubscribeOutcome {
+                message: "Die Abmeldeseite öffnet sich im Browser.".into(),
+                open_url: url,
+            });
+        }
+        Err(Mail42Error::InvalidInput(
+            "Diese Mail bietet keine Abmeldung an.".into(),
+        ))
     }
 
     /// Die Mail als Dokument zum Drucken: immer hell, oben ein Kopf mit Absender, Empfängern,
@@ -1822,6 +1900,10 @@ impl MailEngine {
     }
 }
 
+fn unsubscribed_key(email: &str) -> String {
+    format!("unsubscribed:{}", email.trim().to_lowercase())
+}
+
 /// Grobe Sorte eines Anhangs für Filter und Symbol.
 fn attachment_kind(name: &str, mime_type: &str) -> &'static str {
     let ext = name.rsplit('.').next().unwrap_or("").to_lowercase();
@@ -2340,6 +2422,45 @@ mod tests {
             )
             .unwrap();
         assert_eq!(refs, "wartung-1@mail42.example");
+    }
+
+    #[test]
+    fn newsletter_can_be_unsubscribed() {
+        let (e, _d) = engine();
+        e.add_demo_account().unwrap();
+        let inbox = e.messages("all-inboxes".into(), None).unwrap();
+        let news = inbox
+            .iter()
+            .find(|m| m.sender == "Sicherheitstechnik aktuell")
+            .unwrap();
+        let plain = inbox.iter().find(|m| m.sender == "Anna Schmidt").unwrap();
+        assert_eq!(
+            e.message(plain.id, false).unwrap().unsubscribe,
+            UnsubscribeWay::None
+        );
+        assert!(e.unsubscribe(plain.id).is_err());
+        assert_eq!(
+            e.message(news.id, false).unwrap().unsubscribe,
+            UnsubscribeWay::Mail
+        );
+
+        let sent_before = e
+            .messages("everything".into(), Some("unsubscribe".into()))
+            .unwrap()
+            .len();
+        let outcome = e.unsubscribe(news.id).unwrap();
+        assert!(outcome.message.contains("Sicherheitstechnik aktuell"));
+        assert!(outcome.open_url.is_empty());
+        // Die Abmelde-Mail liegt in „Gesendet“, und die Mail zeigt, dass abgemeldet wurde.
+        let sent_after = e
+            .messages("everything".into(), Some("unsubscribe".into()))
+            .unwrap()
+            .len();
+        assert_eq!(sent_after, sent_before + 1);
+        assert_eq!(
+            e.message(news.id, false).unwrap().unsubscribe,
+            UnsubscribeWay::Done
+        );
     }
 
     #[test]

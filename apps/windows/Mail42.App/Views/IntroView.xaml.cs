@@ -20,6 +20,7 @@ public sealed partial class IntroView : UserControl
     private readonly IntroSpec _spec;
     private readonly DispatcherQueueTimer _digitTimer;
     private readonly DispatcherQueueTimer _endTimer;
+    private readonly DispatcherQueueTimer _rescueTimer;
     private readonly Random _random = new();
     private int _digitSteps;
     private bool _closing;
@@ -66,6 +67,21 @@ public sealed partial class IntroView : UserControl
         _endTimer.IsRepeating = false;
         _endTimer.Tick += (_, _) => StartPanel.IsHitTestVisible = true;
 
+        // Zwei Sekunden nach dem geplanten Ende muss der Knopf da sein. Ist er es nicht, zeigen wir das fertige Bild.
+        _rescueTimer = DispatcherQueue.CreateTimer();
+        _rescueTimer.Interval = TimeSpan.FromMilliseconds(spec.durationMs + 2500);
+        _rescueTimer.IsRepeating = false;
+        _rescueTimer.Tick += (_, _) =>
+        {
+            if (_closing) return;
+            StartPanel.IsHitTestVisible = true;
+            if (StartPanel.Opacity < 0.9)
+            {
+                Log.Write("Intro: Der Start-Knopf ist nicht erschienen, zeige das fertige Bild.");
+                ShowFinished();
+            }
+        };
+
         Loaded += OnLoaded;
         // Ein Klick daneben startet nichts, holt aber die Tastatur zurück.
         PointerPressed += (_, _) => Focus(FocusState.Programmatic);
@@ -86,26 +102,75 @@ public sealed partial class IntroView : UserControl
     {
         Focus(FocusState.Programmatic);
         var animate = Ui.AnimationsEnabled;
-        AddStars(animate);
+        try
+        {
+            AddStars(animate);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Intro, Sterne: " + ex.Message);
+        }
         if (animate)
         {
-            Show.Begin();
-            _digitTimer.Start();
+            try
+            {
+                Show.Begin();
+                _digitTimer.Start();
+                // Der Knopf lässt sich drücken, sobald er zu sehen ist.
+                _endTimer.Start();
+                // Sicherheitsnetz: Bleibt die Animation aus irgendeinem Grund stehen, erscheint der Knopf trotzdem.
+                _rescueTimer.Start();
+                WriteTestState("animated");
+                return;
+            }
+            catch (Exception ex)
+            {
+                // Das Intro darf nie hängen: Ohne Animation steht sofort das fertige Bild mit dem Start-Knopf.
+                Log.Write("Intro, Animation: " + ex);
+                WriteTestState("failed");
+            }
         }
         else
         {
-            // Ohne Animationen: gleich das fertige Bild.
-            Digits.Text = _spec.answer;
-            foreach (var element in new UIElement[] { Ring, OrbitDot, Digits, Wordmark, Tagline, Footer, StartPanel, StartHint })
-            {
-                element.Opacity = 1;
-            }
-            Ring.StrokeDashOffset = 0;
-            StartPanel.IsHitTestVisible = true;
-            return;
+            WriteTestState("static");
         }
-        // Der Knopf lässt sich drücken, sobald er zu sehen ist.
-        _endTimer.Start();
+        ShowFinished();
+    }
+
+    /// <summary>Das fertige Bild ohne Animation: die 42, der Schriftzug und der Start-Knopf.</summary>
+    private void ShowFinished()
+    {
+        try
+        {
+            Show.Stop();
+        }
+        catch
+        {
+            // lief gar nicht
+        }
+        _digitTimer.Stop();
+        Digits.Text = _spec.answer;
+        foreach (var element in new UIElement[] { Ring, OrbitDot, Digits, Wordmark, Tagline, Footer, StartPanel, StartHint })
+        {
+            element.Opacity = 1;
+        }
+        BarTrack.Opacity = 0;
+        Ring.StrokeDashOffset = 0;
+        StartPanel.IsHitTestVisible = true;
+    }
+
+    /// <summary>Für die Klicktests: ob das Intro animiert läuft (nur mit --test-hooks).</summary>
+    private static void WriteTestState(string state)
+    {
+        if (!LaunchOptions.Current.TestHooks) return;
+        try
+        {
+            File.WriteAllText(System.IO.Path.Combine(AppCore.DataDir, "intro-state.txt"), state);
+        }
+        catch
+        {
+            // nur eine Testhilfe
+        }
     }
 
     /// <summary>Gut anderthalb Sekunden rattern zufällige Zahlen, dann steht die Antwort.</summary>
@@ -164,6 +229,7 @@ public sealed partial class IntroView : UserControl
         if (_closing) return;
         _closing = true;
         _endTimer.Stop();
+        _rescueTimer.Stop();
         _digitTimer.Stop();
         IsHitTestVisible = false;
         if (Ui.AnimationsEnabled)

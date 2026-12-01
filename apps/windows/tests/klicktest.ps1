@@ -621,6 +621,23 @@ try {
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
     }
 
+    Test "Newsletter abmelden" {
+        Open-Nav "all-inboxes"
+        $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "*Neue Norm*" } | Select-Object -First 1 } 15) "Der Beispiel-Newsletter steht nicht in der Liste"
+        Open-Row $row | Out-Null
+        $button = Need (Wait-For { Find-One (ById "Unsubscribe") $script:Main } 10) "Am Newsletter fehlt 'Abmelden'"
+        Click $button
+        # Danach steht dort, dass abgemeldet wurde, und der Knopf ist weg.
+        Need (Wait-For { if (-not (Find-One (ById "Unsubscribe") $script:Main)) { $true } } 10) "Nach dem Abmelden steht der Knopf immer noch da" | Out-Null
+        Need (Wait-For { Find-One (ByName "Von diesem Newsletter hast du dich abgemeldet.") $script:Main } 6) "Nach dem Abmelden fehlt die Bestätigung an der Mail" | Out-Null
+        Start-Sleep -Milliseconds 500
+        Save-Shot "abmelden.png"
+        # Eine normale Mail bietet kein Abmelden an.
+        Open-Row (Get-Rows)[0] | Out-Null
+        Start-Sleep -Seconds 1
+        if (Find-One (ById "Unsubscribe") $script:Main) { throw "Auch eine normale Mail bietet 'Abmelden' an" }
+    }
+
     Test "Klick auf die 42 öffnet das Mini-Spiel" {
         $state = Join-Path $script:DataDir "game-state.txt"
         Remove-Item $state -ErrorAction SilentlyContinue
@@ -678,15 +695,31 @@ try {
         Get-Process -Id $script:AppPid -ErrorAction SilentlyContinue | Stop-Process -Force
         Start-Sleep -Seconds 2
         Remove-Item (Join-Path $data "home-positions.txt") -ErrorAction SilentlyContinue
-        $withIntro = Start-Process -FilePath $Exe -ArgumentList "--data-dir=$data", "--demo", "--maximized", "--theme=light", "--test-hooks" -PassThru
+        # Mit --animations läuft die Animation auch auf dem Testrechner, der sonst keine zeigt. Ein Fehler darin
+        # ließ das Intro bei Menschen einmal hängen, während dieser Test grün war.
+        Remove-Item (Join-Path $data "intro-state.txt") -ErrorAction SilentlyContinue
+        $withIntro = Start-Process -FilePath $Exe -ArgumentList "--data-dir=$data", "--demo", "--maximized", "--theme=light", "--test-hooks", "--animations" -PassThru
         $script:AppPid = $withIntro.Id
         $script:Main = Wait-For { Get-AppWindows | Where-Object { (Name-Of $_) -eq "Mail42" } | Select-Object -First 1 } 30
         Need $script:Main "Das Hauptfenster erscheint nicht" | Out-Null
         $start = Need (Wait-For { Find-One (ById "IntroStart") $script:Main } 20) "Im Intro fehlt der Start-Knopf"
+        $introState = Wait-For { $f = Join-Path $data "intro-state.txt"; if (Test-Path $f) { (Get-Content $f -Raw).Trim() } } 10
+        if ($introState -ne "animated") { throw "Die Animation des Intros läuft nicht (Stand: $introState)" }
+        Start-Sleep -Seconds 3
+        Save-Shot "intro-animation.png"
         # Lange genug warten, dass die Animation durch ist: Das Intro muss dann immer noch stehen.
-        Start-Sleep -Seconds 10
+        Start-Sleep -Seconds 7
         Need (Find-One (ById "IntroStart") $script:Main) "Das Intro ist von selbst verschwunden" | Out-Null
         Save-Shot "intro-start.png"
+        # Der Start-Knopf muss wirklich zu sehen sein: In seiner Fläche steht helle Schrift.
+        $box = $start.Current.BoundingRectangle
+        $strip = New-Object System.Drawing.Bitmap ([int]$box.Width), ([int]$box.Height)
+        $graphics = [System.Drawing.Graphics]::FromImage($strip)
+        $graphics.CopyFromScreen([int]$box.X, [int]$box.Y, 0, 0, $strip.Size)
+        $brightest = 0
+        for ($x = 0; $x -lt $strip.Width; $x += 2) { for ($y = 0; $y -lt $strip.Height; $y += 2) { $p = $strip.GetPixel($x, $y); $v = [int]$p.R + [int]$p.G + [int]$p.B; if ($v -gt $brightest) { $brightest = $v } } }
+        $graphics.Dispose(); $strip.Dispose()
+        if ($brightest -lt 520) { throw "Der Start-Knopf des Intros ist nicht zu sehen (hellster Punkt $brightest von 765)" }
         Click $start
         Need (Wait-For { if (-not (Find-One (ById "IntroStart") $script:Main)) { $true } } 8) "Der Start-Knopf beendet das Intro nicht" | Out-Null
         Need (Wait-For { if (Home-Shown) { $true } } 20) "Nach dem Intro erscheint die Startseite nicht" | Out-Null

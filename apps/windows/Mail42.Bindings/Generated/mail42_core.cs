@@ -873,6 +873,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1142,6 +1144,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern uint uniffi_mail42_core_fn_method_mailengine_undo_move(IntPtr @ptr,RustBuffer @messageIds,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_unsubscribe(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1633,6 +1639,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_unsubscribe(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_update_setup(
     );
 
@@ -2036,6 +2046,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_undo_move();
             if (checksum != 15192) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_undo_move` checksum `15192`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_unsubscribe();
+            if (checksum != 18842) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_unsubscribe` checksum `18842`, library returned `{checksum}`");
             }
         }
         {
@@ -2563,6 +2579,13 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     uint UndoMove(List<long> @messageIds);
+    /// <summary>
+    /// Bestellt den Newsletter ab, zu dem diese Mail gehört: mit einem Klick, wenn der Absender das
+    /// unterstützt, sonst mit einer Abmelde-Mail. Gibt es nur eine Abmeldeseite, nennt das Ergebnis
+    /// ihre Adresse, und die App öffnet sie im Browser.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    UnsubscribeOutcome Unsubscribe(long @messageId);
     UpdateSetup UpdateSetup();
 }
 public class MailEngine : IMailEngine, IDisposable {
@@ -3386,6 +3409,20 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterUInt32.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_undo_move(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@messageIds), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Bestellt den Newsletter ab, zu dem diese Mail gehört: mit einem Klick, wenn der Absender das
+    /// unterstützt, sonst mit einer Abmelde-Mail. Gibt es nur eine Abmeldeseite, nennt das Ergebnis
+    /// ihre Adresse, und die App öffnet sie im Browser.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public UnsubscribeOutcome Unsubscribe(long @messageId) {
+        return CallWithPointer(thisPtr => FfiConverterTypeUnsubscribeOutcome.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_unsubscribe(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
 )));
     }
     
@@ -4988,6 +5025,9 @@ class FfiConverterTypeIntroSpec: FfiConverterRustBuffer<IntroSpec> {
 /// <param name="warnings">
 /// Warnungen vor Täuschung (gefälschter Absender, Links, die woanders hinführen). Leer, wenn nichts auffällt.
 /// </param>
+/// <param name="unsubscribe">
+/// Ob und wie sich dieser Newsletter abbestellen lässt.
+/// </param>
 public record MessageDetail (
     long @id, 
     string @subject, 
@@ -5022,7 +5062,11 @@ public record MessageDetail (
     /// </summary>
     List<string> @warnings, 
     bool @unread, 
-    bool @flagged
+    bool @flagged, 
+    /// <summary>
+    /// Ob und wie sich dieser Newsletter abbestellen lässt.
+    /// </summary>
+    UnsubscribeWay @unsubscribe
 ) {
 }
 
@@ -5048,7 +5092,8 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
             @senderTrusted: FfiConverterBoolean.INSTANCE.Read(stream),
             @warnings: FfiConverterSequenceString.INSTANCE.Read(stream),
             @unread: FfiConverterBoolean.INSTANCE.Read(stream),
-            @flagged: FfiConverterBoolean.INSTANCE.Read(stream)
+            @flagged: FfiConverterBoolean.INSTANCE.Read(stream),
+            @unsubscribe: FfiConverterTypeUnsubscribeWay.INSTANCE.Read(stream)
         );
     }
 
@@ -5071,7 +5116,8 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@senderTrusted)
             + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@warnings)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@unread)
-            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@flagged);
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@flagged)
+            + FfiConverterTypeUnsubscribeWay.INSTANCE.AllocationSize(value.@unsubscribe);
     }
 
     public override void Write(MessageDetail value, BigEndianStream stream) {
@@ -5093,6 +5139,7 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
             FfiConverterSequenceString.INSTANCE.Write(value.@warnings, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@unread, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@flagged, stream);
+            FfiConverterTypeUnsubscribeWay.INSTANCE.Write(value.@unsubscribe, stream);
     }
 }
 
@@ -6048,6 +6095,51 @@ class FfiConverterTypeThemeTypography: FfiConverterRustBuffer<ThemeTypography> {
 
 
 /// <summary>
+/// Ergebnis von [`crate::MailEngine::unsubscribe`].
+/// </summary>
+/// <param name="message">
+/// Kurzer Satz für die Meldung.
+/// </param>
+/// <param name="open_url">
+/// Nicht leer: Diese Abmeldeseite soll die App im Browser öffnen.
+/// </param>
+public record UnsubscribeOutcome (
+    /// <summary>
+    /// Kurzer Satz für die Meldung.
+    /// </summary>
+    string @message, 
+    /// <summary>
+    /// Nicht leer: Diese Abmeldeseite soll die App im Browser öffnen.
+    /// </summary>
+    string @openUrl
+) {
+}
+
+class FfiConverterTypeUnsubscribeOutcome: FfiConverterRustBuffer<UnsubscribeOutcome> {
+    public static FfiConverterTypeUnsubscribeOutcome INSTANCE = new FfiConverterTypeUnsubscribeOutcome();
+
+    public override UnsubscribeOutcome Read(BigEndianStream stream) {
+        return new UnsubscribeOutcome(
+            @message: FfiConverterString.INSTANCE.Read(stream),
+            @openUrl: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(UnsubscribeOutcome value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@message)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@openUrl);
+    }
+
+    public override void Write(UnsubscribeOutcome value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@message, stream);
+            FfiConverterString.INSTANCE.Write(value.@openUrl, stream);
+    }
+}
+
+
+
+/// <summary>
 /// Ergebnis der Suche nach einem Update.
 /// </summary>
 /// <param name="install">
@@ -6674,6 +6766,60 @@ class FfiConverterTypeThemeMode: FfiConverterRustBuffer<ThemeMode> {
     }
 
     public override void Write(ThemeMode value, BigEndianStream stream) {
+        stream.WriteInt((int)value + 1);
+    }
+}
+
+
+
+
+
+
+
+/// <summary>
+/// Wie sich ein Newsletter abbestellen lässt (aus seinen Kopfzeilen).
+/// </summary>
+public enum UnsubscribeWay: int {
+    
+    /// <summary>
+    /// Die Mail bietet keine Abmeldung an.
+    /// </summary>
+    None,
+    /// <summary>
+    /// Abmeldung mit einem Klick, ohne Webseite.
+    /// </summary>
+    OneClick,
+    /// <summary>
+    /// Mail42 schickt eine Abmelde-Mail.
+    /// </summary>
+    Mail,
+    /// <summary>
+    /// Es gibt nur eine Abmeldeseite; die App öffnet sie im Browser.
+    /// </summary>
+    Web,
+    /// <summary>
+    /// Von diesem Absender wurde schon abgemeldet.
+    /// </summary>
+    Done
+}
+
+class FfiConverterTypeUnsubscribeWay: FfiConverterRustBuffer<UnsubscribeWay> {
+    public static FfiConverterTypeUnsubscribeWay INSTANCE = new FfiConverterTypeUnsubscribeWay();
+
+    public override UnsubscribeWay Read(BigEndianStream stream) {
+        var value = stream.ReadInt() - 1;
+        if (Enum.IsDefined(typeof(UnsubscribeWay), value)) {
+            return (UnsubscribeWay)value;
+        } else {
+            throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeUnsubscribeWay.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(UnsubscribeWay value) {
+        return 4;
+    }
+
+    public override void Write(UnsubscribeWay value, BigEndianStream stream) {
         stream.WriteInt((int)value + 1);
     }
 }

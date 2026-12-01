@@ -41,6 +41,7 @@ public static class Ui
     {
         get
         {
+            if (LaunchOptions.Current.ForceAnimations) return true;
             try
             {
                 return new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;

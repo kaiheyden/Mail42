@@ -27,6 +27,7 @@ mod signature;
 mod store;
 mod theme;
 mod threads;
+mod unsubscribe;
 mod update;
 
 pub use engine::MailEngine;

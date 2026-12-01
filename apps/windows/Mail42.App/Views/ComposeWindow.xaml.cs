@@ -317,9 +317,10 @@ public sealed partial class ComposeWindow : Window
             var rest = Body.Text[(at + length)..];
             if (rest.Length > 0 && !rest.StartsWith('\r') && !rest.StartsWith('\n')) text += "\r\r";
             else if (rest.Length > 0 && !rest.StartsWith("\r\r")) text += "\r";
-            Body.Text = Body.Text[..at] + text + rest;
-            Body.SelectionStart = at + text.Length;
             Body.Focus(FocusState.Programmatic);
+            Body.Select(at, length);
+            Body.SelectedText = text; // wie getippt: Strg+Z nimmt den Baustein wieder heraus
+            Body.Select(at + text.Length, 0);
         }
         catch (Exception ex)
         {

@@ -667,47 +667,31 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private static void AddGlow(FontIcon icon, Windows.UI.Color color)
     {
-        icon.Loaded += (_, _) =>
+        void Place()
         {
             try
             {
-                TextBlock? text = null;
-                var queue = new Queue<DependencyObject>();
-                queue.Enqueue(icon);
-                while (queue.Count > 0 && text == null)
-                {
-                    var current = queue.Dequeue();
-                    for (var i = 0; i < VisualTreeHelper.GetChildrenCount(current); i++)
-                    {
-                        var child = VisualTreeHelper.GetChild(current, i);
-                        if (child is TextBlock found)
-                        {
-                            text = found;
-                            break;
-                        }
-                        queue.Enqueue(child);
-                    }
-                }
-                if (text == null || text.ActualWidth <= 0) return;
+                if (icon.ActualWidth <= 0 || icon.ActualHeight <= 0) return;
+                // Ein weicher Lichtfleck in der Kontofarbe, in der Mitte am hellsten, zum Rand hin unsichtbar.
                 var compositor = ElementCompositionPreview.GetElementVisual(icon).Compositor;
-                var shadow = compositor.CreateDropShadow();
-                shadow.Mask = text.GetAlphaMask();
-                shadow.Color = color;
-                shadow.BlurRadius = 9;
-                shadow.Opacity = 0.75f;
-                shadow.Offset = System.Numerics.Vector3.Zero;
+                var brush = compositor.CreateRadialGradientBrush();
+                brush.ColorStops.Add(compositor.CreateColorGradientStop(0f, Windows.UI.Color.FromArgb(110, color.R, color.G, color.B)));
+                brush.ColorStops.Add(compositor.CreateColorGradientStop(0.55f, Windows.UI.Color.FromArgb(45, color.R, color.G, color.B)));
+                brush.ColorStops.Add(compositor.CreateColorGradientStop(1f, Windows.UI.Color.FromArgb(0, color.R, color.G, color.B)));
+                const float size = 40;
                 var sprite = compositor.CreateSpriteVisual();
-                sprite.Size = new System.Numerics.Vector2((float)text.ActualWidth, (float)text.ActualHeight);
-                var origin = text.TransformToVisual(icon).TransformPoint(new Windows.Foundation.Point(0, 0));
-                sprite.Offset = new System.Numerics.Vector3((float)origin.X, (float)origin.Y, 0);
-                sprite.Shadow = shadow;
+                sprite.Size = new System.Numerics.Vector2(size, size);
+                sprite.Offset = new System.Numerics.Vector3(((float)icon.ActualWidth - size) / 2, ((float)icon.ActualHeight - size) / 2, 0);
+                sprite.Brush = brush;
                 ElementCompositionPreview.SetElementChildVisual(icon, sprite);
             }
             catch (Exception e)
             {
                 Log.Write("Schein am Symbol: " + e.Message);
             }
-        };
+        }
+        icon.Loaded += (_, _) => Place();
+        icon.SizeChanged += (_, _) => Place();
     }
 
     private NavigationViewItem MakeItem(SidebarItem item, string accountColor)

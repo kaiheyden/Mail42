@@ -337,6 +337,7 @@ try {
         Need $text "Der Textbaustein steht nicht im Text" | Out-Null
         if ($text -like "*{vorname}*") { throw "Der Platzhalter {vorname} wurde nicht ersetzt" }
         if ($text -notlike "Hallo*") { throw "Der Textbaustein steht nicht am Anfang: '$($text.Substring(0, [Math]::Min(40, $text.Length)))'" }
+        Start-Sleep -Milliseconds 700
         Save-Shot "textbaustein.png"
         Close-Compose
         if ((Compose-Windows).Count -gt 0) { throw "Das Schreibfenster lässt sich nicht schließen" }

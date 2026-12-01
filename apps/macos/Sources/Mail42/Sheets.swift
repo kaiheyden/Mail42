@@ -28,6 +28,8 @@ struct SheetHost: View {
                 OrderSheet(draft: draft)
             case let .outOfOffice(account):
                 OutOfOfficeSheet(account: account)
+            case let .ai(id, reply):
+                AiSheet(messageId: id, reply: reply)
             }
         }
         .font(Fonts.ui(13))

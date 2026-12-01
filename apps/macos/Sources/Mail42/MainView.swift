@@ -171,6 +171,8 @@ struct AiButton: View {
         let on = app.settings.aiEnabled
         let color = on ? palette.accent : palette.textSecondary
         Menu {
+            Button("Mail zusammenfassen") { app.askAi(reply: false) }
+            Button("Antwort vorschlagen") { app.askAi(reply: true) }
             Button("Mails in Ordner sortieren …") { Task { await app.showFolderSort() } }
             Divider()
             Toggle("KI eingeschaltet", isOn: Binding(get: { app.settings.aiEnabled }, set: { _ in app.toggleAi() }))

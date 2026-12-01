@@ -74,6 +74,7 @@ jobs:
           shot schnellaktionen --view=quick --theme=light --no-intro
           shot zurueckgestellt --view=snoozed --theme=light --no-intro
           shot server --view=servers --theme=light --no-intro
+          shot ki-antwort --view=ai --theme=light --no-intro --shot-delay=9
           shot auftrag --view=order --theme=light --no-intro --shot-delay=8
           shot abwesenheit --view=away --theme=light --no-intro
           shot suche --view=search --theme=light --no-intro --shot-delay=8

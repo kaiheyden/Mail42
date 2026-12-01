@@ -32,6 +32,7 @@ enum Sheet: Identifiable {
     case servers
     case order(OrderDraft)
     case outOfOffice(Account)
+    case ai(messageId: Int64, reply: Bool)
 
     var id: String {
         switch self {
@@ -44,6 +45,7 @@ enum Sheet: Identifiable {
         case .servers: return "servers"
         case let .order(d): return "order\(d.messageId)"
         case let .outOfOffice(a): return "away\(a.id)"
+        case let .ai(id, reply): return "ai\(id)-\(reply)"
         }
     }
 }
@@ -294,6 +296,10 @@ final class AppModel: ObservableObject {
             navigate("all-inboxes")
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             mail.setFilter("other")
+        case "ai":
+            navigate("all-inboxes", select: rows.first?.id ?? 0)
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            askAi(reply: true)
         case "order":
             navigate("all-inboxes", select: rows.first?.id ?? 0)
             try? await Task.sleep(nanoseconds: 2_000_000_000)
@@ -714,6 +720,31 @@ final class AppModel: ObservableObject {
             ComposeWindow.open(draft: draft, accounts: accounts)
         } catch {
             Log.write("Schreiben: \(error.text)")
+            showMessage(error.text)
+        }
+    }
+
+    /// Zusammenfassung oder Antwortvorschlag der KI zur offenen Mail.
+    func askAi(reply: Bool) {
+        let id = page == .mail ? mail.reader.currentId : 0
+        if id == 0 {
+            showMessage("Öffne zuerst eine Mail, dann kann die KI sie lesen.")
+            return
+        }
+        sheet = .ai(messageId: id, reply: reply)
+    }
+
+    /// Antwortfenster mit dem Vorschlag der KI über dem eigenen Text (Signatur, Verlauf).
+    func replyWithText(messageId: Int64, text: String) async {
+        do {
+            let accounts = try await AppCore.run { try $0.accounts() }
+            var draft = try await AppCore.run { try $0.replyDraft(messageId: messageId, all: false) }
+            let own = draft.body.drop(while: { $0 == "\n" || $0 == "\r" })
+            let mine = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            draft.body = own.isEmpty ? mine : mine + "\n\n" + own
+            ComposeWindow.open(draft: draft, accounts: accounts)
+        } catch {
+            Log.write("KI-Antwort: \(error.text)")
             showMessage(error.text)
         }
     }

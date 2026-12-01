@@ -16,6 +16,12 @@ struct SettingsView: View {
     @State private var updateBusy = false
     @FocusState private var updateUrlFocused: Bool
     /// Pro-Einstellungen: aus zeigt nur das Wichtigste, ein zeigt alles (wie unter Windows).
+    @State private var aiSetup: AiSetup?
+    @State private var aiLocalUrl = ""
+    @State private var aiLocalModel = ""
+    @State private var aiLocalKey = ""
+    @State private var aiClaudeKey = ""
+    @State private var aiHint = ""
     @State private var pro = AppCore.engine.uiState(key: "settings_pro") == "1"
 
     static let fonts = ["Inter (Standard)", "SF Pro (System)", "Helvetica Neue", "Avenir Next", "Arial", "Verdana", "Georgia", "Palatino"]
@@ -152,7 +158,28 @@ struct SettingsView: View {
                         }
                         .labelsHidden().frame(width: 260)
                     }
-                    note("Mit KI sortiert Mail42 den Eingang in „Braucht dich“ und „Alles andere“. Das geschieht im Moment nach festen Regeln auf diesem Gerät. Zusammenfassungen und Antwortvorschläge folgen, sobald eine KI verbunden ist. Ist die KI aus, verlässt keine Mail das Gerät.", p)
+                    if app.settings.aiProvider == .local {
+                        field("Adresse der eigenen KI", p) {
+                            TextField("http://server:11434/v1", text: $aiLocalUrl).textFieldStyle(.roundedBorder).frame(width: 460)
+                        }
+                        HStack(spacing: 12) {
+                            field("Modell", p) { TextField("z. B. llama3.1", text: $aiLocalModel).textFieldStyle(.roundedBorder).frame(width: 224) }
+                            field("Schlüssel (nur falls nötig)", p) {
+                                SecureField(aiSetup?.hasLocalKey == true ? "Hinterlegt (leer lassen = unverändert)" : "", text: $aiLocalKey)
+                                    .textFieldStyle(.roundedBorder).frame(width: 224)
+                            }
+                        }
+                    } else {
+                        field("Schlüssel für Claude (von console.anthropic.com)", p) {
+                            SecureField(aiSetup?.hasClaudeKey == true ? "Hinterlegt (leer lassen = unverändert)" : "sk-ant-…", text: $aiClaudeKey)
+                                .textFieldStyle(.roundedBorder).frame(width: 460)
+                        }
+                    }
+                    HStack(spacing: 12) {
+                        Button("KI-Verbindung speichern") { Task { await saveAiSetup() } }.buttonStyle(SoftButtonStyle(palette: p))
+                        Text(aiHint).font(Fonts.ui(12)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    note("Oben rechts unter „KI“ fasst Mail42 die offene Mail zusammen oder schlägt eine Antwort vor. Nur diese eine Mail geht dafür an die gewählte KI, und nur, wenn du es anstößt. Mit der eigenen KI bleibt alles im Haus. Den Eingang sortiert Mail42 nach festen Regeln auf diesem Gerät. Ist die KI aus, verlässt keine Mail das Gerät.", p)
                 }
                 }
 
@@ -252,6 +279,7 @@ struct SettingsView: View {
             accounts = (try? await AppCore.run { try $0.accounts() }) ?? []
         }
         .onAppear {
+            showAiSetup(AppCore.engine.aiSetup())
             oauth = AppCore.engine.oauthSetups()
             let s = AppCore.engine.undoSendSeconds()
             undoSeconds = s == 0 ? 0 : s <= 5 ? 5 : s <= 10 ? 10 : s <= 20 ? 20 : 30
@@ -261,6 +289,26 @@ struct SettingsView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { scroller.scrollTo("updates", anchor: .top) }
             }
         }
+        }
+    }
+
+    // ---------- KI-Verbindung ----------
+
+    private func showAiSetup(_ setup: AiSetup) {
+        aiSetup = setup
+        aiLocalUrl = setup.localUrl
+        aiLocalModel = setup.localModel
+        aiLocalKey = ""
+        aiClaudeKey = ""
+        aiHint = setup.hint
+    }
+
+    private func saveAiSetup() async {
+        let url = aiLocalUrl, model = aiLocalModel, localKey = aiLocalKey, claudeKey = aiClaudeKey
+        do {
+            showAiSetup(try await AppCore.run { try $0.setAiSetup(localUrl: url, localModel: model, localKey: localKey, claudeKey: claudeKey) })
+        } catch {
+            aiHint = error.text
         }
     }
 

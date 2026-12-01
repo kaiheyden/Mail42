@@ -945,6 +945,20 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1161,6 +1175,22 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_order_from_message(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_order_setup(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_order_text(IntPtr @ptr,RustBuffer @draft,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_out_of_office(IntPtr @ptr,long @accountId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_outbox(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1229,6 +1259,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_send_order(IntPtr @ptr,RustBuffer @draft,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_send_outbox_now(IntPtr @ptr,long @id,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1262,6 +1296,14 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_set_oauth_setup(IntPtr @ptr,RustBuffer @provider,RustBuffer @clientId,RustBuffer @clientSecret,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_set_order_setup(IntPtr @ptr,RustBuffer @url,RustBuffer @token,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_set_out_of_office(IntPtr @ptr,long @accountId,RustBuffer @state,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1793,6 +1835,22 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_order_from_message(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_order_setup(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_order_text(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_out_of_office(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_outbox(
     );
 
@@ -1861,6 +1919,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_send_order(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_send_outbox_now(
     );
 
@@ -1894,6 +1956,14 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_oauth_setup(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_order_setup(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_out_of_office(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2315,6 +2385,30 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_order_from_message();
+            if (checksum != 59698) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_order_from_message` checksum `59698`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_order_setup();
+            if (checksum != 25176) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_order_setup` checksum `25176`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_order_text();
+            if (checksum != 37336) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_order_text` checksum `37336`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_out_of_office();
+            if (checksum != 54205) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_out_of_office` checksum `54205`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_outbox();
             if (checksum != 16191) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_outbox` checksum `16191`, library returned `{checksum}`");
@@ -2417,6 +2511,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_send_order();
+            if (checksum != 27303) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_send_order` checksum `27303`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_send_outbox_now();
             if (checksum != 50719) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_send_outbox_now` checksum `50719`, library returned `{checksum}`");
@@ -2468,6 +2568,18 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_oauth_setup();
             if (checksum != 43327) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_oauth_setup` checksum `43327`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_order_setup();
+            if (checksum != 61934) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_order_setup` checksum `61934`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_out_of_office();
+            if (checksum != 32573) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_out_of_office` checksum `32573`, library returned `{checksum}`");
             }
         }
         {
@@ -3087,6 +3199,23 @@ public interface IMailEngine {
     /// </summary>
     List<OAuthSetup> OauthSetups();
     /// <summary>
+    /// Liest aus einer Kundenmail heraus, was ein Auftrag braucht: Kunde, Firma, Telefon, Anschrift,
+    /// Anliegen. Das Adressbuch hat Vorrang vor dem, was in der Mail steht.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    OrderDraft OrderFromMessage(long @messageId);
+    OrderSetup OrderSetup();
+    /// <summary>
+    /// Der Auftrag als lesbarer Text, zum Einfügen in ES Office.
+    /// </summary>
+    string OrderText(OrderDraft @draft);
+    /// <summary>
+    /// Die Abwesenheitsnotiz dieses Kontos, so wie sie auf dem Mailserver steht.
+    /// Kann das Konto sie nicht über Mail42 einstellen, ist `supported` falsch und `hint` sagt, warum.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    OutOfOffice OutOfOffice(long @accountId);
+    /// <summary>
     /// Alles, was im Postausgang wartet, das Nächste zuerst.
     /// </summary>
     List<OutboxEntry> Outbox();
@@ -3168,6 +3297,11 @@ public interface IMailEngine {
     /// </summary>
     List<LaterOption> SendLaterOptions();
     /// <summary>
+    /// Übergibt den Auftrag an den Leitstand und gibt einen Satz für die Meldung zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string SendOrder(OrderDraft @draft);
+    /// <summary>
     /// Eine wartende Mail sofort senden. Danach [`Self::send_due`] aufrufen.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -3208,6 +3342,17 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     void SetOauthSetup(OAuthProvider @provider, string @clientId, string @clientSecret);
+    /// <summary>
+    /// Adresse und Zugangsschlüssel für die Übergabe an den Leitstand. `token` leer lassen = unverändert,
+    /// ein einzelnes „-“ löscht ihn.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    OrderSetup SetOrderSetup(string @url, string @token);
+    /// <summary>
+    /// Speichert die Notiz und schaltet sie ein oder aus. Gibt den neuen Stand zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    OutOfOffice SetOutOfOffice(long @accountId, OutOfOffice @state);
     /// <exception cref="Mail42Exception"></exception>
     void SetRead(long @messageId, bool @read);
     /// <summary>
@@ -3977,6 +4122,51 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Liest aus einer Kundenmail heraus, was ein Auftrag braucht: Kunde, Firma, Telefon, Anschrift,
+    /// Anliegen. Das Adressbuch hat Vorrang vor dem, was in der Mail steht.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public OrderDraft OrderFromMessage(long @messageId) {
+        return CallWithPointer(thisPtr => FfiConverterTypeOrderDraft.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_order_from_message(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
+)));
+    }
+    
+    
+    public OrderSetup OrderSetup() {
+        return CallWithPointer(thisPtr => FfiConverterTypeOrderSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_order_setup(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Der Auftrag als lesbarer Text, zum Einfügen in ES Office.
+    /// </summary>
+    public string OrderText(OrderDraft @draft) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_order_text(thisPtr, FfiConverterTypeOrderDraft.INSTANCE.Lower(@draft), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Die Abwesenheitsnotiz dieses Kontos, so wie sie auf dem Mailserver steht.
+    /// Kann das Konto sie nicht über Mail42 einstellen, ist `supported` falsch und `hint` sagt, warum.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public OutOfOffice OutOfOffice(long @accountId) {
+        return CallWithPointer(thisPtr => FfiConverterTypeOutOfOffice.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_out_of_office(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Alles, was im Postausgang wartet, das Nächste zuerst.
     /// </summary>
     public List<OutboxEntry> Outbox() {
@@ -4182,6 +4372,18 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Übergibt den Auftrag an den Leitstand und gibt einen Satz für die Meldung zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string SendOrder(OrderDraft @draft) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_send_order(thisPtr, FfiConverterTypeOrderDraft.INSTANCE.Lower(@draft), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Eine wartende Mail sofort senden. Danach [`Self::send_due`] aufrufen.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -4291,6 +4493,31 @@ public class MailEngine : IMailEngine, IDisposable {
 ));
     }
     
+    
+    
+    /// <summary>
+    /// Adresse und Zugangsschlüssel für die Übergabe an den Leitstand. `token` leer lassen = unverändert,
+    /// ein einzelnes „-“ löscht ihn.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public OrderSetup SetOrderSetup(string @url, string @token) {
+        return CallWithPointer(thisPtr => FfiConverterTypeOrderSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_order_setup(thisPtr, FfiConverterString.INSTANCE.Lower(@url), FfiConverterString.INSTANCE.Lower(@token), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Speichert die Notiz und schaltet sie ein oder aus. Gibt den neuen Stand zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public OutOfOffice SetOutOfOffice(long @accountId, OutOfOffice @state) {
+        return CallWithPointer(thisPtr => FfiConverterTypeOutOfOffice.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_out_of_office(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), FfiConverterTypeOutOfOffice.INSTANCE.Lower(@state), ref _status)
+)));
+    }
     
     
     /// <exception cref="Mail42Exception"></exception>
@@ -7402,6 +7629,238 @@ class FfiConverterTypeOAuthSetup: FfiConverterRustBuffer<OAuthSetup> {
             FfiConverterString.INSTANCE.Write(value.@clientId, stream);
             FfiConverterString.INSTANCE.Write(value.@clientSecret, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@needsSecret, stream);
+    }
+}
+
+
+
+/// <summary>
+/// „Auftrag aus Mail“: Was Mail42 aus einer Kundenmail für einen Auftrag herausgelesen hat.
+/// Alles lässt sich vor der Übergabe ändern.
+/// </summary>
+/// <param name="customer">
+/// Name des Absenders.
+/// </param>
+/// <param name="text">
+/// Das Anliegen: der Text der Mail ohne zitierte ältere Mails.
+/// </param>
+/// <param name="received">
+/// Wann die Mail kam, zum Lesen („Dienstag, 1. Dezember 2026 um 19:46“).
+/// </param>
+/// <param name="received_iso">
+/// Derselbe Zeitpunkt für Programme (ISO 8601).
+/// </param>
+/// <param name="message_header">
+/// Kennung der Mail (Message-ID), damit der Leitstand doppelte Übergaben erkennt.
+/// </param>
+/// <param name="attachments">
+/// Namen der Anhänge.
+/// </param>
+public record OrderDraft (
+    long @messageId, 
+    /// <summary>
+    /// Name des Absenders.
+    /// </summary>
+    string @customer, 
+    string @company, 
+    string @email, 
+    string @phone, 
+    string @address, 
+    string @subject, 
+    /// <summary>
+    /// Das Anliegen: der Text der Mail ohne zitierte ältere Mails.
+    /// </summary>
+    string @text, 
+    /// <summary>
+    /// Wann die Mail kam, zum Lesen („Dienstag, 1. Dezember 2026 um 19:46“).
+    /// </summary>
+    string @received, 
+    /// <summary>
+    /// Derselbe Zeitpunkt für Programme (ISO 8601).
+    /// </summary>
+    string @receivedIso, 
+    /// <summary>
+    /// Kennung der Mail (Message-ID), damit der Leitstand doppelte Übergaben erkennt.
+    /// </summary>
+    string @messageHeader, 
+    /// <summary>
+    /// Namen der Anhänge.
+    /// </summary>
+    List<string> @attachments
+) {
+}
+
+class FfiConverterTypeOrderDraft: FfiConverterRustBuffer<OrderDraft> {
+    public static FfiConverterTypeOrderDraft INSTANCE = new FfiConverterTypeOrderDraft();
+
+    public override OrderDraft Read(BigEndianStream stream) {
+        return new OrderDraft(
+            @messageId: FfiConverterInt64.INSTANCE.Read(stream),
+            @customer: FfiConverterString.INSTANCE.Read(stream),
+            @company: FfiConverterString.INSTANCE.Read(stream),
+            @email: FfiConverterString.INSTANCE.Read(stream),
+            @phone: FfiConverterString.INSTANCE.Read(stream),
+            @address: FfiConverterString.INSTANCE.Read(stream),
+            @subject: FfiConverterString.INSTANCE.Read(stream),
+            @text: FfiConverterString.INSTANCE.Read(stream),
+            @received: FfiConverterString.INSTANCE.Read(stream),
+            @receivedIso: FfiConverterString.INSTANCE.Read(stream),
+            @messageHeader: FfiConverterString.INSTANCE.Read(stream),
+            @attachments: FfiConverterSequenceString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(OrderDraft value) {
+        return 0
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@messageId)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@customer)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@company)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@email)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@phone)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@address)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@subject)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@text)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@received)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@receivedIso)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@messageHeader)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@attachments);
+    }
+
+    public override void Write(OrderDraft value, BigEndianStream stream) {
+            FfiConverterInt64.INSTANCE.Write(value.@messageId, stream);
+            FfiConverterString.INSTANCE.Write(value.@customer, stream);
+            FfiConverterString.INSTANCE.Write(value.@company, stream);
+            FfiConverterString.INSTANCE.Write(value.@email, stream);
+            FfiConverterString.INSTANCE.Write(value.@phone, stream);
+            FfiConverterString.INSTANCE.Write(value.@address, stream);
+            FfiConverterString.INSTANCE.Write(value.@subject, stream);
+            FfiConverterString.INSTANCE.Write(value.@text, stream);
+            FfiConverterString.INSTANCE.Write(value.@received, stream);
+            FfiConverterString.INSTANCE.Write(value.@receivedIso, stream);
+            FfiConverterString.INSTANCE.Write(value.@messageHeader, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@attachments, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Wohin „Auftrag aus Mail“ übergibt.
+/// </summary>
+/// <param name="url">
+/// Adresse auf dem eigenen Server, leer = noch nicht eingerichtet.
+/// </param>
+/// <param name="has_token">
+/// Ob ein Zugangsschlüssel hinterlegt ist (er selbst verlässt den Schlüsselbund nicht).
+/// </param>
+public record OrderSetup (
+    /// <summary>
+    /// Adresse auf dem eigenen Server, leer = noch nicht eingerichtet.
+    /// </summary>
+    string @url, 
+    /// <summary>
+    /// Ob ein Zugangsschlüssel hinterlegt ist (er selbst verlässt den Schlüsselbund nicht).
+    /// </summary>
+    bool @hasToken
+) {
+}
+
+class FfiConverterTypeOrderSetup: FfiConverterRustBuffer<OrderSetup> {
+    public static FfiConverterTypeOrderSetup INSTANCE = new FfiConverterTypeOrderSetup();
+
+    public override OrderSetup Read(BigEndianStream stream) {
+        return new OrderSetup(
+            @url: FfiConverterString.INSTANCE.Read(stream),
+            @hasToken: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(OrderSetup value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@url)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@hasToken);
+    }
+
+    public override void Write(OrderSetup value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@url, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@hasToken, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Abwesenheitsnotiz eines Kontos. Sie liegt auf dem Mailserver und antwortet auch, wenn Mail42 aus ist.
+/// </summary>
+/// <param name="supported">
+/// Falsch, wenn dieses Konto die Notiz nicht über Mail42 einstellen kann; `hint` sagt, warum.
+/// </param>
+/// <param name="hint">
+/// Ein Satz zur Erklärung für die Oberfläche.
+/// </param>
+/// <param name="from_day">
+/// Erster Tag als `2026-12-20`, leer = ab sofort.
+/// </param>
+/// <param name="until_day">
+/// Letzter Tag als `2027-01-06`, leer = bis zum Abschalten.
+/// </param>
+public record OutOfOffice (
+    /// <summary>
+    /// Falsch, wenn dieses Konto die Notiz nicht über Mail42 einstellen kann; `hint` sagt, warum.
+    /// </summary>
+    bool @supported, 
+    /// <summary>
+    /// Ein Satz zur Erklärung für die Oberfläche.
+    /// </summary>
+    string @hint, 
+    bool @active, 
+    string @subject, 
+    string @text, 
+    /// <summary>
+    /// Erster Tag als `2026-12-20`, leer = ab sofort.
+    /// </summary>
+    string @fromDay, 
+    /// <summary>
+    /// Letzter Tag als `2027-01-06`, leer = bis zum Abschalten.
+    /// </summary>
+    string @untilDay
+) {
+}
+
+class FfiConverterTypeOutOfOffice: FfiConverterRustBuffer<OutOfOffice> {
+    public static FfiConverterTypeOutOfOffice INSTANCE = new FfiConverterTypeOutOfOffice();
+
+    public override OutOfOffice Read(BigEndianStream stream) {
+        return new OutOfOffice(
+            @supported: FfiConverterBoolean.INSTANCE.Read(stream),
+            @hint: FfiConverterString.INSTANCE.Read(stream),
+            @active: FfiConverterBoolean.INSTANCE.Read(stream),
+            @subject: FfiConverterString.INSTANCE.Read(stream),
+            @text: FfiConverterString.INSTANCE.Read(stream),
+            @fromDay: FfiConverterString.INSTANCE.Read(stream),
+            @untilDay: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(OutOfOffice value) {
+        return 0
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@supported)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@hint)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@active)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@subject)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@text)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@fromDay)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@untilDay);
+    }
+
+    public override void Write(OutOfOffice value, BigEndianStream stream) {
+            FfiConverterBoolean.INSTANCE.Write(value.@supported, stream);
+            FfiConverterString.INSTANCE.Write(value.@hint, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@active, stream);
+            FfiConverterString.INSTANCE.Write(value.@subject, stream);
+            FfiConverterString.INSTANCE.Write(value.@text, stream);
+            FfiConverterString.INSTANCE.Write(value.@fromDay, stream);
+            FfiConverterString.INSTANCE.Write(value.@untilDay, stream);
     }
 }
 

@@ -73,6 +73,9 @@ public sealed partial class MailView : UserControl
         }
         _key = key;
         _search = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
+        if (_search == null) ClearSearchFilters();
+        SearchFilters.Visibility = Ui.Visible(_search != null);
+        UpdateSearchFilters();
         MailboxTitle.Text = await AppCore.Run(e => e.MailboxTitle(key));
         // Anderes Postfach: Auswahl nicht mitnehmen und die Liste auf jeden Fall neu aufbauen.
         await RefreshAsync(selectMessage, replaceSelection: other, rebuild: other);
@@ -96,7 +99,7 @@ public sealed partial class MailView : UserControl
     {
         var version = ++_loadVersion;
         var key = _key;
-        var search = _search;
+        var search = SearchWithFilters();
         try
         {
             var rows = await AppCore.Run(e => e.Messages(key, search));
@@ -401,6 +404,142 @@ public sealed partial class MailView : UserControl
         ShowItems(Selected.Select(i => i.Id).ToHashSet());
     }
 
+    // ---------- Suche eingrenzen ----------
+
+    private bool _withAttachment;
+    private string _period = string.Empty;
+    private string _periodTitle = string.Empty;
+    private string _searchSender = string.Empty;
+    private long _searchAccount;
+    private string _searchAccountTitle = string.Empty;
+
+    /// <summary>Der Suchtext samt den gewählten Eingrenzungen, so wie der Kern ihn versteht.</summary>
+    private string? SearchWithFilters()
+    {
+        if (_search == null) return null;
+        var query = _search;
+        if (_withAttachment) query += " hat:anhang";
+        if (_period.Length > 0) query += " seit:" + _period;
+        if (_searchAccount != 0) query += " konto:" + _searchAccount;
+        if (_searchSender.Length > 0) query += " von:\"" + _searchSender.Replace("\"", string.Empty) + "\"";
+        return query;
+    }
+
+    private void ClearSearchFilters()
+    {
+        _withAttachment = false;
+        _period = _periodTitle = _searchSender = _searchAccountTitle = string.Empty;
+        _searchAccount = 0;
+    }
+
+    private void UpdateSearchFilters()
+    {
+        var colors = ThemeService.For(ActualTheme).colors;
+        void Paint(Button chip, bool active, string text)
+        {
+            chip.Content = text;
+            chip.Background = Ui.Brush(active ? colors.surfaceStrong : colors.list);
+            chip.BorderBrush = Ui.Brush(active ? colors.surfaceStrong : colors.separator);
+            chip.Foreground = Ui.Brush(active ? colors.textPrimary : colors.textSecondary);
+            chip.FontWeight = Ui.Weight(active);
+        }
+        Paint(FilterAttachment, _withAttachment, "Mit Anhang");
+        Paint(FilterPeriod, _period.Length > 0, _period.Length > 0 ? _periodTitle : "Zeitraum");
+        Paint(FilterSender, _searchSender.Length > 0, _searchSender.Length > 0 ? _searchSender : "Absender");
+        Paint(FilterAccount, _searchAccount != 0, _searchAccount != 0 ? _searchAccountTitle : "Konto");
+    }
+
+    private async Task SearchFiltersChangedAsync()
+    {
+        UpdateSearchFilters();
+        await RefreshAsync(replaceSelection: true, rebuild: true);
+    }
+
+    private async void FilterAttachment_Click(object sender, RoutedEventArgs e)
+    {
+        _withAttachment = !_withAttachment;
+        await SearchFiltersChangedAsync();
+    }
+
+    private void FilterPeriod_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new MenuFlyout();
+        foreach (var (value, title) in new[] { ("", "Jederzeit"), ("heute", "Heute"), ("7", "Letzte 7 Tage"), ("30", "Letzte 30 Tage"), ("jahr", "Dieses Jahr") })
+        {
+            var entry = new RadioMenuFlyoutItem { Text = title, IsChecked = _period == value, GroupName = "m42period" };
+            entry.Click += async (_, _) =>
+            {
+                _period = value;
+                _periodTitle = title;
+                await SearchFiltersChangedAsync();
+            };
+            menu.Items.Add(entry);
+        }
+        menu.ShowAt(FilterPeriod);
+    }
+
+    /// <summary>Die häufigsten Absender unter den Treffern zur Auswahl.</summary>
+    private void FilterSender_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new MenuFlyout();
+        var all = new MenuFlyoutItem { Text = "Alle Absender" };
+        all.Click += async (_, _) =>
+        {
+            _searchSender = string.Empty;
+            await SearchFiltersChangedAsync();
+        };
+        menu.Items.Add(all);
+        var names = _all.GroupBy(i => i.Sender).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Take(10).Select(g => g.Key).ToList();
+        if (_searchSender.Length > 0 && !names.Contains(_searchSender)) names.Insert(0, _searchSender);
+        if (names.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
+        foreach (var name in names)
+        {
+            var entry = new MenuFlyoutItem { Text = name };
+            entry.Click += async (_, _) =>
+            {
+                _searchSender = name;
+                await SearchFiltersChangedAsync();
+            };
+            menu.Items.Add(entry);
+        }
+        menu.ShowAt(FilterSender);
+    }
+
+    private async void FilterAccount_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var accounts = await AppCore.Run(en => en.Accounts());
+            var menu = new MenuFlyout();
+            var all = new MenuFlyoutItem { Text = "Alle Konten" };
+            all.Click += async (_, _) =>
+            {
+                _searchAccount = 0;
+                await SearchFiltersChangedAsync();
+            };
+            menu.Items.Add(all);
+            menu.Items.Add(new MenuFlyoutSeparator());
+            foreach (var account in accounts)
+            {
+                var title = account.label.Length > 0 ? account.label : account.email;
+                var entry = new MenuFlyoutItem { Text = title };
+                var id = account.id;
+                entry.Click += async (_, _) =>
+                {
+                    _searchAccount = id;
+                    _searchAccountTitle = title;
+                    await SearchFiltersChangedAsync();
+                };
+                menu.Items.Add(entry);
+            }
+            menu.ShowAt(FilterAccount);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Suche nach Konto: " + ex);
+        }
+    }
+
     /// <summary>Fokus-Posteingang ein- oder ausschalten; der Kern sortiert, die Liste lädt neu.</summary>
     private async void Focus_Click(object sender, RoutedEventArgs e)
     {
@@ -438,6 +577,7 @@ public sealed partial class MailView : UserControl
     {
         SetSplitterHighlight(false);
         UpdateChips();
+        UpdateSearchFilters();
         _ = RefreshAsync(rebuild: true); // Kategorie-Farben passen sich an hell/dunkel an
         _ = Reader.ReloadAsync();
     }

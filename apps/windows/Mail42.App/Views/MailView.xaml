@@ -83,6 +83,13 @@
                     <Button x:Name="ChipUnread" Click="Chip_Click" Content="Ungelesen" Style="{StaticResource Chip}" Tag="unread" />
                     <Button x:Name="ChipImportant" Click="Chip_Click" Content="Wichtig" Style="{StaticResource Chip}" Tag="important" />
                 </StackPanel>
+                <!-- Suche eingrenzen: nur in der Trefferliste sichtbar. -->
+                <StackPanel x:Name="SearchFilters" Orientation="Horizontal" Spacing="6" Visibility="Collapsed">
+                    <Button x:Name="FilterAttachment" Click="FilterAttachment_Click" Content="Mit Anhang" Style="{StaticResource Chip}" />
+                    <Button x:Name="FilterPeriod" Click="FilterPeriod_Click" Content="Zeitraum" Style="{StaticResource Chip}" />
+                    <Button x:Name="FilterSender" Click="FilterSender_Click" Content="Absender" Style="{StaticResource Chip}" />
+                    <Button x:Name="FilterAccount" Click="FilterAccount_Click" Content="Konto" Style="{StaticResource Chip}" />
+                </StackPanel>
                 <!-- Mehrere Mails markieren wie in Outlook: Kreis vorn an jeder Mail (erscheint beim Überfahren),
                      Strg+Klick, Umschalt+Klick, Strg+A und hier „Alle auswählen“. -->
                 <StackPanel Margin="-4,-2,0,-4" Orientation="Horizontal" Spacing="2">

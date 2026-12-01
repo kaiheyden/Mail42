@@ -1054,10 +1054,33 @@ impl Store {
             sql.push_str(" AND m.id NOT IN (SELECT message_id FROM snoozes)");
         }
         if let Some(q) = search.map(str::trim).filter(|q| !q.is_empty()) {
-            let like = format!("%{}%", q.replace(['%', '_'], ""));
-            sql.push_str(" AND (m.subject LIKE ? OR m.from_name LIKE ? OR m.from_email LIKE ? OR m.preview LIKE ?)");
-            for _ in 0..4 {
-                args.push(like.clone().into());
+            let query = crate::search::parse(q, chrono::Local::now());
+            let like = |text: &str| format!("%{}%", text.replace(['%', '_'], ""));
+            if !query.text.is_empty() {
+                sql.push_str(" AND (m.subject LIKE ? OR m.from_name LIKE ? OR m.from_email LIKE ? OR m.preview LIKE ?)");
+                for _ in 0..4 {
+                    args.push(like(&query.text).into());
+                }
+            }
+            for sender in &query.from {
+                sql.push_str(" AND (m.from_name LIKE ? OR m.from_email LIKE ?)");
+                for _ in 0..2 {
+                    args.push(like(sender).into());
+                }
+            }
+            if query.attachment {
+                sql.push_str(" AND m.has_attachments=1");
+            }
+            if query.unread {
+                sql.push_str(" AND m.seen=0");
+            }
+            if let Some(since) = query.since {
+                sql.push_str(" AND m.date>=?");
+                args.push(since.into());
+            }
+            if let Some(account) = query.account {
+                sql.push_str(" AND m.account_id=?");
+                args.push(account.into());
             }
         }
         sql.push_str(&format!(" ORDER BY m.date DESC LIMIT {limit}"));

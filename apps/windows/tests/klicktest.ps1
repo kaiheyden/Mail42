@@ -436,6 +436,23 @@ try {
         Need (Wait-For { if (@((Find-All (ByType $Type::ListItem) $script:Main) | Where-Object { $_.Current.AutomationId -like "Nav_folder:*" }).Count -gt $before) { $true } } 8) "Die weiteren Ordner lassen sich nicht aufklappen" | Out-Null
         Start-Sleep -Milliseconds 600
         Save-Shot "seitenleiste-ordner.png"
+        # Mit aufgeklappten Ordnern einklappen: Die eingerückten Unterordner wären in der schmalen Leiste nur
+        # halb zu sehen. Sie müssen verschwinden, und alles, was bleibt, muss ganz in die Leiste passen.
+        Click $toggle
+        Need (Wait-For { if (@((Find-All (ByType $Type::ListItem) $script:Main) | Where-Object { $_.Current.AutomationId -like "Nav_folder:*" }).Count -le $before) { $true } } 8) "Eingeklappt stehen die Unterordner noch in der Seitenleiste (halb abgeschnitten)" | Out-Null
+        Start-Sleep -Seconds 1
+        $paneRight = (Find-One (ById "List") $script:Main).Current.BoundingRectangle.X
+        foreach ($item in (Find-All (ByType $Type::ListItem) $script:Main)) {
+            $id = $item.Current.AutomationId
+            if ($id -notlike "Nav_*" -and $id -notlike "Group_*" -and $id -notlike "Account_*") { continue }
+            $r = $item.Current.BoundingRectangle
+            if ($r.Width -le 0) { continue }
+            if ($r.Right -gt $paneRight + 2 -or $r.Width -lt 30) { throw "Eingeklappt passt der Eintrag $id nicht in die Leiste (links $([int]$r.X), Breite $([int]$r.Width))" }
+        }
+        Save-Shot "seitenleiste-eingeklappt-ordner.png"
+        Click $toggle
+        Need (Wait-For { if (@((Find-All (ByType $Type::ListItem) $script:Main) | Where-Object { $_.Current.AutomationId -like "Nav_folder:*" }).Count -gt $before) { $true } } 8) "Nach dem Ausklappen sind die vorher offenen Ordner nicht wieder da" | Out-Null
+        $group = Need ((Find-All (ByType $Type::ListItem) $script:Main) | Where-Object { $_.Current.AutomationId -like "Group_more:*" } | Select-Object -First 1) "Nach dem Ausklappen fehlt der Eintrag für die weiteren Ordner"
         $group.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
         Open-Nav "all-inboxes"
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null

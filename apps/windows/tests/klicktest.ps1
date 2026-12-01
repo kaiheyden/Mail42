@@ -350,7 +350,7 @@ try {
         Need (Menu-Entry "Textbausteine bearbeiten*") "Im Menü fehlt 'Textbausteine bearbeiten'" | Out-Null
         Save-Shot "textbaustein-menue.png"
         Click $entry
-        $body = Need (Find-One (Both (ById "Body") (ByType $Type::Edit)) $window) "Im Schreibfenster fehlt das Textfeld"
+        $body = Need (Wait-For { Find-One (Both (ById "Body") (ByType $Type::Edit)) $window } 6) "Im Schreibfenster fehlt das Textfeld"
         $text = Wait-For {
             $value = $body.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
             if ($value -like "*vielen Dank für Ihre Nachricht*") { $value }

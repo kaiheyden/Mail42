@@ -65,15 +65,10 @@ public sealed partial class MainWindow : Window
         }
         Root.SizeChanged += (_, _) => UpdateCompactLayout();
         _sidebarCollapsed = AppCore.Engine.UiState("sidebar_collapsed") == "1";
-        // Eingeklappt bleibt eingeklappt: Die Leiste darf sich nicht über die Mailliste legen.
-        Nav.PaneOpening += (_, _) =>
-        {
-            if (_sidebarCollapsed) DispatcherQueue.TryEnqueue(() => Nav.IsPaneOpen = false);
-        };
         ApplySidebarCollapsed();
 
         var sidebar = ThemeService.Light.metrics.sidebarWidth;
-        Nav.OpenPaneLength = sidebar;
+        Nav.OpenPaneLength = _sidebarCollapsed ? CollapsedSidebarWidth : sidebar;
 
         ApplyRootTheme();
         Root.ActualThemeChanged += (_, _) => OnThemeChanged();
@@ -171,13 +166,15 @@ public sealed partial class MainWindow : Window
         var width = Root.ActualWidth;
         if (width <= 0) return;
         var full = ThemeService.Light.metrics.sidebarWidth;
-        var pane = width < 1100 ? Math.Min(full, 188) : width < 1300 ? Math.Min(full, 208) : full;
+        var pane = _sidebarCollapsed ? CollapsedSidebarWidth : width < 1100 ? Math.Min(full, 188) : width < 1300 ? Math.Min(full, 208) : full;
         if (Math.Abs(Nav.OpenPaneLength - pane) > 0.5) Nav.OpenPaneLength = pane;
         CompanyLabel.MaxWidth = width < 1200 ? 130 : 260;
         StatusText.MaxWidth = width < 1200 ? 130 : 220;
     }
 
     private bool _sidebarCollapsed;
+    /// <summary>Eingeklappt bleibt gerade Platz für die Symbole.</summary>
+    private const double CollapsedSidebarWidth = 48;
 
     private void SidebarToggle_Click(object sender, RoutedEventArgs e)
     {
@@ -195,15 +192,9 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            Nav.PaneDisplayMode = _sidebarCollapsed ? NavigationViewPaneDisplayMode.LeftCompact : NavigationViewPaneDisplayMode.Left;
-            Nav.IsPaneOpen = !_sidebarCollapsed;
-            // Nach dem Wechsel der Darstellung klappt das Steuerelement die Leiste von sich aus noch einmal auf
-            // (dann läge sie über der Mailliste). Deshalb wird der gewünschte Zustand danach erneut gesetzt.
-            var collapsed = _sidebarCollapsed;
-            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
-            {
-                if (_sidebarCollapsed == collapsed && Nav.IsPaneOpen == collapsed) Nav.IsPaneOpen = !collapsed;
-            });
+            // Die Leiste wird nur schmal gestellt. Die eingebaute Umschaltung auf die schmale Darstellung
+            // (PaneDisplayMode) verträgt sich nicht mit den aufklappbaren Einträgen und schlägt fehl.
+            UpdateCompactLayout();
             NewMailLabel.Visibility = Ui.Visible(!_sidebarCollapsed);
             NewMailButton.Margin = _sidebarCollapsed ? new Thickness(4, 8, 4, 2) : new Thickness(12, 8, 12, 2);
             NewMailButton.Padding = _sidebarCollapsed ? new Thickness(13, 0, 13, 0) : new Thickness(12, 0, 14, 0);
@@ -484,6 +475,7 @@ public sealed partial class MainWindow : Window
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(group, title);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(group, "Group_" + key);
+        ToolTipService.SetToolTip(group, title);
         return group;
     }
 
@@ -561,6 +553,7 @@ public sealed partial class MainWindow : Window
         // Name und Kennung für Bildschirmleser und die automatischen Klicktests.
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(nav, item.unread > 0 ? $"{item.title}, {item.unread} ungelesen" : item.title);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(nav, "Nav_" + item.key);
+        ToolTipService.SetToolTip(nav, item.title);
         if (item.key.StartsWith("folder:", StringComparison.Ordinal))
         {
             // Mails aus der Liste lassen sich auf einen Ordner ziehen.

@@ -215,6 +215,13 @@ function Open-Row($row) {
     return $subject
 }
 
+# Der Knopf 'Rückgängig' in der Meldung unten rechts, sobald er benutzbar ist.
+function Toast-Undo {
+    $button = Find-One (ById "ToastUndo") $script:Main
+    if ($button -and $button.Current.IsEnabled) { return $button }
+    return $null
+}
+
 function Compose-Windows {
     $found = @()
     foreach ($window in (Get-AppWindows)) {
@@ -353,7 +360,7 @@ try {
         $window = Reply-Window
         Click (Need (Find-One (ById "SendButton") $window) "Im Schreibfenster fehlt 'Senden'")
         Need (Wait-For { if ((Compose-Windows).Count -eq 0) { $true } } 8) "Nach 'Senden' ist das Schreibfenster noch offen" | Out-Null
-        $undo = Need (Wait-For { Find-One (ById "ToastUndo") $script:Main } 5) "Nach 'Senden' fehlt der Knopf 'Rückgängig'"
+        $undo = Need (Wait-For { Toast-Undo } 5) "Nach 'Senden' fehlt der Knopf 'Rückgängig'"
         Save-Shot "senden-rueckgaengig.png"
         Click $undo
         $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 } 8) "'Rückgängig' hat die Mail nicht zurück ins Schreibfenster geholt"
@@ -383,7 +390,7 @@ try {
         Open-Row $row | Out-Null
         Click (Need (Find-One (ById "ActionDelete") $script:Main) "Knopf 'Löschen' fehlt")
         Need (Wait-For { if (-not (Find-Row $name)) { $true } }) "Die gelöschte Mail steht noch in der Liste" | Out-Null
-        Click (Need (Wait-For { Find-One (ById "ToastUndo") $script:Main } 5) "Knopf 'Rückgängig' fehlt")
+        Click (Need (Wait-For { Toast-Undo } 5) "Knopf 'Rückgängig' fehlt")
         Need (Wait-For { Find-Row $name }) "'Rückgängig' hat die Mail nicht zurückgeholt" | Out-Null
     }
 
@@ -523,6 +530,13 @@ try {
     }
 
     Test "Seitenleiste einklappen, Ordner aufklappen" {
+        # Auf der Startseite gibt es keine Seitenleiste, also auch keinen Knopf dafür.
+        Show-Home
+        $hidden = Wait-For { $b = Find-One (ById "SidebarToggle") $script:Main; if (-not $b -or -not $b.Current.IsEnabled) { $true } } 5
+        Need $hidden "Auf der Startseite ist der Knopf zum Einklappen der Seitenleiste noch da" | Out-Null
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht" | Out-Null
+        Need (Wait-For { $b = Find-One (ById "SidebarToggle") $script:Main; if ($b -and $b.Current.IsEnabled) { $b } } 5) "In der Mailansicht fehlt der Knopf zum Einklappen der Seitenleiste" | Out-Null
         $toggle = Need (Find-One (ById "SidebarToggle") $script:Main) "In der Titelleiste fehlt der Knopf zum Einklappen der Seitenleiste"
         $wide = (Need (Find-One (ById "List") $script:Main) "Die Mailliste fehlt").Current.BoundingRectangle.X
         Click $toggle
@@ -606,12 +620,65 @@ try {
         for ($x = 0; $x -lt 90; $x++) { for ($y = 0; $y -lt 14; $y++) { $p = $strip.GetPixel($x, $y); $v = [int]$p.R + [int]$p.G + [int]$p.B; if ($v -gt $brightest) { $brightest = $v } } }
         $graphics.Dispose(); $strip.Dispose()
         if ($brightest -lt 520) { throw "In der schwarzen Seitenleiste ist die Schrift des markierten Eintrags zu dunkel (hellster Punkt $brightest von 765)" }
+        # Beim Überfahren mit der Maus bleibt die Schrift lesbar (sie verschwand früher schwarz auf schwarz).
+        foreach ($id in @("Nav_flagged", "Nav_attachments")) {
+            $hover = (Need (Find-One (ById $id) $script:Main) "In der Seitenleiste fehlt $id").Current.BoundingRectangle
+            [M42Input]::SetCursorPos([int]($hover.X + $hover.Width - 30), [int]($hover.Y + $hover.Height / 2)) | Out-Null
+            [M42Input]::mouse_event(0x0001, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 700
+            $strip = New-Object System.Drawing.Bitmap 90, 14
+            $graphics = [System.Drawing.Graphics]::FromImage($strip)
+            $graphics.CopyFromScreen([int]($hover.X + 40), [int]($hover.Y + $hover.Height / 2 - 7), 0, 0, (New-Object System.Drawing.Size 90, 14))
+            $brightest = 0
+            for ($x = 0; $x -lt 90; $x++) { for ($y = 0; $y -lt 14; $y++) { $p = $strip.GetPixel($x, $y); $v = [int]$p.R + [int]$p.G + [int]$p.B; if ($v -gt $brightest) { $brightest = $v } } }
+            $corner = $strip.GetPixel(89, 0)
+            $graphics.Dispose(); $strip.Dispose()
+            if ($id -eq "Nav_flagged") { Save-Shot "seitenleiste-schwarz-maus.png" }
+            if ($brightest -lt 520) { throw "Schwarze Seitenleiste: Beim Überfahren von $id ist die Schrift nicht mehr lesbar (hellster Punkt $brightest von 765)" }
+            if (([int]$corner.R + [int]$corner.G + [int]$corner.B) -gt 300) { throw "Schwarze Seitenleiste: Beim Überfahren wird $id hell hinterlegt" }
+        }
         Open-Nav "settings"
         $switch = Need (Wait-For { Find-One (ById "SidebarBlackToggle") $script:Main } 10) "Der Schalter für die schwarze Seitenleiste fehlt beim zweiten Öffnen"
         $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
         Need (Wait-For { if (-not (Sidebar-Dark)) { $true } } 6) "Die schwarze Seitenleiste lässt sich nicht wieder ausschalten" | Out-Null
         Open-Nav "all-inboxes"
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
+    }
+
+    Test "Kompakte Liste zeigt mehr Mails" {
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht" | Out-Null
+        function Five-Rows { $rows = Get-Rows; return ($rows[4].Current.BoundingRectangle.Bottom - $rows[0].Current.BoundingRectangle.Top) }
+        $normal = Five-Rows
+        Open-Nav "settings"
+        $switch = Need (Wait-For { Find-One (ById "CompactToggle") $script:Main } 10) "In den Einstellungen fehlt der Schalter 'Kompakte Liste'"
+        $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        Start-Sleep -Milliseconds 400
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nach dem Umschalten nicht wieder" | Out-Null
+        Start-Sleep -Milliseconds 500
+        $compact = Five-Rows
+        Save-Shot "liste-kompakt.png"
+        Write-Host "        Fünf Mails brauchen $([int]$normal) statt $([int]$compact) Bildpunkte Höhe (normal, kompakt)"
+        if ($compact -gt $normal * 0.62) { throw "Kompakt spart zu wenig Platz: fünf Mails brauchen $([int]$compact) statt $([int]$normal) Bildpunkte" }
+        # Der kleine Pfeil klappt eine Mail auf (mehr Vorschau) und wieder zu.
+        $row = (Get-Rows)[1]
+        $closed = $row.Current.BoundingRectangle.Height
+        $arrow = Need (Find-One (Both (ByType $Type::Button) (ByName "Vorschau aufklappen")) $row) "In der kompakten Liste fehlt der Pfeil zum Aufklappen"
+        Click $arrow
+        Need (Wait-For { if ((Get-Rows)[1].Current.BoundingRectangle.Height -gt $closed + 12) { $true } } 5) "Der Pfeil klappt die Mail nicht auf" | Out-Null
+        Save-Shot "liste-kompakt-aufgeklappt.png"
+        Click $arrow
+        Need (Wait-For { if ((Get-Rows)[1].Current.BoundingRectangle.Height -lt $closed + 4) { $true } } 5) "Der Pfeil klappt die Mail nicht wieder zu" | Out-Null
+        Open-Nav "settings"
+        $switch = Need (Wait-For { Find-One (ById "CompactToggle") $script:Main } 10) "Der Schalter 'Kompakte Liste' fehlt beim zweiten Öffnen"
+        $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        Start-Sleep -Milliseconds 400
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
+        Start-Sleep -Milliseconds 500
+        $again = Five-Rows
+        if ($again -lt $normal * 0.95) { throw "Nach dem Ausschalten von Kompakt bleibt die Liste eng ($([int]$again) statt $([int]$normal))" }
     }
 
     Test "Ansicht der Liste: Vorschau und Unterhaltungen" {
@@ -770,12 +837,19 @@ try {
         $state = Join-Path $script:DataDir "game-state.txt"
         Remove-Item $state -ErrorAction SilentlyContinue
         function Game-State { if (Test-Path $state) { return @((Get-Content $state -Raw).Trim() -split ";") } return $null }
-        Click (Need (Find-One (ById "Orbit42") $script:Main) "Die 42 in der Titelleiste ist kein Knopf")
+        # Ein echter Mausklick: Die 42 sitzt in der Titelleiste, dort darf der Klick nicht als Fenster-Ziehen enden.
+        $orbit = (Need (Find-One (ById "Orbit42") $script:Main) "Die 42 in der Titelleiste ist kein Knopf").Current.BoundingRectangle
+        Click-Screen ([int]($orbit.X + $orbit.Width / 2)) ([int]($orbit.Y + $orbit.Height / 2))
         # Die Bedienhilfen von Windows sehen das Spiel nicht; es schreibt seinen Stand mit --test-hooks selbst auf.
         Need (Wait-For { $g = Game-State; if ($g -and $g[0] -eq "Ready") { $true } } 10) "Nach dem Klick auf die 42 erscheint das Spiel nicht" | Out-Null
         Start-Sleep -Milliseconds 800
         Save-Shot "spiel-start.png"
-        [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null
+        # Das Spiel läuft in einem eigenen Fenster, nicht über der ganzen App.
+        $gameWindow = Need (Wait-For { Get-AppWindows | Where-Object { (Name-Of $_) -like "Keine Panik*" } | Select-Object -First 1 } 8) "Das Spiel hat kein eigenes Fenster"
+        $gameBox = $gameWindow.Current.BoundingRectangle
+        $mainBox = $script:Main.Current.BoundingRectangle
+        if ($gameBox.Width -ge $mainBox.Width * 0.95) { throw "Das Spielfenster ist so breit wie das Hauptfenster ($([int]$gameBox.Width) von $([int]$mainBox.Width))" }
+        [M42Input]::SetForegroundWindow([IntPtr]$gameWindow.Current.NativeWindowHandle) | Out-Null
         Start-Sleep -Milliseconds 400
         [System.Windows.Forms.SendKeys]::SendWait(" ")
         Need (Wait-For { $g = Game-State; if ($g -and $g[0] -eq "Playing" -and [int]$g[3] -gt 20) { $true } } 8) "Die Leertaste startet das Spiel nicht" | Out-Null
@@ -790,6 +864,7 @@ try {
         if ($app.HasExited) { throw "Mail42 hat sich im Spiel beendet (Exitcode $($app.ExitCode))" }
         [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
         Need (Wait-For { $g = Game-State; if ($g -and $g[0] -eq "Closed") { $true } } 8) "Esc beendet das Spiel nicht" | Out-Null
+        Need (Wait-For { if (-not (Get-AppWindows | Where-Object { (Name-Of $_) -like "Keine Panik*" })) { $true } } 8) "Das Spielfenster bleibt nach Esc offen" | Out-Null
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 10) "Nach dem Spiel ist die Mailliste nicht mehr da" | Out-Null
     }
 
@@ -852,6 +927,16 @@ try {
         Need (Wait-For { if (-not (Find-One (ById "IntroStart") $script:Main)) { $true } } 8) "Der Start-Knopf beendet das Intro nicht" | Out-Null
         Need (Wait-For { if (Home-Shown) { $true } } 20) "Nach dem Intro erscheint die Startseite nicht" | Out-Null
         if ($withIntro.HasExited) { throw "Mail42 hat sich nach dem Intro beendet" }
+        # So wie ein Mensch: nach dem Intro, mit Animationen, ein echter Mausklick auf die 42.
+        Start-Sleep -Seconds 2
+        $gameState = Join-Path $data "game-state.txt"
+        Remove-Item $gameState -ErrorAction SilentlyContinue
+        $orbit = (Need (Find-One (ById "Orbit42") $script:Main) "Die 42 in der Titelleiste ist kein Knopf").Current.BoundingRectangle
+        Click-Screen ([int]($orbit.X + $orbit.Width / 2)) ([int]($orbit.Y + $orbit.Height / 2))
+        Need (Wait-For { if (Test-Path $gameState) { $true } } 10) "Nach dem Intro öffnet der Klick auf die 42 das Spiel nicht" | Out-Null
+        Need (Wait-For { Get-AppWindows | Where-Object { (Name-Of $_) -like "Keine Panik*" } | Select-Object -First 1 } 8) "Das Spiel hat kein eigenes Fenster" | Out-Null
+        Start-Sleep -Milliseconds 800
+        Save-Shot "spiel-fenster.png"
     }
 }
 catch {

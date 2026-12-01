@@ -52,6 +52,7 @@ public sealed partial class MailView : UserControl
         (_sort switch { "oldest" => SortOldest, "sender" => SortSender, "subject" => SortSubject, _ => SortNewest }).IsChecked = true;
         _threads = AppCore.Engine.UiState("threads") == "1";
         ThreadsToggle.IsChecked = _threads;
+        MessageItem.Compact = ThemeService.Settings.density == Density.Compact;
         MessageItem.PreviewLineCount = int.TryParse(AppCore.Engine.UiState("preview_lines"), out var lines) && lines is >= 0 and <= 3 ? lines : 2;
         (MessageItem.PreviewLineCount switch { 0 => Preview0, 1 => Preview1, 3 => Preview3, _ => Preview2 }).IsChecked = true;
         // Auch dann mithören, wenn die Zeile den Druck schon selbst verarbeitet hat.
@@ -281,6 +282,12 @@ public sealed partial class MailView : UserControl
         var range = new Microsoft.UI.Xaml.Data.ItemIndexRange(index, 1);
         if (List.SelectedItems.Contains(item)) List.DeselectRange(range);
         else List.SelectRange(range);
+    }
+
+    /// <summary>Kompakte Liste: eine Mail auf- oder zuklappen, ohne die Auswahl zu ändern.</summary>
+    private void RowExpand_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is MessageItem item) item.Expanded = !item.Expanded;
     }
 
     private void Row_PointerEntered(object sender, PointerRoutedEventArgs e)

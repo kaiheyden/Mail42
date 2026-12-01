@@ -150,6 +150,7 @@ public sealed partial class MainWindow : Window
         }
         Closed += (_, _) =>
         {
+            CloseGame(); // sonst hielte das Spielfenster die App am Leben
             Notifier.Stop();
             try
             {
@@ -247,6 +248,26 @@ public sealed partial class MainWindow : Window
         {
             Log.Write("Seitenleiste in Schwarz: " + e);
         }
+    }
+
+    /// <summary>
+    /// Schwarze Seitenleiste: Jeder Eintrag bringt seine Farben selbst mit. Nur über den umgebenden Bereich
+    /// gesetzt, griffen sie beim Überfahren nicht überall, und die Schrift wurde schwarz auf schwarz.
+    /// </summary>
+    private static void ApplyBlackLook(NavigationViewItem item)
+    {
+        if (AppCore.Engine.UiState("sidebar_black") != "1") return;
+        var white = new SolidColorBrush(Colors.White);
+        foreach (var state in new[] { "", "PointerOver", "Pressed", "Selected", "SelectedPointerOver", "SelectedPressed" })
+        {
+            item.Resources["NavigationViewItemForeground" + state] = white;
+        }
+        item.Resources["NavigationViewItemBackgroundPointerOver"] = new SolidColorBrush(Windows.UI.Color.FromArgb(30, 255, 255, 255));
+        item.Resources["NavigationViewItemBackgroundPressed"] = new SolidColorBrush(Windows.UI.Color.FromArgb(20, 255, 255, 255));
+        item.Resources["NavigationViewItemBackgroundSelected"] = new SolidColorBrush(Windows.UI.Color.FromArgb(40, 255, 255, 255));
+        item.Resources["NavigationViewItemBackgroundSelectedPointerOver"] = new SolidColorBrush(Windows.UI.Color.FromArgb(50, 255, 255, 255));
+        item.Resources["NavigationViewItemBackgroundSelectedPressed"] = new SolidColorBrush(Windows.UI.Color.FromArgb(34, 255, 255, 255));
+        item.Foreground = white;
     }
 
     private static FrameworkElement? FindChild(DependencyObject parent, string name)
@@ -499,17 +520,45 @@ public sealed partial class MainWindow : Window
 
     private void Orbit_Click(object sender, RoutedEventArgs e) => OpenGame();
 
+    private Window? _gameWindow;
+
+    /// <summary>Das Spiel läuft in einem eigenen, handlichen Fenster neben den Mails.</summary>
     private void OpenGame(bool demo = false)
     {
-        if (_game != null || _intro != null) return;
+        if (_intro != null) return;
+        if (_gameWindow != null)
+        {
+            _gameWindow.Activate();
+            return;
+        }
         try
         {
             _game = new GameView(AppCore.Engine.Game(), demo);
-            Grid.SetRowSpan(_game, 2);
-            Canvas.SetZIndex(_game, 90);
+            var window = new Window { Title = "Keine Panik · Mail42", Content = _game };
+            _gameWindow = window;
             _game.Closed += CloseGame;
-            Root.Children.Add(_game);
-            UpdateCaptionButtons();
+            window.Closed += (_, _) =>
+            {
+                _game = null;
+                _gameWindow = null;
+            };
+            try
+            {
+                window.AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Mail42.ico"));
+                // Etwas größer als das Spielfeld, mittig über dem Hauptfenster.
+                var scale = Root.XamlRoot?.RasterizationScale ?? 1.0;
+                var size = new SizeInt32((int)(1000 * scale), (int)(780 * scale));
+                window.AppWindow.Resize(size);
+                var main = AppWindow;
+                window.AppWindow.Move(new PointInt32(
+                    main.Position.X + Math.Max(0, (main.Size.Width - size.Width) / 2),
+                    main.Position.Y + Math.Max(0, (main.Size.Height - size.Height) / 2)));
+            }
+            catch (Exception e)
+            {
+                Log.Write("Spiel-Fenster: " + e.Message);
+            }
+            window.Activate();
         }
         catch (Exception e)
         {
@@ -521,11 +570,17 @@ public sealed partial class MainWindow : Window
 
     private void CloseGame()
     {
-        if (_game == null) return;
-        Root.Children.Remove(_game);
+        var window = _gameWindow;
         _game = null;
-        UpdateCaptionButtons();
-        Nav.Focus(FocusState.Programmatic);
+        _gameWindow = null;
+        try
+        {
+            window?.Close();
+        }
+        catch (Exception e)
+        {
+            Log.Write("Spiel schließen: " + e.Message);
+        }
     }
 
     // ---------- Seitenleiste ----------
@@ -608,6 +663,7 @@ public sealed partial class MainWindow : Window
             Tag = key,
             SelectsOnInvoked = false,
         };
+        ApplyBlackLook(group);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(group, title);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(group, "Group_" + key);
         ToolTipService.SetToolTip(group, title);
@@ -636,6 +692,7 @@ public sealed partial class MainWindow : Window
             IsTabStop = false,
             Margin = new Thickness(0, 10, 0, 0),
         };
+        ApplyBlackLook(header);
         // Klick oder Rechtsklick auf das Konto: Name und eigenes Icon (statt des Farbpunkts) festlegen.
         var look = new MenuFlyoutItem { Text = "Name und Icon ändern …", Icon = new FontIcon { Glyph = "\uE91B" } };
         look.Click += async (_, _) =>
@@ -754,6 +811,7 @@ public sealed partial class MainWindow : Window
             Icon = icon,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
+        ApplyBlackLook(nav);
         if (glow is { } glowColor) AddGlow(icon, nav, glowColor);
         // Name und Kennung für Bildschirmleser und die automatischen Klicktests.
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(nav, item.unread > 0 ? $"{item.title}, {item.unread} ungelesen" : item.title);
@@ -872,6 +930,7 @@ public sealed partial class MainWindow : Window
             // Die Startseite steht für sich und deckt die Mailansicht ab. Kacheln und der Knopf
             // „Zu den Mails“ führen hinein, „Start“ in der Seitenleiste führt zurück.
             HomeHost.Visibility = Visibility.Visible;
+            ShowSidebarButton(false); // die Startseite hat keine Seitenleiste
             ApplyRootTheme();
             Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(HomeHost)?.InvalidatePeer();
             _ = HomeHost.OpenAsync();
@@ -913,7 +972,22 @@ public sealed partial class MainWindow : Window
     {
         if (HomeHost.Visibility == Visibility.Collapsed) return;
         HomeHost.Visibility = Visibility.Collapsed;
+        ShowSidebarButton(true);
         ApplyRootTheme();
+    }
+
+    /// <summary>
+    /// Der Knopf zum Einklappen der Seitenleiste erscheint nur dort, wo es eine Seitenleiste gibt.
+    /// Er bleibt im Baum (Breite 0, gesperrt), damit Bildschirmleser und Klicktests ihn sicher wiederfinden.
+    /// </summary>
+    private void ShowSidebarButton(bool on)
+    {
+        SidebarButton.Width = on ? 32 : 0;
+        SidebarButton.Opacity = on ? 1 : 0;
+        SidebarButton.IsEnabled = on;
+        // Die 42 rückt dadurch: Windows muss neu erfahren, wo die bedienbaren Stellen der Titelleiste liegen.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, UpdateTitleBarLayout);
+        SidebarButton.Margin = new Thickness(0, 0, on ? 0 : -12, 0); // ohne Lücke vor dem Logo
     }
 
     public void ShowWelcome()
@@ -1232,11 +1306,23 @@ public sealed partial class MainWindow : Window
 
     private Storyboard? _toastStoryboard;
 
+    /// <summary>
+    /// „Rückgängig“ in der Meldung ein- oder ausblenden. Der Knopf bleibt dabei im Baum und wird nur
+    /// gesperrt und auf Breite 0 gebracht: Ein- und Ausblenden über die Sichtbarkeit kam bei
+    /// Bildschirmlesern und den Klicktests nicht zuverlässig an.
+    /// </summary>
+    private void SetToastUndo(bool on)
+    {
+        ToastUndo.IsEnabled = on;
+        ToastUndo.Opacity = on ? 1 : 0;
+        ToastUndo.MaxWidth = on ? double.PositiveInfinity : 0;
+    }
+
     private void ShowToast(string text, int milliseconds = 3000, bool undo = false)
     {
         _toastStoryboard?.Stop();
         ToastText.Text = text;
-        ToastUndo.Visibility = Ui.Visible(undo);
+        SetToastUndo(undo);
         Toast.IsHitTestVisible = undo;
         var animation = new DoubleAnimationUsingKeyFrames();
         animation.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = 0 });
@@ -1251,7 +1337,7 @@ public sealed partial class MainWindow : Window
         {
             if (!ReferenceEquals(_toastStoryboard, storyboard)) return;
             Toast.IsHitTestVisible = false;
-            ToastUndo.Visibility = Visibility.Collapsed;
+            SetToastUndo(false);
         };
         _toastStoryboard = storyboard;
         storyboard.Begin();
@@ -1543,7 +1629,7 @@ public sealed partial class MainWindow : Window
         var bar = AppWindow.TitleBar;
         bar.ButtonBackgroundColor = Colors.Transparent;
         bar.ButtonInactiveBackgroundColor = Colors.Transparent;
-        if (_intro != null || _game != null)
+        if (_intro != null)
         {
             // Über dem dunklen Intro und dem Spiel bleiben die Fensterknöpfe hell.
             bar.ButtonForegroundColor = Colors.White;

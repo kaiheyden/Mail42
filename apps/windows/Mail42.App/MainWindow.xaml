@@ -134,7 +134,7 @@
                            Foreground="{ThemeResource M42Background}" />
                 <Button x:Name="ToastUndo" Height="30" MinHeight="30" Padding="10,0,10,0" VerticalAlignment="Center"
                         Background="{ThemeResource M42Background}" BorderThickness="0" Click="ToastUndo_Click" CornerRadius="7"
-                        ToolTipService.ToolTip="Rückgängig (Strg+Z)" Visibility="Collapsed">
+                        IsEnabled="False" MaxWidth="0" Opacity="0" ToolTipService.ToolTip="Rückgängig (Strg+Z)">
                     <TextBlock FontSize="12.5" FontWeight="SemiBold" Foreground="{ThemeResource M42TextPrimary}" Text="Rückgängig" />
                 </Button>
             </StackPanel>

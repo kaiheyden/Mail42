@@ -212,7 +212,7 @@ public sealed class GameView : UserControl
             Background = Ui.Brush("#070A14"),
             Child = _field,
         };
-        var box = new Viewbox { Stretch = Stretch.Uniform, Margin = new Thickness(24, 56, 24, 10), Child = frame };
+        var box = new Viewbox { Stretch = Stretch.Uniform, Margin = new Thickness(20, 16, 20, 10), Child = frame };
 
         var hint = Label(spec.hint, 12, _dim);
         hint.HorizontalAlignment = HorizontalAlignment.Center;

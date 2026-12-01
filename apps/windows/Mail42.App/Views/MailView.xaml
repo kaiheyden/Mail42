@@ -182,8 +182,8 @@
                                 </Border.OpacityTransition>
                             </Border>
                             <!-- Feine Trennlinie zwischen den Mails, wie in Outlook. -->
-                            <Border Height="1" Margin="30,0,10,0" VerticalAlignment="Bottom" Background="{ThemeResource M42Separator}"
-                                    IsHitTestVisible="False" Opacity="0.7" />
+                            <Border Height="1" Margin="30,0,10,0" VerticalAlignment="Bottom" Background="{ThemeResource M42TextTertiary}"
+                                    IsHitTestVisible="False" Opacity="0.34" />
                             <!-- Ältere Mails einer Unterhaltung: eingerückt, mit einem feinen Strich davor. -->
                             <Border Width="2" Margin="30,10,0,10" HorizontalAlignment="Left" Background="{ThemeResource M42Separator}"
                                     CornerRadius="1" IsHitTestVisible="False" Visibility="{x:Bind ThreadLineVisibility, Mode=OneWay}" />
@@ -217,7 +217,16 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
+                                    <!-- Kompakte Liste: Der Pfeil klappt die Mail auf und zeigt mehr Vorschau, ohne sie zu öffnen. -->
+                                    <Button Grid.Column="6" Width="24" Height="20" MinWidth="0" MinHeight="0" Margin="0,-2,-4,-2" Padding="0"
+                                            VerticalAlignment="Center" AutomationProperties.Name="Vorschau aufklappen" Background="Transparent"
+                                            BorderThickness="0" Click="RowExpand_Click" IsTabStop="False"
+                                            Opacity="{x:Bind ExpandOpacity, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind ExpandTip, Mode=OneWay}"
+                                            Visibility="{x:Bind ExpandVisibility}">
+                                        <FontIcon FontSize="10" Foreground="{ThemeResource M42TextSecondary}" Glyph="{x:Bind ExpandGlyph, Mode=OneWay}" />
+                                    </Button>
                                     <TextBlock FontSize="{StaticResource M42Body}" FontWeight="{x:Bind StrongWeight, Mode=OneWay}"
                                                Foreground="{ThemeResource M42TextPrimary}" Text="{x:Bind Sender}" TextTrimming="CharacterEllipsis" />
                                     <FontIcon Grid.Column="1" FontSize="11" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE97A;"
@@ -238,11 +247,13 @@
                                     </Border>
                                 </Grid>
                                 <TextBlock FontSize="{StaticResource M42Body}" FontWeight="{x:Bind StrongWeight, Mode=OneWay}"
-                                           Foreground="{ThemeResource M42TextPrimary}" Text="{x:Bind Subject}" TextTrimming="CharacterEllipsis" />
+                                           Foreground="{ThemeResource M42TextPrimary}" TextTrimming="CharacterEllipsis">
+                                    <Run Text="{x:Bind Subject}" /><Run FontSize="12.5" FontWeight="Normal" Foreground="{ThemeResource M42TextSecondary}" Text="{x:Bind InlinePreview, Mode=OneWay}" />
+                                </TextBlock>
                                 <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" LineHeight="17.5"
                                            MaxLines="{x:Bind PreviewLines, Mode=OneWay}" Text="{x:Bind Preview}" TextTrimming="CharacterEllipsis"
                                            TextWrapping="Wrap" Visibility="{x:Bind PreviewVisibility, Mode=OneWay}" />
-                                <ItemsControl Margin="0,3,0,0" ItemsSource="{x:Bind Categories}" Visibility="{x:Bind CategoriesVisibility}">
+                                <ItemsControl Margin="0,3,0,0" ItemsSource="{x:Bind Categories}" Visibility="{x:Bind CategoriesVisibility, Mode=OneWay}">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
                                             <StackPanel Orientation="Horizontal" Spacing="6" />

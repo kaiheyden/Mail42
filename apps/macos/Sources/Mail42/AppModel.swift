@@ -3,7 +3,7 @@ import Combine
 import SwiftUI
 
 enum Page: Equatable {
-    case home, mail, settings, welcome, attachments
+    case home, mail, settings, welcome, attachments, outbox
 }
 
 enum OrbitState {
@@ -106,6 +106,11 @@ final class AppModel: ObservableObject {
     @Published var accountsVersion = 0
     /// Zählt hoch, wenn Textbausteine gespeichert oder gelöscht wurden.
     @Published var snippetsVersion = 0
+    /// Zählt hoch, wenn sich im Postausgang etwas getan hat (für die Seite „Geplant“).
+    @Published var outboxVersion = 0
+    private var undoSendId: Int64 = 0
+    private var outboxTimer: Timer?
+    private var sendingDue = false
 
     let mail = MailListModel()
     let home = HomeModel()
@@ -168,6 +173,7 @@ final class AppModel: ObservableObject {
                 Task { @MainActor in await self?.sync() }
             }
             Task { await offerUpdate() }
+            startOutbox() // holt nach, was beim letzten Mal noch wartete
             await sync()
         } catch {
             Log.write("Start: \(error.text)")
@@ -217,6 +223,16 @@ final class AppModel: ObservableObject {
             if let first = rows.first { await compose("reply", messageId: first.id) }
             try? await Task.sleep(nanoseconds: 800_000_000)
             SnippetsWindow.show()
+        case "outbox":
+            // Eine Antwort für später planen, dann die Seite „Geplant“ zeigen.
+            if let first = rows.first, var draft = try? await AppCore.run({ try $0.replyDraft(messageId: first.id, all: false) }),
+               let at = AppCore.engine.sendLaterOptions().first?.at {
+                draft.body = "Hallo Frau Schmidt,\n\ndas Angebot kommt bis Freitag.\n\nViele Grüße"
+                let planned = draft
+                _ = try? await AppCore.run { try $0.sendLater(draft: planned, at: at) }
+            }
+            await refreshSidebar()
+            navigate("outbox")
         case "collapsed":
             if !sidebarCollapsed { toggleSidebar() }
             navigate("all-inboxes", select: rows.first?.id ?? 0)
@@ -327,6 +343,11 @@ final class AppModel: ObservableObject {
             Task { await home.open() }
             return
         }
+        if key == "outbox" {
+            // Geplante Mails: eine eigene Seite, keine Mailliste.
+            withAnimation(.easeOut(duration: 0.17)) { page = .outbox }
+            return
+        }
         if key == "attachments" {
             // Die Übersicht aller Anhänge ist eine eigene Seite, keine Mailliste.
             withAnimation(.easeOut(duration: 0.17)) { page = .attachments }
@@ -364,7 +385,7 @@ final class AppModel: ObservableObject {
                 Task { @MainActor in await self?.sync() }
             }
         }
-        let fallback = ["welcome", "settings", "everything", "attachments"].contains(currentKey) ? "home" : currentKey
+        let fallback = ["welcome", "settings", "everything", "attachments", "outbox"].contains(currentKey) ? "home" : currentKey
         navigate(key ?? fallback)
     }
 
@@ -400,7 +421,7 @@ final class AppModel: ObservableObject {
             return
         }
         if currentKey != "everything" {
-            keyBeforeSearch = ["settings", "home", "attachments"].contains(currentKey) ? "all-inboxes" : currentKey
+            keyBeforeSearch = ["settings", "home", "attachments", "outbox"].contains(currentKey) ? "all-inboxes" : currentKey
         }
         show("everything", select: 0)
     }
@@ -551,6 +572,7 @@ final class AppModel: ObservableObject {
     func showMoved(_ outcome: MoveOutcome) {
         let seconds = max(3, Int(outcome.undoSeconds) - 2)
         undoIds = outcome.ids
+        undoSendId = 0 // die Meldung gehört jetzt dem Verschieben; die Mail geht wie geplant raus
         undoUntil = Date().addingTimeInterval(Double(seconds))
         showToast(outcome.message, seconds: Double(seconds), undo: true)
         moveTask?.cancel()
@@ -630,6 +652,81 @@ final class AppModel: ObservableObject {
         if page == .mail { await mail.refresh() }
     }
 
+    // ---------- Postausgang: Senden rückgängig, später senden ----------
+
+    /// Die Mail liegt im Postausgang: kurz zum Zurückholen oder bis zum gewählten Zeitpunkt.
+    func afterQueued(_ entry: OutboxEntry) async {
+        if entry.undo {
+            undoSendId = entry.id
+            undoIds = nil
+            let seconds = max(2, Double(entry.due) - Date().timeIntervalSince1970)
+            showToast("Wird gesendet …", seconds: seconds, undo: true)
+        } else {
+            showToast("Geplant: \(entry.dueLabel). Zu finden links unter „Geplant“.", seconds: 5)
+            await refreshSidebar()
+        }
+        outboxVersion += 1
+        startOutbox()
+    }
+
+    /// „Rückgängig“ in der Meldung: gehört entweder zum Senden oder zum Löschen/Verschieben.
+    func undoFromToast() async {
+        if undoSendId != 0 {
+            let id = undoSendId
+            undoSendId = 0
+            withAnimation(.easeIn(duration: 0.15)) { toast = nil }
+            await reopenFromOutbox(id)
+        } else {
+            await undoLastMove()
+        }
+    }
+
+    /// Eine wartende Mail zurückholen und zum Weiterschreiben öffnen.
+    func reopenFromOutbox(_ id: Int64) async {
+        do {
+            let draft = try await AppCore.run { try $0.cancelOutbox(id: id) }
+            let accounts = try await AppCore.run { try $0.accounts() }
+            showToast("Senden abgebrochen", seconds: 2.5)
+            ComposeWindow.open(draft: draft, accounts: accounts)
+            outboxVersion += 1
+            await refreshSidebar()
+        } catch {
+            Log.write("Senden rückgängig: \(error.text)")
+            showMessage(error.text)
+        }
+    }
+
+    /// Schaut alle 2 Sekunden in den Postausgang, solange dort etwas wartet.
+    func startOutbox() {
+        guard outboxTimer == nil, LaunchOptions.current.shot == nil else { return }
+        outboxTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            Task { @MainActor in await self?.sendDue() }
+        }
+    }
+
+    /// Fälliges aus dem Postausgang verschicken. Der Zeitgeber stoppt, wenn nichts mehr wartet.
+    func sendDue() async {
+        if sendingDue { return }
+        sendingDue = true
+        defer { sendingDue = false }
+        guard let report = try? await AppCore.run({ $0.sendDue() }) else { return }
+        if report.waiting == 0 {
+            outboxTimer?.invalidate()
+            outboxTimer = nil
+        }
+        if report.sent.isEmpty && report.failed.isEmpty { return }
+        undoSendId = 0
+        if let failed = report.failed.first {
+            showToast(failed, seconds: 9)
+        } else {
+            showToast(report.sent.count == 1 ? report.sent[0] : "\(report.sent.count) Mails gesendet")
+        }
+        outboxVersion += 1
+        if page == .mail { await mail.refresh() } else if page == .home { await home.load() }
+        await refreshSidebar()
+        if currentKey == "outbox" && report.waiting == 0 { navigate("all-inboxes") }
+    }
+
     func afterSent(_ outcome: SendOutcome) async {
         showToast(outcome.warning.isEmpty ? outcome.message : "\(outcome.message). \(outcome.warning)",
                   seconds: outcome.warning.isEmpty ? 3 : 7)
@@ -666,7 +763,7 @@ final class AppModel: ObservableObject {
         let shift = flags.contains(.shift)
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         if cmd && !shift && key == "z" {
-            Task { await undoLastMove() }
+            Task { await undoFromToast() }
             return true
         }
         guard page == .mail else { return false }

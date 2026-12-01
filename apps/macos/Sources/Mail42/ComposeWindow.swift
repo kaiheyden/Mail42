@@ -146,7 +146,8 @@ final class ComposeModel: ObservableObject {
         }
     }
 
-    func send() async {
+    /// Senden. Mit Bedenkzeit oder Zeitpunkt wartet die Mail im Postausgang, sonst geht sie sofort raus.
+    func send(laterAt: Int64 = 0) async {
         if busy { return }
         let d = collect()
         if d.subject.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -160,9 +161,19 @@ final class ComposeModel: ObservableObject {
         error = nil
         defer { busy = false }
         do {
-            let outcome = try await AppCore.run { try $0.send(draft: d) }
-            done = true
-            Task { await AppModel.shared.afterSent(outcome) }
+            var wait: UInt32 = 0
+            if laterAt == 0 { wait = try await AppCore.run { $0.undoSendSeconds() } }
+            if laterAt != 0 || wait > 0 {
+                let entry = try await AppCore.run { e in
+                    try (laterAt != 0 ? e.sendLater(draft: d, at: laterAt) : e.sendWithUndo(draft: d))
+                }
+                done = true
+                Task { await AppModel.shared.afterQueued(entry) }
+            } else {
+                let outcome = try await AppCore.run { try $0.send(draft: d) }
+                done = true
+                Task { await AppModel.shared.afterSent(outcome) }
+            }
             window?.close()
         } catch {
             Log.write("Senden: \(error.text)")
@@ -198,6 +209,7 @@ struct ComposeView: View {
                 .disabled(model.busy)
                 .keyboardShortcut(.return, modifiers: .command)
                 .help("Senden (⌘↩)")
+                LaterMenu(model: model)
                 Button { model.attach() } label: {
                     Label("Anhängen", systemImage: "paperclip").font(Fonts.ui(13))
                 }
@@ -439,5 +451,39 @@ final class ComposeWindow: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         ComposeWindow.open.removeAll { $0 === self }
+    }
+}
+
+/// Uhr-Knopf neben „Senden“: die Mail zu einem späteren Zeitpunkt senden.
+struct LaterMenu: View {
+    @ObservedObject var model: ComposeModel
+    @ObservedObject var app = AppModel.shared
+    @State private var options: [LaterOption] = []
+
+    var body: some View {
+        let p = app.modePalette
+        Menu {
+            ForEach(options, id: \.at) { o in
+                Button(o.label) { Task { await model.send(laterAt: o.at) } }
+            }
+        } label: {
+            Image(systemName: "clock").font(.system(size: 14))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .frame(width: 38, height: 30)
+        .background(RoundedRectangle(cornerRadius: 8).fill(p.surface))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.separator))
+        .disabled(model.busy)
+        .help("Später senden: zu einem Zeitpunkt deiner Wahl")
+        .accessibilityLabel("Später senden")
+        // Die Vorschläge hängen von der Uhrzeit ab: bei jedem Öffnen des Fensters und jede Minute neu.
+        .task {
+            while !Task.isCancelled {
+                options = AppCore.engine.sendLaterOptions()
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+            }
+        }
     }
 }

@@ -149,6 +149,7 @@ func symbol(_ icon: SidebarIcon) -> String {
     case .waiting: return "clock"
     case .category: return "circle.fill"
     case .attachment: return "paperclip"
+    case .scheduled: return "timer"
     case .folder: return "folder"
     }
 }

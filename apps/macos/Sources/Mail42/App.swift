@@ -77,6 +77,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Vor dem Beenden: Gelesen-Markierungen und Verschobenes noch zum Server bringen.
     func applicationWillTerminate(_ notification: Notification) {
         guard LaunchOptions.current.shot == nil, let engine = AppCore.engine else { return }
+        // Mails in der kurzen Bedenkzeit gehen vor dem Beenden noch raus. Geplante bleiben liegen.
+        var hurried = false
+        for entry in engine.outbox() where entry.undo {
+            try? engine.sendOutboxNow(id: entry.id)
+            hurried = true
+        }
+        if hurried {
+            let sent = engine.sendDue()
+            for e in sent.failed { Log.write("Beenden: \(e)") }
+        }
         let report = engine.flushChanges()
         for e in report.errors { Log.write("Beenden: \(e)") }
     }

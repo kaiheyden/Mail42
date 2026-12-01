@@ -72,6 +72,9 @@ struct MainView: View {
         case .attachments:
             AttachmentsView()
                 .transition(.opacity)
+        case .outbox:
+            OutboxView()
+                .transition(.opacity)
         }
     }
 }
@@ -217,7 +220,7 @@ struct ToastView: View {
         HStack(spacing: 6) {
             Text(toast.text).font(Fonts.ui(13)).foregroundColor(palette.background).padding(.trailing, 8)
             if toast.undo {
-                Button { Task { await app.undoLastMove() } } label: {
+                Button { Task { await app.undoFromToast() } } label: {
                     Text("Rückgängig").font(Fonts.ui(12.5, .semibold)).foregroundColor(palette.textPrimary)
                         .padding(.horizontal, 10).frame(height: 30)
                         .background(RoundedRectangle(cornerRadius: 7).fill(palette.background))

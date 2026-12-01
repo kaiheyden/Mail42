@@ -8,6 +8,7 @@ struct SettingsView: View {
     @EnvironmentObject var app: AppModel
     @State private var accounts: [Account] = []
     @State private var oauth: [OAuthSetup] = []
+    @State private var undoSeconds: UInt32 = 10
     @State private var updateSetup: UpdateSetup?
     @State private var updateUrl = ""
     @State private var updateStatus = ""
@@ -58,6 +59,22 @@ struct SettingsView: View {
                     ), p)
                     toggle("Nach dem Start die Startseite zeigen", bind(\.startOnHome), p)
                     toggle("Beim Start das kurze 42-Intro zeigen", bind(\.showIntro), p)
+                    field("Bedenkzeit nach „Senden“ (so lange lässt sich das Senden zurücknehmen)", p) {
+                        Picker("", selection: Binding(
+                            get: { undoSeconds },
+                            set: { value in
+                                undoSeconds = value
+                                Task { await AppCore.quiet("Bedenkzeit") { try $0.setUndoSendSeconds(seconds: value) } }
+                            }
+                        )) {
+                            Text("Keine, sofort senden").tag(UInt32(0))
+                            Text("5 Sekunden").tag(UInt32(5))
+                            Text("10 Sekunden").tag(UInt32(10))
+                            Text("20 Sekunden").tag(UInt32(20))
+                            Text("30 Sekunden").tag(UInt32(30))
+                        }
+                        .labelsHidden().frame(width: 260)
+                    }
                     toggle("Bei neuer Mail benachrichtigen (wenn Mail42 nicht im Vordergrund ist)", bind(\.notifications), p)
                 }
 
@@ -203,6 +220,8 @@ struct SettingsView: View {
         }
         .onAppear {
             oauth = AppCore.engine.oauthSetups()
+            let s = AppCore.engine.undoSendSeconds()
+            undoSeconds = s == 0 ? 0 : s <= 5 ? 5 : s <= 10 ? 10 : s <= 20 ? 20 : 30
             showUpdateSetup(AppCore.engine.updateSetup())
             if LaunchOptions.current.view == "updates" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { scroller.scrollTo("updates", anchor: .top) }

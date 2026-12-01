@@ -558,11 +558,10 @@ public sealed partial class MainWindow : Window
         {
             // Die Startseite steht für sich und deckt die Mailansicht ab. Kacheln und der Knopf
             // „Zu den Mails“ führen hinein, „Start“ in der Seitenleiste führt zurück.
-            var home = new HomeView();
-            HomeHost.Child = home;
             HomeHost.Visibility = Visibility.Visible;
             ApplyRootTheme();
-            Ui.FadeIn(home);
+            _ = HomeHost.OpenAsync();
+            Ui.FadeIn(HomeHost);
             return;
         }
         HideHome();
@@ -578,13 +577,12 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>Die Startseite, solange sie gezeigt wird.</summary>
-    private HomeView? Home => HomeHost.Visibility == Visibility.Visible ? HomeHost.Child as HomeView : null;
+    private HomeView? Home => HomeHost.Visibility == Visibility.Visible ? HomeHost : null;
 
     private void HideHome()
     {
         if (HomeHost.Visibility == Visibility.Collapsed) return;
         HomeHost.Visibility = Visibility.Collapsed;
-        HomeHost.Child = null;
         ApplyRootTheme();
     }
 

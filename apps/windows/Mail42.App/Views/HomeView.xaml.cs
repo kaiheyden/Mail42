@@ -33,7 +33,14 @@ public sealed partial class HomeView : UserControl
     public HomeView()
     {
         InitializeComponent();
-        Loaded += async (_, _) => await LoadAsync();
+    }
+
+    /// <summary>Die Startseite frisch zeigen: Anpassen-Modus aus, Kacheln blenden nacheinander ein.</summary>
+    public Task OpenAsync()
+    {
+        _editing = false;
+        _shown = false;
+        return LoadAsync();
     }
 
     public async Task LoadAsync()

@@ -106,8 +106,10 @@
         </NavigationView>
 
         <!-- Die Startseite liegt über der Mailansicht und deckt sie ganz ab. Die Seitenleiste darunter bleibt
-             unverändert bestehen; so gibt es beim Wechsel nichts, was ein- oder ausgeblendet werden müsste. -->
-        <Border x:Name="HomeHost" Grid.Row="1" Background="{ThemeResource M42Page}" Visibility="Collapsed" />
+             unverändert bestehen; so gibt es beim Wechsel nichts, was ein- oder ausgeblendet werden müsste.
+             Sie ist von Anfang an Teil des Fensters und wird nur sichtbar geschaltet, damit auch
+             Bildschirmleser und die automatischen Klicktests ihre Knöpfe zuverlässig finden. -->
+        <views:HomeView x:Name="HomeHost" Grid.Row="1" Visibility="Collapsed" />
 
         <!-- Kurze Meldung unten rechts, z. B. „Keine Panik. 3 neue Mails.“ oder „2 Mails gelöscht · Rückgängig“ -->
         <Border x:Name="Toast" Grid.Row="1" MinHeight="40" Margin="0,0,24,24" Padding="16,4,8,4" HorizontalAlignment="Right"

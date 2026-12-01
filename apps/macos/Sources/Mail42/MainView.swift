@@ -69,6 +69,12 @@ struct MainView: View {
         case .outbox:
             OutboxView()
                 .transition(.opacity)
+        case .calendar:
+            CalendarView()
+                .transition(.opacity)
+        case .contacts:
+            ContactsView()
+                .transition(.opacity)
         }
     }
 }

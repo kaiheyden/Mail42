@@ -74,6 +74,8 @@ struct ReaderView: View {
                            tip: model.flagged ? "Markierung entfernen (⇧⌘L)" : "Markieren (⇧⌘L)", palette: p,
                            iconColor: model.flagged ? p.flag : nil) { model.onAction?("toggle-flag") }
                 if model.mode == .message {
+                    ToolButton(icon: "calendar.badge.plus", label: "Termin", showLabel: labels,
+                               tip: "Aus dieser Mail einen Termin machen (das Datum im Text wird erkannt)", palette: p) { Task { await model.eventFromMessage() } }
                     ToolButton(icon: "printer", label: "Drucken", showLabel: labels, tip: "Drucken (⌘P)", palette: p) { Task { await model.print() } }
                 }
                 Spacer(minLength: 0)
@@ -134,6 +136,12 @@ struct ReaderView: View {
                         .padding(.bottom, 4)
                     }
                     .padding(.horizontal, 48).padding(.bottom, 12)
+                }
+
+                if let invite = d.invitation {
+                    InvitationCard(invite: invite, model: model, palette: p)
+                        .frame(maxWidth: 760, alignment: .leading)
+                        .padding(.horizontal, 48).padding(.bottom, 12)
                 }
 
                 notices(d, p).padding(.horizontal, 48).padding(.bottom, 10)
@@ -202,6 +210,70 @@ struct ReaderView: View {
                 }
             }
         }
+    }
+}
+
+/// Die Karte für eine Termineinladung: was, wann, wo, von wem, und die Antwort mit einem Klick.
+private struct InvitationCard: View {
+    let invite: Invitation
+    @ObservedObject var model: ReaderModel
+    let palette: Palette
+
+    var body: some View {
+        let p = palette
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: "calendar").font(.system(size: 18)).foregroundColor(p.accent)
+                .frame(width: 40, height: 40)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: p.raw.accent, alpha: 30.0 / 255)))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(invite.title).font(Fonts.ui(15, .semibold)).foregroundColor(p.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(invite.repeatLabel.isEmpty ? invite.whenLabel : "\(invite.whenLabel) · \(invite.repeatLabel)")
+                    .font(Fonts.ui(13)).foregroundColor(p.textPrimary).fixedSize(horizontal: false, vertical: true)
+                let place = [invite.location, invite.organizer.isEmpty ? "" : "Einladung von \(invite.organizer)"].filter { !$0.isEmpty }
+                if !place.isEmpty {
+                    Text(place.joined(separator: " · ")).font(Fonts.ui(12.5)).foregroundColor(p.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !invite.conflicts.isEmpty {
+                    Text("Zur selben Zeit: " + invite.conflicts.joined(separator: ", ")).font(Fonts.ui(12.5)).foregroundColor(p.danger)
+                        .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
+                }
+                if !invite.statusText.isEmpty {
+                    Text(invite.statusText).font(Fonts.ui(12.5, .semibold)).foregroundColor(p.textPrimary).padding(.top, 4)
+                }
+                if invite.canAnswer || invite.canRemove || invite.eventId != 0 {
+                    HStack(spacing: 8) {
+                        if invite.canAnswer {
+                            answer("Zusagen", .accept, chosen: invite.myStatus == "accepted", p)
+                            answer("Vielleicht", .tentative, chosen: invite.myStatus == "tentative", p)
+                            answer("Absagen", .decline, chosen: invite.myStatus == "declined", p)
+                        }
+                        if invite.canRemove { answer("Aus dem Kalender entfernen", .remove, chosen: false, p) }
+                        if invite.eventId != 0 {
+                            LinkButton(title: "Im Kalender zeigen", palette: p) { AppModel.shared.navigate("calendar") }
+                        }
+                    }
+                    .padding(.top, 8)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
+        .background(RoundedRectangle(cornerRadius: 12).fill(p.surface))
+    }
+
+    private func answer(_ label: String, _ value: InviteAnswer, chosen: Bool, _ p: Palette) -> some View {
+        Button { Task { await model.answerInvitation(value) } } label: {
+            Text(label).font(Fonts.ui(13, chosen ? .semibold : .regular))
+                .foregroundColor(chosen ? p.list : p.textPrimary)
+                .padding(.horizontal, 14).frame(height: 30)
+                .background(Capsule().fill(chosen ? p.textPrimary : p.list))
+                .overlay(Capsule().stroke(chosen ? Color.clear : p.separator))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(model.answering)
     }
 }
 

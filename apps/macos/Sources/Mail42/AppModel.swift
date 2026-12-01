@@ -3,7 +3,7 @@ import Combine
 import SwiftUI
 
 enum Page: Equatable {
-    case home, mail, settings, welcome, attachments, outbox
+    case home, mail, settings, welcome, attachments, outbox, calendar, contacts
 }
 
 enum OrbitState {
@@ -27,6 +27,8 @@ enum Sheet: Identifiable {
     case folderSort([FolderSuggestion])
     case accountLook(id: Int64, title: String, logo: String)
     case signature(Account)
+    case event(EventDraft)
+    case contact(Contact?)
 
     var id: String {
         switch self {
@@ -34,6 +36,8 @@ enum Sheet: Identifiable {
         case .folderSort: return "sort"
         case let .accountLook(id, _, _): return "look\(id)"
         case let .signature(a): return "signature\(a.id)"
+        case let .event(d): return "event\(d.id)-\(d.start)"
+        case let .contact(c): return "contact\(c?.id ?? 0)"
         }
     }
 }
@@ -108,6 +112,11 @@ final class AppModel: ObservableObject {
     @Published var snippetsVersion = 0
     /// Zählt hoch, wenn sich im Postausgang etwas getan hat (für die Seite „Geplant“).
     @Published var outboxVersion = 0
+    /// Zählt hoch, wenn ein Termin oder ein Kontakt gespeichert oder gelöscht wurde.
+    @Published var calendarVersion = 0
+    @Published var contactsVersion = 0
+    /// Kontakt, den die Kontaktseite nach dem Speichern auswählt.
+    var contactToSelect: Int64 = 0
     private var undoSendId: Int64 = 0
     private var outboxTimer: Timer?
     private var sendingDue = false
@@ -275,10 +284,22 @@ final class AppModel: ObservableObject {
             await showFolderSort()
         case "attachments":
             navigate("attachments")
+        case "calendar":
+            navigate("calendar")
+        case "contacts":
+            navigate("contacts")
+        case "invitation":
+            let invite = rows.first { $0.subject.contains("Einladung: Baubesprechung") } ?? rows.first
+            navigate("all-inboxes", select: invite?.id ?? 0)
+        case "event":
+            let source = rows.first { $0.subject.contains("Wartungstermin Alarmanlage") } ?? rows.first
+            navigate("all-inboxes", select: source?.id ?? 0)
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            await self.mail.reader.eventFromMessage()
         case "newsletter":
             let letter = rows.first { $0.subject.contains("Videoüberwachung") && $0.sender.contains("aktuell") } ?? rows.first
             navigate("all-inboxes", select: letter?.id ?? 0)
-        case "settings", "updates":
+        case "settings", "updates", "settings-pro":
             openSettings()
         case "game":
             navigate("home")
@@ -363,6 +384,10 @@ final class AppModel: ObservableObject {
             withAnimation(.easeOut(duration: 0.17)) { page = .attachments }
             return
         }
+        if key == "calendar" || key == "contacts" {
+            withAnimation(.easeOut(duration: 0.17)) { page = key == "calendar" ? .calendar : .contacts }
+            return
+        }
         withAnimation(.easeOut(duration: 0.17)) { page = .mail }
         let search = key == "everything" ? searchText.trimmingCharacters(in: .whitespaces) : nil
         Task { await mail.load(key, select: select, search: search) }
@@ -395,7 +420,7 @@ final class AppModel: ObservableObject {
                 Task { @MainActor in await self?.sync() }
             }
         }
-        let fallback = ["welcome", "settings", "everything", "attachments", "outbox"].contains(currentKey) ? "home" : currentKey
+        let fallback = ["welcome", "settings", "everything", "attachments", "outbox", "calendar", "contacts"].contains(currentKey) ? "home" : currentKey
         navigate(key ?? fallback)
     }
 
@@ -431,7 +456,7 @@ final class AppModel: ObservableObject {
             return
         }
         if currentKey != "everything" {
-            keyBeforeSearch = ["settings", "home", "attachments", "outbox"].contains(currentKey) ? "all-inboxes" : currentKey
+            keyBeforeSearch = ["settings", "home", "attachments", "outbox", "calendar", "contacts"].contains(currentKey) ? "all-inboxes" : currentKey
         }
         show("everything", select: 0)
     }
@@ -652,6 +677,34 @@ final class AppModel: ObservableObject {
             ComposeWindow.open(draft: draft, accounts: accounts)
         } catch {
             Log.write("Schreiben: \(error.text)")
+            showMessage(error.text)
+        }
+    }
+
+    /// Neue Mail an eine Adresse (aus dem Adressbuch).
+    func writeTo(_ address: String) async {
+        do {
+            let accounts = try await AppCore.run { try $0.accounts() }
+            if accounts.isEmpty {
+                showMessage("Richte zuerst ein Konto ein.")
+                return
+            }
+            var draft = try await AppCore.run { try $0.newDraft(accountId: 0) }
+            draft.to = address
+            ComposeWindow.open(draft: draft, accounts: accounts)
+        } catch {
+            Log.write("Schreiben: \(error.text)")
+            showMessage(error.text)
+        }
+    }
+
+    /// Termin öffnen (oder einen neuen ab `start`, Unix-Zeit).
+    func editEvent(_ eventId: Int64, start: Int64 = 0) async {
+        do {
+            let draft = try await AppCore.run { e in eventId != 0 ? try e.editEvent(eventId: eventId) : try e.newEvent(start: start) }
+            sheet = .event(draft)
+        } catch {
+            Log.write("Termin öffnen: \(error.text)")
             showMessage(error.text)
         }
     }

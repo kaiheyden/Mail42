@@ -15,6 +15,8 @@ struct SettingsView: View {
     @State private var updateOffered = false
     @State private var updateBusy = false
     @FocusState private var updateUrlFocused: Bool
+    /// Pro-Einstellungen: aus zeigt nur das Wichtigste, ein zeigt alles (wie unter Windows).
+    @State private var pro = AppCore.engine.uiState(key: "settings_pro") == "1"
 
     static let fonts = ["Inter (Standard)", "SF Pro (System)", "Helvetica Neue", "Avenir Next", "Arial", "Verdana", "Georgia", "Palatino"]
 
@@ -27,6 +29,23 @@ struct SettingsView: View {
                     .font(Fonts.ui(CGFloat(app.lightTheme.typography.display), .semibold))
                     .foregroundColor(p.textPrimary)
 
+                HStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Pro-Einstellungen").font(Fonts.ui(13, .semibold)).foregroundColor(p.textPrimary)
+                        note(pro ? "Du siehst alle Einstellungen, auch die für Technik und Feinheiten."
+                                 : "Du siehst nur das Wichtigste. Einschalten zeigt alles: Schrift, Startseite, KI, Anmeldung und Update-Server.", p)
+                    }
+                    Spacer()
+                    Toggle("", isOn: Binding(get: { pro }, set: { on in
+                        withAnimation(.easeOut(duration: 0.15)) { pro = on }
+                        Task { await AppCore.quiet("Pro-Einstellungen") { try $0.setUiState(key: "settings_pro", value: on ? "1" : "0") } }
+                    }))
+                    .toggleStyle(.switch).labelsHidden()
+                }
+                .padding(EdgeInsets(top: 16, leading: 20, bottom: 16, trailing: 20))
+                .background(RoundedRectangle(cornerRadius: 12).fill(p.surface))
+                .padding(.top, 16)
+
                 section("Darstellung", p) {
                     field("Modus", p) {
                         Picker("", selection: bind(\.themeMode)) {
@@ -36,11 +55,13 @@ struct SettingsView: View {
                         }
                         .pickerStyle(.segmented).labelsHidden().frame(width: 300)
                     }
+                    if pro {
                     field("Schrift", p) {
                         Picker("", selection: fontBinding) {
                             ForEach(Self.fonts, id: \.self) { Text($0).tag($0) }
                         }
                         .labelsHidden().frame(width: 260)
+                    }
                     }
                     field("Schriftgröße", p) {
                         Picker("", selection: bind(\.fontScale)) {
@@ -57,6 +78,7 @@ struct SettingsView: View {
                     toggle("Seitenleiste in Schwarz (ruhiger, ideal für OLED-Bildschirme)", Binding(
                         get: { app.sidebarBlack }, set: { app.setSidebarBlack($0) }
                     ), p)
+                    if pro {
                     toggle("Nach dem Start die Startseite zeigen", bind(\.startOnHome), p)
                     toggle("Beim Start das kurze 42-Intro zeigen", bind(\.showIntro), p)
                     field("Bedenkzeit nach „Senden“ (so lange lässt sich das Senden zurücknehmen)", p) {
@@ -75,9 +97,11 @@ struct SettingsView: View {
                         }
                         .labelsHidden().frame(width: 260)
                     }
+                    }
                     toggle("Bei neuer Mail benachrichtigen (wenn Mail42 nicht im Vordergrund ist)", bind(\.notifications), p)
                 }
 
+                if pro {
                 section("Startseite und Firma", p) {
                     toggle("Startseite immer dunkel zeigen", bind(\.homeDark), p)
                     field("Firmenname (steht oben neben MAIL42)", p) {
@@ -94,6 +118,7 @@ struct SettingsView: View {
                         }
                     }
                     note("Die Kacheln der Startseite stellst du direkt dort über „Anpassen“ zusammen: hinzufügen, entfernen, verschieben und in der Größe ändern.", p)
+                }
                 }
 
                 section("Schreiben", p) {
@@ -117,6 +142,7 @@ struct SettingsView: View {
                     }
                 }
 
+                if pro {
                 section("KI", p) {
                     toggle("KI-Funktionen", bind(\.aiEnabled), p)
                     field("Anbieter", p) {
@@ -128,6 +154,7 @@ struct SettingsView: View {
                     }
                     note("Mit KI sortiert Mail42 den Eingang in „Braucht dich“ und „Alles andere“. Das geschieht im Moment nach festen Regeln auf diesem Gerät. Zusammenfassungen und Antwortvorschläge folgen, sobald eine KI verbunden ist. Ist die KI aus, verlässt keine Mail das Gerät.", p)
                 }
+                }
 
                 section("Konten", p) {
                     if accounts.isEmpty {
@@ -136,7 +163,7 @@ struct SettingsView: View {
                     ForEach(accounts, id: \.id) { a in accountRow(a, p) }
                     HStack(spacing: 8) {
                         Button("Konto hinzufügen") { app.sheet = .addAccount }.buttonStyle(AccentButtonStyle(palette: p))
-                        if !accounts.contains(where: { $0.kind == .demo }) {
+                        if pro && !accounts.contains(where: { $0.kind == .demo }) {
                             Button("Demo-Postfach hinzufügen") {
                                 Task {
                                     await AppCore.quiet("Demo") { try $0.addDemoAccount() }
@@ -149,6 +176,7 @@ struct SettingsView: View {
                     .padding(.top, 4)
                 }
 
+                if pro {
                 section("Anmeldung über Microsoft und Google", p) {
                     note("Für Postfächer bei Microsoft 365 oder Google meldet man sich im Browser an statt mit einem Passwort in Mail42. Dafür trägt die Firma Mail42 einmalig beim Anbieter ein und bekommt eine Kennung, die hier hineingehört. Für den eigenen Mailserver ist das nicht nötig. Solange ein Feld leer ist, bietet Mail42 diesen Weg nicht an.", p)
                     ForEach(oauth.indices, id: \.self) { i in
@@ -164,8 +192,10 @@ struct SettingsView: View {
                         }
                     }
                 }
+                }
 
                 section("Updates", p) {
+                    if pro {
                     note("Mail42 holt neue Versionen vom eigenen Server der Firma. Jede Version ist unterschrieben und wird vor dem Einspielen geprüft. Ist der Server nicht erreichbar, läuft Mail42 normal weiter.", p)
                     field("Adresse des Update-Ordners", p) {
                         TextField("https://…", text: $updateUrl)
@@ -183,6 +213,7 @@ struct SettingsView: View {
                             Text("Testversionen zuerst (Testrechner)").tag("test")
                         }
                         .labelsHidden().frame(width: 300)
+                    }
                     }
                     HStack(spacing: 8) {
                         Button("Jetzt nach Updates suchen") { Task { await checkForUpdate() } }
@@ -203,10 +234,12 @@ struct SettingsView: View {
 
                 section("Über Mail42", p) {
                     Text("Mail42 \(appVersion) · Kern \(coreVersion())").font(Fonts.ui(13)).foregroundColor(p.textPrimary)
+                    if pro {
                     HStack(spacing: 8) {
                         Text("Daten liegen lokal in " + AppCore.dataDir)
                             .font(Fonts.ui(12)).foregroundColor(p.textSecondary).lineLimit(2).textSelection(.enabled)
                         Button("Im Finder zeigen") { Shell.open(AppCore.dataDir) }.buttonStyle(.link)
+                    }
                     }
                 }
             }
@@ -223,6 +256,7 @@ struct SettingsView: View {
             let s = AppCore.engine.undoSendSeconds()
             undoSeconds = s == 0 ? 0 : s <= 5 ? 5 : s <= 10 ? 10 : s <= 20 ? 20 : 30
             showUpdateSetup(AppCore.engine.updateSetup())
+            if LaunchOptions.current.view == "updates" || LaunchOptions.current.view == "settings-pro" { pro = true }
             if LaunchOptions.current.view == "updates" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { scroller.scrollTo("updates", anchor: .top) }
             }

@@ -611,6 +611,38 @@ final class ReaderModel: ObservableObject {
         }
     }
 
+    @Published var answering = false
+
+    /// Auf eine Einladung antworten (oder einen abgesagten Termin aus dem Kalender nehmen).
+    func answerInvitation(_ answer: InviteAnswer) async {
+        guard let d = detail, !answering else { return }
+        let id = d.id
+        answering = true // keine doppelte Antwort
+        defer { answering = false }
+        do {
+            let outcome = try await AppCore.run { try $0.answerInvitation(messageId: id, answer: answer) }
+            AppModel.shared.showMessage(outcome.warning.isEmpty ? outcome.message : "\(outcome.message). \(outcome.warning)")
+            AppModel.shared.calendarVersion += 1
+            if detail?.id == id { await reload() }
+        } catch {
+            Log.write("Einladung beantworten: \(error.text)")
+            AppModel.shared.showMessage(error.text)
+        }
+    }
+
+    /// Aus der offenen Mail einen Termin machen: Betreff und erkanntes Datum sind schon eingetragen.
+    func eventFromMessage() async {
+        guard let d = detail else { return }
+        let id = d.id
+        do {
+            let draft = try await AppCore.run { try $0.eventFromMessage(messageId: id) }
+            AppModel.shared.sheet = .event(draft)
+        } catch {
+            Log.write("Termin aus Mail: \(error.text)")
+            AppModel.shared.showMessage(error.text)
+        }
+    }
+
     func openAttachment(_ index: Int) async {
         guard let d = detail, index >= 0, index < d.attachments.count else { return }
         let a = d.attachments[index]

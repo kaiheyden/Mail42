@@ -18,6 +18,10 @@ struct SheetHost: View {
                 AccountLookSheet(accountId: id, label: title, currentLogo: logo)
             case let .signature(account):
                 SignatureSheet(account: account)
+            case let .event(draft):
+                EventSheet(draft: draft)
+            case let .contact(contact):
+                ContactSheet(contact: contact)
             }
         }
         .font(Fonts.ui(13))
@@ -25,12 +29,15 @@ struct SheetHost: View {
 }
 
 /// Gemeinsamer Rahmen: Titel oben, Inhalt, Knöpfe unten rechts.
-private struct DialogFrame<Content: View>: View {
+struct DialogFrame<Content: View>: View {
     let title: String
     let width: CGFloat
     let primary: String?
     var primaryEnabled = true
     var cancel = "Abbrechen"
+    /// Knopf links unten, etwa „Löschen“.
+    var extra: String? = nil
+    var onExtra: () -> Void = {}
     let onPrimary: () -> Void
     let onCancel: () -> Void
     @ViewBuilder let content: () -> Content
@@ -43,6 +50,9 @@ private struct DialogFrame<Content: View>: View {
                 .padding(.bottom, 14)
             content()
             HStack(spacing: 8) {
+                if let extra {
+                    Button(extra, action: onExtra).buttonStyle(SoftButtonStyle(palette: p))
+                }
                 Spacer()
                 Button(cancel, action: onCancel)
                     .buttonStyle(SoftButtonStyle(palette: p))
@@ -63,7 +73,7 @@ private struct DialogFrame<Content: View>: View {
     }
 }
 
-private func labeled<Content: View>(_ header: String, @ViewBuilder _ content: () -> Content) -> some View {
+func labeled<Content: View>(_ header: String, @ViewBuilder _ content: () -> Content) -> some View {
     VStack(alignment: .leading, spacing: 5) {
         Text(header).font(Fonts.ui(12.5)).opacity(0.85)
         content()

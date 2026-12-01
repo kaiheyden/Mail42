@@ -245,6 +245,8 @@ struct SidebarRow: View {
         case .waiting: return Color(hex: "#9B7FE6")
         case .attachment: return Color(hex: "#2FA9A0")
         case .scheduled: return Color(hex: "#E0719A")
+        case .calendar: return Color(hex: "#E8833A")
+        case .contacts: return Color(hex: "#22A06B")
         case .sent: return Color(hex: "#4C9BE8")
         case .drafts: return Color(hex: "#D49A3A")
         case .trash: return p.danger

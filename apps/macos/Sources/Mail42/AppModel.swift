@@ -243,6 +243,9 @@ final class AppModel: ObservableObject {
             await showFolderSort()
         case "attachments":
             navigate("attachments")
+        case "newsletter":
+            let letter = rows.first { $0.subject.contains("Videoüberwachung") && $0.sender.contains("aktuell") } ?? rows.first
+            navigate("all-inboxes", select: letter?.id ?? 0)
         case "settings", "updates":
             openSettings()
         case "game":

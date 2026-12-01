@@ -65,6 +65,7 @@ jobs:
           shot schreiben --view=compose --theme=light --no-intro
           shot kacheln --view=widgets --theme=light --no-intro
           shot einstellungen --view=settings --theme=light --no-intro
+          shot newsletter --view=newsletter --theme=light --no-intro
           shot anhaenge --view=attachments --theme=light --no-intro
           shot updates --view=updates --theme=light --no-intro
           shot signatur --view=signature --theme=light --no-intro

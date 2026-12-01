@@ -185,6 +185,22 @@ struct ReaderView: View {
                     }
                 }
             }
+            // Newsletter: abbestellen mit einem Klick (nutzt nur die Angaben des Absenders in den Kopfzeilen).
+            let way = d.unsubscribe
+            if way != UnsubscribeWay.none {
+                HStack(spacing: 8) {
+                    Image(systemName: "newspaper").font(.system(size: 11)).foregroundColor(p.textTertiary)
+                    Text(way == .done ? "Von diesem Newsletter hast du dich abgemeldet." : "Das ist ein Newsletter.")
+                        .font(Fonts.ui(12)).foregroundColor(p.textTertiary)
+                    if way == .oneClick || way == .mail || way == .web {
+                        LinkButton(title: "Abmelden", palette: p) { Task { await model.unsubscribe() } }
+                            .disabled(model.unsubscribing)
+                            .help(way == .oneClick ? "Meldet dich direkt beim Absender ab."
+                                  : way == .mail ? "Schickt dem Absender in deinem Namen eine Abmelde-Mail."
+                                  : "Öffnet die Abmeldeseite des Absenders im Browser.")
+                    }
+                }
+            }
         }
     }
 }

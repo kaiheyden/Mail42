@@ -585,6 +585,30 @@ final class ReaderModel: ObservableObject {
         a.mimeType.lowercased() == "application/pdf" || a.name.lowercased().hasSuffix(".pdf")
     }
 
+    /// Ist gerade eine Abmeldung unterwegs? (kein doppeltes Abmelden durch Doppelklick)
+    @Published var unsubscribing = false
+
+    /// Vom Newsletter abmelden. Muss der Absender dafür eine Webseite zeigen, öffnet sie sich im Browser.
+    func unsubscribe() async {
+        guard let d = detail, !unsubscribing else { return }
+        let id = d.id
+        unsubscribing = true
+        defer { unsubscribing = false }
+        do {
+            let outcome = try await AppCore.run { try $0.unsubscribe(messageId: id) }
+            if !outcome.openUrl.isEmpty {
+                if !Shell.open(outcome.openUrl) { AppModel.shared.showMessage("Die Abmeldeseite ließ sich nicht öffnen.") ; return }
+                AppModel.shared.showMessage(outcome.message)
+                return
+            }
+            AppModel.shared.showMessage(outcome.message)
+            if detail?.id == id { await reload() }
+        } catch {
+            Log.write("Abmelden: \(error.text)")
+            AppModel.shared.showMessage(error.text)
+        }
+    }
+
     func openAttachment(_ index: Int) async {
         guard let d = detail, index >= 0, index < d.attachments.count else { return }
         let a = d.attachments[index]

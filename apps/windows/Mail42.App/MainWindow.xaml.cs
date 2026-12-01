@@ -56,10 +56,14 @@ public sealed partial class MainWindow : Window
             Log.Write("Symbol: " + e.Message);
         }
         PlaceWindow();
-        if (LaunchOptions.Current.Maximized && AppWindow.Presenter is OverlappedPresenter presenter)
+        if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
-            presenter.Maximize();
+            // Kleiner lässt sich das Fenster nicht ziehen: Darunter hätten Liste und Lesebereich keinen Platz mehr.
+            presenter.PreferredMinimumWidth = 940;
+            presenter.PreferredMinimumHeight = 600;
+            if (LaunchOptions.Current.Maximized) presenter.Maximize();
         }
+        Root.SizeChanged += (_, _) => UpdateCompactLayout();
 
         var sidebar = ThemeService.Light.metrics.sidebarWidth;
         Nav.OpenPaneLength = sidebar;
@@ -150,6 +154,21 @@ public sealed partial class MainWindow : Window
     public bool IsDark => Root.ActualTheme == ElementTheme.Dark;
 
     public XamlRoot XamlRootForDialogs => Root.XamlRoot;
+
+    /// <summary>
+    /// Im kleinen Fenster rücken Seitenleiste und Titelleiste zusammen, damit Liste und Lesebereich
+    /// genug Platz behalten.
+    /// </summary>
+    private void UpdateCompactLayout()
+    {
+        var width = Root.ActualWidth;
+        if (width <= 0) return;
+        var full = ThemeService.Light.metrics.sidebarWidth;
+        var pane = width < 1100 ? Math.Min(full, 188) : width < 1300 ? Math.Min(full, 208) : full;
+        if (Math.Abs(Nav.OpenPaneLength - pane) > 0.5) Nav.OpenPaneLength = pane;
+        CompanyLabel.MaxWidth = width < 1200 ? 130 : 260;
+        StatusText.MaxWidth = width < 1200 ? 130 : 220;
+    }
 
     private void PlaceWindow()
     {
@@ -393,7 +412,7 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>Kopf eines Kontos in der Seitenleiste: Logo (oder Farbpunkt) und Name, z. B. „Google“ oder „Klug“.</summary>
-    private static NavigationViewItem MakeAccountHeader(SidebarSection section)
+    private NavigationViewItem MakeAccountHeader(SidebarSection section)
     {
         IconElement icon = new FontIcon { Glyph = "\uECCC", FontSize = 15, Foreground = Ui.Brush(string.IsNullOrEmpty(section.color) ? "#8E8E93" : section.color) };
         try
@@ -407,7 +426,7 @@ public sealed partial class MainWindow : Window
         {
             Log.Write("Logo: " + e.Message);
         }
-        return new NavigationViewItem
+        var header = new NavigationViewItem
         {
             Content = new TextBlock { Text = section.title, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
             Icon = icon,
@@ -415,6 +434,23 @@ public sealed partial class MainWindow : Window
             IsTabStop = false,
             Margin = new Thickness(0, 10, 0, 0),
         };
+        // Klick oder Rechtsklick auf das Konto: Name und eigenes Icon (statt des Farbpunkts) festlegen.
+        var look = new MenuFlyoutItem { Text = "Name und Icon ändern …", Icon = new FontIcon { Glyph = "\uE91B" } };
+        look.Click += async (_, _) =>
+        {
+            if (await AccountLook.EditAsync(Root.XamlRoot, Root.ActualTheme, section.accountId, section.title, section.logo))
+            {
+                await RefreshSidebarAsync();
+            }
+        };
+        var menu = new MenuFlyout();
+        menu.Items.Add(look);
+        header.ContextFlyout = menu;
+        header.Tapped += (_, _) => menu.ShowAt(header);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(header, "Account_" + section.accountId);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(header, section.title);
+        ToolTipService.SetToolTip(header, "Klicken, um Name und Icon dieses Kontos zu ändern");
+        return header;
     }
 
     private static NavigationViewItem MakeItem(SidebarItem item)

@@ -14,6 +14,8 @@ public sealed class LaunchOptions
     public string? Theme { get; private set; }
     public bool NoIntro { get; private set; }
     public bool Maximized { get; private set; }
+    /// <summary>Nur für die automatischen Klicktests: die Startseite schreibt auf, wo ihre Knöpfe liegen.</summary>
+    public bool TestHooks { get; private set; }
 
     public static LaunchOptions Current { get; } = Parse(Environment.GetCommandLineArgs().Skip(1));
 
@@ -32,6 +34,7 @@ public sealed class LaunchOptions
                 case "--theme": o.Theme = value?.ToLowerInvariant(); break;
                 case "--no-intro": o.NoIntro = true; break;
                 case "--maximized": o.Maximized = true; break;
+                case "--test-hooks": o.TestHooks = true; break;
             }
         }
         return o;

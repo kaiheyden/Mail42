@@ -21,6 +21,8 @@ public static class M42Input {
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr handle);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr handle, int command);
+    [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr handle, int x, int y, int width, int height, bool repaint);
     public static void Click(int x, int y) {
         SetCursorPos(x, y);
         Thread.Sleep(600); // der Zeiger ruht kurz auf dem Ziel, wie bei einem Menschen
@@ -104,14 +106,39 @@ function Open-Nav([string]$key) {
     $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
 }
 
-# Wahr, wenn die (dunkle) Startseite das Fenster füllt.
+# Wo Knöpfe und Kacheln der Startseite auf dem Bildschirm liegen. Die App schreibt das mit --test-hooks
+# selbst auf (links;oben;rechts;unten), weil die Bedienhilfen von Windows die Startseite nicht sehen.
+# Die Liste ist leer, solange die Startseite nicht zu sehen ist.
+function Home-Positions {
+    $map = @{}
+    $file = Join-Path $script:DataDir "home-positions.txt"
+    try {
+        if (Test-Path $file) {
+            foreach ($line in @(Get-Content $file -ErrorAction Stop)) {
+                $p = $line.Split(";")
+                if ($p.Count -eq 5) { $map[$p[0]] = @([int]$p[1], [int]$p[2], [int]$p[3], [int]$p[4]) }
+            }
+        }
+    } catch { }
+    return $map
+}
+
 function Home-Shown {
-    $bitmap = New-Object System.Drawing.Bitmap 1, 1
-    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-    $graphics.CopyFromScreen(300, 600, 0, 0, (New-Object System.Drawing.Size 1, 1))
-    $pixel = $bitmap.GetPixel(0, 0)
-    $graphics.Dispose(); $bitmap.Dispose()
-    return (([int]$pixel.R + [int]$pixel.G + [int]$pixel.B) -lt 150)
+    return (Home-Positions).ContainsKey("page")
+}
+
+# Schlüssel der Kacheln, die sich anklicken lassen; der Posteingang zuerst.
+function Home-Tiles {
+    $names = @((Home-Positions).Keys | Where-Object { $_ -like "tile:?*" } | Sort-Object { if ($_ -eq "tile:all-inboxes") { 0 } else { 1 } }, { $_ })
+    return , $names
+}
+
+# Mit der echten Maus mitten auf einen Knopf oder eine Kachel der Startseite klicken.
+function Click-Home([string]$name) {
+    $map = Home-Positions
+    if (-not $map.ContainsKey($name)) { throw "Auf der Startseite fehlt '$name'" }
+    $r = $map[$name]
+    Click-Screen ([int](($r[0] + $r[2]) / 2)) ([int](($r[1] + $r[3]) / 2))
 }
 
 function Show-Home {
@@ -234,7 +261,8 @@ function Test([string]$name, [scriptblock]$body) {
 # ---------------------------------------------------------------- Start
 
 $data = Join-Path $env:TEMP ("m42-klicktest-" + [Guid]::NewGuid().ToString("N"))
-$app = Start-Process -FilePath $Exe -ArgumentList "--data-dir=$data", "--demo", "--no-intro", "--maximized", "--view=inbox", "--theme=light" -PassThru
+$script:DataDir = $data
+$app = Start-Process -FilePath $Exe -ArgumentList "--data-dir=$data", "--demo", "--no-intro", "--maximized", "--view=inbox", "--theme=light", "--test-hooks" -PassThru
 $script:AppPid = $app.Id
 
 try {
@@ -321,18 +349,61 @@ try {
         Close-Window $viewer
     }
 
-    # Die Startseite wird mit echten Mausklicks bedient, an festen Stellen des maximierten Fensters
-    # (1920 x 1080). Ob sie zu sehen ist, zeigt die Farbe: Die Startseite ist dunkel, alles andere
-    # in diesem Test hell. Ändert sich die Anordnung der Startseite, müssen die Stellen hier mit.
+    Test "Mails markieren: Kreis an der Mail, alle auswählen, Auswahl aufheben" {
+        $selection = [System.Windows.Automation.SelectionItemPattern]::Pattern
+        function Marked { return @((Get-Rows) | Where-Object { $_.GetCurrentPattern($selection).Current.IsSelected }).Count }
+        Open-Row (Get-Rows)[0] | Out-Null
+        if ((Marked) -ne 1) { throw "Nach dem Öffnen einer Mail sind $(Marked) Mails markiert statt einer" }
+
+        # Der Kreis vorn an einer anderen Mail nimmt sie dazu, ohne die erste zu verlieren (echter Mausklick).
+        $circle = Need (Find-One (Both (ByType $Type::Button) (ByName "Mail markieren")) (Get-Rows)[2]) "An der Mail fehlt der Kreis zum Markieren"
+        $box = $circle.Current.BoundingRectangle
+        Click-Screen ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+        Need (Wait-For { if ((Marked) -eq 2) { $true } } 6) "Nach dem Klick auf den Kreis sind $(Marked) Mails markiert statt zwei" | Out-Null
+        Need (Wait-For { Find-One (ByName "2 Mails ausgewählt") $script:Main } 6) "Rechts steht nicht, dass 2 Mails ausgewählt sind" | Out-Null
+        Need (Wait-For { Find-One (ById "ActionDelete") $script:Main } 4) "Für die markierten Mails fehlt der Knopf Löschen" | Out-Null
+        Save-Shot "markieren-zwei.png"
+        # Noch ein Klick auf denselben Kreis nimmt die Mail wieder heraus.
+        Click-Screen ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+        Need (Wait-For { if ((Marked) -eq 1) { $true } } 6) "Der zweite Klick auf den Kreis hat die Markierung nicht entfernt" | Out-Null
+
+        # Der Knopf zum Auswählen aller Mails steht sichtbar über der Liste.
+        $all = Need (Find-One (ById "SelectAll") $script:Main) "Über der Liste fehlt der Knopf zum Auswählen aller Mails"
+        if ((Name-Of $all) -ne "Alle auswählen") { throw "Der Knopf über der Liste heißt '$(Name-Of $all)' statt 'Alle auswählen'" }
+        $count = (Get-Rows).Count
+        Click $all
+        Need (Wait-For { if ((Marked) -ge $count -and (Marked) -ge 5) { $true } } 6) "Nach 'Alle auswählen' sind nur $(Marked) von $count Mails markiert" | Out-Null
+        Need (Wait-For { $b = Find-One (ById "SelectAll") $script:Main; if ($b -and (Name-Of $b) -like "* ausgewählt") { $b } } 6) "Über der Liste steht nicht, wie viele Mails ausgewählt sind" | Out-Null
+        Save-Shot "markieren-alle.png"
+        Click (Need (Wait-For { Find-One (ById "ClearSelection") $script:Main } 4) "Der Knopf 'Auswahl aufheben' fehlt")
+        Need (Wait-For { if ((Marked) -eq 0) { $true } } 6) "'Auswahl aufheben' hat die Markierung nicht entfernt" | Out-Null
+        Need (Wait-For { $b = Find-One (ById "SelectAll") $script:Main; if ($b -and (Name-Of $b) -eq "Alle auswählen") { $b } } 6) "Nach dem Aufheben steht über der Liste nicht wieder 'Alle auswählen'" | Out-Null
+        Open-Row (Get-Rows)[0] | Out-Null
+    }
+
+    Test "Konto in der Seitenleiste: Name und Icon ändern" {
+        $account = Need ((Find-All (ByType $Type::ListItem) $script:Main) | Where-Object { $_.Current.AutomationId -like "Account_*" } | Select-Object -First 1) "In der Seitenleiste steht kein Konto"
+        $box = $account.Current.BoundingRectangle
+        Click-Screen ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+        $entry = Wait-For { (Find-All (ByType $Type::MenuItem)) | Where-Object { (Name-Of $_) -like "Name und Icon*" } | Select-Object -First 1 } 6
+        Click (Need $entry "Der Klick auf das Konto bietet 'Name und Icon ändern' nicht an")
+        Need (Wait-For { Find-One (Both (ByType $Type::Button) (ByName "Icon entfernen")) } 8) "Der Dialog für Name und Icon ist nicht aufgegangen" | Out-Null
+        Save-Shot "konto-icon.png"
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Abbrechen"))) "Im Dialog fehlt 'Abbrechen'")
+        Need (Wait-For { if (-not (Find-One (Both (ByType $Type::Button) (ByName "Icon entfernen")))) { $true } } 6) "Der Dialog lässt sich nicht schließen" | Out-Null
+    }
+
+    # Die Startseite wird mit echten Mausklicks bedient. Wo ihre Knöpfe und Kacheln liegen, schreibt die App
+    # selbst auf (siehe Home-Positions), damit die Klicks auch nach einer Änderung der Anordnung treffen.
     Test "Von der Startseite in die Mailansicht und zurück" {
         Show-Home
-        Click-Screen 1268 151   # Knopf "Zu den Mails"
+        Click-Home "mails"
         Need (Wait-For { if (-not (Home-Shown)) { $true } } 8) "Nach dem Klick auf den Knopf zu den Mails bleibt die Startseite stehen" | Out-Null
         if ($app.HasExited) { throw "Mail42 ist beim Klick auf den Knopf zu den Mails abgestürzt (Exitcode $($app.ExitCode))" }
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Nach dem Klick auf den Knopf zu den Mails erscheint die Mailliste nicht" | Out-Null
         # Zurück zur Startseite und von dort in die Einstellungen.
         Show-Home
-        Click-Screen 1469 151   # Knopf "Einstellungen"
+        Click-Home "settings"
         Need (Wait-For { if (-not (Home-Shown)) { $true } } 8) "Nach dem Klick auf Einstellungen bleibt die Startseite stehen" | Out-Null
         if ($app.HasExited) { throw "Mail42 ist beim Öffnen der Einstellungen von der Startseite abgestürzt (Exitcode $($app.ExitCode))" }
         Need (Wait-For { Find-One (ByName "Darstellung") $script:Main }) "Die Einstellungen erscheinen nicht" | Out-Null
@@ -340,19 +411,69 @@ try {
 
     Test "Kachel auf der Startseite öffnet ihre Mails" {
         Show-Home
-        Click-Screen 1190 450   # Kachel "Posteingang"
+        $tiles = Home-Tiles
+        if ($tiles.Count -lt 2) { throw "Auf der Startseite stehen nur $($tiles.Count) anklickbare Kacheln" }
+        Write-Host ("        Kacheln: " + ($tiles -join ", "))
+        Click-Home $tiles[0]
         Start-Sleep -Seconds 2
         if ($app.HasExited) { throw "Mail42 ist beim Klick auf die Kachel abgestürzt (Exitcode $($app.ExitCode))" }
-        Need (Wait-For { if (-not (Home-Shown)) { $true } } 8) "Nach dem Klick auf die Kachel bleibt die Startseite stehen" | Out-Null
+        Need (Wait-For { if (-not (Home-Shown)) { $true } } 8) "Nach dem Klick auf die Kachel $($tiles[0]) bleibt die Startseite stehen" | Out-Null
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Nach dem Klick auf die Kachel erscheint die Mailliste nicht" | Out-Null
-        # Dasselbe mit der großen Kachel, damit der Wechsel hin und zurück sicher sitzt.
+        # Dasselbe mit einer zweiten Kachel, damit der Wechsel hin und zurück sicher sitzt.
         Show-Home
-        Click-Screen 760 350    # Kachel "Wichtig"
+        Click-Home $tiles[1]
         Start-Sleep -Seconds 2
-        if ($app.HasExited) { throw "Mail42 ist beim Klick auf die Kachel Wichtig abgestürzt (Exitcode $($app.ExitCode))" }
-        Need (Wait-For { if (-not (Home-Shown)) { $true } } 8) "Nach dem Klick auf die Kachel Wichtig bleibt die Startseite stehen" | Out-Null
+        if ($app.HasExited) { throw "Mail42 ist beim Klick auf die Kachel $($tiles[1]) abgestürzt (Exitcode $($app.ExitCode))" }
+        Need (Wait-For { if (-not (Home-Shown)) { $true } } 8) "Nach dem Klick auf die Kachel $($tiles[1]) bleibt die Startseite stehen" | Out-Null
         Open-Nav "all-inboxes"
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
+    }
+
+    # Aus dem Vollbild in ein kleines Fenster: Alles muss weiter auf einen Blick zu sehen sein.
+    Test "Kleines Fenster: Startseite und Mailansicht passen hinein" {
+        $handle = [IntPtr]$script:Main.Current.NativeWindowHandle
+        try {
+            [M42Input]::ShowWindow($handle, 9) | Out-Null      # aus dem Vollbild holen
+            Start-Sleep -Milliseconds 500
+            [M42Input]::MoveWindow($handle, 60, 40, 1120, 700, $true) | Out-Null
+            Start-Sleep -Seconds 1
+            Show-Home
+            Start-Sleep -Seconds 1
+            Save-Shot "klein-startseite.png"
+            $map = Home-Positions
+            $page = $map["page"]
+            Write-Host ("        Seite: " + ($page -join ","))
+            $checked = 0
+            foreach ($name in $map.Keys) {
+                if ($name -eq "page") { continue }
+                $r = $map[$name]
+                if ($r[0] -lt $page[0] - 1 -or $r[1] -lt $page[1] - 1 -or $r[2] -gt $page[2] + 1 -or $r[3] -gt $page[3] + 1) {
+                    throw "Im kleinen Fenster ragt '$name' aus der Startseite heraus ($($r -join ',') in $($page -join ','))"
+                }
+                $checked++
+            }
+            if ($checked -lt 4) { throw "Im kleinen Fenster sind nur $checked Teile der Startseite zu sehen" }
+            Click-Home (Home-Tiles)[0]
+            Need (Wait-For { if (-not (Home-Shown)) { $true } } 8) "Im kleinen Fenster führt die Kachel nicht in die Mailansicht" | Out-Null
+            Need (Wait-For { if ((Get-Rows).Count -ge 3) { $true } } 15) "Im kleinen Fenster erscheint die Mailliste nicht" | Out-Null
+            Open-Row (Get-Rows)[0] | Out-Null
+            Start-Sleep -Milliseconds 800
+            Save-Shot "klein-mailansicht.png"
+            # Jeder Knopf über der Mail muss ganz im Fenster liegen, auch der letzte (Drucken).
+            $window = $script:Main.Current.BoundingRectangle
+            foreach ($id in @("ActionReply", "ActionDelete", "ActionMove")) {
+                $button = Need (Find-One (ById $id) $script:Main) "Im kleinen Fenster fehlt der Knopf $id"
+                $b = $button.Current.BoundingRectangle
+                if ($b.Right -gt $window.Right -or $b.Width -lt 10) { throw "Im kleinen Fenster ragt der Knopf $id aus dem Fenster" }
+            }
+            $print = Need (Find-One (Both (ByType $Type::Button) (ByName "Drucken")) $script:Main) "Im kleinen Fenster fehlt der Knopf Drucken"
+            $b = $print.Current.BoundingRectangle
+            if ($b.Right -gt $window.Right -or $b.Width -lt 10) { throw "Im kleinen Fenster ragt der Knopf Drucken aus dem Fenster ($($b.Right) > $($window.Right))" }
+        }
+        finally {
+            [M42Input]::ShowWindow($handle, 3) | Out-Null      # zurück ins Vollbild
+            Start-Sleep -Seconds 1
+        }
     }
 
     Test "Die App läuft danach noch" {
@@ -365,13 +486,14 @@ try {
     Test "Frisch gestartet: erster Klick auf eine Kachel" {
         if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
         Start-Sleep -Seconds 2
-        $fresh = Start-Process -FilePath $Exe -ArgumentList "--data-dir=$data", "--demo", "--no-intro", "--maximized", "--theme=light" -PassThru
+        Remove-Item (Join-Path $data "home-positions.txt") -ErrorAction SilentlyContinue
+        $fresh = Start-Process -FilePath $Exe -ArgumentList "--data-dir=$data", "--demo", "--no-intro", "--maximized", "--theme=light", "--test-hooks" -PassThru
         $script:AppPid = $fresh.Id
         $script:Main = Wait-For { Get-AppWindows | Where-Object { (Name-Of $_) -eq "Mail42" } | Select-Object -First 1 } 30
         Need $script:Main "Das Hauptfenster erscheint nach dem Neustart nicht" | Out-Null
         Need (Wait-For { if (Home-Shown) { $true } } 20) "Nach dem Start erscheint die Startseite nicht" | Out-Null
         Start-Sleep -Seconds 3
-        Click-Screen 1190 450   # Kachel "Posteingang"
+        Click-Home (Home-Tiles)[0]
         Start-Sleep -Seconds 2
         if ($fresh.HasExited) { throw "Mail42 ist beim ersten Klick auf eine Kachel abgestürzt (Exitcode $($fresh.ExitCode))" }
         Need (Wait-For { if (-not (Home-Shown)) { $true } } 8) "Nach dem Klick auf die Kachel bleibt die Startseite stehen" | Out-Null

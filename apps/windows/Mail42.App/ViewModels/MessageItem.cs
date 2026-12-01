@@ -77,7 +77,45 @@ public sealed class MessageItem : INotifyPropertyChanged
         }
     }
 
-    public double UnreadDotOpacity => _unread ? 1 : 0;
+    public double UnreadDotOpacity => _unread && CheckOpacity == 0 ? 1 : 0;
+
+    private bool _checked;
+    private bool _hover;
+
+    /// <summary>Wahr, wenn die Mail zu einer Auswahl aus mehreren gehört: Der Kreis vorn ist dann gefüllt.</summary>
+    public bool Checked
+    {
+        get => _checked;
+        set
+        {
+            if (_checked == value) return;
+            _checked = value;
+            OnChanged();
+            CheckChanged();
+        }
+    }
+
+    /// <summary>Wahr, solange der Mauszeiger über der Zeile steht: Der Kreis zum Markieren wird sichtbar.</summary>
+    public bool Hover
+    {
+        get => _hover;
+        set
+        {
+            if (_hover == value) return;
+            _hover = value;
+            CheckChanged();
+        }
+    }
+
+    public double CheckOpacity => _checked || _hover ? 1 : 0;
+    public double CheckMarkOpacity => _checked ? 1 : 0;
+
+    private void CheckChanged()
+    {
+        OnChanged(nameof(CheckOpacity));
+        OnChanged(nameof(CheckMarkOpacity));
+        OnChanged(nameof(UnreadDotOpacity));
+    }
     public FontWeight StrongWeight => _unread ? FontWeights.SemiBold : FontWeights.Normal;
     public Visibility FlagVisibility => Ui.Visible(_flagged);
 

@@ -11,8 +11,9 @@
         </Grid.RowDefinitions>
 
         <!-- Werkzeugleiste: gilt für die geöffnete Mail oder für alle ausgewählten. Nur, was schon funktioniert. -->
-        <Border x:Name="Toolbar" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,0,0,1" Visibility="Collapsed">
-            <StackPanel Height="48" Padding="16,0,16,0" Orientation="Horizontal" Spacing="2">
+        <!-- Wird es eng, zeigen die Knöpfe nur noch ihr Symbol (ReaderView.xaml.cs, UpdateToolbarLabels). -->
+        <Border x:Name="Toolbar" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,0,0,1" SizeChanged="Toolbar_SizeChanged" Visibility="Collapsed">
+            <StackPanel x:Name="ToolbarPanel" Height="48" Padding="16,0,16,0" Orientation="Horizontal" Spacing="2">
                 <!-- Antworten gibt es nur für genau eine Mail -->
                 <StackPanel x:Name="ReplyButtons" Orientation="Horizontal" Spacing="2">
                     <Button Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"

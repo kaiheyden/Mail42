@@ -69,17 +69,29 @@
                     <Button x:Name="ChipAll" Click="Chip_Click" Content="Alle" Style="{StaticResource Chip}" Tag="all" />
                     <Button x:Name="ChipUnread" Click="Chip_Click" Content="Ungelesen" Style="{StaticResource Chip}" Tag="unread" />
                     <Button x:Name="ChipImportant" Click="Chip_Click" Content="Wichtig" Style="{StaticResource Chip}" Tag="important" />
-                    <!-- Mehrere Mails markieren: sichtbar als Knopf, mit Häkchen an jeder Mail -->
-                    <Button x:Name="SelectButton" Margin="10,0,0,0" Background="Transparent" BorderBrush="{ThemeResource M42Separator}"
-                            Click="SelectMode_Click" Style="{StaticResource Chip}"
-                            ToolTipService.ToolTip="Mehrere Mails markieren, um sie zusammen zu löschen oder abzulegen. Geht auch mit Strg oder Umschalt beim Klicken.">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <FontIcon FontSize="11" Glyph="&#xE762;" />
-                            <TextBlock x:Name="SelectLabel" FontSize="12" Text="Auswählen" />
+                </StackPanel>
+                <!-- Mehrere Mails markieren wie in Outlook: Kreis vorn an jeder Mail (erscheint beim Überfahren),
+                     Strg+Klick, Umschalt+Klick, Strg+A und hier „Alle auswählen“. -->
+                <StackPanel Margin="-4,-2,0,-4" Orientation="Horizontal" Spacing="2">
+                    <Button x:Name="SelectAllButton" Height="26" MinHeight="26" Padding="4,0,8,0" AutomationProperties.AutomationId="SelectAll"
+                            AutomationProperties.Name="Alle auswählen" Background="Transparent" BorderThickness="0" Click="SelectAll_Click"
+                            ToolTipService.ToolTip="Alle Mails dieser Liste markieren (Strg+A)">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Grid Width="16" Height="16" VerticalAlignment="Center">
+                                <Ellipse Stroke="{ThemeResource M42TextSecondary}" StrokeThickness="1.2" />
+                                <Grid x:Name="SelectAllMark" Opacity="0">
+                                    <Ellipse Fill="{ThemeResource M42Accent}" />
+                                    <FontIcon FontSize="9" Foreground="{ThemeResource M42OnAccent}" Glyph="&#xE73E;" />
+                                </Grid>
+                            </Grid>
+                            <TextBlock x:Name="SelectAllLabel" VerticalAlignment="Center" FontSize="12"
+                                       Foreground="{ThemeResource M42TextSecondary}" Text="Alle auswählen" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="SelectAllButton" Background="Transparent" BorderBrush="{ThemeResource M42Separator}" Click="SelectAll_Click"
-                            Content="Alle markieren" Style="{StaticResource Chip}" Visibility="Collapsed" />
+                    <Button x:Name="ClearSelectionButton" Height="26" MinHeight="26" Padding="8,0,8,0" AutomationProperties.AutomationId="ClearSelection"
+                            Background="Transparent" BorderThickness="0" Click="ClearSelection_Click" Visibility="Collapsed">
+                        <TextBlock FontSize="12" Foreground="{ThemeResource M42TextSecondary}" Text="Auswahl aufheben" />
+                    </Button>
                 </StackPanel>
             </StackPanel>
 
@@ -127,13 +139,27 @@
                 </ListView.ItemContainerStyle>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="vm:MessageItem">
-                        <Grid Padding="{StaticResource M42RowPadding}" ColumnSpacing="10">
+                        <Grid Padding="{StaticResource M42RowPadding}" Background="Transparent" PointerCanceled="Row_PointerExited"
+                              PointerEntered="Row_PointerEntered" PointerExited="Row_PointerExited">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="18" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Ellipse Width="8" Height="8" Margin="0,6,0,0" VerticalAlignment="Top"
+                            <Ellipse Width="8" Height="8" Margin="0,6,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
                                      Fill="{ThemeResource M42UnreadDot}" Opacity="{x:Bind UnreadDotOpacity, Mode=OneWay}" />
+                            <!-- Kreis zum Markieren: erscheint beim Überfahren und bleibt, solange mehrere Mails markiert sind. -->
+                            <Button Width="18" Height="20" MinWidth="0" MinHeight="0" Margin="-4,0,0,0" Padding="0" HorizontalAlignment="Left"
+                                    VerticalAlignment="Top" AutomationProperties.Name="Mail markieren" Background="Transparent"
+                                    BorderThickness="0" Click="RowCheck_Click" IsTabStop="False"
+                                    Opacity="{x:Bind CheckOpacity, Mode=OneWay}" ToolTipService.ToolTip="Markieren">
+                                <Grid Width="16" Height="16">
+                                    <Ellipse Fill="{ThemeResource M42List}" Stroke="{ThemeResource M42TextSecondary}" StrokeThickness="1.2" />
+                                    <Grid Opacity="{x:Bind CheckMarkOpacity, Mode=OneWay}">
+                                        <Ellipse Fill="{ThemeResource M42Accent}" />
+                                        <FontIcon FontSize="9" Foreground="{ThemeResource M42OnAccent}" Glyph="&#xE73E;" />
+                                    </Grid>
+                                </Grid>
+                            </Button>
                             <StackPanel Grid.Column="1" Spacing="2">
                                 <Grid ColumnSpacing="6">
                                     <Grid.ColumnDefinitions>

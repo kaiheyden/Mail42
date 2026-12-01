@@ -199,6 +199,7 @@ public sealed partial class MailView : UserControl
     private async Task ApplySelectionAsync()
     {
         _markReadDelay.Stop();
+        UpdateSelectionUi();
         var items = Selected;
         if (items.Count == 0)
         {
@@ -235,10 +236,6 @@ public sealed partial class MailView : UserControl
         }
     }
 
-    private bool _selecting;
-
-    /// <summary>„Auswählen“: Häkchen an jeder Mail, ein Klick markiert oder entfernt die Markierung.</summary>
-    private void SelectMode_Click(object sender, RoutedEventArgs e) => SetSelecting(!_selecting);
 
     /// <summary>Für die Bildschirmfotos: die erste Mail in einem eigenen Fenster öffnen.</summary>
     public void OpenFirstInWindow()
@@ -252,33 +249,47 @@ public sealed partial class MailView : UserControl
     /// <summary>Für die Bildschirmfotos: den ersten Anhang der offenen Mail öffnen.</summary>
     public Task OpenFirstAttachmentAsync() => Reader.OpenAttachmentAsync(0);
 
-    private void SetSelecting(bool on)
-    {
-        if (_selecting == on) return;
-        _selecting = on;
-        var keep = Selected.Select(i => i.Id).ToHashSet();
-        _restoring = true;
-        try
-        {
-            List.SelectionMode = on ? ListViewSelectionMode.Multiple : ListViewSelectionMode.Extended;
-        }
-        finally
-        {
-            _restoring = false;
-        }
-        SelectLabel.Text = on ? "Fertig" : "Auswählen";
-        SelectAllButton.Visibility = Ui.Visible(on);
-        // Platz für „Alle markieren“: die Filter ruhen, solange ausgewählt wird.
-        ChipAll.Visibility = Ui.Visible(!on);
-        ChipUnread.Visibility = Ui.Visible(!on);
-        // Beim Beenden bleibt höchstens eine Mail offen, sonst wäre unklar, was noch markiert ist.
-        SelectIds(on || keep.Count == 1 ? keep : new HashSet<long>());
-    }
-
+    /// <summary>„Alle auswählen“ über der Liste: markiert alle Mails, ein zweiter Klick hebt die Auswahl auf.</summary>
     private void SelectAll_Click(object sender, RoutedEventArgs e)
     {
-        if (List.SelectedItems.Count == _items.Count) List.SelectedItems.Clear();
+        if (_items.Count > 0 && List.SelectedItems.Count == _items.Count) List.SelectedItems.Clear();
         else List.SelectAll();
+    }
+
+    private void ClearSelection_Click(object sender, RoutedEventArgs e) => List.SelectedItems.Clear();
+
+    /// <summary>Der Kreis vorn an einer Mail: nimmt sie zur Auswahl dazu oder wieder heraus, ohne die anderen zu verlieren.</summary>
+    private void RowCheck_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not MessageItem item) return;
+        var index = List.Items.IndexOf(item);
+        if (index < 0) return;
+        var range = new Microsoft.UI.Xaml.Data.ItemIndexRange(index, 1);
+        if (List.SelectedItems.Contains(item)) List.DeselectRange(range);
+        else List.SelectRange(range);
+    }
+
+    private void Row_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is MessageItem item) item.Hover = true;
+    }
+
+    private void Row_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is MessageItem item) item.Hover = false;
+    }
+
+    /// <summary>Kreise an den Mails und die Zeile „Alle auswählen“ an die Auswahl anpassen.</summary>
+    private void UpdateSelectionUi()
+    {
+        var selected = List.SelectedItems.OfType<MessageItem>().ToHashSet();
+        var multi = selected.Count >= 2;
+        foreach (var item in _items) item.Checked = multi && selected.Contains(item);
+        var all = _items.Count > 0 && selected.Count == _items.Count;
+        SelectAllMark.Opacity = all ? 1 : 0;
+        SelectAllLabel.Text = multi ? $"{selected.Count} ausgewählt" : "Alle auswählen";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SelectAllButton, SelectAllLabel.Text);
+        ClearSelectionButton.Visibility = Ui.Visible(multi);
     }
 
     private void Sort_Click(object sender, RoutedEventArgs e)
@@ -358,7 +369,6 @@ public sealed partial class MailView : UserControl
     /// <summary>Doppelklick: die Mail in einem eigenen Fenster öffnen.</summary>
     private void List_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
-        if (_selecting) return;
         if ((e.OriginalSource as FrameworkElement)?.DataContext is not MessageItem item) return;
         e.Handled = true;
         // Ein Entwurf öffnet sich zum Weiterschreiben, alles andere zum Lesen.
@@ -588,6 +598,12 @@ public sealed partial class MailView : UserControl
         static bool Down(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
         var ctrl = Down(VirtualKey.Control);
         var shift = Down(VirtualKey.Shift);
+        if (e.Key == VirtualKey.A && ctrl && !shift)
+        {
+            e.Handled = true;
+            List.SelectAll();
+            return;
+        }
         if (e.Key == VirtualKey.Z && ctrl && !shift)
         {
             e.Handled = true;
@@ -615,14 +631,13 @@ public sealed partial class MailView : UserControl
         await LoadAsync("all-inboxes");
         SelectIds(new HashSet<long> { delete });
         await RunActionAsync("delete");
-        SetSelecting(true);
         SelectIds(select.ToHashSet());
     }
 
     // ---------- Trennlinie zwischen Liste und Lesebereich ----------
 
     private const double MinListWidth = 260;
-    private const double MinReaderWidth = 360;
+    private const double MinReaderWidth = 440;
     private bool _dragging;
     private double _dragStartX;
     private double _dragStartWidth;

@@ -20,8 +20,11 @@
 
     <!-- Startseite im Stil des Leitstands: Begrüßung, Kacheln im Raster, darunter „Alles andere“.
          Die Kacheln lassen sich über „Anpassen“ frei hinzufügen, entfernen, verschieben und in der Größe ändern. -->
-    <ScrollViewer Background="{ThemeResource M42Page}" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel MaxWidth="1120" Margin="32,26,32,40">
+    <!-- Passt die Seite nicht ins Fenster, wird sie im Ganzen verkleinert (HomeView.xaml.cs, UpdateFit), damit
+         alles auf einen Blick zu sehen ist. Erst wenn das zu klein würde, lässt sie sich rollen. -->
+    <ScrollViewer x:Name="Scroller" Background="{ThemeResource M42Page}" HorizontalScrollBarVisibility="Disabled" SizeChanged="Fit_SizeChanged">
+        <Viewbox x:Name="Fit" HorizontalAlignment="Center" VerticalAlignment="Top" Stretch="Uniform" StretchDirection="DownOnly">
+        <StackPanel x:Name="Sheet" Width="1120" Margin="32,26,32,40" SizeChanged="Fit_SizeChanged">
             <Grid ColumnSpacing="16">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -77,5 +80,6 @@
 
             <TextBlock x:Name="Note" Margin="0,24,0,0" FontSize="12" Foreground="{ThemeResource M42TextTertiary}" TextWrapping="Wrap" />
         </StackPanel>
+        </Viewbox>
     </ScrollViewer>
 </UserControl>

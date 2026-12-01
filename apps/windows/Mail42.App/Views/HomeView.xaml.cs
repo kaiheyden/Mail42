@@ -33,6 +33,126 @@ public sealed partial class HomeView : UserControl
     public HomeView()
     {
         InitializeComponent();
+        if (LaunchOptions.Current.TestHooks)
+        {
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                WriteTestPositions();
+            };
+            LayoutUpdated += (_, _) =>
+            {
+                timer.Stop();
+                timer.Start();
+            };
+        }
+    }
+
+    // ---------- Einpassen ins Fenster ----------
+
+    /// <summary>Volle Breite der Seite samt Rand. Breiter wird sie auch auf großen Bildschirmen nicht.</summary>
+    private const double FullWidth = 1184;
+    /// <summary>Schmaler werden die Kacheln nicht angeordnet; darunter wird die Seite verkleinert.</summary>
+    private const double NarrowWidth = 924;
+    /// <summary>Kleiner als so wird nicht verkleinert, sonst wäre die Schrift nicht mehr lesbar. Dann rollt die Seite.</summary>
+    private const double SmallestScale = 0.6;
+    private bool _fitting;
+
+    private void Fit_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateFit();
+
+    /// <summary>
+    /// Sorgt dafür, dass die ganze Startseite ins Fenster passt: Ist das Fenster zu niedrig oder zu schmal,
+    /// wird die Seite im Ganzen verkleinert, statt unten abgeschnitten zu werden.
+    /// </summary>
+    private void UpdateFit()
+    {
+        if (_fitting) return;
+        var viewWidth = Scroller.ActualWidth;
+        var viewHeight = Scroller.ActualHeight;
+        if (viewWidth < 50 || viewHeight < 50) return;
+        _fitting = true;
+        try
+        {
+            double HeightAt(double total)
+            {
+                Sheet.Width = total - 64;
+                Sheet.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+                return Math.Max(1, Sheet.DesiredSize.Height);
+            }
+
+            var total = Math.Clamp(viewWidth, NarrowWidth, FullWidth);
+            var height = HeightAt(total);
+            var scale = Math.Clamp(Math.Min(viewWidth / total, viewHeight / height), SmallestScale, 1);
+            if (scale < 1)
+            {
+                // Verkleinert ist in der Breite wieder Platz: den nutzen, dann brechen Texte seltener um.
+                total = Math.Clamp(viewWidth / scale, NarrowWidth, FullWidth);
+                height = HeightAt(total);
+                scale = Math.Clamp(Math.Min(viewWidth / total, viewHeight / height), SmallestScale, 1);
+            }
+            Fit.Width = Math.Floor(total * scale);
+            Fit.Height = Math.Floor(height * scale);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Startseite einpassen: " + ex.Message);
+        }
+        finally
+        {
+            _fitting = false;
+        }
+    }
+
+    // ---------- Für die automatischen Klicktests ----------
+
+    private string _lastPositions = string.Empty;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ClientToScreen(IntPtr window, ref Windows.Graphics.PointInt32 point);
+
+    /// <summary>
+    /// Schreibt auf, wo Knöpfe und Kacheln der Startseite auf dem Bildschirm liegen (nur mit --test-hooks).
+    /// Die Klicktests klicken dann mit der echten Maus genau dorthin und prüfen, ob alles ins Fenster passt.
+    /// </summary>
+    private void WriteTestPositions()
+    {
+        try
+        {
+            if (App.Window == null || XamlRoot == null) return;
+            var file = System.IO.Path.Combine(AppCore.DataDir, "home-positions.txt");
+            var lines = new List<string>();
+            if (Visibility == Visibility.Visible && ActualWidth > 0)
+            {
+                var window = WinRT.Interop.WindowNative.GetWindowHandle(App.Window);
+                var scale = XamlRoot.RasterizationScale;
+                void Add(string name, FrameworkElement element)
+                {
+                    if (element.Visibility != Visibility.Visible || element.ActualWidth <= 0) return;
+                    var box = element.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, element.ActualWidth, element.ActualHeight));
+                    var a = new Windows.Graphics.PointInt32((int)Math.Round(box.Left * scale), (int)Math.Round(box.Top * scale));
+                    var b = new Windows.Graphics.PointInt32((int)Math.Round(box.Right * scale), (int)Math.Round(box.Bottom * scale));
+                    ClientToScreen(window, ref a);
+                    ClientToScreen(window, ref b);
+                    lines.Add($"{name};{a.X};{a.Y};{b.X};{b.Y}");
+                }
+                Add("page", Scroller);
+                Add("mails", MailsButton);
+                Add("settings", SettingsButton);
+                foreach (var child in Tiles.Children)
+                {
+                    if (child is Button { Tag: string key } tile) Add("tile:" + key, tile);
+                }
+            }
+            var text = string.Join("\n", lines);
+            if (text == _lastPositions) return;
+            _lastPositions = text;
+            File.WriteAllText(file, text);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Testpositionen: " + ex.Message);
+        }
     }
 
     /// <summary>
@@ -211,6 +331,7 @@ public sealed partial class HomeView : UserControl
         for (var r = 0; r < rows; r++) Tiles.RowDefinitions.Add(new RowDefinition { Height = new GridLength(RowHeight) });
 
         BuildChips(colors);
+        UpdateFit();
     }
 
     private void BuildChips(ThemeColors colors)

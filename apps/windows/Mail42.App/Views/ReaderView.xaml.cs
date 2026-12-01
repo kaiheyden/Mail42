@@ -25,6 +25,44 @@ public sealed partial class ReaderView : UserControl
     public ReaderView()
     {
         InitializeComponent();
+        ReplyButtons.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => UpdateToolbarLabels());
+        PrintButton.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => UpdateToolbarLabels());
+    }
+
+    private void Toolbar_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateToolbarLabels();
+
+    /// <summary>
+    /// Passt die Leiste mit ihren Beschriftungen nicht in die Breite (kleines Fenster, breite Liste),
+    /// zeigen die Knöpfe nur ihr Symbol. Was sie tun, steht weiter im Hinweis beim Überfahren.
+    /// </summary>
+    private void UpdateToolbarLabels()
+    {
+        try
+        {
+            if (Toolbar.Visibility != Visibility.Visible || Toolbar.ActualWidth <= 0) return;
+            var labels = new List<TextBlock>();
+            void Collect(Panel panel)
+            {
+                foreach (var child in panel.Children)
+                {
+                    if (child is Panel inner) Collect(inner);
+                    else if (child is Button { Content: Panel content })
+                    {
+                        labels.AddRange(content.Children.OfType<TextBlock>());
+                    }
+                }
+            }
+            Collect(ToolbarPanel);
+            foreach (var label in labels) label.Visibility = Visibility.Visible;
+            ToolbarPanel.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            var compact = ToolbarPanel.DesiredSize.Width > Toolbar.ActualWidth;
+            foreach (var label in labels) label.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+            ToolbarPanel.InvalidateMeasure();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Leiste über der Mail: " + ex.Message);
+        }
     }
 
     private async Task EnsureWebAsync()

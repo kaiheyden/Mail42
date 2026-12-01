@@ -290,75 +290,9 @@ public sealed partial class SettingsView : UserControl
     private async void EditLook_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: Account account }) return;
-        try
-        {
-            var logo = account.logo;
-            var name = new TextBox { Header = "Name des Kontos", Text = account.label, PlaceholderText = "Leer lassen für den Namen des Anbieters" };
-            var logoText = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
-            void ShowLogo() => logoText.Text = string.IsNullOrEmpty(logo) ? "Kein Logo, es wird ein Farbpunkt gezeigt." : System.IO.Path.GetFileName(logo);
-            ShowLogo();
-            var choose = new Button { Content = "Logo wählen …" };
-            choose.Click += async (_, _) =>
-            {
-                try
-                {
-                    var picker = new Windows.Storage.Pickers.FileOpenPicker();
-                    WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(App.Window));
-                    foreach (var type in new[] { ".png", ".jpg", ".jpeg", ".ico", ".bmp", ".gif" }) picker.FileTypeFilter.Add(type);
-                    var file = await picker.PickSingleFileAsync();
-                    if (file == null) return;
-                    logo = file.Path;
-                    ShowLogo();
-                }
-                catch (Exception ex)
-                {
-                    Log.Write("Logo wählen: " + ex);
-                }
-            };
-            var clear = new Button { Content = "Logo entfernen" };
-            clear.Click += (_, _) =>
-            {
-                logo = string.Empty;
-                ShowLogo();
-            };
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            buttons.Children.Add(choose);
-            buttons.Children.Add(clear);
-            var content = new StackPanel { Spacing = 12, MinWidth = 380 };
-            content.Children.Add(name);
-            content.Children.Add(buttons);
-            content.Children.Add(logoText);
-            var dialog = new ContentDialog
-            {
-                XamlRoot = XamlRoot,
-                RequestedTheme = ActualTheme,
-                Title = "Name und Logo",
-                Content = content,
-                PrimaryButtonText = "Speichern",
-                CloseButtonText = "Abbrechen",
-                DefaultButton = ContentDialogButton.Primary,
-            };
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-
-            // Das Bild wird in den Datenordner kopiert, damit es bleibt, auch wenn das Original verschwindet.
-            if (!string.IsNullOrEmpty(logo) && logo != account.logo)
-            {
-                var dir = System.IO.Path.Combine(AppCore.DataDir, "Logos");
-                Directory.CreateDirectory(dir);
-                var copy = System.IO.Path.Combine(dir, $"{account.id}-{DateTime.Now:yyyyMMddHHmmss}{System.IO.Path.GetExtension(logo)}");
-                File.Copy(logo, copy, true);
-                logo = copy;
-            }
-            var label = name.Text.Trim();
-            await AppCore.Run(en => en.SetAccountLook(account.id, label, logo));
-            await LoadAccountsAsync();
-            if (App.Window != null) await App.Window.RefreshSidebarAsync();
-        }
-        catch (Exception ex)
-        {
-            Log.Write("Konto anpassen: " + ex);
-            App.Window?.ShowMessage(ex.Message);
-        }
+        if (!await AccountLook.EditAsync(XamlRoot, ActualTheme, account.id, account.label, account.logo)) return;
+        await LoadAccountsAsync();
+        if (App.Window != null) await App.Window.RefreshSidebarAsync();
     }
 
     private async void AddAccount_Click(object sender, RoutedEventArgs e)

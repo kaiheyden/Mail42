@@ -215,6 +215,13 @@ function Open-Row($row) {
     return $subject
 }
 
+# Der Knopf 'Rückgängig' in der Meldung unten rechts, sobald er benutzbar ist.
+function Toast-Undo {
+    $button = Find-One (ById "ToastUndo") $script:Main
+    if ($button -and $button.Current.IsEnabled) { return $button }
+    return $null
+}
+
 function Compose-Windows {
     $found = @()
     foreach ($window in (Get-AppWindows)) {
@@ -353,7 +360,7 @@ try {
         $window = Reply-Window
         Click (Need (Find-One (ById "SendButton") $window) "Im Schreibfenster fehlt 'Senden'")
         Need (Wait-For { if ((Compose-Windows).Count -eq 0) { $true } } 8) "Nach 'Senden' ist das Schreibfenster noch offen" | Out-Null
-        $undo = Need (Wait-For { Find-One (ById "ToastUndo") $script:Main } 5) "Nach 'Senden' fehlt der Knopf 'Rückgängig'"
+        $undo = Need (Wait-For { Toast-Undo } 5) "Nach 'Senden' fehlt der Knopf 'Rückgängig'"
         Save-Shot "senden-rueckgaengig.png"
         Click $undo
         $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 } 8) "'Rückgängig' hat die Mail nicht zurück ins Schreibfenster geholt"
@@ -383,7 +390,7 @@ try {
         Open-Row $row | Out-Null
         Click (Need (Find-One (ById "ActionDelete") $script:Main) "Knopf 'Löschen' fehlt")
         Need (Wait-For { if (-not (Find-Row $name)) { $true } }) "Die gelöschte Mail steht noch in der Liste" | Out-Null
-        Click (Need (Wait-For { Find-One (ById "ToastUndo") $script:Main } 5) "Knopf 'Rückgängig' fehlt")
+        Click (Need (Wait-For { Toast-Undo } 5) "Knopf 'Rückgängig' fehlt")
         Need (Wait-For { Find-Row $name }) "'Rückgängig' hat die Mail nicht zurückgeholt" | Out-Null
     }
 

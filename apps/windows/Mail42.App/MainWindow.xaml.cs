@@ -1232,11 +1232,23 @@ public sealed partial class MainWindow : Window
 
     private Storyboard? _toastStoryboard;
 
+    /// <summary>
+    /// „Rückgängig“ in der Meldung ein- oder ausblenden. Der Knopf bleibt dabei im Baum und wird nur
+    /// gesperrt und auf Breite 0 gebracht: Ein- und Ausblenden über die Sichtbarkeit kam bei
+    /// Bildschirmlesern und den Klicktests nicht zuverlässig an.
+    /// </summary>
+    private void SetToastUndo(bool on)
+    {
+        ToastUndo.IsEnabled = on;
+        ToastUndo.Opacity = on ? 1 : 0;
+        ToastUndo.MaxWidth = on ? double.PositiveInfinity : 0;
+    }
+
     private void ShowToast(string text, int milliseconds = 3000, bool undo = false)
     {
         _toastStoryboard?.Stop();
         ToastText.Text = text;
-        ToastUndo.Visibility = Ui.Visible(undo);
+        SetToastUndo(undo);
         Toast.IsHitTestVisible = undo;
         var animation = new DoubleAnimationUsingKeyFrames();
         animation.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = 0 });
@@ -1251,7 +1263,7 @@ public sealed partial class MainWindow : Window
         {
             if (!ReferenceEquals(_toastStoryboard, storyboard)) return;
             Toast.IsHitTestVisible = false;
-            ToastUndo.Visibility = Visibility.Collapsed;
+            SetToastUndo(false);
         };
         _toastStoryboard = storyboard;
         storyboard.Begin();

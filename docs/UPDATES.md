@@ -12,9 +12,8 @@ Es gibt zwei Kanäle: „stabil“ für alle und „test“ für einen Testrechn
 
 ## Was einmalig einzurichten ist
 
-1. **Schlüssel erzeugen** (auf einem Rechner der Firma, nicht im Build):
-   `mail42-freigabe schluessel mail42-update.key`
-   Das Programm zeigt den öffentlichen Schlüssel an. Die Datei `mail42-update.key` ist geheim und gehört an einen sicheren Ort (zum Beispiel einen USB-Stick im Tresor), nicht auf den Server und nicht ins Repository.
+1. **Schlüssel erzeugen** (auf einem Rechner der Firma, nicht im Build): `Mail42-Schluessel.exe` von der Seite der Testversion laden und doppelt anklicken. Daneben entstehen zwei Dateien. `Mail42-Update-Schluessel-GEHEIM.txt` ist der Firmenstempel für Updates: Inhalt in den Passwort-Manager, eine Kopie auf einen USB-Stick an einen sicheren Ort, danach vom Rechner löschen. Er gehört nie auf den Server und nie ins Repository. `Mail42-Schluessel-oeffentlich.txt` ist nicht geheim.
+   (Für Geübte: `mail42-freigabe schluessel mail42-update.key` tut dasselbe mit frei gewähltem Dateinamen.)
 2. **Öffentlichen Schlüssel einbauen:** im GitHub-Repository unter Settings, Secrets and variables, Actions, Variables die Variable `MAIL42_UPDATE_KEY` mit dem öffentlichen Schlüssel anlegen. Ab dem nächsten Build ist er fest in Mail42 eingebaut. Ohne diese Variable sucht Mail42 nicht nach Updates.
 3. **Ordner auf dem Server anlegen**, der über https erreichbar ist, und seine Adresse in Mail42 unter „Einstellungen, Updates“ eintragen.
 
@@ -32,5 +31,5 @@ Im Ordner `ausgabe` liegen danach drei Dateien: `stabil.json`, `stabil.json.sig`
 
 ## Was noch fehlt
 
-- Ein Code-Signing-Zertifikat für die Installationsdatei, damit Windows beim ersten Installieren nicht warnt. Das ist unabhängig von der Unterschrift der Updates.
+- Ein Code-Signing-Zertifikat für die Installationsdatei, damit Windows beim ersten Installieren nicht warnt. Das ist unabhängig von der Unterschrift der Updates. Entscheidung vom 01.12.2026: vorerst ohne Zertifikat (weder Windows noch Apple).
 - Zentrale Vorgaben für alle Arbeitsplätze über denselben Weg.

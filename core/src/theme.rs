@@ -114,7 +114,7 @@ pub(crate) fn intro() -> IntroSpec {
         wordmark: s("MAIL42"),
         tagline: s("Die Antwort auf die Frage nach Mails, dem Universum und dem ganzen Rest."),
         footer: s("KEINE PANIK. DEIN POSTEINGANG IST GLEICH DA."),
-        duration_ms: 1600,
+        duration_ms: 6000,
     }
 }
 

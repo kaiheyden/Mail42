@@ -13,55 +13,55 @@
                 <!-- Ring, der sich einmal ausbreitet -->
                 <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Warp" Storyboard.TargetProperty="Opacity">
                     <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0" />
-                    <LinearDoubleKeyFrame KeyTime="0:0:0.33" Value="0.9" />
-                    <LinearDoubleKeyFrame KeyTime="0:0:1.1" Value="0" />
+                    <LinearDoubleKeyFrame KeyTime="0:0:0.83" Value="0.9" />
+                    <LinearDoubleKeyFrame KeyTime="0:0:2.75" Value="0" />
                 </DoubleAnimationUsingKeyFrames>
-                <DoubleAnimation Storyboard.TargetName="WarpScale" Storyboard.TargetProperty="ScaleX" From="0.2" To="1.8" Duration="0:0:1.1" />
-                <DoubleAnimation Storyboard.TargetName="WarpScale" Storyboard.TargetProperty="ScaleY" From="0.2" To="1.8" Duration="0:0:1.1" />
+                <DoubleAnimation Storyboard.TargetName="WarpScale" Storyboard.TargetProperty="ScaleX" From="0.2" To="1.8" Duration="0:0:2.75" />
+                <DoubleAnimation Storyboard.TargetName="WarpScale" Storyboard.TargetProperty="ScaleY" From="0.2" To="1.8" Duration="0:0:2.75" />
 
                 <!-- Der blaue Ring zeichnet sich -->
-                <DoubleAnimation BeginTime="0:0:0.1" EnableDependentAnimation="True" Storyboard.TargetName="Ring"
-                                 Storyboard.TargetProperty="StrokeDashOffset" From="550" To="0" Duration="0:0:0.9">
+                <DoubleAnimation BeginTime="0:0:0.25" EnableDependentAnimation="True" Storyboard.TargetName="Ring"
+                                 Storyboard.TargetProperty="StrokeDashOffset" From="550" To="0" Duration="0:0:2.25">
                     <DoubleAnimation.EasingFunction>
                         <CubicEase EasingMode="EaseOut" />
                     </DoubleAnimation.EasingFunction>
                 </DoubleAnimation>
-                <DoubleAnimation BeginTime="0:0:0.1" Storyboard.TargetName="Ring" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.4" />
+                <DoubleAnimation BeginTime="0:0:0.25" Storyboard.TargetName="Ring" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:1" />
 
                 <!-- Punkt kreist -->
-                <DoubleAnimation BeginTime="0:0:0.2" Storyboard.TargetName="OrbitDot" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.3" />
-                <DoubleAnimation BeginTime="0:0:0.2" RepeatBehavior="Forever" Storyboard.TargetName="OrbitTurn"
+                <DoubleAnimation BeginTime="0:0:0.5" Storyboard.TargetName="OrbitDot" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.75" />
+                <DoubleAnimation BeginTime="0:0:0.5" RepeatBehavior="Forever" Storyboard.TargetName="OrbitTurn"
                                  Storyboard.TargetProperty="Angle" From="0" To="360" Duration="0:0:6" />
 
                 <!-- Die Zahl springt herein -->
-                <DoubleAnimation BeginTime="0:0:0.15" Storyboard.TargetName="Digits" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.36" />
-                <DoubleAnimationUsingKeyFrames BeginTime="0:0:0.15" Storyboard.TargetName="DigitsScale" Storyboard.TargetProperty="ScaleX">
+                <DoubleAnimation BeginTime="0:0:0.38" Storyboard.TargetName="Digits" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.9" />
+                <DoubleAnimationUsingKeyFrames BeginTime="0:0:0.38" Storyboard.TargetName="DigitsScale" Storyboard.TargetProperty="ScaleX">
                     <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0.6" />
-                    <EasingDoubleKeyFrame KeyTime="0:0:0.36" Value="1.06">
+                    <EasingDoubleKeyFrame KeyTime="0:0:0.9" Value="1.06">
                         <EasingDoubleKeyFrame.EasingFunction>
                             <CubicEase EasingMode="EaseOut" />
                         </EasingDoubleKeyFrame.EasingFunction>
                     </EasingDoubleKeyFrame>
-                    <LinearDoubleKeyFrame KeyTime="0:0:0.6" Value="1" />
+                    <LinearDoubleKeyFrame KeyTime="0:0:1.5" Value="1" />
                 </DoubleAnimationUsingKeyFrames>
-                <DoubleAnimationUsingKeyFrames BeginTime="0:0:0.15" Storyboard.TargetName="DigitsScale" Storyboard.TargetProperty="ScaleY">
+                <DoubleAnimationUsingKeyFrames BeginTime="0:0:0.38" Storyboard.TargetName="DigitsScale" Storyboard.TargetProperty="ScaleY">
                     <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0.6" />
-                    <EasingDoubleKeyFrame KeyTime="0:0:0.36" Value="1.06">
+                    <EasingDoubleKeyFrame KeyTime="0:0:0.9" Value="1.06">
                         <EasingDoubleKeyFrame.EasingFunction>
                             <CubicEase EasingMode="EaseOut" />
                         </EasingDoubleKeyFrame.EasingFunction>
                     </EasingDoubleKeyFrame>
-                    <LinearDoubleKeyFrame KeyTime="0:0:0.6" Value="1" />
+                    <LinearDoubleKeyFrame KeyTime="0:0:1.5" Value="1" />
                 </DoubleAnimationUsingKeyFrames>
 
                 <!-- Schriftzug, Satz, Balken, Fußzeile -->
-                <DoubleAnimation BeginTime="0:0:0.8" Storyboard.TargetName="Wordmark" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.4" />
-                <DoubleAnimation BeginTime="0:0:0.8" Storyboard.TargetName="WordmarkMove" Storyboard.TargetProperty="Y" From="14" To="0" Duration="0:0:0.4" />
-                <DoubleAnimation BeginTime="0:0:0.95" Storyboard.TargetName="Tagline" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.4" />
-                <DoubleAnimation BeginTime="0:0:0.95" Storyboard.TargetName="TaglineMove" Storyboard.TargetProperty="Y" From="14" To="0" Duration="0:0:0.4" />
-                <DoubleAnimation BeginTime="0:0:0.95" Storyboard.TargetName="BarTrack" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.25" />
-                <DoubleAnimation BeginTime="0:0:1.0" Storyboard.TargetName="BarScale" Storyboard.TargetProperty="ScaleX" From="0" To="1" Duration="0:0:0.55" />
-                <DoubleAnimation BeginTime="0:0:1.1" Storyboard.TargetName="Footer" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.35" />
+                <DoubleAnimation BeginTime="0:0:2" Storyboard.TargetName="Wordmark" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:1" />
+                <DoubleAnimation BeginTime="0:0:2" Storyboard.TargetName="WordmarkMove" Storyboard.TargetProperty="Y" From="14" To="0" Duration="0:0:1" />
+                <DoubleAnimation BeginTime="0:0:2.38" Storyboard.TargetName="Tagline" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:1" />
+                <DoubleAnimation BeginTime="0:0:2.38" Storyboard.TargetName="TaglineMove" Storyboard.TargetProperty="Y" From="14" To="0" Duration="0:0:1" />
+                <DoubleAnimation BeginTime="0:0:2.38" Storyboard.TargetName="BarTrack" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.62" />
+                <DoubleAnimation BeginTime="0:0:2.5" Storyboard.TargetName="BarScale" Storyboard.TargetProperty="ScaleX" From="0" To="1" Duration="0:0:3.1" />
+                <DoubleAnimation BeginTime="0:0:2.75" Storyboard.TargetName="Footer" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.88" />
             </Storyboard>
             <Storyboard x:Name="Hide" Completed="Hide_Completed">
                 <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.22" />

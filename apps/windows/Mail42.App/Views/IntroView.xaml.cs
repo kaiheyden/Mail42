@@ -46,7 +46,7 @@ public sealed partial class IntroView : UserControl
         Footer.Text = spec.footer;
 
         _digitTimer = DispatcherQueue.CreateTimer();
-        _digitTimer.Interval = TimeSpan.FromMilliseconds(45);
+        _digitTimer.Interval = TimeSpan.FromMilliseconds(50);
         _digitTimer.Tick += (_, _) => NextDigits();
 
         _endTimer = DispatcherQueue.CreateTimer();
@@ -91,10 +91,10 @@ public sealed partial class IntroView : UserControl
         if (!_hold) _endTimer.Start();
     }
 
-    /// <summary>Zwölfmal eine zufällige Zahl, dann die Antwort.</summary>
+    /// <summary>Gut anderthalb Sekunden rattern zufällige Zahlen, dann steht die Antwort.</summary>
     private void NextDigits()
     {
-        if (++_digitSteps > 12)
+        if (++_digitSteps > 34)
         {
             Digits.Text = _spec.answer;
             _digitTimer.Stop();

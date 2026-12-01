@@ -324,6 +324,15 @@ pub enum UnsubscribeWay {
     Done,
 }
 
+/// Ein Textbaustein für häufige Antworten. Platzhalter im Text: `{vorname}`, `{name}`, `{datum}`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TextSnippet {
+    /// Leer bei einem neuen Baustein.
+    pub id: String,
+    pub title: String,
+    pub text: String,
+}
+
 /// Ergebnis von [`crate::MailEngine::unsubscribe`].
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct UnsubscribeOutcome {

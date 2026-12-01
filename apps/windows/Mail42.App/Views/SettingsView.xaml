@@ -72,6 +72,20 @@
                                Text="Gilt für Konten ohne eigene Signatur. Eine eigene Signatur pro Konto erstellst du oben bei den Konten über „Signatur“: ein paar Fragen, und Mail42 baut sie für dich." />
                 </StackPanel>
             </Border>
+            <Border Style="{StaticResource Card}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Foreground="{ThemeResource M42TextPrimary}" Text="Textbausteine" />
+                        <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap"
+                                   Text="Häufige Antworten einmal schreiben und beim Verfassen über „Textbaustein“ einfügen." />
+                    </StackPanel>
+                    <Button Grid.Column="1" VerticalAlignment="Center" AutomationProperties.AutomationId="SnippetsManage" Click="Snippets_Click" Content="Bearbeiten …" />
+                </Grid>
+            </Border>
 
             <TextBlock Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="KI" />
             <Border Style="{StaticResource Card}">

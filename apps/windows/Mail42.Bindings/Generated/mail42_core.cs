@@ -875,6 +875,14 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -940,6 +948,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_delete_messages(IntPtr @ptr,RustBuffer @messageIds,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_delete_snippet(IntPtr @ptr,RustBuffer @id,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1059,6 +1071,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_save_snippet(IntPtr @ptr,RustBuffer @snippet,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_send(IntPtr @ptr,RustBuffer @draft,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1108,6 +1124,14 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_sidebar(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_snippet_text(IntPtr @ptr,RustBuffer @id,RustBuffer @to,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_snippets(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1435,6 +1459,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_delete_snippet(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_download_update(
     );
 
@@ -1551,6 +1579,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_save_snippet(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_send(
     );
 
@@ -1600,6 +1632,14 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_sidebar(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_snippet_text(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_snippets(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1740,6 +1780,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_delete_messages();
             if (checksum != 57994) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_delete_messages` checksum `57994`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_delete_snippet();
+            if (checksum != 21956) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_delete_snippet` checksum `21956`, library returned `{checksum}`");
             }
         }
         {
@@ -1917,6 +1963,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_save_snippet();
+            if (checksum != 9622) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_save_snippet` checksum `9622`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_send();
             if (checksum != 56240) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_send` checksum `56240`, library returned `{checksum}`");
@@ -1992,6 +2044,18 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_sidebar();
             if (checksum != 38643) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_sidebar` checksum `38643`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_snippet_text();
+            if (checksum != 7576) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_snippet_text` checksum `7576`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_snippets();
+            if (checksum != 47966) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_snippets` checksum `47966`, library returned `{checksum}`");
             }
         }
         {
@@ -2355,6 +2419,8 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     MoveOutcome DeleteMessages(List<long> @messageIds);
+    /// <exception cref="Mail42Exception"></exception>
+    void DeleteSnippet(string @id);
     /// <summary>
     /// Lädt die freigegebene Version, prüft sie gegen die Unterschrift und liefert den Pfad der
     /// Installationsdatei. Die App startet sie und beendet sich.
@@ -2489,6 +2555,11 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     void SaveSettings(AppSettings @settings);
     /// <summary>
+    /// Legt einen Textbaustein an (leere `id`) oder ändert ihn.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    TextSnippet SaveSnippet(TextSnippet @snippet);
+    /// <summary>
     /// Verschickt den Entwurf. Die Kopie landet in „Gesendet“, die Ursprungsmail gilt als beantwortet.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -2535,6 +2606,16 @@ public interface IMailEngine {
     AppSettings Settings();
     /// <exception cref="Mail42Exception"></exception>
     List<SidebarSection> Sidebar();
+    /// <summary>
+    /// Der Text eines Bausteins zum Einfügen: `{vorname}` und `{name}` kommen vom ersten Empfänger
+    /// aus `to`, `{datum}` ist heute.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string SnippetText(string @id, string @to);
+    /// <summary>
+    /// Die Textbausteine für häufige Antworten. Beim ersten Mal stehen drei Beispiele drin.
+    /// </summary>
+    List<TextSnippet> Snippets();
     /// <summary>
     /// Adressen, die zur Eingabe passen (aus dem bisherigen Mailverkehr).
     /// </summary>
@@ -2813,6 +2894,16 @@ public class MailEngine : IMailEngine, IDisposable {
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_delete_messages(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@messageIds), ref _status)
 )));
     }
+    
+    
+    /// <exception cref="Mail42Exception"></exception>
+    public void DeleteSnippet(string @id) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_delete_snippet(thisPtr, FfiConverterString.INSTANCE.Lower(@id), ref _status)
+));
+    }
+    
     
     
     /// <summary>
@@ -3157,6 +3248,18 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Legt einen Textbaustein an (leere `id`) oder ändert ihn.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public TextSnippet SaveSnippet(TextSnippet @snippet) {
+        return CallWithPointer(thisPtr => FfiConverterTypeTextSnippet.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_save_snippet(thisPtr, FfiConverterTypeTextSnippet.INSTANCE.Lower(@snippet), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Verschickt den Entwurf. Die Kopie landet in „Gesendet“, die Ursprungsmail gilt als beantwortet.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -3300,6 +3403,30 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterSequenceTypeSidebarSection.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_sidebar(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Der Text eines Bausteins zum Einfügen: `{vorname}` und `{name}` kommen vom ersten Empfänger
+    /// aus `to`, `{datum}` ist heute.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string SnippetText(string @id, string @to) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_snippet_text(thisPtr, FfiConverterString.INSTANCE.Lower(@id), FfiConverterString.INSTANCE.Lower(@to), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Die Textbausteine für häufige Antworten. Beim ersten Mal stehen drei Beispiele drin.
+    /// </summary>
+    public List<TextSnippet> Snippets() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeTextSnippet.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_snippets(thisPtr,  ref _status)
 )));
     }
     
@@ -5698,6 +5825,49 @@ class FfiConverterTypeSyncReport: FfiConverterRustBuffer<SyncReport> {
 
 
 
+/// <summary>
+/// Ein Textbaustein für häufige Antworten. Platzhalter im Text: `{vorname}`, `{name}`, `{datum}`.
+/// </summary>
+/// <param name="id">
+/// Leer bei einem neuen Baustein.
+/// </param>
+public record TextSnippet (
+    /// <summary>
+    /// Leer bei einem neuen Baustein.
+    /// </summary>
+    string @id, 
+    string @title, 
+    string @text
+) {
+}
+
+class FfiConverterTypeTextSnippet: FfiConverterRustBuffer<TextSnippet> {
+    public static FfiConverterTypeTextSnippet INSTANCE = new FfiConverterTypeTextSnippet();
+
+    public override TextSnippet Read(BigEndianStream stream) {
+        return new TextSnippet(
+            @id: FfiConverterString.INSTANCE.Read(stream),
+            @title: FfiConverterString.INSTANCE.Read(stream),
+            @text: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(TextSnippet value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@id)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@title)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@text);
+    }
+
+    public override void Write(TextSnippet value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@id, stream);
+            FfiConverterString.INSTANCE.Write(value.@title, stream);
+            FfiConverterString.INSTANCE.Write(value.@text, stream);
+    }
+}
+
+
+
 /// <param name="category_palette">
 /// Farben für Kategorien, in dieser Reihenfolge vergeben.
 /// </param>
@@ -7724,6 +7894,48 @@ class FfiConverterSequenceTypeSidebarSection: FfiConverterRustBuffer<List<Sideba
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeSidebarSection.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeTextSnippet: FfiConverterRustBuffer<List<TextSnippet>> {
+    public static FfiConverterSequenceTypeTextSnippet INSTANCE = new FfiConverterSequenceTypeTextSnippet();
+
+    public override List<TextSnippet> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<TextSnippet>(length);
+        var readFn = FfiConverterTypeTextSnippet.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<TextSnippet> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeTextSnippet.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<TextSnippet> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeTextSnippet.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

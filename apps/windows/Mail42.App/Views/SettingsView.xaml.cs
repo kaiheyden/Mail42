@@ -457,4 +457,16 @@ public sealed partial class SettingsView : UserControl
         // Neue Farben und Schriften sofort anwenden; die Ansichten werden beim nächsten Öffnen neu aufgebaut.
         App.Window?.ApplySettings();
     }
+
+    private async void Snippets_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await SnippetsDialog.ShowAsync(XamlRoot, ActualTheme);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Textbausteine: " + ex);
+        }
+    }
 }

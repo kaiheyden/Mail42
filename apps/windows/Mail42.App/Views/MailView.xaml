@@ -195,8 +195,9 @@
                             <Ellipse Width="8" Height="8" Margin="0,6,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
                                      Fill="{ThemeResource M42UnreadDot}" Opacity="{x:Bind UnreadDotOpacity, Mode=OneWay}" />
                             <!-- Kreis zum Markieren: erscheint beim Überfahren und bleibt, solange mehrere Mails markiert sind. -->
-                            <Button Width="18" Height="20" MinWidth="0" MinHeight="0" Margin="-4,0,0,0" Padding="0" HorizontalAlignment="Left"
-                                    VerticalAlignment="Top" AutomationProperties.Name="Mail markieren" Background="Transparent"
+                            <!-- Die Trefferfläche ist deutlich größer als der Kreis, damit der Klick sicher ankommt. -->
+                            <Button Grid.ColumnSpan="2" Width="32" Height="36" MinWidth="0" MinHeight="0" Margin="-11,-8,0,0" Padding="0" HorizontalAlignment="Left"
+                                    VerticalAlignment="Top" AutomationProperties.Name="Mail markieren" Background="Transparent" Canvas.ZIndex="1"
                                     BorderThickness="0" Click="RowCheck_Click" IsTabStop="False"
                                     Opacity="{x:Bind CheckOpacity, Mode=OneWay}" ToolTipService.ToolTip="Markieren">
                                 <Grid Width="16" Height="16">

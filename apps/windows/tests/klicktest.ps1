@@ -30,6 +30,19 @@ public static class M42Input {
         Thread.Sleep(60);
         mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
     }
+    // Ein unruhiger Klick: Die Maus rutscht bei gedrückter Taste ein Stück weiter.
+    public static void SlipClick(int x, int y) {
+        SetCursorPos(x, y);
+        Thread.Sleep(600);
+        mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+        for (int i = 1; i <= 4; i++) {
+            Thread.Sleep(25);
+            SetCursorPos(x + i * 3, y + i);
+            mouse_event(0x0001, 0, 0, 0, UIntPtr.Zero);
+        }
+        Thread.Sleep(40);
+        mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+    }
     public static void DoubleClick(int x, int y) {
         SetCursorPos(x, y);
         Thread.Sleep(200);
@@ -307,6 +320,29 @@ try {
         }
     }
 
+    Test "Textbaustein einfügen" {
+        Open-Row (Get-Rows)[0] | Out-Null
+        Click (Need (Find-One (ById "ActionReply") $script:Main) "Knopf 'Antworten' fehlt")
+        $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 }) "Das Schreibfenster ist nicht aufgegangen"
+        Click (Need (Find-One (ById "SnippetButton") $window) "Im Schreibfenster fehlt der Knopf 'Textbaustein'")
+        $entry = Need (Menu-Entry "Danke*") "Das Menü mit den Textbausteinen ist nicht aufgegangen"
+        Need (Menu-Entry "Textbausteine bearbeiten*") "Im Menü fehlt 'Textbausteine bearbeiten'" | Out-Null
+        Save-Shot "textbaustein-menue.png"
+        Click $entry
+        $body = Need (Find-One (Both (ById "Body") (ByType $Type::Edit)) $window) "Im Schreibfenster fehlt das Textfeld"
+        $text = Wait-For {
+            $value = $body.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+            if ($value -like "*vielen Dank für Ihre Nachricht*") { $value }
+        } 6
+        Need $text "Der Textbaustein steht nicht im Text" | Out-Null
+        if ($text -like "*{vorname}*") { throw "Der Platzhalter {vorname} wurde nicht ersetzt" }
+        if ($text -notlike "Hallo*") { throw "Der Textbaustein steht nicht am Anfang: '$($text.Substring(0, [Math]::Min(40, $text.Length)))'" }
+        Start-Sleep -Milliseconds 700
+        Save-Shot "textbaustein.png"
+        Close-Compose
+        if ((Compose-Windows).Count -gt 0) { throw "Das Schreibfenster lässt sich nicht schließen" }
+    }
+
     Test "Löschen und zurückholen" {
         $row = (Get-Rows)[0]
         $name = Name-Of $row
@@ -393,6 +429,47 @@ try {
         Open-Row (Get-Rows)[0] | Out-Null
     }
 
+    Test "Mails mit der Maus anklicken, auch nach dem Markieren und mit unruhiger Hand" {
+        $selection = [System.Windows.Automation.SelectionItemPattern]::Pattern
+        function Marked { return @((Get-Rows) | Where-Object { $_.GetCurrentPattern($selection).Current.IsSelected }).Count }
+        function Middle($row) { $b = $row.Current.BoundingRectangle; return @([int]($b.X + $b.Width * 0.6), [int]($b.Y + $b.Height / 2)) }
+        function Shown([string]$rowName, [string]$what) {
+            $subject = Subject-Of $rowName
+            Need (Wait-For { $s = Find-One (ById "Subject") $script:Main; if ($s -and (Name-Of $s) -eq $subject) { $s } } 6) "$what`: Die Mail '$subject' wird rechts nicht angezeigt" | Out-Null
+            if ((Marked) -ne 1) { throw "$what`: Es sind $(Marked) Mails markiert statt einer" }
+        }
+        Open-Row (Get-Rows)[0] | Out-Null
+
+        # Ein gewöhnlicher Mausklick auf eine andere Mail.
+        $row = (Get-Rows)[3]; $name = Name-Of $row; $at = Middle $row
+        Click-Screen $at[0] $at[1]
+        Shown $name "Einfacher Klick"
+
+        # Zwei Mails markiert, dann ein Klick auf eine dritte.
+        $circle = Need (Find-One (Both (ByType $Type::Button) (ByName "Mail markieren")) (Get-Rows)[1]) "An der Mail fehlt der Kreis zum Markieren"
+        $box = $circle.Current.BoundingRectangle
+        Click-Screen ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+        Need (Wait-For { if ((Marked) -eq 2) { $true } } 6) "Nach dem Klick auf den Kreis sind $(Marked) Mails markiert statt zwei" | Out-Null
+        $row = (Get-Rows)[4]; $name = Name-Of $row; $at = Middle $row
+        Click-Screen $at[0] $at[1]
+        Shown $name "Klick auf eine dritte Mail nach dem Markieren"
+
+        # Zwei Mails markiert, dann ein Klick auf eine der beiden.
+        Click-Screen ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+        Need (Wait-For { if ((Marked) -eq 2) { $true } } 6) "Nach dem Klick auf den Kreis sind $(Marked) Mails markiert statt zwei" | Out-Null
+        $row = (Get-Rows)[1]; $name = Name-Of $row; $at = Middle $row
+        Click-Screen $at[0] $at[1]
+        Shown $name "Klick auf eine der markierten Mails"
+
+        # Die Maus rutscht beim Klicken ein Stück: Die Mail geht trotzdem auf.
+        $row = (Get-Rows)[2]; $name = Name-Of $row; $at = Middle $row
+        [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null
+        Start-Sleep -Milliseconds 200
+        [M42Input]::SlipClick($at[0], $at[1])
+        Shown $name "Klick mit unruhiger Hand"
+        Open-Row (Get-Rows)[0] | Out-Null
+    }
+
     Test "Konto in der Seitenleiste: Name und Icon ändern" {
         $account = Need ((Find-All (ByType $Type::ListItem) $script:Main) | Where-Object { $_.Current.AutomationId -like "Account_*" } | Select-Object -First 1) "In der Seitenleiste steht kein Konto"
         $box = $account.Current.BoundingRectangle
@@ -436,6 +513,23 @@ try {
         Need (Wait-For { if (@((Find-All (ByType $Type::ListItem) $script:Main) | Where-Object { $_.Current.AutomationId -like "Nav_folder:*" }).Count -gt $before) { $true } } 8) "Die weiteren Ordner lassen sich nicht aufklappen" | Out-Null
         Start-Sleep -Milliseconds 600
         Save-Shot "seitenleiste-ordner.png"
+        # Mit aufgeklappten Ordnern einklappen: Die eingerückten Unterordner wären in der schmalen Leiste nur
+        # halb zu sehen. Sie müssen verschwinden, und alles, was bleibt, muss ganz in die Leiste passen.
+        Click $toggle
+        Need (Wait-For { if (@((Find-All (ByType $Type::ListItem) $script:Main) | Where-Object { $_.Current.AutomationId -like "Nav_folder:*" }).Count -le $before) { $true } } 8) "Eingeklappt stehen die Unterordner noch in der Seitenleiste (halb abgeschnitten)" | Out-Null
+        Start-Sleep -Seconds 1
+        $paneRight = (Find-One (ById "List") $script:Main).Current.BoundingRectangle.X
+        foreach ($item in (Find-All (ByType $Type::ListItem) $script:Main)) {
+            $id = $item.Current.AutomationId
+            if ($id -notlike "Nav_*" -and $id -notlike "Group_*" -and $id -notlike "Account_*") { continue }
+            $r = $item.Current.BoundingRectangle
+            if ($r.Width -le 0) { continue }
+            if ($r.Right -gt $paneRight + 2 -or $r.Width -lt 30) { throw "Eingeklappt passt der Eintrag $id nicht in die Leiste (links $([int]$r.X), Breite $([int]$r.Width))" }
+        }
+        Save-Shot "seitenleiste-eingeklappt-ordner.png"
+        Click $toggle
+        Need (Wait-For { if (@((Find-All (ByType $Type::ListItem) $script:Main) | Where-Object { $_.Current.AutomationId -like "Nav_folder:*" }).Count -gt $before) { $true } } 8) "Nach dem Ausklappen sind die vorher offenen Ordner nicht wieder da" | Out-Null
+        $group = Need ((Find-All (ByType $Type::ListItem) $script:Main) | Where-Object { $_.Current.AutomationId -like "Group_more:*" } | Select-Object -First 1) "Nach dem Ausklappen fehlt der Eintrag für die weiteren Ordner"
         $group.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
         Open-Nav "all-inboxes"
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null

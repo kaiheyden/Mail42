@@ -54,6 +54,8 @@ public sealed partial class MailView : UserControl
         ThreadsToggle.IsChecked = _threads;
         MessageItem.PreviewLineCount = int.TryParse(AppCore.Engine.UiState("preview_lines"), out var lines) && lines is >= 0 and <= 3 ? lines : 2;
         (MessageItem.PreviewLineCount switch { 0 => Preview0, 1 => Preview1, 3 => Preview3, _ => Preview2 }).IsChecked = true;
+        // Auch dann mithören, wenn die Zeile den Druck schon selbst verarbeitet hat.
+        List.AddHandler(PointerPressedEvent, new PointerEventHandler(List_PointerPressed), true);
         Reader.ActionRequested += (action, anchor) => _ = RunActionAsync(action, anchor);
         Loaded += (_, _) => UpdateChips();
     }
@@ -598,6 +600,46 @@ public sealed partial class MailView : UserControl
     }
 
     private void List_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args) => DraggedIds = null;
+
+    /// <summary>
+    /// Eine Mail ist schon beim Drücken der Maustaste ausgewählt, wie in Outlook. Die Liste selbst wählt erst
+    /// beim Loslassen aus. Rutscht die Maus dazwischen ein Stück oder baut sich die Liste gerade neu auf,
+    /// ging der Klick sonst verloren.
+    /// </summary>
+    private void List_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        try
+        {
+            if (!e.GetCurrentPoint(List).Properties.IsLeftButtonPressed) return;
+            if (e.KeyModifiers != Windows.System.VirtualKeyModifiers.None) return; // Strg und Umschalt erweitern die Auswahl
+            MessageItem? item = null;
+            for (var node = e.OriginalSource as DependencyObject; node != null && node != List; node = VisualTreeHelper.GetParent(node))
+            {
+                if (node is ButtonBase) return; // der Kreis zum Markieren hat seine eigene Aufgabe
+                if (node is ListViewItem container)
+                {
+                    item = container.Content as MessageItem ?? List.ItemFromContainer(container) as MessageItem;
+                    break;
+                }
+            }
+            if (item == null || List.SelectedItems.Contains(item)) return;
+            _restoring = true;
+            try
+            {
+                List.SelectedItems.Clear();
+                List.SelectedItems.Add(item);
+            }
+            finally
+            {
+                _restoring = false;
+            }
+            _ = ApplySelectionAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Auswahl: " + ex.Message);
+        }
+    }
 
     /// <summary>Mails in einen Ordner der Seitenleiste verschieben (nach dem Ziehen dorthin).</summary>
     public async Task MoveToFolderAsync(List<long> ids, string folderKey)

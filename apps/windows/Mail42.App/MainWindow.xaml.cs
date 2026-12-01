@@ -96,7 +96,12 @@ public sealed partial class MainWindow : Window
         {
             _expanded.Add(key);
         }
-        Nav.Expanding += (_, a) => SetExpanded(a.ExpandingItemContainer, true);
+        Nav.Expanding += (_, a) =>
+        {
+            SetExpanded(a.ExpandingItemContainer, true);
+            // Wer in der schmalen Leiste eine Gruppe öffnet, will ihre Ordner sehen: Die Leiste klappt dafür aus.
+            if (_sidebarCollapsed && !_buildingSidebar) DispatcherQueue.TryEnqueue(() => SetSidebarCollapsed(false));
+        };
         Nav.Collapsed += (_, a) => SetExpanded(a.CollapsedItemContainer, false);
 
         _syncTimer = DispatcherQueue.CreateTimer();
@@ -245,8 +250,15 @@ public sealed partial class MainWindow : Window
 
     private void SidebarToggle_Click(object sender, RoutedEventArgs e)
     {
-        _sidebarCollapsed = !_sidebarCollapsed;
+        SetSidebarCollapsed(!_sidebarCollapsed);
+    }
+
+    private void SetSidebarCollapsed(bool collapsed)
+    {
+        _sidebarCollapsed = collapsed;
         ApplySidebarCollapsed();
+        // Unterordner zuklappen (eingeklappt) oder so wiederherstellen, wie sie vorher offen waren.
+        _ = RefreshSidebarAsync();
         var value = _sidebarCollapsed ? "1" : "0";
         _ = AppCore.Run(en => en.SetUiState("sidebar_collapsed", value));
     }
@@ -525,7 +537,7 @@ public sealed partial class MainWindow : Window
             }
             foreach (var item in section.items)
             {
-                var nav = MakeItem(item);
+                var nav = MakeItem(item, section.color);
                 _navItems[item.key] = nav;
                 // Unterordner hängen aufklappbar unter ihrem Elterneintrag (der Kern liefert Eltern zuerst).
                 if (!string.IsNullOrEmpty(item.parentKey) && _navItems.TryGetValue(item.parentKey, out var parent))
@@ -549,7 +561,8 @@ public sealed partial class MainWindow : Window
         }
         foreach (var (key, nav) in _navItems.Concat(groups))
         {
-            if (nav.MenuItems.Count > 0) nav.IsExpanded = _expanded.Contains(key);
+            // Eingeklappt bleibt alles zu: Eingerückte Unterordner wären in der schmalen Leiste nur halb zu sehen.
+            if (nav.MenuItems.Count > 0) nav.IsExpanded = !_sidebarCollapsed && _expanded.Contains(key);
         }
         _expanded.IntersectWith(_navItems.Keys.Concat(groups.Keys));
         _buildingSidebar = false;
@@ -627,7 +640,61 @@ public sealed partial class MainWindow : Window
         return header;
     }
 
-    private static NavigationViewItem MakeItem(SidebarItem item)
+    /// <summary>
+    /// In der eingeklappten Leiste stehen die Symbole für sich. Dort sind sie etwas größer und tragen
+    /// eine ruhige Farbe, an der man sie ohne Beschriftung wiedererkennt.
+    /// </summary>
+    private string? CollapsedIconColor(SidebarIcon icon)
+    {
+        var c = ThemeService.For(Root.ActualTheme).colors;
+        return icon switch
+        {
+            SidebarIcon.Home => c.textPrimary,
+            SidebarIcon.Inbox or SidebarIcon.Unread => c.accent,
+            SidebarIcon.Flagged => c.flag,
+            SidebarIcon.Waiting => "#9B7FE6",
+            SidebarIcon.Attachment => "#2FA9A0",
+            SidebarIcon.Sent => "#4C9BE8",
+            SidebarIcon.Drafts => "#D49A3A",
+            SidebarIcon.Trash => c.danger,
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// Ein zarter Schein in der Farbe des Symbols, für die Posteingänge in der eingeklappten Leiste.
+    /// Der Schein folgt der Form des Symbols. Klappt das einmal nicht, bleibt das Symbol einfach ohne.
+    /// </summary>
+    private static void AddGlow(FontIcon icon, Windows.UI.Color color)
+    {
+        void Place()
+        {
+            try
+            {
+                if (icon.ActualWidth <= 0 || icon.ActualHeight <= 0) return;
+                // Ein weicher Lichtfleck in der Kontofarbe, in der Mitte am hellsten, zum Rand hin unsichtbar.
+                var compositor = ElementCompositionPreview.GetElementVisual(icon).Compositor;
+                var brush = compositor.CreateRadialGradientBrush();
+                brush.ColorStops.Add(compositor.CreateColorGradientStop(0f, Windows.UI.Color.FromArgb(110, color.R, color.G, color.B)));
+                brush.ColorStops.Add(compositor.CreateColorGradientStop(0.55f, Windows.UI.Color.FromArgb(45, color.R, color.G, color.B)));
+                brush.ColorStops.Add(compositor.CreateColorGradientStop(1f, Windows.UI.Color.FromArgb(0, color.R, color.G, color.B)));
+                const float size = 40;
+                var sprite = compositor.CreateSpriteVisual();
+                sprite.Size = new System.Numerics.Vector2(size, size);
+                sprite.Offset = new System.Numerics.Vector3(((float)icon.ActualWidth - size) / 2, ((float)icon.ActualHeight - size) / 2, 0);
+                sprite.Brush = brush;
+                ElementCompositionPreview.SetElementChildVisual(icon, sprite);
+            }
+            catch (Exception e)
+            {
+                Log.Write("Schein am Symbol: " + e.Message);
+            }
+        }
+        icon.Loaded += (_, _) => Place();
+        icon.SizeChanged += (_, _) => Place();
+    }
+
+    private NavigationViewItem MakeItem(SidebarItem item, string accountColor)
     {
         var grid = new Grid { ColumnSpacing = 8 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -645,6 +712,15 @@ public sealed partial class MainWindow : Window
             // Kategorien zeigen einen kleinen farbigen Punkt statt eines Symbols.
             icon.Glyph = "\uECCC";
             if (!string.IsNullOrEmpty(item.color)) icon.Foreground = Ui.Brush(item.color);
+        }
+        else if (_sidebarCollapsed)
+        {
+            icon.FontSize = 18;
+            var color = CollapsedIconColor(item.icon);
+            // Der Posteingang eines Kontos trägt die Farbe seines Kontos.
+            if (item.icon == SidebarIcon.Inbox && !string.IsNullOrEmpty(accountColor)) color = accountColor;
+            if (color != null) icon.Foreground = Ui.Brush(color);
+            if (color != null && item.icon == SidebarIcon.Inbox) AddGlow(icon, Ui.ParseColor(color));
         }
         var nav = new NavigationViewItem
         {

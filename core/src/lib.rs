@@ -20,6 +20,7 @@ mod imap_sync;
 mod mime;
 mod model;
 mod oauth;
+mod outbox;
 mod safety;
 mod secrets;
 mod settings;

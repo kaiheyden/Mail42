@@ -39,7 +39,7 @@ Reihenfolge: erst, was ohne KI auskommt und jeden Tag hilft, dann die KI.
 1. Anhang-Übersicht: alle Anhänge eines Postfachs auf einen Blick.
 2. Abmelden von Newslettern mit einem Klick.
 3. Textbausteine für häufige Antworten. Eingebaut (Windows): Knopf „Textbaustein“ beim Schreiben, Verwaltung in den Einstellungen.
-4. Senden rückgängig (ein paar Sekunden Bedenkzeit) und später senden.
+4. Senden rückgängig (ein paar Sekunden Bedenkzeit) und später senden. Eingebaut (Windows): Bedenkzeit einstellbar, Uhr-Knopf im Schreibfenster, Seite „Geplant“. Gesendet wird, solange Mail42 läuft, sonst beim nächsten Start.
 5. Erinnern (Mail verschwindet und kommt zum gewählten Zeitpunkt wieder) und Nachfassen (Hinweis, wenn auf eine gesendete Mail keine Antwort kam).
 6. Termin-Erkennung: Datum in der Mail erkennen und als Termin anbieten.
 7. KI-Knopf: lokale KI oder Claude, jederzeit abschaltbar. Zusammenfassen und Antwortvorschläge. Vertrauliche Mails gehen nur an die lokale KI.

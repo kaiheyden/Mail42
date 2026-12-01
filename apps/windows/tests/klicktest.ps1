@@ -343,13 +343,47 @@ try {
         if ((Compose-Windows).Count -gt 0) { throw "Das Schreibfenster lässt sich nicht schließen" }
     }
 
+    Test "Senden rückgängig und später senden" {
+        function Reply-Window {
+            Open-Row (Get-Rows)[0] | Out-Null
+            Click (Need (Find-One (ById "ActionReply") $script:Main) "Knopf 'Antworten' fehlt")
+            return (Need (Wait-For { (Compose-Windows) | Select-Object -First 1 }) "Das Schreibfenster ist nicht aufgegangen")
+        }
+        # Senden: Das Fenster schließt sich, die Meldung bietet 'Rückgängig' an, und die Mail kommt zurück.
+        $window = Reply-Window
+        Click (Need (Find-One (ById "SendButton") $window) "Im Schreibfenster fehlt 'Senden'")
+        Need (Wait-For { if ((Compose-Windows).Count -eq 0) { $true } } 8) "Nach 'Senden' ist das Schreibfenster noch offen" | Out-Null
+        $undo = Need (Wait-For { Find-One (ById "ToastUndo") $script:Main } 5) "Nach 'Senden' fehlt der Knopf 'Rückgängig'"
+        Save-Shot "senden-rueckgaengig.png"
+        Click $undo
+        $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 } 8) "'Rückgängig' hat die Mail nicht zurück ins Schreibfenster geholt"
+        $field = Need (Find-One (Both (ById "Subject") (ByType $Type::Edit)) $window) "Im Schreibfenster fehlt der Betreff"
+        $subject = $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+        if ($subject.Trim() -eq "") { throw "Die zurückgeholte Mail hat keinen Betreff mehr" }
+
+        # Später senden: Die Mail steht links unter 'Geplant' und geht mit 'Jetzt senden' raus.
+        Click (Need (Find-One (ById "LaterButton") $window) "Im Schreibfenster fehlt 'Später senden'")
+        $option = Need (Menu-Entry "In einer Stunde*") "Das Menü 'Später senden' ist nicht aufgegangen"
+        Save-Shot "spaeter-senden-menue.png"
+        Click $option
+        Need (Wait-For { if ((Compose-Windows).Count -eq 0) { $true } } 8) "Nach 'Später senden' ist das Schreibfenster noch offen" | Out-Null
+        Need (Wait-For { Find-One (ById "Nav_outbox") $script:Main } 8) "In der Seitenleiste fehlt 'Geplant'" | Out-Null
+        Open-Nav "outbox"
+        $now = Need (Wait-For { Find-One (ById "OutboxNow0") $script:Main } 8) "Auf der Seite 'Geplant' fehlt die Mail"
+        Save-Shot "geplant.png"
+        Click $now
+        Need (Wait-For { if (-not (Find-One (ById "Nav_outbox") $script:Main)) { $true } } 12) "Nach 'Jetzt senden' steht die Mail noch unter 'Geplant'" | Out-Null
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -gt 0) { $true } } 8) "Nach dem Senden ist die Mailliste leer" | Out-Null
+    }
+
     Test "Löschen und zurückholen" {
         $row = (Get-Rows)[0]
         $name = Name-Of $row
         Open-Row $row | Out-Null
         Click (Need (Find-One (ById "ActionDelete") $script:Main) "Knopf 'Löschen' fehlt")
         Need (Wait-For { if (-not (Find-Row $name)) { $true } }) "Die gelöschte Mail steht noch in der Liste" | Out-Null
-        Click (Need (Find-One (ById "ToastUndo") $script:Main) "Knopf 'Rückgängig' fehlt")
+        Click (Need (Wait-For { Find-One (ById "ToastUndo") $script:Main } 5) "Knopf 'Rückgängig' fehlt")
         Need (Wait-For { Find-Row $name }) "'Rückgängig' hat die Mail nicht zurückgeholt" | Out-Null
     }
 

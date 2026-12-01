@@ -109,6 +109,7 @@ public static class Ui
         Mail42.Core.SidebarIcon.Waiting => "\uE823",
         Mail42.Core.SidebarIcon.Category => "\uECCC",
         Mail42.Core.SidebarIcon.Attachment => "\uE723",
+        Mail42.Core.SidebarIcon.Scheduled => "\uE916",
         _ => "\uE8B7",
     };
 }

@@ -180,6 +180,8 @@ pub enum SidebarIcon {
     Category,
     /// Übersicht aller Anhänge.
     Attachment,
+    /// Mails, die zu einem späteren Zeitpunkt gesendet werden.
+    Scheduled,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -532,6 +534,42 @@ pub struct SendOutcome {
     pub message: String,
     /// Hinweis, wenn zwar gesendet wurde, aber etwas Nebensächliches nicht geklappt hat. Sonst leer.
     pub warning: String,
+}
+
+/// Eine Mail im Postausgang: Sie geht erst zum Zeitpunkt `due` raus.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct OutboxEntry {
+    pub id: i64,
+    pub account_id: i64,
+    pub to: String,
+    pub subject: String,
+    /// Unix-Sekunden.
+    pub due: i64,
+    /// „Heute um 18:00“, „Morgen um 08:00“ oder „gleich“.
+    pub due_label: String,
+    /// Wahr bei der kurzen Bedenkzeit nach „Senden“, falsch bei „Später senden“.
+    pub undo: bool,
+    /// Nicht leer: Der letzte Versuch ist gescheitert, Mail42 probiert es wieder.
+    pub error: String,
+}
+
+/// Ein Vorschlag für „Später senden“.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LaterOption {
+    pub label: String,
+    /// Unix-Sekunden.
+    pub at: i64,
+}
+
+/// Ergebnis von [`crate::MailEngine::send_due`].
+#[derive(Debug, Clone, Default, uniffi::Record)]
+pub struct OutboxReport {
+    /// Ein Satz je gesendeter Mail, z. B. „Gesendet an Anna Schmidt“.
+    pub sent: Vec<String>,
+    /// Ein Satz je gescheiterter Mail. Sie bleibt im Postausgang.
+    pub failed: Vec<String>,
+    /// So viele Mails warten noch.
+    pub waiting: u32,
 }
 
 // ---------- Schlaues ----------

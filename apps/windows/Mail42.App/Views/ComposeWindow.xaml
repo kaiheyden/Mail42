@@ -37,6 +37,11 @@
                 </StackPanel>
             </Button>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button x:Name="LaterButton" Width="38" Height="34" Padding="0" Background="Transparent" BorderBrush="{ThemeResource M42Separator}"
+                        AutomationProperties.AutomationId="LaterButton" AutomationProperties.Name="Später senden" Click="Later_Click"
+                        ToolTipService.ToolTip="Später senden: zu einem Zeitpunkt deiner Wahl">
+                    <FontIcon FontSize="14" Glyph="&#xE916;" />
+                </Button>
                 <Button Height="34" Padding="12,0,14,0" Background="Transparent" BorderBrush="{ThemeResource M42Separator}"
                         Click="Attach_Click" ToolTipService.ToolTip="Datei anhängen. Dateien lassen sich auch ins Fenster ziehen.">
                     <StackPanel Orientation="Horizontal" Spacing="8">

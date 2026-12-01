@@ -2,15 +2,9 @@ name: Mac
 
 # Baut die Mac-App (SwiftUI über dem gemeinsamen Rust-Kern) und legt sie als eine Datei ab:
 # Mail42.dmg, fester Link: .../releases/download/testversion-mac/Mail42.dmg
-# Mac-Minuten sind teuer, deshalb nur bei Änderungen, die die Mac-App betreffen, auf main und von Hand.
+# Mac-Minuten sind teuer (zählen zehnfach), deshalb nur von Hand: Actions › Mac › „Run workflow“
+# oder `gh api -X POST repos/<repo>/actions/workflows/mac.yml/dispatches -f ref=<zweig>`. Änderungen gebündelt bauen.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    paths:
-      - 'apps/macos/**'
-      - 'core/**'
-      - '.github/workflows/mac.yml'
   workflow_dispatch:
 
 concurrency:

@@ -600,6 +600,27 @@ try {
         }
     }
 
+    Test "Anhang-Übersicht: finden, ansehen, zur Mail springen" {
+        Open-Nav "attachments"
+        $open = Need (Wait-For { Find-One (ById "AttachmentOpen0") $script:Main } 15) "In der Anhang-Übersicht steht kein Anhang"
+        Start-Sleep -Milliseconds 600
+        Save-Shot "anhaenge.png"
+        # Suche: Unsinn findet nichts, der Absender findet die Rechnung.
+        $search = Need (Find-One (ById "AttachmentSearch") $script:Main) "In der Anhang-Übersicht fehlt das Suchfeld"
+        $search.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("gibtesnicht")
+        Need (Wait-For { if (-not (Find-One (ById "AttachmentOpen0") $script:Main)) { $true } } 8) "Die Suche in den Anhängen filtert nicht" | Out-Null
+        $search.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("Rechnung")
+        $open = Need (Wait-For { Find-One (ById "AttachmentOpen0") $script:Main } 8) "Die Suche nach 'Rechnung' findet den Anhang nicht"
+        Click $open
+        $viewer = Wait-For { Get-AppWindows | Where-Object { (Name-Of $_) -like "*.pdf * Mail42" } | Select-Object -First 1 } 20
+        Need $viewer "Aus der Anhang-Übersicht geht der PDF-Betrachter nicht auf" | Out-Null
+        Close-Window $viewer
+        Click (Need (Find-One (ById "AttachmentMail0") $script:Main) "In der Anhang-Übersicht fehlt der Knopf 'Zur Mail'")
+        Need (Wait-For { Find-One (ById "Attachment0") $script:Main } 15) "'Zur Mail' öffnet die Mail mit dem Anhang nicht" | Out-Null
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
+    }
+
     Test "Klick auf die 42 öffnet das Mini-Spiel" {
         $state = Join-Path $script:DataDir "game-state.txt"
         Remove-Item $state -ErrorAction SilentlyContinue

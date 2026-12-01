@@ -178,6 +178,8 @@ pub enum SidebarIcon {
     Waiting,
     /// Kategorie; der Punkt bekommt die Farbe aus `SidebarItem.color`.
     Category,
+    /// Übersicht aller Anhänge.
+    Attachment,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -249,6 +251,24 @@ pub struct Attachment {
     pub name: String,
     pub mime_type: String,
     pub size_label: String,
+}
+
+/// Ein Anhang in der Übersicht aller Anhänge, mit der Mail, in der er steckt.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct AttachmentEntry {
+    pub message_id: i64,
+    /// Stelle des Anhangs in seiner Mail, für [`MailEngine::attachment`].
+    pub index: u32,
+    pub name: String,
+    pub mime_type: String,
+    pub size_label: String,
+    /// Grobe Sorte für Filter und Symbol: `pdf`, `image`, `document` oder `other`.
+    pub kind: String,
+    /// Absender (in „Gesendet“: „An: …“).
+    pub sender: String,
+    pub subject: String,
+    pub date_label: String,
+    pub timestamp: i64,
 }
 
 /// Inhalt eines Anhangs zum Speichern oder Öffnen.

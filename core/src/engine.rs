@@ -614,6 +614,13 @@ impl MailEngine {
                     awaiting,
                     0,
                 ),
+                item(
+                    "attachments".into(),
+                    "Anhänge",
+                    SidebarIcon::Attachment,
+                    0,
+                    0,
+                ),
             ],
         }];
         for a in accounts {
@@ -946,6 +953,58 @@ impl MailEngine {
             .unwrap_or("Anhang")
             .to_string();
         Ok(AttachmentData { name, data })
+    }
+
+    /// Alle Anhänge auf einen Blick, die neuesten zuerst. `search` sucht im Dateinamen, im Absender
+    /// und im Betreff. Mails aus Papierkorb und Spam bleiben draußen, ebenso Bilder aus Signaturen.
+    pub fn attachment_overview(&self, search: Option<String>) -> Result<Vec<AttachmentEntry>> {
+        let s = self.store();
+        let rows = s.list(&MessageFilter::Attachments, None, 400)?;
+        let words: Vec<String> = search
+            .unwrap_or_default()
+            .to_lowercase()
+            .split_whitespace()
+            .map(str::to_string)
+            .collect();
+        let now = Local::now();
+        let mut out = vec![];
+        for m in rows {
+            // Große Mails, die noch nicht ganz geladen sind, erscheinen, sobald sie einmal geöffnet wurden.
+            let Some(raw) = s.raw(m.id)? else { continue };
+            let sender = if matches!(m.role, FolderRole::Sent | FolderRole::Drafts) {
+                format!("An: {}", m.to_list.split(',').next().unwrap_or(""))
+            } else if m.from_name.is_empty() {
+                m.from_email.clone()
+            } else {
+                m.from_name.clone()
+            };
+            for a in mime::overview_attachments(&raw) {
+                // Keine Pfadbestandteile aus fremden Mails übernehmen.
+                let name = a
+                    .name
+                    .rsplit(['/', '\\'])
+                    .next()
+                    .unwrap_or("Anhang")
+                    .to_string();
+                let hay = format!("{name} {sender} {}", m.subject).to_lowercase();
+                if !words.iter().all(|w| hay.contains(w)) {
+                    continue;
+                }
+                out.push(AttachmentEntry {
+                    message_id: m.id,
+                    index: a.index as u32,
+                    kind: attachment_kind(&name, &a.mime_type).into(),
+                    name,
+                    mime_type: a.mime_type,
+                    size_label: format::size(a.size),
+                    sender: sender.clone(),
+                    subject: m.subject.clone(),
+                    date_label: format::list_date(m.date, now),
+                    timestamp: m.date,
+                });
+            }
+        }
+        Ok(out)
     }
 
     pub fn set_read(&self, message_id: i64, read: bool) -> Result<()> {
@@ -1763,6 +1822,39 @@ impl MailEngine {
     }
 }
 
+/// Grobe Sorte eines Anhangs für Filter und Symbol.
+fn attachment_kind(name: &str, mime_type: &str) -> &'static str {
+    let ext = name.rsplit('.').next().unwrap_or("").to_lowercase();
+    if ext == "pdf" || mime_type == "application/pdf" {
+        "pdf"
+    } else if mime_type.starts_with("image/")
+        || matches!(
+            ext.as_str(),
+            "jpg" | "jpeg" | "png" | "gif" | "webp" | "heic" | "bmp" | "tif" | "tiff"
+        )
+    {
+        "image"
+    } else if matches!(
+        ext.as_str(),
+        "doc"
+            | "docx"
+            | "xls"
+            | "xlsx"
+            | "ppt"
+            | "pptx"
+            | "odt"
+            | "ods"
+            | "odp"
+            | "txt"
+            | "csv"
+            | "rtf"
+    ) {
+        "document"
+    } else {
+        "other"
+    }
+}
+
 fn ids_filtered(s: &Store, rows: Vec<MsgRow>, search: Option<&str>) -> Result<Vec<MsgRow>> {
     match search.map(str::trim).filter(|q| !q.is_empty()) {
         None => Ok(rows),
@@ -2159,7 +2251,16 @@ mod tests {
         e.add_demo_account().unwrap();
         let sidebar = e.sidebar().unwrap();
         let first: Vec<&str> = sidebar[0].items.iter().map(|i| i.key.as_str()).collect();
-        assert_eq!(first, ["home", "all-inboxes", "flagged", "smart:waiting"]);
+        assert_eq!(
+            first,
+            [
+                "home",
+                "all-inboxes",
+                "flagged",
+                "smart:waiting",
+                "attachments"
+            ]
+        );
         let cats = sidebar.last().unwrap();
         assert_eq!(cats.title, "Kategorien");
         let kunde = cats.items.iter().find(|i| i.title == "Kunde").unwrap();
@@ -2238,6 +2339,30 @@ mod tests {
             )
             .unwrap();
         assert_eq!(refs, "wartung-1@mail42.example");
+    }
+
+    #[test]
+    fn attachments_are_listed_and_searchable() {
+        let (e, _d) = engine();
+        e.add_demo_account().unwrap();
+        let all = e.attachment_overview(None).unwrap();
+        let pdf = all
+            .iter()
+            .find(|a| a.kind == "pdf")
+            .expect("PDF aus dem Demo-Postfach");
+        assert!(pdf.name.ends_with(".pdf"));
+        assert!(!pdf.sender.is_empty() && !pdf.size_label.is_empty());
+        // Der Eintrag führt zum richtigen Anhang der richtigen Mail.
+        let data = e.attachment(pdf.message_id, pdf.index).unwrap();
+        assert_eq!(data.name, pdf.name);
+        assert!(data.data.starts_with(b"%PDF"));
+        // Suche nach Absender oder Dateiname.
+        let hits = e.attachment_overview(Some("großhandel".into())).unwrap();
+        assert!(!hits.is_empty() && hits.iter().all(|a| a.sender.contains("Großhandel")));
+        assert!(e
+            .attachment_overview(Some("gibtesnicht".into()))
+            .unwrap()
+            .is_empty());
     }
 
     #[test]

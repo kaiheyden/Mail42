@@ -232,6 +232,8 @@ pub(crate) enum MessageFilter {
     Sent,
     /// Mails mit dieser Kategorie (IMAP-Schlagwort).
     Category(String),
+    /// Alles mit Anhang, außer Papierkorb und Spam.
+    Attachments,
 }
 
 impl Store {
@@ -937,6 +939,9 @@ impl Store {
             }
             MessageFilter::Everything => sql.push_str("f.role NOT IN ('trash','junk')"),
             MessageFilter::Sent => sql.push_str("f.role='sent'"),
+            MessageFilter::Attachments => {
+                sql.push_str("m.has_attachments=1 AND f.role NOT IN ('trash','junk')")
+            }
             MessageFilter::Category(name) => {
                 // Schlagwörter stehen zeilenweise in einer Spalte.
                 sql.push_str(

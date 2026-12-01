@@ -271,6 +271,39 @@ pub(crate) fn attachment_list(raw: &[u8]) -> Vec<(String, u64)> {
         .collect()
 }
 
+/// Ein Anhang für die Übersicht aller Anhänge.
+pub(crate) struct ListedAttachment {
+    /// Stelle unter den sichtbaren Anhängen der Mail (wie in [`attachment`]).
+    pub index: usize,
+    pub name: String,
+    pub mime_type: String,
+    pub size: u64,
+}
+
+/// Die Anhänge einer Mail für die Übersicht. Bilder, die nur im Text der Mail stecken
+/// (Logos in Signaturen), bleiben draußen.
+pub(crate) fn overview_attachments(raw: &[u8]) -> Vec<ListedAttachment> {
+    let Some(m) = parse(raw) else { return vec![] };
+    visible_attachments(&m)
+        .enumerate()
+        .filter_map(|(index, p)| {
+            let mime_type = p
+                .content_type()
+                .map(|c| format!("{}/{}", c.ctype(), c.subtype().unwrap_or("")).to_lowercase())
+                .unwrap_or_default();
+            if p.content_id().is_some() && mime_type.starts_with("image/") {
+                return None;
+            }
+            Some(ListedAttachment {
+                index,
+                name: p.attachment_name().unwrap_or("Anhang").to_string(),
+                mime_type,
+                size: p.contents().len() as u64,
+            })
+        })
+        .collect()
+}
+
 fn inline_cid_images(m: &Message<'_>, mut html: String) -> String {
     for part in m.parts.iter() {
         if let Some(cid) = part.content_id() {

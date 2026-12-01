@@ -99,6 +99,18 @@ function Click($element) {
     $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
 
+# Einen Menüeintrag auslösen, egal ob er ein Knopf, ein Schalter, eine Auswahl oder ein Untermenü ist.
+function Activate($element) {
+    try { $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); return } catch { }
+    try { $element.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle(); return } catch { }
+    try { $element.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); return } catch { }
+    $element.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+}
+
+function Menu-Entry([string]$like) {
+    return (Wait-For { (Find-All (ByType $Type::MenuItem)) | Where-Object { (Name-Of $_) -like $like } | Select-Object -First 1 } 6)
+}
+
 # Einen Eintrag der Seitenleiste öffnen, zum Beispiel "home" (Start) oder "all-inboxes" (Eingang).
 function Open-Nav([string]$key) {
     $item = Need (Wait-For { Find-One (ById ("Nav_" + $key)) $script:Main } 10) "Der Eintrag $key fehlt in der Seitenleiste"
@@ -391,6 +403,60 @@ try {
         Save-Shot "konto-icon.png"
         Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Abbrechen"))) "Im Dialog fehlt 'Abbrechen'")
         Need (Wait-For { if (-not (Find-One (Both (ByType $Type::Button) (ByName "Icon entfernen")))) { $true } } 6) "Der Dialog lässt sich nicht schließen" | Out-Null
+    }
+
+    Test "Seitenleiste einklappen, Ordner aufklappen" {
+        $toggle = Need (Find-One (ById "SidebarToggle") $script:Main) "In der Titelleiste fehlt der Knopf zum Einklappen der Seitenleiste"
+        $wide = (Need (Find-One (ById "List") $script:Main) "Die Mailliste fehlt").Current.BoundingRectangle.X
+        Click $toggle
+        Need (Wait-For { $l = Find-One (ById "List") $script:Main; if ($l -and $l.Current.BoundingRectangle.X -lt $wide - 80) { $true } } 8) "Nach dem Einklappen ist die Seitenleiste nicht schmaler geworden" | Out-Null
+        if ($app.HasExited) { throw "Mail42 ist beim Einklappen der Seitenleiste abgestürzt (Exitcode $($app.ExitCode))" }
+        Open-Row (Get-Rows)[1] | Out-Null
+        Start-Sleep -Milliseconds 600
+        Save-Shot "seitenleiste-eingeklappt.png"
+        Click $toggle
+        Need (Wait-For { $l = Find-One (ById "List") $script:Main; if ($l -and $l.Current.BoundingRectangle.X -gt $wide - 5) { $true } } 8) "Die Seitenleiste lässt sich nicht wieder ausklappen" | Out-Null
+        # Die übrigen Ordner eines Kontos liegen zugeklappt unter einem Eintrag und lassen sich aufklappen.
+        $group = Need ((Find-All (ByType $Type::ListItem) $script:Main) | Where-Object { $_.Current.AutomationId -like "Group_more:*" } | Select-Object -First 1) "In der Seitenleiste fehlt der Eintrag für die weiteren Ordner"
+        $before = @((Find-All (ByType $Type::ListItem) $script:Main) | Where-Object { $_.Current.AutomationId -like "Nav_folder:*" }).Count
+        $group.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+        Need (Wait-For { if (@((Find-All (ByType $Type::ListItem) $script:Main) | Where-Object { $_.Current.AutomationId -like "Nav_folder:*" }).Count -gt $before) { $true } } 8) "Die weiteren Ordner lassen sich nicht aufklappen" | Out-Null
+        Start-Sleep -Milliseconds 600
+        Save-Shot "seitenleiste-ordner.png"
+        $group.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
+    }
+
+    Test "Ansicht der Liste: Vorschau und Unterhaltungen" {
+        $view = Need (Find-One (ById "ViewMenu") $script:Main) "Über der Liste fehlt der Knopf für Sortieren und Ansicht"
+        $tall = (Get-Rows)[1].Current.BoundingRectangle.Height
+        Click $view
+        Activate (Need (Menu-Entry "Vorschau*") "Im Menü fehlt 'Vorschau'")
+        Activate (Need (Menu-Entry "Nur Betreff") "Im Menü fehlt 'Nur Betreff'")
+        try { [System.Windows.Forms.SendKeys]::SendWait("{ESC}{ESC}") } catch { }
+        Need (Wait-For { $h = (Get-Rows)[1].Current.BoundingRectangle.Height; if ($h -gt 0 -and $h -lt $tall - 10) { $true } } 8) "Mit 'Nur Betreff' sind die Zeilen nicht niedriger geworden" | Out-Null
+        Start-Sleep -Milliseconds 500
+        Save-Shot "liste-nur-betreff.png"
+        Click $view
+        Activate (Need (Menu-Entry "Vorschau*") "Im Menü fehlt 'Vorschau'")
+        Activate (Need (Menu-Entry "2 Zeilen") "Im Menü fehlt '2 Zeilen'")
+        try { [System.Windows.Forms.SendKeys]::SendWait("{ESC}{ESC}") } catch { }
+        Need (Wait-For { $h = (Get-Rows)[1].Current.BoundingRectangle.Height; if ($h -gt $tall - 5) { $true } } 8) "Die Vorschau lässt sich nicht wieder auf zwei Zeilen stellen" | Out-Null
+
+        $count = (Get-Rows).Count
+        Click $view
+        Activate (Need (Menu-Entry "Unterhaltungen*") "Im Menü fehlt 'Unterhaltungen zusammenfassen'")
+        try { [System.Windows.Forms.SendKeys]::SendWait("{ESC}") } catch { }
+        Start-Sleep -Seconds 1
+        if ($app.HasExited) { throw "Mail42 ist beim Zusammenfassen der Unterhaltungen abgestürzt (Exitcode $($app.ExitCode))" }
+        if ((Get-Rows).Count -ne $count) { throw "Beim Zusammenfassen der Unterhaltungen sind Mails verschwunden ($((Get-Rows).Count) statt $count)" }
+        Open-Row (Get-Rows)[0] | Out-Null
+        Save-Shot "liste-unterhaltungen.png"
+        Click $view
+        Activate (Need (Menu-Entry "Unterhaltungen*") "Im Menü fehlt 'Unterhaltungen zusammenfassen'")
+        try { [System.Windows.Forms.SendKeys]::SendWait("{ESC}") } catch { }
+        Start-Sleep -Milliseconds 600
     }
 
     # Die Startseite wird mit echten Mausklicks bedient. Wo ihre Knöpfe und Kacheln liegen, schreibt die App

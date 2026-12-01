@@ -50,6 +50,10 @@ public sealed partial class MailView : UserControl
 
         _sort = AppCore.Engine.UiState("sort") is { Length: > 0 } saved_sort ? saved_sort : "newest";
         (_sort switch { "oldest" => SortOldest, "sender" => SortSender, "subject" => SortSubject, _ => SortNewest }).IsChecked = true;
+        _threads = AppCore.Engine.UiState("threads") == "1";
+        ThreadsToggle.IsChecked = _threads;
+        MessageItem.PreviewLineCount = int.TryParse(AppCore.Engine.UiState("preview_lines"), out var lines) && lines is >= 0 and <= 3 ? lines : 2;
+        (MessageItem.PreviewLineCount switch { 0 => Preview0, 1 => Preview1, 3 => Preview3, _ => Preview2 }).IsChecked = true;
         Reader.ActionRequested += (action, anchor) => _ = RunActionAsync(action, anchor);
         Loaded += (_, _) => UpdateChips();
     }
@@ -144,6 +148,14 @@ public sealed partial class MailView : UserControl
                 _items = _items.OrderBy(i => PlainSubject(i.Subject), StringComparer.CurrentCultureIgnoreCase).ThenByDescending(i => i.Row.timestamp).ToList();
                 section = _ => string.Empty;
                 break;
+        }
+        if (_threads && _sort is "newest" or "oldest")
+        {
+            _items = ArrangeThreads(_items, section, out section);
+        }
+        else
+        {
+            foreach (var item in _all) item.SetThread(0, false);
         }
         var groups = new List<MessageGroup>();
         foreach (var item in _items)
@@ -290,6 +302,61 @@ public sealed partial class MailView : UserControl
         SelectAllLabel.Text = multi ? $"{selected.Count} ausgewählt" : "Alle auswählen";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SelectAllButton, SelectAllLabel.Text);
         ClearSelectionButton.Visibility = Ui.Visible(multi);
+    }
+
+    private bool _threads;
+
+    /// <summary>„Unterhaltungen zusammenfassen“: Mails mit demselben Betreff (ohne AW:, WG: …) stehen beieinander.</summary>
+    private void Threads_Click(object sender, RoutedEventArgs e)
+    {
+        _threads = ThreadsToggle.IsChecked;
+        var value = _threads ? "1" : "0";
+        _ = AppCore.Run(en => en.SetUiState("threads", value));
+        ShowItems(Selected.Select(i => i.Id).ToHashSet());
+    }
+
+    /// <summary>Wie viele Zeilen Vorschau unter dem Betreff stehen (0 = nur der Betreff).</summary>
+    private void Preview_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not RadioMenuFlyoutItem { Tag: string tag } || !int.TryParse(tag, out var lines)) return;
+        MessageItem.PreviewLineCount = lines;
+        _ = AppCore.Run(en => en.SetUiState("preview_lines", tag));
+        foreach (var item in _all) item.RefreshPreview();
+    }
+
+    /// <summary>
+    /// Unterhaltungen bilden: Die neueste Mail bleibt an ihrem Platz und zeigt die Anzahl, die älteren
+    /// Mails mit demselben Betreff rücken eingerückt direkt darunter.
+    /// </summary>
+    private static List<MessageItem> ArrangeThreads(List<MessageItem> items, Func<MessageItem, string> section, out Func<MessageItem, string> sectionOut)
+    {
+        var threads = new Dictionary<string, List<MessageItem>>(StringComparer.CurrentCultureIgnoreCase);
+        var order = new List<List<MessageItem>>();
+        foreach (var item in items)
+        {
+            var subject = PlainSubject(item.Subject).Trim();
+            if (subject.Length == 0 || !threads.TryGetValue(subject, out var thread))
+            {
+                thread = new List<MessageItem>();
+                order.Add(thread);
+                if (subject.Length > 0) threads[subject] = thread;
+            }
+            thread.Add(item);
+        }
+        var result = new List<MessageItem>(items.Count);
+        var sections = new Dictionary<long, string>();
+        foreach (var thread in order)
+        {
+            for (var i = 0; i < thread.Count; i++)
+            {
+                thread[i].SetThread(thread.Count, i > 0);
+                // Die ganze Unterhaltung steht in der Gruppe (Heute, Gestern …) ihrer ersten Mail.
+                sections[thread[i].Id] = section(thread[0]);
+                result.Add(thread[i]);
+            }
+        }
+        sectionOut = i => sections.TryGetValue(i.Id, out var s) ? s : section(i);
+        return result;
     }
 
     private void Sort_Click(object sender, RoutedEventArgs e)

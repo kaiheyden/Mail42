@@ -21,7 +21,16 @@
             <Border Grid.ColumnSpan="4" Background="{ThemeResource M42Page}" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,0,0,1" />
 
             <!-- Wie im Leitstand: Deep Thought, Wortmarke, Firmenname, dann was Mail42 gerade tut. -->
-            <StackPanel Margin="20,0,8,0" VerticalAlignment="Center" Orientation="Horizontal" Spacing="12">
+            <StackPanel Margin="8,0,8,0" VerticalAlignment="Center" Orientation="Horizontal" Spacing="12">
+                <!-- Seitenleiste auf eine schmale Leiste mit Symbolen einklappen und wieder ausklappen. -->
+                <Button x:Name="SidebarButton" Width="32" Height="28" MinHeight="28" Padding="0" AutomationProperties.AutomationId="SidebarToggle"
+                        AutomationProperties.Name="Seitenleiste ein- oder ausklappen" Background="Transparent" BorderThickness="0"
+                        Click="SidebarToggle_Click" ToolTipService.ToolTip="Seitenleiste ein- oder ausklappen (Strg+B)">
+                    <Button.KeyboardAccelerators>
+                        <KeyboardAccelerator Key="B" Modifiers="Control" />
+                    </Button.KeyboardAccelerators>
+                    <FontIcon x:Name="SidebarToggleIcon" FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE89F;" />
+                </Button>
                 <views:OrbitLogo x:Name="Orbit" VerticalAlignment="Center" />
                 <Grid VerticalAlignment="Center">
                     <Canvas x:Name="WordmarkGlow" />
@@ -89,12 +98,12 @@
                     </Button.KeyboardAccelerators>
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon FontSize="13" Glyph="&#xE70F;" />
-                        <TextBlock FontWeight="SemiBold" Text="Neue Mail" />
+                        <TextBlock x:Name="NewMailLabel" FontWeight="SemiBold" Text="Neue Mail" />
                     </StackPanel>
                 </Button>
             </NavigationView.PaneHeader>
             <NavigationView.PaneFooter>
-                <StackPanel Margin="16,8,16,8">
+                <StackPanel x:Name="PaneFooterPanel" Margin="16,8,16,8">
                     <HyperlinkButton Padding="0" Click="AddAccount_Click">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon FontSize="13" Glyph="&#xE710;" />

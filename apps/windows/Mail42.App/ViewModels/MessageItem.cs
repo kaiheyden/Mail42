@@ -124,6 +124,44 @@ public sealed class MessageItem : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    // ---------- Ansicht der Liste: Vorschau und Unterhaltungen ----------
+
+    /// <summary>So viele Zeilen Vorschau zeigt die Liste unter dem Betreff (0 = nur der Betreff). Gilt für alle Zeilen.</summary>
+    public static int PreviewLineCount { get; set; } = 2;
+
+    public int PreviewLines => Math.Max(1, PreviewLineCount);
+    public Visibility PreviewVisibility => Ui.Visible(PreviewLineCount > 0);
+
+    /// <summary>Nach einer Änderung der Vorschau-Einstellung die Zeile neu zeichnen.</summary>
+    public void RefreshPreview()
+    {
+        OnChanged(nameof(PreviewLines));
+        OnChanged(nameof(PreviewVisibility));
+    }
+
+    private int _threadCount;
+    private bool _threadChild;
+
+    /// <summary>
+    /// Platz in einer Unterhaltung: Die neueste Mail zeigt, wie viele dazugehören; die älteren stehen
+    /// eingerückt direkt darunter.
+    /// </summary>
+    public void SetThread(int count, bool child)
+    {
+        if (_threadCount == count && _threadChild == child) return;
+        _threadCount = count;
+        _threadChild = child;
+        OnChanged(nameof(ThreadCountText));
+        OnChanged(nameof(ThreadCountVisibility));
+        OnChanged(nameof(ThreadMargin));
+        OnChanged(nameof(ThreadLineVisibility));
+    }
+
+    public string ThreadCountText => _threadCount.ToString();
+    public Visibility ThreadCountVisibility => Ui.Visible(_threadCount > 1 && !_threadChild);
+    public Thickness ThreadMargin => new(_threadChild ? 16 : 0, 0, 0, 0);
+    public Visibility ThreadLineVisibility => Ui.Visible(_threadChild);
+
     private void OnChanged([CallerMemberName] string? name = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

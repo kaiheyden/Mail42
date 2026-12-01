@@ -40,7 +40,8 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Button Grid.Column="3" Width="32" Height="28" MinHeight="28" Padding="0" Background="Transparent" BorderThickness="0"
-                            ToolTipService.ToolTip="Sortieren">
+                            AutomationProperties.AutomationId="ViewMenu" AutomationProperties.Name="Sortieren und Ansicht"
+                            ToolTipService.ToolTip="Sortieren und Ansicht">
                         <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE8CB;" />
                         <Button.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedRight">
@@ -48,6 +49,14 @@
                                 <RadioMenuFlyoutItem x:Name="SortOldest" Click="Sort_Click" GroupName="m42sort" Tag="oldest" Text="Älteste zuerst" />
                                 <RadioMenuFlyoutItem x:Name="SortSender" Click="Sort_Click" GroupName="m42sort" Tag="sender" Text="Nach Absender" />
                                 <RadioMenuFlyoutItem x:Name="SortSubject" Click="Sort_Click" GroupName="m42sort" Tag="subject" Text="Nach Betreff" />
+                                <MenuFlyoutSeparator />
+                                <ToggleMenuFlyoutItem x:Name="ThreadsToggle" Click="Threads_Click" Text="Unterhaltungen zusammenfassen" />
+                                <MenuFlyoutSubItem Text="Vorschau">
+                                    <RadioMenuFlyoutItem x:Name="Preview0" Click="Preview_Click" GroupName="m42preview" Tag="0" Text="Nur Betreff" />
+                                    <RadioMenuFlyoutItem x:Name="Preview1" Click="Preview_Click" GroupName="m42preview" Tag="1" Text="1 Zeile" />
+                                    <RadioMenuFlyoutItem x:Name="Preview2" Click="Preview_Click" GroupName="m42preview" Tag="2" Text="2 Zeilen" />
+                                    <RadioMenuFlyoutItem x:Name="Preview3" Click="Preview_Click" GroupName="m42preview" Tag="3" Text="3 Zeilen" />
+                                </MenuFlyoutSubItem>
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
@@ -172,6 +181,12 @@
                                     <ScalarTransition Duration="0:0:0.28" />
                                 </Border.OpacityTransition>
                             </Border>
+                            <!-- Feine Trennlinie zwischen den Mails, wie in Outlook. -->
+                            <Border Height="1" Margin="30,0,10,0" VerticalAlignment="Bottom" Background="{ThemeResource M42Separator}"
+                                    IsHitTestVisible="False" Opacity="0.7" />
+                            <!-- Ältere Mails einer Unterhaltung: eingerückt, mit einem feinen Strich davor. -->
+                            <Border Width="2" Margin="30,10,0,10" HorizontalAlignment="Left" Background="{ThemeResource M42Separator}"
+                                    CornerRadius="1" IsHitTestVisible="False" Visibility="{x:Bind ThreadLineVisibility, Mode=OneWay}" />
                         <Grid Padding="{StaticResource M42RowPadding}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="18" />
@@ -192,10 +207,11 @@
                                     </Grid>
                                 </Grid>
                             </Button>
-                            <StackPanel Grid.Column="1" Spacing="2">
+                            <StackPanel Grid.Column="1" Margin="{x:Bind ThreadMargin, Mode=OneWay}" Spacing="2">
                                 <Grid ColumnSpacing="6">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
@@ -211,11 +227,20 @@
                                               Visibility="{x:Bind FlagVisibility, Mode=OneWay}" />
                                     <TextBlock Grid.Column="4" VerticalAlignment="Center" FontSize="{StaticResource M42Caption}"
                                                Foreground="{ThemeResource M42TextSecondary}" Text="{x:Bind Date}" />
+                                    <!-- So viele Mails gehören zu dieser Unterhaltung. -->
+                                    <Border Grid.Column="5" MinWidth="18" Padding="5,0,5,1" VerticalAlignment="Center"
+                                            Background="{ThemeResource M42Separator}" CornerRadius="8"
+                                            ToolTipService.ToolTip="Mails in dieser Unterhaltung"
+                                            Visibility="{x:Bind ThreadCountVisibility, Mode=OneWay}">
+                                        <TextBlock HorizontalAlignment="Center" FontSize="10.5" FontWeight="SemiBold"
+                                                   Foreground="{ThemeResource M42TextSecondary}" Text="{x:Bind ThreadCountText, Mode=OneWay}" />
+                                    </Border>
                                 </Grid>
                                 <TextBlock FontSize="{StaticResource M42Body}" FontWeight="{x:Bind StrongWeight, Mode=OneWay}"
                                            Foreground="{ThemeResource M42TextPrimary}" Text="{x:Bind Subject}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" LineHeight="17.5" MaxLines="2"
-                                           Text="{x:Bind Preview}" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" />
+                                <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" LineHeight="17.5"
+                                           MaxLines="{x:Bind PreviewLines, Mode=OneWay}" Text="{x:Bind Preview}" TextTrimming="CharacterEllipsis"
+                                           TextWrapping="Wrap" Visibility="{x:Bind PreviewVisibility, Mode=OneWay}" />
                                 <ItemsControl Margin="0,3,0,0" ItemsSource="{x:Bind Categories}" Visibility="{x:Bind CategoriesVisibility}">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>

@@ -64,6 +64,8 @@ public sealed partial class MainWindow : Window
             if (LaunchOptions.Current.Maximized) presenter.Maximize();
         }
         Root.SizeChanged += (_, _) => UpdateCompactLayout();
+        _sidebarCollapsed = AppCore.Engine.UiState("sidebar_collapsed") == "1";
+        ApplySidebarCollapsed();
 
         var sidebar = ThemeService.Light.metrics.sidebarWidth;
         Nav.OpenPaneLength = sidebar;
@@ -168,6 +170,38 @@ public sealed partial class MainWindow : Window
         if (Math.Abs(Nav.OpenPaneLength - pane) > 0.5) Nav.OpenPaneLength = pane;
         CompanyLabel.MaxWidth = width < 1200 ? 130 : 260;
         StatusText.MaxWidth = width < 1200 ? 130 : 220;
+    }
+
+    private bool _sidebarCollapsed;
+
+    private void SidebarToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _sidebarCollapsed = !_sidebarCollapsed;
+        ApplySidebarCollapsed();
+        var value = _sidebarCollapsed ? "1" : "0";
+        _ = AppCore.Run(en => en.SetUiState("sidebar_collapsed", value));
+    }
+
+    /// <summary>
+    /// Eingeklappt bleibt von der Seitenleiste nur eine schmale Leiste mit Symbolen; Liste und Mail
+    /// bekommen den Platz. Die App merkt sich die Wahl.
+    /// </summary>
+    private void ApplySidebarCollapsed()
+    {
+        try
+        {
+            Nav.PaneDisplayMode = _sidebarCollapsed ? NavigationViewPaneDisplayMode.LeftCompact : NavigationViewPaneDisplayMode.Left;
+            Nav.IsPaneOpen = !_sidebarCollapsed;
+            NewMailLabel.Visibility = Ui.Visible(!_sidebarCollapsed);
+            NewMailButton.Margin = _sidebarCollapsed ? new Thickness(4, 8, 4, 2) : new Thickness(12, 8, 12, 2);
+            NewMailButton.Padding = _sidebarCollapsed ? new Thickness(13, 0, 13, 0) : new Thickness(12, 0, 14, 0);
+            PaneFooterPanel.Visibility = Ui.Visible(!_sidebarCollapsed);
+            SidebarToggleIcon.Glyph = _sidebarCollapsed ? "\uE8A0" : "\uE89F";
+        }
+        catch (Exception e)
+        {
+            Log.Write("Seitenleiste einklappen: " + e);
+        }
     }
 
     private void PlaceWindow()
@@ -366,16 +400,21 @@ public sealed partial class MainWindow : Window
         _buildingSidebar = true;
         Nav.MenuItems.Clear();
         _navItems.Clear();
+        var groups = new Dictionary<string, NavigationViewItem>();
         foreach (var section in sections)
         {
+            // Für mehr Ruhe: Von jedem Konto steht nur der Posteingang offen da, die übrigen Ordner liegen
+            // aufklappbar unter „Weitere Ordner“. Auch die Kategorien sind ein aufklappbarer Eintrag.
+            NavigationViewItem? group = null;
             if (section.accountId != 0)
             {
-                Nav.MenuItems.Add(MakeAccountHeader(section));
+                group = MakeGroup("more:" + section.accountId, "Weitere Ordner", "\uE8B7");
+                Nav.MenuItems.Add(MakeAccountHeader(section, group));
             }
             else if (!string.IsNullOrEmpty(section.title))
             {
-                // Die Überschrift kann nur Text zeigen (so ist das Steuerelement gebaut).
-                Nav.MenuItems.Add(new NavigationViewItemHeader { Content = section.title.ToUpperInvariant(), FontSize = 11, CharacterSpacing = 40, Opacity = 0.62 });
+                group = MakeGroup("more:" + section.title.ToLowerInvariant(), section.title, "\uE8EC");
+                group.Margin = new Thickness(0, 10, 0, 0);
             }
             foreach (var item in section.items)
             {
@@ -386,17 +425,26 @@ public sealed partial class MainWindow : Window
                 {
                     parent.MenuItems.Add(nav);
                 }
+                else if (group != null && !(section.accountId != 0 && item.icon == SidebarIcon.Inbox))
+                {
+                    group.MenuItems.Add(nav);
+                }
                 else
                 {
                     Nav.MenuItems.Add(nav);
                 }
             }
+            if (group is { Tag: string groupKey } && group.MenuItems.Count > 0)
+            {
+                Nav.MenuItems.Add(group);
+                groups[groupKey] = group;
+            }
         }
-        foreach (var (key, nav) in _navItems)
+        foreach (var (key, nav) in _navItems.Concat(groups))
         {
             if (nav.MenuItems.Count > 0) nav.IsExpanded = _expanded.Contains(key);
         }
-        _expanded.IntersectWith(_navItems.Keys);
+        _expanded.IntersectWith(_navItems.Keys.Concat(groups.Keys));
         _buildingSidebar = false;
         SelectKey(_currentKey);
         _suppressSelection = false;
@@ -412,7 +460,22 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>Kopf eines Kontos in der Seitenleiste: Logo (oder Farbpunkt) und Name, z. B. „Google“ oder „Klug“.</summary>
-    private NavigationViewItem MakeAccountHeader(SidebarSection section)
+    /// <summary>Aufklappbarer Eintrag, der selbst nichts öffnet, z. B. „Weitere Ordner“ oder „Kategorien“.</summary>
+    private static NavigationViewItem MakeGroup(string key, string title, string glyph)
+    {
+        var group = new NavigationViewItem
+        {
+            Content = new TextBlock { Text = title, FontSize = 13, Opacity = 0.72, TextTrimming = TextTrimming.CharacterEllipsis },
+            Icon = new FontIcon { Glyph = glyph, FontSize = 15, Opacity = 0.72 },
+            Tag = key,
+            SelectsOnInvoked = false,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(group, title);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(group, "Group_" + key);
+        return group;
+    }
+
+    private NavigationViewItem MakeAccountHeader(SidebarSection section, NavigationViewItem folders)
     {
         IconElement icon = new FontIcon { Glyph = "\uECCC", FontSize = 15, Foreground = Ui.Brush(string.IsNullOrEmpty(section.color) ? "#8E8E93" : section.color) };
         try
@@ -443,13 +506,17 @@ public sealed partial class MainWindow : Window
                 await RefreshSidebarAsync();
             }
         };
+        var all = new MenuFlyoutItem { Icon = new FontIcon { Glyph = "\uE8B7" } };
+        all.Click += (_, _) => folders.IsExpanded = !folders.IsExpanded;
         var menu = new MenuFlyout();
+        menu.Opening += (_, _) => all.Text = folders.IsExpanded ? "Nur den Posteingang zeigen" : "Alle Ordner zeigen";
+        menu.Items.Add(all);
         menu.Items.Add(look);
         header.ContextFlyout = menu;
         header.Tapped += (_, _) => menu.ShowAt(header);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(header, "Account_" + section.accountId);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(header, section.title);
-        ToolTipService.SetToolTip(header, "Klicken, um Name und Icon dieses Kontos zu ändern");
+        ToolTipService.SetToolTip(header, "Klicken für Ordner, Name und Icon dieses Kontos");
         return header;
     }
 
@@ -1177,7 +1244,7 @@ public sealed partial class MainWindow : Window
             if (inset > 0) CaptionColumn.Width = new GridLength(inset);
 
             var rects = new List<RectInt32>();
-            foreach (var element in new FrameworkElement[] { SearchBox, AiButton, ThemeButton })
+            foreach (var element in new FrameworkElement[] { SidebarButton, SearchBox, AiButton, ThemeButton })
             {
                 if (element.ActualWidth <= 0) continue;
                 var bounds = element.TransformToVisual(null)

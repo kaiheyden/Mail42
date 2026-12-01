@@ -449,6 +449,9 @@ public sealed partial class MainWindow : Window
             Icon = icon,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
+        // Name und Kennung für Bildschirmleser und die automatischen Klicktests.
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(nav, item.unread > 0 ? $"{item.title}, {item.unread} ungelesen" : item.title);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(nav, "Nav_" + item.key);
         if (item.key.StartsWith("folder:", StringComparison.Ordinal))
         {
             // Mails aus der Liste lassen sich auf einen Ordner ziehen.

@@ -31,9 +31,11 @@ public static class OrderDialog
         var phone = Field("Telefon", draft.phone, "OrderPhone");
         var address = Field("Anschrift", draft.address, "OrderAddress");
         var subject = Field("Betreff", draft.subject, "OrderSubject");
-        var text = Field("Anliegen", draft.text.Replace("\r\n", "\n").Replace("\n", "\r"), "OrderText");
+        // Erst mehrzeilig schalten, dann den Text setzen: Sonst behält das Feld nur die erste Zeile.
+        var text = Field("Anliegen", string.Empty, "OrderText");
         text.AcceptsReturn = true;
         text.TextWrapping = TextWrapping.Wrap;
+        text.Text = draft.text.Replace("\r\n", "\n").Replace("\n", "\r");
         text.Height = 150;
         ScrollViewer.SetVerticalScrollBarVisibility(text, ScrollBarVisibility.Auto);
 

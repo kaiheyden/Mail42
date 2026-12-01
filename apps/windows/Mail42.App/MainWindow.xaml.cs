@@ -560,6 +560,7 @@ public sealed partial class MainWindow : Window
             // „Zu den Mails“ führen hinein, „Start“ in der Seitenleiste führt zurück.
             HomeHost.Visibility = Visibility.Visible;
             ApplyRootTheme();
+            Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(HomeHost)?.InvalidatePeer();
             _ = HomeHost.OpenAsync();
             Ui.FadeIn(HomeHost);
             return;

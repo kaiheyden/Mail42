@@ -35,6 +35,26 @@ public sealed partial class HomeView : UserControl
         InitializeComponent();
     }
 
+    /// <summary>
+    /// Die Startseite meldet sich bei den Bedienhilfen von Windows als eigener Bereich an. Ohne das
+    /// bemerken Bildschirmleser nicht, dass sie ein- oder ausgeblendet wurde.
+    /// </summary>
+    protected override Microsoft.UI.Xaml.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new HomePeer(this);
+
+    private sealed class HomePeer : Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer
+    {
+        public HomePeer(HomeView owner) : base(owner) { }
+
+        protected override Microsoft.UI.Xaml.Automation.Peers.AutomationControlType GetAutomationControlTypeCore() =>
+            Microsoft.UI.Xaml.Automation.Peers.AutomationControlType.Pane;
+
+        protected override string GetNameCore() => "Startseite";
+
+        protected override bool IsControlElementCore() => true;
+
+        protected override bool IsContentElementCore() => true;
+    }
+
     /// <summary>Die Startseite frisch zeigen: Anpassen-Modus aus, Kacheln blenden nacheinander ein.</summary>
     public Task OpenAsync()
     {

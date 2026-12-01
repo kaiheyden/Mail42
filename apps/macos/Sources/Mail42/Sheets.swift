@@ -24,6 +24,10 @@ struct SheetHost: View {
                 ContactSheet(contact: contact)
             case .servers:
                 ServerSheet()
+            case let .order(draft):
+                OrderSheet(draft: draft)
+            case let .outOfOffice(account):
+                OutOfOfficeSheet(account: account)
             }
         }
         .font(Fonts.ui(13))

@@ -76,6 +76,8 @@ struct ReaderView: View {
                 if model.mode == .message {
                     ToolButton(icon: "calendar.badge.plus", label: "Termin", showLabel: labels,
                                tip: "Aus dieser Mail einen Termin machen (das Datum im Text wird erkannt)", palette: p) { Task { await model.eventFromMessage() } }
+                    ToolButton(icon: "doc.badge.plus", label: "Auftrag", showLabel: labels,
+                               tip: "Aus dieser Mail einen Auftrag machen (für den Leitstand oder ES Office)", palette: p) { Task { await model.orderFromMessage() } }
                     ToolButton(icon: "printer", label: "Drucken", showLabel: labels, tip: "Drucken (⌘P)", palette: p) { Task { await model.print() } }
                 }
                 Spacer(minLength: 0)

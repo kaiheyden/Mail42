@@ -30,6 +30,8 @@ enum Sheet: Identifiable {
     case event(EventDraft)
     case contact(Contact?)
     case servers
+    case order(OrderDraft)
+    case outOfOffice(Account)
 
     var id: String {
         switch self {
@@ -40,6 +42,8 @@ enum Sheet: Identifiable {
         case let .event(d): return "event\(d.id)-\(d.start)"
         case let .contact(c): return "contact\(c?.id ?? 0)"
         case .servers: return "servers"
+        case let .order(d): return "order\(d.messageId)"
+        case let .outOfOffice(a): return "away\(a.id)"
         }
     }
 }
@@ -290,6 +294,19 @@ final class AppModel: ObservableObject {
             navigate("all-inboxes")
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             mail.setFilter("other")
+        case "order":
+            navigate("all-inboxes", select: rows.first?.id ?? 0)
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            await mail.reader.orderFromMessage()
+        case "away":
+            openSettings()
+            if let account = try? await AppCore.run({ try $0.accounts() }).first { sheet = .outOfOffice(account) }
+        case "search":
+            searchText = "Angebot"
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            mail.withAttachment = false
+            mail.period = "30"; mail.periodTitle = "Letzte 30 Tage"
+            mail.searchFiltersChanged()
         case "quick":
             navigate("all-inboxes", select: rows.first?.id ?? 0)
             if rows.count > 1 { mail.testHover = rows[1].id }

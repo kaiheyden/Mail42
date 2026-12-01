@@ -57,6 +57,38 @@ final class MailListModel: ObservableObject {
     /// Die angezeigten Mails in der Reihenfolge der Liste.
     private(set) var items: [MailRow] = []
     private var search: String?
+    var searching: Bool { search != nil }
+
+    // Suche eingrenzen (nur in der Trefferliste): wird an den Suchtext gehängt, so wie der Kern ihn versteht.
+    @Published var withAttachment = false
+    @Published var period = ""
+    @Published var periodTitle = ""
+    @Published var searchSender = ""
+    @Published var searchAccount: Int64 = 0
+    @Published var searchAccountTitle = ""
+
+    private var searchWithFilters: String? {
+        guard var query = search else { return nil }
+        if withAttachment { query += " hat:anhang" }
+        if !period.isEmpty { query += " seit:" + period }
+        if searchAccount != 0 { query += " konto:\(searchAccount)" }
+        if !searchSender.isEmpty { query += " von:\"" + searchSender.replacingOccurrences(of: "\"", with: "") + "\"" }
+        return query
+    }
+
+    /// Eine Eingrenzung der Suche hat sich geändert.
+    func searchFiltersChanged() {
+        Task { await refresh(replaceSelection: true, rebuild: true) }
+    }
+
+    /// Die häufigsten Absender unter den Treffern (für „Absender“).
+    var topSenders: [String] {
+        var counts: [String: Int] = [:]
+        for row in all { counts[row.row.sender, default: 0] += 1 }
+        var names = counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.prefix(10).map(\.key)
+        if !searchSender.isEmpty && !names.contains(searchSender) { names.insert(searchSender, at: 0) }
+        return names
+    }
     private var loadVersion = 0
     private var anchor: Int64?
     private var markReadTask: Task<Void, Never>?
@@ -86,6 +118,11 @@ final class MailListModel: ObservableObject {
         if other { filter = "all" }
         self.key = key
         self.search = (search?.isEmpty ?? true) ? nil : search
+        if self.search == nil {
+            withAttachment = false
+            period = ""; periodTitle = ""; searchSender = ""; searchAccountTitle = ""
+            searchAccount = 0
+        }
         title = await AppCore.quiet("Titel") { $0.mailboxTitle(mailboxKey: key) } ?? ""
         // Anderes Postfach: Auswahl nicht mitnehmen und die Liste auf jeden Fall neu aufbauen.
         await refresh(select: select, replaceSelection: other, rebuild: other)
@@ -96,7 +133,7 @@ final class MailListModel: ObservableObject {
         loadVersion += 1
         let version = loadVersion
         let key = self.key
-        let search = self.search
+        let search = searchWithFilters
         do {
             let rows = try await AppCore.run { try $0.messages(mailboxKey: key, search: search) }
             if version != loadVersion { return }
@@ -461,12 +498,16 @@ final class MailListModel: ObservableObject {
         await refresh(select: stay, replaceSelection: true)
         await AppModel.shared.refreshSidebar()
         MessageWindow.closeWindows(for: gone)
+        // Ist „Zurückgestellt“ leer, verschwindet der Eintrag links: dann zurück in den Eingang.
+        if key == "smart:snoozed" && all.isEmpty { AppModel.shared.navigate("all-inboxes") }
     }
 
     /// Welche Mail ausgewählt sein soll, wenn `gone` gleich aus der Liste verschwindet: die bisherige,
     /// wenn sie bleibt (Schnellaktion an einer anderen Zeile), sonst die nächste darunter.
     private func stayAfter(_ gone: Set<Int64>) -> Int64 {
         let chosen = selectedRows
+        // Nichts war geöffnet (Schnellaktion an der Zeile): Dann öffnet sich auch danach nichts von selbst.
+        if chosen.isEmpty { return 0 }
         if let first = chosen.first, !chosen.contains(where: { gone.contains($0.id) }) { return first.id }
         let last = items.lastIndex(where: { gone.contains($0.id) }) ?? -1
         let after = items.dropFirst(last + 1).first(where: { !gone.contains($0.id) })
@@ -681,6 +722,19 @@ final class ReaderModel: ObservableObject {
             if detail?.id == id { await reload() }
         } catch {
             Log.write("Einladung beantworten: \(error.text)")
+            AppModel.shared.showMessage(error.text)
+        }
+    }
+
+    /// Aus der offenen Mail einen Auftrag machen (für den Leitstand oder ES Office).
+    func orderFromMessage() async {
+        guard let d = detail else { return }
+        let id = d.id
+        do {
+            let draft = try await AppCore.run { try $0.orderFromMessage(messageId: id) }
+            AppModel.shared.sheet = .order(draft)
+        } catch {
+            Log.write("Auftrag aus Mail: \(error.text)")
             AppModel.shared.showMessage(error.text)
         }
     }

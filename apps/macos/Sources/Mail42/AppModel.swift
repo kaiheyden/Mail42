@@ -233,6 +233,12 @@ final class AppModel: ObservableObject {
             }
             await refreshSidebar()
             navigate("outbox")
+        case "compact":
+            var s = settings
+            s.density = .compact
+            save(s)
+            navigate("all-inboxes", select: rows.first?.id ?? 0)
+            if rows.count > 1 { mail.expandedRows = [rows[1].id] }
         case "collapsed":
             if !sidebarCollapsed { toggleSidebar() }
             navigate("all-inboxes", select: rows.first?.id ?? 0)
@@ -292,14 +298,18 @@ final class AppModel: ObservableObject {
     // ---------- Mini-Spiel hinter der 42 ----------
 
     func openGame(demo: Bool = false) {
-        if game != nil || introShown { return }
+        if introShown { return }
+        if game != nil { GameWindow.focus(); return }
         let model = GameModel(spec: AppCore.engine.game(), demo: demo)
         model.onClose = { Task { @MainActor in AppModel.shared.closeGame() } }
-        withAnimation(.easeOut(duration: 0.2)) { game = model }
+        game = model
+        // Das Spiel läuft in einem eigenen, handlichen Fenster neben den Mails.
+        GameWindow.show(model)
     }
 
     func closeGame() {
-        withAnimation(.easeIn(duration: 0.2)) { game = nil }
+        game = nil
+        GameWindow.closeCurrent()
     }
 
     // ---------- Seitenleiste ----------
@@ -746,7 +756,7 @@ final class AppModel: ObservableObject {
 
     private func handleKey(_ event: NSEvent) -> Bool {
         let mainKey = NSApp.keyWindow?.identifier?.rawValue == "main"
-        if let game, mainKey {
+        if let game, NSApp.keyWindow?.identifier?.rawValue == "game" {
             if event.type == .keyDown { game.keyDown(event) } else { game.keyUp(event) }
             return true
         }

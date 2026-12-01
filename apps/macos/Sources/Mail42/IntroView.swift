@@ -120,7 +120,8 @@ struct IntroView: View {
 
             // Der Start-Knopf erscheint dort, wo eben noch der Balken lief.
             let appear = phase(t, 5.7, 0.7)
-            let halo = t < 6.4 ? 0 : 0.55 * (0.5 - 0.5 * cos((t - 6.4) / 1.4 * .pi))
+            // Das Leuchten atmet langsam zwischen 0,4 und 1 (mal 0,8).
+            let halo = appear * 0.8 * (t < 6.4 ? 0.4 : 0.4 + 0.6 * (0.5 - 0.5 * cos((t - 6.4) / 1.6 * .pi)))
             StartButton(label: spec.startLabel, text: text, accent: accent, halo: halo) { close() }
                 .opacity(phase(t, 5.7, 0.7, ease: false))
                 .offset(y: 10 * (1 - appear))
@@ -131,7 +132,7 @@ struct IntroView: View {
                 .font(Fonts.ui(13)).tracking(0.8).foregroundColor(Color(hex: "#8E9BC4"))
                 .opacity(phase(t, 2.75, 0.88, ease: false))
                 .frame(width: 1440)
-                .position(x: 720, y: 800)
+                .position(x: 720, y: 814)
         }
     }
 
@@ -155,7 +156,8 @@ struct IntroView: View {
     }
 }
 
-/// Der Start-Knopf des Intros: zart gefüllt in der Akzentfarbe, beim Überfahren kräftiger, mit pulsierendem Ring.
+/// Der Start-Knopf des Intros: kräftiger Verlauf in der Akzentfarbe, oben ein feiner Lichtrand, rechts ein weißer
+/// Kreis mit Pfeil. Dahinter atmet ein weiches Leuchten; beim Überfahren wächst der Knopf ein wenig.
 private struct StartButton: View {
     let label: String
     let text: Color
@@ -165,20 +167,45 @@ private struct StartButton: View {
     @State private var hover = false
 
     var body: some View {
+        let warm = Self.warm(accent)
         Button(action: action) {
-            Text(label)
-                .font(Fonts.grotesk(14, .semibold)).tracking(2.2)
-                .foregroundColor(text)
-                .padding(.horizontal, 32)
-                .frame(height: 46)
-                .background(Capsule().fill(accent.opacity(hover ? 0.38 : 0.18)))
-                .overlay(Capsule().stroke(accent, lineWidth: 1))
-                .contentShape(Capsule())
+            HStack(spacing: 20) {
+                Text(label)
+                    .font(Fonts.grotesk(17, .bold)).tracking(4)
+                    .foregroundColor(.white)
+                ZStack {
+                    Circle().fill(Color.white)
+                    Image(systemName: "arrow.right").font(.system(size: 16, weight: .bold)).foregroundColor(accent)
+                }
+                .frame(width: 42, height: 42)
+            }
+            .padding(.leading, 32).padding(.trailing, 8)
+            .frame(height: 58)
+            .background(Capsule().fill(LinearGradient(colors: [accent, warm], startPoint: .topLeading, endPoint: .bottomTrailing)))
+            .overlay(Capsule().stroke(LinearGradient(colors: [Color.white.opacity(0.55), Color.white.opacity(0.08)],
+                                                     startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .contentShape(Capsule())
+            .scaleEffect(hover ? 1.05 : 1)
+            .animation(.easeOut(duration: 0.15), value: hover)
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .background(Capsule().stroke(accent, lineWidth: 1).padding(-7).opacity(halo))
+        .background(
+            Ellipse()
+                .fill(RadialGradient(colors: [accent.opacity(0.59), accent.opacity(0.2), accent.opacity(0)],
+                                     center: .center, startRadius: 0, endRadius: 190))
+                .frame(width: 440, height: 150)
+                .opacity(halo)
+                .allowsHitTesting(false)
+        )
         .accessibilityLabel(label)
+    }
+
+    /// Das warme Ende des Verlaufs, wie unter Windows aus der Akzentfarbe abgeleitet.
+    private static func warm(_ color: Color) -> Color {
+        let c = NSColor(color).usingColorSpace(.sRGB) ?? .systemRed
+        return Color(.sRGB, red: min(1, c.redComponent + 25 / 255), green: min(1, c.greenComponent + 105 / 255),
+                     blue: min(1, c.blueComponent + 50 / 255), opacity: 1)
     }
 }
 
@@ -215,8 +242,58 @@ private struct Stars: View {
                 let rect = CGRect(x: p.x * canvas.width, y: p.y * canvas.height, width: p.r * scale, height: p.r * scale)
                 context.fill(Path(ellipseIn: rect), with: .color(star.opacity(opacity)))
             }
+            if animationsEnabled { drawComets(context, canvas) }
         }
         .frame(width: size.width, height: size.height)
         .allowsHitTesting(false)
+    }
+
+    /// Ab und zu zieht eine Sternschnuppe durch den Hintergrund: selten, kurz und zart. Die Flugbahnen stehen
+    /// vorab fest (Zufall mit festem Startwert); gezeichnet wird, was zur aktuellen Zeit gerade fliegt.
+    private static let comets: [(start: Double, duration: Double, x: Double, y: Double, dx: Double, dy: Double, length: Double)] = {
+        var seed: Int64 = 4242
+        func next() -> Double {
+            seed = seed * 16807 % 2147483647
+            return Double(seed) / 2147483647.0
+        }
+        var list: [(Double, Double, Double, Double, Double, Double, Double)] = []
+        var at = 2.6
+        for _ in 0..<80 {
+            let left = next() < 0.5 // fliegt nach links unten statt nach rechts unten
+            let length = 140 + next() * 100
+            let dx = (380 + next() * 240) * (left ? -1 : 1)
+            let dy = 120 + next() * 120
+            let x = left ? 700 + next() * 680 : 60 + next() * 680
+            let y = 30 + next() * 300
+            let duration = 0.9 + next() * 0.6
+            list.append((at, duration, x, y, dx, dy, length))
+            at += 4.5 + next() * 6.5
+        }
+        return list
+    }()
+
+    private func drawComets(_ base: GraphicsContext, _ canvas: CGSize) {
+        var context = base
+        // Die Bahnen gelten für die Bühne von 1440 × 900 und werden auf das Fenster umgerechnet.
+        let sx = canvas.width / 1440, sy = canvas.height / 900
+        for c in Self.comets where time >= c.start && time <= c.start + c.duration {
+            let p = (time - c.start) / c.duration
+            let glow: Double = p < 0.2 ? 0.85 * p / 0.2 : p < 0.65 ? 0.85 - 0.15 * (p - 0.2) / 0.45 : 0.7 * (1 - (p - 0.65) / 0.35)
+            let head = CGPoint(x: (c.x + c.dx * p) * sx, y: (c.y + c.dy * p) * sy)
+            let angle = atan2(c.dy, c.dx)
+            let tail = CGPoint(x: head.x - cos(angle) * c.length * sx, y: head.y - sin(angle) * c.length * sy)
+            var path = Path()
+            path.move(to: tail)
+            path.addLine(to: head)
+            let gradient = Gradient(stops: [
+                .init(color: Color(red: 190 / 255, green: 215 / 255, blue: 1).opacity(0), location: 0),
+                .init(color: Color(red: 200 / 255, green: 222 / 255, blue: 1).opacity(0.43), location: 0.75),
+                .init(color: .white, location: 1),
+            ])
+            context.opacity = glow
+            context.stroke(path, with: .linearGradient(gradient, startPoint: tail, endPoint: head),
+                           style: StrokeStyle(lineWidth: 2 * min(sx, sy), lineCap: .round))
+            context.opacity = 1
+        }
     }
 }

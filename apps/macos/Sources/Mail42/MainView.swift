@@ -36,12 +36,6 @@ struct MainView: View {
                     .transition(.opacity)
             }
 
-            if let game = app.game {
-                GameView(model: game)
-                    .transition(.opacity)
-                    .ignoresSafeArea()
-            }
-
             if app.introShown {
                 IntroView(spec: AppCore.engine.intro()) { app.endIntro() }
                     .transition(.opacity)

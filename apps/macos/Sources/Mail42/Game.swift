@@ -450,7 +450,7 @@ struct GameView: View {
         VStack(spacing: 0) {
             GeometryReader { geo in
                 let w = model.width, h = model.height
-                let scale = max(0.1, min((geo.size.width - 48) / w, (geo.size.height - 66) / h))
+                let scale = max(0.1, min((geo.size.width - 40) / w, (geo.size.height - 26) / h))
                 field
                     .frame(width: w, height: h)
                     .background(Color(hex: "#070A14"))
@@ -458,7 +458,7 @@ struct GameView: View {
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Self.accent.opacity(0.24), lineWidth: 1))
                     .scaleEffect(scale)
                     .frame(width: w * scale, height: h * scale)
-                    .position(x: geo.size.width / 2, y: 56 + (geo.size.height - 66) / 2)
+                    .position(x: geo.size.width / 2, y: 16 + (geo.size.height - 26) / 2)
             }
             ZStack {
                 Text(model.spec.hint).font(Fonts.grotesk(12)).foregroundColor(Self.dim)
@@ -767,5 +767,61 @@ final class GameAudio {
             data[i] = Float(value * envelope)
         }
         return buffer
+    }
+}
+
+/// Eigenes Fenster für das Spiel, etwas größer als das Spielfeld und mittig über dem Hauptfenster.
+final class GameWindow: NSObject, NSWindowDelegate {
+    private static var current: GameWindow?
+    private let window: NSWindow
+    private let model: GameModel
+
+    @MainActor
+    static func show(_ model: GameModel) {
+        closeCurrent()
+        let w = GameWindow(model: model)
+        current = w
+        w.window.makeKeyAndOrderFront(nil)
+    }
+
+    @MainActor
+    static func focus() { current?.window.makeKeyAndOrderFront(nil) }
+
+    @MainActor
+    static func closeCurrent() {
+        guard let w = current else { return }
+        current = nil
+        w.window.close()
+    }
+
+    @MainActor
+    private init(model: GameModel) {
+        self.model = model
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 780),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                          backing: .buffered, defer: false)
+        super.init()
+        window.title = "Keine Panik · Mail42"
+        window.identifier = NSUserInterfaceItemIdentifier("game")
+        window.isReleasedWhenClosed = false
+        window.minSize = NSSize(width: 640, height: 520)
+        window.backgroundColor = NSColor(red: 0.02, green: 0.03, blue: 0.06, alpha: 1)
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = NSHostingView(rootView: GameView(model: model))
+        window.delegate = self
+        if let main = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" }) {
+            let f = main.frame
+            window.setFrameOrigin(NSPoint(x: f.midX - 500, y: f.midY - 390))
+        } else {
+            window.center()
+        }
+    }
+
+    /// Schließen über den roten Knopf: wie „Schließen“ im Spiel (Rekord sichern, Ton aus).
+    func windowWillClose(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            if GameWindow.current === self { GameWindow.current = nil }
+            model.close()
+        }
     }
 }

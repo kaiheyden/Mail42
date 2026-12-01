@@ -216,6 +216,10 @@ struct MailRowView: View {
         let showCheck = hover || (multi && selected)
         let metrics = app.lightTheme.metrics
         let typo = app.lightTheme.typography
+        // Kompakte Liste: zwei Zeilen je Mail, oben Absender und Uhrzeit, darunter „Betreff · Vorschau“.
+        // Der kleine Pfeil klappt eine Mail auf.
+        let compact = app.settings.density == .compact
+        let expanded = compact && model.expandedRows.contains(row.id)
         HStack(alignment: .top, spacing: 0) {
             ZStack(alignment: .topLeading) {
                 Circle().fill(p.unreadDot).frame(width: 8, height: 8).padding(.top, 6)
@@ -249,15 +253,34 @@ struct MailRowView: View {
                             .background(Capsule().fill(p.separator))
                             .help("Mails in dieser Unterhaltung")
                     }
+                    if compact {
+                        Button {
+                            if expanded { model.expandedRows.remove(row.id) } else { model.expandedRows.insert(row.id) }
+                        } label: {
+                            Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                .font(.system(size: 9, weight: .semibold)).foregroundColor(p.textSecondary)
+                                .frame(width: 22, height: 18).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .opacity(hover || expanded ? 1 : 0)
+                        .help(expanded ? "Zuklappen" : "Aufklappen: mehr Vorschau zeigen")
+                        .accessibilityLabel("Vorschau aufklappen")
+                    }
                 }
-                Text(r.subject).font(Fonts.ui(CGFloat(typo.body), row.unread ? .semibold : .regular))
-                    .foregroundColor(p.textPrimary).lineLimit(1)
-                if model.previewLines > 0 {
+                if compact && !expanded && !r.preview.isEmpty {
+                    (Text(r.subject).font(Fonts.ui(CGFloat(typo.body), row.unread ? .semibold : .regular)).foregroundColor(p.textPrimary)
+                     + Text("  ·  " + r.preview).font(Fonts.ui(12.5)).foregroundColor(p.textSecondary))
+                        .lineLimit(1)
+                } else {
+                    Text(r.subject).font(Fonts.ui(CGFloat(typo.body), row.unread ? .semibold : .regular))
+                        .foregroundColor(p.textPrimary).lineLimit(1)
+                }
+                if compact ? expanded : model.previewLines > 0 {
                     Text(r.preview).font(Fonts.ui(12.5)).foregroundColor(p.textSecondary)
-                        .lineLimit(model.previewLines).lineSpacing(2.5)
+                        .lineLimit(compact ? 4 : model.previewLines).lineSpacing(2.5)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if !r.categories.isEmpty {
+                if !r.categories.isEmpty && (!compact || expanded) {
                     HStack(spacing: 6) {
                         ForEach(r.categories, id: \.name) { c in
                             Text(c.name).font(Fonts.ui(11))
@@ -281,7 +304,7 @@ struct MailRowView: View {
         )
         .overlay(alignment: .bottom) {
             // Feine Trennlinie zwischen den Mails, wie in Outlook.
-            Rectangle().fill(p.separator).frame(height: 1).opacity(0.7).padding(.leading, 30).padding(.trailing, 10)
+            Rectangle().fill(p.textTertiary).frame(height: 1).opacity(0.34).padding(.leading, 30).padding(.trailing, 10)
         }
         .overlay(alignment: .leading) {
             // Ältere Mails einer Unterhaltung: eingerückt, mit einem feinen Strich davor.

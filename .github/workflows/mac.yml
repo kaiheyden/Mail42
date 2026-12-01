@@ -68,6 +68,7 @@ jobs:
           shot bausteine --view=snippets --theme=light --no-intro --shot-delay=8
           shot eingeklappt --view=collapsed --theme=light --no-intro
           shot eingeklappt-dunkel --view=collapsed --theme=dark --no-intro
+          shot kompakt --view=compact --theme=light --no-intro
           shot geplant --view=outbox --theme=light --no-intro
           shot newsletter --view=newsletter --theme=light --no-intro
           shot anhaenge --view=attachments --theme=light --no-intro

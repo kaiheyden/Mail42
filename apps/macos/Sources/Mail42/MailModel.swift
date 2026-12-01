@@ -40,6 +40,8 @@ final class MailListModel: ObservableObject {
     @Published var sort: String
     @Published var threads: Bool
     @Published var previewLines: Int
+    /// Kompakte Liste: aufgeklappte Mails (mehr Vorschau, ohne sie zu öffnen).
+    @Published var expandedRows: Set<Int64> = []
     @Published var listWidth: Double
     /// Ordner zum Verschieben, je Konto.
     @Published var moveTargets: [Int64: [SidebarItem]] = [:]

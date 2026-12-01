@@ -60,12 +60,18 @@
                 <DoubleAnimation BeginTime="0:0:2" Storyboard.TargetName="WordmarkMove" Storyboard.TargetProperty="Y" From="14" To="0" Duration="0:0:1" />
                 <DoubleAnimation BeginTime="0:0:2.38" Storyboard.TargetName="Tagline" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:1" />
                 <DoubleAnimation BeginTime="0:0:2.38" Storyboard.TargetName="TaglineMove" Storyboard.TargetProperty="Y" From="14" To="0" Duration="0:0:1" />
-                <DoubleAnimation BeginTime="0:0:2.38" Storyboard.TargetName="BarTrack" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.62" />
+                <!-- Der Balken blendet ein und macht am Ende dem Start-Knopf Platz. Das muss EINE Animation sein:
+                     Zwei Animationen auf dieselbe Eigenschaft lassen das ganze Storyboard scheitern. -->
+                <DoubleAnimationUsingKeyFrames BeginTime="0:0:2.38" Storyboard.TargetName="BarTrack" Storyboard.TargetProperty="Opacity">
+                    <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0" />
+                    <LinearDoubleKeyFrame KeyTime="0:0:0.62" Value="1" />
+                    <LinearDoubleKeyFrame KeyTime="0:0:3.22" Value="1" />
+                    <LinearDoubleKeyFrame KeyTime="0:0:3.52" Value="0" />
+                </DoubleAnimationUsingKeyFrames>
                 <DoubleAnimation BeginTime="0:0:2.5" Storyboard.TargetName="BarScale" Storyboard.TargetProperty="ScaleX" From="0" To="1" Duration="0:0:3.1" />
                 <DoubleAnimation BeginTime="0:0:2.75" Storyboard.TargetName="Footer" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.88" />
 
-                <!-- Der Balken ist voll: Er macht dem Start-Knopf Platz. -->
-                <DoubleAnimation BeginTime="0:0:5.6" Storyboard.TargetName="BarTrack" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.3" />
+                <!-- Der Balken ist voll: Der Start-Knopf erscheint an seiner Stelle. -->
                 <DoubleAnimation BeginTime="0:0:5.7" Storyboard.TargetName="StartPanel" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.7" />
                 <DoubleAnimation BeginTime="0:0:5.7" Storyboard.TargetName="StartMove" Storyboard.TargetProperty="Y" From="10" To="0" Duration="0:0:0.7">
                     <DoubleAnimation.EasingFunction>

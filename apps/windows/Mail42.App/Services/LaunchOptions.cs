@@ -16,6 +16,11 @@ public sealed class LaunchOptions
     public bool Maximized { get; private set; }
     /// <summary>Nur für die automatischen Klicktests: die Startseite schreibt auf, wo ihre Knöpfe liegen.</summary>
     public bool TestHooks { get; private set; }
+    /// <summary>
+    /// Nur für Tests: Animationen laufen, auch wenn Windows sie abgeschaltet hat (wie auf den Testrechnern).
+    /// Ohne das bliebe ein Fehler in einer Animation unbemerkt, bis ihn ein Mensch sieht.
+    /// </summary>
+    public bool ForceAnimations { get; private set; }
 
     public static LaunchOptions Current { get; } = Parse(Environment.GetCommandLineArgs().Skip(1));
 
@@ -35,6 +40,7 @@ public sealed class LaunchOptions
                 case "--no-intro": o.NoIntro = true; break;
                 case "--maximized": o.Maximized = true; break;
                 case "--test-hooks": o.TestHooks = true; break;
+                case "--animations": o.ForceAnimations = true; break;
             }
         }
         return o;

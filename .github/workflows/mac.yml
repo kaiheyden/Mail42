@@ -70,6 +70,9 @@ jobs:
           shot kontakte --view=contacts --theme=light --no-intro
           shot einladung --view=invitation --theme=light --no-intro --shot-delay=8
           shot termin-aus-mail --view=event --theme=light --no-intro --shot-delay=8
+          shot schnellaktionen --view=quick --theme=light --no-intro
+          shot zurueckgestellt --view=snoozed --theme=light --no-intro
+          shot server --view=servers --theme=light --no-intro
           shot newsletter --view=newsletter --theme=light --no-intro
           shot anhaenge --view=attachments --theme=light --no-intro
           shot updates --view=updates --theme=light --no-intro

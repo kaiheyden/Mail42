@@ -29,6 +29,7 @@ enum Sheet: Identifiable {
     case signature(Account)
     case event(EventDraft)
     case contact(Contact?)
+    case servers
 
     var id: String {
         switch self {
@@ -38,6 +39,7 @@ enum Sheet: Identifiable {
         case let .signature(a): return "signature\(a.id)"
         case let .event(d): return "event\(d.id)-\(d.start)"
         case let .contact(c): return "contact\(c?.id ?? 0)"
+        case .servers: return "servers"
         }
     }
 }
@@ -284,6 +286,20 @@ final class AppModel: ObservableObject {
             await showFolderSort()
         case "attachments":
             navigate("attachments")
+        case "quick":
+            navigate("all-inboxes", select: rows.first?.id ?? 0)
+            if rows.count > 1 { mail.testHover = rows[1].id }
+        case "snoozed":
+            if rows.count > 2, let at = AppCore.engine.sendLaterOptions().first?.at {
+                let ids = [rows[1].id, rows[2].id]
+                _ = try? await AppCore.run { try $0.snoozeMessages(messageIds: ids, until: at) }
+            }
+            await refreshSidebar()
+            navigate("smart:snoozed")
+        case "servers":
+            navigate("calendar")
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            sheet = .servers
         case "calendar":
             navigate("calendar")
         case "contacts":

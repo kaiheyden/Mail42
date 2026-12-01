@@ -42,6 +42,8 @@ final class MailListModel: ObservableObject {
     @Published var previewLines: Int
     /// Kompakte Liste: aufgeklappte Mails (mehr Vorschau, ohne sie zu öffnen).
     @Published var expandedRows: Set<Int64> = []
+    /// Nur für Bildschirmfotos: Zeile, die so tut, als stünde der Mauszeiger darüber.
+    @Published var testHover: Int64 = 0
     @Published var listWidth: Double
     /// Ordner zum Verschieben, je Konto.
     @Published var moveTargets: [Int64: [SidebarItem]] = [:]
@@ -406,6 +408,10 @@ final class MailListModel: ObservableObject {
                 try await AppCore.run { try $0.setFlaggedMany(messageIds: ids, flagged: flag) }
                 app.pushChangesSoon()
                 await app.refreshSidebar()
+            case "unsnooze":
+                try await AppCore.run { try $0.unsnoozeMessages(messageIds: ids) }
+                await afterLeaving(rows)
+                app.showMessage(rows.count == 1 ? "Wieder im Eingang" : "\(rows.count) Mails wieder im Eingang")
             default:
                 if action.hasPrefix("move:") { await move(rows, to: String(action.dropFirst(5))) }
             }
@@ -414,6 +420,39 @@ final class MailListModel: ObservableObject {
             app.showMessage(error.text)
             await refresh(rebuild: true)
         }
+    }
+
+    /// Zurückstellen: Die Mails verschwinden bis `at` (Unix-Zeit) und kommen dann ungelesen wieder.
+    func snooze(_ rows: [MailRow], at: Int64) async {
+        let ids = rows.map(\.id)
+        do {
+            let said = try await AppCore.run { try $0.snoozeMessages(messageIds: ids, until: at) }
+            await afterLeaving(rows)
+            AppModel.shared.showMessage(said)
+        } catch {
+            Log.write("Zurückstellen: \(error.text)")
+            AppModel.shared.showMessage(error.text)
+        }
+    }
+
+    /// Nach dem Zurückstellen oder Zurückholen: Liste und Seitenleiste neu, Auswahl sinnvoll weiter.
+    private func afterLeaving(_ rows: [MailRow]) async {
+        let gone = Set(rows.map(\.id))
+        let stay = stayAfter(gone)
+        await refresh(select: stay, replaceSelection: true)
+        await AppModel.shared.refreshSidebar()
+        MessageWindow.closeWindows(for: gone)
+    }
+
+    /// Welche Mail ausgewählt sein soll, wenn `gone` gleich aus der Liste verschwindet: die bisherige,
+    /// wenn sie bleibt (Schnellaktion an einer anderen Zeile), sonst die nächste darunter.
+    private func stayAfter(_ gone: Set<Int64>) -> Int64 {
+        let chosen = selectedRows
+        if let first = chosen.first, !chosen.contains(where: { gone.contains($0.id) }) { return first.id }
+        let last = items.lastIndex(where: { gone.contains($0.id) }) ?? -1
+        let after = items.dropFirst(last + 1).first(where: { !gone.contains($0.id) })
+        let before = items.prefix(max(last, 0)).last(where: { !gone.contains($0.id) })
+        return (after ?? before)?.id ?? 0
     }
 
     func move(_ rows: [MailRow], to folderKey: String) async {
@@ -437,16 +476,13 @@ final class MailListModel: ObservableObject {
     /// nächste Mail ausgewählt, und unten rechts steht „Rückgängig“.
     private func relocate(_ rows: [MailRow], _ work: @escaping (MailEngine) throws -> MoveOutcome) async throws {
         let gone = Set(rows.map(\.id))
-        let last = items.lastIndex(where: { gone.contains($0.id) }) ?? -1
-        let after = items.dropFirst(last + 1).first(where: { !gone.contains($0.id) })
-        let before = items.prefix(max(last, 0)).last(where: { !gone.contains($0.id) })
-        let next = after ?? before
+        let next = stayAfter(gone)
         let outcome = try await AppCore.run(work)
         if outcome.ids.isEmpty {
             AppModel.shared.showMessage(outcome.message)
             return
         }
-        await refresh(select: next?.id ?? 0, replaceSelection: true)
+        await refresh(select: next, replaceSelection: true)
         AppModel.shared.showMoved(outcome)
         MessageWindow.closeWindows(for: gone)
     }

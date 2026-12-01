@@ -20,6 +20,15 @@ struct ContactsView: View {
                 Text("Kontakte").font(Fonts.ui(22, .semibold)).foregroundColor(p.textPrimary)
                 Text(all.count == 1 ? "1 Kontakt" : "\(all.count) Kontakte").font(Fonts.ui(13)).foregroundColor(p.textSecondary)
                 Spacer()
+                Button { app.sheet = .servers } label: {
+                    Text("Server …").font(Fonts.ui(13)).foregroundColor(p.textPrimary)
+                        .padding(.horizontal, 14).frame(height: 32)
+                        .overlay(Capsule().stroke(p.separator))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("Adressbücher von einem Server einbinden und abgleichen")
+                .alignmentGuide(.lastTextBaseline) { $0[VerticalAlignment.center] + 5 }
                 PillButton(icon: "plus", label: "Neuer Kontakt", strong: true, palette: p) { app.sheet = .contact(nil) }
                     .alignmentGuide(.lastTextBaseline) { $0[VerticalAlignment.center] + 5 }
             }

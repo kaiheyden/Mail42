@@ -312,6 +312,9 @@ struct MailRowView: View {
                 RoundedRectangle(cornerRadius: 1).fill(p.separator).frame(width: 2).padding(.vertical, 10).padding(.leading, 30)
             }
         }
+        .overlay(alignment: .bottomTrailing) {
+            if hover || model.testHover == row.id { QuickActions(row: row, model: model, palette: p).padding(.trailing, 8).padding(.bottom, 5) }
+        }
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture {
@@ -359,6 +362,15 @@ struct MailRowView: View {
         Button(anyUnflagged ? "Markieren" : "Markierung entfernen") { Task { await model.run("toggle-flag", only: rows) } }
         Divider()
         Button("Archivieren") { Task { await model.run("archive", only: rows) } }
+        if model.key == "smart:snoozed" {
+            Button("Jetzt zurückholen") { Task { await model.run("unsnooze", only: rows) } }
+        } else {
+            Menu("Zurückstellen") {
+                ForEach(AppCore.engine.sendLaterOptions(), id: \.at) { option in
+                    Button(option.label) { Task { await model.snooze(rows, at: option.at) } }
+                }
+            }
+        }
         let targets = model.moveTargets[row.row.accountId] ?? []
         if !targets.isEmpty {
             Menu("Verschieben nach") {
@@ -389,6 +401,62 @@ struct IconButton: View {
                 .foregroundColor(color ?? palette.textSecondary)
                 .frame(width: 32, height: 28)
                 .background(RoundedRectangle(cornerRadius: 6).fill(hover ? palette.hover : Color.clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help(tip)
+        .accessibilityLabel(tip)
+    }
+}
+
+/// Schnellaktionen an der Zeile, wie unter Windows: Archivieren, Zurückstellen, Löschen. Sie erscheinen unter dem
+/// Mauszeiger, gelten nur für diese eine Mail und lassen die Auswahl, wie sie ist.
+private struct QuickActions: View {
+    let row: MailRow
+    @ObservedObject var model: MailListModel
+    let palette: Palette
+
+    var body: some View {
+        let p = palette
+        let snoozed = model.key == "smart:snoozed"
+        HStack(spacing: 1) {
+            QuickButton(icon: "archivebox", tip: "Archivieren", palette: p) { Task { await model.run("archive", only: [row]) } }
+            if snoozed {
+                QuickButton(icon: "clock.arrow.circlepath", tip: "Jetzt zurückholen", palette: p) { Task { await model.run("unsnooze", only: [row]) } }
+            } else {
+                Menu {
+                    ForEach(AppCore.engine.sendLaterOptions(), id: \.at) { option in
+                        Button(option.label) { Task { await model.snooze([row], at: option.at) } }
+                    }
+                } label: {
+                    Image(systemName: "clock").font(.system(size: 12)).foregroundColor(p.textPrimary)
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden)
+                .frame(width: 28, height: 24)
+                .help("Zurückstellen")
+                .accessibilityLabel("Zurückstellen")
+            }
+            QuickButton(icon: "trash", tip: "Löschen", palette: p) { Task { await model.run("delete", only: [row]) } }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 9).fill(p.surface))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(p.separator))
+    }
+}
+
+private struct QuickButton: View {
+    let icon: String
+    let tip: String
+    let palette: Palette
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 12)).foregroundColor(palette.textPrimary)
+                .frame(width: 28, height: 24)
+                .background(RoundedRectangle(cornerRadius: 7).fill(hover ? palette.surfaceHover : Color.clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

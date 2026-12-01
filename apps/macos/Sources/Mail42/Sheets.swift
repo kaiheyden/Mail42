@@ -22,6 +22,8 @@ struct SheetHost: View {
                 EventSheet(draft: draft)
             case let .contact(contact):
                 ContactSheet(contact: contact)
+            case .servers:
+                ServerSheet()
             }
         }
         .font(Fonts.ui(13))

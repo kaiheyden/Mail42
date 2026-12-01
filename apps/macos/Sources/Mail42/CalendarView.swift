@@ -136,6 +136,9 @@ struct CalendarView: View {
                     ForEach(calendars, id: \.id) { calendar in
                         CalendarToggleRow(calendar: calendar, palette: p) { toggle(calendar) }
                     }
+                    LinkButton(title: "Server verbinden …", palette: p) { app.sheet = .servers }
+                        .help("Kalender von einem Server einbinden und abgleichen")
+                        .padding(.top, 8).padding(.leading, -6)
                 }
             }
             .padding(EdgeInsets(top: 16, leading: 18, bottom: 16, trailing: 14))

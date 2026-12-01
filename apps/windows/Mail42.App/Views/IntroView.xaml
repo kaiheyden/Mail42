@@ -80,7 +80,7 @@
                 </DoubleAnimation>
                 <DoubleAnimation BeginTime="0:0:5.7" Storyboard.TargetName="StartHint" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.7" />
                 <DoubleAnimation AutoReverse="True" BeginTime="0:0:6.4" RepeatBehavior="Forever" Storyboard.TargetName="StartHalo"
-                                 Storyboard.TargetProperty="Opacity" From="0" To="0.55" Duration="0:0:1.4" />
+                                 Storyboard.TargetProperty="Opacity" From="0.4" To="1" Duration="0:0:1.6" />
             </Storyboard>
             <Storyboard x:Name="Hide" Completed="Hide_Completed">
                 <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.22" />
@@ -153,22 +153,45 @@
                 </Grid>
 
                 <!-- Der Start-Knopf erscheint dort, wo eben noch der Balken lief. -->
-                <Grid x:Name="StartPanel" Canvas.Left="0" Canvas.Top="720" Width="1440" Height="46" IsHitTestVisible="False" Opacity="0">
+                <Grid x:Name="StartPanel" Canvas.Left="0" Canvas.Top="700" Width="1440" Height="82" IsHitTestVisible="False" Opacity="0">
                     <Grid.RenderTransform>
                         <TranslateTransform x:Name="StartMove" />
                     </Grid.RenderTransform>
                     <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <Border x:Name="StartHalo" Margin="-7" BorderThickness="1" CornerRadius="30" Opacity="0" />
-                        <Button x:Name="StartButton" Height="46" Padding="32,0,32,0" AllowFocusOnInteraction="False"
-                                AutomationProperties.AutomationId="IntroStart" BorderThickness="1" Click="Start_Click" CornerRadius="23"
-                                IsTabStop="False">
-                            <TextBlock x:Name="StartLabel" CharacterSpacing="160"
-                                       FontFamily="ms-appx:///Assets/Fonts/SpaceGrotesk.ttf#Space Grotesk" FontSize="14" FontWeight="SemiBold" />
+                        <!-- Weiches Leuchten hinter dem Knopf, es atmet langsam. -->
+                        <Ellipse x:Name="StartHalo" Height="150" Margin="-70,-40,-70,-40" IsHitTestVisible="False" Opacity="0" />
+                        <Button x:Name="StartButton" Padding="8" AllowFocusOnInteraction="False" AutomationProperties.AutomationId="IntroStart"
+                                Background="Transparent" BorderThickness="0" Click="Start_Click" CornerRadius="40" IsTabStop="False"
+                                PointerCanceled="Start_PointerExited" PointerEntered="Start_PointerEntered" PointerExited="Start_PointerExited">
+                            <Grid Height="58" RenderTransformOrigin="0.5,0.5">
+                                <Grid.RenderTransform>
+                                    <ScaleTransform x:Name="StartScale" />
+                                </Grid.RenderTransform>
+                                <!-- Kräftiger Verlauf, oben ein feiner Lichtrand, rechts ein weißer Kreis mit Pfeil. -->
+                                <Border x:Name="StartFill" CornerRadius="29" />
+                                <Border BorderThickness="1" CornerRadius="29">
+                                    <Border.BorderBrush>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Offset="0" Color="#8CFFFFFF" />
+                                            <GradientStop Offset="1" Color="#14FFFFFF" />
+                                        </LinearGradientBrush>
+                                    </Border.BorderBrush>
+                                </Border>
+                                <StackPanel Margin="32,0,8,0" Orientation="Horizontal" Spacing="20">
+                                    <TextBlock x:Name="StartLabel" VerticalAlignment="Center" CharacterSpacing="240"
+                                               FontFamily="ms-appx:///Assets/Fonts/SpaceGrotesk.ttf#Space Grotesk" FontSize="17" FontWeight="Bold"
+                                               Foreground="White" />
+                                    <Grid Width="42" Height="42" VerticalAlignment="Center">
+                                        <Ellipse Fill="White" />
+                                        <FontIcon x:Name="StartArrow" FontSize="16" FontWeight="Bold" Glyph="&#xE72A;" />
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
                         </Button>
                     </Grid>
                 </Grid>
 
-                <TextBlock x:Name="Footer" Canvas.Left="0" Canvas.Top="792" Width="1440" CharacterSpacing="60" FontSize="13"
+                <TextBlock x:Name="Footer" Canvas.Left="0" Canvas.Top="806" Width="1440" CharacterSpacing="60" FontSize="13"
                            Foreground="#8E9BC4" Opacity="0" TextAlignment="Center" />
             </Canvas>
         </Viewbox>

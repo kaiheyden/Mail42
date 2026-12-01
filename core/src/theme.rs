@@ -120,7 +120,7 @@ pub(crate) fn intro() -> IntroSpec {
         tagline: s("Die Antwort auf die Frage nach Mails, dem Universum und dem ganzen Rest."),
         footer: s("DEIN POSTEINGANG IST BEREIT."),
         duration_ms: 6000,
-        start_label: s("KEINE PANIK  ·  STARTEN"),
+        start_label: s("KEINE PANIK"),
         start_hint: s("Enter startet"),
     }
 }

@@ -44,19 +44,25 @@ public sealed partial class IntroView : UserControl
         Tagline.Text = spec.tagline;
         Footer.Text = spec.footer;
         StartLabel.Text = spec.startLabel;
-        StartLabel.Foreground = text;
         StartHint.Text = spec.startHint;
-        StartHalo.BorderBrush = accent;
-        // Der Knopf in der Akzentfarbe: zart gefüllt, beim Überfahren kräftiger.
-        StartButton.Resources["ButtonBackground"] = Ui.Brush(spec.accent, 46);
-        StartButton.Resources["ButtonBackgroundPointerOver"] = Ui.Brush(spec.accent, 96);
-        StartButton.Resources["ButtonBackgroundPressed"] = Ui.Brush(spec.accent, 140);
-        StartButton.Resources["ButtonBorderBrush"] = accent;
-        StartButton.Resources["ButtonBorderBrushPointerOver"] = accent;
-        StartButton.Resources["ButtonBorderBrushPressed"] = accent;
-        StartButton.Resources["ButtonForeground"] = text;
-        StartButton.Resources["ButtonForegroundPointerOver"] = text;
-        StartButton.Resources["ButtonForegroundPressed"] = text;
+        // Der Knopf: kräftiger Verlauf in der Akzentfarbe, dahinter ein weiches Leuchten.
+        var color = Ui.ParseColor(spec.accent);
+        var warm = Windows.UI.Color.FromArgb(255, (byte)Math.Min(255, color.R + 25), (byte)Math.Min(255, color.G + 105), (byte)Math.Min(255, color.B + 50));
+        var fill = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 1) };
+        fill.GradientStops.Add(new GradientStop { Offset = 0, Color = color });
+        fill.GradientStops.Add(new GradientStop { Offset = 1, Color = warm });
+        StartFill.Background = fill;
+        StartArrow.Foreground = accent;
+        var halo = new RadialGradientBrush();
+        halo.GradientStops.Add(new GradientStop { Offset = 0, Color = Windows.UI.Color.FromArgb(150, color.R, color.G, color.B) });
+        halo.GradientStops.Add(new GradientStop { Offset = 0.5, Color = Windows.UI.Color.FromArgb(50, color.R, color.G, color.B) });
+        halo.GradientStops.Add(new GradientStop { Offset = 1, Color = Windows.UI.Color.FromArgb(0, color.R, color.G, color.B) });
+        StartHalo.Fill = halo;
+        var none = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        foreach (var key in new[] { "ButtonBackground", "ButtonBackgroundPointerOver", "ButtonBackgroundPressed", "ButtonBorderBrush", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed" })
+        {
+            StartButton.Resources[key] = none;
+        }
 
         _digitTimer = DispatcherQueue.CreateTimer();
         _digitTimer.Interval = TimeSpan.FromMilliseconds(50);
@@ -154,6 +160,7 @@ public sealed partial class IntroView : UserControl
         {
             element.Opacity = 1;
         }
+        StartHalo.Opacity = 0.8;
         BarTrack.Opacity = 0;
         Ring.StrokeDashOffset = 0;
         StartPanel.IsHitTestVisible = true;
@@ -243,4 +250,9 @@ public sealed partial class IntroView : UserControl
     }
 
     private void Hide_Completed(object? sender, object e) => Finished?.Invoke();
+
+    /// <summary>Der Start-Knopf wächst ein wenig, wenn die Maus darüber steht.</summary>
+    private void Start_PointerEntered(object sender, PointerRoutedEventArgs e) => StartScale.ScaleX = StartScale.ScaleY = 1.05;
+
+    private void Start_PointerExited(object sender, PointerRoutedEventArgs e) => StartScale.ScaleX = StartScale.ScaleY = 1;
 }

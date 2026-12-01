@@ -359,6 +359,25 @@ try {
         if ($app.HasExited) { throw "Mail42 hat sich während der Tests beendet (Exitcode $($app.ExitCode))" }
         Open-Row (Get-Rows)[0] | Out-Null
     }
+
+    # Genau der Weg eines Menschen am Morgen: App frisch starten, sie zeigt die Startseite,
+    # und der erste Klick geht auf eine Kachel.
+    Test "Frisch gestartet: erster Klick auf eine Kachel" {
+        if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
+        Start-Sleep -Seconds 2
+        $fresh = Start-Process -FilePath $Exe -ArgumentList "--data-dir=$data", "--demo", "--no-intro", "--maximized", "--theme=light" -PassThru
+        $script:AppPid = $fresh.Id
+        $script:Main = Wait-For { Get-AppWindows | Where-Object { (Name-Of $_) -eq "Mail42" } | Select-Object -First 1 } 30
+        Need $script:Main "Das Hauptfenster erscheint nach dem Neustart nicht" | Out-Null
+        Need (Wait-For { if (Home-Shown) { $true } } 20) "Nach dem Start erscheint die Startseite nicht" | Out-Null
+        Start-Sleep -Seconds 3
+        Click-Screen 1190 450   # Kachel "Posteingang"
+        Start-Sleep -Seconds 2
+        if ($fresh.HasExited) { throw "Mail42 ist beim ersten Klick auf eine Kachel abgestürzt (Exitcode $($fresh.ExitCode))" }
+        Need (Wait-For { if (-not (Home-Shown)) { $true } } 8) "Nach dem Klick auf die Kachel bleibt die Startseite stehen" | Out-Null
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Nach dem Klick auf die Kachel erscheint die Mailliste nicht" | Out-Null
+        Open-Row (Get-Rows)[0] | Out-Null
+    }
 }
 catch {
     Write-Host "FEHLER  Start: $_"
@@ -367,6 +386,7 @@ catch {
     Save-Shot "klicktest-fehler-start.png"
 }
 finally {
+    Get-Process -Id $script:AppPid -ErrorAction SilentlyContinue | Stop-Process -Force
     if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
     Start-Sleep -Seconds 1
     $log = Join-Path $data "mail42.log"

@@ -50,6 +50,7 @@
                                 <RadioMenuFlyoutItem x:Name="SortSender" Click="Sort_Click" GroupName="m42sort" Tag="sender" Text="Nach Absender" />
                                 <RadioMenuFlyoutItem x:Name="SortSubject" Click="Sort_Click" GroupName="m42sort" Tag="subject" Text="Nach Betreff" />
                                 <MenuFlyoutSeparator />
+                                <ToggleMenuFlyoutItem x:Name="FocusToggle" Click="Focus_Click" Text="Fokus-Posteingang (Wichtiges oben, Newsletter getrennt)" />
                                 <ToggleMenuFlyoutItem x:Name="ThreadsToggle" Click="Threads_Click" Text="Unterhaltungen zusammenfassen" />
                                 <MenuFlyoutSubItem Text="Vorschau">
                                     <RadioMenuFlyoutItem x:Name="Preview0" Click="Preview_Click" GroupName="m42preview" Tag="0" Text="Nur Betreff" />
@@ -76,6 +77,9 @@
                 </Grid>
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <Button x:Name="ChipAll" Click="Chip_Click" Content="Alle" Style="{StaticResource Chip}" Tag="all" />
+                    <!-- Fokus-Posteingang: Newsletter und Werbung liegen hier, nicht zwischen der Post. -->
+                    <Button x:Name="ChipOther" Click="Chip_Click" Content="Sonstige" Style="{StaticResource Chip}" Tag="other"
+                            ToolTipService.ToolTip="Newsletter und Werbung" Visibility="Collapsed" />
                     <Button x:Name="ChipUnread" Click="Chip_Click" Content="Ungelesen" Style="{StaticResource Chip}" Tag="unread" />
                     <Button x:Name="ChipImportant" Click="Chip_Click" Content="Wichtig" Style="{StaticResource Chip}" Tag="important" />
                 </StackPanel>

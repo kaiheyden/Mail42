@@ -409,8 +409,8 @@ try {
     }
 
     Test "In einen Ordner verschieben" {
-        # Die Einladung bleibt im Eingang, ein späterer Test braucht sie dort.
-        $row = Need ((Get-Rows) | Select-Object -Skip 2 | Where-Object { (Name-Of $_) -notlike "*Einladung*" } | Select-Object -First 1) "Keine Mail zum Verschieben gefunden"
+        # Einladung und Newsletter bleiben im Eingang, spätere Tests brauchen sie dort.
+        $row = Need ((Get-Rows) | Select-Object -Skip 2 | Where-Object { (Name-Of $_) -notlike "*Einladung*" -and (Name-Of $_) -notlike "*Neue Norm*" } | Select-Object -First 1) "Keine Mail zum Verschieben gefunden"
         $name = Name-Of $row
         Open-Row $row | Out-Null
         Click (Need (Find-One (ById "ActionMove") $script:Main) "Knopf 'Verschieben' fehlt")
@@ -849,6 +849,8 @@ try {
 
     Test "Newsletter abmelden" {
         Open-Nav "all-inboxes"
+        # Newsletter liegen im Fokus-Posteingang unter 'Sonstige'.
+        Click (Need (Wait-For { Find-One (ById "ChipOther") $script:Main } 10) "Im Eingang fehlt der Bereich 'Sonstige'")
         $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "*Neue Norm*" } | Select-Object -First 1 } 15) "Der Beispiel-Newsletter steht nicht in der Liste"
         Open-Row $row | Out-Null
         $button = Need (Wait-For { Find-One (ById "Unsubscribe") $script:Main } 10) "Am Newsletter fehlt 'Abmelden'"
@@ -862,6 +864,33 @@ try {
         Open-Row (Get-Rows)[0] | Out-Null
         Start-Sleep -Seconds 1
         if (Find-One (ById "Unsubscribe") $script:Main) { throw "Auch eine normale Mail bietet 'Abmelden' an" }
+    }
+
+    Test "Fokus-Posteingang: Newsletter liegen unter 'Sonstige', abschaltbar" {
+        function Newsletter { (Get-Rows) | Where-Object { (Name-Of $_) -like "*Neue Norm*" } | Select-Object -First 1 }
+        Open-Nav "all-inboxes"
+        $other = Need (Wait-For { Find-One (ById "ChipOther") $script:Main } 10) "Im Eingang fehlt der Bereich 'Sonstige'"
+        Need (Wait-For { if ((Get-Rows).Count -gt 0) { $true } } 8) "Der Eingang ist leer" | Out-Null
+        if (Newsletter) { throw "Der Newsletter steht zwischen der normalen Post" }
+        Start-Sleep -Milliseconds 300
+        Save-Shot "fokus.png"
+        Click $other
+        Need (Wait-For { Newsletter } 8) "Unter 'Sonstige' fehlt der Newsletter" | Out-Null
+        Start-Sleep -Milliseconds 300
+        Save-Shot "fokus-sonstige.png"
+        Click (Need (Find-One (ById "ChipAll") $script:Main) "Der Bereich 'Fokus' fehlt")
+        Need (Wait-For { if (-not (Newsletter)) { $true } } 8) "Zurück im Fokus steht der Newsletter noch da" | Out-Null
+
+        # Abschalten: alles wieder in einer Liste, 'Sonstige' verschwindet. Dann wieder einschalten.
+        $view = Need (Find-One (ById "ViewMenu") $script:Main) "Über der Liste fehlt der Knopf für Sortieren und Ansicht"
+        Click $view
+        Activate (Need (Menu-Entry "Fokus-Posteingang*") "Im Menü fehlt 'Fokus-Posteingang'")
+        try { [System.Windows.Forms.SendKeys]::SendWait("{ESC}") } catch { }
+        Need (Wait-For { if (-not (Find-One (ById "ChipOther") $script:Main)) { $true } } 8) "Ohne Fokus-Posteingang steht 'Sonstige' noch da" | Out-Null
+        Click $view
+        Activate (Need (Menu-Entry "Fokus-Posteingang*") "Im Menü fehlt 'Fokus-Posteingang'")
+        try { [System.Windows.Forms.SendKeys]::SendWait("{ESC}") } catch { }
+        Need (Wait-For { Find-One (ById "ChipOther") $script:Main } 8) "Der Fokus-Posteingang lässt sich nicht wieder einschalten" | Out-Null
     }
 
     Test "Schnellaktionen an der Zeile: zurückstellen, zurückholen, archivieren" {

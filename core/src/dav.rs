@@ -327,10 +327,16 @@ impl Http {
                 Ok(r) => r,
                 Err(ureq::Error::Status(_, r)) => r,
                 Err(e) => {
+                    let detail = e.to_string().to_lowercase();
+                    let why = if detail.contains("certificate") || detail.contains("tls") {
+                        "Die sichere Verbindung kam nicht zustande (Zertifikat des Servers)."
+                    } else {
+                        "Bitte die Adresse und die Internetverbindung prüfen."
+                    };
                     return Err(Mail42Error::Connection(format!(
-                        "{} ist nicht erreichbar: {e}",
+                        "{} ist nicht erreichbar. {why}",
                         origin(&target)
-                    )))
+                    )));
                 }
             };
             let status = response.status();

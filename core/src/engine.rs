@@ -74,6 +74,7 @@ impl MailEngine {
             categories: categories(&m.keywords, palette),
             section: String::new(),
             important: false,
+            bulk: false,
             thread_id: String::new(),
         }
     }
@@ -744,6 +745,7 @@ impl MailEngine {
             "smart:invites" => "Termine und Einladungen".into(),
             "smart:invoices" => "Rechnungen und Belege".into(),
             "smart:newsletters" => "Newsletter".into(),
+            "smart:snoozed" => "Zurückgestellt".into(),
             k => {
                 if let Some(name) = k.strip_prefix("category:") {
                     return name.to_string();
@@ -766,6 +768,8 @@ impl MailEngine {
     pub fn messages(&self, mailbox_key: String, search: Option<String>) -> Result<Vec<MessageRow>> {
         let ai_sorting = self.settings().ai_enabled; // vor dem Sperren der Datenbank lesen
         self.wake_snoozed();
+        // Fokus-Posteingang: an, solange niemand ihn abschaltet.
+        let focus = self.ui_state("focus".into()) != "0";
         let s = self.store();
         let search = search.as_deref();
         let rows = match mailbox_key.as_str() {
@@ -826,6 +830,29 @@ impl MailEngine {
                 };
             }
             out.sort_by_key(|r| r.section != "Braucht dich"); // stabil: Datum bleibt
+        } else if focus && inbox_like && search.is_none() {
+            // Fokus: Wichtiges steht oben, Newsletter und Werbung liegen in einem eigenen Bereich.
+            let bulk: std::collections::HashSet<i64> = rows
+                .iter()
+                .filter(|m| m.is_newsletter)
+                .map(|m| m.id)
+                .collect();
+            for row in &mut out {
+                row.bulk = bulk.contains(&row.id);
+                row.section = if row.bulk {
+                    "Newsletter und Werbung".into()
+                } else if row.important {
+                    "Wichtig".into()
+                } else {
+                    format::date_group(row.timestamp, now)
+                };
+            }
+            // stabil: Innerhalb der Bereiche bleibt die Reihenfolge nach Datum.
+            out.sort_by_key(|r| match (r.bulk, r.section == "Wichtig") {
+                (true, _) => 2,
+                (false, true) => 0,
+                _ => 1,
+            });
         } else if mailbox_key == "smart:snoozed" {
             // Was zuerst wiederkommt, steht oben; die Überschrift sagt, wann.
             let until: std::collections::HashMap<i64, i64> = s.snoozes()?.into_iter().collect();
@@ -2929,6 +2956,8 @@ mod tests {
     #[test]
     fn list_is_grouped_and_ai_sorting_puts_needs_you_first() {
         let (e, _d) = engine();
+        // Hier geht es um die Liste nach Datum; der Fokus-Posteingang hat seinen eigenen Test.
+        e.set_ui_state("focus".into(), "0".into()).unwrap();
         e.add_demo_account().unwrap();
         // Ohne KI: Gruppen nach Datum, neueste zuerst, jede Gruppe zusammenhängend.
         let rows = e.messages("all-inboxes".into(), None).unwrap();
@@ -3138,6 +3167,7 @@ mod tests {
             .iter()
             .any(|i| i.title == "Kita Nord" && i.depth == 1));
 
+        e.set_ui_state("focus".into(), "0".into()).unwrap(); // reine Datumsfolge prüfen
         let inbox = e.messages("all-inboxes".into(), None).unwrap();
         assert_eq!(inbox.len(), 10);
         assert!(inbox.windows(2).all(|w| w[0].timestamp >= w[1].timestamp));
@@ -3447,6 +3477,41 @@ mod tests {
         assert_eq!(s.username, "kai@firma.de");
         assert_eq!(suggest("x@gmx.de").imap_host, "imap.gmx.net");
     }
+    #[test]
+    fn focus_inbox_puts_important_first_and_newsletters_apart() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let rows = e.messages("all-inboxes".into(), None).unwrap();
+        let bulk: Vec<_> = rows.iter().filter(|r| r.bulk).collect();
+        assert!(!bulk.is_empty(), "das Demo-Postfach hat einen Newsletter");
+        assert!(bulk.iter().all(|r| r.section == "Newsletter und Werbung"));
+        // Wichtiges zuerst, Newsletter zuletzt, dazwischen nach Datum.
+        let first_other = rows.iter().position(|r| r.section != "Wichtig").unwrap();
+        assert!(rows[first_other..].iter().all(|r| r.section != "Wichtig"));
+        let first_bulk = rows.iter().position(|r| r.bulk).unwrap();
+        assert!(rows[first_bulk..].iter().all(|r| r.bulk));
+        assert!(rows[..first_bulk]
+            .iter()
+            .all(|r| !r.important || r.section == "Wichtig"));
+        // In anderen Listen und mit Suche bleibt alles wie gewohnt.
+        assert!(e
+            .messages("flagged".into(), None)
+            .unwrap()
+            .iter()
+            .all(|r| !r.bulk));
+        assert!(e
+            .messages("all-inboxes".into(), Some("Norm".into()))
+            .unwrap()
+            .iter()
+            .all(|r| !r.bulk));
+        // Abgeschaltet: wieder rein nach Datum.
+        e.set_ui_state("focus".into(), "0".into()).unwrap();
+        let plain = e.messages("all-inboxes".into(), None).unwrap();
+        assert_eq!(plain.len(), rows.len());
+        assert!(plain.iter().all(|r| !r.bulk && r.section != "Wichtig"));
+        assert!(plain.windows(2).all(|w| w[0].timestamp >= w[1].timestamp));
+    }
+
     #[test]
     fn snoozed_mail_hides_and_comes_back_unread() {
         let (e, _dir) = engine();

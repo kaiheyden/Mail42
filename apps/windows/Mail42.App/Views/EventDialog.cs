@@ -124,6 +124,9 @@ public static class EventDialog
         };
         ShowTimes();
 
+        // Ein Hinweis wie „braucht einen Titel“ verschwindet, sobald man weiterschreibt.
+        title.TextChanged += (_, _) => status.Visibility = Visibility.Collapsed;
+
         var options = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
         options.Children.Add(repeat);
         options.Children.Add(calendar);

@@ -63,6 +63,16 @@
                         BorderThickness="1" CornerRadius="14" ToolTipService.ToolTip="KI-Funktionen">
                     <Button.Flyout>
                         <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuFlyoutItem AutomationProperties.AutomationId="AiSummary" Click="AiSummary_Click" Text="Mail zusammenfassen">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE8FD;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem AutomationProperties.AutomationId="AiReply" Click="AiReply_Click" Text="Antwort vorschlagen">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE8CA;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
                             <MenuFlyoutItem Click="AiSort_Click" Text="Mails in Ordner sortieren …">
                                 <MenuFlyoutItem.Icon>
                                     <FontIcon Glyph="&#xE8B7;" />

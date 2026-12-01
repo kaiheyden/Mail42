@@ -49,6 +49,7 @@ public sealed partial class SettingsView : UserControl
         SignatureBox.Text = s.signature;
         AiProviderChoice.SelectedIndex = s.aiProvider == AiProvider.Local ? 1 : 0;
         AiProviderChoice.IsEnabled = s.aiEnabled;
+        ShowAiSetup(AppCore.Engine.AiSetup());
         VersionText.Text = $"Mail42 {typeof(App).Assembly.GetName().Version?.ToString(3)} · Kern {Mail42CoreMethods.CoreVersion()}";
         DataDirText.Text = "Daten liegen lokal in " + AppCore.Engine.DataDir();
         ShowUpdateSetup(AppCore.Engine.UpdateSetup());
@@ -505,9 +506,44 @@ public sealed partial class SettingsView : UserControl
             signature = SignatureBox.Text.Replace("\r\n", "\n").Replace('\r', '\n').TrimEnd(),
         };
         AiProviderChoice.IsEnabled = s.aiEnabled;
+        ShowAiProvider();
+        AiSetupHint.Text = AppCore.Engine.AiSetup().hint;
         AppCore.Engine.SaveSettings(s);
         // Neue Farben und Schriften sofort anwenden; die Ansichten werden beim nächsten Öffnen neu aufgebaut.
         App.Window?.ApplySettings();
+    }
+
+    private void ShowAiSetup(AiSetup setup)
+    {
+        ShowAiProvider();
+        AiLocalUrl.Text = setup.localUrl;
+        AiLocalModel.Text = setup.localModel;
+        AiLocalKey.Password = string.Empty;
+        AiClaudeKey.Password = string.Empty;
+        AiLocalKey.PlaceholderText = setup.hasLocalKey ? "Hinterlegt (leer lassen = unverändert)" : string.Empty;
+        AiClaudeKey.PlaceholderText = setup.hasClaudeKey ? "Hinterlegt (leer lassen = unverändert)" : "sk-ant-…";
+        AiSetupHint.Text = setup.hint;
+    }
+
+    /// <summary>Nur die Felder des gewählten Anbieters zeigen.</summary>
+    private void ShowAiProvider()
+    {
+        var local = AiProviderChoice.SelectedIndex == 1;
+        AiLocalPanel.Visibility = local ? Visibility.Visible : Visibility.Collapsed;
+        AiClaudeKey.Visibility = local ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private async void AiSave_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var (url, model, localKey, claudeKey) = (AiLocalUrl.Text, AiLocalModel.Text, AiLocalKey.Password, AiClaudeKey.Password);
+            ShowAiSetup(await AppCore.Run(en => en.SetAiSetup(url, model, localKey, claudeKey)));
+        }
+        catch (Exception ex)
+        {
+            AiSetupHint.Text = ex.Message;
+        }
     }
 
     private async void Snippets_Click(object sender, RoutedEventArgs e)

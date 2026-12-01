@@ -150,6 +150,7 @@ public sealed partial class MainWindow : Window
         }
         Closed += (_, _) =>
         {
+            CloseGame(); // sonst hielte das Spielfenster die App am Leben
             Notifier.Stop();
             try
             {
@@ -519,17 +520,45 @@ public sealed partial class MainWindow : Window
 
     private void Orbit_Click(object sender, RoutedEventArgs e) => OpenGame();
 
+    private Window? _gameWindow;
+
+    /// <summary>Das Spiel läuft in einem eigenen, handlichen Fenster neben den Mails.</summary>
     private void OpenGame(bool demo = false)
     {
-        if (_game != null || _intro != null) return;
+        if (_intro != null) return;
+        if (_gameWindow != null)
+        {
+            _gameWindow.Activate();
+            return;
+        }
         try
         {
             _game = new GameView(AppCore.Engine.Game(), demo);
-            Grid.SetRowSpan(_game, 2);
-            Canvas.SetZIndex(_game, 90);
+            var window = new Window { Title = "Keine Panik · Mail42", Content = _game };
+            _gameWindow = window;
             _game.Closed += CloseGame;
-            Root.Children.Add(_game);
-            UpdateCaptionButtons();
+            window.Closed += (_, _) =>
+            {
+                _game = null;
+                _gameWindow = null;
+            };
+            try
+            {
+                window.AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Mail42.ico"));
+                // Etwas größer als das Spielfeld, mittig über dem Hauptfenster.
+                var scale = Root.XamlRoot?.RasterizationScale ?? 1.0;
+                var size = new SizeInt32((int)(1000 * scale), (int)(780 * scale));
+                window.AppWindow.Resize(size);
+                var main = AppWindow;
+                window.AppWindow.Move(new PointInt32(
+                    main.Position.X + Math.Max(0, (main.Size.Width - size.Width) / 2),
+                    main.Position.Y + Math.Max(0, (main.Size.Height - size.Height) / 2)));
+            }
+            catch (Exception e)
+            {
+                Log.Write("Spiel-Fenster: " + e.Message);
+            }
+            window.Activate();
         }
         catch (Exception e)
         {
@@ -541,11 +570,17 @@ public sealed partial class MainWindow : Window
 
     private void CloseGame()
     {
-        if (_game == null) return;
-        Root.Children.Remove(_game);
+        var window = _gameWindow;
         _game = null;
-        UpdateCaptionButtons();
-        Nav.Focus(FocusState.Programmatic);
+        _gameWindow = null;
+        try
+        {
+            window?.Close();
+        }
+        catch (Exception e)
+        {
+            Log.Write("Spiel schließen: " + e.Message);
+        }
     }
 
     // ---------- Seitenleiste ----------
@@ -950,6 +985,8 @@ public sealed partial class MainWindow : Window
         SidebarButton.Width = on ? 32 : 0;
         SidebarButton.Opacity = on ? 1 : 0;
         SidebarButton.IsEnabled = on;
+        // Die 42 rückt dadurch: Windows muss neu erfahren, wo die bedienbaren Stellen der Titelleiste liegen.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, UpdateTitleBarLayout);
         SidebarButton.Margin = new Thickness(0, 0, on ? 0 : -12, 0); // ohne Lücke vor dem Logo
     }
 
@@ -1592,7 +1629,7 @@ public sealed partial class MainWindow : Window
         var bar = AppWindow.TitleBar;
         bar.ButtonBackgroundColor = Colors.Transparent;
         bar.ButtonInactiveBackgroundColor = Colors.Transparent;
-        if (_intro != null || _game != null)
+        if (_intro != null)
         {
             // Über dem dunklen Intro und dem Spiel bleiben die Fensterknöpfe hell.
             bar.ButtonForegroundColor = Colors.White;

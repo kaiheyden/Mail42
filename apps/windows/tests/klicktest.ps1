@@ -844,7 +844,12 @@ try {
         Need (Wait-For { $g = Game-State; if ($g -and $g[0] -eq "Ready") { $true } } 10) "Nach dem Klick auf die 42 erscheint das Spiel nicht" | Out-Null
         Start-Sleep -Milliseconds 800
         Save-Shot "spiel-start.png"
-        [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null
+        # Das Spiel läuft in einem eigenen Fenster, nicht über der ganzen App.
+        $gameWindow = Need (Wait-For { Get-AppWindows | Where-Object { (Name-Of $_) -like "Keine Panik*" } | Select-Object -First 1 } 8) "Das Spiel hat kein eigenes Fenster"
+        $gameBox = $gameWindow.Current.BoundingRectangle
+        $mainBox = $script:Main.Current.BoundingRectangle
+        if ($gameBox.Width -ge $mainBox.Width * 0.95) { throw "Das Spielfenster ist so breit wie das Hauptfenster ($([int]$gameBox.Width) von $([int]$mainBox.Width))" }
+        [M42Input]::SetForegroundWindow([IntPtr]$gameWindow.Current.NativeWindowHandle) | Out-Null
         Start-Sleep -Milliseconds 400
         [System.Windows.Forms.SendKeys]::SendWait(" ")
         Need (Wait-For { $g = Game-State; if ($g -and $g[0] -eq "Playing" -and [int]$g[3] -gt 20) { $true } } 8) "Die Leertaste startet das Spiel nicht" | Out-Null
@@ -859,6 +864,7 @@ try {
         if ($app.HasExited) { throw "Mail42 hat sich im Spiel beendet (Exitcode $($app.ExitCode))" }
         [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
         Need (Wait-For { $g = Game-State; if ($g -and $g[0] -eq "Closed") { $true } } 8) "Esc beendet das Spiel nicht" | Out-Null
+        Need (Wait-For { if (-not (Get-AppWindows | Where-Object { (Name-Of $_) -like "Keine Panik*" })) { $true } } 8) "Das Spielfenster bleibt nach Esc offen" | Out-Null
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 10) "Nach dem Spiel ist die Mailliste nicht mehr da" | Out-Null
     }
 
@@ -921,6 +927,16 @@ try {
         Need (Wait-For { if (-not (Find-One (ById "IntroStart") $script:Main)) { $true } } 8) "Der Start-Knopf beendet das Intro nicht" | Out-Null
         Need (Wait-For { if (Home-Shown) { $true } } 20) "Nach dem Intro erscheint die Startseite nicht" | Out-Null
         if ($withIntro.HasExited) { throw "Mail42 hat sich nach dem Intro beendet" }
+        # So wie ein Mensch: nach dem Intro, mit Animationen, ein echter Mausklick auf die 42.
+        Start-Sleep -Seconds 2
+        $gameState = Join-Path $data "game-state.txt"
+        Remove-Item $gameState -ErrorAction SilentlyContinue
+        $orbit = (Need (Find-One (ById "Orbit42") $script:Main) "Die 42 in der Titelleiste ist kein Knopf").Current.BoundingRectangle
+        Click-Screen ([int]($orbit.X + $orbit.Width / 2)) ([int]($orbit.Y + $orbit.Height / 2))
+        Need (Wait-For { if (Test-Path $gameState) { $true } } 10) "Nach dem Intro öffnet der Klick auf die 42 das Spiel nicht" | Out-Null
+        Need (Wait-For { Get-AppWindows | Where-Object { (Name-Of $_) -like "Keine Panik*" } | Select-Object -First 1 } 8) "Das Spiel hat kein eigenes Fenster" | Out-Null
+        Start-Sleep -Milliseconds 800
+        Save-Shot "spiel-fenster.png"
     }
 }
 catch {

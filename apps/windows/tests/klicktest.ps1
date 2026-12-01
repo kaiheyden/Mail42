@@ -613,12 +613,56 @@ try {
         for ($x = 0; $x -lt 90; $x++) { for ($y = 0; $y -lt 14; $y++) { $p = $strip.GetPixel($x, $y); $v = [int]$p.R + [int]$p.G + [int]$p.B; if ($v -gt $brightest) { $brightest = $v } } }
         $graphics.Dispose(); $strip.Dispose()
         if ($brightest -lt 520) { throw "In der schwarzen Seitenleiste ist die Schrift des markierten Eintrags zu dunkel (hellster Punkt $brightest von 765)" }
+        # Beim Überfahren mit der Maus bleibt die Schrift lesbar (sie verschwand früher schwarz auf schwarz).
+        foreach ($id in @("Nav_flagged", "Nav_attachments")) {
+            $hover = (Need (Find-One (ById $id) $script:Main) "In der Seitenleiste fehlt $id").Current.BoundingRectangle
+            [M42Input]::SetCursorPos([int]($hover.X + $hover.Width - 30), [int]($hover.Y + $hover.Height / 2)) | Out-Null
+            [M42Input]::mouse_event(0x0001, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 700
+            $strip = New-Object System.Drawing.Bitmap 90, 14
+            $graphics = [System.Drawing.Graphics]::FromImage($strip)
+            $graphics.CopyFromScreen([int]($hover.X + 40), [int]($hover.Y + $hover.Height / 2 - 7), 0, 0, (New-Object System.Drawing.Size 90, 14))
+            $brightest = 0
+            for ($x = 0; $x -lt 90; $x++) { for ($y = 0; $y -lt 14; $y++) { $p = $strip.GetPixel($x, $y); $v = [int]$p.R + [int]$p.G + [int]$p.B; if ($v -gt $brightest) { $brightest = $v } } }
+            $corner = $strip.GetPixel(89, 0)
+            $graphics.Dispose(); $strip.Dispose()
+            if ($id -eq "Nav_flagged") { Save-Shot "seitenleiste-schwarz-maus.png" }
+            if ($brightest -lt 520) { throw "Schwarze Seitenleiste: Beim Überfahren von $id ist die Schrift nicht mehr lesbar (hellster Punkt $brightest von 765)" }
+            if (([int]$corner.R + [int]$corner.G + [int]$corner.B) -gt 300) { throw "Schwarze Seitenleiste: Beim Überfahren wird $id hell hinterlegt" }
+        }
         Open-Nav "settings"
         $switch = Need (Wait-For { Find-One (ById "SidebarBlackToggle") $script:Main } 10) "Der Schalter für die schwarze Seitenleiste fehlt beim zweiten Öffnen"
         $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
         Need (Wait-For { if (-not (Sidebar-Dark)) { $true } } 6) "Die schwarze Seitenleiste lässt sich nicht wieder ausschalten" | Out-Null
         Open-Nav "all-inboxes"
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
+    }
+
+    Test "Kompakte Liste zeigt mehr Mails" {
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht" | Out-Null
+        function Five-Rows { $rows = Get-Rows; return ($rows[4].Current.BoundingRectangle.Bottom - $rows[0].Current.BoundingRectangle.Top) }
+        $normal = Five-Rows
+        Open-Nav "settings"
+        $switch = Need (Wait-For { Find-One (ById "CompactToggle") $script:Main } 10) "In den Einstellungen fehlt der Schalter 'Kompakte Liste'"
+        $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        Start-Sleep -Milliseconds 400
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nach dem Umschalten nicht wieder" | Out-Null
+        Start-Sleep -Milliseconds 500
+        $compact = Five-Rows
+        Save-Shot "liste-kompakt.png"
+        Write-Host "        Fünf Mails brauchen $([int]$normal) statt $([int]$compact) Bildpunkte Höhe (normal, kompakt)"
+        if ($compact -gt $normal * 0.8) { throw "Kompakt spart zu wenig Platz: fünf Mails brauchen $([int]$compact) statt $([int]$normal) Bildpunkte" }
+        Open-Nav "settings"
+        $switch = Need (Wait-For { Find-One (ById "CompactToggle") $script:Main } 10) "Der Schalter 'Kompakte Liste' fehlt beim zweiten Öffnen"
+        $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        Start-Sleep -Milliseconds 400
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
+        Start-Sleep -Milliseconds 500
+        $again = Five-Rows
+        if ($again -lt $normal * 0.95) { throw "Nach dem Ausschalten von Kompakt bleibt die Liste eng ($([int]$again) statt $([int]$normal))" }
     }
 
     Test "Ansicht der Liste: Vorschau und Unterhaltungen" {

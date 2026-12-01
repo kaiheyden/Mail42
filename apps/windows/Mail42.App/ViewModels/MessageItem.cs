@@ -42,7 +42,7 @@ public sealed class MessageItem : INotifyPropertyChanged
     public Visibility AttachmentVisibility => Ui.Visible(Row.hasAttachments);
     public Visibility AnsweredVisibility => Ui.Visible(Row.answered);
     public Visibility AvatarVisibility => Ui.AvatarVisibility;
-    public Visibility CategoriesVisibility => Ui.Visible(Categories.Count > 0);
+    public Visibility CategoriesVisibility => Ui.Visible(Categories.Count > 0 && !Compact);
 
     /// <summary>Schriftfarbe der Kategorie: im Hellen abgedunkelt, im Dunklen aufgehellt, damit sie lesbar bleibt.</summary>
     private static SolidColorBrush CategoryText(string hex, bool dark)
@@ -129,7 +129,10 @@ public sealed class MessageItem : INotifyPropertyChanged
     /// <summary>So viele Zeilen Vorschau zeigt die Liste unter dem Betreff (0 = nur der Betreff). Gilt für alle Zeilen.</summary>
     public static int PreviewLineCount { get; set; } = 2;
 
-    public int PreviewLines => Math.Max(1, PreviewLineCount);
+    /// <summary>Kompakte Liste (Einstellungen): höchstens eine Zeile Vorschau, keine Kategorie-Zeile, enge Abstände.</summary>
+    public static bool Compact { get; set; }
+
+    public int PreviewLines => Compact ? 1 : Math.Max(1, PreviewLineCount);
     public Visibility PreviewVisibility => Ui.Visible(PreviewLineCount > 0);
 
     /// <summary>Nach einer Änderung der Vorschau-Einstellung die Zeile neu zeichnen.</summary>

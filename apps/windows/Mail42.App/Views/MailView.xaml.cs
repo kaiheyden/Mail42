@@ -52,6 +52,7 @@ public sealed partial class MailView : UserControl
         (_sort switch { "oldest" => SortOldest, "sender" => SortSender, "subject" => SortSubject, _ => SortNewest }).IsChecked = true;
         _threads = AppCore.Engine.UiState("threads") == "1";
         ThreadsToggle.IsChecked = _threads;
+        MessageItem.Compact = ThemeService.Settings.density == Density.Compact;
         MessageItem.PreviewLineCount = int.TryParse(AppCore.Engine.UiState("preview_lines"), out var lines) && lines is >= 0 and <= 3 ? lines : 2;
         (MessageItem.PreviewLineCount switch { 0 => Preview0, 1 => Preview1, 3 => Preview3, _ => Preview2 }).IsChecked = true;
         // Auch dann mithören, wenn die Zeile den Druck schon selbst verarbeitet hat.

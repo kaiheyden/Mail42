@@ -249,6 +249,26 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Schwarze Seitenleiste: Jeder Eintrag bringt seine Farben selbst mit. Nur über den umgebenden Bereich
+    /// gesetzt, griffen sie beim Überfahren nicht überall, und die Schrift wurde schwarz auf schwarz.
+    /// </summary>
+    private static void ApplyBlackLook(NavigationViewItem item)
+    {
+        if (AppCore.Engine.UiState("sidebar_black") != "1") return;
+        var white = new SolidColorBrush(Colors.White);
+        foreach (var state in new[] { "", "PointerOver", "Pressed", "Selected", "SelectedPointerOver", "SelectedPressed" })
+        {
+            item.Resources["NavigationViewItemForeground" + state] = white;
+        }
+        item.Resources["NavigationViewItemBackgroundPointerOver"] = new SolidColorBrush(Windows.UI.Color.FromArgb(30, 255, 255, 255));
+        item.Resources["NavigationViewItemBackgroundPressed"] = new SolidColorBrush(Windows.UI.Color.FromArgb(20, 255, 255, 255));
+        item.Resources["NavigationViewItemBackgroundSelected"] = new SolidColorBrush(Windows.UI.Color.FromArgb(40, 255, 255, 255));
+        item.Resources["NavigationViewItemBackgroundSelectedPointerOver"] = new SolidColorBrush(Windows.UI.Color.FromArgb(50, 255, 255, 255));
+        item.Resources["NavigationViewItemBackgroundSelectedPressed"] = new SolidColorBrush(Windows.UI.Color.FromArgb(34, 255, 255, 255));
+        item.Foreground = white;
+    }
+
     private static FrameworkElement? FindChild(DependencyObject parent, string name)
     {
         var count = VisualTreeHelper.GetChildrenCount(parent);
@@ -608,6 +628,7 @@ public sealed partial class MainWindow : Window
             Tag = key,
             SelectsOnInvoked = false,
         };
+        ApplyBlackLook(group);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(group, title);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(group, "Group_" + key);
         ToolTipService.SetToolTip(group, title);
@@ -636,6 +657,7 @@ public sealed partial class MainWindow : Window
             IsTabStop = false,
             Margin = new Thickness(0, 10, 0, 0),
         };
+        ApplyBlackLook(header);
         // Klick oder Rechtsklick auf das Konto: Name und eigenes Icon (statt des Farbpunkts) festlegen.
         var look = new MenuFlyoutItem { Text = "Name und Icon ändern …", Icon = new FontIcon { Glyph = "\uE91B" } };
         look.Click += async (_, _) =>
@@ -754,6 +776,7 @@ public sealed partial class MainWindow : Window
             Icon = icon,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
+        ApplyBlackLook(nav);
         if (glow is { } glowColor) AddGlow(icon, nav, glowColor);
         // Name und Kennung für Bildschirmleser und die automatischen Klicktests.
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(nav, item.unread > 0 ? $"{item.title}, {item.unread} ungelesen" : item.title);

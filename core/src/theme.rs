@@ -226,7 +226,7 @@ pub(crate) fn build_theme(settings: &AppSettings, dark: bool) -> Theme {
             reading: r(15.0),
         },
         metrics: ThemeMetrics {
-            row_padding: if compact { 6.0 } else { 11.0 },
+            row_padding: if compact { 3.0 } else { 11.0 },
             gutter: 16.0,
             sidebar_width: 232.0,
             list_width: 384.0,

@@ -79,6 +79,7 @@ public sealed partial class MainWindow : Window
             if (Nav.SettingsItem is NavigationViewItem settings) settings.Content = "Einstellungen";
             // Der Fokus soll beim Start nicht im Suchfeld stehen.
             Nav.Focus(FocusState.Programmatic);
+            ApplySidebarLook();
         };
         AppTitleBar.SizeChanged += (_, _) => UpdateTitleBarLayout();
         UpdateCaptionButtons();
@@ -170,6 +171,42 @@ public sealed partial class MainWindow : Window
         if (Math.Abs(Nav.OpenPaneLength - pane) > 0.5) Nav.OpenPaneLength = pane;
         CompanyLabel.MaxWidth = width < 1200 ? 130 : 260;
         StatusText.MaxWidth = width < 1200 ? 130 : 220;
+    }
+
+    /// <summary>
+    /// Auf Wunsch (Einstellungen, Darstellung) ist die Seitenleiste schwarz mit heller Schrift, auch wenn
+    /// der Rest der App hell ist. Sie tritt dann zurück und der Blick bleibt bei den Mails.
+    /// </summary>
+    public void ApplySidebarLook()
+    {
+        try
+        {
+            var black = AppCore.Engine.UiState("sidebar_black") == "1";
+            if (FindChild(Nav, "PaneContentGrid") is not Panel pane)
+            {
+                Log.Write("Seitenleiste: Bereich nicht gefunden, Schwarz lässt sich nicht einstellen.");
+                return;
+            }
+            pane.RequestedTheme = black ? ElementTheme.Dark : ElementTheme.Default;
+            if (black) pane.Background = new SolidColorBrush(Colors.Black);
+            else pane.ClearValue(Panel.BackgroundProperty);
+        }
+        catch (Exception e)
+        {
+            Log.Write("Seitenleiste in Schwarz: " + e);
+        }
+    }
+
+    private static FrameworkElement? FindChild(DependencyObject parent, string name)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(parent);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is FrameworkElement { Name: var n } element && n == name) return element;
+            if (FindChild(child, name) is { } deeper) return deeper;
+        }
+        return null;
     }
 
     private bool _sidebarCollapsed;

@@ -435,6 +435,36 @@ try {
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
     }
 
+    Test "Seitenleiste in Schwarz (Einstellung)" {
+        # Farbe eines Punkts der Seitenleiste, unten links, wo kein Eintrag steht.
+        function Sidebar-Dark {
+            $entry = (Find-One (ById "Nav_all-inboxes") $script:Main).Current.BoundingRectangle
+            $bitmap = New-Object System.Drawing.Bitmap 1, 1
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+            $graphics.CopyFromScreen([int]($entry.X + $entry.Width / 2), [int]($entry.Y + 600), 0, 0, (New-Object System.Drawing.Size 1, 1))
+            $pixel = $bitmap.GetPixel(0, 0)
+            $graphics.Dispose(); $bitmap.Dispose()
+            return (([int]$pixel.R + [int]$pixel.G + [int]$pixel.B) -lt 60)
+        }
+        if (Sidebar-Dark) { throw "Die Seitenleiste ist schon vor dem Einschalten schwarz" }
+        $settings = Need ((Find-All (ByType $Type::ListItem) $script:Main) | Where-Object { (Name-Of $_) -eq "Einstellungen" } | Select-Object -First 1) "In der Seitenleiste fehlen die Einstellungen"
+        Activate $settings
+        $switch = Need (Wait-For { Find-One (ById "SidebarBlackToggle") $script:Main } 10) "In den Einstellungen fehlt der Schalter für die schwarze Seitenleiste"
+        $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        Need (Wait-For { if (Sidebar-Dark) { $true } } 6) "Nach dem Einschalten ist die Seitenleiste nicht schwarz" | Out-Null
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
+        Open-Row (Get-Rows)[0] | Out-Null
+        Start-Sleep -Milliseconds 600
+        Save-Shot "seitenleiste-schwarz.png"
+        Activate $settings
+        $switch = Need (Wait-For { Find-One (ById "SidebarBlackToggle") $script:Main } 10) "Der Schalter für die schwarze Seitenleiste fehlt beim zweiten Öffnen"
+        $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        Need (Wait-For { if (-not (Sidebar-Dark)) { $true } } 6) "Die schwarze Seitenleiste lässt sich nicht wieder ausschalten" | Out-Null
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
+    }
+
     Test "Ansicht der Liste: Vorschau und Unterhaltungen" {
         $view = Need (Find-One (ById "ViewMenu") $script:Main) "Über der Liste fehlt der Knopf für Sortieren und Ansicht"
         $tall = (Get-Rows)[1].Current.BoundingRectangle.Height

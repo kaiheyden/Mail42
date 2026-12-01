@@ -38,6 +38,7 @@ public sealed partial class SettingsView : UserControl
         IntroToggle.IsOn = s.showIntro;
         NotifyToggle.IsOn = s.notifications;
         HomeDarkToggle.IsOn = s.homeDark;
+        SidebarBlackToggle.IsOn = AppCore.Engine.UiState("sidebar_black") == "1";
         CompanyBox.Text = s.companyName;
         _companyLogo = s.companyLogo;
         ShowCompanyLogo();
@@ -422,6 +423,15 @@ public sealed partial class SettingsView : UserControl
     private void Signature_LostFocus(object sender, RoutedEventArgs e) => Save();
 
     private void Toggle_Changed(object sender, RoutedEventArgs e) => Save();
+
+    /// <summary>Seitenleiste in Schwarz: wirkt sofort, die übrige Darstellung bleibt, wie sie ist.</summary>
+    private async void SidebarBlack_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        var value = SidebarBlackToggle.IsOn ? "1" : "0";
+        await AppCore.Run(en => en.SetUiState("sidebar_black", value));
+        App.Window?.ApplySidebarLook();
+    }
 
     private void Save()
     {

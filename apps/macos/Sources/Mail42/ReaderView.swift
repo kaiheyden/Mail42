@@ -241,6 +241,7 @@ struct AttachmentChip: View {
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .frame(width: 34)
         }
+        .fixedSize(horizontal: false, vertical: true)
         .background(RoundedRectangle(cornerRadius: 10).fill(hover ? p.surface : p.background))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(p.separator))
         .onHover { hover = $0 }

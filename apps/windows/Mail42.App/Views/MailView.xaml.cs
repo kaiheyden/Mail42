@@ -290,6 +290,13 @@ public sealed partial class MailView : UserControl
         if ((sender as FrameworkElement)?.DataContext is MessageItem item) item.Expanded = !item.Expanded;
     }
 
+    /// <summary>Schnellaktionen an der Zeile: gelten für genau diese Mail, die Auswahl bleibt, wie sie ist.</summary>
+    private async void RowQuick_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: MessageItem item } button || button.Tag is not string action) return;
+        await RunActionAsync(action, button, new List<MessageItem> { item });
+    }
+
     private void Row_PointerEntered(object sender, PointerRoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is MessageItem item) item.Hover = true;
@@ -474,6 +481,37 @@ public sealed partial class MailView : UserControl
                 case "archive":
                     await RelocateAsync(items, e => e.ArchiveMessages(ids));
                     break;
+                case "snooze":
+                    if (_key == "smart:snoozed")
+                    {
+                        await AppCore.Run(e => e.UnsnoozeMessages(ids));
+                        await AfterLeavingAsync(items);
+                        App.Window?.ShowMessage(items.Count == 1 ? "Wieder im Eingang" : $"{items.Count} Mails wieder im Eingang");
+                        break;
+                    }
+                    var times = new MenuFlyout();
+                    foreach (var option in await AppCore.Run(e => e.SendLaterOptions()))
+                    {
+                        var entry = new MenuFlyoutItem { Text = option.label };
+                        var at = option.at;
+                        entry.Click += async (_, _) =>
+                        {
+                            try
+                            {
+                                var said = await AppCore.Run(e => e.SnoozeMessages(ids, at));
+                                await AfterLeavingAsync(items);
+                                App.Window?.ShowMessage(said);
+                            }
+                            catch (Exception ex)
+                            {
+                                Log.Write("Zurückstellen: " + ex);
+                                App.Window?.ShowMessage(ex.Message);
+                            }
+                        };
+                        times.Items.Add(entry);
+                    }
+                    times.ShowAt(anchor ?? List);
+                    break;
                 case "move":
                     var flyout = new MenuFlyout();
                     await AddMoveTargetsAsync(flyout.Items, items);
@@ -522,19 +560,41 @@ public sealed partial class MailView : UserControl
     /// </summary>
     private async Task RelocateAsync(List<MessageItem> items, Func<MailEngine, MoveOutcome> work)
     {
-        var gone = items.Select(i => i.Id).ToHashSet();
-        var last = _items.FindLastIndex(i => gone.Contains(i.Id));
-        var next = _items.Skip(last + 1).FirstOrDefault() ?? _items.Take(Math.Max(last, 0)).LastOrDefault(i => !gone.Contains(i.Id));
+        var stay = StayAfter(items);
         var outcome = await AppCore.Run(work);
         if (outcome.ids.Count == 0)
         {
             App.Window?.ShowMessage(outcome.message);
             return;
         }
-        await RefreshAsync(next?.Id ?? 0, replaceSelection: true);
+        await RefreshAsync(stay, replaceSelection: true);
         FocusSelection();
         App.Window?.ShowMoved(outcome);
-        Relocated?.Invoke(gone);
+        Relocated?.Invoke(items.Select(i => i.Id).ToHashSet());
+    }
+
+    /// <summary>
+    /// Welche Mail ausgewählt sein soll, wenn `items` gleich aus der Liste verschwinden: die bisherige,
+    /// wenn sie bleibt (Schnellaktion an einer anderen Zeile), sonst die nächste darunter.
+    /// </summary>
+    private long StayAfter(List<MessageItem> items)
+    {
+        var gone = items.Select(i => i.Id).ToHashSet();
+        var selected = Selected;
+        if (selected.Count > 0 && !selected.Any(i => gone.Contains(i.Id))) return selected[0].Id;
+        var last = _items.FindLastIndex(i => gone.Contains(i.Id));
+        var next = _items.Skip(last + 1).FirstOrDefault() ?? _items.Take(Math.Max(last, 0)).LastOrDefault(i => !gone.Contains(i.Id));
+        return next?.Id ?? 0;
+    }
+
+    /// <summary>Nach dem Zurückstellen oder Zurückholen: Liste und Seitenleiste neu, Auswahl sinnvoll weiter.</summary>
+    private async Task AfterLeavingAsync(List<MessageItem> items)
+    {
+        var stay = StayAfter(items);
+        await RefreshAsync(stay, replaceSelection: true);
+        FocusSelection();
+        App.Window?.SetUnreadCountsChanged();
+        Relocated?.Invoke(items.Select(i => i.Id).ToHashSet());
     }
 
     /// <summary>Tastatur bleibt in der Liste, damit man mit Pfeiltasten und Entf weiterarbeiten kann.</summary>
@@ -696,6 +756,7 @@ public sealed partial class MailView : UserControl
             Add(items.Any(i => !i.Flagged) ? "Markieren" : "Markierung entfernen", "\uE7C1", "toggle-flag");
             menu.Items.Add(new MenuFlyoutSeparator());
             Add("Archivieren", "\uE7B8", "archive");
+            Add(_key == "smart:snoozed" ? "Jetzt zurückholen" : "Zurückstellen", "\uE823", "snooze");
             var move = new MenuFlyoutSubItem { Text = "Verschieben nach", Icon = new FontIcon { Glyph = "\uE8DE" } };
             await AddMoveTargetsAsync(move.Items, items);
             if (move.Items.Count > 0) menu.Items.Add(move);

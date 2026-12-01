@@ -409,7 +409,8 @@ try {
     }
 
     Test "In einen Ordner verschieben" {
-        $row = (Get-Rows)[2]
+        # Die Einladung bleibt im Eingang, ein späterer Test braucht sie dort.
+        $row = Need ((Get-Rows) | Select-Object -Skip 2 | Where-Object { (Name-Of $_) -notlike "*Einladung*" } | Select-Object -First 1) "Keine Mail zum Verschieben gefunden"
         $name = Name-Of $row
         Open-Row $row | Out-Null
         Click (Need (Find-One (ById "ActionMove") $script:Main) "Knopf 'Verschieben' fehlt")
@@ -863,6 +864,54 @@ try {
         if (Find-One (ById "Unsubscribe") $script:Main) { throw "Auch eine normale Mail bietet 'Abmelden' an" }
     }
 
+    Test "Schnellaktionen an der Zeile: zurückstellen, zurückholen, archivieren" {
+        # Die Knöpfe erscheinen nur unter dem Mauszeiger, also wirklich mit der Maus hinfahren.
+        function Hover($element) {
+            $r = $element.Current.BoundingRectangle
+            [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null
+            $x = [int]($r.Left + $r.Width / 2); $y = [int]($r.Top + $r.Height / 2)
+            [M42Input]::SetCursorPos($x - 6, $y) | Out-Null
+            Start-Sleep -Milliseconds 120
+            [M42Input]::mouse_event(1, 3, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 120
+            [M42Input]::mouse_event(1, 3, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 350
+        }
+        Open-Nav "all-inboxes"
+        $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -notlike "*Einladung*" } | Select-Object -Skip 1 -First 1 } 10) "Im Eingang stehen keine Mails"
+        $name = Name-Of $row
+        if (Find-One (ById "QuickDelete") $script:Main) { throw "Die Schnellaktionen sind sichtbar, ohne dass die Maus auf einer Mail steht" }
+        Hover $row
+        $snooze = Need (Wait-For { Find-One (ById "QuickSnooze") $script:Main } 5) "Beim Überfahren erscheint 'Zurückstellen' nicht"
+        Need (Find-One (ById "QuickArchive") $script:Main) "Beim Überfahren erscheint 'Archivieren' nicht" | Out-Null
+        Need (Find-One (ById "QuickDelete") $script:Main) "Beim Überfahren erscheint 'Löschen' nicht" | Out-Null
+        Save-Shot "schnellaktionen.png"
+
+        # Zurückstellen bis morgen: Die Mail verschwindet und steht unter 'Zurückgestellt'.
+        Click $snooze
+        Click (Need (Menu-Entry "Morgen*") "Das Menü mit den Zeiten zum Zurückstellen geht nicht auf")
+        Need (Wait-For { if (-not (Find-Row $name)) { $true } } 8) "Die zurückgestellte Mail steht noch im Eingang" | Out-Null
+        Need (Wait-For { Find-One (ById "Nav_smart:snoozed") $script:Main } 8) "In der Seitenleiste fehlt 'Zurückgestellt'" | Out-Null
+        Open-Nav "smart:snoozed"
+        $parked = Need (Wait-For { Find-Row $name } 8) "Die Mail steht nicht unter 'Zurückgestellt'"
+        Start-Sleep -Milliseconds 300
+        Save-Shot "zurueckgestellt.png"
+
+        # Dort holt derselbe Knopf sie sofort zurück.
+        Hover $parked
+        Click (Need (Wait-For { Find-One (ById "QuickSnooze") $script:Main } 5) "Unter 'Zurückgestellt' fehlt der Knopf zum Zurückholen")
+        Need (Wait-For { if (-not (Find-Row $name)) { $true } } 8) "Die zurückgeholte Mail steht noch unter 'Zurückgestellt'" | Out-Null
+        Open-Nav "all-inboxes"
+        $row = Need (Wait-For { Find-Row $name } 8) "Die zurückgeholte Mail fehlt im Eingang"
+
+        # Archivieren direkt an der Zeile, dann rückgängig.
+        Hover $row
+        Click (Need (Wait-For { Find-One (ById "QuickArchive") $script:Main } 5) "Beim Überfahren erscheint 'Archivieren' nicht")
+        Need (Wait-For { if (-not (Find-Row $name)) { $true } } 8) "Die archivierte Mail steht noch im Eingang" | Out-Null
+        Click-Undo (Need (Wait-For { Toast-Undo } 5) "Knopf 'Rückgängig' fehlt")
+        Need (Wait-For { Find-Row $name } 8) "'Rückgängig' hat die archivierte Mail nicht zurückgeholt" | Out-Null
+    }
+
     Test "Kalender: Monat ansehen, Termin anlegen und löschen" {
         function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
         function Agenda-Entry([string]$like) {
@@ -902,6 +951,8 @@ try {
         Need (Wait-For { if (-not (Agenda-Entry "Klicktest Termin*")) { $true } } 8) "Der gelöschte Termin steht noch im Kalender" | Out-Null
 
         # Ein Klick auf einen Tag öffnet einen neuen Termin für diesen Tag; Abbrechen legt nichts an.
+        # Der Monat wurde neu gezeichnet, also die Tage frisch suchen.
+        $days = @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "CalDay_*" })
         Click $days[20]
         Need (Wait-For { Find-One (ById "EventTitle") $script:Main } 8) "Der Klick auf einen Tag öffnet keinen Termin" | Out-Null
         Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main) "Im Termin-Dialog fehlt 'Abbrechen'")

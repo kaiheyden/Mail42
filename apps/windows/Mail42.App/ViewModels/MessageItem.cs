@@ -111,12 +111,15 @@ public sealed class MessageItem : INotifyPropertyChanged
     public double CheckMarkOpacity => _checked ? 1 : 0;
     /// <summary>Zartes Blau hinter der Zeile, solange der Mauszeiger darüber steht.</summary>
     public double HoverOpacity => _hover ? 1 : 0;
+    /// <summary>Archivieren, Zurückstellen, Löschen direkt an der Zeile: nur unter dem Mauszeiger.</summary>
+    public Visibility QuickVisibility => _hover ? Visibility.Visible : Visibility.Collapsed;
 
     private void CheckChanged()
     {
         OnChanged(nameof(CheckOpacity));
         OnChanged(nameof(CheckMarkOpacity));
         OnChanged(nameof(HoverOpacity));
+        OnChanged(nameof(QuickVisibility));
         OnChanged(nameof(ExpandOpacity));
         OnChanged(nameof(UnreadDotOpacity));
     }

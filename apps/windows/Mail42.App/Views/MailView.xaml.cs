@@ -284,6 +284,12 @@ public sealed partial class MailView : UserControl
         else List.SelectRange(range);
     }
 
+    /// <summary>Kompakte Liste: eine Mail auf- oder zuklappen, ohne die Auswahl zu ändern.</summary>
+    private void RowExpand_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is MessageItem item) item.Expanded = !item.Expanded;
+    }
+
     private void Row_PointerEntered(object sender, PointerRoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is MessageItem item) item.Hover = true;

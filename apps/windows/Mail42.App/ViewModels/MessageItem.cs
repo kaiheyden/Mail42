@@ -42,7 +42,7 @@ public sealed class MessageItem : INotifyPropertyChanged
     public Visibility AttachmentVisibility => Ui.Visible(Row.hasAttachments);
     public Visibility AnsweredVisibility => Ui.Visible(Row.answered);
     public Visibility AvatarVisibility => Ui.AvatarVisibility;
-    public Visibility CategoriesVisibility => Ui.Visible(Categories.Count > 0 && !Compact);
+    public Visibility CategoriesVisibility => Ui.Visible(Categories.Count > 0 && (!Compact || _expanded));
 
     /// <summary>Schriftfarbe der Kategorie: im Hellen abgedunkelt, im Dunklen aufgehellt, damit sie lesbar bleibt.</summary>
     private static SolidColorBrush CategoryText(string hex, bool dark)
@@ -117,6 +117,7 @@ public sealed class MessageItem : INotifyPropertyChanged
         OnChanged(nameof(CheckOpacity));
         OnChanged(nameof(CheckMarkOpacity));
         OnChanged(nameof(HoverOpacity));
+        OnChanged(nameof(ExpandOpacity));
         OnChanged(nameof(UnreadDotOpacity));
     }
     public FontWeight StrongWeight => _unread ? FontWeights.SemiBold : FontWeights.Normal;
@@ -129,11 +130,41 @@ public sealed class MessageItem : INotifyPropertyChanged
     /// <summary>So viele Zeilen Vorschau zeigt die Liste unter dem Betreff (0 = nur der Betreff). Gilt für alle Zeilen.</summary>
     public static int PreviewLineCount { get; set; } = 2;
 
-    /// <summary>Kompakte Liste (Einstellungen): höchstens eine Zeile Vorschau, keine Kategorie-Zeile, enge Abstände.</summary>
+    /// <summary>
+    /// Kompakte Liste (Einstellungen): zwei Zeilen je Mail. Oben Absender und Uhrzeit, darunter
+    /// „Betreff · Vorschau“ in einer gekürzten Zeile. Der kleine Pfeil klappt eine Mail auf.
+    /// </summary>
     public static bool Compact { get; set; }
 
-    public int PreviewLines => Compact ? 1 : Math.Max(1, PreviewLineCount);
-    public Visibility PreviewVisibility => Ui.Visible(PreviewLineCount > 0);
+    private bool _expanded;
+
+    /// <summary>In der kompakten Liste aufgeklappt: mehrzeilige Vorschau und Kategorien wie in der normalen Liste.</summary>
+    public bool Expanded
+    {
+        get => _expanded;
+        set
+        {
+            if (_expanded == value) return;
+            _expanded = value;
+            OnChanged();
+            OnChanged(nameof(InlinePreview));
+            OnChanged(nameof(ExpandGlyph));
+            OnChanged(nameof(ExpandTip));
+            OnChanged(nameof(ExpandOpacity));
+            OnChanged(nameof(CategoriesVisibility));
+            RefreshPreview();
+        }
+    }
+
+    /// <summary>Kompakt und zugeklappt: Die Vorschau steht gleich hinter dem Betreff.</summary>
+    public string InlinePreview => Compact && !_expanded && Preview.Length > 0 ? "  ·  " + Preview : string.Empty;
+    public Visibility ExpandVisibility => Ui.Visible(Compact);
+    public string ExpandGlyph => _expanded ? "\uE70E" : "\uE70D";
+    public string ExpandTip => _expanded ? "Zuklappen" : "Aufklappen: mehr Vorschau zeigen";
+    public double ExpandOpacity => _hover || _expanded ? 1 : 0;
+
+    public int PreviewLines => Compact ? 4 : Math.Max(1, PreviewLineCount);
+    public Visibility PreviewVisibility => Ui.Visible(Compact ? _expanded : PreviewLineCount > 0);
 
     /// <summary>Nach einer Änderung der Vorschau-Einstellung die Zeile neu zeichnen.</summary>
     public void RefreshPreview()

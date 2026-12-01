@@ -653,7 +653,16 @@ try {
         $compact = Five-Rows
         Save-Shot "liste-kompakt.png"
         Write-Host "        Fünf Mails brauchen $([int]$normal) statt $([int]$compact) Bildpunkte Höhe (normal, kompakt)"
-        if ($compact -gt $normal * 0.8) { throw "Kompakt spart zu wenig Platz: fünf Mails brauchen $([int]$compact) statt $([int]$normal) Bildpunkte" }
+        if ($compact -gt $normal * 0.62) { throw "Kompakt spart zu wenig Platz: fünf Mails brauchen $([int]$compact) statt $([int]$normal) Bildpunkte" }
+        # Der kleine Pfeil klappt eine Mail auf (mehr Vorschau) und wieder zu.
+        $row = (Get-Rows)[1]
+        $closed = $row.Current.BoundingRectangle.Height
+        $arrow = Need (Find-One (Both (ByType $Type::Button) (ByName "Vorschau aufklappen")) $row) "In der kompakten Liste fehlt der Pfeil zum Aufklappen"
+        Click $arrow
+        Need (Wait-For { if ((Get-Rows)[1].Current.BoundingRectangle.Height -gt $closed + 12) { $true } } 5) "Der Pfeil klappt die Mail nicht auf" | Out-Null
+        Save-Shot "liste-kompakt-aufgeklappt.png"
+        Click $arrow
+        Need (Wait-For { if ((Get-Rows)[1].Current.BoundingRectangle.Height -lt $closed + 4) { $true } } 5) "Der Pfeil klappt die Mail nicht wieder zu" | Out-Null
         Open-Nav "settings"
         $switch = Need (Wait-For { Find-One (ById "CompactToggle") $script:Main } 10) "Der Schalter 'Kompakte Liste' fehlt beim zweiten Öffnen"
         $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()

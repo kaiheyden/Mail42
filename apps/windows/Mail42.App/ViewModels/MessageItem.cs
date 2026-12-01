@@ -109,11 +109,14 @@ public sealed class MessageItem : INotifyPropertyChanged
 
     public double CheckOpacity => _checked || _hover ? 1 : 0;
     public double CheckMarkOpacity => _checked ? 1 : 0;
+    /// <summary>Zartes Blau hinter der Zeile, solange der Mauszeiger darüber steht.</summary>
+    public double HoverOpacity => _hover ? 1 : 0;
 
     private void CheckChanged()
     {
         OnChanged(nameof(CheckOpacity));
         OnChanged(nameof(CheckMarkOpacity));
+        OnChanged(nameof(HoverOpacity));
         OnChanged(nameof(UnreadDotOpacity));
     }
     public FontWeight StrongWeight => _unread ? FontWeights.SemiBold : FontWeights.Normal;

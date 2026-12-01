@@ -98,6 +98,30 @@
             <ListView x:Name="List" Grid.Row="1" Padding="8,0,8,12" CanDragItems="True" DragItemsCompleted="List_DragItemsCompleted"
                       DragItemsStarting="List_DragItemsStarting" DoubleTapped="List_DoubleTapped" IsItemClickEnabled="False"
                       RightTapped="List_RightTapped" SelectionChanged="List_SelectionChanged" SelectionMode="Extended">
+                <ListView.Resources>
+                    <!-- Mails in zartem, durchscheinendem Blau statt Grau. Das Überfahren zeichnet die Zeile selbst
+                         (weich eingeblendet), deshalb ist die eingebaute, harte Hervorhebung hier unsichtbar. -->
+                    <ResourceDictionary>
+                        <ResourceDictionary.ThemeDictionaries>
+                            <ResourceDictionary x:Key="Light">
+                                <SolidColorBrush x:Key="M42RowHover" Color="#172F7BF6" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="#1F2F7BF6" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#262F7BF6" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#262F7BF6" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#302F7BF6" />
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="Dark">
+                                <SolidColorBrush x:Key="M42RowHover" Color="#1F6AA5FF" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="#2A6AA5FF" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#336AA5FF" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#336AA5FF" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#3D6AA5FF" />
+                            </ResourceDictionary>
+                        </ResourceDictionary.ThemeDictionaries>
+                    </ResourceDictionary>
+                </ListView.Resources>
                 <ListView.ItemsPanel>
                     <ItemsPanelTemplate>
                         <ItemsStackPanel AreStickyGroupHeadersEnabled="False" />
@@ -139,8 +163,16 @@
                 </ListView.ItemContainerStyle>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="vm:MessageItem">
-                        <Grid Padding="{StaticResource M42RowPadding}" Background="Transparent" PointerCanceled="Row_PointerExited"
+                        <Grid Background="Transparent" PointerCanceled="Row_PointerExited"
                               PointerEntered="Row_PointerEntered" PointerExited="Row_PointerExited">
+                            <!-- Beim Überfahren blendet ein zartes Blau weich ein und wieder aus. -->
+                            <Border Background="{ThemeResource M42RowHover}" CornerRadius="10" IsHitTestVisible="False"
+                                    Opacity="{x:Bind HoverOpacity, Mode=OneWay}">
+                                <Border.OpacityTransition>
+                                    <ScalarTransition Duration="0:0:0.28" />
+                                </Border.OpacityTransition>
+                            </Border>
+                        <Grid Padding="{StaticResource M42RowPadding}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="18" />
                                 <ColumnDefinition Width="*" />
@@ -199,6 +231,7 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </StackPanel>
+                        </Grid>
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>

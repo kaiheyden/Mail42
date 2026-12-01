@@ -176,6 +176,11 @@ function Test([string]$name, [scriptblock]$body) {
         Write-Host "FEHLER  ${name}: $_"
         Write-Host "::warning::Klicktest fehlgeschlagen: ${name}. $_"
         Write-Host ("        Offene Fenster: " + ((Get-AppWindows | ForEach-Object { "[" + (Name-Of $_) + "]" }) -join " "))
+        # Was die Bedienhilfen von Windows gerade sehen, hilft beim Finden der Ursache.
+        try {
+            $buttons = @($script:Main.FindAll($Scope::Descendants, (ByType ([System.Windows.Automation.ControlType]::Button))))
+            Write-Host ("        Knöpfe im Fenster ({0}): {1}" -f $buttons.Count, (($buttons | Select-Object -First 60 | ForEach-Object { "[" + $_.Current.AutomationId + "|" + $_.Current.Name + "]" }) -join " "))
+        } catch { Write-Host "        Knöpfe lassen sich nicht auflisten: $_" }
         $script:Failed += $name
         Save-Shot "klicktest-fehler-$($script:Number).png"
         # Aufräumen, damit der nächste Test sauber anfängt.

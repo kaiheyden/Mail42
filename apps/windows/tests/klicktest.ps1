@@ -645,6 +645,22 @@ try {
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
     }
 
+    Test "Einstellungen: Normal zeigt wenig, Pro zeigt alles" {
+        Open-Nav "settings"
+        $pro = Need (Wait-For { Find-One (ById "SettingsProToggle") $script:Main } 10) "In den Einstellungen fehlt der Schalter 'Pro-Einstellungen'"
+        if (Find-One (ById "UndoSendChoice") $script:Main) { throw "Normal zeigt schon die Bedenkzeit, die nur zu Pro gehört" }
+        if (Find-One (ByName "Anmeldung über Microsoft und Google") $script:Main) { throw "Normal zeigt schon die Anmeldung über Microsoft und Google" }
+        Need (Find-One (ById "CompactToggle") $script:Main) "Normal zeigt den Schalter 'Kompakte Liste' nicht" | Out-Null
+        Need (Find-One (ById "SnippetsManage") $script:Main) "Normal zeigt die Textbausteine nicht" | Out-Null
+        Save-Shot "einstellungen-normal.png"
+        $pro.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        Need (Wait-For { Find-One (ById "UndoSendChoice") $script:Main } 6) "Pro zeigt die Bedenkzeit nicht" | Out-Null
+        Need (Find-One (ByName "Anmeldung über Microsoft und Google") $script:Main) "Pro zeigt die Anmeldung über Microsoft und Google nicht" | Out-Null
+        Save-Shot "einstellungen-pro.png"
+        $pro.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        Need (Wait-For { if (-not (Find-One (ById "UndoSendChoice") $script:Main)) { $true } } 6) "Nach dem Ausschalten von Pro bleibt die Bedenkzeit sichtbar" | Out-Null
+    }
+
     Test "Kompakte Liste zeigt mehr Mails" {
         Open-Nav "all-inboxes"
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht" | Out-Null

@@ -286,6 +286,10 @@ final class AppModel: ObservableObject {
             await showFolderSort()
         case "attachments":
             navigate("attachments")
+        case "other":
+            navigate("all-inboxes")
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            mail.setFilter("other")
         case "quick":
             navigate("all-inboxes", select: rows.first?.id ?? 0)
             if rows.count > 1 { mail.testHover = rows[1].id }

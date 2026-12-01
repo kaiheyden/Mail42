@@ -44,6 +44,9 @@ final class MailListModel: ObservableObject {
     @Published var expandedRows: Set<Int64> = []
     /// Nur für Bildschirmfotos: Zeile, die so tut, als stünde der Mauszeiger darüber.
     @Published var testHover: Int64 = 0
+    /// Fokus-Posteingang: Newsletter und Werbung (vom Kern gekennzeichnet) stehen unter „Sonstige“.
+    @Published var focus: Bool
+    @Published var otherCount = 0
     @Published var listWidth: Double
     /// Ordner zum Verschieben, je Konto.
     @Published var moveTargets: [Int64: [SidebarItem]] = [:]
@@ -66,6 +69,7 @@ final class MailListModel: ObservableObject {
         let savedSort = e.uiState(key: "sort")
         sort = savedSort.isEmpty ? "newest" : savedSort
         threads = e.uiState(key: "threads") == "1"
+        focus = e.uiState(key: "focus") != "0"
         if let lines = Int(e.uiState(key: "preview_lines")), (0...3).contains(lines) { previewLines = lines } else { previewLines = 2 }
         let standard = e.theme(dark: false).metrics.listWidth
         if let saved = Double(e.uiState(key: "list_width")), saved >= Self.minListWidth { listWidth = saved } else { listWidth = standard }
@@ -114,7 +118,7 @@ final class MailListModel: ObservableObject {
 
     private static func sameRow(_ r: MessageRow, _ i: MailRow) -> Bool {
         r.id == i.id && r.unread == i.unread && r.flagged == i.flagged && r.answered == i.row.answered
-            && r.section == i.row.section && r.dateLabel == i.row.dateLabel && r.important == i.row.important
+            && r.section == i.row.section && r.dateLabel == i.row.dateLabel && r.important == i.row.important && r.bulk == i.row.bulk
             && r.categories.count == i.row.categories.count
     }
 
@@ -132,10 +136,15 @@ final class MailListModel: ObservableObject {
     func showItems(keep: Set<Int64>? = nil) {
         let keep = keep ?? selection
         var list: [MailRow]
+        // Fokus-Posteingang: Der Kern kennzeichnet Newsletter und Werbung, sie liegen unter „Sonstige“.
+        let other = all.filter(\.row.bulk).count
+        otherCount = other
+        if filter == "other" && other == 0 { filter = "all" }
         switch filter {
         case "unread": list = all.filter(\.unread)
         case "important": list = all.filter(\.row.important)
-        default: list = all
+        case "other": list = all.filter(\.row.bulk)
+        default: list = other > 0 ? all.filter { !$0.row.bulk } : all
         }
         var section: (MailRow) -> String = { $0.row.section }
         let collator: (String, String) -> Bool = { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
@@ -245,6 +254,16 @@ final class MailListModel: ObservableObject {
         sort = s
         Task { await AppCore.quiet("Sortierung") { try $0.setUiState(key: "sort", value: s) } }
         showItems()
+    }
+
+    /// Fokus-Posteingang ein- oder ausschalten; der Kern sortiert, die Liste lädt neu.
+    func setFocus(_ on: Bool) {
+        focus = on
+        let value = on ? "1" : "0"
+        Task {
+            await AppCore.quiet("Fokus-Posteingang") { try $0.setUiState(key: "focus", value: value) }
+            await refresh(rebuild: true)
+        }
     }
 
     func setThreads(_ on: Bool) {

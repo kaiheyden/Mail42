@@ -118,6 +118,7 @@ struct MailListView: View {
                     }
                     .pickerStyle(.inline)
                     Divider()
+                    Toggle("Fokus-Posteingang (Wichtiges oben, Newsletter getrennt)", isOn: Binding(get: { model.focus }, set: { model.setFocus($0) }))
                     Toggle("Unterhaltungen zusammenfassen", isOn: Binding(get: { model.threads }, set: { model.setThreads($0) }))
                     Picker("Vorschau", selection: Binding(get: { model.previewLines }, set: { model.setPreviewLines($0) })) {
                         Text("Nur Betreff").tag(0)
@@ -134,7 +135,10 @@ struct MailListView: View {
                 .help("Sortieren und Ansicht")
             }
             HStack(spacing: 6) {
-                chip("Alle", "all", p)
+                chip(model.otherCount > 0 ? "Fokus" : "Alle", "all", p)
+                if model.otherCount > 0 {
+                    chip("Sonstige \(model.otherCount)", "other", p).help("Newsletter und Werbung")
+                }
                 chip("Ungelesen", "unread", p)
                 chip("Wichtig", "important", p)
             }

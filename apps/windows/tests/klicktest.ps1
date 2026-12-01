@@ -411,6 +411,13 @@ try {
         Click $toggle
         Need (Wait-For { $l = Find-One (ById "List") $script:Main; if ($l -and $l.Current.BoundingRectangle.X -lt $wide - 80) { $true } } 8) "Nach dem Einklappen ist die Seitenleiste nicht schmaler geworden" | Out-Null
         if ($app.HasExited) { throw "Mail42 ist beim Einklappen der Seitenleiste abgestürzt (Exitcode $($app.ExitCode))" }
+        # Eingeklappt darf die Seitenleiste nichts verdecken: Ihre Einträge sind schmal und enden vor der Mailliste.
+        Start-Sleep -Seconds 1
+        $entry = Need (Find-One (ById "Nav_all-inboxes") $script:Main) "Eingeklappt fehlt der Eintrag Eingang in der Seitenleiste"
+        $e = $entry.Current.BoundingRectangle
+        $l = (Find-One (ById "List") $script:Main).Current.BoundingRectangle
+        if ($e.Width -gt 90) { throw "Eingeklappt ist die Seitenleiste noch $([int]$e.Width) Pixel breit" }
+        if ($e.Right -gt $l.X + 2) { throw "Eingeklappt liegt die Seitenleiste über der Mailliste ($([int]$e.Right) > $([int]$l.X))" }
         Open-Row (Get-Rows)[1] | Out-Null
         Start-Sleep -Milliseconds 600
         Save-Shot "seitenleiste-eingeklappt.png"

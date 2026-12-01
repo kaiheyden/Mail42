@@ -65,6 +65,11 @@ public sealed partial class MainWindow : Window
         }
         Root.SizeChanged += (_, _) => UpdateCompactLayout();
         _sidebarCollapsed = AppCore.Engine.UiState("sidebar_collapsed") == "1";
+        // Eingeklappt bleibt eingeklappt: Die Leiste darf sich nicht über die Mailliste legen.
+        Nav.PaneOpening += (_, _) =>
+        {
+            if (_sidebarCollapsed) DispatcherQueue.TryEnqueue(() => Nav.IsPaneOpen = false);
+        };
         ApplySidebarCollapsed();
 
         var sidebar = ThemeService.Light.metrics.sidebarWidth;
@@ -192,6 +197,13 @@ public sealed partial class MainWindow : Window
         {
             Nav.PaneDisplayMode = _sidebarCollapsed ? NavigationViewPaneDisplayMode.LeftCompact : NavigationViewPaneDisplayMode.Left;
             Nav.IsPaneOpen = !_sidebarCollapsed;
+            // Nach dem Wechsel der Darstellung klappt das Steuerelement die Leiste von sich aus noch einmal auf
+            // (dann läge sie über der Mailliste). Deshalb wird der gewünschte Zustand danach erneut gesetzt.
+            var collapsed = _sidebarCollapsed;
+            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+            {
+                if (_sidebarCollapsed == collapsed && Nav.IsPaneOpen == collapsed) Nav.IsPaneOpen = !collapsed;
+            });
             NewMailLabel.Visibility = Ui.Visible(!_sidebarCollapsed);
             NewMailButton.Margin = _sidebarCollapsed ? new Thickness(4, 8, 4, 2) : new Thickness(12, 8, 12, 2);
             NewMailButton.Padding = _sidebarCollapsed ? new Thickness(13, 0, 13, 0) : new Thickness(12, 0, 14, 0);

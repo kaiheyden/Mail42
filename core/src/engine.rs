@@ -152,6 +152,11 @@ impl MailEngine {
         crate::theme::intro()
     }
 
+    /// Texte, Figuren und Töne des versteckten Mini-Spiels hinter der 42.
+    pub fn game(&self) -> crate::game::GameSpec {
+        crate::game::spec()
+    }
+
     // ---------- Konten ----------
 
     pub fn accounts(&self) -> Result<Vec<Account>> {

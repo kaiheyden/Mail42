@@ -5,9 +5,10 @@
     IsTabStop="True"
     UseSystemFocusVisuals="False">
 
-    <!-- Startbildschirm „42“: kurz, überspringbar mit jeder Taste oder einem Klick.
-         Texte und Farben kommen aus dem Kern (core/src/theme.rs), damit der Mac dasselbe zeigt. -->
-    <Grid x:Name="Root" Background="#070A14">
+    <!-- Startbildschirm „42“: Die Animation läuft durch, dann erscheint der Start-Knopf. Das Intro bleibt
+         stehen, bis jemand ihn drückt (oder Enter). Texte und Farben kommen aus dem Kern
+         (core/src/theme.rs), damit der Mac dasselbe zeigt. -->
+    <Grid x:Name="Root" Background="#070A14" RequestedTheme="Dark">
         <Grid.Resources>
             <Storyboard x:Name="Show">
                 <!-- Ring, der sich einmal ausbreitet -->
@@ -62,6 +63,18 @@
                 <DoubleAnimation BeginTime="0:0:2.38" Storyboard.TargetName="BarTrack" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.62" />
                 <DoubleAnimation BeginTime="0:0:2.5" Storyboard.TargetName="BarScale" Storyboard.TargetProperty="ScaleX" From="0" To="1" Duration="0:0:3.1" />
                 <DoubleAnimation BeginTime="0:0:2.75" Storyboard.TargetName="Footer" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.88" />
+
+                <!-- Der Balken ist voll: Er macht dem Start-Knopf Platz. -->
+                <DoubleAnimation BeginTime="0:0:5.6" Storyboard.TargetName="BarTrack" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.3" />
+                <DoubleAnimation BeginTime="0:0:5.7" Storyboard.TargetName="StartPanel" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.7" />
+                <DoubleAnimation BeginTime="0:0:5.7" Storyboard.TargetName="StartMove" Storyboard.TargetProperty="Y" From="10" To="0" Duration="0:0:0.7">
+                    <DoubleAnimation.EasingFunction>
+                        <CubicEase EasingMode="EaseOut" />
+                    </DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+                <DoubleAnimation BeginTime="0:0:5.7" Storyboard.TargetName="StartHint" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.7" />
+                <DoubleAnimation AutoReverse="True" BeginTime="0:0:6.4" RepeatBehavior="Forever" Storyboard.TargetName="StartHalo"
+                                 Storyboard.TargetProperty="Opacity" From="0" To="0.55" Duration="0:0:1.4" />
             </Storyboard>
             <Storyboard x:Name="Hide" Completed="Hide_Completed">
                 <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.22" />
@@ -125,7 +138,7 @@
                     </TextBlock.RenderTransform>
                 </TextBlock>
 
-                <Grid x:Name="BarTrack" Canvas.Left="620" Canvas.Top="740" Width="200" Height="2" Background="#2E8FB4FF" Opacity="0">
+                <Grid x:Name="BarTrack" Canvas.Left="620" Canvas.Top="742" Width="200" Height="2" Background="#2E8FB4FF" Opacity="0">
                     <Rectangle x:Name="Bar" RenderTransformOrigin="0,0.5">
                         <Rectangle.RenderTransform>
                             <ScaleTransform x:Name="BarScale" ScaleX="0" />
@@ -133,12 +146,28 @@
                     </Rectangle>
                 </Grid>
 
-                <TextBlock x:Name="Footer" Canvas.Left="0" Canvas.Top="758" Width="1440" CharacterSpacing="60" FontSize="13"
+                <!-- Der Start-Knopf erscheint dort, wo eben noch der Balken lief. -->
+                <Grid x:Name="StartPanel" Canvas.Left="0" Canvas.Top="720" Width="1440" Height="46" IsHitTestVisible="False" Opacity="0">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="StartMove" />
+                    </Grid.RenderTransform>
+                    <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Border x:Name="StartHalo" Margin="-7" BorderThickness="1" CornerRadius="30" Opacity="0" />
+                        <Button x:Name="StartButton" Height="46" Padding="32,0,32,0" AllowFocusOnInteraction="False"
+                                AutomationProperties.AutomationId="IntroStart" BorderThickness="1" Click="Start_Click" CornerRadius="23"
+                                IsTabStop="False">
+                            <TextBlock x:Name="StartLabel" CharacterSpacing="160"
+                                       FontFamily="ms-appx:///Assets/Fonts/SpaceGrotesk.ttf#Space Grotesk" FontSize="14" FontWeight="SemiBold" />
+                        </Button>
+                    </Grid>
+                </Grid>
+
+                <TextBlock x:Name="Footer" Canvas.Left="0" Canvas.Top="792" Width="1440" CharacterSpacing="60" FontSize="13"
                            Foreground="#8E9BC4" Opacity="0" TextAlignment="Center" />
             </Canvas>
         </Viewbox>
 
-        <TextBlock x:Name="SkipHint" Margin="0,0,28,24" HorizontalAlignment="Right" VerticalAlignment="Bottom" FontSize="12"
-                   Foreground="#8E9BC4" Text="Überspringen mit jeder Taste" />
+        <TextBlock x:Name="StartHint" Margin="0,0,28,24" HorizontalAlignment="Right" VerticalAlignment="Bottom" FontSize="12"
+                   Foreground="#8E9BC4" Opacity="0" />
     </Grid>
 </UserControl>

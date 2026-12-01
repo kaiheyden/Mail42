@@ -101,8 +101,13 @@ pub struct IntroSpec {
     pub wordmark: String,
     pub tagline: String,
     pub footer: String,
-    /// So lange läuft das Intro höchstens, bevor die App erscheint.
+    /// So lange läuft die Animation. Danach erscheint der Start-Knopf; das Intro bleibt stehen,
+    /// bis jemand ihn drückt (oder Enter).
     pub duration_ms: u32,
+    /// Aufschrift des Start-Knopfs.
+    pub start_label: String,
+    /// Kleiner Hinweis unten rechts.
+    pub start_hint: String,
 }
 
 pub(crate) fn intro() -> IntroSpec {
@@ -113,8 +118,10 @@ pub(crate) fn intro() -> IntroSpec {
         answer: s("42"),
         wordmark: s("MAIL42"),
         tagline: s("Die Antwort auf die Frage nach Mails, dem Universum und dem ganzen Rest."),
-        footer: s("KEINE PANIK. DEIN POSTEINGANG IST GLEICH DA."),
+        footer: s("DEIN POSTEINGANG IST BEREIT."),
         duration_ms: 6000,
+        start_label: s("KEINE PANIK  ·  STARTEN"),
+        start_hint: s("Enter startet"),
     }
 }
 

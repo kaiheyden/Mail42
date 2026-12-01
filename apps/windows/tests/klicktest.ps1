@@ -594,6 +594,33 @@ try {
         }
     }
 
+    Test "Klick auf die 42 öffnet das Mini-Spiel" {
+        $state = Join-Path $script:DataDir "game-state.txt"
+        Remove-Item $state -ErrorAction SilentlyContinue
+        function Game-State { if (Test-Path $state) { return @((Get-Content $state -Raw).Trim() -split ";") } return $null }
+        Click (Need (Find-One (ById "Orbit42") $script:Main) "Die 42 in der Titelleiste ist kein Knopf")
+        Need (Wait-For { Find-One (ById "GameClose") $script:Main } 10) "Nach dem Klick auf die 42 erscheint das Spiel nicht" | Out-Null
+        Need (Wait-For { $g = Game-State; if ($g -and $g[0] -eq "Ready") { $true } } 8) "Das Spiel zeigt seine Starttafel nicht" | Out-Null
+        Start-Sleep -Milliseconds 800
+        Save-Shot "spiel-start.png"
+        [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null
+        Start-Sleep -Milliseconds 400
+        [System.Windows.Forms.SendKeys]::SendWait(" ")
+        Need (Wait-For { $g = Game-State; if ($g -and $g[0] -eq "Playing" -and [int]$g[3] -gt 20) { $true } } 8) "Die Leertaste startet das Spiel nicht" | Out-Null
+        foreach ($i in 1..6) {
+            [System.Windows.Forms.SendKeys]::SendWait(" ")
+            Start-Sleep -Milliseconds 350
+            [System.Windows.Forms.SendKeys]::SendWait("{LEFT}")
+        }
+        Need (Wait-For { $g = Game-State; if ($g -and [int]$g[4] -ge 3) { $true } } 6) "Im Spiel lässt sich nicht feuern" | Out-Null
+        Start-Sleep -Seconds 2
+        Save-Shot "spiel.png"
+        if ($app.HasExited) { throw "Mail42 hat sich im Spiel beendet (Exitcode $($app.ExitCode))" }
+        [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
+        Need (Wait-For { if (-not (Find-One (ById "GameClose") $script:Main)) { $true } } 8) "Esc beendet das Spiel nicht" | Out-Null
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 10) "Nach dem Spiel ist die Mailliste nicht mehr da" | Out-Null
+    }
+
     Test "Die App läuft danach noch" {
         if ($app.HasExited) { throw "Mail42 hat sich während der Tests beendet (Exitcode $($app.ExitCode))" }
         Open-Row (Get-Rows)[0] | Out-Null
@@ -617,6 +644,26 @@ try {
         Need (Wait-For { if (-not (Home-Shown)) { $true } } 8) "Nach dem Klick auf die Kachel bleibt die Startseite stehen" | Out-Null
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Nach dem Klick auf die Kachel erscheint die Mailliste nicht" | Out-Null
         Open-Row (Get-Rows)[0] | Out-Null
+    }
+
+    # Das Intro bleibt stehen, bis jemand den Start-Knopf drückt.
+    Test "Intro wartet auf den Start-Knopf" {
+        Get-Process -Id $script:AppPid -ErrorAction SilentlyContinue | Stop-Process -Force
+        Start-Sleep -Seconds 2
+        Remove-Item (Join-Path $data "home-positions.txt") -ErrorAction SilentlyContinue
+        $withIntro = Start-Process -FilePath $Exe -ArgumentList "--data-dir=$data", "--demo", "--maximized", "--theme=light", "--test-hooks" -PassThru
+        $script:AppPid = $withIntro.Id
+        $script:Main = Wait-For { Get-AppWindows | Where-Object { (Name-Of $_) -eq "Mail42" } | Select-Object -First 1 } 30
+        Need $script:Main "Das Hauptfenster erscheint nicht" | Out-Null
+        $start = Need (Wait-For { Find-One (ById "IntroStart") $script:Main } 20) "Im Intro fehlt der Start-Knopf"
+        # Lange genug warten, dass die Animation durch ist: Das Intro muss dann immer noch stehen.
+        Start-Sleep -Seconds 10
+        Need (Find-One (ById "IntroStart") $script:Main) "Das Intro ist von selbst verschwunden" | Out-Null
+        Save-Shot "intro-start.png"
+        Click $start
+        Need (Wait-For { if (-not (Find-One (ById "IntroStart") $script:Main)) { $true } } 8) "Der Start-Knopf beendet das Intro nicht" | Out-Null
+        Need (Wait-For { if (Home-Shown) { $true } } 20) "Nach dem Intro erscheint die Startseite nicht" | Out-Null
+        if ($withIntro.HasExited) { throw "Mail42 hat sich nach dem Intro beendet" }
     }
 }
 catch {

@@ -11,27 +11,25 @@ using Microsoft.UI.Xaml.Shapes;
 namespace Mail42.Views;
 
 /// <summary>
-/// Startbildschirm: Sterne, ein Ring, Zahlen rattern und bleiben bei 42 stehen.
+/// Startbildschirm: Sterne, ein Ring, Zahlen rattern und bleiben bei 42 stehen. Danach erscheint der
+/// Start-Knopf; das Intro bleibt stehen, bis jemand ihn drückt. Enter, Leertaste oder Esc starten jederzeit.
 /// Liegt über dem Fenster, während die App darunter schon lädt, und kostet deshalb keine Startzeit.
 /// </summary>
 public sealed partial class IntroView : UserControl
 {
     private readonly IntroSpec _spec;
-    private readonly bool _hold;
     private readonly DispatcherQueueTimer _digitTimer;
     private readonly DispatcherQueueTimer _endTimer;
     private readonly Random _random = new();
     private int _digitSteps;
     private bool _closing;
 
-    /// <summary>Das Intro ist vorbei (abgelaufen oder übersprungen).</summary>
+    /// <summary>Das Intro ist vorbei: Der Start-Knopf wurde gedrückt.</summary>
     public event Action? Finished;
 
-    /// <param name="hold">Stehen lassen, bis jemand klickt (nur für Bildschirmfotos).</param>
-    public IntroView(IntroSpec spec, bool hold)
+    public IntroView(IntroSpec spec)
     {
         _spec = spec;
-        _hold = hold;
         InitializeComponent();
 
         Root.Background = Ui.Brush(spec.background);
@@ -44,6 +42,20 @@ public sealed partial class IntroView : UserControl
         Bar.Fill = accent;
         Tagline.Text = spec.tagline;
         Footer.Text = spec.footer;
+        StartLabel.Text = spec.startLabel;
+        StartLabel.Foreground = text;
+        StartHint.Text = spec.startHint;
+        StartHalo.BorderBrush = accent;
+        // Der Knopf in der Akzentfarbe: zart gefüllt, beim Überfahren kräftiger.
+        StartButton.Resources["ButtonBackground"] = Ui.Brush(spec.accent, 46);
+        StartButton.Resources["ButtonBackgroundPointerOver"] = Ui.Brush(spec.accent, 96);
+        StartButton.Resources["ButtonBackgroundPressed"] = Ui.Brush(spec.accent, 140);
+        StartButton.Resources["ButtonBorderBrush"] = accent;
+        StartButton.Resources["ButtonBorderBrushPointerOver"] = accent;
+        StartButton.Resources["ButtonBorderBrushPressed"] = accent;
+        StartButton.Resources["ButtonForeground"] = text;
+        StartButton.Resources["ButtonForegroundPointerOver"] = text;
+        StartButton.Resources["ButtonForegroundPressed"] = text;
 
         _digitTimer = DispatcherQueue.CreateTimer();
         _digitTimer.Interval = TimeSpan.FromMilliseconds(50);
@@ -52,20 +64,23 @@ public sealed partial class IntroView : UserControl
         _endTimer = DispatcherQueue.CreateTimer();
         _endTimer.Interval = TimeSpan.FromMilliseconds(spec.durationMs);
         _endTimer.IsRepeating = false;
-        _endTimer.Tick += (_, _) => Close();
+        _endTimer.Tick += (_, _) => StartPanel.IsHitTestVisible = true;
 
         Loaded += OnLoaded;
-        PointerPressed += (_, e) =>
-        {
-            e.Handled = true;
-            Close();
-        };
+        // Ein Klick daneben startet nichts, holt aber die Tastatur zurück.
+        PointerPressed += (_, _) => Focus(FocusState.Programmatic);
         KeyDown += (_, e) =>
         {
             e.Handled = true;
-            Close();
+            if (e.Key is Windows.System.VirtualKey.Enter or Windows.System.VirtualKey.Space or Windows.System.VirtualKey.Escape
+                or Windows.System.VirtualKey.GamepadA)
+            {
+                Close();
+            }
         };
     }
+
+    private void Start_Click(object sender, RoutedEventArgs e) => Close();
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
@@ -81,14 +96,16 @@ public sealed partial class IntroView : UserControl
         {
             // Ohne Animationen: gleich das fertige Bild.
             Digits.Text = _spec.answer;
-            foreach (var element in new UIElement[] { Ring, OrbitDot, Digits, Wordmark, Tagline, BarTrack, Footer })
+            foreach (var element in new UIElement[] { Ring, OrbitDot, Digits, Wordmark, Tagline, Footer, StartPanel, StartHint })
             {
                 element.Opacity = 1;
             }
             Ring.StrokeDashOffset = 0;
-            BarScale.ScaleX = 1;
+            StartPanel.IsHitTestVisible = true;
+            return;
         }
-        if (!_hold) _endTimer.Start();
+        // Der Knopf lässt sich drücken, sobald er zu sehen ist.
+        _endTimer.Start();
     }
 
     /// <summary>Gut anderthalb Sekunden rattern zufällige Zahlen, dann steht die Antwort.</summary>

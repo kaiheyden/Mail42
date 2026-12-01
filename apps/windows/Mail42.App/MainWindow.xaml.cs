@@ -1329,8 +1329,17 @@ public sealed partial class MainWindow : Window
         ToastUndo.IsEnabled = on;
         ToastUndo.Opacity = on ? 1 : 0;
         ToastUndo.MaxWidth = on ? double.PositiveInfinity : 0;
-        if (LaunchOptions.Current.TestHooks) DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, WriteToastState);
+        if (!LaunchOptions.Current.TestHooks) return;
+        // Der Knopf hat seine Breite erst nach dem nächsten Layout: dann noch einmal aufschreiben.
+        if (!_toastStateHooked)
+        {
+            _toastStateHooked = true;
+            ToastUndo.SizeChanged += (_, _) => WriteToastState();
+        }
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, WriteToastState);
     }
+
+    private bool _toastStateHooked;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool ClientToScreen(IntPtr window, ref Windows.Graphics.PointInt32 point);

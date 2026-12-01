@@ -72,6 +72,14 @@ jobs:
           shot drucken --view=print --theme=light --no-intro --shot-delay=9
           shot intro --view=intro --theme=light --shot-delay=3
           ls -la screenshots
+          # Die Bilder zusätzlich ins Protokoll schreiben (für die automatische Sichtprüfung).
+          for f in screenshots/*.png; do
+            n=$(basename "$f")
+            echo "M42SHOT-BEGIN $n"
+            base64 -i "$f" | tr -d '\n' | fold -w 4000 | sed 's/^/M42SHOT /'
+            echo
+            echo "M42SHOT-END $n"
+          done
       - name: Testversion als Release ablegen
         # Fester Link, der immer zur neuesten Mac-Testversion führt.
         env:

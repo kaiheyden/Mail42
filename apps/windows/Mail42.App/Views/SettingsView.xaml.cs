@@ -434,7 +434,7 @@ public sealed partial class SettingsView : UserControl
         ProHint.Text = pro
             ? "Du siehst alle Einstellungen, auch die für Technik und Feinheiten."
             : "Du siehst nur das Wichtigste. Einschalten zeigt alles: Schrift, Startseite, KI, Anmeldung und Update-Server.";
-        Apply(Page);
+        Apply(SettingsPanel);
 
         void Apply(DependencyObject parent)
         {

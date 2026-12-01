@@ -730,6 +730,8 @@ public sealed partial class MainWindow : Window
             SidebarIcon.Waiting => "#9B7FE6",
             SidebarIcon.Attachment => "#2FA9A0",
             SidebarIcon.Scheduled => "#E0719A",
+            SidebarIcon.Calendar => "#E8833A",
+            SidebarIcon.Contacts => "#22A06B",
             SidebarIcon.Sent => "#4C9BE8",
             SidebarIcon.Drafts => "#D49A3A",
             SidebarIcon.Trash => c.danger,
@@ -946,6 +948,14 @@ public sealed partial class MainWindow : Window
             Ui.FadeIn(Nav.Content as UIElement);
             return;
         }
+        if (key is "calendar" or "contacts")
+        {
+            // Kalender und Adressbuch sind eigene Seiten, keine Maillisten.
+            Nav.Content = key == "calendar" ? new CalendarPage() : new ContactsPage();
+            ApplyRootTheme();
+            Ui.FadeIn(Nav.Content as UIElement);
+            return;
+        }
         if (key == "attachments")
         {
             // Die Übersicht aller Anhänge ist eine eigene Seite, keine Mailliste.
@@ -1013,7 +1023,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         if (!_syncTimer.IsRunning) _syncTimer.Start();
-        Navigate(key ?? (_currentKey is "welcome" or "settings" or "everything" or "attachments" or "outbox" ? "home" : _currentKey));
+        Navigate(key ?? (_currentKey is "welcome" or "settings" or "everything" or "attachments" or "outbox" or "calendar" or "contacts" ? "home" : _currentKey));
     }
 
     public async void AddAccount_Click(object sender, RoutedEventArgs e) => await AddAccountAsync();
@@ -1074,7 +1084,7 @@ public sealed partial class MainWindow : Window
         }
         if (_currentKey != "everything")
         {
-            _keyBeforeSearch = _currentKey is "settings" or "attachments" or "outbox" ? "all-inboxes" : _currentKey;
+            _keyBeforeSearch = _currentKey is "settings" or "attachments" or "outbox" or "calendar" or "contacts" ? "all-inboxes" : _currentKey;
         }
         _suppressSelection = true;
         Nav.SelectedItem = null;
@@ -1311,11 +1321,46 @@ public sealed partial class MainWindow : Window
     /// gesperrt und auf Breite 0 gebracht: Ein- und Ausblenden über die Sichtbarkeit kam bei
     /// Bildschirmlesern und den Klicktests nicht zuverlässig an.
     /// </summary>
+    private bool _toastUndoShown;
+
     private void SetToastUndo(bool on)
     {
+        _toastUndoShown = on;
         ToastUndo.IsEnabled = on;
         ToastUndo.Opacity = on ? 1 : 0;
         ToastUndo.MaxWidth = on ? double.PositiveInfinity : 0;
+        if (LaunchOptions.Current.TestHooks) DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, WriteToastState);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ClientToScreen(IntPtr window, ref Windows.Graphics.PointInt32 point);
+
+    /// <summary>
+    /// Nur mit --test-hooks: schreibt auf, wo der Knopf „Rückgängig“ auf dem Bildschirm liegt, damit die
+    /// Klicktests ihn mit der echten Maus treffen. Ohne Knopf steht „none“ in der Datei.
+    /// </summary>
+    private void WriteToastState()
+    {
+        try
+        {
+            var text = "none";
+            if (_toastUndoShown && ToastUndo.ActualWidth > 0 && Content?.XamlRoot is { } root)
+            {
+                var scale = root.RasterizationScale;
+                var box = ToastUndo.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, ToastUndo.ActualWidth, ToastUndo.ActualHeight));
+                var a = new Windows.Graphics.PointInt32((int)Math.Round(box.Left * scale), (int)Math.Round(box.Top * scale));
+                var b = new Windows.Graphics.PointInt32((int)Math.Round(box.Right * scale), (int)Math.Round(box.Bottom * scale));
+                var window = WinRT.Interop.WindowNative.GetWindowHandle(this);
+                ClientToScreen(window, ref a);
+                ClientToScreen(window, ref b);
+                text = $"undo;{a.X};{a.Y};{b.X};{b.Y};{ToastText.Text}";
+            }
+            System.IO.File.WriteAllText(System.IO.Path.Combine(AppCore.DataDir, "toast-state.txt"), text);
+        }
+        catch (Exception e)
+        {
+            Log.Write("Teststand der Meldung: " + e.Message);
+        }
     }
 
     private void ShowToast(string text, int milliseconds = 3000, bool undo = false)
@@ -1388,6 +1433,27 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             Log.Write("Schreiben: " + ex);
+            ShowMessage(ex.Message);
+        }
+    }
+
+    /// <summary>Neue Mail an diese Adresse, z. B. aus dem Adressbuch.</summary>
+    public async void WriteTo(string recipient)
+    {
+        try
+        {
+            var accounts = await AppCore.Run(e => e.Accounts());
+            if (accounts.Count == 0)
+            {
+                ShowMessage("Richte zuerst ein Konto ein.");
+                return;
+            }
+            var draft = await AppCore.Run(e => e.NewDraft(0));
+            OpenCompose(draft with { to = recipient }, accounts);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Schreiben an Kontakt: " + ex);
             ShowMessage(ex.Message);
         }
     }
@@ -1468,9 +1534,11 @@ public sealed partial class MainWindow : Window
             var report = await AppCore.Run(e => e.SendDue());
             if (report.waiting == 0) _outboxTimer.Stop();
             if (report.sent.Count == 0 && report.failed.Count == 0) return;
+            var moveUndo = _toastUndoShown && _undoSendId == 0;
             _undoSendId = 0;
             if (report.failed.Count > 0) ShowToast(report.failed[0], 9000);
-            else ShowToast(report.sent.Count == 1 ? report.sent[0] : $"{report.sent.Count} Mails gesendet");
+            // Eine Meldung mit „Rückgängig“ (gerade gelöscht oder verschoben) bleibt stehen: Die Erfolgsmeldung ist weniger wichtig.
+            else if (!moveUndo) ShowToast(report.sent.Count == 1 ? report.sent[0] : $"{report.sent.Count} Mails gesendet");
             if (Nav.Content == _mailView && _mailView != null) await _mailView.RefreshAsync();
             else if (Nav.Content is OutboxView outbox) outbox.Reload();
             else if (Home is { } home) await home.LoadAsync();

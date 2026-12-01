@@ -17,7 +17,7 @@
     </UserControl.Resources>
 
     <ScrollViewer Background="{ThemeResource M42Background}">
-        <StackPanel x:Name="Page" MaxWidth="760" Padding="48,24,48,48" HorizontalAlignment="Left">
+        <StackPanel x:Name="SettingsPanel" MaxWidth="760" Padding="48,24,48,48" HorizontalAlignment="Left">
             <TextBlock FontSize="{StaticResource M42Display}" FontWeight="SemiBold" Foreground="{ThemeResource M42TextPrimary}" Text="Einstellungen" />
             <Border Margin="0,16,0,0" Style="{StaticResource Card}">
                 <Grid ColumnSpacing="16">

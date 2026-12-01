@@ -110,6 +110,8 @@ public static class Ui
         Mail42.Core.SidebarIcon.Category => "\uECCC",
         Mail42.Core.SidebarIcon.Attachment => "\uE723",
         Mail42.Core.SidebarIcon.Scheduled => "\uE916",
+        Mail42.Core.SidebarIcon.Calendar => "\uE787",
+        Mail42.Core.SidebarIcon.Contacts => "\uE716",
         _ => "\uE8B7",
     };
 }

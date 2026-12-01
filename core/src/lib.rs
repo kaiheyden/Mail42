@@ -8,7 +8,9 @@
 
 uniffi::setup_scaffolding!();
 
+mod calendar;
 mod compose;
+mod contacts;
 mod demo;
 mod drafts;
 mod engine;

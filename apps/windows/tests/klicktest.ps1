@@ -216,10 +216,24 @@ function Open-Row($row) {
 }
 
 # Der Knopf 'Rückgängig' in der Meldung unten rechts, sobald er benutzbar ist.
+# Der Knopf 'Rückgängig' in der Meldung unten rechts. Die App schreibt mit --test-hooks auf, wo er auf dem
+# Bildschirm liegt; geklickt wird mit der echten Maus. Gibt die Mitte des Knopfes zurück, solange er zu sehen ist.
 function Toast-Undo {
-    $button = Find-One (ById "ToastUndo") $script:Main
-    if ($button -and $button.Current.IsEnabled) { return $button }
+    $file = Join-Path $script:DataDir "toast-state.txt"
+    try {
+        if (Test-Path $file) {
+            $p = (Get-Content $file -Raw -ErrorAction Stop).Trim().Split(";")
+            if ($p.Count -ge 5 -and $p[0] -eq "undo") {
+                return , @([int](([int]$p[1] + [int]$p[3]) / 2), [int](([int]$p[2] + [int]$p[4]) / 2))
+            }
+        }
+    } catch { }
     return $null
+}
+
+function Click-Undo($point) {
+    Start-Sleep -Milliseconds 300
+    Click-Screen $point[0] $point[1]
 }
 
 function Compose-Windows {
@@ -362,7 +376,7 @@ try {
         Need (Wait-For { if ((Compose-Windows).Count -eq 0) { $true } } 8) "Nach 'Senden' ist das Schreibfenster noch offen" | Out-Null
         $undo = Need (Wait-For { Toast-Undo } 5) "Nach 'Senden' fehlt der Knopf 'Rückgängig'"
         Save-Shot "senden-rueckgaengig.png"
-        Click $undo
+        Click-Undo $undo
         $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 } 8) "'Rückgängig' hat die Mail nicht zurück ins Schreibfenster geholt"
         $field = Need (Find-One (Both (ById "Subject") (ByType $Type::Edit)) $window) "Im Schreibfenster fehlt der Betreff"
         $subject = $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
@@ -390,7 +404,7 @@ try {
         Open-Row $row | Out-Null
         Click (Need (Find-One (ById "ActionDelete") $script:Main) "Knopf 'Löschen' fehlt")
         Need (Wait-For { if (-not (Find-Row $name)) { $true } }) "Die gelöschte Mail steht noch in der Liste" | Out-Null
-        Click (Need (Wait-For { Toast-Undo } 5) "Knopf 'Rückgängig' fehlt")
+        Click-Undo (Need (Wait-For { Toast-Undo } 5) "Knopf 'Rückgängig' fehlt")
         Need (Wait-For { Find-Row $name }) "'Rückgängig' hat die Mail nicht zurückgeholt" | Out-Null
     }
 
@@ -847,6 +861,139 @@ try {
         Open-Row (Get-Rows)[0] | Out-Null
         Start-Sleep -Seconds 1
         if (Find-One (ById "Unsubscribe") $script:Main) { throw "Auch eine normale Mail bietet 'Abmelden' an" }
+    }
+
+    Test "Kalender: Monat ansehen, Termin anlegen und löschen" {
+        function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
+        function Agenda-Entry([string]$like) {
+            foreach ($b in $script:Main.FindAll($Scope::Descendants, (ByType $Type::Button))) {
+                if ($b.Current.AutomationId -like "AgendaEvent*" -and $b.Current.Name -like $like) { return $b }
+            }
+            return $null
+        }
+        Open-Nav "calendar"
+        $title = Need (Wait-For { $t = Find-One (ById "CalendarTitle") $script:Main; if ($t -and (Name-Of $t) -ne "") { $t } } 10) "Der Kalender zeigt keinen Monat"
+        $month = Name-Of $title
+        Need (Wait-For { Agenda-Entry "Mittag mit Thomas*" } 8) "Unter 'Als Nächstes' fehlt der Beispieltermin von heute" | Out-Null
+        $days = @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "CalDay_*" })
+        if ($days.Count -ne 42) { throw "Der Monat hat $($days.Count) statt 42 Tage" }
+        $chips = @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "CalEvent_*" })
+        if ($chips.Count -lt 3) { throw "Im Monat stehen nur $($chips.Count) Termine, erwartet sind die Beispieltermine" }
+        Start-Sleep -Milliseconds 400
+        Save-Shot "kalender.png"
+
+        # Neuer Termin über den Knopf oben rechts.
+        Click (Need (Find-One (ById "CalendarAdd") $script:Main) "Im Kalender fehlt 'Neuer Termin'")
+        $field = Need (Wait-For { Find-One (ById "EventTitle") $script:Main } 8) "Der Dialog für den neuen Termin geht nicht auf"
+        # Ohne Titel darf nichts gespeichert werden.
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Speichern")) $script:Main) "Im Termin-Dialog fehlt 'Speichern'")
+        Need (Wait-For { $s = Find-One (ById "EventStatus") $script:Main; if ($s -and (Name-Of $s) -like "*Titel*") { $s } } 5) "Ein Termin ohne Titel wurde nicht abgelehnt" | Out-Null
+        Set-Value $field "Klicktest Termin"
+        Set-Value (Need (Find-One (ById "EventLocation") $script:Main) "Im Termin-Dialog fehlt der Ort") "Werkstatt"
+        Start-Sleep -Milliseconds 300
+        Save-Shot "termin-neu.png"
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Speichern")) $script:Main) "Im Termin-Dialog fehlt 'Speichern'")
+        $entry = Need (Wait-For { Agenda-Entry "Klicktest Termin*" } 8) "Der neue Termin steht nicht unter 'Als Nächstes'"
+
+        # Öffnen und wieder löschen.
+        Click $entry
+        Need (Wait-For { $f = Find-One (ById "EventTitle") $script:Main; if ($f -and $f.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -eq "Klicktest Termin") { $f } } 8) "Der Termin lässt sich nicht öffnen" | Out-Null
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Löschen")) $script:Main) "Im Termin-Dialog fehlt 'Löschen'")
+        Need (Wait-For { if (-not (Agenda-Entry "Klicktest Termin*")) { $true } } 8) "Der gelöschte Termin steht noch im Kalender" | Out-Null
+
+        # Ein Klick auf einen Tag öffnet einen neuen Termin für diesen Tag; Abbrechen legt nichts an.
+        Click $days[20]
+        Need (Wait-For { Find-One (ById "EventTitle") $script:Main } 8) "Der Klick auf einen Tag öffnet keinen Termin" | Out-Null
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main) "Im Termin-Dialog fehlt 'Abbrechen'")
+        Need (Wait-For { if (-not (Find-One (ById "EventTitle") $script:Main)) { $true } } 6) "Der Termin-Dialog schließt sich nicht" | Out-Null
+
+        # Blättern und zurück zu heute.
+        Click (Need (Find-One (ById "CalendarNext") $script:Main) "Im Kalender fehlt 'Nächster Monat'")
+        Need (Wait-For { $t = Find-One (ById "CalendarTitle") $script:Main; if ($t -and (Name-Of $t) -ne $month) { $t } } 6) "Der Kalender blättert nicht zum nächsten Monat" | Out-Null
+        Click (Need (Find-One (ById "CalendarToday") $script:Main) "Im Kalender fehlt 'Heute'")
+        Need (Wait-For { $t = Find-One (ById "CalendarTitle") $script:Main; if ($t -and (Name-Of $t) -eq $month) { $t } } 6) "'Heute' führt nicht zum aktuellen Monat zurück" | Out-Null
+
+        # Einen Kalender ausblenden: Seine Termine verschwinden, die Team-Runde gehört zu 'Team'.
+        Click (Need (Find-One (ById "CalendarToggle_Team") $script:Main) "In der Kalenderliste fehlt 'Team'")
+        Need (Wait-For { $n = @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "CalEvent_*" }).Count; if ($n -lt $chips.Count) { $true } } 6) "Nach dem Ausblenden von 'Team' stehen noch alle Termine im Monat" | Out-Null
+        Click (Need (Find-One (ById "CalendarToggle_Team") $script:Main) "Der Kalender 'Team' ist aus der Liste verschwunden")
+        Need (Wait-For { $n = @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "CalEvent_*" }).Count; if ($n -ge $chips.Count) { $true } } 6) "Nach dem Einblenden von 'Team' fehlen Termine" | Out-Null
+    }
+
+    Test "Einladung zusagen und Termin aus einer Mail machen" {
+        Open-Nav "all-inboxes"
+        $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "*Einladung: Baubesprechung*" } | Select-Object -First 1 } 15) "Die Beispiel-Einladung steht nicht in der Liste"
+        Open-Row $row | Out-Null
+        $accept = Need (Wait-For { Find-One (ById "InviteAccept") $script:Main } 10) "An der Einladung fehlt 'Zusagen'"
+        $shown = Need (Find-One (ById "InviteTitle") $script:Main) "Die Einladungskarte zeigt keinen Titel"
+        if ((Name-Of $shown) -ne "Baubesprechung Neubau Kita") { throw "Die Einladungskarte zeigt '$(Name-Of $shown)'" }
+        Need (Find-One (ById "InviteDecline") $script:Main) "An der Einladung fehlt 'Absagen'" | Out-Null
+        Start-Sleep -Milliseconds 400
+        Save-Shot "einladung.png"
+        Click $accept
+        Need (Wait-For { $s = Find-One (ById "InviteStatus") $script:Main; if ($s -and (Name-Of $s) -eq "Du hast zugesagt.") { $s } } 10) "Nach 'Zusagen' steht die Antwort nicht an der Mail" | Out-Null
+        Click (Need (Wait-For { Find-One (ById "InviteOpenCalendar") $script:Main } 6) "Nach 'Zusagen' fehlt 'Im Kalender zeigen'")
+        Need (Wait-For { Find-One (ById "CalendarTitle") $script:Main } 10) "'Im Kalender zeigen' öffnet den Kalender nicht" | Out-Null
+        $found = Wait-For {
+            foreach ($b in $script:Main.FindAll($Scope::Descendants, (ByType $Type::Button))) {
+                if ($b.Current.AutomationId -like "AgendaEvent*" -and $b.Current.Name -like "Baubesprechung Neubau Kita*") { return $b }
+            }
+        } 8
+        Need $found "Der zugesagte Termin steht nicht im Kalender" | Out-Null
+        Start-Sleep -Milliseconds 400
+        Save-Shot "kalender-einladung.png"
+
+        # Aus einer normalen Mail wird mit 'Termin' ein Vorschlag, der Betreff ist der Titel.
+        Open-Nav "all-inboxes"
+        $mail = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "*Wartungstermin Alarmanlage*" } | Select-Object -First 1 } 15) "Die Beispielmail 'Wartungstermin Alarmanlage' steht nicht in der Liste"
+        Open-Row $mail | Out-Null
+        Click (Need (Find-One (ById "ActionEvent") $script:Main) "Über der Mail fehlt der Knopf 'Termin'")
+        $field = Need (Wait-For { Find-One (ById "EventTitle") $script:Main } 8) "'Termin' öffnet keinen Termin-Dialog"
+        $value = $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+        if ($value -ne "Wartungstermin Alarmanlage") { throw "Der Terminvorschlag heißt '$value' statt 'Wartungstermin Alarmanlage'" }
+        Start-Sleep -Milliseconds 300
+        Save-Shot "termin-aus-mail.png"
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main) "Im Termin-Dialog fehlt 'Abbrechen'")
+        Need (Wait-For { if (-not (Find-One (ById "EventTitle") $script:Main)) { $true } } 6) "Der Termin-Dialog schließt sich nicht" | Out-Null
+    }
+
+    Test "Kontakte: suchen, anlegen, anschreiben, löschen" {
+        function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
+        function Card-Name { $n = Find-One (ById "ContactName") $script:Main; if ($n) { return (Name-Of $n) } return "" }
+        Open-Nav "contacts"
+        Need (Wait-For { if ((Card-Name) -eq "Simone Bauer") { $true } } 10) "Das Adressbuch zeigt nicht den ersten Kontakt (Simone Bauer), sondern '$(Card-Name)'" | Out-Null
+        Start-Sleep -Milliseconds 400
+        Save-Shot "kontakte.png"
+        $search = Need (Find-One (ById "ContactSearch") $script:Main) "Im Adressbuch fehlt die Suche"
+        Set-Value $search "weber"
+        Need (Wait-For { if ((Card-Name) -eq "Thomas Weber") { $true } } 8) "Die Suche nach 'weber' findet Thomas Weber nicht" | Out-Null
+
+        Click (Need (Find-One (ById "ContactAdd") $script:Main) "Im Adressbuch fehlt 'Neuer Kontakt'")
+        $first = Need (Wait-For { Find-One (ById "ContactFirst") $script:Main } 8) "Der Dialog für den neuen Kontakt geht nicht auf"
+        Set-Value $first "Klick"
+        Set-Value (Need (Find-One (ById "ContactLast") $script:Main) "Im Kontakt-Dialog fehlt der Nachname") "Tester"
+        Set-Value (Need (Find-One (ById "ContactEmails") $script:Main) "Im Kontakt-Dialog fehlt die E-Mail") "keine adresse"
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Speichern")) $script:Main) "Im Kontakt-Dialog fehlt 'Speichern'")
+        Need (Wait-For { $s = Find-One (ById "ContactStatus") $script:Main; if ($s -and (Name-Of $s) -like "*keine E-Mail-Adresse*") { $s } } 5) "Eine falsche E-Mail-Adresse wurde nicht abgelehnt" | Out-Null
+        Set-Value (Find-One (ById "ContactEmails") $script:Main) "klick@test.example"
+        Click (Find-One (Both (ByType $Type::Button) (ByName "Speichern")) $script:Main)
+        Need (Wait-For { if ((Card-Name) -eq "Klick Tester") { $true } } 8) "Der neue Kontakt wird nach dem Speichern nicht gezeigt" | Out-Null
+
+        # Mail schreiben: Das Schreibfenster öffnet sich mit dem Kontakt als Empfänger.
+        Click (Need (Find-One (ById "ContactWrite") $script:Main) "Am Kontakt fehlt 'Mail schreiben'")
+        $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 } 10) "'Mail schreiben' öffnet kein Schreibfenster"
+        $box = Need (Find-One (ById "To") $window) "Im Schreibfenster fehlt das Feld 'An'"
+        $to = Need (Find-One (ByType $Type::Edit) $box) "Das Feld 'An' hat kein Eingabefeld"
+        $value = $to.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+        if ($value -notlike "*klick@test.example*") { throw "Im Feld 'An' steht '$value' statt des Kontakts" }
+        Close-Compose
+        if ((Compose-Windows).Count -gt 0) { throw "Das Schreibfenster lässt sich nicht schließen" }
+
+        Click (Need (Find-One (ById "ContactDelete") $script:Main) "Am Kontakt fehlt 'Löschen'")
+        Click (Need (Wait-For { @($script:Main.FindAll($Scope::Descendants, (Both (ByType $Type::Button) (ByName "Löschen")))) | Where-Object { $_.Current.AutomationId -ne "ContactDelete" } | Select-Object -First 1 } 6) "Die Nachfrage vor dem Löschen erscheint nicht")
+        Need (Wait-For { $n = Card-Name; if ($n -ne "" -and $n -ne "Klick Tester") { $true } } 8) "Der gelöschte Kontakt wird noch gezeigt" | Out-Null
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Nach dem Adressbuch erscheint die Mailliste nicht wieder" | Out-Null
     }
 
     Test "Klick auf die 42 öffnet das Mini-Spiel" {

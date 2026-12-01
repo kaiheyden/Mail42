@@ -313,7 +313,9 @@ PgpzdGFydHhyZWYKNTIzCiUlRU9GCg==\r\n--b1--\r\n",
                 "Content-Type: multipart/mixed; boundary=\"b2\"\r\n\r\n--b2\r\nContent-Type: text/plain; charset=utf-8\r\n\
 Content-Transfer-Encoding: 8bit\r\n\r\n{}\r\n--b2\r\nContent-Type: text/calendar; method=REQUEST; charset=utf-8\r\n\r\n\
 BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Mail42//Demo//DE\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:demo-kita@mail42.example\r\n\
-DTSTART:{dt}T090000Z\r\nDTEND:{dt}T103000Z\r\nSUMMARY:Baubesprechung Neubau Kita\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n--b2--\r\n",
+DTSTART:{dt}T090000Z\r\nDTEND:{dt}T103000Z\r\nSUMMARY:Baubesprechung Neubau Kita\r\nLOCATION:Baubüro Kita Nord\\, Parkweg 2\r\n\
+ORGANIZER;CN=Thomas Weber:mailto:t.weber@stadtwerke-nord.example\r\n\
+ATTENDEE;CN=Kai Muster;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:kai@mail42.example\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n--b2--\r\n",
                 crlf(t)
             )
         }

@@ -198,7 +198,11 @@ impl MailEngine {
         {
             return Ok(a.id);
         }
-        demo::create(&s)
+        let id = demo::create(&s)?;
+        // Dazu ein paar Termine und Kontakte, damit Kalender und Adressbuch nicht leer sind.
+        crate::calendar::create_demo(&s, Local::now())?;
+        crate::contacts::create_demo(&s)?;
+        Ok(id)
     }
 
     /// Schlägt Servereinstellungen anhand der E-Mail-Adresse vor.
@@ -621,6 +625,8 @@ impl MailEngine {
                     0,
                     0,
                 ),
+                item("calendar".into(), "Kalender", SidebarIcon::Calendar, 0, 0),
+                item("contacts".into(), "Kontakte", SidebarIcon::Contacts, 0, 0),
             ],
         }];
         // „Geplant“ erscheint nur, solange Mails auf ihren Sendezeitpunkt warten.
@@ -917,6 +923,7 @@ impl MailEngine {
             unread: !row.seen,
             flagged: row.flagged,
             unsubscribe,
+            invitation: self.invitation_of(&row, &raw),
         })
     }
 
@@ -1638,7 +1645,24 @@ impl MailEngine {
 
     /// Adressen, die zur Eingabe passen (aus dem bisherigen Mailverkehr).
     pub fn suggest_contacts(&self, query: String) -> Vec<String> {
-        self.store().contacts(&query, 8).unwrap_or_default()
+        let s = self.store();
+        // Zuerst das Adressbuch, dann Leute aus dem bisherigen Mailverkehr.
+        let mut out = crate::contacts::suggest(&s, &query, 8).unwrap_or_default();
+        let address = |entry: &str| {
+            entry
+                .rsplit('<')
+                .next()
+                .unwrap_or("")
+                .trim_end_matches('>')
+                .to_lowercase()
+        };
+        for extra in s.contacts(&query, 8).unwrap_or_default() {
+            if !out.iter().any(|have| address(have) == address(&extra)) {
+                out.push(extra);
+            }
+        }
+        out.truncate(8);
+        out
     }
 
     /// Verschickt den Entwurf. Die Kopie landet in „Gesendet“, die Ursprungsmail gilt als beantwortet.
@@ -1785,6 +1809,357 @@ impl MailEngine {
 }
 
 /// Anzeigename eines Kontos: selbst gewählt, sonst der Anbieter aus der Adresse.
+
+// ---------- Kalender und Kontakte ----------
+
+#[uniffi::export]
+impl MailEngine {
+    /// Die Monatsansicht für diesen Monat (1 bis 12).
+    pub fn calendar_month(&self, year: i32, month: u32) -> Result<CalendarMonth> {
+        crate::calendar::month(&self.store(), year, month, Local::now().date_naive())
+    }
+
+    /// Die Monatsansicht für heute.
+    pub fn calendar_today(&self) -> Result<CalendarMonth> {
+        let today = Local::now().date_naive();
+        use chrono::Datelike as _;
+        crate::calendar::month(&self.store(), today.year(), today.month(), today)
+    }
+
+    /// Die nächsten `days` Tage, nur Tage mit Terminen.
+    pub fn calendar_agenda(&self, days: u32) -> Result<Vec<AgendaDay>> {
+        crate::calendar::agenda(&self.store(), days, Local::now().date_naive())
+    }
+
+    pub fn calendars(&self) -> Result<Vec<CalendarInfo>> {
+        crate::calendar::calendars(&self.store())
+    }
+
+    /// Blendet einen Kalender ein oder aus.
+    pub fn set_calendar_visible(&self, calendar_id: i64, visible: bool) -> Result<()> {
+        crate::calendar::set_visible(&self.store(), calendar_id, visible)
+    }
+
+    /// Ein leerer Termin ab `start` (Unix-Zeit; 0 = die nächste volle Stunde). Mitternacht eines Tages
+    /// aus der Monatsansicht wird zu neun Uhr an diesem Tag.
+    pub fn new_event(&self, start: i64) -> Result<EventDraft> {
+        crate::calendar::new_draft(&self.store(), start, Local::now())
+    }
+
+    /// Ein bestehender Termin zum Bearbeiten. Bei Serien ist es immer die ganze Serie.
+    pub fn edit_event(&self, event_id: i64) -> Result<EventDraft> {
+        let s = self.store();
+        Ok(crate::calendar::draft_of(&crate::calendar::get(
+            &s, event_id,
+        )?))
+    }
+
+    /// Speichert den Termin und gibt seine Nummer zurück.
+    pub fn save_event(&self, draft: EventDraft) -> Result<i64> {
+        crate::calendar::save(&self.store(), &draft)
+    }
+
+    /// Löscht den Termin (bei Serien die ganze Serie).
+    pub fn delete_event(&self, event_id: i64) -> Result<()> {
+        crate::calendar::delete(&self.store(), event_id)
+    }
+
+    /// Macht aus einer Mail einen Terminvorschlag: Betreff als Titel und das Datum, das im Text steht.
+    /// Gespeichert wird erst mit [`MailEngine::save_event`].
+    pub fn event_from_message(&self, message_id: i64) -> Result<EventDraft> {
+        let (row, _account, raw) = self.loaded(message_id)?;
+        let text = mime::parse(&raw)
+            .and_then(|m| m.body_text(0).map(|t| t.into_owned()))
+            .unwrap_or_default();
+        crate::calendar::draft_from_mail(&self.store(), &row.subject, &text, Local::now())
+    }
+
+    /// Antwortet auf die Einladung in dieser Mail: Der Termin kommt in den Kalender (oder verschwindet
+    /// bei einer Absage), und der Einladende bekommt die Antwort als Mail.
+    pub fn answer_invitation(&self, message_id: i64, answer: InviteAnswer) -> Result<SendOutcome> {
+        let (row, account, raw) = self.loaded(message_id)?;
+        let ics = crate::calendar::invite_text(&raw)
+            .map(|t| crate::calendar::parse_ics(&t))
+            .unwrap_or_default();
+        let Some(mut ev) = ics.events.into_iter().next() else {
+            return Err(Mail42Error::NotFound(
+                "In dieser Mail steckt keine Einladung.".into(),
+            ));
+        };
+        let own = self.store().own_addresses()?;
+        let existing = crate::calendar::find_uid(&self.store(), &ev.uid)?;
+        if answer == InviteAnswer::Remove {
+            if let Some(e) = &existing {
+                crate::calendar::delete(&self.store(), e.id)?;
+            }
+            return Ok(SendOutcome {
+                message: "Aus dem Kalender entfernt".into(),
+                warning: String::new(),
+            });
+        }
+        let (status, partstat, word) = match answer {
+            InviteAnswer::Accept => ("accepted", "ACCEPTED", "Zugesagt"),
+            InviteAnswer::Tentative => ("tentative", "TENTATIVE", "Mit Vorbehalt zugesagt"),
+            _ => ("declined", "DECLINED", "Abgesagt"),
+        };
+        // Wer bin ich in der Teilnehmerliste? Sonst die Adresse des Kontos.
+        let me = match ev
+            .attendees
+            .iter_mut()
+            .find(|a| own.contains(&a.email) || a.email == account.email.to_lowercase())
+        {
+            Some(a) => {
+                a.status = partstat.into();
+                a.clone()
+            }
+            None => crate::calendar::Person {
+                name: account.name.trim().to_string(),
+                email: account.email.to_lowercase(),
+                status: partstat.into(),
+            },
+        };
+        {
+            let s = self.store();
+            s.set_setting(&invite_key(&ev.uid), status)?;
+            if answer == InviteAnswer::Decline {
+                if let Some(e) = &existing {
+                    crate::calendar::delete(&s, e.id)?;
+                }
+            } else {
+                let calendar = match &existing {
+                    Some(e) => e.calendar_id,
+                    None => crate::calendar::default_calendar(&s)?,
+                };
+                let remote = crate::calendar::is_remote(&s, calendar);
+                crate::calendar::put(&s, calendar, &ev, status, "", "", remote)?;
+            }
+        }
+        let placed = match answer {
+            InviteAnswer::Decline => "Abgesagt",
+            InviteAnswer::Tentative => "Mit Vorbehalt im Kalender",
+            _ => "Im Kalender eingetragen",
+        };
+        // Eine Antwort geht nur raus, wenn jemand anderes eingeladen hat.
+        let organizer = ev.organizer.email.clone();
+        if ics.method != "REQUEST" || organizer.is_empty() || own.contains(&organizer) {
+            return Ok(SendOutcome {
+                message: placed.into(),
+                warning: String::new(),
+            });
+        }
+        let mut reply = ev.clone();
+        reply.attendees = vec![me.clone()];
+        let now = chrono::Utc::now().timestamp();
+        let calendar_part = crate::calendar::write_ics(&reply, Some("REPLY"), now);
+        let (start, end) = crate::calendar::local_span(&ev);
+        let text = format!(
+            "{} hat {}: {}\n{}\n",
+            me.display(),
+            match answer {
+                InviteAnswer::Accept => "zugesagt",
+                InviteAnswer::Tentative => "mit Vorbehalt zugesagt",
+                _ => "abgesagt",
+            },
+            ev.title,
+            crate::calendar::when_label(start, end, ev.all_day)
+        );
+        let message = compose::invitation_reply(
+            &account,
+            &organizer,
+            &format!("{word}: {}", ev.title),
+            &text,
+            &calendar_part,
+        )?;
+        let bytes = message.formatted();
+        if account.kind != AccountKind::Imap {
+            let s = self.store();
+            if let Some(sent) = s
+                .folders(account.id)?
+                .into_iter()
+                .find(|f| f.role == FolderRole::Sent)
+            {
+                let parsed = mime::summarize(&bytes, now);
+                s.insert_message(
+                    account.id,
+                    sent.id,
+                    &crate::store::NewMessage {
+                        uid: s.next_local_uid(sent.id)?,
+                        parsed: &parsed,
+                        seen: true,
+                        flagged: false,
+                        answered: false,
+                        keywords: &[],
+                        raw: Some(&bytes),
+                    },
+                )?;
+            }
+            s.set_answered(row.id)?;
+            return Ok(SendOutcome {
+                message: placed.into(),
+                warning: "Das Demo-Postfach verschickt die Antwort nicht wirklich.".into(),
+            });
+        }
+        let credential = {
+            let scope = self.store().scope();
+            oauth::credential(&self.store, &scope, account.id, &oauth::endpoints)?
+        };
+        if let Err(e) = compose::send_smtp(&account, &credential, &message) {
+            return Ok(SendOutcome {
+                message: placed.into(),
+                warning: format!("Die Antwort an {organizer} ging nicht raus: {e}"),
+            });
+        }
+        let _ = self.store().set_answered(row.id);
+        let free = self.sync_lock.try_lock();
+        let _ = imap_sync::file_sent(&self.store, &account, &bytes, None, free.is_ok());
+        Ok(SendOutcome {
+            message: format!("{placed}, Antwort gesendet"),
+            warning: String::new(),
+        })
+    }
+
+    /// Alle Kontakte, alphabetisch; mit Suchtext nur die passenden.
+    pub fn contacts(&self, search: Option<String>) -> Result<Vec<Contact>> {
+        crate::contacts::list(&self.store(), search.as_deref())
+    }
+
+    /// Legt den Kontakt an (`id` 0) oder ändert ihn, und gibt ihn fertig beschriftet zurück.
+    pub fn save_contact(&self, contact: Contact) -> Result<Contact> {
+        let s = self.store();
+        let id = crate::contacts::save(&s, &contact)?;
+        crate::contacts::contact(&s, id)
+    }
+
+    pub fn delete_contact(&self, contact_id: i64) -> Result<()> {
+        crate::contacts::delete(&self.store(), contact_id)
+    }
+
+    /// Der Absender dieser Mail als Kontakt: der vorhandene Eintrag, sonst ein Vorschlag zum Speichern (`id` 0).
+    pub fn contact_from_message(&self, message_id: i64) -> Result<Contact> {
+        let s = self.store();
+        let row = s.message(message_id)?;
+        if let Some(found) = crate::contacts::by_email(&s, &row.from_email)? {
+            return Ok(found);
+        }
+        let name = if row.from_name.trim().is_empty() {
+            row.from_email.clone()
+        } else {
+            row.from_name.trim().to_string()
+        };
+        let (first, last) = match row.from_name.trim().rsplit_once(' ') {
+            Some((f, l)) => (f.to_string(), l.to_string()),
+            None => (row.from_name.trim().to_string(), String::new()),
+        };
+        Ok(Contact {
+            id: 0,
+            book_id: 0,
+            initials: format::initials(&name),
+            avatar_color: format::avatar_color(&row.from_email),
+            name,
+            first_name: first,
+            last_name: last,
+            company: String::new(),
+            emails: vec![row.from_email.to_lowercase()],
+            phones: vec![],
+            address: String::new(),
+            notes: String::new(),
+            subtitle: row.from_email.to_lowercase(),
+            section: String::new(),
+            book_name: String::new(),
+        })
+    }
+}
+
+fn invite_key(uid: &str) -> String {
+    format!("invite_status:{uid}")
+}
+
+impl MailEngine {
+    /// Die Einladung in einer Mail, für die Karte über dem Text.
+    fn invitation_of(&self, row: &MsgRow, raw: &[u8]) -> Option<Invitation> {
+        use crate::calendar as cal;
+        let ics = cal::parse_ics(&cal::invite_text(raw)?);
+        let ev = ics.events.first()?;
+        let s = self.store();
+        let own = s.own_addresses().unwrap_or_default();
+        let existing = cal::find_uid(&s, &ev.uid).ok().flatten();
+        let my_status = existing
+            .as_ref()
+            .map(|e| e.my_status.clone())
+            .filter(|st| !st.is_empty())
+            .or_else(|| s.setting(&invite_key(&ev.uid)))
+            .unwrap_or_default();
+        let kind = match ics.method.as_str() {
+            "REQUEST" => InviteKind::Request,
+            "CANCEL" => InviteKind::Cancel,
+            "REPLY" => InviteKind::Reply,
+            _ => InviteKind::Info,
+        };
+        let cancelled = kind == InviteKind::Cancel || ev.cancelled;
+        let status_text = if cancelled {
+            "Der Termin wurde abgesagt.".to_string()
+        } else if kind == InviteKind::Reply {
+            let who = ev.attendees.first().cloned().unwrap_or_default();
+            let name = if who.display().is_empty() {
+                if row.from_name.is_empty() {
+                    row.from_email.clone()
+                } else {
+                    row.from_name.clone()
+                }
+            } else {
+                who.display()
+            };
+            match who.status.as_str() {
+                "ACCEPTED" => format!("{name} hat zugesagt."),
+                "DECLINED" => format!("{name} hat abgesagt."),
+                "TENTATIVE" => format!("{name} hat mit Vorbehalt zugesagt."),
+                _ => format!("{name} hat geantwortet."),
+            }
+        } else {
+            match my_status.as_str() {
+                "accepted" => "Du hast zugesagt.".into(),
+                "tentative" => "Du hast mit Vorbehalt zugesagt.".into(),
+                "declined" => "Du hast abgesagt.".into(),
+                _ => String::new(),
+            }
+        };
+        let (start, end) = cal::local_span(ev);
+        let can_answer = !cancelled
+            && matches!(kind, InviteKind::Request | InviteKind::Info)
+            && !own.contains(&ev.organizer.email);
+        Some(Invitation {
+            kind,
+            title: if ev.title.is_empty() {
+                row.subject.clone()
+            } else {
+                ev.title.clone()
+            },
+            when_label: cal::when_label(start, end, ev.all_day),
+            repeat_label: match cal::repeat_of(&ev.rrule) {
+                RepeatRule::None => String::new(),
+                RepeatRule::Daily => "Jeden Tag".into(),
+                RepeatRule::Weekly => "Jede Woche".into(),
+                RepeatRule::EveryTwoWeeks => "Alle zwei Wochen".into(),
+                RepeatRule::Monthly => "Jeden Monat".into(),
+                RepeatRule::Yearly => "Jedes Jahr".into(),
+                RepeatRule::Custom => "Wiederholt sich".into(),
+            },
+            location: ev.location.clone(),
+            organizer: ev.organizer.display(),
+            status_text,
+            my_status,
+            event_id: existing.as_ref().map(|e| e.id).unwrap_or(0),
+            conflicts: if can_answer {
+                cal::conflicts(&s, ev).unwrap_or_default()
+            } else {
+                vec![]
+            },
+            can_answer,
+            can_remove: cancelled && existing.is_some(),
+        })
+    }
+}
+
 fn account_label(a: &crate::store::AccountRow) -> String {
     if !a.label.trim().is_empty() {
         a.label.trim().to_string()
@@ -2464,7 +2839,9 @@ mod tests {
                 "all-inboxes",
                 "flagged",
                 "smart:waiting",
-                "attachments"
+                "attachments",
+                "calendar",
+                "contacts",
             ]
         );
         let cats = sidebar.last().unwrap();
@@ -2933,5 +3310,94 @@ mod tests {
         assert_eq!(s.imap_host, "imap.firma.de");
         assert_eq!(s.username, "kai@firma.de");
         assert_eq!(suggest("x@gmx.de").imap_host, "imap.gmx.net");
+    }
+    #[test]
+    fn invitation_is_shown_answered_and_lands_in_the_calendar() {
+        let (e, _d) = engine();
+        e.add_demo_account().unwrap();
+        let inbox = e.messages("all-inboxes".into(), None).unwrap();
+        let invite = inbox
+            .iter()
+            .find(|m| m.subject.starts_with("Einladung"))
+            .unwrap();
+        let card = e.message(invite.id, false).unwrap().invitation.unwrap();
+        assert_eq!(card.kind, InviteKind::Request);
+        assert_eq!(card.title, "Baubesprechung Neubau Kita");
+        assert_eq!(card.organizer, "Thomas Weber");
+        assert_eq!(card.location, "Baubüro Kita Nord, Parkweg 2");
+        assert!(card.can_answer && card.event_id == 0 && card.my_status.is_empty());
+        // Eine normale Mail hat keine Einladung.
+        let other = inbox.iter().find(|m| m.id != invite.id).unwrap();
+        assert!(e.message(other.id, false).unwrap().invitation.is_none());
+
+        let agenda_before: usize = e
+            .calendar_agenda(14)
+            .unwrap()
+            .iter()
+            .map(|d| d.events.len())
+            .sum();
+        let out = e
+            .answer_invitation(invite.id, InviteAnswer::Accept)
+            .unwrap();
+        assert_eq!(out.message, "Im Kalender eingetragen");
+        let card = e.message(invite.id, false).unwrap().invitation.unwrap();
+        assert_eq!(card.my_status, "accepted");
+        assert_eq!(card.status_text, "Du hast zugesagt.");
+        assert!(card.event_id != 0);
+        let agenda: Vec<CalendarEvent> = e
+            .calendar_agenda(14)
+            .unwrap()
+            .into_iter()
+            .flat_map(|d| d.events)
+            .collect();
+        assert_eq!(agenda.len(), agenda_before + 1);
+        let event = agenda.iter().find(|x| x.id == card.event_id).unwrap();
+        assert_eq!(event.my_status, "accepted");
+        assert_eq!(event.organizer, "Thomas Weber");
+        // Die Antwort liegt in „Gesendet“ und trägt den Kalenderteil für das Programm des Einladenden.
+        let items = e.sidebar().unwrap()[1].items.clone();
+        let sent_key = items
+            .iter()
+            .find(|i| i.title == "Gesendet")
+            .unwrap()
+            .key
+            .clone();
+        let sent = e.messages(sent_key, None).unwrap();
+        let reply = sent
+            .iter()
+            .find(|m| m.subject == "Zugesagt: Baubesprechung Neubau Kita")
+            .unwrap();
+        let raw = e.store().raw(reply.id).unwrap().unwrap();
+        assert!(String::from_utf8_lossy(&raw).contains("method=REPLY"));
+        let back = crate::calendar::parse_ics(&crate::calendar::invite_text(&raw).unwrap());
+        assert_eq!(back.method, "REPLY");
+        assert_eq!(back.events[0].attendees.len(), 1);
+        assert_eq!(back.events[0].attendees[0].status, "ACCEPTED");
+        assert_eq!(
+            back.events[0].organizer.email,
+            "t.weber@stadtwerke-nord.example"
+        );
+
+        // Absagen nimmt den Termin wieder heraus, die Antwort bleibt an der Mail stehen.
+        e.answer_invitation(invite.id, InviteAnswer::Decline)
+            .unwrap();
+        let card = e.message(invite.id, false).unwrap().invitation.unwrap();
+        assert_eq!((card.event_id, card.my_status.as_str()), (0, "declined"));
+
+        // Aus einer normalen Mail wird ein Terminvorschlag.
+        let draft = e.event_from_message(other.id).unwrap();
+        assert!(!draft.title.is_empty());
+        let id = e.save_event(draft).unwrap();
+        assert!(e.edit_event(id).is_ok());
+        e.delete_event(id).unwrap();
+
+        // Das Adressbuch geht bei den Vorschlägen vor.
+        assert_eq!(
+            e.suggest_contacts("Julia B".into())[0],
+            "Julia Becker <leitung@kita-nord.example>"
+        );
+        let from_mail = e.contact_from_message(invite.id).unwrap();
+        assert!(from_mail.id != 0, "Thomas Weber steht schon im Adressbuch");
+        assert_eq!(e.contacts(Some("weber".into())).unwrap().len(), 1);
     }
 }

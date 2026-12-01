@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS dev_secrets (key TEXT PRIMARY KEY, value TEXT NOT NUL
 "#;
 
 pub(crate) struct Store {
-    conn: Connection,
+    pub(crate) conn: Connection,
 }
 
 #[derive(Debug, Clone)]
@@ -247,6 +247,12 @@ impl Store {
         Self::init(conn)
     }
 
+    /// Ein Speicher nur im Arbeitsspeicher, für Tests.
+    #[cfg(test)]
+    pub fn open_in_memory() -> Result<Store> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
     fn init(conn: Connection) -> Result<Store> {
         conn.execute_batch(
             "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL;",
@@ -316,6 +322,82 @@ impl Store {
                 }
             }
             tx.commit()?;
+        }
+        if version < 5 {
+            // Kalender und Kontakte, auf dem Gerät und von Servern (CalDAV, CardDAV).
+            conn.execute_batch(
+                "BEGIN;
+                 CREATE TABLE IF NOT EXISTS dav_sources (
+                     id INTEGER PRIMARY KEY,
+                     name TEXT NOT NULL,
+                     url TEXT NOT NULL,
+                     username TEXT NOT NULL DEFAULT '',
+                     account_id INTEGER NOT NULL DEFAULT 0,
+                     last_sync INTEGER NOT NULL DEFAULT 0,
+                     last_error TEXT NOT NULL DEFAULT ''
+                 );
+                 CREATE TABLE IF NOT EXISTS calendars (
+                     id INTEGER PRIMARY KEY,
+                     source_id INTEGER NOT NULL DEFAULT 0,
+                     name TEXT NOT NULL,
+                     color TEXT NOT NULL,
+                     url TEXT NOT NULL DEFAULT '',
+                     ctag TEXT NOT NULL DEFAULT '',
+                     visible INTEGER NOT NULL DEFAULT 1
+                 );
+                 CREATE TABLE IF NOT EXISTS events (
+                     id INTEGER PRIMARY KEY,
+                     calendar_id INTEGER NOT NULL REFERENCES calendars(id) ON DELETE CASCADE,
+                     uid TEXT NOT NULL,
+                     title TEXT NOT NULL DEFAULT '',
+                     start_ts INTEGER NOT NULL,
+                     end_ts INTEGER NOT NULL,
+                     all_day INTEGER NOT NULL DEFAULT 0,
+                     location TEXT NOT NULL DEFAULT '',
+                     notes TEXT NOT NULL DEFAULT '',
+                     organizer_name TEXT NOT NULL DEFAULT '',
+                     organizer_email TEXT NOT NULL DEFAULT '',
+                     attendees TEXT NOT NULL DEFAULT '[]',
+                     rrule TEXT NOT NULL DEFAULT '',
+                     exdates TEXT NOT NULL DEFAULT '',
+                     sequence INTEGER NOT NULL DEFAULT 0,
+                     my_status TEXT NOT NULL DEFAULT '',
+                     href TEXT NOT NULL DEFAULT '',
+                     etag TEXT NOT NULL DEFAULT '',
+                     dirty INTEGER NOT NULL DEFAULT 0,
+                     deleted INTEGER NOT NULL DEFAULT 0,
+                     UNIQUE(calendar_id, uid)
+                 );
+                 CREATE INDEX IF NOT EXISTS events_by_time ON events(start_ts);
+                 CREATE TABLE IF NOT EXISTS address_books (
+                     id INTEGER PRIMARY KEY,
+                     source_id INTEGER NOT NULL DEFAULT 0,
+                     name TEXT NOT NULL,
+                     url TEXT NOT NULL DEFAULT '',
+                     ctag TEXT NOT NULL DEFAULT ''
+                 );
+                 CREATE TABLE IF NOT EXISTS contacts (
+                     id INTEGER PRIMARY KEY,
+                     book_id INTEGER NOT NULL REFERENCES address_books(id) ON DELETE CASCADE,
+                     uid TEXT NOT NULL,
+                     name TEXT NOT NULL DEFAULT '',
+                     first_name TEXT NOT NULL DEFAULT '',
+                     last_name TEXT NOT NULL DEFAULT '',
+                     company TEXT NOT NULL DEFAULT '',
+                     emails TEXT NOT NULL DEFAULT '[]',
+                     phones TEXT NOT NULL DEFAULT '[]',
+                     address TEXT NOT NULL DEFAULT '',
+                     notes TEXT NOT NULL DEFAULT '',
+                     raw TEXT NOT NULL DEFAULT '',
+                     href TEXT NOT NULL DEFAULT '',
+                     etag TEXT NOT NULL DEFAULT '',
+                     dirty INTEGER NOT NULL DEFAULT 0,
+                     deleted INTEGER NOT NULL DEFAULT 0,
+                     UNIQUE(book_id, uid)
+                 );
+                 PRAGMA user_version = 5;
+                 COMMIT;",
+            )?;
         }
         Ok(())
     }

@@ -10,6 +10,8 @@ use crate::theme::{ThemeColors, ThemeTypography};
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Parsed {
     pub message_id: String,
+    /// Message-IDs der Mails, auf die diese antwortet (References und In-Reply-To, ohne spitze Klammern).
+    pub refs: Vec<String>,
     pub subject: String,
     pub from_name: String,
     pub from_email: String,
@@ -21,6 +23,24 @@ pub(crate) struct Parsed {
     pub is_newsletter: bool,
     pub has_invite: bool,
     pub is_invoice: bool,
+}
+
+/// Worauf die Mail antwortet: alle Message-IDs aus References und In-Reply-To, jede nur einmal.
+pub(crate) fn thread_refs(m: &Message<'_>) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for value in [m.references(), m.in_reply_to()] {
+        let ids: Vec<&str> = match value.as_text_list() {
+            Some(list) => list.iter().map(|s| s.as_ref()).collect(),
+            None => value.as_text().into_iter().collect(),
+        };
+        for id in ids {
+            let bare = id.trim_matches(|c| c == '<' || c == '>' || c == ' ');
+            if !bare.is_empty() && !out.iter().any(|x| x == bare) {
+                out.push(bare.to_string());
+            }
+        }
+    }
+    out
 }
 
 pub(crate) fn parse(raw: &[u8]) -> Option<Message<'_>> {
@@ -95,6 +115,7 @@ pub(crate) fn summarize(raw: &[u8], fallback_date: i64) -> Parsed {
     to_emails.extend(addr_list(m.cc()).into_iter().map(|(_, e)| e));
     Parsed {
         message_id: m.message_id().unwrap_or("").to_string(),
+        refs: thread_refs(&m),
         subject,
         from_name,
         from_email,
@@ -246,6 +267,39 @@ pub(crate) fn attachment_list(raw: &[u8]) -> Vec<(String, u64)> {
                 p.attachment_name().unwrap_or("Anhang").to_string(),
                 p.contents().len() as u64,
             )
+        })
+        .collect()
+}
+
+/// Ein Anhang für die Übersicht aller Anhänge.
+pub(crate) struct ListedAttachment {
+    /// Stelle unter den sichtbaren Anhängen der Mail (wie in [`attachment`]).
+    pub index: usize,
+    pub name: String,
+    pub mime_type: String,
+    pub size: u64,
+}
+
+/// Die Anhänge einer Mail für die Übersicht. Bilder, die nur im Text der Mail stecken
+/// (Logos in Signaturen), bleiben draußen.
+pub(crate) fn overview_attachments(raw: &[u8]) -> Vec<ListedAttachment> {
+    let Some(m) = parse(raw) else { return vec![] };
+    visible_attachments(&m)
+        .enumerate()
+        .filter_map(|(index, p)| {
+            let mime_type = p
+                .content_type()
+                .map(|c| format!("{}/{}", c.ctype(), c.subtype().unwrap_or("")).to_lowercase())
+                .unwrap_or_default();
+            if p.content_id().is_some() && mime_type.starts_with("image/") {
+                return None;
+            }
+            Some(ListedAttachment {
+                index,
+                name: p.attachment_name().unwrap_or("Anhang").to_string(),
+                mime_type,
+                size: p.contents().len() as u64,
+            })
         })
         .collect()
 }

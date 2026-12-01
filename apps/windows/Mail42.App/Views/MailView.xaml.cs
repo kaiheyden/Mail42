@@ -326,20 +326,21 @@ public sealed partial class MailView : UserControl
 
     /// <summary>
     /// Unterhaltungen bilden: Die neueste Mail bleibt an ihrem Platz und zeigt die Anzahl, die älteren
-    /// Mails mit demselben Betreff rücken eingerückt direkt darunter.
+    /// Mails derselben Unterhaltung rücken eingerückt direkt darunter.
     /// </summary>
     private static List<MessageItem> ArrangeThreads(List<MessageItem> items, Func<MessageItem, string> section, out Func<MessageItem, string> sectionOut)
     {
-        var threads = new Dictionary<string, List<MessageItem>>(StringComparer.CurrentCultureIgnoreCase);
+        // Was zusammengehört, bestimmt der Kern: Mails, die aufeinander antworten (nicht bloß derselbe Betreff).
+        var threads = new Dictionary<string, List<MessageItem>>();
         var order = new List<List<MessageItem>>();
         foreach (var item in items)
         {
-            var subject = PlainSubject(item.Subject).Trim();
-            if (subject.Length == 0 || !threads.TryGetValue(subject, out var thread))
+            var key = item.Row.threadId;
+            if (key.Length == 0 || !threads.TryGetValue(key, out var thread))
             {
                 thread = new List<MessageItem>();
                 order.Add(thread);
-                if (subject.Length > 0) threads[subject] = thread;
+                if (key.Length > 0) threads[key] = thread;
             }
             thread.Add(item);
         }

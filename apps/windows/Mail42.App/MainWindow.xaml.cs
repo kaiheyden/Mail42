@@ -777,6 +777,14 @@ public sealed partial class MainWindow : Window
             return;
         }
         HideHome();
+        if (key == "attachments")
+        {
+            // Die Übersicht aller Anhänge ist eine eigene Seite, keine Mailliste.
+            Nav.Content = new AttachmentsView();
+            ApplyRootTheme();
+            Ui.FadeIn(Nav.Content as UIElement);
+            return;
+        }
         _mailView ??= new MailView();
         if (Nav.Content != _mailView)
         {
@@ -821,7 +829,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         if (!_syncTimer.IsRunning) _syncTimer.Start();
-        Navigate(key ?? (_currentKey is "welcome" or "settings" or "everything" ? "home" : _currentKey));
+        Navigate(key ?? (_currentKey is "welcome" or "settings" or "everything" or "attachments" ? "home" : _currentKey));
     }
 
     public async void AddAccount_Click(object sender, RoutedEventArgs e) => await AddAccountAsync();
@@ -882,7 +890,7 @@ public sealed partial class MainWindow : Window
         }
         if (_currentKey != "everything")
         {
-            _keyBeforeSearch = _currentKey == "settings" ? "all-inboxes" : _currentKey;
+            _keyBeforeSearch = _currentKey is "settings" or "attachments" ? "all-inboxes" : _currentKey;
         }
         _suppressSelection = true;
         Nav.SelectedItem = null;

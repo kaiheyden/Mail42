@@ -1,6 +1,6 @@
 # Fahrplan für Mail42
 
-Stand: 30.11.2026. Reihenfolge von Kai so freigegeben. Was fertig ist, steht im README.
+Stand: 01.12.2026. Reihenfolge von Kai so freigegeben. Was fertig ist, steht im README.
 
 ## 1. Grundfunktionen (läuft)
 
@@ -31,6 +31,26 @@ Stand: 30.11.2026. Reihenfolge von Kai so freigegeben. Was fertig ist, steht im 
 - Kategorien und Bearbeitungsstand liegen auf dem Server (IMAP-Schlagwörter, bei Exchange Kategorien), damit alle dasselbe sehen. Der Kern speichert Kategorien bereits so.
 - „In Bearbeitung von …“, Zuweisen, Schutz vor doppelten Antworten.
 - Live-Anzeige „Simone hat die Mail gerade offen“ über einen kleinen Echtzeit-Dienst auf dem eigenen Server, mit IMAP-Markierung als Rückfall.
+
+## Komfort und KI (von Kai am 01.12.2026 bestellt: alle)
+
+Reihenfolge: erst, was ohne KI auskommt und jeden Tag hilft, dann die KI.
+
+1. Anhang-Übersicht: alle Anhänge eines Postfachs auf einen Blick.
+2. Abmelden von Newslettern mit einem Klick.
+3. Textbausteine für häufige Antworten.
+4. Senden rückgängig (ein paar Sekunden Bedenkzeit) und später senden.
+5. Erinnern (Mail verschwindet und kommt zum gewählten Zeitpunkt wieder) und Nachfassen (Hinweis, wenn auf eine gesendete Mail keine Antwort kam).
+6. Termin-Erkennung: Datum in der Mail erkennen und als Termin anbieten.
+7. KI-Knopf: lokale KI oder Claude, jederzeit abschaltbar. Zusammenfassen und Antwortvorschläge. Vertrauliche Mails gehen nur an die lokale KI.
+
+Die Mac-App zieht jeweils nach.
+
+## Entscheidungen zu Updates (Kai, 01.12.2026)
+
+- Den Update-Ordner auf dem Strato-Server richten wir ein.
+- Vorerst keine Code-Signing-Zertifikate.
+- Der Schlüssel für Updates wird bei Kai erzeugt und bleibt bei Kai (siehe UPDATES.md).
 
 ## Außerdem geplant
 

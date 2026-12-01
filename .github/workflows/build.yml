@@ -178,6 +178,13 @@ jobs:
             gh release edit testversion --repo "${{ github.repository }}" --title $title --notes $notes
           }
           gh release upload testversion publish\installer\Mail42-Setup.exe --repo "${{ github.repository }}" --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Das kleine Werkzeug für die Firma: Doppelklick erzeugt den Schlüssel für sichere Updates,
+          # mit Angaben gibt es Versionen frei (siehe docs/UPDATES.md).
+          cargo build -p mail42-freigabe --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item target\release\mail42-freigabe.exe publish\Mail42-Schluessel.exe
+          gh release upload testversion publish\Mail42-Schluessel.exe --repo "${{ github.repository }}" --clobber
           exit $LASTEXITCODE
       - name: Bildschirmfotos der App
         # Damit das Aussehen bei jeder Änderung geprüft werden kann. Darf den Build nicht aufhalten.

@@ -871,6 +871,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -916,6 +918,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_attachment(IntPtr @ptr,long @messageId,uint @index,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_attachment_overview(IntPtr @ptr,RustBuffer @search,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1403,6 +1409,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_attachment_overview(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_build_signature(
     );
 
@@ -1690,6 +1700,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_attachment();
             if (checksum != 52621) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_attachment` checksum `52621`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_attachment_overview();
+            if (checksum != 29102) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_attachment_overview` checksum `29102`, library returned `{checksum}`");
             }
         }
         {
@@ -2301,6 +2317,12 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     AttachmentData Attachment(long @messageId, uint @index);
     /// <summary>
+    /// Alle Anhänge auf einen Blick, die neuesten zuerst. `search` sucht im Dateinamen, im Absender
+    /// und im Betreff. Mails aus Papierkorb und Spam bleiben draußen, ebenso Bilder aus Signaturen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<AttachmentEntry> AttachmentOverview(string? @search);
+    /// <summary>
     /// Aus den Antworten die Signatur bauen (feste Vorlage, ohne KI). Speichert nichts.
     /// </summary>
     string BuildSignature(SignatureAnswers @answers);
@@ -2708,6 +2730,19 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeAttachmentData.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_attachment(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), FfiConverterUInt32.INSTANCE.Lower(@index), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Alle Anhänge auf einen Blick, die neuesten zuerst. `search` sucht im Dateinamen, im Absender
+    /// und im Betreff. Mails aus Papierkorb und Spam bleiben draußen, ebenso Bilder aus Signaturen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<AttachmentEntry> AttachmentOverview(string? @search) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeAttachmentEntry.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_attachment_overview(thisPtr, FfiConverterOptionalString.INSTANCE.Lower(@search), ref _status)
 )));
     }
     
@@ -3727,6 +3762,89 @@ class FfiConverterTypeAttachmentData: FfiConverterRustBuffer<AttachmentData> {
     public override void Write(AttachmentData value, BigEndianStream stream) {
             FfiConverterString.INSTANCE.Write(value.@name, stream);
             FfiConverterByteArray.INSTANCE.Write(value.@data, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Ein Anhang in der Übersicht aller Anhänge, mit der Mail, in der er steckt.
+/// </summary>
+/// <param name="index">
+/// Stelle des Anhangs in seiner Mail, für [`MailEngine::attachment`].
+/// </param>
+/// <param name="kind">
+/// Grobe Sorte für Filter und Symbol: `pdf`, `image`, `document` oder `other`.
+/// </param>
+/// <param name="sender">
+/// Absender (in „Gesendet“: „An: …“).
+/// </param>
+public record AttachmentEntry (
+    long @messageId, 
+    /// <summary>
+    /// Stelle des Anhangs in seiner Mail, für [`MailEngine::attachment`].
+    /// </summary>
+    uint @index, 
+    string @name, 
+    string @mimeType, 
+    string @sizeLabel, 
+    /// <summary>
+    /// Grobe Sorte für Filter und Symbol: `pdf`, `image`, `document` oder `other`.
+    /// </summary>
+    string @kind, 
+    /// <summary>
+    /// Absender (in „Gesendet“: „An: …“).
+    /// </summary>
+    string @sender, 
+    string @subject, 
+    string @dateLabel, 
+    long @timestamp
+) {
+}
+
+class FfiConverterTypeAttachmentEntry: FfiConverterRustBuffer<AttachmentEntry> {
+    public static FfiConverterTypeAttachmentEntry INSTANCE = new FfiConverterTypeAttachmentEntry();
+
+    public override AttachmentEntry Read(BigEndianStream stream) {
+        return new AttachmentEntry(
+            @messageId: FfiConverterInt64.INSTANCE.Read(stream),
+            @index: FfiConverterUInt32.INSTANCE.Read(stream),
+            @name: FfiConverterString.INSTANCE.Read(stream),
+            @mimeType: FfiConverterString.INSTANCE.Read(stream),
+            @sizeLabel: FfiConverterString.INSTANCE.Read(stream),
+            @kind: FfiConverterString.INSTANCE.Read(stream),
+            @sender: FfiConverterString.INSTANCE.Read(stream),
+            @subject: FfiConverterString.INSTANCE.Read(stream),
+            @dateLabel: FfiConverterString.INSTANCE.Read(stream),
+            @timestamp: FfiConverterInt64.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(AttachmentEntry value) {
+        return 0
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@messageId)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@index)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@name)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@mimeType)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@sizeLabel)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@kind)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@sender)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@subject)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@dateLabel)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@timestamp);
+    }
+
+    public override void Write(AttachmentEntry value, BigEndianStream stream) {
+            FfiConverterInt64.INSTANCE.Write(value.@messageId, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@index, stream);
+            FfiConverterString.INSTANCE.Write(value.@name, stream);
+            FfiConverterString.INSTANCE.Write(value.@mimeType, stream);
+            FfiConverterString.INSTANCE.Write(value.@sizeLabel, stream);
+            FfiConverterString.INSTANCE.Write(value.@kind, stream);
+            FfiConverterString.INSTANCE.Write(value.@sender, stream);
+            FfiConverterString.INSTANCE.Write(value.@subject, stream);
+            FfiConverterString.INSTANCE.Write(value.@dateLabel, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@timestamp, stream);
     }
 }
 
@@ -4996,6 +5114,9 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
 /// <param name="important">
 /// Für den Filter „Wichtig“: markiert oder wartet auf eine Antwort von dir.
 /// </param>
+/// <param name="thread_id">
+/// Kennung der Unterhaltung: Mails mit derselben Kennung gehören zusammen (Antworten aufeinander).
+/// </param>
 public record MessageRow (
     long @id, 
     long @accountId, 
@@ -5026,7 +5147,11 @@ public record MessageRow (
     /// <summary>
     /// Für den Filter „Wichtig“: markiert oder wartet auf eine Antwort von dir.
     /// </summary>
-    bool @important
+    bool @important, 
+    /// <summary>
+    /// Kennung der Unterhaltung: Mails mit derselben Kennung gehören zusammen (Antworten aufeinander).
+    /// </summary>
+    string @threadId
 ) {
 }
 
@@ -5051,7 +5176,8 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             @hasAttachments: FfiConverterBoolean.INSTANCE.Read(stream),
             @categories: FfiConverterSequenceTypeCategory.INSTANCE.Read(stream),
             @section: FfiConverterString.INSTANCE.Read(stream),
-            @important: FfiConverterBoolean.INSTANCE.Read(stream)
+            @important: FfiConverterBoolean.INSTANCE.Read(stream),
+            @threadId: FfiConverterString.INSTANCE.Read(stream)
         );
     }
 
@@ -5073,7 +5199,8 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@hasAttachments)
             + FfiConverterSequenceTypeCategory.INSTANCE.AllocationSize(value.@categories)
             + FfiConverterString.INSTANCE.AllocationSize(value.@section)
-            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@important);
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@important)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@threadId);
     }
 
     public override void Write(MessageRow value, BigEndianStream stream) {
@@ -5094,6 +5221,7 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             FfiConverterSequenceTypeCategory.INSTANCE.Write(value.@categories, stream);
             FfiConverterString.INSTANCE.Write(value.@section, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@important, stream);
+            FfiConverterString.INSTANCE.Write(value.@threadId, stream);
     }
 }
 
@@ -6485,7 +6613,11 @@ public enum SidebarIcon: int {
     /// <summary>
     /// Kategorie; der Punkt bekommt die Farbe aus `SidebarItem.color`.
     /// </summary>
-    Category
+    Category,
+    /// <summary>
+    /// Übersicht aller Anhänge.
+    /// </summary>
+    Attachment
 }
 
 class FfiConverterTypeSidebarIcon: FfiConverterRustBuffer<SidebarIcon> {
@@ -6774,6 +6906,48 @@ class FfiConverterSequenceTypeAttachment: FfiConverterRustBuffer<List<Attachment
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeAttachment.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeAttachmentEntry: FfiConverterRustBuffer<List<AttachmentEntry>> {
+    public static FfiConverterSequenceTypeAttachmentEntry INSTANCE = new FfiConverterSequenceTypeAttachmentEntry();
+
+    public override List<AttachmentEntry> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<AttachmentEntry>(length);
+        var readFn = FfiConverterTypeAttachmentEntry.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<AttachmentEntry> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeAttachmentEntry.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<AttachmentEntry> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeAttachmentEntry.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

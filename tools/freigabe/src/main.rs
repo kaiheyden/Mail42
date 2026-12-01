@@ -23,6 +23,10 @@ const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STA
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.is_empty() {
+        // Doppelklick ohne Angaben: das Schlüsselpaar der Firma erzeugen, mit Erklärung.
+        return first_setup();
+    }
     let result = match args.first().map(String::as_str) {
         Some("schluessel") if args.len() == 2 => new_key(Path::new(&args[1])),
         Some("freigeben") if args.len() == 7 || args.len() == 8 => release(
@@ -43,6 +47,56 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Der Weg für Menschen: Programm doppelt anklicken, zwei Dateien entstehen daneben.
+fn first_setup() -> ExitCode {
+    let folder = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| Path::new(".").to_path_buf());
+    let secret = folder.join("Mail42-Update-Schluessel-GEHEIM.txt");
+    let public = folder.join("Mail42-Schluessel-oeffentlich.txt");
+    println!("Mail42: Schlüssel für sichere Updates");
+    println!("=====================================");
+    println!();
+    let code = if secret.exists() {
+        println!("Hier liegt schon ein Schlüssel: {}", secret.display());
+        println!(
+            "Es wird kein neuer erzeugt, sonst bekämen die bisherigen Apps keine Updates mehr."
+        );
+        ExitCode::FAILURE
+    } else {
+        match new_key(&secret) {
+            Ok(()) => {
+                let key = read_key(&secret)
+                    .map(|k| B64.encode(k.verifying_key().as_bytes()))
+                    .unwrap_or_default();
+                let _ = std::fs::write(&public, &key);
+                println!();
+                println!("Fertig. Es gibt jetzt zwei Dateien neben diesem Programm:");
+                println!();
+                println!("1. Mail42-Update-Schluessel-GEHEIM.txt");
+                println!("   Das ist der Firmenstempel für Updates. Den Inhalt im Passwort-Manager ablegen,");
+                println!(
+                    "   eine Kopie auf einen USB-Stick an einen sicheren Ort. Niemandem schicken."
+                );
+                println!("   Danach die Datei von diesem Rechner löschen.");
+                println!();
+                println!("2. Mail42-Schluessel-oeffentlich.txt");
+                println!("   Damit prüft Mail42 den Stempel. Diese Datei ist nicht geheim und darf weitergegeben werden.");
+                ExitCode::SUCCESS
+            }
+            Err(text) => {
+                eprintln!("{text}");
+                ExitCode::FAILURE
+            }
+        }
+    };
+    println!();
+    println!("Zum Schließen die Eingabetaste drücken.");
+    let _ = std::io::stdin().read_line(&mut String::new());
+    code
 }
 
 fn new_key(file: &Path) -> Result<(), String> {

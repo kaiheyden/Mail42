@@ -676,6 +676,39 @@ try {
         Need (Wait-For { if (-not (Find-One (ById "UndoSendChoice") $script:Main)) { $true } } 6) "Nach dem Ausschalten von Pro bleibt die Bedenkzeit sichtbar" | Out-Null
     }
 
+    Test "Abwesenheitsnotiz: einschalten, Text bleibt, ausschalten" {
+        function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
+        function Open-Away {
+            Click (Need (Wait-For { Find-One (ById "AccountAway") $script:Main } 10) "Am Konto fehlt der Knopf 'Abwesenheit'")
+            return (Need (Wait-For { Find-One (ById "OooActive") $script:Main } 10) "Der Dialog für die Abwesenheitsnotiz geht nicht auf")
+        }
+        Open-Nav "settings"
+        $switch = Open-Away
+        # Einschalten ohne Text wird abgelehnt.
+        $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Speichern")) $script:Main) "Im Dialog fehlt 'Speichern'")
+        Need (Wait-For { $s = Find-One (ById "OooStatus") $script:Main; if ($s -and (Name-Of $s) -like "*Text*") { $s } } 6) "Eine Notiz ohne Text wurde nicht abgelehnt" | Out-Null
+        Set-Value (Need (Find-One (ById "OooSubject") $script:Main) "Das Feld 'Betreff' fehlt") "Bin im Urlaub"
+        Set-Value (Need (Find-One (ById "OooText") $script:Main) "Das Feld 'Text' fehlt") "Ich bin ab 7. Januar wieder da."
+        Start-Sleep -Milliseconds 300
+        Save-Shot "abwesenheit.png"
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Speichern")) $script:Main) "Im Dialog fehlt 'Speichern'")
+        Need (Wait-For { if (-not (Find-One (ById "OooActive") $script:Main)) { $true } } 8) "Der Dialog schließt sich nach dem Speichern nicht" | Out-Null
+
+        # Wieder öffnen: eingeschaltet, Text ist noch da. Dann ausschalten.
+        $switch = Open-Away
+        if ($switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne [System.Windows.Automation.ToggleState]::On) { throw "Die Notiz ist nach dem Speichern nicht eingeschaltet" }
+        $text = (Need (Find-One (ById "OooText") $script:Main) "Das Feld 'Text' fehlt").GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+        if ($text -notlike "*7. Januar*") { throw "Der Text der Notiz ist weg: '$text'" }
+        $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Speichern")) $script:Main) "Im Dialog fehlt 'Speichern'")
+        Need (Wait-For { if (-not (Find-One (ById "OooActive") $script:Main)) { $true } } 8) "Der Dialog schließt sich nach dem Ausschalten nicht" | Out-Null
+        $switch = Open-Away
+        if ($switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne [System.Windows.Automation.ToggleState]::Off) { throw "Die Notiz lässt sich nicht ausschalten" }
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main) "Im Dialog fehlt 'Abbrechen'")
+        Need (Wait-For { if (-not (Find-One (ById "OooActive") $script:Main)) { $true } } 8) "Der Dialog schließt sich nicht" | Out-Null
+    }
+
     Test "Kompakte Liste zeigt mehr Mails" {
         Open-Nav "all-inboxes"
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht" | Out-Null
@@ -860,16 +893,88 @@ try {
         Need (Wait-For { Find-One (ByName "Von diesem Newsletter hast du dich abgemeldet.") $script:Main } 6) "Nach dem Abmelden fehlt die Bestätigung an der Mail" | Out-Null
         Start-Sleep -Milliseconds 500
         Save-Shot "abmelden.png"
-        # Eine normale Mail bietet kein Abmelden an.
+        # Eine normale Mail (zurück im Fokus) bietet kein Abmelden an.
+        Click (Need (Find-One (ById "ChipAll") $script:Main) "Der Bereich 'Fokus' fehlt")
+        Need (Wait-For { if ((Get-Rows) | Where-Object { (Name-Of $_) -like "Anna Schmidt*" }) { $true } } 8) "Zurück im Fokus fehlt die normale Post" | Out-Null
         Open-Row (Get-Rows)[0] | Out-Null
         Start-Sleep -Seconds 1
         if (Find-One (ById "Unsubscribe") $script:Main) { throw "Auch eine normale Mail bietet 'Abmelden' an" }
     }
 
+    Test "Auftrag aus Mail: Kunde wird erkannt, kopieren für ES Office" {
+        Open-Nav "all-inboxes"
+        $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "Anna Schmidt*" } | Select-Object -First 1 } 10) "Die Mail von Anna Schmidt steht nicht im Eingang"
+        Open-Row $row | Out-Null
+        Click (Need (Wait-For { Find-One (ById "ActionOrder") $script:Main } 8) "Über der Mail fehlt der Knopf 'Auftrag'")
+        $customer = Need (Wait-For { Find-One (ById "OrderCustomer") $script:Main } 10) "Der Dialog 'Auftrag aus Mail' geht nicht auf"
+        $name = $customer.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+        if ($name -ne "Anna Schmidt") { throw "Als Kunde steht '$name' statt Anna Schmidt da" }
+        $text = (Need (Find-One (ById "OrderText") $script:Main) "Das Feld 'Anliegen' fehlt").GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+        if ($text -notlike "*Videoüberwachung*") { throw "Das Anliegen aus der Mail fehlt" }
+        Start-Sleep -Milliseconds 300
+        Save-Shot "auftrag-aus-mail.png"
+        # Ohne eingerichteten Leitstand: klare Meldung, der Dialog bleibt offen.
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "An Leitstand senden")) $script:Main) "Im Dialog fehlt 'An Leitstand senden'")
+        Need (Wait-For { $s = Find-One (ById "OrderStatus") $script:Main; if ($s -and (Name-Of $s) -like "*noch nicht eingerichtet*") { $s } } 6) "Ohne eingerichteten Leitstand kommt keine klare Meldung" | Out-Null
+        Need (Wait-For { Find-One (ById "OrderUrl") $script:Main } 6) "Die Felder zum Einrichten klappen nicht auf" | Out-Null
+        # Kopieren für ES Office: Der Auftrag liegt als Text in der Zwischenablage.
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Für ES Office kopieren")) $script:Main) "Im Dialog fehlt 'Für ES Office kopieren'")
+        Need (Wait-For { if (-not (Find-One (ById "OrderCustomer") $script:Main)) { $true } } 8) "Der Dialog schließt sich nach dem Kopieren nicht" | Out-Null
+        $clip = ""
+        try { $clip = [System.Windows.Forms.Clipboard]::GetText() } catch { }
+        if ($clip -notlike "Kunde: Anna Schmidt*") { throw "In der Zwischenablage steht nicht der Auftrag: '$($clip.Substring(0, [Math]::Min(60, $clip.Length)))'" }
+    }
+
+    Test "Suche mit Filtern: Anhang, Zeitraum, Absender, Konto" {
+        function Hits { @(Get-Rows).Count }
+        Open-Nav "all-inboxes"
+        $box = Need (Find-One (ById "SearchBox") $script:Main) "Das Suchfeld fehlt"
+        $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("e")
+        $attachment = Need (Wait-For { Find-One (ById "FilterAttachment") $script:Main } 10) "In der Trefferliste fehlen die Filter"
+        Need (Wait-For { if ((Hits) -ge 4) { $true } } 8) "Die Suche nach 'e' findet zu wenig" | Out-Null
+        $all = Hits
+
+        # Mit Anhang: weniger Treffer, wieder aus: alle.
+        Click $attachment
+        Need (Wait-For { $n = Hits; if ($n -gt 0 -and $n -lt $all) { $true } } 8) "'Mit Anhang' grenzt die Treffer nicht ein" | Out-Null
+        Start-Sleep -Milliseconds 300
+        Save-Shot "suche-filter.png"
+        Click $attachment
+        Need (Wait-For { if ((Hits) -eq $all) { $true } } 8) "Ohne 'Mit Anhang' kommen nicht wieder alle Treffer" | Out-Null
+
+        # Zeitraum: heute.
+        Click (Need (Find-One (ById "FilterPeriod") $script:Main) "Der Filter 'Zeitraum' fehlt")
+        Activate (Need (Menu-Entry "Heute") "Im Menü 'Zeitraum' fehlt 'Heute'")
+        Need (Wait-For { $n = Hits; if ($n -gt 0 -and $n -lt $all) { $true } } 8) "'Heute' grenzt die Treffer nicht ein" | Out-Null
+        Click (Need (Find-One (ById "FilterPeriod") $script:Main) "Der Filter 'Zeitraum' fehlt")
+        Activate (Need (Menu-Entry "Jederzeit") "Im Menü 'Zeitraum' fehlt 'Jederzeit'")
+        Need (Wait-For { if ((Hits) -eq $all) { $true } } 8) "'Jederzeit' bringt nicht wieder alle Treffer" | Out-Null
+
+        # Absender: einer aus den Treffern.
+        Click (Need (Find-One (ById "FilterSender") $script:Main) "Der Filter 'Absender' fehlt")
+        Click (Need (Menu-Entry "Anna Schmidt") "Im Menü 'Absender' fehlt Anna Schmidt")
+        Need (Wait-For { $r = @(Get-Rows); if ($r.Count -gt 0 -and $r.Count -lt $all -and -not ($r | Where-Object { (Name-Of $_) -notlike "Anna Schmidt*" })) { $true } } 8) "Der Filter 'Absender' zeigt nicht nur Mails von Anna Schmidt" | Out-Null
+        Click (Need (Find-One (ById "FilterSender") $script:Main) "Der Filter 'Absender' fehlt")
+        Click (Need (Menu-Entry "Alle Absender") "Im Menü 'Absender' fehlt 'Alle Absender'")
+        Need (Wait-For { if ((Hits) -eq $all) { $true } } 8) "'Alle Absender' bringt nicht wieder alle Treffer" | Out-Null
+
+        # Konto: Das Menü nennt das Demo-Konto.
+        Click (Need (Find-One (ById "FilterAccount") $script:Main) "Der Filter 'Konto' fehlt")
+        Need (Menu-Entry "Alle Konten") "Im Menü 'Konto' fehlt 'Alle Konten'" | Out-Null
+        try { [System.Windows.Forms.SendKeys]::SendWait("{ESC}") } catch { }
+
+        # Suche leeren: zurück im Eingang, die Filter sind weg.
+        $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("")
+        Need (Wait-For { if (-not (Find-One (ById "FilterAttachment") $script:Main)) { $true } } 8) "Nach dem Leeren der Suche stehen die Filter noch da" | Out-Null
+    }
+
     Test "Fokus-Posteingang: Newsletter liegen unter 'Sonstige', abschaltbar" {
-        function Newsletter { (Get-Rows) | Where-Object { (Name-Of $_) -like "*Neue Norm*" } | Select-Object -First 1 }
+        function Newsletter { (Get-Rows) | Where-Object { (Name-Of $_) -like "Sicherheitstechnik aktuell*" } | Select-Object -First 1 }
         Open-Nav "all-inboxes"
         $other = Need (Wait-For { Find-One (ById "ChipOther") $script:Main } 10) "Im Eingang fehlt der Bereich 'Sonstige'"
+        # Ein früherer Test kann 'Sonstige' offen gelassen haben: mit 'Fokus' beginnen.
+        Click (Need (Find-One (ById "ChipAll") $script:Main) "Der Bereich 'Fokus' fehlt")
+        Start-Sleep -Milliseconds 500
         Need (Wait-For { if ((Get-Rows).Count -gt 0) { $true } } 8) "Der Eingang ist leer" | Out-Null
         if (Newsletter) { throw "Der Newsletter steht zwischen der normalen Post" }
         Start-Sleep -Milliseconds 300
@@ -907,6 +1012,8 @@ try {
             Start-Sleep -Milliseconds 350
         }
         Open-Nav "all-inboxes"
+        Click (Need (Wait-For { Find-One (ById "ChipAll") $script:Main } 10) "Über der Liste fehlt 'Fokus'")
+        Start-Sleep -Milliseconds 500
         $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -notlike "*Einladung*" } | Select-Object -Skip 1 -First 1 } 10) "Im Eingang stehen keine Mails"
         $name = Name-Of $row
         if (Find-One (ById "QuickDelete") $script:Main) { throw "Die Schnellaktionen sind sichtbar, ohne dass die Maus auf einer Mail steht" }
@@ -929,9 +1036,11 @@ try {
         # Dort holt derselbe Knopf sie sofort zurück.
         Hover $parked
         Click (Need (Wait-For { Find-One (ById "QuickSnooze") $script:Main } 5) "Unter 'Zurückgestellt' fehlt der Knopf zum Zurückholen")
-        Need (Wait-For { if (-not (Find-Row $name)) { $true } } 8) "Die zurückgeholte Mail steht noch unter 'Zurückgestellt'" | Out-Null
-        Open-Nav "all-inboxes"
-        $row = Need (Wait-For { Find-Row $name } 8) "Die zurückgeholte Mail fehlt im Eingang"
+        # 'Zurückgestellt' ist jetzt leer: Der Eintrag links verschwindet, und Mail42 geht von selbst in den Eingang.
+        Need (Wait-For { if (-not (Find-One (ById "Nav_smart:snoozed") $script:Main)) { $true } } 8) "Der Eintrag 'Zurückgestellt' bleibt stehen, obwohl nichts mehr darin liegt" | Out-Null
+        $row = Need (Wait-For { Find-Row $name } 10) "Die zurückgeholte Mail fehlt im Eingang"
+        $title = Find-One (ById "MailboxTitle") $script:Main
+        if ($title -and (Name-Of $title) -ne "Eingang") { throw "Nach dem Zurückholen steht die Liste nicht im Eingang, sondern in '$(Name-Of $title)'" }
 
         # Archivieren direkt an der Zeile, dann rückgängig.
         Hover $row

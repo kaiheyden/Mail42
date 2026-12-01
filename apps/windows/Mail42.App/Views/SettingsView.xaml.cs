@@ -67,6 +67,7 @@ public sealed partial class SettingsView : UserControl
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             FrameworkElement mark = new Ellipse { Width = 10, Height = 10, Margin = new Thickness(9, 0, 9, 0), Fill = Ui.Brush(a.color), VerticalAlignment = VerticalAlignment.Center };
             try
             {
@@ -95,9 +96,25 @@ public sealed partial class SettingsView : UserControl
             sign.Click += EditSignature_Click;
             Grid.SetColumn(sign, 3);
             row.Children.Add(sign);
+            var away = new Button { Content = "Abwesenheit", Tag = a };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(away, "AccountAway");
+            ToolTipService.SetToolTip(away, "Abwesenheitsnotiz: automatisch antworten, solange du nicht da bist");
+            away.Click += async (_, _) =>
+            {
+                try
+                {
+                    await OutOfOfficeDialog.ShowAsync(XamlRoot, ActualTheme, a);
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("Abwesenheitsnotiz: " + ex);
+                }
+            };
+            Grid.SetColumn(away, 4);
+            row.Children.Add(away);
             var remove = new Button { Content = "Entfernen", Tag = a };
             remove.Click += Remove_Click;
-            Grid.SetColumn(remove, 4);
+            Grid.SetColumn(remove, 5);
             row.Children.Add(remove);
             AccountList.Children.Add(row);
         }

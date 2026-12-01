@@ -814,3 +814,52 @@ pub struct DavConnection {
     /// Warum der letzte Abgleich gescheitert ist. Sonst leer.
     pub error: String,
 }
+
+/// Abwesenheitsnotiz eines Kontos. Sie liegt auf dem Mailserver und antwortet auch, wenn Mail42 aus ist.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct OutOfOffice {
+    /// Falsch, wenn dieses Konto die Notiz nicht über Mail42 einstellen kann; `hint` sagt, warum.
+    pub supported: bool,
+    /// Ein Satz zur Erklärung für die Oberfläche.
+    pub hint: String,
+    pub active: bool,
+    pub subject: String,
+    pub text: String,
+    /// Erster Tag als `2026-12-20`, leer = ab sofort.
+    pub from_day: String,
+    /// Letzter Tag als `2027-01-06`, leer = bis zum Abschalten.
+    pub until_day: String,
+}
+
+/// „Auftrag aus Mail“: Was Mail42 aus einer Kundenmail für einen Auftrag herausgelesen hat.
+/// Alles lässt sich vor der Übergabe ändern.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct OrderDraft {
+    pub message_id: i64,
+    /// Name des Absenders.
+    pub customer: String,
+    pub company: String,
+    pub email: String,
+    pub phone: String,
+    pub address: String,
+    pub subject: String,
+    /// Das Anliegen: der Text der Mail ohne zitierte ältere Mails.
+    pub text: String,
+    /// Wann die Mail kam, zum Lesen („Dienstag, 1. Dezember 2026 um 19:46“).
+    pub received: String,
+    /// Derselbe Zeitpunkt für Programme (ISO 8601).
+    pub received_iso: String,
+    /// Kennung der Mail (Message-ID), damit der Leitstand doppelte Übergaben erkennt.
+    pub message_header: String,
+    /// Namen der Anhänge.
+    pub attachments: Vec<String>,
+}
+
+/// Wohin „Auftrag aus Mail“ übergibt.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct OrderSetup {
+    /// Adresse auf dem eigenen Server, leer = noch nicht eingerichtet.
+    pub url: String,
+    /// Ob ein Zugangsschlüssel hinterlegt ist (er selbst verlässt den Schlüsselbund nicht).
+    pub has_token: bool,
+}

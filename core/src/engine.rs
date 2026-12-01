@@ -2152,6 +2152,178 @@ impl MailEngine {
         crate::dav::remove(&self.store(), connection_id)
     }
 
+    // ---------- Auftrag aus Mail ----------
+
+    /// Liest aus einer Kundenmail heraus, was ein Auftrag braucht: Kunde, Firma, Telefon, Anschrift,
+    /// Anliegen. Das Adressbuch hat Vorrang vor dem, was in der Mail steht.
+    pub fn order_from_message(&self, message_id: i64) -> Result<OrderDraft> {
+        use mail_parser::MimeHeaders as _;
+        let (row, _account, raw) = self.loaded(message_id)?;
+        let parsed = mime::parse(&raw);
+        let text = parsed
+            .as_ref()
+            .and_then(|m| m.body_text(0).map(|t| t.into_owned()))
+            .unwrap_or_default();
+        let attachments = parsed
+            .as_ref()
+            .map(|m| {
+                m.attachments()
+                    .filter_map(|a| a.attachment_name().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let s = self.store();
+        let known = crate::contacts::by_email(&s, &row.from_email)?;
+        let pick = |own: Option<String>, found: String| {
+            own.filter(|v| !v.trim().is_empty()).unwrap_or(found)
+        };
+        let received_iso = chrono::DateTime::from_timestamp(row.date, 0)
+            .map(|t| t.with_timezone(&Local).to_rfc3339())
+            .unwrap_or_default();
+        Ok(OrderDraft {
+            message_id,
+            customer: pick(
+                known.as_ref().map(|c| c.name.clone()),
+                if row.from_name.trim().is_empty() {
+                    row.from_email.clone()
+                } else {
+                    row.from_name.clone()
+                },
+            ),
+            company: pick(
+                known.as_ref().map(|c| c.company.clone()),
+                crate::order::company(&text),
+            ),
+            email: row.from_email.clone(),
+            phone: pick(
+                known.as_ref().and_then(|c| c.phones.first().cloned()),
+                crate::order::phone(&text),
+            ),
+            address: pick(
+                known.as_ref().map(|c| c.address.replace('\n', ", ")),
+                crate::order::address(&text),
+            ),
+            subject: row.subject.clone(),
+            text: crate::order::request(&text),
+            received: format::long_date(row.date),
+            received_iso,
+            message_header: s.message_id_header(message_id),
+            attachments,
+        })
+    }
+
+    /// Der Auftrag als lesbarer Text, zum Einfügen in ES Office.
+    pub fn order_text(&self, draft: OrderDraft) -> String {
+        crate::order::as_text(&draft)
+    }
+
+    pub fn order_setup(&self) -> OrderSetup {
+        let s = self.store();
+        OrderSetup {
+            url: s.setting(crate::order::URL_SETTING).unwrap_or_default(),
+            has_token: secrets::password(&s, crate::order::SECRET_ID)
+                .map(|t| !t.is_empty())
+                .unwrap_or(false),
+        }
+    }
+
+    /// Adresse und Zugangsschlüssel für die Übergabe an den Leitstand. `token` leer lassen = unverändert,
+    /// ein einzelnes „-“ löscht ihn.
+    pub fn set_order_setup(&self, url: String, token: String) -> Result<OrderSetup> {
+        crate::order::check_url(&url)?;
+        {
+            let s = self.store();
+            s.set_setting(crate::order::URL_SETTING, url.trim())?;
+            match token.trim() {
+                "" => {}
+                "-" => secrets::delete_password(&s, crate::order::SECRET_ID),
+                t => secrets::set_password(&s, crate::order::SECRET_ID, t)?,
+            }
+        }
+        Ok(self.order_setup())
+    }
+
+    /// Übergibt den Auftrag an den Leitstand und gibt einen Satz für die Meldung zurück.
+    pub fn send_order(&self, draft: OrderDraft) -> Result<String> {
+        let (url, token) = {
+            let s = self.store();
+            (
+                s.setting(crate::order::URL_SETTING).unwrap_or_default(),
+                secrets::password(&s, crate::order::SECRET_ID).unwrap_or_default(),
+            )
+        };
+        let said = crate::order::send(&url, &token, &draft, env!("CARGO_PKG_VERSION"))?;
+        // Merken, dass diese Mail schon übergeben wurde.
+        self.store()
+            .set_setting(&format!("order_sent:{}", draft.message_id), &said)?;
+        Ok(said)
+    }
+
+    // ---------- Abwesenheitsnotiz ----------
+
+    /// Die Abwesenheitsnotiz dieses Kontos, so wie sie auf dem Mailserver steht.
+    /// Kann das Konto sie nicht über Mail42 einstellen, ist `supported` falsch und `hint` sagt, warum.
+    pub fn out_of_office(&self, account_id: i64) -> Result<OutOfOffice> {
+        let account = self.store().account(account_id)?;
+        if account.kind == AccountKind::Demo {
+            let saved = self.store().setting(&format!("out_of_office:{account_id}"));
+            let (mut state, _) = crate::sieve::read_script(saved.as_deref().unwrap_or_default());
+            state.supported = true;
+            state.active = saved.is_some_and(|s| s.starts_with("# aktiv"));
+            state.hint = "Beispielkonto: Die Notiz wird nur zum Ausprobieren gespeichert.".into();
+            return Ok(state);
+        }
+        let unsupported = |hint: String| {
+            Ok(OutOfOffice {
+                hint,
+                ..OutOfOffice::default()
+            })
+        };
+        let password = match self.sieve_password(account_id)? {
+            Some(p) => p,
+            None => {
+                return unsupported(
+                    "Bei diesem Anbieter stellst du die Abwesenheitsnotiz im Webmail ein (Google Mail oder Outlook im Browser).".into(),
+                )
+            }
+        };
+        match crate::sieve::load(&self.sieve_params(&account, &password)) {
+            Ok(state) => Ok(state),
+            Err(Mail42Error::Connection(why)) => unsupported(why),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Speichert die Notiz und schaltet sie ein oder aus. Gibt den neuen Stand zurück.
+    pub fn set_out_of_office(&self, account_id: i64, state: OutOfOffice) -> Result<OutOfOffice> {
+        let account = self.store().account(account_id)?;
+        if account.kind == AccountKind::Demo {
+            if state.active && state.text.trim().is_empty() {
+                return Err(Mail42Error::InvalidInput(
+                    "Bitte einen Text für die Abwesenheitsnotiz schreiben.".into(),
+                ));
+            }
+            let script = crate::sieve::script(&state, &[], "");
+            let head = if state.active { "# aktiv\n" } else { "# aus\n" };
+            self.store().set_setting(
+                &format!("out_of_office:{account_id}"),
+                &format!("{head}{script}"),
+            )?;
+            return self.out_of_office(account_id);
+        }
+        let password = self.sieve_password(account_id)?.ok_or_else(|| {
+            Mail42Error::InvalidInput(
+                "Bei diesem Anbieter stellst du die Abwesenheitsnotiz im Webmail ein.".into(),
+            )
+        })?;
+        crate::sieve::save(
+            &self.sieve_params(&account, &password),
+            &state,
+            std::slice::from_ref(&account.email),
+        )?;
+        self.out_of_office(account_id)
+    }
+
     /// Gleicht Kalender und Adressbücher jetzt mit ihren Servern ab und sagt in einem Satz, was passiert ist.
     pub fn sync_calendars(&self) -> Result<String> {
         let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
@@ -2540,6 +2712,37 @@ impl MailEngine {
             message,
             undo_seconds: imap_sync::UNDO_SECONDS as u32,
         })
+    }
+
+    /// Das Passwort des Kontos; `None` bei der modernen Anmeldung (Google, Microsoft).
+    fn sieve_password(&self, account_id: i64) -> Result<Option<String>> {
+        let scope = self.store().scope();
+        Ok(
+            match oauth::credential(&self.store, &scope, account_id, &oauth::endpoints)? {
+                Credential::Password(p) => Some(p),
+                Credential::Bearer(_) => None,
+            },
+        )
+    }
+
+    fn sieve_params<'a>(
+        &self,
+        account: &'a crate::store::AccountRow,
+        password: &'a str,
+    ) -> crate::sieve::Params<'a> {
+        // Üblich ist Port 4190; für Tests und Sonderfälle lässt er sich im Datenordner umstellen.
+        let port = self
+            .store()
+            .setting("sieve_port")
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(4190);
+        crate::sieve::Params {
+            host: &account.imap_host,
+            port,
+            security: account.imap_security,
+            username: &account.username,
+            password,
+        }
     }
 
     fn change_flags(&self, id: i64, seen: Option<bool>, flagged: Option<bool>) -> Result<()> {
@@ -3511,6 +3714,101 @@ mod tests {
         assert_eq!(plain.len(), rows.len());
         assert!(plain.iter().all(|r| !r.bulk && r.section != "Wichtig"));
         assert!(plain.windows(2).all(|w| w[0].timestamp >= w[1].timestamp));
+    }
+
+    #[test]
+    fn search_filters_narrow_the_hits() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let all = e.messages("everything".into(), Some("e".into())).unwrap();
+        let with = e
+            .messages("everything".into(), Some("e hat:anhang".into()))
+            .unwrap();
+        assert!(!with.is_empty() && with.len() < all.len());
+        assert!(with.iter().all(|m| m.has_attachments));
+        let anna = e
+            .messages("everything".into(), Some("von:anna".into()))
+            .unwrap();
+        assert!(!anna.is_empty());
+        assert!(anna.iter().all(|m| m.sender.contains("Anna")));
+        let today = e
+            .messages("everything".into(), Some("seit:heute".into()))
+            .unwrap();
+        let ever = e
+            .messages("everything".into(), Some("seit:3650".into()))
+            .unwrap();
+        assert!(!today.is_empty() && today.len() < ever.len());
+        let account = e.accounts().unwrap()[0].id;
+        let mine = e
+            .messages("everything".into(), Some(format!("konto:{account}")))
+            .unwrap();
+        assert_eq!(mine.len(), ever.len());
+        assert!(e
+            .messages("everything".into(), Some("konto:999999".into()))
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn out_of_office_on_the_demo_account() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let account = e.accounts().unwrap()[0].id;
+        let before = e.out_of_office(account).unwrap();
+        assert!(before.supported && !before.active && before.text.is_empty());
+        let mut wanted = OutOfOffice {
+            active: true,
+            subject: "Bin im Urlaub".into(),
+            from_day: "2026-12-20".into(),
+            until_day: "2027-01-06".into(),
+            ..OutOfOffice::default()
+        };
+        assert!(e.set_out_of_office(account, wanted.clone()).is_err()); // ohne Text
+        wanted.text = "Ich bin ab 7. Januar wieder da.".into();
+        let on = e.set_out_of_office(account, wanted.clone()).unwrap();
+        assert!(on.active);
+        assert_eq!(on.text, wanted.text);
+        assert_eq!(on.until_day, "2027-01-06");
+        wanted.active = false;
+        let off = e.set_out_of_office(account, wanted).unwrap();
+        assert!(!off.active);
+        assert_eq!(off.subject, "Bin im Urlaub");
+    }
+
+    #[test]
+    fn order_is_read_from_a_customer_mail() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let inbox = e.messages("all-inboxes".into(), None).unwrap();
+        let anna = inbox.iter().find(|m| m.sender == "Anna Schmidt").unwrap();
+        let order = e.order_from_message(anna.id).unwrap();
+        assert_eq!(order.customer, "Anna Schmidt");
+        assert_eq!(order.email, anna.sender_email);
+        assert_eq!(order.subject, anna.subject);
+        assert!(order.text.contains("Videoüberwachung"));
+        assert!(
+            !order.company.is_empty(),
+            "Firma aus Adressbuch oder Signatur"
+        );
+        assert!(order.received_iso.starts_with("20"));
+        let text = e.order_text(order.clone());
+        assert!(text.starts_with("Kunde: Anna Schmidt\n"));
+        // Ohne eingerichtete Adresse gibt es eine klare Meldung statt eines stillen Fehlers.
+        assert!(!e.order_setup().has_token && e.order_setup().url.is_empty());
+        assert!(matches!(
+            e.send_order(order),
+            Err(Mail42Error::InvalidInput(_))
+        ));
+        assert!(e
+            .set_order_setup("http://leitstand.example/x".into(), String::new())
+            .is_err());
+        let setup = e
+            .set_order_setup(
+                "https://leitstand.example/api/auftraege".into(),
+                String::new(),
+            )
+            .unwrap();
+        assert_eq!(setup.url, "https://leitstand.example/api/auftraege");
     }
 
     #[test]

@@ -59,6 +59,16 @@ In dieser Reihenfolge, vor den übrigen Komfortfunktionen:
 
 Ausdrücklich nicht: Tastenkürzel wie in Outlook und Lesebestätigung.
 
+Stand 02.12.2026 früh:
+
+- Kalender und Kontakte: Monatsansicht, Termine, Einladungen zu- und absagen, Termin aus Mail, Adressbuch. Abgleich mit Servern über CalDAV und CardDAV (Nextcloud, mailbox.org, Posteo, Synology …), geprüft gegen einen Testserver. Google- und Microsoft-365-Kalender fehlen noch (brauchen eigene Anmeldung und ein echtes Postfach zum Testen). Geänderte Einzeltermine einer Serie vom Server werden gezeigt, lassen sich aber noch nicht bearbeiten.
+- Schnellaktionen an der Zeile (Archivieren, Zurückstellen, Löschen) und „Zurückgestellt“ in der Seitenleiste. Zurückstellen gilt bisher nur auf diesem Gerät.
+- Fokus-Posteingang: Wichtiges oben, Newsletter und Werbung unter „Sonstige“, im Ansicht-Menü abschaltbar.
+- Suche mit Filtern: Mit Anhang, Zeitraum, Absender, Konto. Wer mag, tippt `von:`, `hat:anhang`, `seit:7`, `ist:ungelesen`.
+- Abwesenheitsnotiz: liegt auf dem Mailserver (ManageSieve), geprüft gegen einen Dovecot-Testserver ohne Verschlüsselung; der verschlüsselte Weg ist gebaut, aber noch nicht gegen einen echten Server gelaufen. Bei Google und Microsoft 365 verweist Mail42 auf das Webmail.
+- Auftrag aus Mail: siehe docs/AUFTRAG-AUS-MAIL.md. Kopieren für ES Office geht sofort, der Leitstand braucht eine Annahmestelle.
+- Einstellungen in Normal und Pro.
+
 ## Entscheidungen zu Updates (Kai, 01.12.2026)
 
 - Den Update-Ordner auf dem Strato-Server richten wir ein.

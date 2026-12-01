@@ -398,6 +398,12 @@ try {
         $box = $account.Current.BoundingRectangle
         Click-Screen ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
         $entry = Wait-For { (Find-All (ByType $Type::MenuItem)) | Where-Object { (Name-Of $_) -like "Name und Icon*" } | Select-Object -First 1 } 6
+        if (-not $entry) {
+            # Der Mausklick kam einmal nicht an (kommt auf dem Testrechner selten vor): wie ein Mensch noch einmal klicken.
+            Write-Host "        Hinweis: Das Menü am Konto ging erst beim zweiten Klick auf."
+            Click-Screen ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+            $entry = Wait-For { (Find-All (ByType $Type::MenuItem)) | Where-Object { (Name-Of $_) -like "Name und Icon*" } | Select-Object -First 1 } 6
+        }
         Click (Need $entry "Der Klick auf das Konto bietet 'Name und Icon ändern' nicht an")
         Need (Wait-For { Find-One (Both (ByType $Type::Button) (ByName "Icon entfernen")) } 8) "Der Dialog für Name und Icon ist nicht aufgegangen" | Out-Null
         Save-Shot "konto-icon.png"

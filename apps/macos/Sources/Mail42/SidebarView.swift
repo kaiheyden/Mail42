@@ -17,6 +17,10 @@ struct SidebarNode: Identifiable {
     var children: [SidebarNode] = []
     var topMargin: CGFloat = 0
     var droppable = false
+    /// Art des Eintrags aus dem Kern (für Farbe und Größe in der eingeklappten Leiste).
+    var kindIcon: SidebarIcon?
+    /// Farbe des Kontos, zu dem der Eintrag gehört.
+    var accountColor = ""
 }
 
 /// Seitenleiste: „Neue Mail“, Startseite und Sammelordner, je Konto der Posteingang (die übrigen Ordner
@@ -102,6 +106,8 @@ struct SidebarView: View {
             for item in section.items {
                 var node = SidebarNode(id: item.key, kind: .item, title: item.title, icon: symbol(item.icon), color: item.color, unread: item.unread)
                 node.droppable = item.key.hasPrefix("folder:")
+                node.kindIcon = item.icon
+                node.accountColor = section.color
                 flat[item.key] = node
                 order.append(item.key)
                 if !item.parentKey.isEmpty && flat[item.parentKey] != nil { parentOf[item.key] = item.parentKey }
@@ -210,9 +216,38 @@ struct SidebarRow: View {
             if node.icon == "circle.fill" {
                 // Kategorien zeigen einen kleinen farbigen Punkt statt eines Symbols.
                 Circle().fill(node.color.isEmpty ? p.textSecondary : Color(hex: node.color)).frame(width: 9, height: 9)
+            } else if app.sidebarCollapsed {
+                // In der eingeklappten Leiste stehen die Symbole für sich: etwas größer und in einer ruhigen Farbe,
+                // an der man sie ohne Beschriftung wiedererkennt. Posteingänge tragen die Kontofarbe mit zartem Schein.
+                let tint = collapsedColor(p)
+                let inbox = node.kindIcon == .inbox && !node.accountColor.isEmpty
+                Image(systemName: node.icon).font(.system(size: 17)).foregroundColor(tint ?? p.textPrimary)
+                    .background {
+                        if inbox, let tint {
+                            Circle()
+                                .fill(RadialGradient(colors: [tint.opacity(0.43), tint.opacity(0.18), tint.opacity(0)],
+                                                     center: .center, startRadius: 0, endRadius: 20))
+                                .frame(width: 40, height: 40)
+                        }
+                    }
             } else {
                 Image(systemName: node.icon).font(.system(size: 14)).foregroundColor(p.textPrimary)
             }
+        }
+    }
+
+    private func collapsedColor(_ p: Palette) -> Color? {
+        switch node.kindIcon {
+        case .home: return p.textPrimary
+        case .inbox: return node.accountColor.isEmpty ? p.accent : Color(hex: node.accountColor)
+        case .unread: return p.accent
+        case .flagged: return p.flag
+        case .waiting: return Color(hex: "#9B7FE6")
+        case .attachment: return Color(hex: "#2FA9A0")
+        case .sent: return Color(hex: "#4C9BE8")
+        case .drafts: return Color(hex: "#D49A3A")
+        case .trash: return p.danger
+        default: return nil
         }
     }
 

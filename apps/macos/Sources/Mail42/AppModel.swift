@@ -104,6 +104,8 @@ final class AppModel: ObservableObject {
     @Published var accountsCount = 0
     /// Zählt bei jeder Änderung an Konten oder Ordnern hoch, damit die Einstellungen die Kontoliste neu laden.
     @Published var accountsVersion = 0
+    /// Zählt hoch, wenn Textbausteine gespeichert oder gelöscht wurden.
+    @Published var snippetsVersion = 0
 
     let mail = MailListModel()
     let home = HomeModel()
@@ -210,6 +212,14 @@ final class AppModel: ObservableObject {
         case "compose":
             navigate("all-inboxes", select: rows.first?.id ?? 0)
             if let first = rows.first { await compose("reply", messageId: first.id) }
+        case "snippets":
+            navigate("all-inboxes", select: rows.first?.id ?? 0)
+            if let first = rows.first { await compose("reply", messageId: first.id) }
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            SnippetsWindow.show()
+        case "collapsed":
+            if !sidebarCollapsed { toggleSidebar() }
+            navigate("all-inboxes", select: rows.first?.id ?? 0)
         case "widgets":
             _ = try? await AppCore.run {
                 try $0.setHomeLayout(items: [

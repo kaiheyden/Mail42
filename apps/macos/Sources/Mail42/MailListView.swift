@@ -221,9 +221,11 @@ struct MailRowView: View {
                 Circle().fill(p.unreadDot).frame(width: 8, height: 8).padding(.top, 6)
                     .opacity(row.unread && !showCheck ? 1 : 0)
                 Button { model.toggle(row) } label: {
+                    // Der Kreis ist klein, die Trefferfläche deutlich größer, damit kein Klick danebengeht.
                     CheckCircle(checked: multi && selected, palette: p, fill: p.list)
-                        .frame(width: 18, height: 20, alignment: .center)
+                        .frame(width: 34, height: 40, alignment: .center)
                         .contentShape(Rectangle())
+                        .padding(.horizontal, -8).padding(.vertical, -10)
                 }
                 .buttonStyle(.plain)
                 .padding(.leading, -4)
@@ -299,6 +301,11 @@ struct MailRowView: View {
             model.click(row, command: flags.contains(.command), shift: flags.contains(.shift))
         }
         .onDrag {
+            // Bewegt sich die Maus beim Klicken ein wenig, wird aus dem Klick ein Ziehen. Die Mail soll
+            // dann trotzdem ausgewählt sein, wie beim Klick, sonst wirkt der Klick verloren.
+            if !model.selection.contains(row.id) {
+                DispatchQueue.main.async { model.click(row, command: false, shift: false) }
+            }
             let ids = model.targets(for: row).map { String($0.id) }.joined(separator: ",")
             return NSItemProvider(object: "mail42-mails:\(ids)" as NSString)
         }

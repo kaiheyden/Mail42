@@ -203,6 +203,7 @@ struct ComposeView: View {
                 }
                 .buttonStyle(SoftButtonStyle(palette: p))
                 .help("Datei anhängen. Dateien lassen sich auch ins Fenster ziehen.")
+                SnippetMenu(model: model)
                 Button { Task { await model.saveDraft() } } label: {
                     Label(model.saveLabel, systemImage: "square.and.arrow.down").font(Fonts.ui(13))
                 }

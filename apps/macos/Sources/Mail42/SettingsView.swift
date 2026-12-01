@@ -90,6 +90,14 @@ struct SettingsView: View {
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.separator))
                     }
                     note("Gilt für Konten ohne eigene Signatur. Eine eigene Signatur pro Konto erstellst du unten bei den Konten über „Signatur“: ein paar Fragen, und Mail42 baut sie für dich.", p)
+                    HStack(spacing: 16) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Textbausteine").font(Fonts.ui(13)).foregroundColor(p.textPrimary)
+                            note("Häufige Antworten einmal schreiben und beim Verfassen über „Textbaustein“ einfügen.", p)
+                        }
+                        Spacer()
+                        Button("Bearbeiten …") { SnippetsWindow.show() }
+                    }
                 }
 
                 section("KI", p) {

@@ -182,7 +182,7 @@ public sealed partial class MainWindow : Window
     /// Auf Wunsch (Einstellungen, Darstellung) ist die Seitenleiste schwarz mit heller Schrift, auch wenn
     /// der Rest der App hell ist. Sie tritt dann zurück und der Blick bleibt bei den Mails.
     /// </summary>
-    public void ApplySidebarLook()
+    public void ApplySidebarLook(bool rebuild = false)
     {
         try
         {
@@ -207,8 +207,9 @@ public sealed partial class MainWindow : Window
                 if (black) pane.Resources[key] = new SolidColorBrush(Windows.UI.Color.FromArgb(alpha, 255, 255, 255));
                 else pane.Resources.Remove(key);
             }
-            // Die Einträge neu aufbauen, damit sie die Farben sicher übernehmen.
-            _ = RefreshSidebarAsync();
+            // Nach dem Umschalten in den Einstellungen die Einträge neu aufbauen, damit sie die Farben sicher
+            // übernehmen. Beim Start ist das nicht nötig, dort werden sie ohnehin gerade aufgebaut.
+            if (rebuild) _ = RefreshSidebarAsync();
             if (black) pane.Background = new SolidColorBrush(Colors.Black);
             else pane.ClearValue(Panel.BackgroundProperty);
         }

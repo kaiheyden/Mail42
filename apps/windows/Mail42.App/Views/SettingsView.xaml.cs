@@ -430,7 +430,7 @@ public sealed partial class SettingsView : UserControl
         if (_loading) return;
         var value = SidebarBlackToggle.IsOn ? "1" : "0";
         await AppCore.Run(en => en.SetUiState("sidebar_black", value));
-        App.Window?.ApplySidebarLook();
+        App.Window?.ApplySidebarLook(rebuild: true);
     }
 
     private void Save()

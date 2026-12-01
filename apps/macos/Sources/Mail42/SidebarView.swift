@@ -1,0 +1,269 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Eintrag der Seitenleiste mit seinen Unterordnern.
+struct SidebarNode: Identifiable {
+    enum Kind { case item, group, account }
+
+    let id: String
+    let kind: Kind
+    let title: String
+    let icon: String
+    var color: String = ""
+    var unread: UInt32 = 0
+    var logo: String = ""
+    var accountId: Int64 = 0
+    var children: [SidebarNode] = []
+    var topMargin: CGFloat = 0
+    var droppable = false
+}
+
+/// Seitenleiste: „Neue Mail“, Startseite und Sammelordner, je Konto der Posteingang (die übrigen Ordner
+/// aufklappbar unter „Weitere Ordner“), Kategorien, unten „Konto hinzufügen“ und „Einstellungen“.
+struct SidebarView: View {
+    @EnvironmentObject var app: AppModel
+
+    /// Eingeklappt bleibt gerade Platz für die Symbole.
+    static let collapsedWidth: CGFloat = 48
+
+    var body: some View {
+        // Auf Wunsch ist die Seitenleiste schwarz mit heller Schrift, auch wenn der Rest hell ist.
+        let p = app.sidebarBlack ? Palette(app.darkTheme) : app.palette
+        let collapsed = app.sidebarCollapsed
+        VStack(alignment: .leading, spacing: 0) {
+            Button { Task { await app.compose("new") } } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "square.and.pencil").font(.system(size: 13, weight: .medium))
+                    if !collapsed { Text("Neue Mail").font(Fonts.ui(13.5, .semibold)) }
+                }
+                .foregroundColor(p.onAccent)
+                .padding(.horizontal, collapsed ? 13 : 12)
+                .padding(.trailing, collapsed ? 0 : 2)
+                .frame(height: 34)
+                .background(RoundedRectangle(cornerRadius: 5).fill(p.accent))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Neue Mail schreiben (⌘N)")
+            .padding(EdgeInsets(top: 8, leading: collapsed ? 4 : 12, bottom: 6, trailing: collapsed ? 4 : 12))
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(nodes) { node in
+                        SidebarRow(node: node, depth: 0, palette: p)
+                    }
+                }
+                .padding(.horizontal, 4)
+            }
+
+            Spacer(minLength: 0)
+            if !collapsed {
+                Button { app.sheet = .addAccount } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "plus").font(.system(size: 12))
+                        Text("Konto hinzufügen").font(Fonts.ui(13.5))
+                    }
+                    .foregroundColor(p.link)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(EdgeInsets(top: 8, leading: 18, bottom: 8, trailing: 16))
+            }
+            SidebarRow(node: SidebarNode(id: "settings", kind: .item, title: "Einstellungen", icon: "gearshape"), depth: 0, palette: p)
+                .padding(.horizontal, 4)
+                .padding(.bottom, 8)
+        }
+        .frame(width: collapsed ? Self.collapsedWidth : sidebarWidth)
+        .background(app.sidebarBlack ? Color.black : p.sidebar)
+        .environment(\.colorScheme, app.sidebarBlack || app.windowDark ? .dark : .light)
+    }
+
+    private var sidebarWidth: CGFloat { CGFloat(app.lightTheme.metrics.sidebarWidth) }
+
+    /// Für mehr Ruhe: Von jedem Konto steht nur der Posteingang offen da, die übrigen Ordner liegen
+    /// aufklappbar unter „Weitere Ordner“. Auch die Kategorien sind ein aufklappbarer Eintrag.
+    private var nodes: [SidebarNode] {
+        var result: [SidebarNode] = []
+        for section in app.sections {
+            var group: SidebarNode?
+            if section.accountId != 0 {
+                result.append(SidebarNode(id: "account:\(section.accountId)", kind: .account, title: section.title, icon: "circle.fill",
+                                          color: section.color.isEmpty ? "#8E8E93" : section.color, logo: section.logo,
+                                          accountId: section.accountId, topMargin: 10))
+                group = SidebarNode(id: "more:\(section.accountId)", kind: .group, title: "Weitere Ordner", icon: "folder")
+            } else if !section.title.isEmpty {
+                group = SidebarNode(id: "more:\(section.title.lowercased())", kind: .group, title: section.title, icon: "tag", topMargin: 10)
+            }
+            // Unterordner hängen aufklappbar unter ihrem Elterneintrag (der Kern liefert Eltern zuerst).
+            var flat: [String: SidebarNode] = [:]
+            var order: [String] = []
+            var parentOf: [String: String] = [:]
+            for item in section.items {
+                var node = SidebarNode(id: item.key, kind: .item, title: item.title, icon: symbol(item.icon), color: item.color, unread: item.unread)
+                node.droppable = item.key.hasPrefix("folder:")
+                flat[item.key] = node
+                order.append(item.key)
+                if !item.parentKey.isEmpty && flat[item.parentKey] != nil { parentOf[item.key] = item.parentKey }
+            }
+            func build(_ key: String) -> SidebarNode {
+                var node = flat[key]!
+                node.children = order.filter { parentOf[$0] == key }.map(build)
+                return node
+            }
+            let roots = order.filter { parentOf[$0] == nil }
+            for key in roots {
+                let node = build(key)
+                let isInbox = section.items.first(where: { $0.key == key })?.icon == .inbox
+                if group != nil && !(section.accountId != 0 && isInbox) {
+                    group!.children.append(node)
+                } else {
+                    result.append(node)
+                }
+            }
+            if let g = group, !g.children.isEmpty { result.append(g) }
+        }
+        return result
+    }
+}
+
+struct SidebarRow: View {
+    let node: SidebarNode
+    let depth: Int
+    let palette: Palette
+    @EnvironmentObject var app: AppModel
+    @State private var hover = false
+    @State private var dropTarget = false
+
+    var body: some View {
+        let p = palette
+        let collapsed = app.sidebarCollapsed
+        let expandable = !node.children.isEmpty
+        let expanded = app.expanded.contains(node.id)
+        let selected = node.kind == .item && app.currentKey == node.id && app.page != .welcome
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                icon(p)
+                    .frame(width: 20)
+                if !collapsed {
+                    Text(node.title)
+                        .font(Fonts.ui(13, node.kind == .account ? .semibold : .regular))
+                        .foregroundColor(p.textPrimary)
+                        .opacity(node.kind == .group ? 0.72 : 1)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if node.unread > 0 {
+                        Text("\(node.unread)").font(Fonts.ui(12)).foregroundColor(p.textPrimary).opacity(0.62)
+                    }
+                    if expandable {
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 9, weight: .semibold)).foregroundColor(p.textSecondary)
+                            .frame(width: 20, height: 20)
+                            .contentShape(Rectangle())
+                            .onTapGesture { toggle() }
+                    }
+                }
+            }
+            .padding(.leading, collapsed ? 10 : 12 + CGFloat(depth) * 16)
+            .padding(.trailing, collapsed ? 6 : 8)
+            .frame(height: 40)
+            .background(
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(selected ? p.selection : (hover || dropTarget) ? p.hover : Color.clear)
+            )
+            .overlay(alignment: .leading) {
+                if selected {
+                    Capsule().fill(p.textPrimary).frame(width: 3, height: 16)
+                }
+            }
+            .contentShape(Rectangle())
+            .onHover { hover = $0 }
+            .onTapGesture { activate() }
+            .help(node.kind == .account ? "Klicken für Ordner, Name und Icon dieses Kontos" : node.title)
+            .contextMenu { if node.kind == .account { accountMenu() } }
+            .modifier(FolderDrop(enabled: node.droppable, key: node.id, target: $dropTarget))
+            .padding(.top, node.topMargin)
+
+            if expandable && expanded && !collapsed {
+                ForEach(node.children) { child in
+                    SidebarRow(node: child, depth: depth + (node.kind == .group ? 0 : 1), palette: p)
+                }
+            }
+            if node.kind == .account && collapsed {
+                EmptyView()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func icon(_ p: Palette) -> some View {
+        switch node.kind {
+        case .account:
+            if !node.logo.isEmpty, let image = NSImage(contentsOfFile: node.logo) {
+                Image(nsImage: image).resizable().aspectRatio(contentMode: .fit).frame(width: 18, height: 18)
+            } else {
+                Circle().fill(Color(hex: node.color)).frame(width: 9, height: 9)
+            }
+        case .group:
+            Image(systemName: node.icon).font(.system(size: 14)).foregroundColor(p.textPrimary).opacity(0.72)
+        case .item:
+            if node.icon == "circle.fill" {
+                // Kategorien zeigen einen kleinen farbigen Punkt statt eines Symbols.
+                Circle().fill(node.color.isEmpty ? p.textSecondary : Color(hex: node.color)).frame(width: 9, height: 9)
+            } else {
+                Image(systemName: node.icon).font(.system(size: 14)).foregroundColor(p.textPrimary)
+            }
+        }
+    }
+
+    private func toggle() {
+        app.setExpanded(node.id, !app.expanded.contains(node.id))
+    }
+
+    private func activate() {
+        switch node.kind {
+        case .group:
+            if app.sidebarCollapsed { app.toggleSidebar() }
+            toggle()
+        case .account:
+            // Ein Klick auf das Konto zeigt oder verbirgt dessen weitere Ordner.
+            app.setExpanded("more:\(node.accountId)", !app.expanded.contains("more:\(node.accountId)"))
+        case .item:
+            if node.id == "settings" { app.openSettings() } else { app.navigate(node.id) }
+        }
+    }
+
+    @ViewBuilder
+    private func accountMenu() -> some View {
+        let key = "more:\(node.accountId)"
+        Button(app.expanded.contains(key) ? "Nur den Posteingang zeigen" : "Alle Ordner zeigen") {
+            app.setExpanded(key, !app.expanded.contains(key))
+        }
+        Button("Name und Icon ändern …") {
+            app.sheet = .accountLook(id: node.accountId, title: node.title, logo: node.logo)
+        }
+    }
+}
+
+/// Mails aus der Liste lassen sich auf einen Ordner ziehen.
+struct FolderDrop: ViewModifier {
+    let enabled: Bool
+    let key: String
+    @Binding var target: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.onDrop(of: [UTType.plainText], isTargeted: $target) { providers in
+                guard let provider = providers.first else { return false }
+                _ = provider.loadObject(ofClass: NSString.self) { value, _ in
+                    guard let text = value as? String, text.hasPrefix("mail42-mails:") else { return }
+                    let ids = text.dropFirst("mail42-mails:".count).split(separator: ",").compactMap { Int64($0) }
+                    Task { @MainActor in await AppModel.shared.mail.move(ids: ids, to: key) }
+                }
+                return true
+            }
+        } else {
+            content
+        }
+    }
+}

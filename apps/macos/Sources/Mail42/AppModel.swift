@@ -1,0 +1,628 @@
+import AppKit
+import Combine
+import SwiftUI
+
+enum Page: Equatable {
+    case home, mail, settings, welcome
+}
+
+enum OrbitState {
+    /// Punkt steht oben und ist grau.
+    case idle
+    /// Punkt kreist in Klug-Rot.
+    case busy
+    /// Ring orange, keine Drehung.
+    case error
+}
+
+struct Toast: Equatable {
+    let id = UUID()
+    let text: String
+    let undo: Bool
+    let seconds: Double
+}
+
+enum Sheet: Identifiable {
+    case addAccount
+    case folderSort([FolderSuggestion])
+    case accountLook(id: Int64, title: String, logo: String)
+    case signature(Account)
+
+    var id: String {
+        switch self {
+        case .addAccount: return "account"
+        case .folderSort: return "sort"
+        case let .accountLook(id, _, _): return "look\(id)"
+        case let .signature(a): return "signature\(a.id)"
+        }
+    }
+}
+
+/// Zustand des Hauptfensters: Navigation, Seitenleiste, „Deep Thought“-Anzeige, Meldungen und Abgleich.
+/// Entspricht MainWindow.xaml.cs der Windows-App.
+@MainActor
+final class AppModel: ObservableObject {
+    static let shared = AppModel()
+
+    // ---------- Aussehen ----------
+    @Published var settings: AppSettings
+    @Published private(set) var lightTheme: Theme
+    @Published private(set) var darkTheme: Theme
+    @Published private(set) var systemDark: Bool = AppModel.readSystemDark()
+
+    /// Gerade gewählter Modus (ohne die dunkle Startseite).
+    var isDark: Bool {
+        switch settings.themeMode {
+        case .light: return false
+        case .dark: return true
+        case .system: return systemDark
+        }
+    }
+
+    /// Das Hauptfenster: Die Startseite ist wie im Leitstand dunkel, wenn das so eingestellt ist.
+    var windowDark: Bool { (page == .home && settings.homeDark) || isDark }
+    var palette: Palette { Palette(windowDark ? darkTheme : lightTheme) }
+    var modePalette: Palette { Palette(isDark ? darkTheme : lightTheme) }
+    var theme: Theme { windowDark ? darkTheme : lightTheme }
+
+    // ---------- Navigation ----------
+    @Published var page: Page = .home
+    @Published var currentKey = "home"
+    @Published var sections: [SidebarSection] = []
+    @Published var expanded: Set<String> = []
+    @Published var sidebarCollapsed = false
+    @Published var sidebarBlack = false
+    @Published var searchText = "" {
+        didSet { if !suppressSearch { scheduleSearch() } }
+    }
+    @Published var focusSearch = 0
+    private var keyBeforeSearch = "all-inboxes"
+    private var suppressSearch = false
+    private var searchTask: Task<Void, Never>?
+
+    // ---------- Deep Thought ----------
+    @Published var orbit: OrbitState = .idle
+    @Published var statusText = ""
+    @Published var statusDetail: String?
+    private var lastSync: Date?
+    private var statusHoldUntil = Date.distantPast
+    private var syncFailed = false
+    private var syncing = false
+
+    // ---------- Meldungen ----------
+    @Published var toast: Toast?
+    private var toastTask: Task<Void, Never>?
+    private var undoIds: [Int64]?
+    private var undoUntil = Date.distantPast
+    private var moveTask: Task<Void, Never>?
+
+    // ---------- Sonstiges ----------
+    @Published var introShown = false
+    @Published var sheet: Sheet?
+    @Published var accountsCount = 0
+    /// Zählt bei jeder Änderung an Konten oder Ordnern hoch, damit die Einstellungen die Kontoliste neu laden.
+    @Published var accountsVersion = 0
+
+    let mail = MailListModel()
+    let home = HomeModel()
+
+    private var syncTimer: Timer?
+    private var retryTimer: Timer?
+    private var statusTimer: Timer?
+    private var keyMonitor: Any?
+    private var themeObserver: NSObjectProtocol?
+
+    private init() {
+        let engine = AppCore.engine!
+        settings = engine.settings()
+        lightTheme = engine.theme(dark: false)
+        darkTheme = engine.theme(dark: true)
+        Fonts.family = settings.fontFamily
+        sidebarCollapsed = engine.uiState(key: "sidebar_collapsed") == "1"
+        sidebarBlack = engine.uiState(key: "sidebar_black") == "1"
+        expanded = Set(engine.uiState(key: "expanded_folders").split(separator: "|").map(String.init))
+        let options = LaunchOptions.current
+        introShown = options.view == "intro" || (!options.noIntro && settings.showIntro)
+
+        // Hell/Dunkel des Systems verfolgen (für „Wie System“).
+        themeObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.systemDark = AppModel.readSystemDark() }
+        }
+    }
+
+    nonisolated private static func readSystemDark() -> Bool {
+        UserDefaults.standard.string(forKey: "AppleInterfaceStyle")?.lowercased() == "dark"
+    }
+
+    // ---------- Start ----------
+
+    func start() {
+        installKeyMonitor()
+        statusTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.showIdleStatus() }
+        }
+        Task { await startAsync() }
+    }
+
+    private func startAsync() async {
+        do {
+            let accounts = try await AppCore.run { try $0.accounts() }
+            accountsCount = accounts.count
+            await refreshSidebar()
+            if accounts.isEmpty {
+                showWelcome()
+                return
+            }
+            if let view = LaunchOptions.current.view {
+                await showTestView(view)
+                return
+            }
+            navigate(settings.startOnHome ? "home" : "all-inboxes")
+            syncTimer = Timer.scheduledTimer(withTimeInterval: 180, repeats: true) { [weak self] _ in
+                Task { @MainActor in await self?.sync() }
+            }
+            await sync()
+        } catch {
+            Log.write("Start: \(error.text)")
+            setStatus(.error, error.text)
+        }
+    }
+
+    /// Ansicht für Tests und Bildschirmfotos direkt öffnen (siehe LaunchOptions).
+    private func showTestView(_ view: String) async {
+        let rows = (try? await AppCore.run { try $0.messages(mailboxKey: "all-inboxes", search: nil) }) ?? []
+        switch view {
+        case "inbox":
+            navigate("all-inboxes")
+        case "message":
+            navigate("all-inboxes", select: rows.first?.id ?? 0)
+        case "selection":
+            navigate("all-inboxes")
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if rows.count > 4 { await mail.showTestSelection(Array(rows.dropFirst().prefix(3)).map(\.id), delete: rows[0].id) }
+        case "compose":
+            navigate("all-inboxes", select: rows.first?.id ?? 0)
+            if let first = rows.first { await compose("reply", messageId: first.id) }
+        case "widgets":
+            _ = try? await AppCore.run {
+                try $0.setHomeLayout(items: [
+                    HomeLayoutItem(kind: "reply", size: .large), HomeLayoutItem(kind: "unread", size: .small),
+                    HomeLayoutItem(kind: "waiting", size: .small), HomeLayoutItem(kind: "flagged", size: .small),
+                    HomeLayoutItem(kind: "invoices", size: .medium), HomeLayoutItem(kind: "invites", size: .medium),
+                ])
+            }
+            navigate("home")
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            home.editing = true
+        case "signature":
+            openSettings()
+            if let account = try? await AppCore.run({ try $0.accounts() }).first { sheet = .signature(account) }
+        case "window":
+            navigate("all-inboxes")
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if let first = mail.items.first { MessageWindow.show(first.row) }
+        case "pdf":
+            guard let withPdf = rows.first(where: { $0.hasAttachments }) else { break }
+            navigate("all-inboxes", select: withPdf.id)
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            await mail.reader.openAttachment(0)
+        case "print":
+            navigate("all-inboxes", select: rows.first?.id ?? 0)
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            await mail.reader.print()
+        case "sort":
+            navigate("all-inboxes")
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            await showFolderSort()
+        case "settings":
+            openSettings()
+        default:
+            navigate("home")
+        }
+        lastSync = Date()
+        showIdleStatus()
+    }
+
+    func endIntro() {
+        withAnimation(.easeOut(duration: 0.22)) { introShown = false }
+    }
+
+    // ---------- Seitenleiste ----------
+
+    func refreshSidebar() async {
+        guard let s = try? await AppCore.run({ try $0.sidebar() }) else { return }
+        sections = s
+        accountsVersion += 1
+    }
+
+    func setExpanded(_ key: String, _ on: Bool) {
+        if on { expanded.insert(key) } else { expanded.remove(key) }
+        let value = expanded.sorted().joined(separator: "|")
+        Task { await AppCore.quiet("Ordner merken") { try $0.setUiState(key: "expanded_folders", value: value) } }
+    }
+
+    func toggleSidebar() {
+        withAnimation(.easeInOut(duration: 0.2)) { sidebarCollapsed.toggle() }
+        let value = sidebarCollapsed ? "1" : "0"
+        Task { await AppCore.quiet("Seitenleiste") { try $0.setUiState(key: "sidebar_collapsed", value: value) } }
+    }
+
+    func setSidebarBlack(_ on: Bool) {
+        sidebarBlack = on
+        let value = on ? "1" : "0"
+        Task { await AppCore.quiet("Seitenleiste in Schwarz") { try $0.setUiState(key: "sidebar_black", value: value) } }
+    }
+
+    // ---------- Navigation ----------
+
+    /// Zeigt ein Postfach (oder die Startseite) und wählt es in der Seitenleiste aus.
+    func navigate(_ key: String, select: Int64 = 0) {
+        if key != "everything" { clearSearch() }
+        show(key, select: select)
+    }
+
+    private func show(_ key: String, select: Int64) {
+        currentKey = key
+        if key == "home" {
+            withAnimation(.easeOut(duration: 0.17)) { page = .home }
+            Task { await home.open() }
+            return
+        }
+        withAnimation(.easeOut(duration: 0.17)) { page = .mail }
+        let search = key == "everything" ? searchText.trimmingCharacters(in: .whitespaces) : nil
+        Task { await mail.load(key, select: select, search: search) }
+    }
+
+    func openSettings() {
+        clearSearch()
+        currentKey = "settings"
+        withAnimation(.easeOut(duration: 0.17)) { page = .settings }
+    }
+
+    func showWelcome() {
+        currentKey = "welcome"
+        page = .welcome
+    }
+
+    /// Nach Konto- oder Einstellungsänderungen alles neu aufbauen.
+    func reloadAll(_ key: String? = nil) async {
+        let accounts = (try? await AppCore.run { try $0.accounts() }) ?? []
+        accountsCount = accounts.count
+        await refreshSidebar()
+        if accounts.isEmpty {
+            syncTimer?.invalidate()
+            syncTimer = nil
+            showWelcome()
+            return
+        }
+        if syncTimer == nil {
+            syncTimer = Timer.scheduledTimer(withTimeInterval: 180, repeats: true) { [weak self] _ in
+                Task { @MainActor in await self?.sync() }
+            }
+        }
+        let fallback = ["welcome", "settings", "everything"].contains(currentKey) ? "home" : currentKey
+        navigate(key ?? fallback)
+    }
+
+    func addDemo() async {
+        _ = await AppCore.quiet("Demo") { try $0.addDemoAccount() }
+        await reloadAll("all-inboxes")
+    }
+
+    // ---------- Suche ----------
+
+    private func scheduleSearch() {
+        searchTask?.cancel()
+        searchTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled else { return }
+            self?.applySearch()
+        }
+    }
+
+    private func clearSearch() {
+        guard !searchText.isEmpty else { return }
+        suppressSearch = true
+        searchText = ""
+        suppressSearch = false
+    }
+
+    /// Sucht in allen Konten. Leeres Feld führt dorthin zurück, wo man vorher war.
+    private func applySearch() {
+        if currentKey == "welcome" { return }
+        let query = searchText.trimmingCharacters(in: .whitespaces)
+        if query.isEmpty {
+            if currentKey == "everything" { navigate(keyBeforeSearch) }
+            return
+        }
+        if currentKey != "everything" {
+            keyBeforeSearch = ["settings", "home"].contains(currentKey) ? "all-inboxes" : currentKey
+        }
+        show("everything", select: 0)
+    }
+
+    // ---------- KI und Hell/Dunkel ----------
+
+    func toggleAi() {
+        var s = settings
+        s.aiEnabled.toggle()
+        save(s)
+        Task {
+            if page == .home { await home.load() } else if page == .mail { await mail.refresh() }
+        }
+    }
+
+    func toggleTheme() {
+        var s = settings
+        s.themeMode = windowDark ? .light : .dark
+        save(s)
+    }
+
+    /// Einstellungen speichern und sofort anwenden (Farben, Schriften, Abstände).
+    func save(_ s: AppSettings) {
+        do {
+            try AppCore.engine.saveSettings(settings: s)
+        } catch {
+            Log.write("Einstellungen: \(error.text)")
+        }
+        settings = AppCore.engine.settings()
+        lightTheme = AppCore.engine.theme(dark: false)
+        darkTheme = AppCore.engine.theme(dark: true)
+        Fonts.family = settings.fontFamily
+    }
+
+    // ---------- Mails in Ordner sortieren ----------
+
+    func showFolderSort() async {
+        do {
+            let suggestions = try await AppCore.run { try $0.suggestFolders() }
+            sheet = .folderSort(suggestions)
+        } catch {
+            Log.write("Ordner sortieren: \(error.text)")
+            showMessage(error.text)
+        }
+    }
+
+    func applyFolderMoves(_ moves: [FolderMove]) async {
+        guard !moves.isEmpty else { return }
+        do {
+            let outcome = try await AppCore.run { try $0.applyMoves(moves: moves) }
+            showMoved(outcome)
+            if page == .home { await home.load() } else if page == .mail { await mail.refresh() }
+        } catch {
+            Log.write("Ordner sortieren: \(error.text)")
+            showMessage(error.text)
+        }
+    }
+
+    // ---------- Abgleich und „Deep Thought“ ----------
+
+    func sync() async {
+        if syncing || accountsCount == 0 { return }
+        syncing = true
+        retryTimer?.invalidate()
+        setStatus(.busy, "Deep Thought holt Mails ab …")
+        mail.busy = true
+        defer {
+            syncing = false
+            mail.busy = false
+        }
+        guard let report = try? await AppCore.run({ $0.syncAll() }) else { return }
+        syncFailed = !report.errors.isEmpty
+        if syncFailed {
+            setStatus(.error, "Deep Thought kommt nicht durch. Neuer Versuch in 30 s.", report.errors.joined(separator: "\n"))
+            retryTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: false) { [weak self] _ in
+                Task { @MainActor in await self?.sync() }
+            }
+        } else {
+            lastSync = Date()
+        }
+        if report.newMessages > 0 || !syncFailed {
+            await refreshSidebar()
+            if page == .home { await home.load() } else if page == .mail { await mail.refresh() }
+        }
+        if !syncFailed {
+            if report.newMessages > 0 { await announceNewMails(report.newMessages) } else { showIdleStatus(force: true) }
+        }
+    }
+
+    private func setStatus(_ state: OrbitState, _ text: String, _ detail: String? = nil) {
+        orbit = state
+        statusText = text
+        statusDetail = detail
+    }
+
+    /// Ruhezustand: „Alles aktuell · vor 3 Min.“
+    func showIdleStatus(force: Bool = false) {
+        if syncing || syncFailed { return }
+        if !force && Date() < statusHoldUntil { return }
+        guard let last = lastSync else {
+            setStatus(.idle, accountsCount == 0 ? "" : "Mail42")
+            return
+        }
+        let minutes = Int(Date().timeIntervalSince(last) / 60)
+        setStatus(.idle, minutes < 1 ? "Alles aktuell · gerade eben" : "Alles aktuell · vor \(minutes) Min.")
+    }
+
+    /// Die Zahl neuer Mails „rechnet“ kurz, dann steht sie fest. Dazu eine kleine Meldung unten rechts.
+    private func announceNewMails(_ count: UInt32) async {
+        Notifier.newMails(count)
+        orbit = .idle
+        statusDetail = nil
+        if animationsEnabled {
+            for _ in 0..<11 {
+                statusText = "\(Int.random(in: 10..<100)) neue Mails"
+                try? await Task.sleep(nanoseconds: 55_000_000)
+            }
+        }
+        switch count {
+        case 42: statusText = "42 neue Mails. Die Antwort. Natürlich."
+        case 1: statusText = "1 neue Mail"
+        default: statusText = "\(count) neue Mails"
+        }
+        statusHoldUntil = Date().addingTimeInterval(8)
+        showToast(count == 1 ? "Keine Panik. 1 neue Mail." : "Keine Panik. \(count) neue Mails.")
+    }
+
+    // ---------- Meldung unten rechts ----------
+
+    func showToast(_ text: String, seconds: Double = 3, undo: Bool = false) {
+        toastTask?.cancel()
+        let t = Toast(text: text, undo: undo, seconds: seconds)
+        withAnimation(.easeOut(duration: 0.18)) { toast = t }
+        toastTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            guard !Task.isCancelled, let self, self.toast?.id == t.id else { return }
+            withAnimation(.easeIn(duration: 0.2)) { self.toast = nil }
+        }
+    }
+
+    /// Kurze Meldung unten rechts, z. B. wenn etwas nicht geklappt hat.
+    func showMessage(_ text: String) { showToast(text, seconds: 4.5) }
+
+    // ---------- Löschen, Verschieben, Rückgängig ----------
+
+    /// Nach dem Löschen oder Verschieben: Meldung mit „Rückgängig“. Lokal ist alles sofort erledigt,
+    /// der Server folgt erst nach der Bedenkzeit.
+    func showMoved(_ outcome: MoveOutcome) {
+        let seconds = max(3, Int(outcome.undoSeconds) - 2)
+        undoIds = outcome.ids
+        undoUntil = Date().addingTimeInterval(Double(seconds))
+        showToast(outcome.message, seconds: Double(seconds), undo: true)
+        moveTask?.cancel()
+        let wait = UInt64(outcome.undoSeconds + 1) * 1_000_000_000
+        moveTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: wait)
+            guard !Task.isCancelled else { return }
+            await self?.pushMoves()
+        }
+        Task { await refreshSidebar() }
+    }
+
+    /// Das letzte Löschen oder Verschieben zurücknehmen (Knopf in der Meldung oder ⌘Z).
+    func undoLastMove() async {
+        guard let ids = undoIds, !ids.isEmpty, Date() <= undoUntil else { return }
+        undoIds = nil
+        do {
+            let back = try await AppCore.run { try $0.undoMove(messageIds: ids) }
+            switch back {
+            case 0: showToast("Dafür war es schon zu spät.")
+            case 1: showToast("1 Mail ist wieder da.")
+            default: showToast("\(back) Mails sind wieder da.")
+            }
+            if page == .mail { await mail.refresh(select: back > 0 ? ids[0] : 0) }
+            await refreshSidebar()
+        } catch {
+            Log.write("Rückgängig: \(error.text)")
+            showMessage(error.text)
+        }
+    }
+
+    /// Verschobenes nach der Bedenkzeit zum Server bringen.
+    private func pushMoves() async {
+        guard let report = try? await AppCore.run({ $0.pushChanges() }) else { return }
+        for e in report.errors { Log.write("Verschieben: \(e)") }
+        if report.errors.contains(where: { $0.contains("abgelehnt") }) {
+            showMessage("Der Server hat das Verschieben abgelehnt. Die Mails liegen wieder am alten Platz.")
+        }
+        if page == .mail { await mail.refresh() }
+        await refreshSidebar()
+    }
+
+    /// Lokale Änderungen (gelesen, markiert) im Hintergrund zum Server schicken.
+    func pushChangesSoon() {
+        Task { _ = try? await AppCore.run { $0.pushChanges() } }
+    }
+
+    // ---------- Schreiben ----------
+
+    /// Fenster zum Schreiben öffnen: new, reply, reply-all, forward oder draft.
+    func compose(_ kind: String, messageId: Int64 = 0) async {
+        do {
+            let accounts = try await AppCore.run { try $0.accounts() }
+            if accounts.isEmpty {
+                showMessage("Richte zuerst ein Konto ein.")
+                return
+            }
+            let draft = try await AppCore.run { e -> Draft in
+                switch kind {
+                case "reply": return try e.replyDraft(messageId: messageId, all: false)
+                case "reply-all": return try e.replyDraft(messageId: messageId, all: true)
+                case "forward": return try e.forwardDraft(messageId: messageId)
+                case "draft": return try e.editDraft(messageId: messageId)
+                default: return try e.newDraft(accountId: 0)
+                }
+            }
+            ComposeWindow.open(draft: draft, accounts: accounts)
+        } catch {
+            Log.write("Schreiben: \(error.text)")
+            showMessage(error.text)
+        }
+    }
+
+    func afterDraftSaved() async {
+        showToast("Entwurf gespeichert", seconds: 2.5)
+        await refreshSidebar()
+        if page == .mail { await mail.refresh() }
+    }
+
+    func afterSent(_ outcome: SendOutcome) async {
+        showToast(outcome.warning.isEmpty ? outcome.message : "\(outcome.message). \(outcome.warning)",
+                  seconds: outcome.warning.isEmpty ? 3 : 7)
+        if page == .mail { await mail.refresh() } else if page == .home { await home.load() }
+        await refreshSidebar()
+    }
+
+    // ---------- Tastatur ----------
+
+    /// Tasten wie in Mac Mail. Nur, wenn gerade nicht in ein Textfeld geschrieben wird.
+    private func installKeyMonitor() {
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            let handled = MainActor.assumeIsolated { self?.handleKey(event) ?? false }
+            return handled ? nil : event
+        }
+    }
+
+    private func handleKey(_ event: NSEvent) -> Bool {
+        if introShown {
+            endIntro()
+            return true
+        }
+        guard let window = NSApp.keyWindow, window.identifier?.rawValue == "main", sheet == nil else { return false }
+        if window.firstResponder is NSText || window.firstResponder is NSTextView { return false }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let cmd = flags.contains(.command)
+        let shift = flags.contains(.shift)
+        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if cmd && !shift && key == "z" {
+            Task { await undoLastMove() }
+            return true
+        }
+        guard page == .mail else { return false }
+        if cmd && !shift && key == "a" {
+            mail.selectAll()
+            return true
+        }
+        switch event.keyCode {
+        case 51, 117: // Rücktaste, Entf
+            if flags.isDisjoint(with: [.command, .option, .control]) {
+                Task { await mail.run("delete") }
+                return true
+            }
+        case 125: // Pfeil runter
+            mail.moveSelection(1, extend: shift)
+            return true
+        case 126: // Pfeil hoch
+            mail.moveSelection(-1, extend: shift)
+            return true
+        case 36: // Eingabe: Mail im eigenen Fenster
+            if let row = mail.selectedRows.first, mail.selectedRows.count == 1 { mail.openInWindow(row.row) }
+            return true
+        default:
+            break
+        }
+        return false
+    }
+}

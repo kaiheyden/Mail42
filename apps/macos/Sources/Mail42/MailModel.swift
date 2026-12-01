@@ -1,0 +1,646 @@
+import AppKit
+import SwiftUI
+
+/// Eine Zeile der Nachrichtenliste. Die Daten kommen fertig aus dem Kern.
+struct MailRow: Identifiable, Equatable {
+    var row: MessageRow
+    var unread: Bool
+    var flagged: Bool
+    /// So viele Mails gehören zu dieser Unterhaltung (nur bei der neuesten gezeigt).
+    var threadCount = 0
+    /// Ältere Mail einer Unterhaltung: eingerückt unter der neuesten.
+    var threadChild = false
+
+    var id: Int64 { row.id }
+
+    init(_ row: MessageRow) {
+        self.row = row
+        unread = row.unread
+        flagged = row.flagged
+    }
+}
+
+struct MailGroup: Identifiable {
+    let id: String
+    let title: String
+    var rows: [MailRow]
+}
+
+/// Postfachansicht: Liste links, Lesebereich rechts (wie Mac Mail). Entspricht MailView.xaml.cs.
+@MainActor
+final class MailListModel: ObservableObject {
+    @Published var key = "all-inboxes"
+    @Published var title = ""
+    @Published var filter = "all"
+    @Published var groups: [MailGroup] = []
+    @Published var selection: Set<Int64> = []
+    @Published var countLabel = ""
+    @Published var emptyLabel = "Keine Nachrichten"
+    @Published var busy = false
+    @Published var sort: String
+    @Published var threads: Bool
+    @Published var previewLines: Int
+    @Published var listWidth: Double
+    /// Ordner zum Verschieben, je Konto.
+    @Published var moveTargets: [Int64: [SidebarItem]] = [:]
+
+    let reader = ReaderModel()
+
+    private(set) var all: [MailRow] = []
+    /// Die angezeigten Mails in der Reihenfolge der Liste.
+    private(set) var items: [MailRow] = []
+    private var search: String?
+    private var loadVersion = 0
+    private var anchor: Int64?
+    private var markReadTask: Task<Void, Never>?
+
+    static let minListWidth = 260.0
+    static let minReaderWidth = 440.0
+
+    init() {
+        let e = AppCore.engine!
+        let savedSort = e.uiState(key: "sort")
+        sort = savedSort.isEmpty ? "newest" : savedSort
+        threads = e.uiState(key: "threads") == "1"
+        if let lines = Int(e.uiState(key: "preview_lines")), (0...3).contains(lines) { previewLines = lines } else { previewLines = 2 }
+        let standard = e.theme(dark: false).metrics.listWidth
+        if let saved = Double(e.uiState(key: "list_width")), saved >= Self.minListWidth { listWidth = saved } else { listWidth = standard }
+        reader.onAction = { [weak self] action in Task { await self?.run(action) } }
+    }
+
+    var selectedRows: [MailRow] { items.filter { selection.contains($0.id) } }
+
+    // ---------- Laden ----------
+
+    /// Postfach zeigen. `search` kommt aus dem Suchfeld der Titelleiste.
+    func load(_ key: String, select: Int64 = 0, search: String? = nil) async {
+        let other = key != self.key
+        if other { filter = "all" }
+        self.key = key
+        self.search = (search?.isEmpty ?? true) ? nil : search
+        title = await AppCore.quiet("Titel") { $0.mailboxTitle(mailboxKey: key) } ?? ""
+        // Anderes Postfach: Auswahl nicht mitnehmen und die Liste auf jeden Fall neu aufbauen.
+        await refresh(select: select, replaceSelection: other, rebuild: other)
+    }
+
+    /// Liste neu laden. Die Auswahl bleibt, außer es wird eine bestimmte Mail verlangt.
+    func refresh(select: Int64 = 0, replaceSelection: Bool = false, rebuild: Bool = false) async {
+        loadVersion += 1
+        let version = loadVersion
+        let key = self.key
+        let search = self.search
+        do {
+            let rows = try await AppCore.run { try $0.messages(mailboxKey: key, search: search) }
+            if version != loadVersion { return }
+            let keep: Set<Int64> = select != 0 || replaceSelection ? [select] : selection
+            // Hat sich nichts geändert (häufig nach einem Abgleich), bleibt die Liste, wie sie ist.
+            let same = !rebuild && rows.count == all.count && zip(rows, all).allSatisfy { Self.sameRow($0, $1) }
+            if same {
+                if keep != selection { self.select(ids: keep) }
+                return
+            }
+            all = rows.map(MailRow.init)
+            await loadMoveTargets()
+            showItems(keep: keep)
+        } catch {
+            Log.write("Liste: \(error.text)")
+            countLabel = error.text
+        }
+    }
+
+    private static func sameRow(_ r: MessageRow, _ i: MailRow) -> Bool {
+        r.id == i.id && r.unread == i.unread && r.flagged == i.flagged && r.answered == i.row.answered
+            && r.section == i.row.section && r.dateLabel == i.row.dateLabel && r.important == i.row.important
+            && r.categories.count == i.row.categories.count
+    }
+
+    private func loadMoveTargets() async {
+        var firstOfAccount: [Int64: Int64] = [:]
+        for r in all where firstOfAccount[r.row.accountId] == nil { firstOfAccount[r.row.accountId] = r.id }
+        var result = moveTargets
+        for (account, message) in firstOfAccount where result[account] == nil {
+            if let t = try? await AppCore.run({ try $0.moveTargets(messageId: message) }) { result[account] = t }
+        }
+        moveTargets = result
+    }
+
+    /// Liste nach dem gewählten Filter (Alle, Ungelesen, Wichtig) und in Gruppen anzeigen.
+    func showItems(keep: Set<Int64>? = nil) {
+        let keep = keep ?? selection
+        var list: [MailRow]
+        switch filter {
+        case "unread": list = all.filter(\.unread)
+        case "important": list = all.filter(\.row.important)
+        default: list = all
+        }
+        var section: (MailRow) -> String = { $0.row.section }
+        let collator: (String, String) -> Bool = { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        switch sort {
+        case "oldest":
+            list.reverse()
+        case "sender":
+            list.sort { $0.row.sender == $1.row.sender ? $0.row.timestamp > $1.row.timestamp : collator($0.row.sender, $1.row.sender) }
+            section = { $0.row.sender }
+        case "subject":
+            list.sort {
+                let a = Self.plainSubject($0.row.subject), b = Self.plainSubject($1.row.subject)
+                return a.caseInsensitiveCompare(b) == .orderedSame ? $0.row.timestamp > $1.row.timestamp : collator(a, b)
+            }
+            section = { _ in "" }
+        default:
+            break
+        }
+        if threads && (sort == "newest" || sort == "oldest") {
+            (list, section) = Self.arrangeThreads(list, section: section)
+        } else {
+            for i in list.indices { list[i].threadCount = 0; list[i].threadChild = false }
+        }
+        var built: [MailGroup] = []
+        for row in list {
+            let key = section(row)
+            if built.last?.id != key {
+                built.append(MailGroup(id: key, title: key.uppercased(), rows: []))
+            }
+            built[built.count - 1].rows.append(row)
+        }
+        // Gleiche Überschrift zweimal (Sortierung nach Betreff): eindeutig machen.
+        var seen: [String: Int] = [:]
+        for i in built.indices {
+            let n = seen[built[i].id, default: 0]
+            seen[built[i].id] = n + 1
+            if n > 0 { built[i] = MailGroup(id: "\(built[i].id)#\(n)", title: built[i].title, rows: built[i].rows) }
+        }
+        items = list
+        groups = built
+        let unread = all.filter(\.unread).count
+        if search != nil {
+            countLabel = all.count == 1 ? "1 Treffer" : "\(all.count) Treffer"
+        } else {
+            countLabel = unread > 0 ? "\(unread) ungelesen" : ""
+        }
+        emptyLabel = search != nil ? "Keine Treffer"
+            : filter == "unread" ? "Alles gelesen"
+            : filter == "important" ? "Nichts Wichtiges"
+            : "Keine Nachrichten"
+        select(ids: keep)
+    }
+
+    /// Betreff ohne „AW:“, „WG:“ und Ähnliches, damit ein Gespräch beim Sortieren zusammenbleibt.
+    static func plainSubject(_ subject: String) -> String {
+        var s = subject.trimmingCharacters(in: .whitespaces)
+        while true {
+            guard let cut = s.firstIndex(of: ":") else { return s }
+            let length = s.distance(from: s.startIndex, to: cut)
+            if length < 2 || length > 3 { return s }
+            let prefix = s[..<cut].lowercased()
+            if !["aw", "re", "wg", "fw", "fwd"].contains(prefix) { return s }
+            s = String(s[s.index(after: cut)...]).trimmingCharacters(in: .whitespaces)
+        }
+    }
+
+    /// Unterhaltungen bilden: Die neueste Mail bleibt an ihrem Platz und zeigt die Anzahl, die älteren
+    /// Mails mit demselben Betreff rücken eingerückt direkt darunter.
+    private static func arrangeThreads(_ items: [MailRow], section: @escaping (MailRow) -> String) -> ([MailRow], (MailRow) -> String) {
+        var threads: [String: Int] = [:]
+        var order: [[MailRow]] = []
+        for item in items {
+            let subject = plainSubject(item.row.subject).lowercased()
+            if !subject.isEmpty, let index = threads[subject] {
+                order[index].append(item)
+            } else {
+                order.append([item])
+                if !subject.isEmpty { threads[subject] = order.count - 1 }
+            }
+        }
+        var result: [MailRow] = []
+        var sections: [Int64: String] = [:]
+        for thread in order {
+            for (i, original) in thread.enumerated() {
+                var item = original
+                item.threadCount = thread.count
+                item.threadChild = i > 0
+                // Die ganze Unterhaltung steht in der Gruppe (Heute, Gestern …) ihrer ersten Mail.
+                sections[item.id] = section(thread[0])
+                result.append(item)
+            }
+        }
+        return (result, { sections[$0.id] ?? section($0) })
+    }
+
+    // ---------- Ansicht ----------
+
+    func setFilter(_ f: String) {
+        guard f != filter else { return }
+        filter = f
+        showItems()
+    }
+
+    func setSort(_ s: String) {
+        guard s != sort else { return }
+        sort = s
+        Task { await AppCore.quiet("Sortierung") { try $0.setUiState(key: "sort", value: s) } }
+        showItems()
+    }
+
+    func setThreads(_ on: Bool) {
+        threads = on
+        let value = on ? "1" : "0"
+        Task { await AppCore.quiet("Unterhaltungen") { try $0.setUiState(key: "threads", value: value) } }
+        showItems()
+    }
+
+    func setPreviewLines(_ n: Int) {
+        previewLines = n
+        Task { await AppCore.quiet("Vorschau") { try $0.setUiState(key: "preview_lines", value: String(n)) } }
+    }
+
+    func saveListWidth() {
+        let value = String(Int(listWidth))
+        Task { await AppCore.quiet("Listenbreite") { try $0.setUiState(key: "list_width", value: value) } }
+    }
+
+    // ---------- Auswahl ----------
+
+    /// Genau diese Mails auswählen (soweit sie in der Liste stehen) und den Lesebereich nachziehen.
+    func select(ids: Set<Int64>) {
+        let present = Set(items.map(\.id))
+        selection = ids.intersection(present)
+        if let first = items.first(where: { selection.contains($0.id) }) { anchor = first.id }
+        applySelection()
+    }
+
+    /// Klick auf eine Mail: allein auswählen, mit ⌘ dazunehmen, mit ⇧ einen Bereich.
+    func click(_ row: MailRow, command: Bool, shift: Bool) {
+        if command {
+            toggle(row)
+            return
+        }
+        if shift, let anchor, let a = items.firstIndex(where: { $0.id == anchor }), let b = items.firstIndex(where: { $0.id == row.id }) {
+            selection = Set(items[min(a, b)...max(a, b)].map(\.id))
+            applySelection()
+            return
+        }
+        anchor = row.id
+        selection = [row.id]
+        applySelection()
+    }
+
+    /// Der Kreis vorn an einer Mail: nimmt sie zur Auswahl dazu oder wieder heraus.
+    func toggle(_ row: MailRow) {
+        if selection.contains(row.id) { selection.remove(row.id) } else { selection.insert(row.id) }
+        anchor = row.id
+        applySelection()
+    }
+
+    func selectAll() {
+        if !items.isEmpty && selection.count == items.count { selection = [] } else { selection = Set(items.map(\.id)) }
+        applySelection()
+    }
+
+    func clearSelection() {
+        selection = []
+        applySelection()
+    }
+
+    /// Pfeiltasten: nächste oder vorige Mail, mit ⇧ die Auswahl erweitern.
+    func moveSelection(_ step: Int, extend: Bool) {
+        guard !items.isEmpty else { return }
+        let current = items.lastIndex(where: { selection.contains($0.id) }) ?? (step > 0 ? -1 : items.count)
+        let next = min(max(current + step, 0), items.count - 1)
+        if extend {
+            selection.insert(items[next].id)
+        } else {
+            selection = [items[next].id]
+            anchor = items[next].id
+        }
+        scrollTarget = items[next].id
+        applySelection()
+    }
+
+    @Published var scrollTarget: Int64?
+
+    /// Lesebereich an die Auswahl anpassen: keine, eine oder mehrere Mails.
+    private func applySelection() {
+        markReadTask?.cancel()
+        let rows = selectedRows
+        if rows.isEmpty {
+            reader.clear()
+            return
+        }
+        if rows.count > 1 {
+            reader.showSelection(count: rows.count, anyUnread: rows.contains(where: \.unread), allFlagged: rows.allSatisfy(\.flagged))
+            return
+        }
+        let row = rows[0]
+        if row.id == reader.currentId {
+            // Dieselbe Mail nach einem Abgleich: nicht neu laden, das würde flackern.
+            reader.updateState(unread: row.unread, flagged: row.flagged)
+            return
+        }
+        if row.unread {
+            // Wie in Mac Mail: Nach kurzem Lesen gilt die Mail als gelesen.
+            markReadTask = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                guard !Task.isCancelled else { return }
+                await self?.markRead(row.id)
+            }
+        }
+        Task { await reader.show(row.row, unread: row.unread, flagged: row.flagged) }
+    }
+
+    private func markRead(_ id: Int64) async {
+        guard selection == [id], let i = all.firstIndex(where: { $0.id == id }), all[i].unread else { return }
+        setLocal(ids: [id]) { $0.unread = false }
+        _ = await AppCore.quiet("Gelesen") { try $0.setRead(messageId: id, read: true) }
+        AppModel.shared.pushChangesSoon()
+        await AppModel.shared.refreshSidebar()
+    }
+
+    /// Gelesen/Markiert sofort in der Liste zeigen, ohne neu zu laden.
+    private func setLocal(ids: Set<Int64>, _ change: (inout MailRow) -> Void) {
+        for i in all.indices where ids.contains(all[i].id) { change(&all[i]) }
+        for i in items.indices where ids.contains(items[i].id) { change(&items[i]) }
+        for g in groups.indices {
+            for r in groups[g].rows.indices where ids.contains(groups[g].rows[r].id) { change(&groups[g].rows[r]) }
+        }
+        let rows = selectedRows
+        if rows.count == 1 { reader.updateState(unread: rows[0].unread, flagged: rows[0].flagged) }
+        if rows.count > 1 { reader.showSelection(count: rows.count, anyUnread: rows.contains(where: \.unread), allFlagged: rows.allSatisfy(\.flagged)) }
+        if search == nil {
+            let unread = all.filter(\.unread).count
+            countLabel = unread > 0 ? "\(unread) ungelesen" : ""
+        }
+    }
+
+    // ---------- Aktionen ----------
+
+    /// Führt eine Aktion für alle ausgewählten Mails aus (oder nur für `only`).
+    func run(_ action: String, only: [MailRow]? = nil) async {
+        let rows = only ?? selectedRows
+        guard !rows.isEmpty else { return }
+        let ids = rows.map(\.id)
+        let app = AppModel.shared
+        do {
+            switch action {
+            case "reply", "reply-all", "forward":
+                // Schreiben geht immer von genau einer Mail aus.
+                if rows.count == 1 { await app.compose(action, messageId: ids[0]) }
+            case "delete":
+                try await relocate(rows) { try $0.deleteMessages(messageIds: ids) }
+            case "archive":
+                try await relocate(rows) { try $0.archiveMessages(messageIds: ids) }
+            case "toggle-read":
+                // Ist etwas ungelesen, wird alles gelesen; sonst alles ungelesen.
+                markReadTask?.cancel()
+                let read = rows.contains(where: \.unread)
+                setLocal(ids: Set(ids)) { $0.unread = !read }
+                try await AppCore.run { try $0.setReadMany(messageIds: ids, read: read) }
+                app.pushChangesSoon()
+                await app.refreshSidebar()
+            case "toggle-flag":
+                let flag = rows.contains(where: { !$0.flagged })
+                setLocal(ids: Set(ids)) { $0.flagged = flag }
+                try await AppCore.run { try $0.setFlaggedMany(messageIds: ids, flagged: flag) }
+                app.pushChangesSoon()
+                await app.refreshSidebar()
+            default:
+                if action.hasPrefix("move:") { await move(rows, to: String(action.dropFirst(5))) }
+            }
+        } catch {
+            Log.write("Aktion \(action): \(error.text)")
+            app.showMessage(error.text)
+            await refresh(rebuild: true)
+        }
+    }
+
+    func move(_ rows: [MailRow], to folderKey: String) async {
+        let ids = rows.map(\.id)
+        do {
+            try await relocate(rows) { try $0.moveMessages(messageIds: ids, folderKey: folderKey) }
+        } catch {
+            Log.write("Verschieben: \(error.text)")
+            AppModel.shared.showMessage(error.text)
+        }
+    }
+
+    /// Mails, die auf einen Ordner der Seitenleiste gezogen wurden.
+    func move(ids: [Int64], to folderKey: String) async {
+        let rows = items.filter { ids.contains($0.id) }
+        if rows.isEmpty { return }
+        await move(rows, to: folderKey)
+    }
+
+    /// Löschen, Archivieren oder Verschieben. Die Mails verschwinden sofort, danach ist die
+    /// nächste Mail ausgewählt, und unten rechts steht „Rückgängig“.
+    private func relocate(_ rows: [MailRow], _ work: @escaping (MailEngine) throws -> MoveOutcome) async throws {
+        let gone = Set(rows.map(\.id))
+        let last = items.lastIndex(where: { gone.contains($0.id) }) ?? -1
+        let after = items.dropFirst(last + 1).first(where: { !gone.contains($0.id) })
+        let before = items.prefix(max(last, 0)).last(where: { !gone.contains($0.id) })
+        let next = after ?? before
+        let outcome = try await AppCore.run(work)
+        if outcome.ids.isEmpty {
+            AppModel.shared.showMessage(outcome.message)
+            return
+        }
+        await refresh(select: next?.id ?? 0, replaceSelection: true)
+        AppModel.shared.showMoved(outcome)
+        MessageWindow.closeWindows(for: gone)
+    }
+
+    /// Doppelklick: die Mail in einem eigenen Fenster öffnen. Ein Entwurf öffnet sich zum Weiterschreiben.
+    func openInWindow(_ row: MessageRow) {
+        if AppCore.engine.isDraft(messageId: row.id) {
+            Task { await AppModel.shared.compose("draft", messageId: row.id) }
+        } else {
+            MessageWindow.show(row)
+        }
+    }
+
+    /// Für Mails, deren Rechtsklick-Menü geöffnet wird: die Auswahl, wenn die Mail dazugehört, sonst nur sie.
+    func targets(for row: MailRow) -> [MailRow] {
+        selection.contains(row.id) ? selectedRows : [row]
+    }
+
+    /// Nur für Bildschirmfotos: mehrere Mails auswählen und eine löschen, damit „Rückgängig“ zu sehen ist.
+    func showTestSelection(_ ids: [Int64], delete: Int64) async {
+        select(ids: [delete])
+        await run("delete")
+        select(ids: Set(ids))
+    }
+}
+
+/// Lesebereich: eine Mail, mehrere ausgewählte oder keine. Wird auch von Mails im eigenen Fenster benutzt.
+@MainActor
+final class ReaderModel: ObservableObject {
+    enum Mode { case empty, multi, message }
+
+    @Published var mode: Mode = .empty
+    @Published var detail: MessageDetail?
+    @Published var error: String?
+    @Published var unread = false
+    @Published var flagged = false
+    @Published var multiCount = 0
+    @Published var row: MessageRow?
+    /// Ändert sich bei jedem Laden, damit der Lesebereich weich einblendet.
+    @Published var shownId: Int64 = 0
+
+    var onAction: ((String) -> Void)?
+    private var version = 0
+    var currentId: Int64 { mode == .message ? (row?.id ?? 0) : 0 }
+
+    func clear() {
+        mode = .empty
+        row = nil
+        detail = nil
+    }
+
+    func showSelection(count: Int, anyUnread: Bool, allFlagged: Bool) {
+        mode = .multi
+        multiCount = count
+        unread = anyUnread
+        flagged = allFlagged
+        row = nil
+    }
+
+    func updateState(unread: Bool, flagged: Bool) {
+        self.unread = unread
+        self.flagged = flagged
+    }
+
+    func show(_ row: MessageRow, unread: Bool, flagged: Bool) async {
+        self.row = row
+        self.unread = unread
+        self.flagged = flagged
+        mode = .message
+        await load()
+    }
+
+    func reload() async {
+        if mode == .message { await load() }
+    }
+
+    func load(withImages: Bool = false) async {
+        guard let id = row?.id else { return }
+        version += 1
+        let v = version
+        let dark = AppModel.shared.isDark
+        error = nil
+        do {
+            let d = try await AppCore.run { e in
+                try (withImages ? e.messageWithImages(messageId: id, dark: dark) : e.message(messageId: id, dark: dark))
+            }
+            if v != version { return }
+            detail = d
+            if shownId != d.id {
+                shownId = d.id
+            }
+        } catch {
+            if v != version { return }
+            Log.write("Nachricht: \(error.text)")
+            detail = nil
+            self.error = "Diese Nachricht konnte nicht geladen werden: \(error.text)"
+        }
+    }
+
+    func trustImages() async {
+        guard let d = detail else { return }
+        let email = d.senderEmail
+        let trust = !d.senderTrusted
+        if await AppCore.quiet("Bilder freigeben", { try $0.trustImages(senderEmail: email, trusted: trust) }) != nil {
+            await load()
+        }
+    }
+
+    /// Die offene Mail drucken: Druckansicht mit Kopf, danach der Druckdialog.
+    func print() async {
+        guard let d = detail else { return }
+        let id = d.id
+        do {
+            let html = try await AppCore.run { try $0.printDocument(messageId: id) }
+            PrintWindow.show(html: html, title: d.subject)
+        } catch {
+            Log.write("Drucken: \(error.text)")
+            AppModel.shared.showMessage("Die Mail ließ sich nicht drucken: \(error.text)")
+        }
+    }
+
+    // ---------- Anhänge ----------
+
+    /// Dateiarten, die Programme ausführen können. Mail42 öffnet sie nicht direkt.
+    static let risky: Set<String> = [
+        "app", "pkg", "dmg", "command", "sh", "tool", "scpt", "workflow", "jar", "exe", "com", "scr", "bat", "cmd", "ps1",
+        "vbs", "js", "jse", "wsf", "hta", "msi", "lnk", "reg", "dll", "iso", "img", "docm", "xlsm", "pptm", "dotm", "xlam",
+        "html", "htm", "svg", "terminal", "webloc", "inetloc",
+    ]
+
+    static func safeName(_ name: String) -> String {
+        let base = (name as NSString).lastPathComponent
+        let cleaned = base.components(separatedBy: CharacterSet(charactersIn: "/:\\\0")).joined().trimmingCharacters(in: .whitespaces)
+        return cleaned.isEmpty || cleaned.hasPrefix(".") ? "Anhang" + cleaned : cleaned
+    }
+
+    static func isPdf(_ a: Attachment) -> Bool {
+        a.mimeType.lowercased() == "application/pdf" || a.name.lowercased().hasSuffix(".pdf")
+    }
+
+    /// Anhang öffnen: PDFs im eingebauten Betrachter, alles andere mit dem Programm des Mac.
+    func openAttachment(_ index: Int) async {
+        guard let d = detail, index >= 0, index < d.attachments.count else { return }
+        let info = d.attachments[index]
+        let name = Self.safeName(info.name)
+        let ext = (name as NSString).pathExtension.lowercased()
+        if Self.risky.contains(ext) {
+            let alert = NSAlert()
+            alert.messageText = "Diese Datei öffnet Mail42 nicht direkt"
+            alert.informativeText = "„\(name)“ kann Programme ausführen oder Inhalte nachladen. Solche Anhänge sind ein häufiger Weg für Schadsoftware. Wenn du dem Absender vertraust, kannst du die Datei speichern und selbst öffnen."
+            alert.addButton(withTitle: "Abbrechen")
+            alert.addButton(withTitle: "Sichern unter …")
+            if alert.runModal() == .alertSecondButtonReturn { await saveAttachment(index, confirmed: true) }
+            return
+        }
+        let id = d.id
+        do {
+            let data = try await AppCore.run { try $0.attachment(messageId: id, index: UInt32(index)) }
+            let dir = (AppCore.dataDir as NSString).appendingPathComponent("Anhaenge/\(id)")
+            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            let path = (dir as NSString).appendingPathComponent(name)
+            try data.data.write(to: URL(fileURLWithPath: path))
+            if Self.isPdf(info), PdfWindow.show(path: path, title: name) { return }
+            if !Shell.open(path) {
+                Shell.reveal(path)
+                AppModel.shared.showMessage("Für „\(name)“ ist auf diesem Mac kein Programm eingerichtet. Die Datei liegt jetzt im geöffneten Ordner.")
+            }
+        } catch {
+            Log.write("Anhang öffnen: \(error.text)")
+            AppModel.shared.showMessage("Der Anhang ließ sich nicht öffnen: \(error.text)")
+        }
+    }
+
+    /// Anhang an einem selbst gewählten Ort sichern.
+    func saveAttachment(_ index: Int, confirmed: Bool = false) async {
+        guard let d = detail, index >= 0, index < d.attachments.count else { return }
+        let name = Self.safeName(d.attachments[index].name)
+        if !confirmed && Self.risky.contains((name as NSString).pathExtension.lowercased()) {
+            let alert = NSAlert()
+            alert.messageText = "Wirklich sichern?"
+            alert.informativeText = "„\(name)“ kann Programme ausführen oder Inhalte nachladen. Sichere die Datei nur, wenn du dem Absender vertraust."
+            alert.addButton(withTitle: "Abbrechen")
+            alert.addButton(withTitle: "Sichern")
+            if alert.runModal() != .alertSecondButtonReturn { return }
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = name
+        panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let id = d.id
+        do {
+            let data = try await AppCore.run { try $0.attachment(messageId: id, index: UInt32(index)) }
+            try data.data.write(to: url)
+            AppModel.shared.showMessage("Gesichert: \(url.path)")
+        } catch {
+            Log.write("Anhang sichern: \(error.text)")
+            AppModel.shared.showMessage("Der Anhang ließ sich nicht sichern: \(error.text)")
+        }
+    }
+}

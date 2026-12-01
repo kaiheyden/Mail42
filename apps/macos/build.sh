@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Baut die Mac-App und packt sie in eine einzige Datei: apps/macos/dist/Mail42.dmg
+#   1. Rust-Kern für Apple-Silicon und Intel, zusammengefügt zu einer Bibliothek
+#   2. Swift-Brücke zum Kern erzeugen
+#   3. SwiftUI-App bauen (ebenfalls für beide Prozessoren)
+#   4. Mail42.app zusammenstellen (Symbol, Schriften, Info.plist), ad hoc signieren
+#   5. Mail42.dmg mit Verknüpfung zum Programme-Ordner
+# Läuft nur auf einem Mac (Xcode-Werkzeuge und Rust nötig).
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+root="$PWD"
+mac="$root/apps/macos"
+dist="$mac/dist"
+
+version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+build="${GITHUB_RUN_NUMBER:-1}"
+
+echo "== Kern bauen"
+rustup target add aarch64-apple-darwin x86_64-apple-darwin >/dev/null
+export MACOSX_DEPLOYMENT_TARGET=13.0
+cargo build -p mail42-core --release --target aarch64-apple-darwin
+cargo build -p mail42-core --release --target x86_64-apple-darwin
+mkdir -p target/mac
+lipo -create -output target/mac/libmail42_core.a \
+  target/aarch64-apple-darwin/release/libmail42_core.a \
+  target/x86_64-apple-darwin/release/libmail42_core.a
+
+echo "== Swift-Brücke"
+apps/macos/generate-bindings.sh "target/aarch64-apple-darwin/release/libmail42_core.dylib"
+
+echo "== App bauen"
+cd "$mac"
+swift build -c release --arch arm64 --arch x86_64
+bin="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/Mail42"
+cd "$root"
+
+echo "== Mail42.app zusammenstellen"
+rm -rf "$dist"
+app="$dist/Mail42.app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/Fonts"
+cp "$bin" "$app/Contents/MacOS/Mail42"
+sed -e "s/__VERSION__/$version/" -e "s/__BUILD__/$build/" "$mac/Packaging/Info.plist" > "$app/Contents/Info.plist"
+cp apps/windows/Mail42.App/Assets/Fonts/*.ttf apps/windows/Mail42.App/Assets/Fonts/*.txt "$app/Contents/Resources/Fonts/"
+
+# Programmsymbol aus dem gleichen Bild wie unter Windows
+iconset="$(mktemp -d)/Mail42.iconset"
+mkdir -p "$iconset"
+src=apps/windows/Mail42.App/Assets/Mail42.png
+for size in 16 32 128 256 512; do
+  sips -z $size $size "$src" --out "$iconset/icon_${size}x${size}.png" >/dev/null
+  double=$((size * 2))
+  sips -z $double $double "$src" --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$iconset" -o "$app/Contents/Resources/Mail42.icns"
+
+# Ohne Apple-Entwicklerkonto: ad hoc signiert (nötig, damit die App auf Apple-Silicon-Macs startet).
+codesign --force --deep --sign - --timestamp=none "$app"
+codesign --verify --verbose "$app"
+
+echo "== Mail42.dmg"
+stage="$(mktemp -d)"
+cp -R "$app" "$stage/"
+ln -s /Applications "$stage/Programme"
+hdiutil create -volname "Mail42" -srcfolder "$stage" -ov -format UDZO "$dist/Mail42.dmg"
+ls -la "$dist"
+echo "Fertig: $dist/Mail42.dmg"

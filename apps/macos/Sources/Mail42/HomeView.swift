@@ -1,0 +1,600 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Startseite im Stil des Leitstands: Begrüßung, Kacheln in einem Raster mit vier Spalten und darunter
+/// „Alles andere“. Über „Anpassen“ lassen sich Kacheln hinzufügen, entfernen, verschieben und in der Größe
+/// ändern. Inhalt und Regeln kommen komplett aus dem Kern (wie HomeView.xaml.cs unter Windows).
+@MainActor
+final class HomeModel: ObservableObject {
+    @Published var screen: HomeScreen?
+    @Published var editing = false
+    @Published var error: String?
+    /// Wird bei jedem frischen Öffnen erhöht: Die Kacheln steigen dann nacheinander auf.
+    @Published var riseToken = 0
+
+    func open() async {
+        editing = false
+        riseToken += 1
+        await load()
+    }
+
+    func load() async {
+        do {
+            screen = try await AppCore.run { try $0.home(dark: false) }
+            error = nil
+        } catch {
+            Log.write("Startseite: \(error.text)")
+            self.error = error.text
+        }
+    }
+
+    var layout: [HomeLayoutItem] { (screen?.widgets ?? []).map { HomeLayoutItem(kind: $0.kind, size: $0.size) } }
+
+    func save(_ items: [HomeLayoutItem]) async {
+        do {
+            try await AppCore.run { try $0.setHomeLayout(items: items) }
+            await load()
+        } catch {
+            Log.write("Startseite anpassen: \(error.text)")
+            AppModel.shared.showMessage(error.text)
+        }
+    }
+
+    func add(_ kind: String) async {
+        var items = layout
+        items.append(HomeLayoutItem(kind: kind, size: .small))
+        await save(items)
+    }
+
+    func remove(_ index: Int) async {
+        var items = layout
+        guard items.indices.contains(index) else { return }
+        items.remove(at: index)
+        await save(items)
+    }
+
+    func move(_ index: Int, by step: Int) async {
+        var items = layout
+        let target = index + step
+        guard items.indices.contains(index), items.indices.contains(target) else { return }
+        items.swapAt(index, target)
+        await save(items)
+    }
+
+    func move(from: Int, to: Int) async {
+        var items = layout
+        guard items.indices.contains(from), items.indices.contains(to), from != to else { return }
+        let moved = items.remove(at: from)
+        items.insert(moved, at: to)
+        await save(items)
+    }
+
+    func resize(_ index: Int, _ size: HomeSize) async {
+        var items = layout
+        guard items.indices.contains(index) else { return }
+        items[index] = HomeLayoutItem(kind: items[index].kind, size: size)
+        await save(items)
+    }
+
+    func reset() async {
+        _ = await AppCore.quiet("Startseite zurücksetzen") { try $0.resetHomeLayout() }
+        await load()
+    }
+
+    func chooseImage(_ kind: String) async {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.png, .jpeg, .gif, .bmp, .ico, .tiff, .heic]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let path = url.path
+        _ = await AppCore.quiet("Kachelbild wählen") { try $0.setHomeTileImage(kind: kind, path: path) }
+        await load()
+    }
+
+    func clearImage(_ kind: String) async {
+        _ = await AppCore.quiet("Kachelbild entfernen") { try $0.setHomeTileImage(kind: kind, path: "") }
+        await load()
+    }
+}
+
+struct HomeView: View {
+    @ObservedObject var model: HomeModel
+    @EnvironmentObject var app: AppModel
+
+    private let columns = 4
+    private let rowHeight: CGFloat = 164
+    private let spacing: CGFloat = 12
+    /// Volle Breite der Seite samt Rand. Breiter wird sie auch auf großen Bildschirmen nicht.
+    private let fullWidth: CGFloat = 1184
+    /// Schmaler werden die Kacheln nicht angeordnet; darunter wird die Seite verkleinert.
+    private let narrowWidth: CGFloat = 924
+
+    var body: some View {
+        let p = app.palette
+        GeometryReader { geo in
+            let total = min(max(geo.size.width, narrowWidth), fullWidth)
+            let sheetWidth = total - 64
+            let placed = place(model.screen?.widgets ?? [])
+            let rows = (placed.map { $0.row + $0.height }.max() ?? 0)
+            let height = sheetHeight(rows: rows)
+            // Passt die Seite nicht ins Fenster, wird sie im Ganzen verkleinert, damit alles auf einen Blick
+            // zu sehen ist. Erst wenn das zu klein würde, lässt sie sich rollen.
+            let scale = max(0.6, min(1, geo.size.width / total, geo.size.height / height))
+            ScrollView(.vertical) {
+                sheet(width: sheetWidth, placed: placed, rows: rows, palette: p)
+                    .frame(width: sheetWidth)
+                    .padding(EdgeInsets(top: 26, leading: 32, bottom: 40, trailing: 32))
+                    .scaleEffect(scale, anchor: .top)
+                    .frame(width: total * scale, height: height * scale, alignment: .top)
+                    .frame(maxWidth: .infinity)
+            }
+            .scrollDisabled(scale > 0.6)
+        }
+        .background(p.page)
+    }
+
+    private func sheetHeight(rows: Int) -> CGFloat {
+        let header: CGFloat = 92
+        let tiles = rows > 0 ? 22 + CGFloat(rows) * rowHeight + CGFloat(rows - 1) * spacing : 40
+        let chips: CGFloat = (model.screen?.chips.isEmpty ?? true) || model.editing ? 0 : 56
+        return 26 + header + tiles + chips + 60 + 40
+    }
+
+    @ViewBuilder
+    private func sheet(width: CGFloat, placed: [Placed], rows: Int, palette p: Palette) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header(p)
+            if let screen = model.screen, !screen.widgets.isEmpty {
+                let cell = (width - spacing * CGFloat(columns - 1)) / CGFloat(columns)
+                ZStack(alignment: .topLeading) {
+                    ForEach(placed, id: \.widget.kind) { item in
+                        let w = CGFloat(item.width) * cell + CGFloat(item.width - 1) * spacing
+                        let h = CGFloat(item.height) * rowHeight + CGFloat(item.height - 1) * spacing
+                        HomeTile(widget: item.widget, index: item.index, count: screen.widgets.count, model: model, palette: p)
+                            .frame(width: w, height: h)
+                            .modifier(RiseIn(delay: Double(item.index) * 0.07, token: model.riseToken))
+                            .offset(x: CGFloat(item.column) * (cell + spacing), y: CGFloat(item.row) * (rowHeight + spacing))
+                    }
+                }
+                .frame(width: width, height: CGFloat(rows) * rowHeight + CGFloat(max(rows - 1, 0)) * spacing, alignment: .topLeading)
+                .padding(.top, 22)
+            } else if model.screen != nil {
+                Text("Die Startseite ist leer. Über „Anpassen“ kannst du Kacheln hinzufügen.")
+                    .font(Fonts.ui(14)).foregroundColor(p.textSecondary).padding(.top, 22)
+            }
+            if let chips = model.screen?.chips, !chips.isEmpty, !model.editing {
+                HStack(alignment: .top, spacing: 14) {
+                    Text("ALLES ANDERE").font(Fonts.ui(11, .medium)).tracking(0.9).foregroundColor(p.textSecondary).padding(.top, 10)
+                    FlowLayout(spacing: 8) {
+                        ForEach(chips, id: \.mailboxKey) { chip in
+                            Button {
+                                app.navigate(chip.mailboxKey)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Text(chip.title).font(Fonts.ui(13, .semibold)).foregroundColor(p.textPrimary)
+                                    Text("\(chip.count)").font(Fonts.ui(13)).foregroundColor(p.textSecondary)
+                                }
+                                .padding(.horizontal, 14).frame(height: 34)
+                            }
+                            .buttonStyle(CalmButtonStyle(palette: p, radius: 17))
+                        }
+                    }
+                }
+                .padding(.top, 22)
+            }
+            Text(model.error ?? model.screen?.note ?? "")
+                .font(Fonts.ui(12)).foregroundColor(p.textTertiary).padding(.top, 24)
+        }
+    }
+
+    private func header(_ p: Palette) -> some View {
+        HStack(alignment: .bottom, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(model.screen?.dateLabel ?? "").font(Fonts.ui(13)).foregroundColor(p.textSecondary)
+                Text(model.screen?.greeting ?? "").font(Fonts.ui(34, .heavy)).tracking(-0.7).foregroundColor(p.textPrimary)
+                Text(model.screen?.brief ?? "").font(Fonts.ui(15)).foregroundColor(p.textSecondary)
+            }
+            Spacer(minLength: 0)
+            VStack(alignment: .trailing, spacing: 10) {
+                if let logo = companyLogo {
+                    Image(nsImage: logo).resizable().aspectRatio(contentMode: .fill)
+                        .frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 11))
+                }
+                HStack(spacing: 6) {
+                    if model.editing {
+                        if let available = model.screen?.available, !available.isEmpty {
+                            Menu {
+                                ForEach(available, id: \.kind) { choice in
+                                    Button(choice.title) { Task { await model.add(choice.kind) } }
+                                }
+                            } label: {
+                                Text("Kachel hinzufügen").font(Fonts.ui(12))
+                            }
+                            .menuStyle(.borderlessButton)
+                            .fixedSize()
+                            .padding(.horizontal, 12).frame(height: 30)
+                            .overlay(Capsule().stroke(p.separator))
+                        }
+                        Button("Zurücksetzen") { Task { await model.reset() } }.buttonStyle(PillButtonStyle(palette: p))
+                    } else {
+                        Button { app.navigate("all-inboxes") } label: {
+                            Text("Zu den Mails").font(Fonts.ui(13, .semibold)).foregroundColor(p.onAccent)
+                                .padding(.horizontal, 14).frame(height: 30)
+                                .background(Capsule().fill(p.accent))
+                        }
+                        .buttonStyle(.plain)
+                        .help("Ordner, Mailliste und Lesebereich öffnen")
+                        Button("Neue Mail") { Task { await app.compose("new") } }.buttonStyle(PillButtonStyle(palette: p))
+                            .help("Neue Mail schreiben (⌘N)")
+                        Button("Einstellungen") { app.openSettings() }.buttonStyle(PillButtonStyle(palette: p))
+                    }
+                    Button(model.editing ? "Fertig" : "Anpassen") {
+                        withAnimation(.easeOut(duration: 0.2)) { model.editing.toggle() }
+                    }
+                    .buttonStyle(PillButtonStyle(palette: p))
+                    .help("Kacheln hinzufügen, entfernen, verschieben und in der Größe ändern")
+                }
+            }
+        }
+    }
+
+    private var companyLogo: NSImage? {
+        let path = app.settings.companyLogo
+        guard !path.isEmpty, FileManager.default.fileExists(atPath: path) else { return nil }
+        return NSImage(contentsOfFile: path)
+    }
+
+    // ---------- Anordnung ----------
+
+    struct Placed {
+        let widget: HomeWidget
+        let index: Int
+        let row: Int
+        let column: Int
+        let width: Int
+        let height: Int
+    }
+
+    private func span(_ size: HomeSize) -> (Int, Int) {
+        switch size {
+        case .small: return (1, 1)
+        case .medium: return (2, 1)
+        case .large: return (2, 2)
+        }
+    }
+
+    /// Legt die Kacheln der Reihe nach ins Raster: jede auf den ersten freien Platz, an den sie passt.
+    /// So bleiben keine Löcher, und die gewählte Reihenfolge bleibt erkennbar.
+    private func place(_ widgets: [HomeWidget]) -> [Placed] {
+        var taken: [[Bool]] = []
+        func free(_ row: Int, _ column: Int, _ w: Int, _ h: Int) -> Bool {
+            for r in row..<(row + h) {
+                while taken.count <= r { taken.append(Array(repeating: false, count: columns)) }
+                for c in column..<(column + w) where taken[r][c] { return false }
+            }
+            return true
+        }
+        var result: [Placed] = []
+        for (i, widget) in widgets.enumerated() {
+            let (w, h) = span(widget.size)
+            var placed = false
+            var row = 0
+            while !placed {
+                var column = 0
+                while column + w <= columns && !placed {
+                    if free(row, column, w, h) {
+                        for r in row..<(row + h) { for c in column..<(column + w) { taken[r][c] = true } }
+                        result.append(Placed(widget: widget, index: i, row: row, column: column, width: w, height: h))
+                        placed = true
+                    }
+                    column += 1
+                }
+                row += 1
+            }
+        }
+        return result
+    }
+}
+
+/// Eine Kachel: oben die Beschriftung, unten Zahl und Hinweis. Die Wichtig-Kachel glüht oben rechts in Klug-Rot.
+struct HomeTile: View {
+    let widget: HomeWidget
+    let index: Int
+    let count: Int
+    @ObservedObject var model: HomeModel
+    let palette: Palette
+    @EnvironmentObject var app: AppModel
+    @State private var hover = false
+    @State private var dropTarget = false
+
+    var body: some View {
+        let p = palette
+        let empty = widget.count == 0
+        let card = ZStack(alignment: .topLeading) {
+            if widget.kind == "reply" && widget.size == .large && !empty {
+                Glow(color: p.brandGlow)
+            }
+            content(p, empty: empty)
+            if let image = tileImage {
+                Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                    .frame(width: 34, height: 34).clipShape(RoundedRectangle(cornerRadius: 9))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(.top, model.editing ? 46 : 16).padding(.trailing, model.editing ? 14 : 16)
+                    .allowsHitTesting(false)
+            }
+            if model.editing {
+                editBar(p).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(10)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(p.card)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(model.editing ? (dropTarget ? p.textSecondary : p.surfaceStrong) : p.separator, lineWidth: 1)
+        )
+
+        if model.editing {
+            // Im Anpassen-Modus lässt sich die Kachel mit der Maus an einen anderen Platz ziehen.
+            card
+                .onDrag { NSItemProvider(object: "mail42-tile:\(index)" as NSString) }
+                .onDrop(of: [UTType.plainText], isTargeted: $dropTarget) { providers in
+                    guard let provider = providers.first else { return false }
+                    _ = provider.loadObject(ofClass: NSString.self) { value, _ in
+                        guard let text = value as? String, text.hasPrefix("mail42-tile:"),
+                              let from = Int(text.dropFirst("mail42-tile:".count)) else { return }
+                        Task { @MainActor in await model.move(from: from, to: index) }
+                    }
+                    return true
+                }
+        } else {
+            card
+                .offset(y: hover && animationsEnabled ? -3 : 0)
+                .animation(.easeOut(duration: 0.3), value: hover)
+                .contentShape(RoundedRectangle(cornerRadius: 20))
+                .onHover { hover = $0 }
+                .onTapGesture {
+                    if !widget.mailboxKey.isEmpty { app.navigate(widget.mailboxKey) }
+                }
+                .accessibilityLabel("\(widget.title): \(widget.count)")
+                .accessibilityAddTraits(.isButton)
+        }
+    }
+
+    private var tileImage: NSImage? {
+        guard !widget.image.isEmpty, FileManager.default.fileExists(atPath: widget.image) else { return nil }
+        return NSImage(contentsOfFile: widget.image)
+    }
+
+    @ViewBuilder
+    private func content(_ p: Palette, empty: Bool) -> some View {
+        let large = widget.size == .large
+        VStack(alignment: .leading, spacing: 0) {
+            Text(widget.title.uppercased())
+                .font(Fonts.ui(11, .medium)).tracking(0.9).foregroundColor(p.textSecondary).lineLimit(1)
+                .padding(.top, model.editing && widget.size == .small ? 30 : 0)
+            Spacer(minLength: 0)
+            let number = Text("\(widget.count)")
+                .font(Fonts.ui(large ? 112 : widget.size == .medium ? 54 : 46, large ? .ultraLight : .light))
+                .tracking(large ? -6.7 : -2.1)
+                .foregroundColor(p.textPrimary)
+                .lineLimit(1)
+            let hint = empty ? widget.emptyText : widget.hint
+            switch widget.size {
+            case .large:
+                number.frame(height: 112)
+                Text(empty ? widget.emptyText : widget.caption)
+                    .font(Fonts.ui(14)).foregroundColor(p.textPrimary).padding(.top, 6)
+                if !empty && !widget.faces.isEmpty {
+                    HStack(spacing: 0) {
+                        ForEach(Array(widget.faces.enumerated()), id: \.offset) { i, face in
+                            Text(face).font(Fonts.ui(9.5, .medium)).foregroundColor(p.textPrimary)
+                                .frame(width: 26, height: 26)
+                                .background(Circle().fill(p.surface))
+                                .overlay(Circle().stroke(p.card, lineWidth: 2))
+                                .padding(.leading, i == 0 ? 0 : -7)
+                        }
+                        Text(widget.people).font(Fonts.ui(12.5)).foregroundColor(p.textSecondary).lineLimit(1).padding(.leading, 9)
+                    }
+                    .padding(.top, 14)
+                } else if !empty && !widget.hint.isEmpty {
+                    Text(widget.hint).font(Fonts.ui(12.5)).foregroundColor(p.textSecondary).lineLimit(1).padding(.top, 8)
+                }
+            case .medium:
+                HStack(alignment: .bottom, spacing: 16) {
+                    number.frame(height: 56)
+                    Text(hint).font(Fonts.ui(12.5)).foregroundColor(p.textSecondary).lineLimit(2).padding(.bottom, 7)
+                    Spacer(minLength: 0)
+                }
+            case .small:
+                number.frame(height: 48)
+                if !model.editing {
+                    Text(hint).font(Fonts.ui(12.5)).foregroundColor(p.textSecondary).lineLimit(1).padding(.top, 7)
+                }
+            }
+        }
+        .padding(large ? EdgeInsets(top: 22, leading: 24, bottom: 22, trailing: 24) : EdgeInsets(top: 18, leading: 20, bottom: 18, trailing: 20))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+
+    /// Leiste in jeder Kachel im Anpassen-Modus: nach vorn, nach hinten, Größe, Bild, entfernen.
+    private func editBar(_ p: Palette) -> some View {
+        HStack(spacing: 4) {
+            smallButton("chevron.left", "Nach vorn", enabled: index > 0) { Task { await model.move(index, by: -1) } }
+            smallButton("chevron.right", "Nach hinten", enabled: index < count - 1) { Task { await model.move(index, by: 1) } }
+            Menu {
+                Button("Klein") { Task { await model.resize(index, .small) } }
+                Button("Breit") { Task { await model.resize(index, .medium) } }
+                Button("Groß") { Task { await model.resize(index, .large) } }
+            } label: {
+                Text(widget.size == .small ? "Klein" : widget.size == .medium ? "Breit" : "Groß").font(Fonts.ui(12))
+            }
+            .menuStyle(.borderlessButton).fixedSize()
+            .padding(.horizontal, 8).frame(height: 26)
+            .background(RoundedRectangle(cornerRadius: 6).fill(p.surface))
+            Menu {
+                Button("Bild oder Logo wählen …") { Task { await model.chooseImage(widget.kind) } }
+                Button("Bild entfernen") { Task { await model.clearImage(widget.kind) } }.disabled(widget.image.isEmpty)
+            } label: {
+                Image(systemName: "photo").font(.system(size: 11))
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .frame(width: 28, height: 26)
+            .background(RoundedRectangle(cornerRadius: 6).fill(p.surface))
+            .help("Bild oder Logo")
+            smallButton("xmark", "Entfernen") { Task { await model.remove(index) } }
+        }
+    }
+
+    private func smallButton(_ icon: String, _ tip: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 11, weight: .medium))
+                .frame(width: 28, height: 26)
+                .background(RoundedRectangle(cornerRadius: 6).fill(palette.surface))
+                .foregroundColor(palette.textPrimary)
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.4)
+        .help(tip)
+        .accessibilityLabel(tip)
+    }
+}
+
+/// Das rote Glühen der Wichtig-Kachel: ein weicher Kreis oben rechts, der langsam atmet.
+struct Glow: View {
+    let color: Color
+    @State private var breathe = false
+
+    var body: some View {
+        Circle()
+            .fill(RadialGradient(colors: [color, color.opacity(0)], center: .center, startRadius: 0, endRadius: 99))
+            .frame(width: 300, height: 300)
+            .scaleEffect(breathe ? 1.18 : 1)
+            .opacity(breathe ? 0.72 : 1)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            .offset(x: 90, y: -90)
+            .allowsHitTesting(false)
+            .onAppear {
+                guard animationsEnabled else { return }
+                withAnimation(.easeInOut(duration: 3.5).repeatForever(autoreverses: true)) { breathe = true }
+            }
+    }
+}
+
+/// Beim Öffnen steigen die Kacheln nacheinander auf.
+struct RiseIn: ViewModifier {
+    let delay: Double
+    let token: Int
+    @State private var shown = false
+    @State private var seenToken = -1
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .offset(y: shown ? 0 : 10)
+            .onAppear { start() }
+            .onChange(of: token) { _ in
+                shown = false
+                start()
+            }
+    }
+
+    private func start() {
+        guard animationsEnabled else {
+            shown = true
+            return
+        }
+        withAnimation(.easeOut(duration: 0.6).delay(delay)) { shown = true }
+    }
+}
+
+/// Ruhige runde Knöpfe (oben rechts auf der Startseite).
+struct PillButtonStyle: ButtonStyle {
+    let palette: Palette
+    @State private var hover = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        PillBody(configuration: configuration, palette: palette)
+    }
+
+    private struct PillBody: View {
+        let configuration: ButtonStyleConfiguration
+        let palette: Palette
+        @State private var hover = false
+
+        var body: some View {
+            configuration.label
+                .font(Fonts.ui(12))
+                .foregroundColor(palette.textSecondary)
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background(Capsule().fill(hover || configuration.isPressed ? palette.surface : Color.clear))
+                .overlay(Capsule().stroke(palette.separator))
+                .contentShape(Capsule())
+                .onHover { hover = $0 }
+        }
+    }
+}
+
+/// Knöpfe auf der Startseite ändern beim Überfahren nur leicht die Fläche, nicht die Schriftfarbe.
+struct CalmButtonStyle: ButtonStyle {
+    let palette: Palette
+    let radius: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        CalmBody(configuration: configuration, palette: palette, radius: radius)
+    }
+
+    private struct CalmBody: View {
+        let configuration: ButtonStyleConfiguration
+        let palette: Palette
+        let radius: CGFloat
+        @State private var hover = false
+
+        var body: some View {
+            configuration.label
+                .background(RoundedRectangle(cornerRadius: radius).fill(hover || configuration.isPressed ? palette.surface : palette.card))
+                .overlay(RoundedRectangle(cornerRadius: radius).stroke(hover ? palette.surfaceStrong : palette.separator))
+                .contentShape(RoundedRectangle(cornerRadius: radius))
+                .onHover { hover = $0 }
+        }
+    }
+}
+
+/// Einfacher Zeilenumbruch für Knöpfe (wie das WrapPanel der Windows-App).
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 800
+        var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0 && x + size.width > width {
+                x = 0
+                y += line + spacing
+                line = 0
+            }
+            x += size.width + spacing
+            line = max(line, size.height)
+        }
+        return CGSize(width: width, height: y + line)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, line: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > bounds.minX && x + size.width > bounds.maxX {
+                x = bounds.minX
+                y += line + spacing
+                line = 0
+            }
+            view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            line = max(line, size.height)
+        }
+    }
+}

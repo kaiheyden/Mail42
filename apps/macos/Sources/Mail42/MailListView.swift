@@ -1,0 +1,369 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Postfachansicht: Liste links, Trennlinie zum Ziehen, Lesebereich rechts.
+struct MailView: View {
+    @ObservedObject var model: MailListModel
+    @EnvironmentObject var app: AppModel
+    @State private var dragStart: Double?
+    @State private var splitterHover = false
+
+    var body: some View {
+        let p = app.palette
+        GeometryReader { geo in
+            let maxList = max(MailListModel.minListWidth, geo.size.width - MailListModel.minReaderWidth)
+            let width = min(max(model.listWidth, MailListModel.minListWidth), maxList)
+            HStack(spacing: 0) {
+                MailListView(model: model)
+                    .frame(width: width)
+                // Trennlinie zum Ziehen: Breite der Liste anpassen, Doppelklick stellt den Standard wieder her.
+                ZStack {
+                    Rectangle().fill(splitterHover || dragStart != nil ? p.accent : p.separator)
+                        .frame(width: splitterHover || dragStart != nil ? 2 : 1)
+                }
+                .frame(width: 9)
+                .padding(.horizontal, -4)
+                .contentShape(Rectangle())
+                .zIndex(1)
+                .onHover { inside in
+                    splitterHover = inside
+                    if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+                }
+                .gesture(
+                    DragGesture(minimumDistance: 1)
+                        .onChanged { value in
+                            if dragStart == nil { dragStart = width }
+                            model.listWidth = min(max((dragStart ?? width) + value.translation.width, MailListModel.minListWidth), maxList)
+                        }
+                        .onEnded { _ in
+                            dragStart = nil
+                            model.saveListWidth()
+                        }
+                )
+                .simultaneousGesture(TapGesture(count: 2).onEnded {
+                    model.listWidth = app.lightTheme.metrics.listWidth
+                    model.saveListWidth()
+                })
+                .help("Ziehen, um die Breite zu ändern")
+                ReaderView(model: model.reader, palette: p, inWindow: false, moveTargets: moveTargetsForSelection)
+            }
+        }
+    }
+
+    private var moveTargetsForSelection: [SidebarItem] {
+        guard let first = model.selectedRows.first else { return [] }
+        return model.moveTargets[first.row.accountId] ?? []
+    }
+}
+
+struct MailListView: View {
+    @ObservedObject var model: MailListModel
+    @EnvironmentObject var app: AppModel
+
+    var body: some View {
+        let p = app.palette
+        VStack(alignment: .leading, spacing: 0) {
+            header(p)
+            ZStack(alignment: .top) {
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical) {
+                        LazyVStack(alignment: .leading, spacing: 1, pinnedViews: []) {
+                            ForEach(model.groups) { group in
+                                if !group.title.isEmpty {
+                                    Text(group.title)
+                                        .font(Fonts.ui(11, .semibold)).tracking(0.44)
+                                        .foregroundColor(p.textTertiary)
+                                        .padding(EdgeInsets(top: 12, leading: 10, bottom: 4, trailing: 10))
+                                }
+                                ForEach(group.rows) { row in
+                                    MailRowView(row: row, model: model, palette: p)
+                                        .id(row.id)
+                                }
+                            }
+                        }
+                        .padding(EdgeInsets(top: 0, leading: 8, bottom: 12, trailing: 8))
+                    }
+                    .onChange(of: model.scrollTarget) { target in
+                        guard let target else { return }
+                        proxy.scrollTo(target)
+                    }
+                }
+                if model.groups.isEmpty {
+                    Text(model.emptyLabel).font(Fonts.ui(13)).foregroundColor(p.textTertiary).padding(24)
+                }
+            }
+        }
+        .background(p.list)
+    }
+
+    private func header(_ p: Palette) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .lastTextBaseline, spacing: 8) {
+                Text(model.title).font(Fonts.ui(CGFloat(app.lightTheme.typography.title), .semibold))
+                    .foregroundColor(p.textPrimary).lineLimit(1)
+                Text(model.countLabel).font(Fonts.ui(CGFloat(app.lightTheme.typography.caption)))
+                    .foregroundColor(p.textSecondary).lineLimit(1)
+                Spacer(minLength: 0)
+                IconButton(icon: "arrow.clockwise", tip: "Neue Mails abrufen (⇧⌘N)", palette: p) {
+                    Task { await app.sync() }
+                }
+                .disabled(model.busy)
+                Menu {
+                    Picker("Sortieren", selection: Binding(get: { model.sort }, set: { model.setSort($0) })) {
+                        Text("Neueste zuerst").tag("newest")
+                        Text("Älteste zuerst").tag("oldest")
+                        Text("Nach Absender").tag("sender")
+                        Text("Nach Betreff").tag("subject")
+                    }
+                    .pickerStyle(.inline)
+                    Divider()
+                    Toggle("Unterhaltungen zusammenfassen", isOn: Binding(get: { model.threads }, set: { model.setThreads($0) }))
+                    Picker("Vorschau", selection: Binding(get: { model.previewLines }, set: { model.setPreviewLines($0) })) {
+                        Text("Nur Betreff").tag(0)
+                        Text("1 Zeile").tag(1)
+                        Text("2 Zeilen").tag(2)
+                        Text("3 Zeilen").tag(3)
+                    }
+                    .pickerStyle(.menu)
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down").font(.system(size: 13)).foregroundColor(p.textSecondary)
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .frame(width: 32, height: 28)
+                .help("Sortieren und Ansicht")
+            }
+            HStack(spacing: 6) {
+                chip("Alle", "all", p)
+                chip("Ungelesen", "unread", p)
+                chip("Wichtig", "important", p)
+            }
+            // Mehrere Mails markieren: Kreis vorn an jeder Mail (erscheint beim Überfahren),
+            // ⌘-Klick, ⇧-Klick, ⌘A und hier „Alle auswählen“.
+            let multi = model.selection.count >= 2
+            let allSelected = !model.items.isEmpty && model.selection.count == model.items.count
+            HStack(spacing: 2) {
+                Button { model.selectAll() } label: {
+                    HStack(spacing: 8) {
+                        CheckCircle(checked: allSelected, palette: p)
+                        Text(multi ? "\(model.selection.count) ausgewählt" : "Alle auswählen")
+                            .font(Fonts.ui(12)).foregroundColor(p.textSecondary)
+                    }
+                    .padding(.horizontal, 4).frame(height: 26).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Alle Mails dieser Liste markieren (⌘A)")
+                if multi {
+                    Button { model.clearSelection() } label: {
+                        Text("Auswahl aufheben").font(Fonts.ui(12)).foregroundColor(p.textSecondary)
+                            .padding(.horizontal, 8).frame(height: 26).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.leading, -4)
+            .padding(.vertical, -4)
+        }
+        .padding(EdgeInsets(top: 16, leading: 16, bottom: 10, trailing: 10))
+    }
+
+    private func chip(_ title: String, _ filter: String, _ p: Palette) -> some View {
+        let active = model.filter == filter
+        return Button { model.setFilter(filter) } label: {
+            Text(title).font(Fonts.ui(12, active ? .semibold : .regular))
+                .foregroundColor(active ? p.textPrimary : p.textSecondary)
+                .padding(.horizontal, 12).frame(height: 26)
+                .background(Capsule().fill(active ? p.surfaceStrong : p.list))
+                .overlay(Capsule().stroke(active ? p.surfaceStrong : p.separator))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Kreis zum Markieren (gefüllt, wenn ausgewählt).
+struct CheckCircle: View {
+    let checked: Bool
+    let palette: Palette
+    var fill: Color = .clear
+
+    var body: some View {
+        ZStack {
+            Circle().fill(fill)
+            Circle().stroke(palette.textSecondary, lineWidth: 1.2)
+            if checked {
+                Circle().fill(palette.accent)
+                Image(systemName: "checkmark").font(.system(size: 8, weight: .bold)).foregroundColor(palette.onAccent)
+            }
+        }
+        .frame(width: 16, height: 16)
+    }
+}
+
+/// Eine Mail in der Liste. Beim Überfahren blendet ein zartes Blau weich ein, die Auswahl ist ebenfalls blau.
+struct MailRowView: View {
+    let row: MailRow
+    @ObservedObject var model: MailListModel
+    let palette: Palette
+    @EnvironmentObject var app: AppModel
+    @State private var hover = false
+
+    var body: some View {
+        let p = palette
+        let r = row.row
+        let selected = model.selection.contains(row.id)
+        let multi = model.selection.count >= 2
+        let showCheck = hover || (multi && selected)
+        let metrics = app.lightTheme.metrics
+        let typo = app.lightTheme.typography
+        HStack(alignment: .top, spacing: 0) {
+            ZStack(alignment: .topLeading) {
+                Circle().fill(p.unreadDot).frame(width: 8, height: 8).padding(.top, 6)
+                    .opacity(row.unread && !showCheck ? 1 : 0)
+                Button { model.toggle(row) } label: {
+                    CheckCircle(checked: multi && selected, palette: p, fill: p.list)
+                        .frame(width: 18, height: 20, alignment: .center)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, -4)
+                .opacity(showCheck ? 1 : 0)
+                .help("Markieren")
+            }
+            .frame(width: 18, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(r.sender).font(Fonts.ui(CGFloat(typo.body), row.unread ? .semibold : .regular))
+                        .foregroundColor(p.textPrimary).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if r.answered { smallIcon("arrowshape.turn.up.left", p.textSecondary).help("Beantwortet") }
+                    if r.hasAttachments { smallIcon("paperclip", p.textSecondary).help("Anhang") }
+                    if row.flagged { smallIcon("flag.fill", p.flag) }
+                    Text(r.dateLabel).font(Fonts.ui(CGFloat(typo.caption))).foregroundColor(p.textSecondary).lineLimit(1)
+                    if row.threadCount > 1 && !row.threadChild {
+                        Text("\(row.threadCount)").font(Fonts.ui(10.5, .semibold)).foregroundColor(p.textSecondary)
+                            .padding(EdgeInsets(top: 0, leading: 5, bottom: 1, trailing: 5))
+                            .frame(minWidth: 18)
+                            .background(Capsule().fill(p.separator))
+                            .help("Mails in dieser Unterhaltung")
+                    }
+                }
+                Text(r.subject).font(Fonts.ui(CGFloat(typo.body), row.unread ? .semibold : .regular))
+                    .foregroundColor(p.textPrimary).lineLimit(1)
+                if model.previewLines > 0 {
+                    Text(r.preview).font(Fonts.ui(12.5)).foregroundColor(p.textSecondary)
+                        .lineLimit(model.previewLines).lineSpacing(2.5)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !r.categories.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(r.categories, id: \.name) { c in
+                            Text(c.name).font(Fonts.ui(11))
+                                .foregroundColor(categoryText(c.color, dark: p.dark))
+                                .padding(EdgeInsets(top: 1, leading: 8, bottom: 2, trailing: 8))
+                                .background(Capsule().fill(Color(hex: c.color, alpha: p.dark ? 60.0 / 255 : 34.0 / 255)))
+                        }
+                    }
+                    .padding(.top, 3)
+                }
+            }
+            .padding(.leading, row.threadChild ? 16 : 0)
+        }
+        .padding(EdgeInsets(top: metrics.rowPadding, leading: metrics.gutter, bottom: metrics.rowPadding, trailing: metrics.gutter))
+        .background(
+            ZStack {
+                RoundedRectangle(cornerRadius: 10).fill(p.rowHover).opacity(hover ? 1 : 0)
+                    .animation(.easeOut(duration: 0.28), value: hover)
+                if selected { RoundedRectangle(cornerRadius: 10).fill(p.rowSelected) }
+            }
+        )
+        .overlay(alignment: .bottom) {
+            // Feine Trennlinie zwischen den Mails, wie in Outlook.
+            Rectangle().fill(p.separator).frame(height: 1).opacity(0.7).padding(.leading, 30).padding(.trailing, 10)
+        }
+        .overlay(alignment: .leading) {
+            // Ältere Mails einer Unterhaltung: eingerückt, mit einem feinen Strich davor.
+            if row.threadChild {
+                RoundedRectangle(cornerRadius: 1).fill(p.separator).frame(width: 2).padding(.vertical, 10).padding(.leading, 30)
+            }
+        }
+        .contentShape(Rectangle())
+        .onHover { hover = $0 }
+        .onTapGesture {
+            let event = NSApp.currentEvent
+            let flags = event?.modifierFlags ?? []
+            if event?.clickCount == 2 {
+                model.openInWindow(r)
+                return
+            }
+            model.click(row, command: flags.contains(.command), shift: flags.contains(.shift))
+        }
+        .onDrag {
+            let ids = model.targets(for: row).map { String($0.id) }.joined(separator: ",")
+            return NSItemProvider(object: "mail42-mails:\(ids)" as NSString)
+        }
+        .contextMenu { contextMenu() }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(r.sender): \(r.subject)")
+        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+    }
+
+    private func smallIcon(_ name: String, _ color: Color) -> some View {
+        Image(systemName: name).font(.system(size: 10.5)).foregroundColor(color)
+    }
+
+    /// Rechtsklick: Menü für diese Mail oder, wenn sie zur Auswahl gehört, für alle ausgewählten.
+    @ViewBuilder
+    private func contextMenu() -> some View {
+        let rows = model.targets(for: row)
+        let single = rows.count == 1
+        let anyUnread = rows.contains(where: \.unread)
+        let anyUnflagged = rows.contains(where: { !$0.flagged })
+        if single {
+            Button("Antworten") { Task { await model.run("reply", only: rows) } }
+            Button("Allen antworten") { Task { await model.run("reply-all", only: rows) } }
+            Button("Weiterleiten") { Task { await model.run("forward", only: rows) } }
+            Divider()
+        }
+        Button(anyUnread ? "Als gelesen markieren" : "Als ungelesen markieren") { Task { await model.run("toggle-read", only: rows) } }
+        Button(anyUnflagged ? "Markieren" : "Markierung entfernen") { Task { await model.run("toggle-flag", only: rows) } }
+        Divider()
+        Button("Archivieren") { Task { await model.run("archive", only: rows) } }
+        let targets = model.moveTargets[row.row.accountId] ?? []
+        if !targets.isEmpty {
+            Menu("Verschieben nach") {
+                ForEach(targets, id: \.key) { t in
+                    Button(String(repeating: "    ", count: Int(t.depth)) + t.title) {
+                        Task { await model.move(rows, to: t.key) }
+                    }
+                }
+            }
+        }
+        Button(single ? "Löschen" : "\(rows.count) Mails löschen") { Task { await model.run("delete", only: rows) } }
+    }
+}
+
+/// Kleiner runder Knopf mit Symbol (Titelleiste, Kopf der Liste).
+struct IconButton: View {
+    let icon: String
+    let tip: String
+    let palette: Palette
+    var size: CGFloat = 13
+    var color: Color?
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: size))
+                .foregroundColor(color ?? palette.textSecondary)
+                .frame(width: 32, height: 28)
+                .background(RoundedRectangle(cornerRadius: 6).fill(hover ? palette.hover : Color.clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help(tip)
+        .accessibilityLabel(tip)
+    }
+}

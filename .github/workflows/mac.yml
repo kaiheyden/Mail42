@@ -1,0 +1,104 @@
+name: Mac
+
+# Baut die Mac-App (SwiftUI über dem gemeinsamen Rust-Kern) und legt sie als eine Datei ab:
+# Mail42.dmg, fester Link: .../releases/download/testversion-mac/Mail42.dmg
+# Mac-Minuten sind teuer, deshalb nur bei Änderungen, die die Mac-App betreffen, auf main und von Hand.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - 'apps/macos/**'
+      - 'core/**'
+      - '.github/workflows/mac.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  mac:
+    name: Mac-App
+    runs-on: macos-15
+    permissions:
+      contents: write # für die Testversion als Release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            apps/macos/tools/uniffi-bindgen -> target
+      - name: Mail42.app und Mail42.dmg bauen
+        env:
+          MAIL42_UPDATE_KEY: ${{ vars.MAIL42_UPDATE_KEY }}
+        run: apps/macos/build.sh
+      - name: Startet die App? (Bildschirmfotos)
+        # Jede Aufnahme startet die App mit Beispielmails, wartet kurz, legt ein Bild ab und beendet sie.
+        # Startet die App gar nicht, wird der Build rot.
+        run: |
+          mkdir -p screenshots
+          app=apps/macos/dist/Mail42.app/Contents/MacOS/Mail42
+          shot() {
+            name="$1"; shift
+            dir="$RUNNER_TEMP/m42-$name"
+            "$app" --data-dir="$dir" --demo --shot="$PWD/screenshots/$name.png" "$@" &
+            pid=$!
+            for i in $(seq 1 40); do kill -0 $pid 2>/dev/null || break; sleep 1; done
+            kill $pid 2>/dev/null || true
+            wait $pid 2>/dev/null || true
+            cat "$dir/mail42.log" 2>/dev/null || true
+          }
+          shot home-hell --view=home --theme=light --no-intro
+          test -s screenshots/home-hell.png || (echo "::error::Die Mac-App ist nicht gestartet." && exit 1)
+          shot home-dunkel --view=home --theme=dark --no-intro
+          shot mail-hell --view=message --theme=light --no-intro
+          shot mail-dunkel --view=message --theme=dark --no-intro
+          shot auswahl --view=selection --theme=light --no-intro --shot-delay=8
+          shot schreiben --view=compose --theme=light --no-intro
+          shot kacheln --view=widgets --theme=light --no-intro
+          shot einstellungen --view=settings --theme=light --no-intro
+          shot signatur --view=signature --theme=light --no-intro
+          shot sortieren --view=sort --theme=light --no-intro
+          shot fenster --view=window --theme=light --no-intro --shot-delay=8
+          shot pdf --view=pdf --theme=light --no-intro --shot-delay=9
+          shot drucken --view=print --theme=light --no-intro --shot-delay=9
+          shot intro --view=intro --theme=light --shot-delay=3
+          ls -la screenshots
+      - name: Testversion als Release ablegen
+        # Fester Link, der immer zur neuesten Mac-Testversion führt.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha="${{ github.event.pull_request.head.sha || github.sha }}"
+          title="Mail42 für Mac, Testversion 0.1.${{ github.run_number }}"
+          notes="Automatisch gebaute Testversion aus ${sha:0:7}. Beim ersten Öffnen: Rechtsklick auf Mail42 und „Öffnen“, oder unter Systemeinstellungen › Datenschutz & Sicherheit „Dennoch öffnen“."
+          if gh release view testversion-mac --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit testversion-mac --repo "$GITHUB_REPOSITORY" --title "$title" --notes "$notes"
+          else
+            gh release create testversion-mac --repo "$GITHUB_REPOSITORY" --target "$sha" --prerelease --title "$title" --notes "$notes"
+          fi
+          gh release upload testversion-mac apps/macos/dist/Mail42.dmg --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Mail42.dmg zum Herunterladen
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mail42-Mac
+          path: apps/macos/dist/Mail42.dmg
+          retention-days: 30
+          compression-level: 0
+      - name: Bildschirmfotos ablegen
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bildschirmfotos-Mac
+          path: screenshots
+          retention-days: 7

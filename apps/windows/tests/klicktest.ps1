@@ -383,7 +383,7 @@ try {
         Open-Row $row | Out-Null
         Click (Need (Find-One (ById "ActionDelete") $script:Main) "Knopf 'Löschen' fehlt")
         Need (Wait-For { if (-not (Find-Row $name)) { $true } }) "Die gelöschte Mail steht noch in der Liste" | Out-Null
-        Click (Need (Find-One (ById "ToastUndo") $script:Main) "Knopf 'Rückgängig' fehlt")
+        Click (Need (Wait-For { Find-One (ById "ToastUndo") $script:Main } 5) "Knopf 'Rückgängig' fehlt")
         Need (Wait-For { Find-Row $name }) "'Rückgängig' hat die Mail nicht zurückgeholt" | Out-Null
     }
 

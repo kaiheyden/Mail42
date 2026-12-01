@@ -668,7 +668,7 @@ public sealed partial class MainWindow : Window
         return icon switch
         {
             SidebarIcon.Home => c.textPrimary,
-            SidebarIcon.Inbox or SidebarIcon.Unread => c.accent,
+            SidebarIcon.Inbox or SidebarIcon.Unread => "#3B82F6",
             SidebarIcon.Flagged => c.flag,
             SidebarIcon.Waiting => "#9B7FE6",
             SidebarIcon.Attachment => "#2FA9A0",
@@ -684,25 +684,29 @@ public sealed partial class MainWindow : Window
     /// Ein zarter Schein in der Farbe des Symbols, für die Posteingänge in der eingeklappten Leiste.
     /// Der Schein folgt der Form des Symbols. Klappt das einmal nicht, bleibt das Symbol einfach ohne.
     /// </summary>
-    private static void AddGlow(FontIcon icon, Windows.UI.Color color)
+    /// <summary>
+    /// Weicher Lichtfleck in der Farbe des Symbols. Er hängt an der ganzen Zeile, nicht am Symbol,
+    /// sonst schneidet der enge Rahmen des Symbols ihn ab.
+    /// </summary>
+    private static void AddGlow(FontIcon icon, FrameworkElement host, Windows.UI.Color color)
     {
         void Place()
         {
             try
             {
-                if (icon.ActualWidth <= 0 || icon.ActualHeight <= 0) return;
-                // Ein weicher Lichtfleck in der Kontofarbe, in der Mitte am hellsten, zum Rand hin unsichtbar.
-                var compositor = ElementCompositionPreview.GetElementVisual(icon).Compositor;
+                if (icon.ActualWidth <= 0 || host.ActualWidth <= 0 || host.ActualHeight <= 0) return;
+                var center = icon.TransformToVisual(host).TransformPoint(new Windows.Foundation.Point(icon.ActualWidth / 2, icon.ActualHeight / 2));
+                var size = (float)Math.Min(38, host.ActualHeight);
+                var compositor = ElementCompositionPreview.GetElementVisual(host).Compositor;
                 var brush = compositor.CreateRadialGradientBrush();
-                brush.ColorStops.Add(compositor.CreateColorGradientStop(0f, Windows.UI.Color.FromArgb(110, color.R, color.G, color.B)));
-                brush.ColorStops.Add(compositor.CreateColorGradientStop(0.55f, Windows.UI.Color.FromArgb(45, color.R, color.G, color.B)));
+                brush.ColorStops.Add(compositor.CreateColorGradientStop(0f, Windows.UI.Color.FromArgb(95, color.R, color.G, color.B)));
+                brush.ColorStops.Add(compositor.CreateColorGradientStop(0.55f, Windows.UI.Color.FromArgb(38, color.R, color.G, color.B)));
                 brush.ColorStops.Add(compositor.CreateColorGradientStop(1f, Windows.UI.Color.FromArgb(0, color.R, color.G, color.B)));
-                const float size = 40;
                 var sprite = compositor.CreateSpriteVisual();
                 sprite.Size = new System.Numerics.Vector2(size, size);
-                sprite.Offset = new System.Numerics.Vector3(((float)icon.ActualWidth - size) / 2, ((float)icon.ActualHeight - size) / 2, 0);
+                sprite.Offset = new System.Numerics.Vector3((float)center.X - size / 2, (float)center.Y - size / 2, 0);
                 sprite.Brush = brush;
-                ElementCompositionPreview.SetElementChildVisual(icon, sprite);
+                ElementCompositionPreview.SetElementChildVisual(host, sprite);
             }
             catch (Exception e)
             {
@@ -711,6 +715,7 @@ public sealed partial class MainWindow : Window
         }
         icon.Loaded += (_, _) => Place();
         icon.SizeChanged += (_, _) => Place();
+        host.SizeChanged += (_, _) => Place();
     }
 
     private NavigationViewItem MakeItem(SidebarItem item, string accountColor)
@@ -726,6 +731,7 @@ public sealed partial class MainWindow : Window
             grid.Children.Add(count);
         }
         var icon = new FontIcon { Glyph = Ui.Glyph(item.icon), FontSize = 15 };
+        Windows.UI.Color? glow = null;
         if (item.icon == SidebarIcon.Category)
         {
             // Kategorien zeigen einen kleinen farbigen Punkt statt eines Symbols.
@@ -739,7 +745,7 @@ public sealed partial class MainWindow : Window
             // Der Posteingang eines Kontos trägt die Farbe seines Kontos.
             if (item.icon == SidebarIcon.Inbox && !string.IsNullOrEmpty(accountColor)) color = accountColor;
             if (color != null) icon.Foreground = Ui.Brush(color);
-            if (color != null && item.icon == SidebarIcon.Inbox) AddGlow(icon, Ui.ParseColor(color));
+            if (color != null && item.icon == SidebarIcon.Inbox) glow = Ui.ParseColor(color);
         }
         var nav = new NavigationViewItem
         {
@@ -748,6 +754,7 @@ public sealed partial class MainWindow : Window
             Icon = icon,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
+        if (glow is { } glowColor) AddGlow(icon, nav, glowColor);
         // Name und Kennung für Bildschirmleser und die automatischen Klicktests.
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(nav, item.unread > 0 ? $"{item.title}, {item.unread} ungelesen" : item.title);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(nav, "Nav_" + item.key);

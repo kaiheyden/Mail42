@@ -537,7 +537,7 @@ public sealed partial class MainWindow : Window
             }
             foreach (var item in section.items)
             {
-                var nav = MakeItem(item);
+                var nav = MakeItem(item, section.color);
                 _navItems[item.key] = nav;
                 // Unterordner hängen aufklappbar unter ihrem Elterneintrag (der Kern liefert Eltern zuerst).
                 if (!string.IsNullOrEmpty(item.parentKey) && _navItems.TryGetValue(item.parentKey, out var parent))
@@ -661,7 +661,56 @@ public sealed partial class MainWindow : Window
         };
     }
 
-    private NavigationViewItem MakeItem(SidebarItem item)
+    /// <summary>
+    /// Ein zarter Schein in der Farbe des Symbols, für die Posteingänge in der eingeklappten Leiste.
+    /// Der Schein folgt der Form des Symbols. Klappt das einmal nicht, bleibt das Symbol einfach ohne.
+    /// </summary>
+    private static void AddGlow(FontIcon icon, Windows.UI.Color color)
+    {
+        icon.Loaded += (_, _) =>
+        {
+            try
+            {
+                TextBlock? text = null;
+                var queue = new Queue<DependencyObject>();
+                queue.Enqueue(icon);
+                while (queue.Count > 0 && text == null)
+                {
+                    var current = queue.Dequeue();
+                    for (var i = 0; i < VisualTreeHelper.GetChildrenCount(current); i++)
+                    {
+                        var child = VisualTreeHelper.GetChild(current, i);
+                        if (child is TextBlock found)
+                        {
+                            text = found;
+                            break;
+                        }
+                        queue.Enqueue(child);
+                    }
+                }
+                if (text == null || text.ActualWidth <= 0) return;
+                var compositor = ElementCompositionPreview.GetElementVisual(icon).Compositor;
+                var shadow = compositor.CreateDropShadow();
+                shadow.Mask = text.GetAlphaMask();
+                shadow.Color = color;
+                shadow.BlurRadius = 9;
+                shadow.Opacity = 0.75f;
+                shadow.Offset = System.Numerics.Vector3.Zero;
+                var sprite = compositor.CreateSpriteVisual();
+                sprite.Size = new System.Numerics.Vector2((float)text.ActualWidth, (float)text.ActualHeight);
+                var origin = text.TransformToVisual(icon).TransformPoint(new Windows.Foundation.Point(0, 0));
+                sprite.Offset = new System.Numerics.Vector3((float)origin.X, (float)origin.Y, 0);
+                sprite.Shadow = shadow;
+                ElementCompositionPreview.SetElementChildVisual(icon, sprite);
+            }
+            catch (Exception e)
+            {
+                Log.Write("Schein am Symbol: " + e.Message);
+            }
+        };
+    }
+
+    private NavigationViewItem MakeItem(SidebarItem item, string accountColor)
     {
         var grid = new Grid { ColumnSpacing = 8 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -683,7 +732,11 @@ public sealed partial class MainWindow : Window
         else if (_sidebarCollapsed)
         {
             icon.FontSize = 18;
-            if (CollapsedIconColor(item.icon) is { } color) icon.Foreground = Ui.Brush(color);
+            var color = CollapsedIconColor(item.icon);
+            // Der Posteingang eines Kontos trägt die Farbe seines Kontos.
+            if (item.icon == SidebarIcon.Inbox && !string.IsNullOrEmpty(accountColor)) color = accountColor;
+            if (color != null) icon.Foreground = Ui.Brush(color);
+            if (color != null && item.icon == SidebarIcon.Inbox) AddGlow(icon, Ui.ParseColor(color));
         }
         var nav = new NavigationViewItem
         {

@@ -746,6 +746,8 @@ public sealed partial class MailView : UserControl
         var gone = items.Select(i => i.Id).ToHashSet();
         var selected = Selected;
         if (selected.Count > 0 && !selected.Any(i => gone.Contains(i.Id))) return selected[0].Id;
+        // Nichts war geöffnet (Schnellaktion an der Zeile): Dann öffnet sich auch danach nichts von selbst.
+        if (selected.Count == 0) return 0;
         var last = _items.FindLastIndex(i => gone.Contains(i.Id));
         var next = _items.Skip(last + 1).FirstOrDefault() ?? _items.Take(Math.Max(last, 0)).LastOrDefault(i => !gone.Contains(i.Id));
         return next?.Id ?? 0;
@@ -757,8 +759,15 @@ public sealed partial class MailView : UserControl
         var stay = StayAfter(items);
         await RefreshAsync(stay, replaceSelection: true);
         FocusSelection();
-        App.Window?.SetUnreadCountsChanged();
         Relocated?.Invoke(items.Select(i => i.Id).ToHashSet());
+        // Ist „Zurückgestellt“ leer, verschwindet der Eintrag links: dann zurück in den Eingang.
+        if (_key == "smart:snoozed" && _all.Count == 0 && App.Window != null)
+        {
+            await App.Window.RefreshSidebarAsync();
+            App.Window.Navigate("all-inboxes");
+            return;
+        }
+        App.Window?.SetUnreadCountsChanged();
     }
 
     /// <summary>Tastatur bleibt in der Liste, damit man mit Pfeiltasten und Entf weiterarbeiten kann.</summary>

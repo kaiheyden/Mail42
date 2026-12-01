@@ -893,7 +893,9 @@ try {
         Need (Wait-For { Find-One (ByName "Von diesem Newsletter hast du dich abgemeldet.") $script:Main } 6) "Nach dem Abmelden fehlt die Bestätigung an der Mail" | Out-Null
         Start-Sleep -Milliseconds 500
         Save-Shot "abmelden.png"
-        # Eine normale Mail bietet kein Abmelden an.
+        # Eine normale Mail (zurück im Fokus) bietet kein Abmelden an.
+        Click (Need (Find-One (ById "ChipAll") $script:Main) "Der Bereich 'Fokus' fehlt")
+        Need (Wait-For { if ((Get-Rows) | Where-Object { (Name-Of $_) -like "Anna Schmidt*" }) { $true } } 8) "Zurück im Fokus fehlt die normale Post" | Out-Null
         Open-Row (Get-Rows)[0] | Out-Null
         Start-Sleep -Seconds 1
         if (Find-One (ById "Unsubscribe") $script:Main) { throw "Auch eine normale Mail bietet 'Abmelden' an" }
@@ -967,9 +969,12 @@ try {
     }
 
     Test "Fokus-Posteingang: Newsletter liegen unter 'Sonstige', abschaltbar" {
-        function Newsletter { (Get-Rows) | Where-Object { (Name-Of $_) -like "*Neue Norm*" } | Select-Object -First 1 }
+        function Newsletter { (Get-Rows) | Where-Object { (Name-Of $_) -like "Sicherheitstechnik aktuell*" } | Select-Object -First 1 }
         Open-Nav "all-inboxes"
         $other = Need (Wait-For { Find-One (ById "ChipOther") $script:Main } 10) "Im Eingang fehlt der Bereich 'Sonstige'"
+        # Ein früherer Test kann 'Sonstige' offen gelassen haben: mit 'Fokus' beginnen.
+        Click (Need (Find-One (ById "ChipAll") $script:Main) "Der Bereich 'Fokus' fehlt")
+        Start-Sleep -Milliseconds 500
         Need (Wait-For { if ((Get-Rows).Count -gt 0) { $true } } 8) "Der Eingang ist leer" | Out-Null
         if (Newsletter) { throw "Der Newsletter steht zwischen der normalen Post" }
         Start-Sleep -Milliseconds 300
@@ -1007,6 +1012,8 @@ try {
             Start-Sleep -Milliseconds 350
         }
         Open-Nav "all-inboxes"
+        Click (Need (Wait-For { Find-One (ById "ChipAll") $script:Main } 10) "Über der Liste fehlt 'Fokus'")
+        Start-Sleep -Milliseconds 500
         $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -notlike "*Einladung*" } | Select-Object -Skip 1 -First 1 } 10) "Im Eingang stehen keine Mails"
         $name = Name-Of $row
         if (Find-One (ById "QuickDelete") $script:Main) { throw "Die Schnellaktionen sind sichtbar, ohne dass die Maus auf einer Mail steht" }
@@ -1029,9 +1036,11 @@ try {
         # Dort holt derselbe Knopf sie sofort zurück.
         Hover $parked
         Click (Need (Wait-For { Find-One (ById "QuickSnooze") $script:Main } 5) "Unter 'Zurückgestellt' fehlt der Knopf zum Zurückholen")
-        Need (Wait-For { if (-not (Find-Row $name)) { $true } } 8) "Die zurückgeholte Mail steht noch unter 'Zurückgestellt'" | Out-Null
-        Open-Nav "all-inboxes"
-        $row = Need (Wait-For { Find-Row $name } 8) "Die zurückgeholte Mail fehlt im Eingang"
+        # 'Zurückgestellt' ist jetzt leer: Der Eintrag links verschwindet, und Mail42 geht von selbst in den Eingang.
+        Need (Wait-For { if (-not (Find-One (ById "Nav_smart:snoozed") $script:Main)) { $true } } 8) "Der Eintrag 'Zurückgestellt' bleibt stehen, obwohl nichts mehr darin liegt" | Out-Null
+        $row = Need (Wait-For { Find-Row $name } 10) "Die zurückgeholte Mail fehlt im Eingang"
+        $title = Find-One (ById "MailboxTitle") $script:Main
+        if ($title -and (Name-Of $title) -ne "Eingang") { throw "Nach dem Zurückholen steht die Liste nicht im Eingang, sondern in '$(Name-Of $title)'" }
 
         # Archivieren direkt an der Zeile, dann rückgängig.
         Hover $row

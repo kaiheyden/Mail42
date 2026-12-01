@@ -81,6 +81,14 @@
                             <TextBlock x:Name="FlagLabel" FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Markieren" />
                         </StackPanel>
                     </Button>
+                    <Button x:Name="EventButton" Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
+                            Click="Event_Click" AutomationProperties.AutomationId="ActionEvent" AutomationProperties.Name="Termin"
+                            ToolTipService.ToolTip="Aus dieser Mail einen Termin machen (das Datum im Text wird erkannt)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE787;" />
+                            <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Termin" />
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="PrintButton" Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
                             Click="Print_Click" AutomationProperties.Name="Drucken" ToolTipService.ToolTip="Drucken (Strg+P)">
                         <Button.KeyboardAccelerators>
@@ -158,6 +166,8 @@
             <StackPanel Grid.Row="2" Margin="48,0,48,10" Spacing="8">
                 <!-- Warnungen vor Täuschung; die Zeilen baut ReaderView.xaml.cs. -->
                 <StackPanel x:Name="Warnings" Spacing="6" Visibility="Collapsed" />
+                <!-- Termineinladung: Karte mit Zusagen, Vielleicht, Absagen (wird im Code gefüllt). -->
+                <Border x:Name="InviteCard" Padding="16,14,16,14" AutomationProperties.AutomationId="InviteCard" CornerRadius="12" Visibility="Collapsed" />
                 <StackPanel x:Name="RemoteNote" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
                     <FontIcon VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource M42TextTertiary}" Glyph="&#xE72E;" />
                     <TextBlock x:Name="RemoteText" VerticalAlignment="Center" FontSize="{StaticResource M42Caption}"

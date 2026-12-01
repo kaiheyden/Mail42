@@ -40,6 +40,8 @@ public sealed partial class SettingsView : UserControl
         NotifyToggle.IsOn = s.notifications;
         HomeDarkToggle.IsOn = s.homeDark;
         SidebarBlackToggle.IsOn = AppCore.Engine.UiState("sidebar_black") == "1";
+        ProToggle.IsOn = AppCore.Engine.UiState("settings_pro") == "1";
+        ShowPro(ProToggle.IsOn);
         CompanyBox.Text = s.companyName;
         _companyLogo = s.companyLogo;
         ShowCompanyLogo();
@@ -426,6 +428,38 @@ public sealed partial class SettingsView : UserControl
     private void Toggle_Changed(object sender, RoutedEventArgs e) => Save();
 
     /// <summary>Seitenleiste in Schwarz: wirkt sofort, die übrige Darstellung bleibt, wie sie ist.</summary>
+    /// <summary>Normal zeigt nur das, was jeder braucht. Pro blendet alles ein (alles mit Tag „pro“).</summary>
+    private void ShowPro(bool pro)
+    {
+        ProHint.Text = pro
+            ? "Du siehst alle Einstellungen, auch die für Technik und Feinheiten."
+            : "Du siehst nur das Wichtigste. Einschalten zeigt alles: Schrift, Startseite, KI, Anmeldung und Update-Server.";
+        Apply(SettingsPanel);
+
+        void Apply(DependencyObject parent)
+        {
+            var children = parent switch
+            {
+                Panel p => p.Children.Cast<DependencyObject>().ToList(),
+                Border b when b.Child != null => new List<DependencyObject> { b.Child },
+                _ => new List<DependencyObject>(),
+            };
+            foreach (var child in children)
+            {
+                if (child is FrameworkElement { Tag: "pro" } element) element.Visibility = Ui.Visible(pro);
+                else Apply(child);
+            }
+        }
+    }
+
+    private async void Pro_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        var pro = ProToggle.IsOn;
+        ShowPro(pro);
+        await AppCore.Run(en => en.SetUiState("settings_pro", pro ? "1" : "0"));
+    }
+
     private async void SidebarBlack_Toggled(object sender, RoutedEventArgs e)
     {
         if (_loading) return;

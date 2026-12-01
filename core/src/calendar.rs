@@ -1,0 +1,2012 @@
+//! Kalender: Termine lesen und schreiben (iCalendar), Wiederholungen ausrechnen,
+//! Monatsansicht und Agenda für die Oberfläche bauen, Einladungen aus Mails erkennen.
+//!
+//! Zeiten: Termine mit Uhrzeit liegen als Unix-Zeit (UTC) im Speicher. Ganztägige Termine
+//! liegen als Mitternacht UTC ihres ersten Tages und des Tages nach ihrem letzten Tag,
+//! damit sie in jeder Zeitzone am selben Datum stehen.
+
+use chrono::{
+    DateTime, Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike,
+    Utc, Weekday,
+};
+use mail_parser::MimeHeaders as _;
+use rusqlite::{params, OptionalExtension};
+
+use crate::error::{Mail42Error, Result};
+use crate::model::{
+    AgendaDay, CalendarDay, CalendarEvent, CalendarInfo, CalendarMonth, EventDraft, RepeatRule,
+};
+use crate::store::Store;
+
+const WEEKDAYS: [&str; 7] = [
+    "Montag",
+    "Dienstag",
+    "Mittwoch",
+    "Donnerstag",
+    "Freitag",
+    "Samstag",
+    "Sonntag",
+];
+const WEEKDAYS_SHORT: [&str; 7] = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+const MONTHS: [&str; 12] = [
+    "Januar",
+    "Februar",
+    "März",
+    "April",
+    "Mai",
+    "Juni",
+    "Juli",
+    "August",
+    "September",
+    "Oktober",
+    "November",
+    "Dezember",
+];
+
+/// Farben für neue Kalender, der Reihe nach.
+pub(crate) const COLORS: [&str; 6] = [
+    "#3B82F6", "#22A06B", "#E0719A", "#E8833A", "#8E4EC6", "#0FA3B1",
+];
+
+// ---------- Datenmodell ----------
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Person {
+    pub name: String,
+    pub email: String,
+    /// `ACCEPTED`, `TENTATIVE`, `DECLINED`, `NEEDS-ACTION` oder leer.
+    pub status: String,
+}
+
+impl Person {
+    pub fn display(&self) -> String {
+        if self.name.is_empty() {
+            self.email.clone()
+        } else {
+            self.name.clone()
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Ev {
+    pub uid: String,
+    pub title: String,
+    pub start: i64,
+    pub end: i64,
+    pub all_day: bool,
+    pub location: String,
+    pub notes: String,
+    pub organizer: Person,
+    pub attendees: Vec<Person>,
+    pub rrule: String,
+    pub exdates: Vec<i64>,
+    pub sequence: i64,
+    pub cancelled: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Ics {
+    /// `REQUEST`, `CANCEL`, `REPLY`, `PUBLISH` oder leer.
+    pub method: String,
+    pub events: Vec<Ev>,
+}
+
+/// Ein gespeicherter Termin samt dem, was der Abgleich mit dem Server braucht.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Stored {
+    pub id: i64,
+    pub calendar_id: i64,
+    pub ev: Ev,
+    /// `accepted`, `tentative`, `declined` oder leer.
+    pub my_status: String,
+    pub href: String,
+    pub etag: String,
+    pub calendar_name: String,
+    pub color: String,
+}
+
+// ---------- Zeilen lesen (iCalendar und vCard haben dieselbe Form) ----------
+
+/// Eine Inhaltszeile: `NAME;PARAM=WERT:INHALT`.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Line {
+    pub name: String,
+    pub params: Vec<(String, String)>,
+    pub value: String,
+}
+
+impl Line {
+    pub fn param(&self, key: &str) -> Option<&str> {
+        self.params
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(key))
+            .map(|(_, v)| v.as_str())
+    }
+}
+
+/// Zerlegt den Text in Zeilen und fügt umbrochene Zeilen wieder zusammen.
+pub(crate) fn lines(text: &str) -> Vec<Line> {
+    let mut joined: Vec<String> = vec![];
+    for raw in text.split('\n') {
+        let raw = raw.strip_suffix('\r').unwrap_or(raw);
+        if (raw.starts_with(' ') || raw.starts_with('\t')) && !joined.is_empty() {
+            let last = joined.last_mut().expect("nicht leer");
+            last.push_str(&raw[1..]);
+        } else if !raw.is_empty() {
+            joined.push(raw.to_string());
+        }
+    }
+    joined.iter().filter_map(|l| parse_line(l)).collect()
+}
+
+fn parse_line(line: &str) -> Option<Line> {
+    // Der erste Doppelpunkt außerhalb von Anführungszeichen trennt Kopf und Inhalt.
+    let mut quoted = false;
+    let mut split = None;
+    for (i, c) in line.char_indices() {
+        match c {
+            '"' => quoted = !quoted,
+            ':' if !quoted => {
+                split = Some(i);
+                break;
+            }
+            _ => {}
+        }
+    }
+    let split = split?;
+    let (head, value) = (&line[..split], &line[split + 1..]);
+    let mut parts: Vec<String> = vec![];
+    let mut current = String::new();
+    quoted = false;
+    for c in head.chars() {
+        match c {
+            '"' => quoted = !quoted,
+            ';' if !quoted => parts.push(std::mem::take(&mut current)),
+            _ => current.push(c),
+        }
+    }
+    parts.push(current);
+    let mut name = parts.remove(0).to_ascii_uppercase();
+    // vCards von Apple stellen gern eine Gruppe voran: `item1.EMAIL`.
+    if let Some((_, rest)) = name.rsplit_once('.') {
+        name = rest.to_string();
+    }
+    let params = parts
+        .into_iter()
+        .map(|p| match p.split_once('=') {
+            Some((k, v)) => (k.to_ascii_uppercase(), v.to_string()),
+            None => ("TYPE".to_string(), p),
+        })
+        .collect();
+    Some(Line {
+        name,
+        params,
+        value: value.to_string(),
+    })
+}
+
+/// Macht aus `\n`, `\,` und `\;` wieder normalen Text.
+pub(crate) fn unescape(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    let mut chars = value.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            match chars.next() {
+                Some('n') | Some('N') => out.push('\n'),
+                Some(other) => out.push(other),
+                None => {}
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+pub(crate) fn escape(value: &str) -> String {
+    value
+        .replace('\\', "\\\\")
+        .replace(';', "\\;")
+        .replace(',', "\\,")
+        .replace("\r\n", "\\n")
+        .replace('\n', "\\n")
+}
+
+/// Bricht eine Zeile nach 75 Bytes um, wie es der Standard verlangt.
+pub(crate) fn fold(line: &str, out: &mut String) {
+    let mut width = 0;
+    for c in line.chars() {
+        if width + c.len_utf8() > 75 {
+            out.push_str("\r\n ");
+            width = 1;
+        }
+        out.push(c);
+        width += c.len_utf8();
+    }
+    out.push_str("\r\n");
+}
+
+// ---------- iCalendar lesen ----------
+
+fn local_ts(dt: NaiveDateTime) -> i64 {
+    Local
+        .from_local_datetime(&dt)
+        .earliest()
+        .map(|d| d.timestamp())
+        .unwrap_or_else(|| dt.and_utc().timestamp())
+}
+
+fn local_naive(ts: i64) -> NaiveDateTime {
+    Local
+        .timestamp_opt(ts, 0)
+        .single()
+        .map(|d| d.naive_local())
+        .unwrap_or_else(|| utc_naive(ts))
+}
+
+fn utc_naive(ts: i64) -> NaiveDateTime {
+    DateTime::<Utc>::from_timestamp(ts, 0)
+        .unwrap_or_default()
+        .naive_utc()
+}
+
+fn midnight(date: NaiveDate) -> NaiveDateTime {
+    date.and_time(NaiveTime::MIN)
+}
+
+/// Liest `20261202`, `20261202T090000Z` oder `20261202T090000` (Ortszeit).
+/// Gibt die Zeit und zurück, ob es nur ein Datum war.
+fn parse_time(value: &str) -> Option<(i64, bool)> {
+    let v = value.trim();
+    if v.len() == 8 {
+        let d = NaiveDate::parse_from_str(v, "%Y%m%d").ok()?;
+        return Some((midnight(d).and_utc().timestamp(), true));
+    }
+    let (body, utc) = match v.strip_suffix('Z') {
+        Some(b) => (b, true),
+        None => (v, false),
+    };
+    let dt = NaiveDateTime::parse_from_str(body, "%Y%m%dT%H%M%S").ok()?;
+    Some(if utc {
+        (dt.and_utc().timestamp(), false)
+    } else {
+        (local_ts(dt), false)
+    })
+}
+
+/// `PT1H30M`, `P1D`, `P1W` in Sekunden.
+fn parse_duration(value: &str) -> Option<i64> {
+    let v = value.trim().trim_start_matches('+');
+    let v = v.strip_prefix('P')?;
+    let mut total = 0i64;
+    let mut number = String::new();
+    let mut time = false;
+    for c in v.chars() {
+        match c {
+            'T' => time = true,
+            '0'..='9' => number.push(c),
+            unit => {
+                let n: i64 = number.parse().ok()?;
+                number.clear();
+                total += n * match (unit, time) {
+                    ('W', _) => 7 * 86_400,
+                    ('D', _) => 86_400,
+                    ('H', true) => 3_600,
+                    ('M', true) => 60,
+                    ('S', true) => 1,
+                    _ => return None,
+                };
+            }
+        }
+    }
+    Some(total)
+}
+
+fn person(line: &Line) -> Person {
+    let email = line
+        .value
+        .trim()
+        .trim_start_matches("mailto:")
+        .trim_start_matches("MAILTO:")
+        .to_lowercase();
+    Person {
+        name: line.param("CN").unwrap_or("").trim().to_string(),
+        email,
+        status: line.param("PARTSTAT").unwrap_or("").to_ascii_uppercase(),
+    }
+}
+
+/// Liest alle Termine aus einem iCalendar-Text. Unlesbares wird übersprungen.
+pub(crate) fn parse_ics(text: &str) -> Ics {
+    let mut ics = Ics::default();
+    let mut current: Option<Ev> = None;
+    let mut duration: Option<i64> = None;
+    let mut has_end = false;
+    let mut depth = 0; // VALARM und Ähnliches innerhalb eines Termins überspringen
+    for line in lines(text) {
+        match (line.name.as_str(), line.value.to_ascii_uppercase().as_str()) {
+            ("BEGIN", "VEVENT") => {
+                current = Some(Ev::default());
+                duration = None;
+                has_end = false;
+                depth = 0;
+                continue;
+            }
+            ("END", "VEVENT") => {
+                if let Some(mut ev) = current.take() {
+                    if !has_end {
+                        ev.end =
+                            ev.start + duration.unwrap_or(if ev.all_day { 86_400 } else { 3_600 });
+                    }
+                    if ev.end < ev.start {
+                        ev.end = ev.start;
+                    }
+                    if ev.all_day && ev.end == ev.start {
+                        ev.end = ev.start + 86_400;
+                    }
+                    if !ev.uid.is_empty() && ev.start != 0 {
+                        ics.events.push(ev);
+                    }
+                }
+                continue;
+            }
+            ("BEGIN", _) if current.is_some() => {
+                depth += 1;
+                continue;
+            }
+            ("END", _) if current.is_some() => {
+                depth -= 1;
+                continue;
+            }
+            ("METHOD", m) if current.is_none() => {
+                ics.method = m.to_string();
+                continue;
+            }
+            _ => {}
+        }
+        let Some(ev) = current.as_mut() else { continue };
+        if depth > 0 {
+            continue;
+        }
+        match line.name.as_str() {
+            "UID" => ev.uid = line.value.trim().to_string(),
+            "SUMMARY" => ev.title = unescape(&line.value).trim().to_string(),
+            "LOCATION" => ev.location = unescape(&line.value).trim().to_string(),
+            "DESCRIPTION" => ev.notes = unescape(&line.value).trim().to_string(),
+            "DTSTART" => {
+                if let Some((ts, date)) = parse_time(&line.value) {
+                    ev.start = ts;
+                    ev.all_day = date;
+                }
+            }
+            "DTEND" => {
+                if let Some((ts, _)) = parse_time(&line.value) {
+                    ev.end = ts;
+                    has_end = true;
+                }
+            }
+            "DURATION" => duration = parse_duration(&line.value),
+            "RRULE" => ev.rrule = line.value.trim().to_ascii_uppercase(),
+            "EXDATE" => {
+                for part in line.value.split(',') {
+                    if let Some((ts, _)) = parse_time(part) {
+                        ev.exdates.push(ts);
+                    }
+                }
+            }
+            "SEQUENCE" => ev.sequence = line.value.trim().parse().unwrap_or(0),
+            "STATUS" => ev.cancelled = line.value.trim().eq_ignore_ascii_case("CANCELLED"),
+            "ORGANIZER" => ev.organizer = person(&line),
+            "ATTENDEE" => ev.attendees.push(person(&line)),
+            _ => {}
+        }
+    }
+    ics
+}
+
+// ---------- iCalendar schreiben ----------
+
+fn stamp(ts: i64) -> String {
+    utc_naive(ts).format("%Y%m%dT%H%M%SZ").to_string()
+}
+
+fn date_stamp(ts: i64) -> String {
+    utc_naive(ts).format("%Y%m%d").to_string()
+}
+
+fn person_line(kind: &str, p: &Person, with_status: bool) -> String {
+    let mut line = kind.to_string();
+    if !p.name.is_empty() {
+        line.push_str(&format!(";CN=\"{}\"", p.name.replace('"', "")));
+    }
+    if with_status && !p.status.is_empty() {
+        line.push_str(&format!(";PARTSTAT={}", p.status));
+    }
+    line.push_str(&format!(":mailto:{}", p.email));
+    line
+}
+
+/// Schreibt einen Termin als iCalendar. `method` für Einladungen und Antworten (`REPLY`).
+pub(crate) fn write_ics(ev: &Ev, method: Option<&str>, now: i64) -> String {
+    let mut out = String::new();
+    let mut put = |line: String| fold(&line, &mut out);
+    put("BEGIN:VCALENDAR".into());
+    put("VERSION:2.0".into());
+    put("PRODID:-//Mail42//Kalender//DE".into());
+    if let Some(m) = method {
+        put(format!("METHOD:{m}"));
+    }
+    put("BEGIN:VEVENT".into());
+    put(format!("UID:{}", ev.uid));
+    put(format!("DTSTAMP:{}", stamp(now)));
+    if ev.all_day {
+        put(format!("DTSTART;VALUE=DATE:{}", date_stamp(ev.start)));
+        put(format!("DTEND;VALUE=DATE:{}", date_stamp(ev.end)));
+    } else {
+        put(format!("DTSTART:{}", stamp(ev.start)));
+        put(format!("DTEND:{}", stamp(ev.end)));
+    }
+    put(format!("SUMMARY:{}", escape(&ev.title)));
+    if !ev.location.is_empty() {
+        put(format!("LOCATION:{}", escape(&ev.location)));
+    }
+    if !ev.notes.is_empty() {
+        put(format!("DESCRIPTION:{}", escape(&ev.notes)));
+    }
+    if !ev.organizer.email.is_empty() {
+        put(person_line("ORGANIZER", &ev.organizer, false));
+    }
+    for a in &ev.attendees {
+        put(person_line("ATTENDEE", a, true));
+    }
+    if !ev.rrule.is_empty() {
+        put(format!("RRULE:{}", ev.rrule));
+    }
+    if !ev.exdates.is_empty() {
+        let list: Vec<String> = ev
+            .exdates
+            .iter()
+            .map(|t| {
+                if ev.all_day {
+                    date_stamp(*t)
+                } else {
+                    stamp(*t)
+                }
+            })
+            .collect();
+        if ev.all_day {
+            put(format!("EXDATE;VALUE=DATE:{}", list.join(",")));
+        } else {
+            put(format!("EXDATE:{}", list.join(",")));
+        }
+    }
+    put(format!("SEQUENCE:{}", ev.sequence));
+    if ev.cancelled {
+        put("STATUS:CANCELLED".into());
+    }
+    put("END:VEVENT".into());
+    put("END:VCALENDAR".into());
+    out
+}
+
+// ---------- Wiederholungen ----------
+
+#[derive(Debug, Default)]
+struct Rule {
+    freq: String,
+    interval: i64,
+    count: Option<u32>,
+    until: Option<NaiveDateTime>,
+    by_day: Vec<(Option<i32>, Weekday)>,
+}
+
+fn weekday(code: &str) -> Option<Weekday> {
+    Some(match code {
+        "MO" => Weekday::Mon,
+        "TU" => Weekday::Tue,
+        "WE" => Weekday::Wed,
+        "TH" => Weekday::Thu,
+        "FR" => Weekday::Fri,
+        "SA" => Weekday::Sat,
+        "SU" => Weekday::Sun,
+        _ => return None,
+    })
+}
+
+fn parse_rule(rrule: &str, all_day: bool) -> Option<Rule> {
+    let mut rule = Rule {
+        interval: 1,
+        ..Rule::default()
+    };
+    for part in rrule.split(';') {
+        let (key, value) = part.split_once('=')?;
+        match key.trim() {
+            "FREQ" => rule.freq = value.trim().to_string(),
+            "INTERVAL" => rule.interval = value.trim().parse::<i64>().ok()?.max(1),
+            "COUNT" => rule.count = value.trim().parse().ok(),
+            "UNTIL" => {
+                rule.until = parse_time(value).map(|(ts, date)| {
+                    if date || all_day {
+                        // Der ganze letzte Tag zählt noch dazu.
+                        utc_naive(ts)
+                            .date()
+                            .and_hms_opt(23, 59, 59)
+                            .unwrap_or_default()
+                    } else {
+                        local_naive(ts)
+                    }
+                })
+            }
+            "BYDAY" => {
+                for code in value.split(',') {
+                    let code = code.trim();
+                    if code.len() < 2 {
+                        continue;
+                    }
+                    let (n, day) = code.split_at(code.len() - 2);
+                    if let Some(day) = weekday(day) {
+                        rule.by_day.push((n.parse().ok(), day));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    matches!(
+        rule.freq.as_str(),
+        "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY"
+    )
+    .then_some(rule)
+}
+
+/// Der n-te Wochentag eines Monats (n = -1: der letzte).
+fn nth_weekday(year: i32, month: u32, n: i32, day: Weekday) -> Option<NaiveDate> {
+    if n > 0 {
+        NaiveDate::from_weekday_of_month_opt(year, month, day, n as u8)
+    } else {
+        let (ny, nm) = if month == 12 {
+            (year + 1, 1)
+        } else {
+            (year, month + 1)
+        };
+        let mut d = NaiveDate::from_ymd_opt(ny, nm, 1)?.pred_opt()?;
+        let mut left = -n;
+        loop {
+            if d.weekday() == day {
+                left -= 1;
+                if left == 0 {
+                    return Some(d);
+                }
+            }
+            d = d.pred_opt()?;
+            if d.month() != month {
+                return None;
+            }
+        }
+    }
+}
+
+/// Beginn und Ende eines Termins als Ortszeit (ganztägig: Datum um Mitternacht).
+pub(crate) fn local_span(ev: &Ev) -> (NaiveDateTime, NaiveDateTime) {
+    if ev.all_day {
+        (utc_naive(ev.start), utc_naive(ev.end))
+    } else {
+        (local_naive(ev.start), local_naive(ev.end))
+    }
+}
+
+/// Alle Vorkommen des Termins, die den Zeitraum `from` (einschließlich) bis `to` (ausschließlich)
+/// berühren, als Ortszeit.
+pub(crate) fn occurrences(
+    ev: &Ev,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Vec<(NaiveDateTime, NaiveDateTime)> {
+    let (start, end) = local_span(ev);
+    let length = end - start;
+    let (from, to) = (midnight(from), midnight(to));
+    let touches =
+        |s: NaiveDateTime| (s + length > from || (length.is_zero() && s >= from)) && s < to;
+    let Some(rule) = (!ev.rrule.is_empty())
+        .then(|| parse_rule(&ev.rrule, ev.all_day))
+        .flatten()
+    else {
+        return if touches(start) {
+            vec![(start, end)]
+        } else {
+            vec![]
+        };
+    };
+    let skipped: Vec<NaiveDateTime> = ev
+        .exdates
+        .iter()
+        .map(|t| {
+            if ev.all_day {
+                utc_naive(*t)
+            } else {
+                local_naive(*t)
+            }
+        })
+        .collect();
+    let mut out = vec![];
+    let mut made = 0u32;
+    let mut emit = |s: NaiveDateTime, out: &mut Vec<(NaiveDateTime, NaiveDateTime)>| -> bool {
+        // false = Schluss
+        if s < start {
+            return true;
+        }
+        if rule.until.is_some_and(|u| s > u) || rule.count.is_some_and(|c| made >= c) || s >= to {
+            return false;
+        }
+        made += 1;
+        if touches(s) && !skipped.contains(&s) {
+            out.push((s, s + length));
+        }
+        true
+    };
+    let time = start.time();
+    'outer: for step in 0..20_000i64 {
+        let n = step * rule.interval;
+        match rule.freq.as_str() {
+            "DAILY" => {
+                if !emit(start + Duration::days(n), &mut out) {
+                    break;
+                }
+            }
+            "WEEKLY" => {
+                let monday = start.date()
+                    - Duration::days(start.weekday().num_days_from_monday() as i64)
+                    + Duration::weeks(n);
+                let mut days: Vec<u32> = rule
+                    .by_day
+                    .iter()
+                    .map(|(_, d)| d.num_days_from_monday())
+                    .collect();
+                if days.is_empty() {
+                    days.push(start.weekday().num_days_from_monday());
+                }
+                days.sort_unstable();
+                days.dedup();
+                for d in days {
+                    if !emit((monday + Duration::days(d as i64)).and_time(time), &mut out) {
+                        break 'outer;
+                    }
+                }
+            }
+            "MONTHLY" => {
+                let months = start.year() as i64 * 12 + start.month0() as i64 + n;
+                let (y, m) = ((months / 12) as i32, (months % 12) as u32 + 1);
+                let date = match rule.by_day.first() {
+                    Some((Some(nth), day)) => nth_weekday(y, m, *nth, *day),
+                    _ => NaiveDate::from_ymd_opt(y, m, start.day()),
+                };
+                if let Some(date) = date {
+                    if !emit(date.and_time(time), &mut out) {
+                        break;
+                    }
+                } else if midnight(NaiveDate::from_ymd_opt(y, m, 1).unwrap_or_default()) >= to {
+                    break;
+                }
+            }
+            _ => {
+                let y = start.year() + n as i32;
+                if let Some(date) = NaiveDate::from_ymd_opt(y, start.month(), start.day()) {
+                    if !emit(date.and_time(time), &mut out) {
+                        break;
+                    }
+                } else if y > to.year() {
+                    break;
+                }
+            }
+        }
+    }
+    out
+}
+
+// ---------- Wiederholung für die Oberfläche ----------
+
+pub(crate) fn repeat_of(rrule: &str) -> RepeatRule {
+    match rrule {
+        "" => RepeatRule::None,
+        "FREQ=DAILY" => RepeatRule::Daily,
+        "FREQ=WEEKLY" => RepeatRule::Weekly,
+        "FREQ=WEEKLY;INTERVAL=2" => RepeatRule::EveryTwoWeeks,
+        "FREQ=MONTHLY" => RepeatRule::Monthly,
+        "FREQ=YEARLY" => RepeatRule::Yearly,
+        _ => RepeatRule::Custom,
+    }
+}
+
+fn rrule_of(repeat: RepeatRule, previous: &str) -> String {
+    match repeat {
+        RepeatRule::None => String::new(),
+        RepeatRule::Daily => "FREQ=DAILY".into(),
+        RepeatRule::Weekly => "FREQ=WEEKLY".into(),
+        RepeatRule::EveryTwoWeeks => "FREQ=WEEKLY;INTERVAL=2".into(),
+        RepeatRule::Monthly => "FREQ=MONTHLY".into(),
+        RepeatRule::Yearly => "FREQ=YEARLY".into(),
+        // Eine Regel, die Mail42 nicht selbst anbietet, bleibt beim Bearbeiten unverändert.
+        RepeatRule::Custom => previous.to_string(),
+    }
+}
+
+fn repeat_label(rrule: &str) -> String {
+    match repeat_of(rrule) {
+        RepeatRule::None => String::new(),
+        RepeatRule::Daily => "Jeden Tag".into(),
+        RepeatRule::Weekly => "Jede Woche".into(),
+        RepeatRule::EveryTwoWeeks => "Alle zwei Wochen".into(),
+        RepeatRule::Monthly => "Jeden Monat".into(),
+        RepeatRule::Yearly => "Jedes Jahr".into(),
+        RepeatRule::Custom => "Wiederholt sich".into(),
+    }
+}
+
+// ---------- Beschriftungen ----------
+
+fn clock(t: NaiveDateTime) -> String {
+    format!("{:02}:{:02}", t.hour(), t.minute())
+}
+
+fn day_label(d: NaiveDate) -> String {
+    format!(
+        "{}, {}. {} {}",
+        WEEKDAYS[d.weekday().num_days_from_monday() as usize],
+        d.day(),
+        MONTHS[d.month0() as usize],
+        d.year()
+    )
+}
+
+/// Der letzte Tag, an dem der Termin noch zu sehen ist.
+fn last_day(start: NaiveDateTime, end: NaiveDateTime) -> NaiveDate {
+    if end > start && end.time() == NaiveTime::MIN {
+        end.date().pred_opt().unwrap_or(end.date())
+    } else {
+        end.date()
+    }
+}
+
+/// „Mittwoch, 2. Dezember 2026, 10:00–11:30“, auch für ganztägige und mehrtägige Termine.
+pub(crate) fn when_label(start: NaiveDateTime, end: NaiveDateTime, all_day: bool) -> String {
+    let last = last_day(start, end);
+    match (all_day, last == start.date()) {
+        (true, true) => format!("{}, ganztägig", day_label(start.date())),
+        (true, false) => format!("{} bis {}", day_label(start.date()), day_label(last)),
+        (false, true) => format!(
+            "{}, {}–{}",
+            day_label(start.date()),
+            clock(start),
+            clock(end)
+        ),
+        (false, false) => format!(
+            "{}, {} bis {}, {}",
+            day_label(start.date()),
+            clock(start),
+            day_label(end.date()),
+            clock(end)
+        ),
+    }
+}
+
+fn event_view(st: &Stored, start: NaiveDateTime, end: NaiveDateTime) -> CalendarEvent {
+    let ev = &st.ev;
+    let (start_ts, end_ts) = (local_ts(start), local_ts(end));
+    CalendarEvent {
+        id: st.id,
+        calendar_id: st.calendar_id,
+        title: if ev.title.is_empty() {
+            "(Ohne Titel)".into()
+        } else {
+            ev.title.clone()
+        },
+        start: start_ts,
+        end: end_ts,
+        all_day: ev.all_day,
+        start_label: if ev.all_day {
+            String::new()
+        } else {
+            clock(start)
+        },
+        time_label: if ev.all_day {
+            "Ganztägig".into()
+        } else {
+            format!("{}–{}", clock(start), clock(end))
+        },
+        when_label: when_label(start, end, ev.all_day),
+        location: ev.location.clone(),
+        notes: ev.notes.clone(),
+        color: st.color.clone(),
+        calendar_name: st.calendar_name.clone(),
+        repeat_label: repeat_label(&ev.rrule),
+        organizer: ev.organizer.display(),
+        attendees: ev.attendees.iter().map(|a| a.display()).collect(),
+        my_status: st.my_status.clone(),
+    }
+}
+
+// ---------- Speicher ----------
+
+fn people_json(list: &[Person]) -> String {
+    let rows: Vec<(&str, &str, &str)> = list
+        .iter()
+        .map(|p| (p.name.as_str(), p.email.as_str(), p.status.as_str()))
+        .collect();
+    serde_json::to_string(&rows).unwrap_or_else(|_| "[]".into())
+}
+
+fn people_from(json: &str) -> Vec<Person> {
+    serde_json::from_str::<Vec<(String, String, String)>>(json)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(name, email, status)| Person {
+            name,
+            email,
+            status,
+        })
+        .collect()
+}
+
+const EVENT_COLUMNS: &str = "e.id, e.calendar_id, e.uid, e.title, e.start_ts, e.end_ts, e.all_day, e.location, e.notes,
+     e.organizer_name, e.organizer_email, e.attendees, e.rrule, e.exdates, e.sequence, e.my_status, e.href, e.etag,
+     c.name, c.color";
+
+fn stored(r: &rusqlite::Row<'_>) -> rusqlite::Result<Stored> {
+    let exdates: String = r.get(13)?;
+    Ok(Stored {
+        id: r.get(0)?,
+        calendar_id: r.get(1)?,
+        ev: Ev {
+            uid: r.get(2)?,
+            title: r.get(3)?,
+            start: r.get(4)?,
+            end: r.get(5)?,
+            all_day: r.get(6)?,
+            location: r.get(7)?,
+            notes: r.get(8)?,
+            organizer: Person {
+                name: r.get(9)?,
+                email: r.get(10)?,
+                status: String::new(),
+            },
+            attendees: people_from(&r.get::<_, String>(11)?),
+            rrule: r.get(12)?,
+            exdates: exdates.split(',').filter_map(|t| t.parse().ok()).collect(),
+            sequence: r.get(14)?,
+            cancelled: false,
+        },
+        my_status: r.get(15)?,
+        href: r.get(16)?,
+        etag: r.get(17)?,
+        calendar_name: r.get(18)?,
+        color: r.get(19)?,
+    })
+}
+
+/// Der eigene Kalender auf diesem Gerät. Wird beim ersten Gebrauch angelegt.
+pub(crate) fn local_calendar(store: &Store) -> Result<i64> {
+    let found: Option<i64> = store
+        .conn
+        .query_row(
+            "SELECT id FROM calendars WHERE source_id=0 ORDER BY id LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?;
+    match found {
+        Some(id) => Ok(id),
+        None => add_calendar(store, 0, "Mail42", COLORS[0], ""),
+    }
+}
+
+pub(crate) fn add_calendar(
+    store: &Store,
+    source_id: i64,
+    name: &str,
+    color: &str,
+    url: &str,
+) -> Result<i64> {
+    store.conn.execute(
+        "INSERT INTO calendars (source_id, name, color, url) VALUES (?1, ?2, ?3, ?4)",
+        params![source_id, name, color, url],
+    )?;
+    Ok(store.conn.last_insert_rowid())
+}
+
+/// Der Kalender, in dem neue Termine landen: der zuletzt gewählte, sonst der eigene.
+pub(crate) fn default_calendar(store: &Store) -> Result<i64> {
+    if let Some(id) = store
+        .setting("calendar_default")
+        .and_then(|v| v.parse::<i64>().ok())
+    {
+        let exists: Option<i64> = store
+            .conn
+            .query_row("SELECT id FROM calendars WHERE id=?1", [id], |r| r.get(0))
+            .optional()?;
+        if let Some(id) = exists {
+            return Ok(id);
+        }
+    }
+    local_calendar(store)
+}
+
+pub(crate) fn calendars(store: &Store) -> Result<Vec<CalendarInfo>> {
+    local_calendar(store)?;
+    let default = default_calendar(store)?;
+    let mut st = store.conn.prepare(
+        "SELECT c.id, c.name, c.color, c.visible, c.source_id, COALESCE(s.name, '')
+         FROM calendars c LEFT JOIN dav_sources s ON s.id=c.source_id ORDER BY c.source_id, c.id",
+    )?;
+    let rows = st.query_map([], |r| {
+        let id: i64 = r.get(0)?;
+        let source: i64 = r.get(4)?;
+        Ok(CalendarInfo {
+            id,
+            name: r.get(1)?,
+            color: r.get(2)?,
+            visible: r.get(3)?,
+            remote: source != 0,
+            source: if source == 0 {
+                "Auf diesem Gerät".into()
+            } else {
+                r.get(5)?
+            },
+            is_default: id == default,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+pub(crate) fn set_visible(store: &Store, id: i64, visible: bool) -> Result<()> {
+    store.conn.execute(
+        "UPDATE calendars SET visible=?2 WHERE id=?1",
+        params![id, visible],
+    )?;
+    Ok(())
+}
+
+pub(crate) fn get(store: &Store, id: i64) -> Result<Stored> {
+    store
+        .conn
+        .query_row(
+            &format!("SELECT {EVENT_COLUMNS} FROM events e JOIN calendars c ON c.id=e.calendar_id WHERE e.id=?1 AND e.deleted=0"),
+            [id],
+            stored,
+        )
+        .optional()?
+        .ok_or_else(|| Mail42Error::NotFound("Diesen Termin gibt es nicht mehr.".into()))
+}
+
+pub(crate) fn find_uid(store: &Store, uid: &str) -> Result<Option<Stored>> {
+    Ok(store
+        .conn
+        .query_row(
+            &format!("SELECT {EVENT_COLUMNS} FROM events e JOIN calendars c ON c.id=e.calendar_id WHERE e.uid=?1 AND e.deleted=0 ORDER BY e.id LIMIT 1"),
+            [uid],
+            stored,
+        )
+        .optional()?)
+}
+
+/// Legt den Termin an oder überschreibt den mit derselben Kennung im selben Kalender.
+/// `dirty`: Die Änderung muss noch zum Server.
+pub(crate) fn put(
+    store: &Store,
+    calendar_id: i64,
+    ev: &Ev,
+    my_status: &str,
+    href: &str,
+    etag: &str,
+    dirty: bool,
+) -> Result<i64> {
+    let exdates: Vec<String> = ev.exdates.iter().map(|t| t.to_string()).collect();
+    store.conn.execute(
+        "INSERT INTO events (calendar_id, uid, title, start_ts, end_ts, all_day, location, notes, organizer_name,
+                             organizer_email, attendees, rrule, exdates, sequence, my_status, href, etag, dirty, deleted)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, 0)
+         ON CONFLICT(calendar_id, uid) DO UPDATE SET
+            title=excluded.title, start_ts=excluded.start_ts, end_ts=excluded.end_ts, all_day=excluded.all_day,
+            location=excluded.location, notes=excluded.notes, organizer_name=excluded.organizer_name,
+            organizer_email=excluded.organizer_email, attendees=excluded.attendees, rrule=excluded.rrule,
+            exdates=excluded.exdates, sequence=excluded.sequence,
+            my_status=CASE WHEN excluded.my_status='' THEN events.my_status ELSE excluded.my_status END,
+            href=CASE WHEN excluded.href='' THEN events.href ELSE excluded.href END,
+            etag=excluded.etag, dirty=excluded.dirty, deleted=0",
+        params![
+            calendar_id,
+            ev.uid,
+            ev.title,
+            ev.start,
+            ev.end,
+            ev.all_day,
+            ev.location,
+            ev.notes,
+            ev.organizer.name,
+            ev.organizer.email,
+            people_json(&ev.attendees),
+            ev.rrule,
+            exdates.join(","),
+            ev.sequence,
+            my_status,
+            href,
+            etag,
+            dirty
+        ],
+    )?;
+    Ok(store.conn.query_row(
+        "SELECT id FROM events WHERE calendar_id=?1 AND uid=?2",
+        params![calendar_id, ev.uid],
+        |r| r.get(0),
+    )?)
+}
+
+pub(crate) fn is_remote(store: &Store, calendar_id: i64) -> bool {
+    store
+        .conn
+        .query_row(
+            "SELECT source_id FROM calendars WHERE id=?1",
+            [calendar_id],
+            |r| r.get::<_, i64>(0),
+        )
+        .map(|s| s != 0)
+        .unwrap_or(false)
+}
+
+/// Löscht den Termin. Liegt er auch auf einem Server, verschwindet er dort beim nächsten Abgleich.
+pub(crate) fn delete(store: &Store, id: i64) -> Result<()> {
+    let st = get(store, id)?;
+    if is_remote(store, st.calendar_id) && !st.href.is_empty() {
+        store
+            .conn
+            .execute("UPDATE events SET deleted=1, dirty=1 WHERE id=?1", [id])?;
+    } else {
+        store.conn.execute("DELETE FROM events WHERE id=?1", [id])?;
+    }
+    Ok(())
+}
+
+fn new_uid() -> String {
+    let mut bytes = [0u8; 12];
+    let _ = getrandom::getrandom(&mut bytes);
+    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    format!("{hex}@mail42")
+}
+
+/// Alle sichtbaren Termine, die den Zeitraum berühren könnten.
+fn candidates(store: &Store, from: NaiveDate, to: NaiveDate) -> Result<Vec<Stored>> {
+    let low = midnight(from).and_utc().timestamp() - 2 * 86_400;
+    let high = midnight(to).and_utc().timestamp() + 2 * 86_400;
+    let mut st = store.conn.prepare(&format!(
+        "SELECT {EVENT_COLUMNS} FROM events e JOIN calendars c ON c.id=e.calendar_id
+         WHERE e.deleted=0 AND c.visible=1 AND e.start_ts < ?2 AND (e.rrule<>'' OR e.end_ts > ?1)"
+    ))?;
+    let rows = st.query_map(params![low, high], stored)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Alle Termine im Zeitraum, nach Tag sortiert: ganztägige zuerst, dann nach Uhrzeit.
+fn by_day(
+    store: &Store,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<std::collections::BTreeMap<NaiveDate, Vec<CalendarEvent>>> {
+    let mut days: std::collections::BTreeMap<NaiveDate, Vec<CalendarEvent>> = Default::default();
+    for st in candidates(store, from, to)? {
+        for (start, end) in occurrences(&st.ev, from, to) {
+            let view = event_view(&st, start, end);
+            let mut day = start.date().max(from);
+            let last = last_day(start, end);
+            while day <= last && day < to {
+                days.entry(day).or_default().push(view.clone());
+                let Some(next) = day.succ_opt() else { break };
+                day = next;
+            }
+        }
+    }
+    for list in days.values_mut() {
+        list.sort_by(|a, b| {
+            (!a.all_day, a.start, a.title.as_str()).cmp(&(!b.all_day, b.start, b.title.as_str()))
+        });
+    }
+    Ok(days)
+}
+
+fn date_key(d: NaiveDate) -> String {
+    d.format("%Y-%m-%d").to_string()
+}
+
+/// Die Monatsansicht: sechs Wochen ab dem Montag vor dem Ersten.
+pub(crate) fn month(
+    store: &Store,
+    year: i32,
+    month: u32,
+    today: NaiveDate,
+) -> Result<CalendarMonth> {
+    let first = NaiveDate::from_ymd_opt(year, month.clamp(1, 12), 1)
+        .ok_or_else(|| Mail42Error::InvalidInput("Diesen Monat gibt es nicht.".into()))?;
+    let grid = first - Duration::days(first.weekday().num_days_from_monday() as i64);
+    let end = grid + Duration::days(42);
+    let mut events = by_day(store, grid, end)?;
+    let days = (0..42)
+        .map(|i| {
+            let d = grid + Duration::days(i);
+            CalendarDay {
+                date_key: date_key(d),
+                day: d.day(),
+                in_month: d.month() == first.month(),
+                today: d == today,
+                weekend: d.weekday().num_days_from_monday() >= 5,
+                start: local_ts(midnight(d)),
+                label: day_label(d),
+                events: events.remove(&d).unwrap_or_default(),
+            }
+        })
+        .collect();
+    let (prev_year, prev_month) = if first.month() == 1 {
+        (year - 1, 12)
+    } else {
+        (year, first.month() - 1)
+    };
+    let (next_year, next_month) = if first.month() == 12 {
+        (year + 1, 1)
+    } else {
+        (year, first.month() + 1)
+    };
+    Ok(CalendarMonth {
+        title: format!("{} {}", MONTHS[first.month0() as usize], year),
+        year,
+        month: first.month(),
+        prev_year,
+        prev_month,
+        next_year,
+        next_month,
+        weekdays: WEEKDAYS_SHORT.iter().map(|s| s.to_string()).collect(),
+        weeks: (0..6)
+            .map(|w| (grid + Duration::days(w * 7)).iso_week().week())
+            .collect(),
+        days,
+    })
+}
+
+/// Die nächsten Tage mit Terminen, ab heute: „Heute“, „Morgen“, dann mit Datum.
+pub(crate) fn agenda(store: &Store, days: u32, today: NaiveDate) -> Result<Vec<AgendaDay>> {
+    let end = today + Duration::days(days.clamp(1, 366) as i64);
+    Ok(by_day(store, today, end)?
+        .into_iter()
+        .map(|(d, events)| AgendaDay {
+            title: match (d - today).num_days() {
+                0 => "Heute".into(),
+                1 => "Morgen".into(),
+                _ => format!(
+                    "{}, {}. {}",
+                    WEEKDAYS[d.weekday().num_days_from_monday() as usize],
+                    d.day(),
+                    MONTHS[d.month0() as usize]
+                ),
+            },
+            date_key: date_key(d),
+            events,
+        })
+        .collect())
+}
+
+// ---------- Bearbeiten ----------
+
+/// Ein leerer Termin: eine Stunde ab `start`, oder ab der nächsten vollen Stunde.
+pub(crate) fn new_draft(store: &Store, start: i64, now: DateTime<Local>) -> Result<EventDraft> {
+    let begin = if start > 0 {
+        let s = local_naive(start);
+        if s.time() == NaiveTime::MIN {
+            // Ein Tag aus der Monatsansicht: vormittags um neun.
+            local_ts(s + Duration::hours(9))
+        } else {
+            start
+        }
+    } else {
+        let n = now.naive_local();
+        local_ts(midnight(n.date()) + Duration::hours(n.hour() as i64 + 1))
+    };
+    Ok(EventDraft {
+        id: 0,
+        calendar_id: default_calendar(store)?,
+        title: String::new(),
+        start: begin,
+        end: begin + 3_600,
+        all_day: false,
+        location: String::new(),
+        notes: String::new(),
+        repeat: RepeatRule::None,
+    })
+}
+
+pub(crate) fn draft_of(st: &Stored) -> EventDraft {
+    let (start, end) = local_span(&st.ev);
+    EventDraft {
+        id: st.id,
+        calendar_id: st.calendar_id,
+        title: st.ev.title.clone(),
+        start: local_ts(start),
+        // Ganztägig: Für die Oberfläche zählt der letzte Tag, nicht der Tag danach.
+        end: if st.ev.all_day {
+            local_ts(midnight(last_day(start, end)))
+        } else {
+            local_ts(end)
+        },
+        all_day: st.ev.all_day,
+        location: st.ev.location.clone(),
+        notes: st.ev.notes.clone(),
+        repeat: repeat_of(&st.ev.rrule),
+    }
+}
+
+/// Speichert den Entwurf als neuen Termin oder ändert den bestehenden.
+pub(crate) fn save(store: &Store, draft: &EventDraft) -> Result<i64> {
+    let title = draft.title.trim();
+    if title.is_empty() {
+        return Err(Mail42Error::InvalidInput(
+            "Der Termin braucht einen Titel.".into(),
+        ));
+    }
+    let previous = if draft.id != 0 {
+        Some(get(store, draft.id)?)
+    } else {
+        None
+    };
+    let (start, end) = if draft.all_day {
+        let first = local_naive(draft.start).date();
+        let last = local_naive(draft.end.max(draft.start)).date();
+        (
+            midnight(first).and_utc().timestamp(),
+            midnight(last).and_utc().timestamp() + 86_400,
+        )
+    } else {
+        if draft.end < draft.start {
+            return Err(Mail42Error::InvalidInput(
+                "Der Termin endet, bevor er anfängt.".into(),
+            ));
+        }
+        (draft.start, draft.end)
+    };
+    let mut ev = previous.as_ref().map(|p| p.ev.clone()).unwrap_or_default();
+    if ev.uid.is_empty() {
+        ev.uid = new_uid();
+    }
+    ev.title = title.to_string();
+    ev.start = start;
+    ev.end = end;
+    ev.all_day = draft.all_day;
+    ev.location = draft.location.trim().to_string();
+    ev.notes = draft.notes.replace("\r\n", "\n").trim().to_string();
+    ev.rrule = rrule_of(draft.repeat, &ev.rrule);
+    if ev.rrule.is_empty() {
+        ev.exdates.clear();
+    }
+    ev.sequence += i64::from(previous.is_some());
+    let calendar_id = if draft.calendar_id != 0 {
+        draft.calendar_id
+    } else {
+        default_calendar(store)?
+    };
+    let remote = is_remote(store, calendar_id);
+    if let Some(p) = &previous {
+        if p.calendar_id != calendar_id {
+            // In einen anderen Kalender verschoben: dort neu anlegen, hier entfernen.
+            delete(store, p.id)?;
+            let id = put(store, calendar_id, &ev, &p.my_status, "", "", remote)?;
+            store.set_setting("calendar_default", &calendar_id.to_string())?;
+            return Ok(id);
+        }
+    }
+    let (href, etag) = previous
+        .as_ref()
+        .map(|p| (p.href.clone(), p.etag.clone()))
+        .unwrap_or_default();
+    let id = put(store, calendar_id, &ev, "", &href, &etag, remote)?;
+    store.set_setting("calendar_default", &calendar_id.to_string())?;
+    Ok(id)
+}
+
+// ---------- Einladungen ----------
+
+/// Der Kalenderteil einer Mail, wenn sie einen hat.
+pub(crate) fn invite_text(raw: &[u8]) -> Option<String> {
+    let m = crate::mime::parse(raw)?;
+    m.parts.iter().find_map(|p| {
+        let calendar = p.content_type().is_some_and(|ct| {
+            let sub = ct.subtype().unwrap_or("");
+            (ct.ctype().eq_ignore_ascii_case("text") && sub.eq_ignore_ascii_case("calendar"))
+                || sub.eq_ignore_ascii_case("ics")
+        }) || p
+            .attachment_name()
+            .is_some_and(|n| n.to_lowercase().ends_with(".ics"));
+        if !calendar {
+            return None;
+        }
+        let text = String::from_utf8_lossy(p.contents()).into_owned();
+        text.contains("BEGIN:VEVENT").then_some(text)
+    })
+}
+
+/// Termine mit Uhrzeit, die sich mit dem Zeitraum überschneiden (für „du hast da schon etwas“).
+pub(crate) fn conflicts(store: &Store, ev: &Ev) -> Result<Vec<String>> {
+    if ev.all_day {
+        return Ok(vec![]);
+    }
+    let (start, end) = local_span(ev);
+    let from = start.date();
+    let to = end.date().succ_opt().unwrap_or(end.date());
+    let mut out = vec![];
+    for st in candidates(store, from, to)? {
+        if st.ev.uid == ev.uid || st.ev.all_day || st.my_status == "declined" {
+            continue;
+        }
+        for (s, e) in occurrences(&st.ev, from, to) {
+            if s < end && e > start {
+                out.push(format!("{} ({}–{})", st.ev.title, clock(s), clock(e)));
+            }
+        }
+    }
+    out.sort();
+    out.dedup();
+    Ok(out)
+}
+
+// ---------- Termin aus dem Text einer Mail erkennen ----------
+
+/// Was im Text als Termin gemeint sein könnte.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Found {
+    pub start: NaiveDateTime,
+    pub end: NaiveDateTime,
+    pub all_day: bool,
+}
+
+fn number(chars: &[char], at: usize, max: usize) -> Option<(u32, usize)> {
+    let mut end = at;
+    while end < chars.len() && end - at < max && chars[end].is_ascii_digit() {
+        end += 1;
+    }
+    if end == at || (end < chars.len() && chars[end].is_ascii_digit()) {
+        return None;
+    }
+    let text: String = chars[at..end].iter().collect();
+    Some((text.parse().ok()?, end))
+}
+
+/// Eine Uhrzeit ab `at`: „14:30“, „14.30 Uhr“, „14 Uhr“. Gibt Stunde, Minute und das Ende zurück.
+fn time_at(chars: &[char], at: usize) -> Option<(u32, u32, usize)> {
+    if at > 0 && (chars[at - 1].is_ascii_digit() || chars[at - 1] == '.' || chars[at - 1] == ':') {
+        return None;
+    }
+    let (hour, after) = number(chars, at, 2)?;
+    if hour > 23 {
+        return None;
+    }
+    let rest = |from: usize| -> String {
+        chars[from..chars.len().min(from + 5)]
+            .iter()
+            .collect::<String>()
+            .to_lowercase()
+    };
+    if after < chars.len() && (chars[after] == ':' || chars[after] == '.') {
+        if let Some((minute, end)) = number(chars, after + 1, 2) {
+            if minute < 60 && end - after == 3 {
+                let uhr = rest(end).trim_start().starts_with("uhr");
+                // „14.30“ ohne „Uhr“ könnte auch ein Datum oder ein Betrag sein.
+                if chars[after] == ':' || uhr {
+                    return Some((hour, minute, end));
+                }
+            }
+        }
+        return None;
+    }
+    rest(after)
+        .trim_start()
+        .starts_with("uhr")
+        .then_some((hour, 0, after))
+}
+
+/// Sucht ab `from` die nächste Uhrzeit, höchstens `reach` Zeichen weit.
+fn next_time(chars: &[char], from: usize, reach: usize) -> Option<(u32, u32, usize)> {
+    (from..chars.len().min(from + reach)).find_map(|i| time_at(chars, i))
+}
+
+fn month_by_name(word: &str) -> Option<u32> {
+    let w = word.to_lowercase();
+    let names = [
+        "jan", "feb", "mär", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "dez",
+    ];
+    if w.len() < 3 {
+        return None;
+    }
+    names
+        .iter()
+        .position(|n| w.starts_with(n) || (*n == "mär" && w.starts_with("maer")))
+        .map(|i| i as u32 + 1)
+}
+
+/// Findet das erste Datum im Text, das heute oder später liegt, samt Uhrzeit, wenn eine dabeisteht.
+/// Versteht „12.12.2026“, „12.12.“, „12. Dezember“, „heute“, „morgen“, „übermorgen“ und Wochentage.
+pub(crate) fn detect(text: &str, today: NaiveDate) -> Option<Found> {
+    let chars: Vec<char> = text.chars().collect();
+    let lower: Vec<char> = text.to_lowercase().chars().collect();
+    let mut dates: Vec<(NaiveDate, usize)> = vec![];
+    let future = |day: u32, month: u32, year: Option<i32>| -> Option<NaiveDate> {
+        match year {
+            Some(y) => NaiveDate::from_ymd_opt(if y < 100 { 2000 + y } else { y }, month, day),
+            None => {
+                let d = NaiveDate::from_ymd_opt(today.year(), month, day)?;
+                if d < today {
+                    NaiveDate::from_ymd_opt(today.year() + 1, month, day)
+                } else {
+                    Some(d)
+                }
+            }
+        }
+    };
+    let mut i = 0;
+    while i < chars.len() {
+        let boundary = i == 0 || !(chars[i - 1].is_alphanumeric() || chars[i - 1] == '.');
+        if boundary && chars[i].is_ascii_digit() {
+            if let Some((day, after)) = number(&chars, i, 2) {
+                if after < chars.len() && chars[after] == '.' && (1..=31).contains(&day) {
+                    // 12.12.2026 oder 12.12.
+                    if let Some((month, after_month)) = number(&chars, after + 1, 2) {
+                        let dotted = after_month < chars.len() && chars[after_month] == '.';
+                        let year = if dotted {
+                            number(&chars, after_month + 1, 4)
+                                .filter(|(_, e)| matches!(e - after_month - 1, 2 | 4))
+                        } else {
+                            None
+                        };
+                        let uhr: String = chars[after_month..chars.len().min(after_month + 5)]
+                            .iter()
+                            .collect::<String>()
+                            .to_lowercase();
+                        let is_time = !dotted && uhr.trim_start().starts_with("uhr");
+                        if (dotted || year.is_some()) && !is_time {
+                            let end = year.map(|(_, e)| e).unwrap_or(after_month + 1);
+                            if let Some(d) = future(day, month, year.map(|(y, _)| y as i32)) {
+                                dates.push((d, end));
+                                i = end;
+                                continue;
+                            }
+                        }
+                    } else {
+                        // 12. Dezember (2026)
+                        let mut w = after + 1;
+                        while w < chars.len() && chars[w] == ' ' {
+                            w += 1;
+                        }
+                        let mut e = w;
+                        while e < chars.len() && chars[e].is_alphabetic() {
+                            e += 1;
+                        }
+                        let word: String = chars[w..e].iter().collect();
+                        if let Some(month) = month_by_name(&word) {
+                            let mut y = e;
+                            while y < chars.len() && chars[y] == ' ' {
+                                y += 1;
+                            }
+                            let year = number(&chars, y, 4).filter(|(_, end)| end - y == 4);
+                            let end = year.map(|(_, end)| end).unwrap_or(e);
+                            if let Some(d) = future(day, month, year.map(|(v, _)| v as i32)) {
+                                dates.push((d, end));
+                                i = end;
+                                continue;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if boundary && lower.len() == chars.len() && lower[i].is_alphabetic() {
+            let mut e = i;
+            while e < lower.len() && lower[e].is_alphabetic() {
+                e += 1;
+            }
+            let word: String = lower[i..e].iter().collect();
+            let relative = match word.as_str() {
+                "heute" => Some(0),
+                "morgen" => {
+                    // „morgen früh“ ja, „guten Morgen“ nein.
+                    let before: String = lower[i.saturating_sub(7)..i].iter().collect();
+                    (!before.trim_end().ends_with("guten") && chars[i].is_lowercase()).then_some(1)
+                }
+                "übermorgen" => Some(2),
+                _ => WEEKDAYS
+                    .iter()
+                    .position(|d| d.to_lowercase() == word)
+                    .map(|target| {
+                        let now = today.weekday().num_days_from_monday() as i64;
+                        let ahead = (target as i64 - now).rem_euclid(7);
+                        if ahead == 0 {
+                            7
+                        } else {
+                            ahead
+                        }
+                    }),
+            };
+            if let Some(days) = relative {
+                dates.push((today + Duration::days(days), e));
+            }
+            i = e.max(i + 1);
+            continue;
+        }
+        i += 1;
+    }
+    let (date, after) = dates.into_iter().find(|(d, _)| *d >= today)?;
+    match next_time(&chars, after, 30) {
+        Some((hour, minute, end)) => {
+            let start = date.and_hms_opt(hour, minute, 0)?;
+            // „bis 16 Uhr“ oder „14:00-15:30“ direkt dahinter ist das Ende.
+            let tail: String = chars[end..chars.len().min(end + 12)]
+                .iter()
+                .collect::<String>()
+                .to_lowercase();
+            let tail = tail.trim_start().trim_start_matches("uhr").trim_start();
+            let ranged = tail.starts_with("bis") || tail.starts_with('-') || tail.starts_with('–');
+            let finish = ranged
+                .then(|| next_time(&chars, end, 16))
+                .flatten()
+                .and_then(|(h, m, _)| date.and_hms_opt(h, m, 0))
+                .filter(|e| *e > start)
+                .unwrap_or(start + Duration::hours(1));
+            Some(Found {
+                start,
+                end: finish,
+                all_day: false,
+            })
+        }
+        None => Some(Found {
+            start: midnight(date),
+            end: midnight(date),
+            all_day: true,
+        }),
+    }
+}
+
+/// Ein Terminvorschlag aus einer Mail: Betreff als Titel, das erkannte Datum, sonst morgen um neun.
+pub(crate) fn draft_from_mail(
+    store: &Store,
+    subject: &str,
+    text: &str,
+    now: DateTime<Local>,
+) -> Result<EventDraft> {
+    let today = now.date_naive();
+    let found = detect(&format!("{subject}\n{text}"), today);
+    let mut title = subject.trim();
+    loop {
+        let lower = title.to_lowercase();
+        let cut = ["aw:", "re:", "wg:", "fwd:", "fw:"]
+            .iter()
+            .find(|p| lower.starts_with(**p));
+        match cut {
+            Some(p) => title = title[p.len()..].trim_start(),
+            None => break,
+        }
+    }
+    let (start, end, all_day) = match found {
+        Some(f) => (f.start, f.end, f.all_day),
+        None => {
+            let s = midnight(today + Duration::days(1)) + Duration::hours(9);
+            (s, s + Duration::hours(1), false)
+        }
+    };
+    let notes: String = text.trim().chars().take(600).collect();
+    Ok(EventDraft {
+        id: 0,
+        calendar_id: default_calendar(store)?,
+        title: title.to_string(),
+        start: local_ts(start),
+        end: local_ts(end),
+        all_day,
+        location: String::new(),
+        notes,
+        repeat: RepeatRule::None,
+    })
+}
+
+// ---------- Beispieltermine für das Demo-Postfach ----------
+
+pub(crate) fn create_demo(store: &Store, now: DateTime<Local>) -> Result<()> {
+    let own = local_calendar(store)?;
+    let has_team: Option<i64> = store
+        .conn
+        .query_row(
+            "SELECT id FROM calendars WHERE source_id=0 AND name='Team'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let team = match has_team {
+        Some(id) => id,
+        None => add_calendar(store, 0, "Team", COLORS[1], "")?,
+    };
+    let today = now.date_naive();
+    let at = |days: i64, h: u32, m: u32| {
+        local_ts(
+            (today + Duration::days(days))
+                .and_hms_opt(h, m, 0)
+                .unwrap_or_default(),
+        )
+    };
+    let day = |days: i64| midnight(today + Duration::days(days)).and_utc().timestamp();
+    let monday = -(today.weekday().num_days_from_monday() as i64);
+    struct Demo(
+        i64,
+        &'static str,
+        &'static str,
+        i64,
+        i64,
+        bool,
+        &'static str,
+        &'static str,
+    );
+    let list = [
+        Demo(
+            own,
+            "demo-mittag",
+            "Mittag mit Thomas",
+            at(0, 12, 30),
+            at(0, 13, 30),
+            false,
+            "Zur Linde",
+            "",
+        ),
+        Demo(
+            own,
+            "demo-wartung",
+            "Wartung Brandmeldeanlage",
+            at(1, 8, 0),
+            at(1, 10, 0),
+            false,
+            "Rathaus, Technikraum",
+            "",
+        ),
+        Demo(
+            own,
+            "demo-angebot",
+            "Angebot Kita Nord abgeben",
+            day(3),
+            day(4),
+            true,
+            "",
+            "",
+        ),
+        Demo(
+            own,
+            "demo-video",
+            "Inbetriebnahme Videoanlage",
+            at(6, 13, 0),
+            at(6, 16, 0),
+            false,
+            "Autohaus Berger",
+            "",
+        ),
+        Demo(
+            team,
+            "demo-runde",
+            "Team-Runde",
+            at(monday - 28, 9, 0),
+            at(monday - 28, 9, 30),
+            false,
+            "Besprechungsraum",
+            "FREQ=WEEKLY",
+        ),
+        Demo(
+            team,
+            "demo-urlaub",
+            "Simone im Urlaub",
+            day(9),
+            day(12),
+            true,
+            "",
+            "",
+        ),
+    ];
+    for Demo(calendar, uid, title, start, end, all_day, location, rrule) in list {
+        let ev = Ev {
+            uid: format!("{uid}@mail42.example"),
+            title: title.into(),
+            start,
+            end,
+            all_day,
+            location: location.into(),
+            rrule: rrule.into(),
+            ..Ev::default()
+        };
+        put(store, calendar, &ev, "", "", "", false)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(y: i32, m: u32, day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, day).unwrap()
+    }
+
+    const INVITE: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:abc@example\r\n\
+DTSTART:20261202T090000Z\r\nDTEND:20261202T103000Z\r\nSUMMARY:Baubesprechung\\, Neubau\r\n Kita\r\n\
+LOCATION:Rathaus\\; Raum 2\r\nORGANIZER;CN=\"Weber, Thomas\":mailto:T.Weber@example.org\r\n\
+ATTENDEE;CN=Kai;PARTSTAT=NEEDS-ACTION:mailto:kai@mail42.example\r\n\
+BEGIN:VALARM\r\nTRIGGER:-PT15M\r\nDESCRIPTION:Erinnerung\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+
+    #[test]
+    fn reads_an_invitation() {
+        let ics = parse_ics(INVITE);
+        assert_eq!(ics.method, "REQUEST");
+        let ev = &ics.events[0];
+        assert_eq!(ev.uid, "abc@example");
+        assert_eq!(ev.title, "Baubesprechung, NeubauKita");
+        assert_eq!(ev.location, "Rathaus; Raum 2");
+        assert_eq!(ev.end - ev.start, 5400);
+        assert_eq!(ev.organizer.name, "Weber, Thomas");
+        assert_eq!(ev.organizer.email, "t.weber@example.org");
+        assert_eq!(ev.attendees[0].status, "NEEDS-ACTION");
+        assert_eq!(
+            ev.notes, "",
+            "die Beschreibung des Alarms gehört nicht zum Termin"
+        );
+    }
+
+    #[test]
+    fn writes_what_it_reads() {
+        let mut ev = parse_ics(INVITE).events.remove(0);
+        ev.notes = "Zeile eins\nZeile zwei, mit Komma und einem sehr langen Text, der ganz sicher umbrochen werden muss, äöü".into();
+        ev.rrule = "FREQ=WEEKLY;BYDAY=MO,WE".into();
+        let text = write_ics(&ev, Some("REPLY"), 1_800_000_000);
+        assert!(text.lines().all(|l| l.len() <= 75), "{text}");
+        let back = parse_ics(&text);
+        assert_eq!(back.method, "REPLY");
+        let b = &back.events[0];
+        assert_eq!((b.start, b.end), (ev.start, ev.end));
+        assert_eq!(b.notes, ev.notes);
+        assert_eq!(b.title, ev.title);
+        assert_eq!(b.rrule, ev.rrule);
+        assert_eq!(b.organizer, ev.organizer);
+        assert_eq!(b.attendees, ev.attendees);
+    }
+
+    #[test]
+    fn all_day_and_duration() {
+        let ics = parse_ics(
+            "BEGIN:VEVENT\nUID:1\nDTSTART;VALUE=DATE:20261224\nDTEND;VALUE=DATE:20261227\nSUMMARY:Frei\nEND:VEVENT\n\
+BEGIN:VEVENT\nUID:2\nDTSTART:20261224T100000Z\nDURATION:PT1H30M\nEND:VEVENT\n\
+BEGIN:VEVENT\nUID:3\nDTSTART;VALUE=DATE:20261231\nEND:VEVENT\n",
+        );
+        assert!(ics.events[0].all_day);
+        let occ = occurrences(&ics.events[0], d(2026, 12, 1), d(2027, 1, 1));
+        assert_eq!(occ.len(), 1);
+        assert_eq!(last_day(occ[0].0, occ[0].1), d(2026, 12, 26));
+        assert_eq!(ics.events[1].end - ics.events[1].start, 5400);
+        assert_eq!(ics.events[2].end - ics.events[2].start, 86_400);
+        let text = write_ics(&ics.events[0], None, 0);
+        assert!(text.contains("DTSTART;VALUE=DATE:20261224"));
+        assert!(text.contains("DTEND;VALUE=DATE:20261227"));
+    }
+
+    fn ev(start: NaiveDateTime, minutes: i64, rrule: &str) -> Ev {
+        Ev {
+            uid: "x".into(),
+            start: local_ts(start),
+            end: local_ts(start + Duration::minutes(minutes)),
+            rrule: rrule.into(),
+            ..Ev::default()
+        }
+    }
+
+    #[test]
+    fn weekly_with_days_count_and_exception() {
+        // Montag, 2. November 2026
+        let start = d(2026, 11, 2).and_hms_opt(9, 0, 0).unwrap();
+        let mut e = ev(start, 30, "FREQ=WEEKLY;BYDAY=MO,TH;COUNT=5");
+        let all = occurrences(&e, d(2026, 11, 1), d(2027, 1, 1));
+        let days: Vec<u32> = all.iter().map(|(s, _)| s.day()).collect();
+        assert_eq!(days, vec![2, 5, 9, 12, 16]);
+        e.exdates = vec![local_ts(d(2026, 11, 9).and_hms_opt(9, 0, 0).unwrap())];
+        let days: Vec<u32> = occurrences(&e, d(2026, 11, 1), d(2027, 1, 1))
+            .iter()
+            .map(|(s, _)| s.day())
+            .collect();
+        assert_eq!(days, vec![2, 5, 12, 16]);
+        // Nur ein Ausschnitt
+        assert_eq!(occurrences(&e, d(2026, 11, 10), d(2026, 11, 13)).len(), 1);
+    }
+
+    #[test]
+    fn daily_until_monthly_and_yearly() {
+        let start = d(2026, 1, 31).and_hms_opt(8, 0, 0).unwrap();
+        let daily = ev(start, 60, "FREQ=DAILY;INTERVAL=2;UNTIL=20260206T235959Z");
+        assert_eq!(occurrences(&daily, d(2026, 1, 1), d(2026, 3, 1)).len(), 4);
+        let monthly = ev(start, 60, "FREQ=MONTHLY");
+        let months: Vec<u32> = occurrences(&monthly, d(2026, 1, 1), d(2026, 8, 1))
+            .iter()
+            .map(|(s, _)| s.month())
+            .collect();
+        assert_eq!(months, vec![1, 3, 5, 7], "Monate ohne 31. fallen aus");
+        let second_tuesday = ev(
+            d(2026, 1, 13).and_hms_opt(8, 0, 0).unwrap(),
+            60,
+            "FREQ=MONTHLY;BYDAY=2TU",
+        );
+        let days: Vec<u32> = occurrences(&second_tuesday, d(2026, 1, 1), d(2026, 4, 1))
+            .iter()
+            .map(|(s, _)| s.day())
+            .collect();
+        assert_eq!(days, vec![13, 10, 10]);
+        let last_friday = ev(
+            d(2026, 1, 30).and_hms_opt(8, 0, 0).unwrap(),
+            60,
+            "FREQ=MONTHLY;BYDAY=-1FR",
+        );
+        let days: Vec<u32> = occurrences(&last_friday, d(2026, 1, 1), d(2026, 4, 1))
+            .iter()
+            .map(|(s, _)| s.day())
+            .collect();
+        assert_eq!(days, vec![30, 27, 27]);
+        let yearly = ev(start, 60, "FREQ=YEARLY");
+        assert_eq!(occurrences(&yearly, d(2028, 1, 1), d(2029, 1, 1)).len(), 1);
+        // Eine alte tägliche Serie ist auch Jahre später noch da.
+        let old = ev(
+            d(2012, 1, 1).and_hms_opt(7, 0, 0).unwrap(),
+            15,
+            "FREQ=DAILY",
+        );
+        assert_eq!(occurrences(&old, d(2026, 12, 1), d(2026, 12, 8)).len(), 7);
+    }
+
+    #[test]
+    fn month_grid_and_agenda() {
+        let store = Store::open_in_memory().unwrap();
+        let cal = local_calendar(&store).unwrap();
+        let start = d(2026, 12, 2).and_hms_opt(10, 0, 0).unwrap();
+        let mut a = ev(start, 90, "");
+        a.uid = "a".into();
+        a.title = "Besprechung".into();
+        put(&store, cal, &a, "", "", "", false).unwrap();
+        let free = Ev {
+            uid: "b".into(),
+            title: "Betriebsferien".into(),
+            start: midnight(d(2026, 12, 24)).and_utc().timestamp(),
+            end: midnight(d(2027, 1, 2)).and_utc().timestamp(),
+            all_day: true,
+            ..Ev::default()
+        };
+        put(&store, cal, &free, "", "", "", false).unwrap();
+        let m = month(&store, 2026, 12, d(2026, 12, 2)).unwrap();
+        assert_eq!(m.title, "Dezember 2026");
+        assert_eq!(m.days.len(), 42);
+        assert_eq!(m.days[0].date_key, "2026-11-30");
+        assert!(!m.days[0].in_month);
+        let second = &m.days[2];
+        assert!(second.today);
+        assert_eq!(second.events[0].title, "Besprechung");
+        assert_eq!(second.events[0].time_label, "10:00–11:30");
+        assert_eq!(
+            second.events[0].when_label,
+            "Mittwoch, 2. Dezember 2026, 10:00–11:30"
+        );
+        let with_holiday = m.days.iter().filter(|x| !x.events.is_empty()).count();
+        assert_eq!(with_holiday, 1 + 9, "der Urlaub steht an jedem seiner Tage");
+        assert_eq!((m.next_year, m.next_month), (2027, 1));
+        assert_eq!(m.weeks[0], 49);
+
+        let ag = agenda(&store, 30, d(2026, 12, 2)).unwrap();
+        assert_eq!(ag[0].title, "Heute");
+        assert_eq!(ag[1].title, "Donnerstag, 24. Dezember");
+        // Unsichtbare Kalender zählen nicht mit.
+        set_visible(&store, cal, false).unwrap();
+        assert!(agenda(&store, 30, d(2026, 12, 2)).unwrap().is_empty());
+    }
+
+    #[test]
+    fn save_edit_and_delete() {
+        let store = Store::open_in_memory().unwrap();
+        let now = Local::now();
+        let mut draft = new_draft(&store, 0, now).unwrap();
+        assert!(save(&store, &draft).is_err(), "ohne Titel geht es nicht");
+        draft.title = " Zahnarzt ".into();
+        draft.repeat = RepeatRule::Yearly;
+        let id = save(&store, &draft).unwrap();
+        let back = draft_of(&get(&store, id).unwrap());
+        assert_eq!(back.title, "Zahnarzt");
+        assert_eq!((back.start, back.end), (draft.start, draft.end));
+        assert_eq!(back.repeat, RepeatRule::Yearly);
+        // Ganztägig über zwei Tage: Die Oberfläche bekommt den letzten Tag zurück.
+        let mut all = back.clone();
+        all.all_day = true;
+        all.end = all.start + 86_400;
+        save(&store, &all).unwrap();
+        let st = get(&store, id).unwrap();
+        assert_eq!(st.ev.end - st.ev.start, 2 * 86_400);
+        assert_eq!(st.ev.sequence, 1);
+        let again = draft_of(&st);
+        assert_eq!(
+            local_naive(again.end).date() - local_naive(again.start).date(),
+            Duration::days(1)
+        );
+        delete(&store, id).unwrap();
+        assert!(get(&store, id).is_err());
+    }
+
+    #[test]
+    fn finds_conflicts() {
+        let store = Store::open_in_memory().unwrap();
+        let cal = local_calendar(&store).unwrap();
+        let mut a = ev(d(2026, 12, 2).and_hms_opt(10, 0, 0).unwrap(), 60, "");
+        a.uid = "a".into();
+        a.title = "Kundentermin".into();
+        put(&store, cal, &a, "", "", "", false).unwrap();
+        let mut b = ev(d(2026, 12, 2).and_hms_opt(10, 30, 0).unwrap(), 60, "");
+        b.uid = "b".into();
+        assert_eq!(
+            conflicts(&store, &b).unwrap(),
+            vec!["Kundentermin (10:00–11:00)"]
+        );
+        let mut c = ev(d(2026, 12, 2).and_hms_opt(11, 0, 0).unwrap(), 60, "");
+        c.uid = "c".into();
+        assert!(
+            conflicts(&store, &c).unwrap().is_empty(),
+            "direkt danach ist frei"
+        );
+    }
+
+    #[test]
+    fn detects_dates_in_text() {
+        let today = d(2026, 12, 1); // Dienstag
+        let at = |y, m, day, h, min| d(y, m, day).and_hms_opt(h, min, 0).unwrap();
+        let f = detect("Passt Ihnen der 12.12.2026 um 14:30 Uhr?", today).unwrap();
+        assert_eq!((f.start, f.all_day), (at(2026, 12, 12, 14, 30), false));
+        assert_eq!(f.end, at(2026, 12, 12, 15, 30));
+        let f = detect("Wir kommen am 3.2. von 9 Uhr bis 11 Uhr vorbei.", today).unwrap();
+        assert_eq!(
+            (f.start, f.end),
+            (at(2027, 2, 3, 9, 0), at(2027, 2, 3, 11, 0))
+        );
+        let f = detect("Termin: 15. Januar, 10:00-11:30 bei uns", today).unwrap();
+        assert_eq!(
+            (f.start, f.end),
+            (at(2027, 1, 15, 10, 0), at(2027, 1, 15, 11, 30))
+        );
+        let f = detect(
+            "Guten Morgen, können wir morgen um 8 Uhr telefonieren?",
+            today,
+        )
+        .unwrap();
+        assert_eq!(f.start, at(2026, 12, 2, 8, 0));
+        let f = detect("Die Abnahme ist am Freitag.", today).unwrap();
+        assert_eq!((f.start, f.all_day), (at(2026, 12, 4, 0, 0), true));
+        let f = detect("Rechnung vom 03.11.2026, zahlbar bis 17.12.2026", today).unwrap();
+        assert_eq!(
+            f.start.date(),
+            d(2026, 12, 17),
+            "Vergangenes wird übersprungen"
+        );
+        assert!(detect("Version 2.5.1 kostet 14.30 Euro", d(2026, 6, 1)).is_none_or(|f| f.all_day));
+        assert!(detect("Vielen Dank und viele Grüße", today).is_none());
+    }
+
+    #[test]
+    fn mail_becomes_a_draft() {
+        let store = Store::open_in_memory().unwrap();
+        let now = Local.with_ymd_and_hms(2026, 12, 1, 12, 0, 0).unwrap();
+        let draft = draft_from_mail(
+            &store,
+            "AW: WG: Wartung Brandmeldeanlage",
+            "Hallo,\nwir kommen am 10.12. um 8 Uhr.\n",
+            now,
+        )
+        .unwrap();
+        assert_eq!(draft.title, "Wartung Brandmeldeanlage");
+        assert_eq!(
+            local_naive(draft.start),
+            d(2026, 12, 10).and_hms_opt(8, 0, 0).unwrap()
+        );
+        assert!(!draft.all_day);
+    }
+}

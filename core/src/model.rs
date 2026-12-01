@@ -182,6 +182,10 @@ pub enum SidebarIcon {
     Attachment,
     /// Mails, die zu einem späteren Zeitpunkt gesendet werden.
     Scheduled,
+    /// Der Kalender.
+    Calendar,
+    /// Das Adressbuch.
+    Contacts,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -309,6 +313,8 @@ pub struct MessageDetail {
     pub flagged: bool,
     /// Ob und wie sich dieser Newsletter abbestellen lässt.
     pub unsubscribe: UnsubscribeWay,
+    /// Die Termineinladung in dieser Mail, wenn sie eine enthält.
+    pub invitation: Option<Invitation>,
 }
 
 /// Wie sich ein Newsletter abbestellen lässt (aus seinen Kopfzeilen).
@@ -593,4 +599,199 @@ pub struct FolderSuggestion {
 pub struct FolderMove {
     pub message_id: i64,
     pub folder_key: String,
+}
+
+// ---------- Kalender ----------
+
+/// Wie oft sich ein Termin wiederholt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RepeatRule {
+    None,
+    Daily,
+    Weekly,
+    EveryTwoWeeks,
+    Monthly,
+    Yearly,
+    /// Eine Regel von woanders, die Mail42 anzeigt, aber nicht selbst anbietet. Sie bleibt beim Bearbeiten erhalten.
+    Custom,
+}
+
+/// Ein Termin an einem bestimmten Tag, fertig beschriftet.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct CalendarEvent {
+    pub id: i64,
+    pub calendar_id: i64,
+    pub title: String,
+    /// Beginn und Ende dieses Vorkommens als Unix-Zeit.
+    pub start: i64,
+    pub end: i64,
+    pub all_day: bool,
+    /// „09:00“, bei ganztägigen Terminen leer.
+    pub start_label: String,
+    /// „09:00–10:30“ oder „Ganztägig“.
+    pub time_label: String,
+    /// „Mittwoch, 2. Dezember 2026, 09:00–10:30“.
+    pub when_label: String,
+    pub location: String,
+    pub notes: String,
+    /// Farbe des Kalenders als `#RRGGBB`.
+    pub color: String,
+    pub calendar_name: String,
+    /// „Jede Woche“, leer bei einmaligen Terminen.
+    pub repeat_label: String,
+    pub organizer: String,
+    pub attendees: Vec<String>,
+    /// `accepted`, `tentative`, `declined` oder leer.
+    pub my_status: String,
+}
+
+/// Ein Kästchen der Monatsansicht.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct CalendarDay {
+    /// `2026-12-02`
+    pub date_key: String,
+    pub day: u32,
+    /// false für die grauen Tage des Vor- und Folgemonats.
+    pub in_month: bool,
+    pub today: bool,
+    pub weekend: bool,
+    /// Mitternacht dieses Tages (Ortszeit), zum Anlegen eines Termins.
+    pub start: i64,
+    /// „Mittwoch, 2. Dezember 2026“
+    pub label: String,
+    pub events: Vec<CalendarEvent>,
+}
+
+/// Die Monatsansicht: immer sechs Wochen, Montag bis Sonntag.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct CalendarMonth {
+    /// „Dezember 2026“
+    pub title: String,
+    pub year: i32,
+    pub month: u32,
+    pub prev_year: i32,
+    pub prev_month: u32,
+    pub next_year: i32,
+    pub next_month: u32,
+    /// „Mo“ bis „So“
+    pub weekdays: Vec<String>,
+    /// Die Kalenderwochen der sechs Zeilen.
+    pub weeks: Vec<u32>,
+    /// 42 Tage.
+    pub days: Vec<CalendarDay>,
+}
+
+/// Ein Tag in der Liste „Als Nächstes“.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct AgendaDay {
+    /// „Heute“, „Morgen“, „Freitag, 4. Dezember“
+    pub title: String,
+    pub date_key: String,
+    pub events: Vec<CalendarEvent>,
+}
+
+/// Ein Termin beim Anlegen oder Bearbeiten.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct EventDraft {
+    /// 0 = neuer Termin.
+    pub id: i64,
+    pub calendar_id: i64,
+    pub title: String,
+    /// Unix-Zeit. Ganztägig: irgendein Zeitpunkt am ersten und am letzten Tag.
+    pub start: i64,
+    pub end: i64,
+    pub all_day: bool,
+    pub location: String,
+    pub notes: String,
+    pub repeat: RepeatRule,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct CalendarInfo {
+    pub id: i64,
+    pub name: String,
+    pub color: String,
+    pub visible: bool,
+    /// true, wenn der Kalender von einem Server kommt.
+    pub remote: bool,
+    /// „Auf diesem Gerät“ oder der Name der Verbindung.
+    pub source: String,
+    /// Hier landen neue Termine.
+    pub is_default: bool,
+}
+
+/// Was eine Einladung will.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum InviteKind {
+    /// Einladung, auf die man antworten kann.
+    Request,
+    /// Der Termin wurde abgesagt.
+    Cancel,
+    /// Jemand hat auf die eigene Einladung geantwortet.
+    Reply,
+    /// Nur zur Kenntnis.
+    Info,
+}
+
+/// Die eigene Antwort auf eine Einladung.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum InviteAnswer {
+    Accept,
+    Tentative,
+    Decline,
+    /// Einen abgesagten Termin aus dem Kalender nehmen.
+    Remove,
+}
+
+/// Die Termineinladung in einer Mail, für die Karte über dem Mailtext.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Invitation {
+    pub kind: InviteKind,
+    pub title: String,
+    /// „Mittwoch, 2. Dezember 2026, 10:00–11:30“
+    pub when_label: String,
+    /// „Jede Woche“, leer bei einmaligen Terminen.
+    pub repeat_label: String,
+    pub location: String,
+    pub organizer: String,
+    /// Ein Satz zum Stand: „Du hast zugesagt.“, „Thomas Weber hat zugesagt.“, „Der Termin wurde abgesagt.“ Sonst leer.
+    pub status_text: String,
+    /// `accepted`, `tentative`, `declined` oder leer.
+    pub my_status: String,
+    /// Der Termin im Kalender (0 = steht noch nicht drin).
+    pub event_id: i64,
+    /// Eigene Termine zur selben Zeit, z. B. „Kundentermin (10:00–11:00)“.
+    pub conflicts: Vec<String>,
+    /// Zusagen, Vielleicht und Absagen anbieten.
+    pub can_answer: bool,
+    /// „Aus dem Kalender entfernen“ anbieten (abgesagter Termin, der noch drinsteht).
+    pub can_remove: bool,
+}
+
+// ---------- Kontakte ----------
+
+/// Ein Eintrag im Adressbuch.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Contact {
+    /// 0 = neuer Kontakt.
+    pub id: i64,
+    /// Adressbuch (0 = das übliche).
+    pub book_id: i64,
+    /// Name für die Liste. Beim Speichern nur nötig, wenn Vor- und Nachname leer sind.
+    pub name: String,
+    pub first_name: String,
+    pub last_name: String,
+    pub company: String,
+    pub emails: Vec<String>,
+    pub phones: Vec<String>,
+    /// Anschrift, eine Zeile je Teil: Straße, „PLZ Ort“, Land.
+    pub address: String,
+    pub notes: String,
+    pub initials: String,
+    pub avatar_color: String,
+    /// Zweite Zeile in der Liste: Firma, sonst die erste Adresse.
+    pub subtitle: String,
+    /// Buchstabe für die Zwischenüberschrift, „#“ für alles ohne Buchstaben.
+    pub section: String,
+    pub book_name: String,
 }

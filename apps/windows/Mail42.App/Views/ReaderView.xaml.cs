@@ -2,6 +2,7 @@ using Mail42.Core;
 using Mail42.Services;
 using Mail42.ViewModels;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 
@@ -128,6 +129,7 @@ public sealed partial class ReaderView : UserControl
         MultiState.Visibility = Visibility.Visible;
         ReplyButtons.Visibility = Visibility.Collapsed;
         PrintButton.Visibility = Visibility.Collapsed;
+        EventButton.Visibility = Visibility.Collapsed;
         MultiText.Text = $"{count} Mails ausgewählt";
         SetLabels(anyUnread, allFlagged);
     }
@@ -161,6 +163,7 @@ public sealed partial class ReaderView : UserControl
         Toolbar.Visibility = Visibility.Visible;
         ReplyButtons.Visibility = Visibility.Visible;
         PrintButton.Visibility = Visibility.Visible;
+        EventButton.Visibility = Visibility.Visible;
         Body.Visibility = Visibility.Visible;
         ErrorText.Visibility = Visibility.Collapsed;
         try
@@ -247,6 +250,7 @@ public sealed partial class ReaderView : UserControl
             });
         }
         Warnings.Visibility = Ui.Visible(detail.warnings.Count > 0);
+        ShowInvitation(detail);
 
         // Bilder: gesperrt (mit Angebot zum Laden) oder geladen, weil dem Absender vertraut wird.
         var blocked = detail.remoteContentBlocked;
@@ -269,6 +273,120 @@ public sealed partial class ReaderView : UserControl
             UnsubscribeWay.Mail => "Schickt dem Absender in deinem Namen eine Abmelde-Mail.",
             _ => "Öffnet die Abmeldeseite des Absenders im Browser.",
         });
+    }
+
+    /// <summary>Die Karte für eine Termineinladung: was, wann, wo, von wem, und die Antwort mit einem Klick.</summary>
+    private void ShowInvitation(MessageDetail detail)
+    {
+        var invite = detail.invitation;
+        InviteCard.Visibility = Ui.Visible(invite != null);
+        if (invite == null)
+        {
+            InviteCard.Child = null;
+            return;
+        }
+        var c = ThemeService.For(ActualTheme).colors;
+        InviteCard.Background = Ui.Brush(c.surface);
+        var grid = new Grid { ColumnSpacing = 14 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.Children.Add(new Border
+        {
+            Width = 40,
+            Height = 40,
+            CornerRadius = new CornerRadius(10),
+            Background = Ui.Brush(c.accent, 30),
+            VerticalAlignment = VerticalAlignment.Top,
+            Child = new FontIcon { Glyph = "\uE787", FontSize = 18, Foreground = Ui.Brush(c.accent) },
+        });
+        var text = new StackPanel { Spacing = 3 };
+        var title = new TextBlock { Text = invite.title, FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Ui.Brush(c.textPrimary), TextWrapping = TextWrapping.Wrap };
+        AutomationProperties.SetAutomationId(title, "InviteTitle");
+        text.Children.Add(title);
+        var when = invite.repeatLabel.Length > 0 ? $"{invite.whenLabel} · {invite.repeatLabel}" : invite.whenLabel;
+        text.Children.Add(new TextBlock { Text = when, FontSize = 13, Foreground = Ui.Brush(c.textPrimary), TextWrapping = TextWrapping.Wrap });
+        var where = new List<string>();
+        if (invite.location.Length > 0) where.Add(invite.location);
+        if (invite.organizer.Length > 0) where.Add("Einladung von " + invite.organizer);
+        if (where.Count > 0)
+        {
+            text.Children.Add(new TextBlock { Text = string.Join(" · ", where), FontSize = 12.5, Foreground = Ui.Brush(c.textSecondary), TextWrapping = TextWrapping.Wrap });
+        }
+        if (invite.conflicts.Count > 0)
+        {
+            text.Children.Add(new TextBlock
+            {
+                Text = "Zur selben Zeit: " + string.Join(", ", invite.conflicts),
+                FontSize = 12.5,
+                Foreground = Ui.Brush(c.danger),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 2, 0, 0),
+            });
+        }
+        if (invite.statusText.Length > 0)
+        {
+            var status = new TextBlock { Text = invite.statusText, FontSize = 12.5, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Ui.Brush(c.textPrimary), Margin = new Thickness(0, 4, 0, 0) };
+            AutomationProperties.SetAutomationId(status, "InviteStatus");
+            text.Children.Add(status);
+        }
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+        Button Answer(string label, string id, InviteAnswer answer, bool chosen)
+        {
+            var button = new Button
+            {
+                Content = label,
+                Height = 30,
+                MinHeight = 30,
+                Padding = new Thickness(14, 0, 14, 0),
+                CornerRadius = new CornerRadius(15),
+                FontSize = 13,
+                FontWeight = chosen ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
+                BorderThickness = new Thickness(chosen ? 0 : 1),
+                BorderBrush = Ui.Brush(c.separator),
+                Background = Ui.Brush(chosen ? c.textPrimary : c.list),
+                Foreground = Ui.Brush(chosen ? c.list : c.textPrimary),
+            };
+            AutomationProperties.SetAutomationId(button, id);
+            button.Click += async (_, _) => await AnswerInvitationAsync(answer, buttons);
+            return button;
+        }
+        if (invite.canAnswer)
+        {
+            buttons.Children.Add(Answer("Zusagen", "InviteAccept", InviteAnswer.Accept, invite.myStatus == "accepted"));
+            buttons.Children.Add(Answer("Vielleicht", "InviteTentative", InviteAnswer.Tentative, invite.myStatus == "tentative"));
+            buttons.Children.Add(Answer("Absagen", "InviteDecline", InviteAnswer.Decline, invite.myStatus == "declined"));
+        }
+        if (invite.canRemove) buttons.Children.Add(Answer("Aus dem Kalender entfernen", "InviteRemove", InviteAnswer.Remove, false));
+        if (invite.eventId != 0)
+        {
+            var open = new HyperlinkButton { Content = "Im Kalender zeigen", FontSize = 13, Padding = new Thickness(8, 4, 8, 5) };
+            AutomationProperties.SetAutomationId(open, "InviteOpenCalendar");
+            open.Click += (_, _) => App.Window?.Navigate("calendar");
+            buttons.Children.Add(open);
+        }
+        if (buttons.Children.Count > 0) text.Children.Add(buttons);
+        Grid.SetColumn(text, 1);
+        grid.Children.Add(text);
+        InviteCard.Child = grid;
+    }
+
+    private async Task AnswerInvitationAsync(InviteAnswer answer, Panel buttons)
+    {
+        if (_detail == null) return;
+        var id = _detail.id;
+        foreach (var b in buttons.Children.OfType<Button>()) b.IsEnabled = false; // keine doppelte Antwort
+        try
+        {
+            var outcome = await AppCore.Run(en => en.AnswerInvitation(id, answer));
+            Tell(outcome.warning.Length > 0 ? $"{outcome.message}. {outcome.warning}" : outcome.message);
+            if (_detail?.id == id) await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Einladung beantworten: " + ex);
+            Tell(ex.Message);
+            foreach (var b in buttons.Children.OfType<Button>()) b.IsEnabled = true;
+        }
     }
 
     private async void Unsubscribe_Click(object sender, RoutedEventArgs e)
@@ -317,6 +435,23 @@ public sealed partial class ReaderView : UserControl
     }
 
     private async void Print_Click(object sender, RoutedEventArgs e) => await PrintAsync();
+
+    /// <summary>Aus der offenen Mail einen Termin machen: Betreff und erkanntes Datum sind schon eingetragen.</summary>
+    private async void Event_Click(object sender, RoutedEventArgs e)
+    {
+        if (_detail == null) return;
+        var id = _detail.id;
+        try
+        {
+            var draft = await AppCore.Run(en => en.EventFromMessage(id));
+            if (await EventDialog.ShowAsync(XamlRoot, ActualTheme, draft)) Tell("Termin im Kalender eingetragen");
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Termin aus Mail: " + ex);
+            Tell(ex.Message);
+        }
+    }
 
     /// <summary>Die offene Mail drucken: Druckansicht mit Kopf, danach der Druckdialog.</summary>
     public async Task PrintAsync()

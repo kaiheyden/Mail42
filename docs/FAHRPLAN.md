@@ -46,6 +46,19 @@ Reihenfolge: erst, was ohne KI auskommt und jeden Tag hilft, dann die KI.
 
 Die Mac-App zieht jeweils nach.
 
+## Auftrag vom 01.12.2026 abends (Kai: „bau alle ein heute Nacht“)
+
+In dieser Reihenfolge, vor den übrigen Komfortfunktionen:
+
+1. Kalender und Kontakte, schick und clean im Leitstand-Stil. Kalender aus Exchange/Microsoft 365, Google und CalDAV, Termine aus Mails mit einem Klick eintragen, Einladungen annehmen und ablehnen. Adressbuch aus Exchange, Google und CardDAV, mit Autovervollständigung beim Schreiben.
+2. Schnellaktionen in der Liste beim Überfahren: Archivieren, Löschen, Erinnern.
+3. Fokus-Posteingang: Wichtiges oben, Newsletter und Werbung in einem eigenen Bereich, abschaltbar.
+4. Suche mit Filtern (Absender, Anhang, Zeitraum, Konto).
+5. Abwesenheitsnotiz direkt aus Mail42.
+6. „Auftrag aus Mail“: eine Kundenmail mit einem Klick an den Leitstand oder ES Office übergeben. Fehlt eine Schnittstelle, vorbereiten und dokumentieren, was gebraucht wird.
+
+Ausdrücklich nicht: Tastenkürzel wie in Outlook und Lesebestätigung.
+
 ## Entscheidungen zu Updates (Kai, 01.12.2026)
 
 - Den Update-Ordner auf dem Strato-Server richten wir ein.

@@ -959,6 +959,14 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -996,6 +1004,18 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern long uniffi_mail42_core_fn_method_mailengine_add_imap_account(IntPtr @ptr,RustBuffer @settings,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_ai_reply(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_ai_setup(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_ai_summary(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1272,6 +1292,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_set_account_look(IntPtr @ptr,long @accountId,RustBuffer @label,RustBuffer @logo,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_set_ai_setup(IntPtr @ptr,RustBuffer @localUrl,RustBuffer @localModel,RustBuffer @localKey,RustBuffer @claudeKey,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1659,6 +1683,18 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ai_reply(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ai_setup(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ai_summary(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_answer_invitation(
     );
 
@@ -1935,6 +1971,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_ai_setup(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_calendar_visible(
     );
 
@@ -2118,6 +2158,24 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_add_imap_account();
             if (checksum != 9442) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_add_imap_account` checksum `9442`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ai_reply();
+            if (checksum != 16287) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_reply` checksum `16287`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ai_setup();
+            if (checksum != 13847) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_setup` checksum `13847`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ai_summary();
+            if (checksum != 52643) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_summary` checksum `52643`, library returned `{checksum}`");
             }
         }
         {
@@ -2532,6 +2590,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_account_look();
             if (checksum != 22070) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_account_look` checksum `22070`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_ai_setup();
+            if (checksum != 30246) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_ai_setup` checksum `30246`, library returned `{checksum}`");
             }
         }
         {
@@ -2999,6 +3063,20 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     long AddImapAccount(ImapAccountSettings @settings);
     /// <summary>
+    /// Schreibt einen Antwortvorschlag zu einer Mail.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    AiAnswer AiReply(long @messageId);
+    /// <summary>
+    /// Womit die KI arbeitet und ob noch etwas fehlt.
+    /// </summary>
+    AiSetup AiSetup();
+    /// <summary>
+    /// Fasst eine Mail in wenigen Sätzen zusammen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    AiAnswer AiSummary(long @messageId);
+    /// <summary>
     /// Antwortet auf die Einladung in dieser Mail: Der Termin kommt in den Kalender (oder verschwindet
     /// bei einer Absage), und der Einladende bekommt die Antwort als Mail.
     /// </summary>
@@ -3318,6 +3396,11 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     void SetAccountLook(long @accountId, string @label, string @logo);
     /// <summary>
+    /// Adresse, Modell und Schlüssel für die KI. Schlüssel leer lassen = unverändert, „-“ löscht ihn.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    AiSetup SetAiSetup(string @localUrl, string @localModel, string @localKey, string @claudeKey);
+    /// <summary>
     /// Blendet einen Kalender ein oder aus.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -3605,6 +3688,41 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterInt64.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_add_imap_account(thisPtr, FfiConverterTypeImapAccountSettings.INSTANCE.Lower(@settings), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Schreibt einen Antwortvorschlag zu einer Mail.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public AiAnswer AiReply(long @messageId) {
+        return CallWithPointer(thisPtr => FfiConverterTypeAiAnswer.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_ai_reply(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Womit die KI arbeitet und ob noch etwas fehlt.
+    /// </summary>
+    public AiSetup AiSetup() {
+        return CallWithPointer(thisPtr => FfiConverterTypeAiSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_ai_setup(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Fasst eine Mail in wenigen Sätzen zusammen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public AiAnswer AiSummary(long @messageId) {
+        return CallWithPointer(thisPtr => FfiConverterTypeAiAnswer.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_ai_summary(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
 )));
     }
     
@@ -4423,6 +4541,18 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Adresse, Modell und Schlüssel für die KI. Schlüssel leer lassen = unverändert, „-“ löscht ihn.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public AiSetup SetAiSetup(string @localUrl, string @localModel, string @localKey, string @claudeKey) {
+        return CallWithPointer(thisPtr => FfiConverterTypeAiSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_ai_setup(thisPtr, FfiConverterString.INSTANCE.Lower(@localUrl), FfiConverterString.INSTANCE.Lower(@localModel), FfiConverterString.INSTANCE.Lower(@localKey), FfiConverterString.INSTANCE.Lower(@claudeKey), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Blendet einen Kalender ein oder aus.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -5028,6 +5158,128 @@ class FfiConverterTypeAgendaDay: FfiConverterRustBuffer<AgendaDay> {
             FfiConverterString.INSTANCE.Write(value.@title, stream);
             FfiConverterString.INSTANCE.Write(value.@dateKey, stream);
             FfiConverterSequenceTypeCalendarEvent.INSTANCE.Write(value.@events, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Was die KI zu einer Mail geschrieben hat.
+/// </summary>
+/// <param name="source">
+/// Wer geantwortet hat, für die Zeile unter dem Text („Claude“, „Eigene KI“, „Beispiel“).
+/// </param>
+/// <param name="note">
+/// Ein Hinweis, z. B. dass die Mail zu lang war und gekürzt wurde. Leer = keiner.
+/// </param>
+public record AiAnswer (
+    string @text, 
+    /// <summary>
+    /// Wer geantwortet hat, für die Zeile unter dem Text („Claude“, „Eigene KI“, „Beispiel“).
+    /// </summary>
+    string @source, 
+    /// <summary>
+    /// Ein Hinweis, z. B. dass die Mail zu lang war und gekürzt wurde. Leer = keiner.
+    /// </summary>
+    string @note
+) {
+}
+
+class FfiConverterTypeAiAnswer: FfiConverterRustBuffer<AiAnswer> {
+    public static FfiConverterTypeAiAnswer INSTANCE = new FfiConverterTypeAiAnswer();
+
+    public override AiAnswer Read(BigEndianStream stream) {
+        return new AiAnswer(
+            @text: FfiConverterString.INSTANCE.Read(stream),
+            @source: FfiConverterString.INSTANCE.Read(stream),
+            @note: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(AiAnswer value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@text)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@source)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@note);
+    }
+
+    public override void Write(AiAnswer value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@text, stream);
+            FfiConverterString.INSTANCE.Write(value.@source, stream);
+            FfiConverterString.INSTANCE.Write(value.@note, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Womit die KI arbeitet. Schlüssel selbst verlassen den Schlüsselbund nicht.
+/// </summary>
+/// <param name="local_url">
+/// Basisadresse der eigenen KI, z. B. `http://server:11434/v1`. Leer = nicht eingerichtet.
+/// </param>
+/// <param name="local_model">
+/// Name des Modells auf der eigenen KI.
+/// </param>
+/// <param name="ready">
+/// Ob der gewählte Anbieter alles hat, was er braucht.
+/// </param>
+/// <param name="hint">
+/// Ein Satz dazu, was noch fehlt oder wohin die Mails gehen.
+/// </param>
+public record AiSetup (
+    /// <summary>
+    /// Basisadresse der eigenen KI, z. B. `http://server:11434/v1`. Leer = nicht eingerichtet.
+    /// </summary>
+    string @localUrl, 
+    /// <summary>
+    /// Name des Modells auf der eigenen KI.
+    /// </summary>
+    string @localModel, 
+    bool @hasLocalKey, 
+    bool @hasClaudeKey, 
+    /// <summary>
+    /// Ob der gewählte Anbieter alles hat, was er braucht.
+    /// </summary>
+    bool @ready, 
+    /// <summary>
+    /// Ein Satz dazu, was noch fehlt oder wohin die Mails gehen.
+    /// </summary>
+    string @hint
+) {
+}
+
+class FfiConverterTypeAiSetup: FfiConverterRustBuffer<AiSetup> {
+    public static FfiConverterTypeAiSetup INSTANCE = new FfiConverterTypeAiSetup();
+
+    public override AiSetup Read(BigEndianStream stream) {
+        return new AiSetup(
+            @localUrl: FfiConverterString.INSTANCE.Read(stream),
+            @localModel: FfiConverterString.INSTANCE.Read(stream),
+            @hasLocalKey: FfiConverterBoolean.INSTANCE.Read(stream),
+            @hasClaudeKey: FfiConverterBoolean.INSTANCE.Read(stream),
+            @ready: FfiConverterBoolean.INSTANCE.Read(stream),
+            @hint: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(AiSetup value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@localUrl)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@localModel)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@hasLocalKey)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@hasClaudeKey)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@ready)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@hint);
+    }
+
+    public override void Write(AiSetup value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@localUrl, stream);
+            FfiConverterString.INSTANCE.Write(value.@localModel, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@hasLocalKey, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@hasClaudeKey, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@ready, stream);
+            FfiConverterString.INSTANCE.Write(value.@hint, stream);
     }
 }
 

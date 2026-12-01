@@ -1211,6 +1211,56 @@ try {
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Nach dem Adressbuch erscheint die Mailliste nicht wieder" | Out-Null
     }
 
+    Test "KI: Mail zusammenfassen und Antwort vorschlagen" {
+        function Ai-Menu([string]$entry) {
+            Click (Need (Find-One (ById "AiButton") $script:Main) "Oben rechts fehlt der KI-Knopf")
+            Activate (Need (Menu-Entry $entry) "Im KI-Menü fehlt '$entry'")
+        }
+        function Close-Ai {
+            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Schließen")) $script:Main) "Im KI-Fenster fehlt 'Schließen'")
+            Need (Wait-For { if (-not (Find-One (ById "AiSource") $script:Main) -and -not (Find-One (ById "AiStatus") $script:Main)) { $true } } 8) "Das KI-Fenster schließt sich nicht" | Out-Null
+        }
+        Open-Nav "all-inboxes"
+        Click (Need (Wait-For { Find-One (ById "ChipAll") $script:Main } 10) "Über der Liste fehlt 'Fokus'")
+        $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "Anna Schmidt*" } | Select-Object -First 1 } 10) "Die Mail von Anna Schmidt steht nicht im Eingang"
+        Open-Row $row | Out-Null
+
+        # KI aus: klare Meldung, nichts geht raus.
+        Ai-Menu "Mail zusammenfassen"
+        Need (Wait-For { $s = Find-One (ById "AiStatus") $script:Main; if ($s -and (Name-Of $s) -like "*ausgeschaltet*") { $s } } 10) "Bei ausgeschalteter KI kommt keine klare Meldung" | Out-Null
+        Close-Ai
+
+        # KI ein: Das Beispielkonto zeigt, wie das Ergebnis aussieht.
+        Ai-Menu "KI eingeschaltet"
+        Start-Sleep -Milliseconds 800
+        try {
+            $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "Anna Schmidt*" } | Select-Object -First 1 } 10) "Mit KI steht die Mail von Anna Schmidt nicht mehr in der Liste"
+            Open-Row $row | Out-Null
+            Ai-Menu "Mail zusammenfassen"
+            Need (Wait-For { $t = Find-One (ById "AiText") $script:Main; if ($t -and (Name-Of $t) -like "*Anna Schmidt*") { $t } } 15) "Die Zusammenfassung erscheint nicht" | Out-Null
+            Need (Find-One (ById "AiSource") $script:Main) "Unter der Zusammenfassung fehlt, woher sie kommt" | Out-Null
+            Start-Sleep -Milliseconds 300
+            Save-Shot "ki-zusammenfassung.png"
+            Close-Ai
+
+            Ai-Menu "Antwort vorschlagen"
+            Need (Wait-For { $t = Find-One (ById "AiText") $script:Main; if ($t -and (Name-Of $t) -like "Guten Tag*") { $t } } 15) "Der Antwortvorschlag erscheint nicht" | Out-Null
+            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "In Antwort übernehmen")) $script:Main) "Im KI-Fenster fehlt 'In Antwort übernehmen'")
+            $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 } 10) "Mit dem Vorschlag geht kein Schreibfenster auf"
+            $body = Need (Wait-For { Find-One (Both (ById "Body") (ByType $Type::Edit)) $window } 6) "Im Schreibfenster fehlt das Textfeld"
+            $written = $body.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+            if ($written -notlike "Guten Tag*") { throw "Der Vorschlag steht nicht im Schreibfenster: '$($written.Substring(0, [Math]::Min(60, $written.Length)))'" }
+            Start-Sleep -Milliseconds 300
+            Save-Shot "ki-antwort.png"
+            Close-Compose
+        }
+        finally {
+            # Wieder aus, damit die folgenden Tests den Eingang wie gewohnt sehen.
+            Ai-Menu "KI eingeschaltet"
+            Start-Sleep -Milliseconds 600
+        }
+    }
+
     Test "Klick auf die 42 öffnet das Mini-Spiel" {
         $state = Join-Path $script:DataDir "game-state.txt"
         Remove-Item $state -ErrorAction SilentlyContinue

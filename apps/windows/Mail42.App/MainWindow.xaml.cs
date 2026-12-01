@@ -1116,6 +1116,35 @@ public sealed partial class MainWindow : Window
     /// „Mails in Ordner sortieren“: Der Kern schlägt für Mails im Posteingang einen Ordner vor.
     /// Verschoben wird erst nach der Bestätigung, und auch dann lässt es sich zurücknehmen.
     /// </summary>
+    private async void AiSummary_Click(object sender, RoutedEventArgs e) => await AskAiAsync(false);
+
+    private async void AiReply_Click(object sender, RoutedEventArgs e) => await AskAiAsync(true);
+
+    /// <summary>Zusammenfassung oder Antwortvorschlag zur offenen Mail.</summary>
+    public async Task AskAiAsync(bool reply)
+    {
+        try
+        {
+            var id = Nav.Content == _mailView && _mailView != null ? _mailView.OpenMailId : 0;
+            if (id == 0)
+            {
+                ShowMessage("Öffne zuerst eine Mail, dann kann die KI sie lesen.");
+                return;
+            }
+            var text = await AiDialog.ShowAsync(Root.XamlRoot, Root.ActualTheme, id, reply);
+            if (text.Length == 0) return;
+            var accounts = await AppCore.Run(e => e.Accounts());
+            var draft = await AppCore.Run(e => e.ReplyDraft(id, false));
+            var own = draft.body.TrimStart('\r', '\n');
+            OpenCompose(draft with { body = own.Length > 0 ? text.TrimEnd() + "\n\n" + own : text.TrimEnd() }, accounts);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("KI-Menü: " + ex);
+            ShowMessage(ex.Message);
+        }
+    }
+
     private async void AiSort_Click(object sender, RoutedEventArgs e) => await ShowFolderSortAsync();
 
     public async Task ShowFolderSortAsync()

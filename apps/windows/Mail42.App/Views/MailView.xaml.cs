@@ -270,6 +270,9 @@ public sealed partial class MailView : UserControl
         if (_items.Count > 0) MessageWindow.Show(this, _items[0]);
     }
 
+    /// <summary>Die Mail, die gerade rechts offen ist (0 = keine).</summary>
+    public long OpenMailId => Reader.CurrentId;
+
     /// <summary>Für die Bildschirmfotos: die offene Mail drucken.</summary>
     public Task PrintOpenMailAsync() => Reader.PrintAsync();
 

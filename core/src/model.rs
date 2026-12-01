@@ -863,3 +863,28 @@ pub struct OrderSetup {
     /// Ob ein Zugangsschlüssel hinterlegt ist (er selbst verlässt den Schlüsselbund nicht).
     pub has_token: bool,
 }
+
+/// Womit die KI arbeitet. Schlüssel selbst verlassen den Schlüsselbund nicht.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct AiSetup {
+    /// Basisadresse der eigenen KI, z. B. `http://server:11434/v1`. Leer = nicht eingerichtet.
+    pub local_url: String,
+    /// Name des Modells auf der eigenen KI.
+    pub local_model: String,
+    pub has_local_key: bool,
+    pub has_claude_key: bool,
+    /// Ob der gewählte Anbieter alles hat, was er braucht.
+    pub ready: bool,
+    /// Ein Satz dazu, was noch fehlt oder wohin die Mails gehen.
+    pub hint: String,
+}
+
+/// Was die KI zu einer Mail geschrieben hat.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct AiAnswer {
+    pub text: String,
+    /// Wer geantwortet hat, für die Zeile unter dem Text („Claude“, „Eigene KI“, „Beispiel“).
+    pub source: String,
+    /// Ein Hinweis, z. B. dass die Mail zu lang war und gekürzt wurde. Leer = keiner.
+    pub note: String,
+}

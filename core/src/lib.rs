@@ -8,6 +8,7 @@
 
 uniffi::setup_scaffolding!();
 
+mod ai;
 mod calendar;
 mod compose;
 mod contacts;

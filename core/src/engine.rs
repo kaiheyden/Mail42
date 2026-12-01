@@ -2243,6 +2243,102 @@ impl MailEngine {
         Ok(self.order_setup())
     }
 
+    // ---------- KI: Zusammenfassen und Antwortvorschlag ----------
+
+    /// Womit die KI arbeitet und ob noch etwas fehlt.
+    pub fn ai_setup(&self) -> AiSetup {
+        let settings = self.settings();
+        let s = self.store();
+        let has = |id| {
+            secrets::password(&s, id)
+                .map(|t| !t.is_empty())
+                .unwrap_or(false)
+        };
+        let local_url = s.setting(crate::ai::LOCAL_URL_SETTING).unwrap_or_default();
+        let local_model = s
+            .setting(crate::ai::LOCAL_MODEL_SETTING)
+            .unwrap_or_default();
+        let has_claude_key = has(crate::ai::CLAUDE_SECRET_ID);
+        let (ready, hint) = if !settings.ai_enabled {
+            (
+                false,
+                "Die KI ist ausgeschaltet. Keine Mail verlässt das Gerät.".to_string(),
+            )
+        } else {
+            match settings.ai_provider {
+                crate::settings::AiProvider::Local => {
+                    if local_url.is_empty() || local_model.is_empty() {
+                        (
+                            false,
+                            "Für die eigene KI fehlen noch Adresse und Modell.".to_string(),
+                        )
+                    } else {
+                        (
+                            true,
+                            "Mails gehen nur an die eigene KI im Firmennetz.".to_string(),
+                        )
+                    }
+                }
+                crate::settings::AiProvider::Claude => {
+                    if has_claude_key {
+                        (
+                            true,
+                            "Die Mail, zu der du die KI fragst, geht an Claude (Anthropic)."
+                                .to_string(),
+                        )
+                    } else {
+                        (false, "Für Claude fehlt noch der Schlüssel.".to_string())
+                    }
+                }
+            }
+        };
+        AiSetup {
+            has_local_key: has(crate::ai::LOCAL_SECRET_ID),
+            has_claude_key,
+            local_url,
+            local_model,
+            ready,
+            hint,
+        }
+    }
+
+    /// Adresse, Modell und Schlüssel für die KI. Schlüssel leer lassen = unverändert, „-“ löscht ihn.
+    pub fn set_ai_setup(
+        &self,
+        local_url: String,
+        local_model: String,
+        local_key: String,
+        claude_key: String,
+    ) -> Result<AiSetup> {
+        crate::ai::check_local_url(&local_url)?;
+        {
+            let s = self.store();
+            s.set_setting(crate::ai::LOCAL_URL_SETTING, local_url.trim())?;
+            s.set_setting(crate::ai::LOCAL_MODEL_SETTING, local_model.trim())?;
+            for (id, key) in [
+                (crate::ai::LOCAL_SECRET_ID, local_key),
+                (crate::ai::CLAUDE_SECRET_ID, claude_key),
+            ] {
+                match key.trim() {
+                    "" => {}
+                    "-" => secrets::delete_password(&s, id),
+                    k => secrets::set_password(&s, id, k)?,
+                }
+            }
+        }
+        Ok(self.ai_setup())
+    }
+
+    /// Fasst eine Mail in wenigen Sätzen zusammen.
+    pub fn ai_summary(&self, message_id: i64) -> Result<AiAnswer> {
+        self.ask_ai(crate::ai::Task::Summary, message_id)
+    }
+
+    /// Schreibt einen Antwortvorschlag zu einer Mail.
+    pub fn ai_reply(&self, message_id: i64) -> Result<AiAnswer> {
+        self.ask_ai(crate::ai::Task::Reply, message_id)
+    }
+
     /// Übergibt den Auftrag an den Leitstand und gibt einen Satz für die Meldung zurück.
     pub fn send_order(&self, draft: OrderDraft) -> Result<String> {
         let (url, token) = {
@@ -2757,6 +2853,93 @@ impl MailEngine {
 }
 
 /// „Morgen um 08:00“ mitten im Satz: „… bis morgen um 08:00“.
+impl MailEngine {
+    fn ask_ai(&self, task: crate::ai::Task, message_id: i64) -> Result<AiAnswer> {
+        use crate::ai::Task;
+        let settings = self.settings();
+        if !settings.ai_enabled {
+            return Err(Mail42Error::InvalidInput(
+                "Die KI ist ausgeschaltet. Einschalten geht oben rechts über „KI“.".into(),
+            ));
+        }
+        let (row, account, raw) = self.loaded(message_id)?;
+        let text = mime::parse(&raw)
+            .as_ref()
+            .and_then(|m| m.body_text(0).map(|t| t.into_owned()))
+            .unwrap_or_default();
+        if text.trim().is_empty() {
+            return Err(Mail42Error::InvalidInput(
+                "Diese Mail hat keinen Text, den die KI lesen könnte.".into(),
+            ));
+        }
+        let from = if row.from_name.trim().is_empty() {
+            row.from_email.clone()
+        } else {
+            format!("{} <{}>", row.from_name, row.from_email)
+        };
+        // Das Beispielkonto fragt niemanden: Es zeigt, wie das Ergebnis aussieht.
+        if account.kind == AccountKind::Demo {
+            let who = if row.from_name.trim().is_empty() {
+                row.from_email.as_str()
+            } else {
+                row.from_name.as_str()
+            };
+            let text = match task {
+                Task::Summary => format!(
+                    "{who} schreibt zum Thema „{}“. Mit einer verbundenen KI stehen hier zwei bis vier Sätze dazu, worum es geht und was zu tun ist.",
+                    row.subject
+                ),
+                Task::Reply => format!(
+                    "Guten Tag,\n\nvielen Dank für Ihre Nachricht zu „{}“. Mit einer verbundenen KI steht hier ein fertiger Antwortvorschlag.\n\nViele Grüße",
+                    row.subject
+                ),
+            };
+            return Ok(AiAnswer {
+                text,
+                source: "Beispiel".into(),
+                note: "Beispielkonto: Dieser Text kommt nicht von einer KI.".into(),
+            });
+        }
+        let mail = crate::ai::Mail {
+            from: &from,
+            subject: &row.subject,
+            date: &format::long_date(row.date),
+            text: &text,
+            me: &account.name,
+        };
+        let (system, user, cut) = crate::ai::prompt(task, &mail);
+        let (local_url, local_model, local_key, claude_key) = {
+            let s = self.store();
+            (
+                s.setting(crate::ai::LOCAL_URL_SETTING).unwrap_or_default(),
+                s.setting(crate::ai::LOCAL_MODEL_SETTING)
+                    .unwrap_or_default(),
+                secrets::password(&s, crate::ai::LOCAL_SECRET_ID).unwrap_or_default(),
+                secrets::password(&s, crate::ai::CLAUDE_SECRET_ID).unwrap_or_default(),
+            )
+        };
+        let (text, source) = match settings.ai_provider {
+            crate::settings::AiProvider::Local => (
+                crate::ai::ask_local(&local_url, &local_model, &local_key, &system, &user)?,
+                "Eigene KI",
+            ),
+            crate::settings::AiProvider::Claude => (
+                crate::ai::ask_claude(crate::ai::CLAUDE_URL, &claude_key, &system, &user)?,
+                "Claude",
+            ),
+        };
+        Ok(AiAnswer {
+            text,
+            source: source.into(),
+            note: if cut {
+                "Die Mail war sehr lang. Die KI hat nur den Anfang gelesen.".into()
+            } else {
+                String::new()
+            },
+        })
+    }
+}
+
 fn lower_first(text: &str) -> String {
     if text.starts_with("Heute") || text.starts_with("Morgen") {
         text[..1].to_lowercase() + &text[1..]
@@ -3773,6 +3956,49 @@ mod tests {
         let off = e.set_out_of_office(account, wanted).unwrap();
         assert!(!off.active);
         assert_eq!(off.subject, "Bin im Urlaub");
+    }
+
+    #[test]
+    fn ai_needs_to_be_on_and_set_up_and_the_demo_account_shows_an_example() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let inbox = e.messages("all-inboxes".into(), None).unwrap();
+        let anna = inbox.iter().find(|m| m.sender == "Anna Schmidt").unwrap();
+        // Aus: nichts geht, mit klarem Satz.
+        assert!(matches!(
+            e.ai_summary(anna.id),
+            Err(Mail42Error::InvalidInput(_))
+        ));
+        assert!(!e.ai_setup().ready);
+        let mut s = e.settings();
+        s.ai_enabled = true;
+        s.ai_provider = crate::settings::AiProvider::Local;
+        e.save_settings(s).unwrap();
+        assert!(!e.ai_setup().ready, "Adresse und Modell fehlen noch");
+        assert!(e
+            .set_ai_setup(
+                "server:11434".into(),
+                "llama3.1".into(),
+                "".into(),
+                "".into()
+            )
+            .is_err());
+        let setup = e
+            .set_ai_setup(
+                "http://127.0.0.1:11434/v1".into(),
+                "llama3.1".into(),
+                "".into(),
+                "".into(),
+            )
+            .unwrap();
+        assert!(setup.ready);
+        assert!(!setup.has_local_key && !setup.has_claude_key);
+        // Das Beispielkonto fragt keine KI, sagt das aber dazu.
+        let summary = e.ai_summary(anna.id).unwrap();
+        assert_eq!(summary.source, "Beispiel");
+        assert!(summary.text.contains("Anna Schmidt"));
+        assert!(!summary.note.is_empty());
+        assert!(e.ai_reply(anna.id).unwrap().text.starts_with("Guten Tag"));
     }
 
     #[test]

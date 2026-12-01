@@ -78,3 +78,14 @@ Stand 02.12.2026 früh:
 ## Außerdem geplant
 
 Echte KI-Anbindung (Claude oder lokale KI, abschaltbar), Anbindung des firmeneigenen Mail-Servers (Vorlagen, Kontakte, geplantes Senden), Exchange/Microsoft 365, sofortige Zustellung (IMAP IDLE), Mac-App, später Android und iOS.
+
+## KI-Knopf (02.12.2026)
+
+Eingebaut (Windows, Kern): Oben rechts unter „KI“ gibt es „Mail zusammenfassen“ und „Antwort vorschlagen“ für die offene Mail. Der Vorschlag lässt sich in ein Antwortfenster übernehmen. In den Einstellungen (Pro, „KI“) wählt man den Anbieter und trägt die Verbindung ein:
+
+- Eigene KI im Firmennetz: Adresse und Modell, über die verbreitete Chat-Schnittstelle (`…/v1/chat/completions`, z. B. Ollama oder LM Studio). Die Mail bleibt im Haus.
+- Claude: eigener Schlüssel von Anthropic. Nur die eine Mail, zu der gefragt wird, geht raus.
+
+Schlüssel liegen im Schlüsselbund von Windows. Ist die KI aus, verlässt keine Mail das Gerät. Das Beispielkonto zeigt nur einen Beispieltext.
+
+Offen: Noch gegen keine echte KI gelaufen (dafür braucht es die Adresse der eigenen KI oder einen Claude-Schlüssel). „Vertrauliche Mails nur an die lokale KI“ ist noch nicht eingebaut, weil es noch keine Kennzeichnung für vertrauliche Mails gibt.

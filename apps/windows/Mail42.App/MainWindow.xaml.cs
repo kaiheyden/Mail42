@@ -207,6 +207,13 @@ public sealed partial class MainWindow : Window
                 if (black) pane.Resources[key] = new SolidColorBrush(Windows.UI.Color.FromArgb(alpha, 255, 255, 255));
                 else pane.Resources.Remove(key);
             }
+            // Die Schrift des markierten Eintrags käme sonst aus der hellen Darstellung und wäre auf Schwarz nicht lesbar.
+            foreach (var state in new[] { "Selected", "SelectedPointerOver", "SelectedPressed", "PointerOver", "Pressed" })
+            {
+                var key = "NavigationViewItemForeground" + state;
+                if (black) pane.Resources[key] = new SolidColorBrush(Colors.White);
+                else pane.Resources.Remove(key);
+            }
             // Nach dem Umschalten in den Einstellungen die Einträge neu aufbauen, damit sie die Farben sicher
             // übernehmen. Beim Start ist das nicht nötig, dort werden sie ohnehin gerade aufgebaut.
             if (rebuild) _ = RefreshSidebarAsync();

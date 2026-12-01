@@ -464,6 +464,14 @@ try {
         $pixel = $bitmap.GetPixel(0, 0)
         $graphics.Dispose(); $bitmap.Dispose()
         if (([int]$pixel.R + [int]$pixel.G + [int]$pixel.B) -gt 300) { throw "In der schwarzen Seitenleiste ist der markierte Eintrag hell hinterlegt und damit nicht lesbar" }
+        # Und seine Schrift muss hell sein: Im Streifen mit dem Wort Eingang steht mindestens ein heller Punkt.
+        $strip = New-Object System.Drawing.Bitmap 90, 14
+        $graphics = [System.Drawing.Graphics]::FromImage($strip)
+        $graphics.CopyFromScreen([int]($entry.X + 40), [int]($entry.Y + $entry.Height / 2 - 7), 0, 0, (New-Object System.Drawing.Size 90, 14))
+        $brightest = 0
+        for ($x = 0; $x -lt 90; $x++) { for ($y = 0; $y -lt 14; $y++) { $p = $strip.GetPixel($x, $y); $v = [int]$p.R + [int]$p.G + [int]$p.B; if ($v -gt $brightest) { $brightest = $v } } }
+        $graphics.Dispose(); $strip.Dispose()
+        if ($brightest -lt 520) { throw "In der schwarzen Seitenleiste ist die Schrift des markierten Eintrags zu dunkel (hellster Punkt $brightest von 765)" }
         Open-Nav "settings"
         $switch = Need (Wait-For { Find-One (ById "SidebarBlackToggle") $script:Main } 10) "Der Schalter für die schwarze Seitenleiste fehlt beim zweiten Öffnen"
         $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()

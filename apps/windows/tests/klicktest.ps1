@@ -837,7 +837,9 @@ try {
         $state = Join-Path $script:DataDir "game-state.txt"
         Remove-Item $state -ErrorAction SilentlyContinue
         function Game-State { if (Test-Path $state) { return @((Get-Content $state -Raw).Trim() -split ";") } return $null }
-        Click (Need (Find-One (ById "Orbit42") $script:Main) "Die 42 in der Titelleiste ist kein Knopf")
+        # Ein echter Mausklick: Die 42 sitzt in der Titelleiste, dort darf der Klick nicht als Fenster-Ziehen enden.
+        $orbit = (Need (Find-One (ById "Orbit42") $script:Main) "Die 42 in der Titelleiste ist kein Knopf").Current.BoundingRectangle
+        Click-Screen ([int]($orbit.X + $orbit.Width / 2)) ([int]($orbit.Y + $orbit.Height / 2))
         # Die Bedienhilfen von Windows sehen das Spiel nicht; es schreibt seinen Stand mit --test-hooks selbst auf.
         Need (Wait-For { $g = Game-State; if ($g -and $g[0] -eq "Ready") { $true } } 10) "Nach dem Klick auf die 42 erscheint das Spiel nicht" | Out-Null
         Start-Sleep -Milliseconds 800

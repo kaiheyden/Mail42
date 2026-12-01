@@ -23,6 +23,7 @@ public sealed partial class MainWindow : Window
     private readonly DispatcherQueueTimer _statusTimer;
     private readonly DispatcherQueueTimer _searchDelay;
     private readonly DispatcherQueueTimer _moveTimer;
+    private readonly DispatcherQueueTimer _outboxTimer;
     private MailView? _mailView;
     private IntroView? _intro;
     private GameView? _game;
@@ -119,6 +120,11 @@ public sealed partial class MainWindow : Window
         _statusTimer.Tick += (_, _) => ShowIdleStatus();
         _statusTimer.Start();
 
+        // Postausgang: „Senden rückgängig“ und „Später senden“. Läuft nur, solange etwas wartet.
+        _outboxTimer = DispatcherQueue.CreateTimer();
+        _outboxTimer.Interval = TimeSpan.FromSeconds(2);
+        _outboxTimer.Tick += async (_, _) => await SendDueAsync();
+
         _moveTimer = DispatcherQueue.CreateTimer();
         _moveTimer.IsRepeating = false;
         _moveTimer.Tick += async (_, _) => await PushMovesAsync();
@@ -147,6 +153,17 @@ public sealed partial class MainWindow : Window
             Notifier.Stop();
             try
             {
+                // Mails in der kurzen Bedenkzeit gehen vor dem Beenden noch raus. Geplante bleiben liegen.
+                Task.Run(() =>
+                {
+                    var hurried = false;
+                    foreach (var entry in AppCore.Engine.Outbox().Where(o => o.undo))
+                    {
+                        AppCore.Engine.SendOutboxNow(entry.id);
+                        hurried = true;
+                    }
+                    if (hurried) AppCore.Engine.SendDue();
+                }).Wait(8000);
                 Task.Run(() => AppCore.Engine.FlushChanges()).Wait(2500);
             }
             catch (Exception e)
@@ -313,6 +330,7 @@ public sealed partial class MainWindow : Window
             }
             Navigate(ThemeService.Settings.startOnHome ? "home" : "all-inboxes");
             _syncTimer.Start();
+            _outboxTimer.Start(); // holt nach, was beim letzten Mal noch wartete
             _ = OfferUpdateAsync();
             await SyncAsync();
         }
@@ -654,6 +672,7 @@ public sealed partial class MainWindow : Window
             SidebarIcon.Flagged => c.flag,
             SidebarIcon.Waiting => "#9B7FE6",
             SidebarIcon.Attachment => "#2FA9A0",
+            SidebarIcon.Scheduled => "#E0719A",
             SidebarIcon.Sent => "#4C9BE8",
             SidebarIcon.Drafts => "#D49A3A",
             SidebarIcon.Trash => c.danger,
@@ -853,6 +872,14 @@ public sealed partial class MainWindow : Window
             return;
         }
         HideHome();
+        if (key == "outbox")
+        {
+            // Geplante Mails: eine eigene Seite, keine Mailliste.
+            Nav.Content = new OutboxView();
+            ApplyRootTheme();
+            Ui.FadeIn(Nav.Content as UIElement);
+            return;
+        }
         if (key == "attachments")
         {
             // Die Übersicht aller Anhänge ist eine eigene Seite, keine Mailliste.
@@ -905,7 +932,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         if (!_syncTimer.IsRunning) _syncTimer.Start();
-        Navigate(key ?? (_currentKey is "welcome" or "settings" or "everything" or "attachments" ? "home" : _currentKey));
+        Navigate(key ?? (_currentKey is "welcome" or "settings" or "everything" or "attachments" or "outbox" ? "home" : _currentKey));
     }
 
     public async void AddAccount_Click(object sender, RoutedEventArgs e) => await AddAccountAsync();
@@ -966,7 +993,7 @@ public sealed partial class MainWindow : Window
         }
         if (_currentKey != "everything")
         {
-            _keyBeforeSearch = _currentKey is "settings" or "attachments" ? "all-inboxes" : _currentKey;
+            _keyBeforeSearch = _currentKey is "settings" or "attachments" or "outbox" ? "all-inboxes" : _currentKey;
         }
         _suppressSelection = true;
         Nav.SelectedItem = null;
@@ -1263,15 +1290,107 @@ public sealed partial class MainWindow : Window
                 "draft" => e.EditDraft(messageId),
                 _ => e.NewDraft(0),
             });
-            var window = new ComposeWindow(draft, accounts);
-            window.Sent += OnSent;
-            window.DraftSaved += OnDraftSaved;
-            window.Activate();
+            OpenCompose(draft, accounts);
         }
         catch (Exception ex)
         {
             Log.Write("Schreiben: " + ex);
             ShowMessage(ex.Message);
+        }
+    }
+
+    private void OpenCompose(Draft draft, List<Account> accounts)
+    {
+        var window = new ComposeWindow(draft, accounts);
+        window.Sent += OnSent;
+        window.Queued += OnQueued;
+        window.DraftSaved += OnDraftSaved;
+        window.Activate();
+    }
+
+    // ---------- Postausgang: Senden rückgängig, später senden ----------
+
+    private long _undoSendId;
+    private bool _sendingDue;
+
+    /// <summary>Die Mail liegt im Postausgang: kurz zum Zurückholen oder bis zum gewählten Zeitpunkt.</summary>
+    private async void OnQueued(OutboxEntry entry)
+    {
+        try
+        {
+            if (entry.undo)
+            {
+                _undoSendId = entry.id;
+                _undoIds = null;
+                var seconds = Math.Max(2, (int)(entry.due - DateTimeOffset.Now.ToUnixTimeSeconds()));
+                ShowToast("Wird gesendet …", seconds * 1000, undo: true);
+            }
+            else
+            {
+                ShowToast($"Geplant: {entry.dueLabel}. Zu finden links unter „Geplant“.", 5000);
+                await RefreshSidebarAsync();
+            }
+            _outboxTimer.Start();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Postausgang: " + ex);
+        }
+    }
+
+    /// <summary>„Rückgängig“ nach dem Senden: Die Mail kommt zurück ins Schreibfenster.</summary>
+    private async Task UndoSendAsync()
+    {
+        var id = _undoSendId;
+        _undoSendId = 0;
+        if (id == 0) return;
+        await ReopenFromOutboxAsync(id);
+    }
+
+    /// <summary>Eine wartende Mail zurückholen und zum Weiterschreiben öffnen.</summary>
+    public async Task ReopenFromOutboxAsync(long id)
+    {
+        try
+        {
+            var draft = await AppCore.Run(e => e.CancelOutbox(id));
+            var accounts = await AppCore.Run(e => e.Accounts());
+            ShowToast("Senden abgebrochen", 2500);
+            OpenCompose(draft, accounts);
+            await RefreshSidebarAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Senden rückgängig: " + ex);
+            ShowMessage(ex.Message);
+        }
+    }
+
+    /// <summary>Fälliges aus dem Postausgang verschicken. Der Zeitgeber stoppt, wenn nichts mehr wartet.</summary>
+    public async Task SendDueAsync()
+    {
+        if (_sendingDue) return;
+        _sendingDue = true;
+        try
+        {
+            var report = await AppCore.Run(e => e.SendDue());
+            if (report.waiting == 0) _outboxTimer.Stop();
+            if (report.sent.Count == 0 && report.failed.Count == 0) return;
+            _undoSendId = 0;
+            if (report.failed.Count > 0) ShowToast(report.failed[0], 9000);
+            else ShowToast(report.sent.Count == 1 ? report.sent[0] : $"{report.sent.Count} Mails gesendet");
+            if (Nav.Content == _mailView && _mailView != null) await _mailView.RefreshAsync();
+            else if (Nav.Content is OutboxView outbox) outbox.Reload();
+            else if (Home is { } home) await home.LoadAsync();
+            await RefreshSidebarAsync();
+            if (_currentKey == "outbox" && report.waiting == 0) Navigate("all-inboxes");
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Postausgang: " + ex);
+        }
+        finally
+        {
+            _sendingDue = false;
         }
     }
 
@@ -1318,6 +1437,7 @@ public sealed partial class MainWindow : Window
     {
         var seconds = Math.Max(3, (int)outcome.undoSeconds - 2); // etwas Abstand zum Server-Schritt
         _undoIds = outcome.ids;
+        _undoSendId = 0; // die Meldung gehört jetzt dem Verschieben; die Mail geht wie geplant raus
         _undoUntil = DateTime.Now.AddSeconds(seconds);
         ShowToast(outcome.message, seconds * 1000, undo: true);
         _moveTimer.Stop();
@@ -1326,7 +1446,17 @@ public sealed partial class MainWindow : Window
         SetUnreadCountsChanged();
     }
 
-    private async void ToastUndo_Click(object sender, RoutedEventArgs e) => await UndoLastMoveAsync();
+    private async void ToastUndo_Click(object sender, RoutedEventArgs e)
+    {
+        if (_undoSendId != 0)
+        {
+            _toastStoryboard?.Stop();
+            Toast.Opacity = 0;
+            Toast.IsHitTestVisible = false;
+            await UndoSendAsync();
+        }
+        else await UndoLastMoveAsync();
+    }
 
     /// <summary>Das letzte Löschen oder Verschieben zurücknehmen (Knopf in der Meldung oder Strg+Z).</summary>
     public async Task UndoLastMoveAsync()

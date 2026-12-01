@@ -36,6 +36,7 @@ public sealed partial class SettingsView : UserControl
         CompactToggle.IsOn = s.density == Density.Compact;
         HomeToggle.IsOn = s.startOnHome;
         IntroToggle.IsOn = s.showIntro;
+        UndoSendChoice.SelectedIndex = AppCore.Engine.UndoSendSeconds() switch { 0 => 0, <= 5 => 1, <= 10 => 2, <= 20 => 3, _ => 4 };
         NotifyToggle.IsOn = s.notifications;
         HomeDarkToggle.IsOn = s.homeDark;
         SidebarBlackToggle.IsOn = AppCore.Engine.UiState("sidebar_black") == "1";
@@ -467,6 +468,22 @@ public sealed partial class SettingsView : UserControl
         catch (Exception ex)
         {
             Log.Write("Textbausteine: " + ex);
+        }
+    }
+
+    private async void UndoSend_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        try
+        {
+            if ((UndoSendChoice.SelectedItem as ComboBoxItem)?.Tag is string tag && uint.TryParse(tag, out var seconds))
+            {
+                await AppCore.Run(en => en.SetUndoSendSeconds(seconds));
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Bedenkzeit: " + ex);
         }
     }
 }

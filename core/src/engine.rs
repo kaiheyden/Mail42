@@ -623,6 +623,17 @@ impl MailEngine {
                 ),
             ],
         }];
+        // „Geplant“ erscheint nur, solange Mails auf ihren Sendezeitpunkt warten.
+        let planned = crate::outbox::all(&s).iter().filter(|w| !w.undo).count() as u32;
+        if planned > 0 {
+            sections[0].items.push(item(
+                "outbox".into(),
+                "Geplant",
+                SidebarIcon::Scheduled,
+                planned,
+                0,
+            ));
+        }
         for a in accounts {
             let folders = s.folders(a.id)?;
             let inbox_key = folders
@@ -966,6 +977,87 @@ impl MailEngine {
         Err(Mail42Error::InvalidInput(
             "Diese Mail bietet keine Abmeldung an.".into(),
         ))
+    }
+
+    /// Bedenkzeit nach „Senden“ in Sekunden (Standard 10, 0 = sofort senden).
+    pub fn undo_send_seconds(&self) -> u32 {
+        crate::outbox::undo_seconds(&self.store())
+    }
+
+    pub fn set_undo_send_seconds(&self, seconds: u32) -> Result<()> {
+        crate::outbox::set_undo_seconds(&self.store(), seconds)
+    }
+
+    /// „Senden“ mit Bedenkzeit: Die Mail wartet [`Self::undo_send_seconds`] im Postausgang und lässt
+    /// sich so lange mit [`Self::cancel_outbox`] zurückholen. Danach verschickt sie [`Self::send_due`].
+    pub fn send_with_undo(&self, draft: Draft) -> Result<OutboxEntry> {
+        let s = self.store();
+        s.account(draft.account_id)?;
+        let due = Local::now().timestamp() + i64::from(crate::outbox::undo_seconds(&s));
+        crate::outbox::add(&s, draft, due, true)
+    }
+
+    /// „Später senden“: Die Mail geht zum Zeitpunkt `at` (Unix-Sekunden) raus, sofern Mail42 dann läuft,
+    /// sonst beim nächsten Start.
+    pub fn send_later(&self, draft: Draft, at: i64) -> Result<OutboxEntry> {
+        let s = self.store();
+        s.account(draft.account_id)?;
+        if at <= Local::now().timestamp() {
+            return Err(Mail42Error::InvalidInput(
+                "Der Zeitpunkt liegt in der Vergangenheit.".into(),
+            ));
+        }
+        crate::outbox::add(&s, draft, at, false)
+    }
+
+    /// Vorschläge für „Später senden“, passend zur Uhrzeit.
+    pub fn send_later_options(&self) -> Vec<LaterOption> {
+        crate::outbox::options(Local::now().timestamp())
+    }
+
+    /// Alles, was im Postausgang wartet, das Nächste zuerst.
+    pub fn outbox(&self) -> Vec<OutboxEntry> {
+        let now = Local::now().timestamp();
+        crate::outbox::all(&self.store())
+            .iter()
+            .map(|w| crate::outbox::entry(w, now))
+            .collect()
+    }
+
+    /// Holt eine wartende Mail zurück und gibt sie zum Weiterschreiben heraus.
+    pub fn cancel_outbox(&self, id: i64) -> Result<Draft> {
+        crate::outbox::take(&self.store(), id)
+    }
+
+    /// Eine wartende Mail sofort senden. Danach [`Self::send_due`] aufrufen.
+    pub fn send_outbox_now(&self, id: i64) -> Result<()> {
+        crate::outbox::hurry(&self.store(), id, Local::now().timestamp())
+    }
+
+    /// Verschickt alles, was im Postausgang fällig ist. Die App ruft das alle paar Sekunden auf,
+    /// solange etwas wartet, und einmal beim Start.
+    pub fn send_due(&self) -> OutboxReport {
+        let now = Local::now().timestamp();
+        let due = crate::outbox::due(&self.store(), now);
+        let mut report = OutboxReport::default();
+        for waiting in due {
+            let who = waiting.draft.to.clone();
+            match self.send(waiting.draft) {
+                Ok(outcome) => {
+                    let _ = crate::outbox::done(&self.store(), waiting.id);
+                    report.sent.push(outcome.message);
+                }
+                Err(e) => {
+                    let text = e.to_string();
+                    let _ = crate::outbox::failed(&self.store(), waiting.id, &text, now);
+                    report.failed.push(format!(
+                        "Die Mail an {who} ging nicht raus: {text} Mail42 versucht es in 5 Minuten wieder."
+                    ));
+                }
+            }
+        }
+        report.waiting = crate::outbox::all(&self.store()).len() as u32;
+        report
     }
 
     /// Die Textbausteine für häufige Antworten. Beim ersten Mal stehen drei Beispiele drin.
@@ -2681,6 +2773,46 @@ mod tests {
         assert!(doc.contains(">Datum</td>"));
         assert!(doc.contains(&first.subject));
         assert!(doc.contains("default-src 'none'"));
+    }
+
+    #[test]
+    fn outbox_undo_later_and_send() {
+        let (e, _dir) = engine();
+        let id = e.add_demo_account().unwrap();
+        let mut draft = e.new_draft(id).unwrap();
+        draft.to = "Anna Schmidt <anna@bau-schmidt.example>".into();
+        draft.subject = "Angebot".into();
+        assert_eq!(e.undo_send_seconds(), 10);
+
+        // Senden mit Bedenkzeit, dann zurückholen.
+        let entry = e.send_with_undo(draft.clone()).unwrap();
+        assert!(entry.undo);
+        assert_eq!(e.outbox().len(), 1);
+        assert!(
+            e.send_due().sent.is_empty(),
+            "vor Ablauf der Bedenkzeit geht nichts raus"
+        );
+        let back = e.cancel_outbox(entry.id).unwrap();
+        assert_eq!(back, draft);
+        assert!(e.outbox().is_empty());
+        assert!(e.cancel_outbox(entry.id).is_err());
+
+        // Später senden, dann vorziehen.
+        let option = e.send_later_options().remove(0);
+        let later = e.send_later(draft.clone(), option.at).unwrap();
+        assert!(!later.undo);
+        assert!(e.send_later(draft.clone(), 5).is_err());
+        assert_eq!(e.send_due().waiting, 1);
+        e.send_outbox_now(later.id).unwrap();
+        let report = e.send_due();
+        assert_eq!(report.sent.len(), 1, "{:?}", report.failed);
+        assert_eq!(report.waiting, 0);
+
+        // Ohne Empfänger kommt nichts in den Postausgang.
+        draft.to = String::new();
+        assert!(e.send_with_undo(draft).is_err());
+        e.set_undo_send_seconds(0).unwrap();
+        assert_eq!(e.undo_send_seconds(), 0);
     }
 
     #[test]

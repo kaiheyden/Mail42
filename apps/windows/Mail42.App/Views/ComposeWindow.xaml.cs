@@ -36,6 +36,9 @@ public sealed partial class ComposeWindow : Window
     /// <summary>Die Mail ist raus (oder im Demo-Postfach abgelegt).</summary>
     public event Action<SendOutcome>? Sent;
 
+    /// <summary>Die Mail liegt im Postausgang (Bedenkzeit nach „Senden“ oder „Später senden“).</summary>
+    public event Action<OutboxEntry>? Queued;
+
     /// <summary>Der Entwurf wurde im Ordner „Entwürfe“ gespeichert.</summary>
     public event Action? DraftSaved;
 
@@ -403,7 +406,34 @@ public sealed partial class ComposeWindow : Window
         await SendAsync();
     }
 
-    private async Task SendAsync()
+    /// <summary>Menü am Uhr-Knopf: die Mail zu einem späteren Zeitpunkt senden.</summary>
+    private async void Later_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var options = await AppCore.Run(en => en.SendLaterOptions());
+            var menu = new MenuFlyout();
+            for (var i = 0; i < options.Count; i++)
+            {
+                var option = options[i];
+                var item = new MenuFlyoutItem { Text = option.label };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(item, "Later" + i);
+                item.Click += async (_, _) => await SendAsync(option.at);
+                menu.Items.Add(item);
+            }
+            menu.ShowAt(LaterButton, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions
+            {
+                Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft,
+            });
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Später senden: " + ex);
+            ShowError(ex.Message);
+        }
+    }
+
+    private async Task SendAsync(long laterAt = 0)
     {
         if (_sending) return;
         var draft = Collect();
@@ -430,9 +460,26 @@ public sealed partial class ComposeWindow : Window
         Error.IsOpen = false;
         try
         {
-            var outcome = await AppCore.Run(en => en.Send(draft));
-            _done = true;
-            Sent?.Invoke(outcome);
+            // Mit Bedenkzeit oder Zeitpunkt wartet die Mail im Postausgang, sonst geht sie sofort raus.
+            var wait = laterAt == 0 ? await AppCore.Run(en => en.UndoSendSeconds()) : 0;
+            if (laterAt != 0)
+            {
+                var entry = await AppCore.Run(en => en.SendLater(draft, laterAt));
+                _done = true;
+                Queued?.Invoke(entry);
+            }
+            else if (wait > 0)
+            {
+                var entry = await AppCore.Run(en => en.SendWithUndo(draft));
+                _done = true;
+                Queued?.Invoke(entry);
+            }
+            else
+            {
+                var outcome = await AppCore.Run(en => en.Send(draft));
+                _done = true;
+                Sent?.Invoke(outcome);
+            }
             Close();
         }
         catch (Exception ex)

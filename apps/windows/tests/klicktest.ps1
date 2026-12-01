@@ -599,8 +599,8 @@ try {
         Remove-Item $state -ErrorAction SilentlyContinue
         function Game-State { if (Test-Path $state) { return @((Get-Content $state -Raw).Trim() -split ";") } return $null }
         Click (Need (Find-One (ById "Orbit42") $script:Main) "Die 42 in der Titelleiste ist kein Knopf")
-        Need (Wait-For { Find-One (ById "GameClose") $script:Main } 10) "Nach dem Klick auf die 42 erscheint das Spiel nicht" | Out-Null
-        Need (Wait-For { $g = Game-State; if ($g -and $g[0] -eq "Ready") { $true } } 8) "Das Spiel zeigt seine Starttafel nicht" | Out-Null
+        # Die Bedienhilfen von Windows sehen das Spiel nicht; es schreibt seinen Stand mit --test-hooks selbst auf.
+        Need (Wait-For { $g = Game-State; if ($g -and $g[0] -eq "Ready") { $true } } 10) "Nach dem Klick auf die 42 erscheint das Spiel nicht" | Out-Null
         Start-Sleep -Milliseconds 800
         Save-Shot "spiel-start.png"
         [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null
@@ -617,7 +617,7 @@ try {
         Save-Shot "spiel.png"
         if ($app.HasExited) { throw "Mail42 hat sich im Spiel beendet (Exitcode $($app.ExitCode))" }
         [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
-        Need (Wait-For { if (-not (Find-One (ById "GameClose") $script:Main)) { $true } } 8) "Esc beendet das Spiel nicht" | Out-Null
+        Need (Wait-For { $g = Game-State; if ($g -and $g[0] -eq "Closed") { $true } } 8) "Esc beendet das Spiel nicht" | Out-Null
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 10) "Nach dem Spiel ist die Mailliste nicht mehr da" | Out-Null
     }
 

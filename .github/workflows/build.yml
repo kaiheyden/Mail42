@@ -217,7 +217,7 @@ jobs:
           Shot "sortieren" @("--view=sort", "--theme=light", "--no-intro")
           Shot "einstellungen" @("--view=settings", "--theme=light", "--no-intro")
           Shot "intro" @("--view=intro", "--theme=light") 10
-          Shot "spiel-demo" @("--view=game", "--theme=light", "--no-intro") 14
+          Shot "spiel-demo" @("--view=game", "--theme=light", "--no-intro") 7
           # Die Bilder zusätzlich ins Protokoll schreiben (für die automatische Sichtprüfung).
           foreach ($f in Get-ChildItem screenshots -Filter *.png) {
             $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName))

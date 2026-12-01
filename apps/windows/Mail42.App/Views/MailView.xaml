@@ -269,6 +269,28 @@
                                 </ItemsControl>
                             </StackPanel>
                         </Grid>
+                            <!-- Schnellaktionen: erscheinen beim Überfahren unten rechts, ohne die Mail zu öffnen. -->
+                            <Border Margin="0,0,8,5" Padding="2" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                    Background="{ThemeResource M42Surface}" BorderBrush="{ThemeResource M42Separator}" BorderThickness="1"
+                                    CornerRadius="9" Visibility="{x:Bind QuickVisibility, Mode=OneWay}">
+                                <StackPanel Orientation="Horizontal" Spacing="1">
+                                <Button Width="28" Height="24" MinWidth="0" MinHeight="0" Padding="0" AutomationProperties.AutomationId="QuickArchive"
+                                        AutomationProperties.Name="Archivieren" Background="Transparent" BorderThickness="0" Click="RowQuick_Click"
+                                        CornerRadius="7" IsTabStop="False" Tag="archive" ToolTipService.ToolTip="Archivieren">
+                                    <FontIcon FontSize="12" Foreground="{ThemeResource M42TextPrimary}" Glyph="&#xE7B8;" />
+                                </Button>
+                                <Button Width="28" Height="24" MinWidth="0" MinHeight="0" Padding="0" AutomationProperties.AutomationId="QuickSnooze"
+                                        AutomationProperties.Name="Zurückstellen" Background="Transparent" BorderThickness="0" Click="RowQuick_Click"
+                                        CornerRadius="7" IsTabStop="False" Tag="snooze" ToolTipService.ToolTip="Zurückstellen">
+                                    <FontIcon FontSize="12" Foreground="{ThemeResource M42TextPrimary}" Glyph="&#xE823;" />
+                                </Button>
+                                <Button Width="28" Height="24" MinWidth="0" MinHeight="0" Padding="0" AutomationProperties.AutomationId="QuickDelete"
+                                        AutomationProperties.Name="Löschen" Background="Transparent" BorderThickness="0" Click="RowQuick_Click"
+                                        CornerRadius="7" IsTabStop="False" Tag="delete" ToolTipService.ToolTip="Löschen">
+                                    <FontIcon FontSize="12" Foreground="{ThemeResource M42TextPrimary}" Glyph="&#xE74D;" />
+                                </Button>
+                                </StackPanel>
+                            </Border>
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>

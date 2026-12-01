@@ -32,6 +32,7 @@ public sealed class ContactsPage : UserControl
     private readonly TextBlock _empty = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 24, 4, 0), Visibility = Visibility.Collapsed };
     private readonly Border _card = new() { CornerRadius = new CornerRadius(12), Padding = new Thickness(32, 28, 32, 28) };
     private readonly Button _add;
+    private readonly Button _servers = new() { Content = "Server …", Height = 32, MinHeight = 32, Padding = new Thickness(14, 0, 14, 0), CornerRadius = new CornerRadius(16), FontSize = 13, BorderThickness = new Thickness(1) };
     private readonly DispatcherQueueTimer _delay;
 
     private List<Contact> _all = new();
@@ -61,7 +62,23 @@ public sealed class ContactsPage : UserControl
         left.Children.Add(_title);
         left.Children.Add(_count);
         head.Children.Add(left);
-        head.Children.Add(_add);
+        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right };
+        right.Children.Add(_servers);
+        right.Children.Add(_add);
+        head.Children.Add(right);
+        AutomationProperties.SetAutomationId(_servers, "ContactServers");
+        ToolTipService.SetToolTip(_servers, "Adressbücher von einem Server einbinden und abgleichen");
+        _servers.Click += async (_, _) =>
+        {
+            try
+            {
+                if (await ServerDialog.ShowAsync(XamlRoot, ActualTheme)) await LoadAsync();
+            }
+            catch (Exception e)
+            {
+                Log.Write("Server-Dialog: " + e);
+            }
+        };
         Grid.SetColumnSpan(head, 2);
         _root.Children.Add(head);
 
@@ -121,6 +138,9 @@ public sealed class ContactsPage : UserControl
         _search.Background = Ui.Brush(c.surface);
         _card.Background = Ui.Brush(c.surface);
         _add.Background = Ui.Brush(c.textPrimary);
+        _servers.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        _servers.BorderBrush = Ui.Brush(c.separator);
+        _servers.Foreground = Ui.Brush(c.textPrimary);
         var plus = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         plus.Children.Add(new FontIcon { Glyph = "", FontSize = 11, Foreground = Ui.Brush(c.list) });
         plus.Children.Add(new TextBlock { Text = "Neuer Kontakt", FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Ui.Brush(c.list) });

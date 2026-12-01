@@ -234,6 +234,8 @@ pub(crate) enum MessageFilter {
     Category(String),
     /// Alles mit Anhang, außer Papierkorb und Spam.
     Attachments,
+    /// Zurückgestellte Mails, die sonst nirgends auftauchen.
+    Snoozed,
 }
 
 impl Store {
@@ -366,6 +368,8 @@ impl Store {
                      etag TEXT NOT NULL DEFAULT '',
                      dirty INTEGER NOT NULL DEFAULT 0,
                      deleted INTEGER NOT NULL DEFAULT 0,
+                     raw TEXT NOT NULL DEFAULT '',
+                     override_of TEXT NOT NULL DEFAULT '',
                      UNIQUE(calendar_id, uid)
                  );
                  CREATE INDEX IF NOT EXISTS events_by_time ON events(start_ts);
@@ -396,6 +400,18 @@ impl Store {
                      UNIQUE(book_id, uid)
                  );
                  PRAGMA user_version = 5;
+                 COMMIT;",
+            )?;
+        }
+        if version < 6 {
+            // Zurückgestellte Mails: bis zum Zeitpunkt aus allen Listen ausgeblendet.
+            conn.execute_batch(
+                "BEGIN;
+                 CREATE TABLE IF NOT EXISTS snoozes (
+                     message_id INTEGER PRIMARY KEY,
+                     until INTEGER NOT NULL
+                 );
+                 PRAGMA user_version = 6;
                  COMMIT;",
             )?;
         }
@@ -1024,6 +1040,7 @@ impl Store {
             MessageFilter::Attachments => {
                 sql.push_str("m.has_attachments=1 AND f.role NOT IN ('trash','junk')")
             }
+            MessageFilter::Snoozed => sql.push_str("m.id IN (SELECT message_id FROM snoozes)"),
             MessageFilter::Category(name) => {
                 // Schlagwörter stehen zeilenweise in einer Spalte.
                 sql.push_str(
@@ -1031,6 +1048,10 @@ impl Store {
                 );
                 args.push(name.clone().into());
             }
+        }
+        // Zurückgestelltes bleibt bis zu seinem Zeitpunkt aus allen Listen heraus.
+        if !matches!(filter, MessageFilter::Snoozed | MessageFilter::Ids(_)) {
+            sql.push_str(" AND m.id NOT IN (SELECT message_id FROM snoozes)");
         }
         if let Some(q) = search.map(str::trim).filter(|q| !q.is_empty()) {
             let like = format!("%{}%", q.replace(['%', '_'], ""));
@@ -1043,6 +1064,40 @@ impl Store {
         let mut st = self.conn.prepare(&sql)?;
         let rows = st
             .query_map(rusqlite::params_from_iter(args), msg_from_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    // ---------- Zurückstellen ----------
+
+    pub fn snooze(&self, id: i64, until: i64) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO snoozes(message_id, until) VALUES(?1, ?2)
+             ON CONFLICT(message_id) DO UPDATE SET until=excluded.until",
+            params![id, until],
+        )?;
+        Ok(())
+    }
+
+    pub fn unsnooze(&self, id: i64) -> Result<bool> {
+        Ok(self
+            .conn
+            .execute("DELETE FROM snoozes WHERE message_id=?1", [id])?
+            > 0)
+    }
+
+    /// Alle zurückgestellten Mails mit ihrem Zeitpunkt, die nächste zuerst.
+    /// Einträge zu Mails, die es nicht mehr gibt, werden dabei aufgeräumt.
+    pub fn snoozes(&self) -> Result<Vec<(i64, i64)>> {
+        self.conn.execute(
+            "DELETE FROM snoozes WHERE message_id NOT IN (SELECT id FROM messages WHERE expunge=0)",
+            [],
+        )?;
+        let mut st = self
+            .conn
+            .prepare("SELECT message_id, until FROM snoozes ORDER BY until")?;
+        let rows = st
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows)
     }

@@ -570,12 +570,16 @@ impl MailEngine {
                 Err(e) => report.errors.push(format!("{}: {e}", a.name)),
             }
         }
+        // Kalender und Adressbücher von Servern gleich mit abgleichen.
+        let (_, errors) = crate::dav::sync_all(&self.store);
+        report.errors.extend(errors);
         report
     }
 
     // ---------- Seitenleiste und Listen ----------
 
     pub fn sidebar(&self) -> Result<Vec<SidebarSection>> {
+        self.wake_snoozed();
         let s = self.store();
         let accounts = s.accounts()?;
         let all_unread = s.list(&MessageFilter::Unread, None, 100_000)?.len() as u32;
@@ -629,6 +633,17 @@ impl MailEngine {
                 item("contacts".into(), "Kontakte", SidebarIcon::Contacts, 0, 0),
             ],
         }];
+        // „Zurückgestellt“ erscheint nur, solange dort etwas liegt.
+        let snoozed = s.snoozes()?.len() as u32;
+        if snoozed > 0 {
+            sections[0].items.push(item(
+                "smart:snoozed".into(),
+                "Zurückgestellt",
+                SidebarIcon::Scheduled,
+                snoozed,
+                0,
+            ));
+        }
         // „Geplant“ erscheint nur, solange Mails auf ihren Sendezeitpunkt warten.
         let planned = crate::outbox::all(&s).iter().filter(|w| !w.undo).count() as u32;
         if planned > 0 {
@@ -750,9 +765,11 @@ impl MailEngine {
     /// Betreff, Absender und Vorschau.
     pub fn messages(&self, mailbox_key: String, search: Option<String>) -> Result<Vec<MessageRow>> {
         let ai_sorting = self.settings().ai_enabled; // vor dem Sperren der Datenbank lesen
+        self.wake_snoozed();
         let s = self.store();
         let search = search.as_deref();
         let rows = match mailbox_key.as_str() {
+            "smart:snoozed" => s.list(&MessageFilter::Snoozed, search, 1000)?,
             "all-inboxes" => s.list(&MessageFilter::AllInboxes, search, 1000)?,
             "unread" => s.list(&MessageFilter::Unread, search, 1000)?,
             "flagged" => s.list(&MessageFilter::Flagged, search, 1000)?,
@@ -809,6 +826,14 @@ impl MailEngine {
                 };
             }
             out.sort_by_key(|r| r.section != "Braucht dich"); // stabil: Datum bleibt
+        } else if mailbox_key == "smart:snoozed" {
+            // Was zuerst wiederkommt, steht oben; die Überschrift sagt, wann.
+            let until: std::collections::HashMap<i64, i64> = s.snoozes()?.into_iter().collect();
+            let at = |id: i64| until.get(&id).copied().unwrap_or(0);
+            out.sort_by_key(|r| at(r.id));
+            for row in &mut out {
+                row.section = crate::outbox::due_label(at(row.id), now.timestamp());
+            }
         } else {
             for row in &mut out {
                 row.section = format::date_group(row.timestamp, now);
@@ -1237,6 +1262,61 @@ impl MailEngine {
             self.change_flags(id, None, Some(flagged))?;
         }
         Ok(())
+    }
+
+    // ---------- Zurückstellen ----------
+
+    /// Stellt Mails zurück: Sie verschwinden aus allen Listen und kommen zum Zeitpunkt
+    /// `until` (Unix-Sekunden) ungelesen wieder. Bis dahin stehen sie unter „Zurückgestellt“.
+    /// Vorschläge für den Zeitpunkt liefert [`MailEngine::send_later_options`].
+    pub fn snooze_messages(&self, message_ids: Vec<i64>, until: i64) -> Result<String> {
+        let now = Local::now().timestamp();
+        if until <= now {
+            return Err(Mail42Error::InvalidInput(
+                "Der Zeitpunkt liegt in der Vergangenheit.".into(),
+            ));
+        }
+        let s = self.store();
+        let mut count = 0;
+        for id in message_ids {
+            if s.message(id).is_ok() {
+                s.snooze(id, until)?;
+                count += 1;
+            }
+        }
+        let when = crate::outbox::due_label(until, now);
+        Ok(match count {
+            0 => "Nichts zurückgestellt".into(),
+            1 => format!("Zurückgestellt bis {}", lower_first(&when)),
+            n => format!("{n} Mails zurückgestellt bis {}", lower_first(&when)),
+        })
+    }
+
+    /// Holt zurückgestellte Mails sofort wieder in ihre Ordner.
+    pub fn unsnooze_messages(&self, message_ids: Vec<i64>) -> Result<()> {
+        let s = self.store();
+        for id in message_ids {
+            s.unsnooze(id)?;
+        }
+        Ok(())
+    }
+
+    /// Fällige Mails wieder einblenden und als ungelesen zeigen, damit sie auffallen.
+    fn wake_snoozed(&self) {
+        let now = Local::now().timestamp();
+        let due: Vec<i64> = {
+            let s = self.store();
+            s.snoozes()
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|(_, until)| *until <= now)
+                .map(|(id, _)| id)
+                .collect()
+        };
+        for id in due {
+            let _ = self.store().unsnooze(id);
+            let _ = self.change_flags(id, Some(false), None);
+        }
     }
 
     // ---------- Löschen, Archivieren, Verschieben ----------
@@ -2018,6 +2098,53 @@ impl MailEngine {
         })
     }
 
+    /// Verbindungen zu Servern mit Kalendern und Adressbüchern (CalDAV, CardDAV).
+    pub fn dav_connections(&self) -> Result<Vec<DavConnection>> {
+        crate::dav::connections(&self.store())
+    }
+
+    /// Verbindet einen Server: prüft die Anmeldung, findet Kalender und Adressbücher und holt alles einmal.
+    /// `url` ist die Adresse des Servers, z. B. `cloud.firma.de` oder die volle Adresse aus dessen Einstellungen.
+    pub fn add_dav_connection(
+        &self,
+        url: String,
+        username: String,
+        password: String,
+    ) -> Result<DavConnection> {
+        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
+        let id = crate::dav::add(&self.store, &url, &username, &password)?;
+        crate::dav::connections(&self.store())?
+            .into_iter()
+            .find(|c| c.id == id)
+            .ok_or_else(|| Mail42Error::NotFound("Die Verbindung wurde nicht gespeichert.".into()))
+    }
+
+    /// Trennt die Verbindung. Ihre Kalender und Adressbücher verschwinden aus Mail42, auf dem Server bleibt alles.
+    pub fn remove_dav_connection(&self, connection_id: i64) -> Result<()> {
+        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
+        crate::dav::remove(&self.store(), connection_id)
+    }
+
+    /// Gleicht Kalender und Adressbücher jetzt mit ihren Servern ab und sagt in einem Satz, was passiert ist.
+    pub fn sync_calendars(&self) -> Result<String> {
+        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
+        if crate::dav::connections(&self.store())?.is_empty() {
+            return Ok(
+                "Kein Server verbunden. Kalender und Kontakte liegen nur auf diesem Gerät.".into(),
+            );
+        }
+        let (moved, errors) = crate::dav::sync_all(&self.store);
+        if let Some(first) = errors.into_iter().next() {
+            return Err(Mail42Error::Connection(first));
+        }
+        let changes = moved.pulled + moved.pushed + moved.removed;
+        Ok(match changes {
+            0 => "Alles aktuell".into(),
+            1 => "1 Änderung abgeglichen".into(),
+            n => format!("{n} Änderungen abgeglichen"),
+        })
+    }
+
     /// Alle Kontakte, alphabetisch; mit Suchtext nur die passenden.
     pub fn contacts(&self, search: Option<String>) -> Result<Vec<Contact>> {
         crate::contacts::list(&self.store(), search.as_deref())
@@ -2396,6 +2523,15 @@ impl MailEngine {
             s.queue_flags(id)?;
         }
         Ok(())
+    }
+}
+
+/// „Morgen um 08:00“ mitten im Satz: „… bis morgen um 08:00“.
+fn lower_first(text: &str) -> String {
+    if text.starts_with("Heute") || text.starts_with("Morgen") {
+        text[..1].to_lowercase() + &text[1..]
+    } else {
+        text.to_string()
     }
 }
 
@@ -3312,6 +3448,56 @@ mod tests {
         assert_eq!(s.username, "kai@firma.de");
         assert_eq!(suggest("x@gmx.de").imap_host, "imap.gmx.net");
     }
+    #[test]
+    fn snoozed_mail_hides_and_comes_back_unread() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let inbox = e.messages("all-inboxes".into(), None).unwrap();
+        let first = inbox[0].id;
+        e.set_read(first, true).unwrap();
+        let until = Local::now().timestamp() + 3600;
+        let said = e.snooze_messages(vec![first], until).unwrap();
+        assert!(said.starts_with("Zurückgestellt bis "), "{said}");
+        assert!(e
+            .messages("all-inboxes".into(), None)
+            .unwrap()
+            .iter()
+            .all(|m| m.id != first));
+        let snoozed = e.messages("smart:snoozed".into(), None).unwrap();
+        assert_eq!(snoozed.len(), 1);
+        assert_eq!(snoozed[0].id, first);
+        let side = e.sidebar().unwrap();
+        assert!(side[0]
+            .items
+            .iter()
+            .any(|i| i.key == "smart:snoozed" && i.unread == 1));
+        assert!(e.snooze_messages(vec![first], 5).is_err());
+
+        // Der Zeitpunkt ist da: wieder im Eingang, ungelesen, und der Eintrag links ist weg.
+        e.store()
+            .snooze(first, Local::now().timestamp() - 1)
+            .unwrap();
+        let back = e.messages("all-inboxes".into(), None).unwrap();
+        let row = back
+            .iter()
+            .find(|m| m.id == first)
+            .expect("wieder im Eingang");
+        assert!(row.unread);
+        assert!(e.sidebar().unwrap()[0]
+            .items
+            .iter()
+            .all(|i| i.key != "smart:snoozed"));
+
+        // Von Hand zurückholen.
+        e.snooze_messages(vec![first], until).unwrap();
+        e.unsnooze_messages(vec![first]).unwrap();
+        assert!(e
+            .messages("all-inboxes".into(), None)
+            .unwrap()
+            .iter()
+            .any(|m| m.id == first));
+    }
+
     #[test]
     fn invitation_is_shown_answered_and_lands_in_the_calendar() {
         let (e, _d) = engine();

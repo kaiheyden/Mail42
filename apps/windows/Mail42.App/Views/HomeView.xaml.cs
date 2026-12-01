@@ -88,6 +88,8 @@ public sealed partial class HomeView : UserControl
 
     private void Edit_Click(object sender, RoutedEventArgs e) => SetEditing(!_editing);
 
+    private void Mails_Click(object sender, RoutedEventArgs e) => App.Window?.Navigate("all-inboxes");
+
     private void NewMail_Click(object sender, RoutedEventArgs e) => App.Window?.NewMail();
 
     private void Settings_Click(object sender, RoutedEventArgs e) => App.Window?.OpenSettings();
@@ -124,7 +126,7 @@ public sealed partial class HomeView : UserControl
         EditButton.Content = _editing ? "Fertig" : "Anpassen";
         ResetButton.Visibility = Ui.Visible(_editing);
         AddButton.Visibility = Ui.Visible(_editing && _available.Count > 0);
-        NewMailButton.Visibility = SettingsButton.Visibility = Ui.Visible(!_editing);
+        MailsButton.Visibility = NewMailButton.Visibility = SettingsButton.Visibility = Ui.Visible(!_editing);
         EmptyHint.Visibility = Ui.Visible(_widgets.Count == 0);
 
         var add = new MenuFlyout();

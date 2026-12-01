@@ -90,6 +90,12 @@ function Click($element) {
     $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
 
+# Einträge der Seitenleiste lassen sich je nach Windows-Version drücken oder auswählen.
+function Activate($element) {
+    try { $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); return } catch { }
+    $element.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+}
+
 function Close-Window($window) {
     try { $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() } catch { }
 }
@@ -265,6 +271,36 @@ try {
         $viewer = Wait-For { Get-AppWindows | Where-Object { (Name-Of $_) -like "*.pdf · Mail42" } | Select-Object -First 1 } 20
         Need $viewer "Der PDF-Betrachter ist nicht aufgegangen" | Out-Null
         Close-Window $viewer
+    }
+
+    Test "Von der Startseite in die Mailansicht und zurück" {
+        $start = Need (Find-One (ByName "Start") $script:Main) "In der Seitenleiste fehlt der Eintrag Start"
+        Activate $start
+        $mails = Need (Wait-For { Find-One (ById "HomeMails") $script:Main }) "Auf der Startseite fehlt der Knopf zu den Mails"
+        Click $mails
+        $back = Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15
+        Need $back "Nach dem Klick auf den Knopf zu den Mails erscheint die Mailliste nicht" | Out-Null
+        Need (Find-One (ByName "Start") $script:Main) "In der Mailansicht fehlt der Weg zurück zur Startseite" | Out-Null
+    }
+
+    Test "Kachel auf der Startseite öffnet ihre Mails" {
+        Activate (Need (Find-One (ByName "Start") $script:Main) "In der Seitenleiste fehlt der Eintrag Start")
+        $tile = Wait-For { Find-All (ByType ([System.Windows.Automation.ControlType]::Button)) $script:Main | Where-Object { (Name-Of $_) -like "Posteingang: *" } | Select-Object -First 1 }
+        Need $tile "Auf der Startseite fehlt die Kachel Posteingang" | Out-Null
+        Click $tile
+        Start-Sleep -Seconds 2
+        if ($app.HasExited) { throw "Mail42 ist beim Klick auf die Kachel abgestürzt (Exitcode $($app.ExitCode))" }
+        $list = Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15
+        Need $list "Nach dem Klick auf die Kachel erscheint die Mailliste nicht" | Out-Null
+        # Dasselbe mit einer zweiten Kachel, damit der Wechsel hin und zurück sicher sitzt.
+        Activate (Need (Find-One (ByName "Start") $script:Main) "In der Seitenleiste fehlt der Eintrag Start")
+        $second = Wait-For { Find-All (ByType ([System.Windows.Automation.ControlType]::Button)) $script:Main | Where-Object { (Name-Of $_) -like "Wichtig: *" } | Select-Object -First 1 }
+        Need $second "Auf der Startseite fehlt die Kachel Wichtig" | Out-Null
+        Click $second
+        Start-Sleep -Seconds 2
+        if ($app.HasExited) { throw "Mail42 ist beim Klick auf die Kachel Wichtig abgestürzt (Exitcode $($app.ExitCode))" }
+        Activate (Need (Wait-For { Find-One (ByName "Eingang") $script:Main }) "In der Seitenleiste fehlt der Eintrag Eingang")
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
     }
 
     Test "Die App läuft danach noch" {

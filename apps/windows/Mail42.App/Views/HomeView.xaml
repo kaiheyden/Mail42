@@ -40,6 +40,9 @@
                         <DropDownButton x:Name="AddButton" Height="30" MinHeight="30" Padding="12,0,10,0" Content="Kachel hinzufügen" CornerRadius="15"
                                         FontSize="12" Visibility="Collapsed" />
                         <Button x:Name="ResetButton" Click="Reset_Click" Content="Zurücksetzen" Style="{StaticResource HomeAction}" Visibility="Collapsed" />
+                        <Button x:Name="MailsButton" AutomationProperties.AutomationId="HomeMails" Click="Mails_Click" Style="{StaticResource AccentButtonStyle}"
+                                Height="30" MinHeight="30" Padding="14,0,14,0" CornerRadius="15" FontSize="13" FontWeight="SemiBold"
+                                Content="Zu den Mails" ToolTipService.ToolTip="Ordner, Mailliste und Lesebereich öffnen" />
                         <Button x:Name="NewMailButton" Click="NewMail_Click" Content="Neue Mail" Style="{StaticResource HomeAction}"
                                 ToolTipService.ToolTip="Neue Mail schreiben (Strg+N)" />
                         <Button x:Name="SettingsButton" Click="Settings_Click" Content="Einstellungen" Style="{StaticResource HomeAction}" />

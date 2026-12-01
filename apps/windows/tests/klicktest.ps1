@@ -621,6 +621,23 @@ try {
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
     }
 
+    Test "Newsletter abmelden" {
+        Open-Nav "all-inboxes"
+        $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "*Neue Norm*" } | Select-Object -First 1 } 15) "Der Beispiel-Newsletter steht nicht in der Liste"
+        Open-Row $row | Out-Null
+        $button = Need (Wait-For { Find-One (ById "Unsubscribe") $script:Main } 10) "Am Newsletter fehlt 'Abmelden'"
+        Click $button
+        # Danach steht dort, dass abgemeldet wurde, und der Knopf ist weg.
+        Need (Wait-For { if (-not (Find-One (ById "Unsubscribe") $script:Main)) { $true } } 10) "Nach dem Abmelden steht der Knopf immer noch da" | Out-Null
+        Need (Wait-For { Find-One (ByName "Von diesem Newsletter hast du dich abgemeldet.") $script:Main } 6) "Nach dem Abmelden fehlt die Bestätigung an der Mail" | Out-Null
+        Start-Sleep -Milliseconds 500
+        Save-Shot "abmelden.png"
+        # Eine normale Mail bietet kein Abmelden an.
+        Open-Row (Get-Rows)[0] | Out-Null
+        Start-Sleep -Seconds 1
+        if (Find-One (ById "Unsubscribe") $script:Main) { throw "Auch eine normale Mail bietet 'Abmelden' an" }
+    }
+
     Test "Klick auf die 42 öffnet das Mini-Spiel" {
         $state = Join-Path $script:DataDir "game-state.txt"
         Remove-Item $state -ErrorAction SilentlyContinue

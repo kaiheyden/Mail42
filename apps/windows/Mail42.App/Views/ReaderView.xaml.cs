@@ -256,6 +256,45 @@ public sealed partial class ReaderView : UserControl
             : "Bilder dieses Absenders werden immer geladen.";
         RemoteOnce.Visibility = Ui.Visible(blocked);
         RemoteAlways.Content = blocked ? "Von diesem Absender immer laden" : "Nicht mehr automatisch laden";
+
+        // Newsletter: Abmelden anbieten, wenn der Absender das in seinen Kopfzeilen vorsieht.
+        var way = detail.unsubscribe;
+        UnsubscribeNote.Visibility = Ui.Visible(way != UnsubscribeWay.None);
+        UnsubscribeText.Text = way == UnsubscribeWay.Done ? "Von diesem Newsletter hast du dich abgemeldet." : "Das ist ein Newsletter.";
+        UnsubscribeButton.Visibility = Ui.Visible(way is UnsubscribeWay.OneClick or UnsubscribeWay.Mail or UnsubscribeWay.Web);
+        UnsubscribeButton.IsEnabled = true;
+        ToolTipService.SetToolTip(UnsubscribeButton, way switch
+        {
+            UnsubscribeWay.OneClick => "Meldet dich direkt beim Absender ab.",
+            UnsubscribeWay.Mail => "Schickt dem Absender in deinem Namen eine Abmelde-Mail.",
+            _ => "Öffnet die Abmeldeseite des Absenders im Browser.",
+        });
+    }
+
+    private async void Unsubscribe_Click(object sender, RoutedEventArgs e)
+    {
+        if (_detail == null) return;
+        var id = _detail.id;
+        UnsubscribeButton.IsEnabled = false; // kein doppeltes Abmelden durch Doppelklick
+        try
+        {
+            var outcome = await AppCore.Run(en => en.Unsubscribe(id));
+            if (outcome.openUrl.Length > 0 && !Shell.Open(outcome.openUrl))
+            {
+                Tell("Die Abmeldeseite ließ sich nicht öffnen.");
+                UnsubscribeButton.IsEnabled = true;
+                return;
+            }
+            Tell(outcome.message);
+            if (outcome.openUrl.Length == 0 && _detail?.id == id) await LoadAsync();
+            else UnsubscribeButton.IsEnabled = true;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Abmelden: " + ex);
+            Tell(ex.Message);
+            UnsubscribeButton.IsEnabled = true;
+        }
     }
 
     private async void RemoteOnce_Click(object sender, RoutedEventArgs e) => await LoadAsync(withImages: true);

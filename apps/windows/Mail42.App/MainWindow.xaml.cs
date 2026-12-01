@@ -76,7 +76,12 @@ public sealed partial class MainWindow : Window
         AppTitleBar.Loaded += (_, _) => UpdateBranding();
         Nav.Loaded += (_, _) =>
         {
-            if (Nav.SettingsItem is NavigationViewItem settings) settings.Content = "Einstellungen";
+            if (Nav.SettingsItem is NavigationViewItem settings)
+            {
+                settings.Content = "Einstellungen";
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(settings, "Einstellungen");
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(settings, "Nav_settings");
+            }
             // Der Fokus soll beim Start nicht im Suchfeld stehen.
             Nav.Focus(FocusState.Programmatic);
             ApplySidebarLook();
@@ -557,7 +562,6 @@ public sealed partial class MainWindow : Window
         header.Tapped += (_, _) => menu.ShowAt(header);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(header, "Account_" + section.accountId);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(header, section.title);
-        ToolTipService.SetToolTip(header, "Klicken für Ordner, Name und Icon dieses Kontos");
         return header;
     }
 

@@ -447,8 +447,7 @@ try {
             return (([int]$pixel.R + [int]$pixel.G + [int]$pixel.B) -lt 60)
         }
         if (Sidebar-Dark) { throw "Die Seitenleiste ist schon vor dem Einschalten schwarz" }
-        $settings = Need ((Find-All (ByType $Type::ListItem) $script:Main) | Where-Object { (Name-Of $_) -eq "Einstellungen" } | Select-Object -First 1) "In der Seitenleiste fehlen die Einstellungen"
-        Activate $settings
+        Open-Nav "settings"
         $switch = Need (Wait-For { Find-One (ById "SidebarBlackToggle") $script:Main } 10) "In den Einstellungen fehlt der Schalter für die schwarze Seitenleiste"
         $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
         Need (Wait-For { if (Sidebar-Dark) { $true } } 6) "Nach dem Einschalten ist die Seitenleiste nicht schwarz" | Out-Null
@@ -457,7 +456,7 @@ try {
         Open-Row (Get-Rows)[0] | Out-Null
         Start-Sleep -Milliseconds 600
         Save-Shot "seitenleiste-schwarz.png"
-        Activate $settings
+        Open-Nav "settings"
         $switch = Need (Wait-For { Find-One (ById "SidebarBlackToggle") $script:Main } 10) "Der Schalter für die schwarze Seitenleiste fehlt beim zweiten Öffnen"
         $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
         Need (Wait-For { if (-not (Sidebar-Dark)) { $true } } 6) "Die schwarze Seitenleiste lässt sich nicht wieder ausschalten" | Out-Null

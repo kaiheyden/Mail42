@@ -278,9 +278,17 @@ try {
         Open-Nav "home"
         $mails = Need (Wait-For { Find-One (ById "HomeMails") $script:Main }) "Auf der Startseite fehlt der Knopf zu den Mails"
         Click $mails
+        Start-Sleep -Seconds 1
+        if (Find-One (ById "HomeMails") $script:Main) { throw "Die Startseite ist nach dem Klick noch zu sehen" }
         $back = Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15
         Need $back "Nach dem Klick auf den Knopf zu den Mails erscheint die Mailliste nicht" | Out-Null
-        Need (Find-One (ById "Nav_home") $script:Main) "In der Mailansicht fehlt der Weg zurück zur Startseite" | Out-Null
+        # Zurück zur Startseite und von dort in die Einstellungen.
+        Open-Nav "home"
+        Click (Need (Wait-For { Find-One (ById "HomeSettings") $script:Main }) "Auf der Startseite fehlt der Knopf Einstellungen")
+        Start-Sleep -Seconds 2
+        if ($app.HasExited) { throw "Mail42 ist beim Öffnen der Einstellungen von der Startseite abgestürzt (Exitcode $($app.ExitCode))" }
+        Need (Wait-For { Find-One (ByName "Darstellung") $script:Main }) "Die Einstellungen erscheinen nicht" | Out-Null
+        if (Find-One (ById "HomeMails") $script:Main) { throw "Die Startseite liegt noch über den Einstellungen" }
     }
 
     Test "Kachel auf der Startseite öffnet ihre Mails" {
@@ -290,6 +298,7 @@ try {
         Click $tile
         Start-Sleep -Seconds 2
         if ($app.HasExited) { throw "Mail42 ist beim Klick auf die Kachel abgestürzt (Exitcode $($app.ExitCode))" }
+        if (Find-One (ById "HomeMails") $script:Main) { throw "Die Startseite ist nach dem Klick auf die Kachel noch zu sehen" }
         $list = Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15
         Need $list "Nach dem Klick auf die Kachel erscheint die Mailliste nicht" | Out-Null
         # Dasselbe mit einer zweiten Kachel, damit der Wechsel hin und zurück sicher sitzt.

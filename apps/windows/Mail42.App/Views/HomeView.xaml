@@ -45,7 +45,7 @@
                                 Content="Zu den Mails" ToolTipService.ToolTip="Ordner, Mailliste und Lesebereich öffnen" />
                         <Button x:Name="NewMailButton" Click="NewMail_Click" Content="Neue Mail" Style="{StaticResource HomeAction}"
                                 ToolTipService.ToolTip="Neue Mail schreiben (Strg+N)" />
-                        <Button x:Name="SettingsButton" Click="Settings_Click" Content="Einstellungen" Style="{StaticResource HomeAction}" />
+                        <Button x:Name="SettingsButton" AutomationProperties.AutomationId="HomeSettings" Click="Settings_Click" Content="Einstellungen" Style="{StaticResource HomeAction}" />
                         <Button x:Name="EditButton" Click="Edit_Click" Content="Anpassen" Style="{StaticResource HomeAction}"
                                 ToolTipService.ToolTip="Kacheln hinzufügen, entfernen, verschieben und in der Größe ändern" />
                     </StackPanel>

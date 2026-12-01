@@ -68,12 +68,6 @@ public sealed partial class MainWindow : Window
         Root.ActualThemeChanged += (_, _) => OnThemeChanged();
         AppTitleBar.Loaded += (_, _) => UpdateTitleBarLayout();
         AppTitleBar.Loaded += (_, _) => UpdateBranding();
-        // Wer die Startseite verlässt, bekommt Seitenleiste und gewählten Modus zurück.
-        Nav.RegisterPropertyChangedCallback(ContentControl.ContentProperty, (_, _) =>
-        {
-            if (Nav.Content is not HomeView) Nav.IsPaneVisible = true;
-            ApplyRootTheme();
-        });
         Nav.Loaded += (_, _) =>
         {
             if (Nav.SettingsItem is NavigationViewItem settings) settings.Content = "Einstellungen";
@@ -261,7 +255,7 @@ public sealed partial class MainWindow : Window
                 }));
                 Navigate("home");
                 await Task.Delay(1500);
-                (Nav.Content as HomeView)?.SetEditing(true);
+                Home?.SetEditing(true);
                 break;
             case "signature":
                 // Signatur-Assistent über den Einstellungen.
@@ -493,6 +487,7 @@ public sealed partial class MainWindow : Window
         {
             ClearSearchBox();
             _currentKey = "settings";
+            HideHome();
             Nav.Content = new SettingsView();
             Ui.FadeIn(Nav.Content as UIElement);
             return;
@@ -509,7 +504,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Die Startseite ist wie im Leitstand dunkel, wenn das so eingestellt ist. Alles andere folgt dem gewählten Modus.</summary>
     private void ApplyRootTheme()
     {
-        var home = _currentKey == "home" && Nav.Content is HomeView && ThemeService.Settings.homeDark;
+        var home = Home != null && ThemeService.Settings.homeDark;
         Root.RequestedTheme = home ? ElementTheme.Dark : ThemeService.RequestedTheme;
     }
 
@@ -561,14 +556,16 @@ public sealed partial class MainWindow : Window
         _currentKey = key;
         if (key == "home")
         {
-            // Die Startseite steht für sich, ohne Seitenleiste. Jede Kachel führt in ihre Liste.
-            Nav.IsPaneVisible = false;
-            Nav.Content = new HomeView();
+            // Die Startseite steht für sich und deckt die Mailansicht ab. Kacheln und der Knopf
+            // „Zu den Mails“ führen hinein, „Start“ in der Seitenleiste führt zurück.
+            var home = new HomeView();
+            HomeHost.Child = home;
+            HomeHost.Visibility = Visibility.Visible;
             ApplyRootTheme();
-            Ui.FadeIn(Nav.Content as UIElement);
+            Ui.FadeIn(home);
             return;
         }
-        Nav.IsPaneVisible = true;
+        HideHome();
         _mailView ??= new MailView();
         if (Nav.Content != _mailView)
         {
@@ -580,9 +577,21 @@ public sealed partial class MainWindow : Window
         _ = _mailView.LoadAsync(key, selectMessage, search);
     }
 
+    /// <summary>Die Startseite, solange sie gezeigt wird.</summary>
+    private HomeView? Home => HomeHost.Visibility == Visibility.Visible ? HomeHost.Child as HomeView : null;
+
+    private void HideHome()
+    {
+        if (HomeHost.Visibility == Visibility.Collapsed) return;
+        HomeHost.Visibility = Visibility.Collapsed;
+        HomeHost.Child = null;
+        ApplyRootTheme();
+    }
+
     public void ShowWelcome()
     {
         _currentKey = "welcome";
+        HideHome();
         _suppressSelection = true;
         Nav.SelectedItem = null;
         _suppressSelection = false;
@@ -681,7 +690,7 @@ public sealed partial class MainWindow : Window
             AppCore.Engine.SaveSettings(settings with { aiEnabled = !settings.aiEnabled });
             ThemeService.ReloadSettings();
             UpdateAiButton();
-            if (Nav.Content is HomeView home) await home.LoadAsync();
+            if (Home is { } home) await home.LoadAsync();
             else if (Nav.Content is SettingsView) Nav.Content = new SettingsView();
             else if (Nav.Content == _mailView && _mailView != null) await _mailView.RefreshAsync();
         }
@@ -744,7 +753,7 @@ public sealed partial class MainWindow : Window
             if (moves.Count == 0) return;
             var outcome = await AppCore.Run(en => en.ApplyMoves(moves));
             ShowMoved(outcome);
-            if (Nav.Content is HomeView home) await home.LoadAsync();
+            if (Home is { } home) await home.LoadAsync();
             else if (Nav.Content == _mailView && _mailView != null) await _mailView.RefreshAsync();
         }
         catch (Exception ex)
@@ -802,7 +811,7 @@ public sealed partial class MainWindow : Window
             if (report.newMessages > 0 || !_syncFailed)
             {
                 await RefreshSidebarAsync();
-                if (_currentKey == "home" && Nav.Content is HomeView home) await home.LoadAsync();
+                if (Home is { } home) await home.LoadAsync();
                 else if (Nav.Content == _mailView && _mailView != null) await _mailView.RefreshAsync();
             }
             if (!_syncFailed)
@@ -936,7 +945,9 @@ public sealed partial class MainWindow : Window
         _suppressSelection = true;
         Nav.SelectedItem = Nav.SettingsItem;
         _suppressSelection = false;
+        HideHome();
         Nav.Content = new SettingsView();
+        Ui.FadeIn(Nav.Content as UIElement);
     }
 
     /// <summary>Fenster zum Schreiben öffnen: new, reply, reply-all oder forward (die letzten drei zu einer Mail).</summary>
@@ -991,7 +1002,7 @@ public sealed partial class MainWindow : Window
             ShowToast(string.IsNullOrEmpty(outcome.warning) ? outcome.message : $"{outcome.message}. {outcome.warning}",
                 string.IsNullOrEmpty(outcome.warning) ? 3000 : 7000);
             if (Nav.Content == _mailView && _mailView != null) await _mailView.RefreshAsync();
-            else if (Nav.Content is HomeView home) await home.LoadAsync();
+            else if (Home is { } home) await home.LoadAsync();
             await RefreshSidebarAsync();
         }
         catch (Exception ex)
@@ -1081,7 +1092,7 @@ public sealed partial class MainWindow : Window
         UpdateBranding();
         UpdateCaptionButtons();
         UpdateAiButton();
-        if (Nav.Content is HomeView home) _ = home.LoadAsync();
+        if (Home is { } home) _ = home.LoadAsync();
         _mailView?.OnThemeChanged();
     }
 

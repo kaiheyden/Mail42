@@ -895,6 +895,7 @@ public sealed partial class MainWindow : Window
             // Die Startseite steht für sich und deckt die Mailansicht ab. Kacheln und der Knopf
             // „Zu den Mails“ führen hinein, „Start“ in der Seitenleiste führt zurück.
             HomeHost.Visibility = Visibility.Visible;
+            ShowSidebarButton(false); // die Startseite hat keine Seitenleiste
             ApplyRootTheme();
             Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(HomeHost)?.InvalidatePeer();
             _ = HomeHost.OpenAsync();
@@ -936,7 +937,20 @@ public sealed partial class MainWindow : Window
     {
         if (HomeHost.Visibility == Visibility.Collapsed) return;
         HomeHost.Visibility = Visibility.Collapsed;
+        ShowSidebarButton(true);
         ApplyRootTheme();
+    }
+
+    /// <summary>
+    /// Der Knopf zum Einklappen der Seitenleiste erscheint nur dort, wo es eine Seitenleiste gibt.
+    /// Er bleibt im Baum (Breite 0, gesperrt), damit Bildschirmleser und Klicktests ihn sicher wiederfinden.
+    /// </summary>
+    private void ShowSidebarButton(bool on)
+    {
+        SidebarButton.Width = on ? 32 : 0;
+        SidebarButton.Opacity = on ? 1 : 0;
+        SidebarButton.IsEnabled = on;
+        SidebarButton.Margin = new Thickness(0, 0, on ? 0 : -12, 0); // ohne Lücke vor dem Logo
     }
 
     public void ShowWelcome()

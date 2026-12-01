@@ -530,6 +530,13 @@ try {
     }
 
     Test "Seitenleiste einklappen, Ordner aufklappen" {
+        # Auf der Startseite gibt es keine Seitenleiste, also auch keinen Knopf dafür.
+        Show-Home
+        $hidden = Wait-For { $b = Find-One (ById "SidebarToggle") $script:Main; if (-not $b -or -not $b.Current.IsEnabled) { $true } } 5
+        Need $hidden "Auf der Startseite ist der Knopf zum Einklappen der Seitenleiste noch da" | Out-Null
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht" | Out-Null
+        Need (Wait-For { $b = Find-One (ById "SidebarToggle") $script:Main; if ($b -and $b.Current.IsEnabled) { $b } } 5) "In der Mailansicht fehlt der Knopf zum Einklappen der Seitenleiste" | Out-Null
         $toggle = Need (Find-One (ById "SidebarToggle") $script:Main) "In der Titelleiste fehlt der Knopf zum Einklappen der Seitenleiste"
         $wide = (Need (Find-One (ById "List") $script:Main) "Die Mailliste fehlt").Current.BoundingRectangle.X
         Click $toggle

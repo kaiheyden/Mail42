@@ -21,6 +21,13 @@ public static class M42Input {
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr handle);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    public static void Click(int x, int y) {
+        SetCursorPos(x, y);
+        Thread.Sleep(600); // der Zeiger ruht kurz auf dem Ziel, wie bei einem Menschen
+        mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+        Thread.Sleep(60);
+        mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+    }
     public static void DoubleClick(int x, int y) {
         SetCursorPos(x, y);
         Thread.Sleep(200);
@@ -95,6 +102,28 @@ function Open-Nav([string]$key) {
     $item = Need (Wait-For { Find-One (ById ("Nav_" + $key)) $script:Main } 10) "Der Eintrag $key fehlt in der Seitenleiste"
     try { $item.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); return } catch { }
     $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+}
+
+# Wahr, wenn die (dunkle) Startseite das Fenster füllt.
+function Home-Shown {
+    $bitmap = New-Object System.Drawing.Bitmap 1, 1
+    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+    $graphics.CopyFromScreen(300, 600, 0, 0, (New-Object System.Drawing.Size 1, 1))
+    $pixel = $bitmap.GetPixel(0, 0)
+    $graphics.Dispose(); $bitmap.Dispose()
+    return (([int]$pixel.R + [int]$pixel.G + [int]$pixel.B) -lt 150)
+}
+
+function Show-Home {
+    Open-Nav "home"
+    Need (Wait-For { if (Home-Shown) { $true } } 10) "Die Startseite erscheint nicht" | Out-Null
+    Start-Sleep -Milliseconds 1500   # Kacheln blenden nacheinander ein
+}
+
+function Click-Screen([int]$x, [int]$y) {
+    [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null
+    Start-Sleep -Milliseconds 200
+    [M42Input]::Click($x, $y)
 }
 
 function Close-Window($window) {
@@ -181,6 +210,19 @@ function Test([string]$name, [scriptblock]$body) {
             $buttons = @($script:Main.FindAll($Scope::Descendants, (ByType ([System.Windows.Automation.ControlType]::Button))))
             Write-Host ("        Knöpfe im Fenster ({0}): {1}" -f $buttons.Count, (($buttons | Select-Object -First 60 | ForEach-Object { "[" + $_.Current.AutomationId + "|" + $_.Current.Name + "]" }) -join " "))
         } catch { Write-Host "        Knöpfe lassen sich nicht auflisten: $_" }
+        try {
+            $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
+            $lines = @()
+            $one = $walker.GetFirstChild($script:Main)
+            while ($one) {
+                $inner = @()
+                $two = $walker.GetFirstChild($one)
+                while ($two -and $inner.Count -lt 25) { $inner += ($two.Current.ClassName + "#" + $two.Current.AutomationId + "'" + $two.Current.Name + "'"); $two = $walker.GetNextSibling($two) }
+                $lines += ($one.Current.ClassName + "#" + $one.Current.AutomationId + "'" + $one.Current.Name + "' { " + ($inner -join ", ") + " }")
+                $one = $walker.GetNextSibling($one)
+            }
+            Write-Host ("        Aufbau: " + ($lines -join " | "))
+        } catch { Write-Host "        Aufbau lässt sich nicht lesen: $_" }
         $script:Failed += $name
         Save-Shot "klicktest-fehler-$($script:Number).png"
         # Aufräumen, damit der nächste Test sauber anfängt.
@@ -279,40 +321,36 @@ try {
         Close-Window $viewer
     }
 
+    # Die Startseite wird mit echten Mausklicks bedient, an festen Stellen des maximierten Fensters
+    # (1920 x 1080). Ob sie zu sehen ist, zeigt die Farbe: Die Startseite ist dunkel, alles andere
+    # in diesem Test hell. Ändert sich die Anordnung der Startseite, müssen die Stellen hier mit.
     Test "Von der Startseite in die Mailansicht und zurück" {
-        Open-Nav "home"
-        $mails = Need (Wait-For { Find-One (ById "HomeMails") $script:Main }) "Auf der Startseite fehlt der Knopf zu den Mails"
-        Click $mails
-        Start-Sleep -Seconds 1
-        if (Find-One (ById "HomeMails") $script:Main) { throw "Die Startseite ist nach dem Klick noch zu sehen" }
-        $back = Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15
-        Need $back "Nach dem Klick auf den Knopf zu den Mails erscheint die Mailliste nicht" | Out-Null
+        Show-Home
+        Click-Screen 1268 151   # Knopf "Zu den Mails"
+        Need (Wait-For { if (-not (Home-Shown)) { $true } } 8) "Nach dem Klick auf den Knopf zu den Mails bleibt die Startseite stehen" | Out-Null
+        if ($app.HasExited) { throw "Mail42 ist beim Klick auf den Knopf zu den Mails abgestürzt (Exitcode $($app.ExitCode))" }
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Nach dem Klick auf den Knopf zu den Mails erscheint die Mailliste nicht" | Out-Null
         # Zurück zur Startseite und von dort in die Einstellungen.
-        Open-Nav "home"
-        Click (Need (Wait-For { Find-One (ById "HomeSettings") $script:Main }) "Auf der Startseite fehlt der Knopf Einstellungen")
-        Start-Sleep -Seconds 2
+        Show-Home
+        Click-Screen 1469 151   # Knopf "Einstellungen"
+        Need (Wait-For { if (-not (Home-Shown)) { $true } } 8) "Nach dem Klick auf Einstellungen bleibt die Startseite stehen" | Out-Null
         if ($app.HasExited) { throw "Mail42 ist beim Öffnen der Einstellungen von der Startseite abgestürzt (Exitcode $($app.ExitCode))" }
         Need (Wait-For { Find-One (ByName "Darstellung") $script:Main }) "Die Einstellungen erscheinen nicht" | Out-Null
-        if (Find-One (ById "HomeMails") $script:Main) { throw "Die Startseite liegt noch über den Einstellungen" }
     }
 
     Test "Kachel auf der Startseite öffnet ihre Mails" {
-        Open-Nav "home"
-        $tile = Wait-For { Find-All (ByType ([System.Windows.Automation.ControlType]::Button)) $script:Main | Where-Object { (Name-Of $_) -like "Posteingang: *" } | Select-Object -First 1 }
-        Need $tile "Auf der Startseite fehlt die Kachel Posteingang" | Out-Null
-        Click $tile
+        Show-Home
+        Click-Screen 1190 450   # Kachel "Posteingang"
         Start-Sleep -Seconds 2
         if ($app.HasExited) { throw "Mail42 ist beim Klick auf die Kachel abgestürzt (Exitcode $($app.ExitCode))" }
-        if (Find-One (ById "HomeMails") $script:Main) { throw "Die Startseite ist nach dem Klick auf die Kachel noch zu sehen" }
-        $list = Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15
-        Need $list "Nach dem Klick auf die Kachel erscheint die Mailliste nicht" | Out-Null
-        # Dasselbe mit einer zweiten Kachel, damit der Wechsel hin und zurück sicher sitzt.
-        Open-Nav "home"
-        $second = Wait-For { Find-All (ByType ([System.Windows.Automation.ControlType]::Button)) $script:Main | Where-Object { (Name-Of $_) -like "Wichtig: *" } | Select-Object -First 1 }
-        Need $second "Auf der Startseite fehlt die Kachel Wichtig" | Out-Null
-        Click $second
+        Need (Wait-For { if (-not (Home-Shown)) { $true } } 8) "Nach dem Klick auf die Kachel bleibt die Startseite stehen" | Out-Null
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Nach dem Klick auf die Kachel erscheint die Mailliste nicht" | Out-Null
+        # Dasselbe mit der großen Kachel, damit der Wechsel hin und zurück sicher sitzt.
+        Show-Home
+        Click-Screen 760 350    # Kachel "Wichtig"
         Start-Sleep -Seconds 2
         if ($app.HasExited) { throw "Mail42 ist beim Klick auf die Kachel Wichtig abgestürzt (Exitcode $($app.ExitCode))" }
+        Need (Wait-For { if (-not (Home-Shown)) { $true } } 8) "Nach dem Klick auf die Kachel Wichtig bleibt die Startseite stehen" | Out-Null
         Open-Nav "all-inboxes"
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
     }

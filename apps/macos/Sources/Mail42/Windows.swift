@@ -10,7 +10,7 @@ import WebKit
 final class MessageWindow: NSObject, NSWindowDelegate {
     private static var open: [MessageWindow] = []
     private let window: NSWindow
-    private let model = ReaderModel()
+    private let model: ReaderModel
     let messageId: Int64
 
     @MainActor
@@ -33,6 +33,7 @@ final class MessageWindow: NSObject, NSWindowDelegate {
     @MainActor
     private init(_ row: MessageRow) {
         messageId = row.id
+        model = ReaderModel()
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1200, height: 900)
         let size = NSSize(width: min(900, screen.width * 0.9), height: min(820, screen.height * 0.9))
         window = NSWindow(contentRect: NSRect(origin: .zero, size: size),

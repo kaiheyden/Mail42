@@ -795,3 +795,19 @@ pub struct Contact {
     pub section: String,
     pub book_name: String,
 }
+
+/// Eine Verbindung zu einem Server mit Kalendern und Adressbüchern (CalDAV, CardDAV).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct DavConnection {
+    pub id: i64,
+    /// Name des Servers.
+    pub name: String,
+    pub url: String,
+    pub username: String,
+    pub calendars: u32,
+    pub address_books: u32,
+    /// „Abgeglichen vor 3 Minuten“ oder „Noch nicht abgeglichen“.
+    pub last_sync_label: String,
+    /// Warum der letzte Abgleich gescheitert ist. Sonst leer.
+    pub error: String,
+}

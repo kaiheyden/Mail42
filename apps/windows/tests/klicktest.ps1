@@ -920,6 +920,30 @@ try {
         Need (Wait-For { $n = @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "CalEvent_*" }).Count; if ($n -ge $chips.Count) { $true } } 6) "Nach dem Einblenden von 'Team' fehlen Termine" | Out-Null
     }
 
+    Test "Kalender und Kontakte: Server verbinden zeigt klare Meldungen" {
+        function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
+        Open-Nav "calendar"
+        Click (Need (Wait-For { Find-One (ById "CalendarServers") $script:Main } 10) "Im Kalender fehlt 'Server verbinden'")
+        $connect = Need (Wait-For { Find-One (ById "ServerConnect") $script:Main } 8) "Der Dialog für Server öffnet sich nicht"
+        # Ohne Adresse: sofort ein Hinweis.
+        Click $connect
+        Need (Wait-For { $t = Find-One (ById "ServerStatus") $script:Main; if ($t -and (Name-Of $t) -like "*Adresse*") { $t } } 6) "Ohne Adresse kommt kein Hinweis" | Out-Null
+        # Ein Server, den es nicht gibt: verständliche Meldung, nichts wird angelegt.
+        Set-Value (Need (Find-One (ById "ServerAddress") $script:Main) "Das Feld für die Adresse fehlt") "http://127.0.0.1:9/"
+        Set-Value (Need (Find-One (ById "ServerUser") $script:Main) "Das Feld für den Benutzernamen fehlt") "klicktest"
+        Click $connect
+        Need (Wait-For { $t = Find-One (ById "ServerStatus") $script:Main; if ($t -and (Name-Of $t) -like "*nicht erreichbar*") { $t } } 60) "Ein nicht erreichbarer Server gibt keine klare Meldung" | Out-Null
+        Save-Shot "server-verbinden.png"
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Fertig")) $script:Main) "Im Server-Dialog fehlt 'Fertig'")
+        Need (Wait-For { if (-not (Find-One (ById "ServerConnect") $script:Main)) { $true } } 6) "Der Server-Dialog schließt sich nicht" | Out-Null
+        # Derselbe Dialog aus den Kontakten.
+        Open-Nav "contacts"
+        Click (Need (Wait-For { Find-One (ById "ContactServers") $script:Main } 10) "In den Kontakten fehlt 'Server'")
+        Need (Wait-For { Find-One (ById "ServerConnect") $script:Main } 8) "Der Dialog für Server öffnet sich aus den Kontakten nicht" | Out-Null
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Fertig")) $script:Main) "Im Server-Dialog fehlt 'Fertig'")
+        Need (Wait-For { if (-not (Find-One (ById "ServerConnect") $script:Main)) { $true } } 6) "Der Server-Dialog schließt sich nicht" | Out-Null
+    }
+
     Test "Einladung zusagen und Termin aus einer Mail machen" {
         Open-Nav "all-inboxes"
         $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "*Einladung: Baubesprechung*" } | Select-Object -First 1 } 15) "Die Beispiel-Einladung steht nicht in der Liste"

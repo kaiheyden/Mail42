@@ -366,6 +366,8 @@ impl Store {
                      etag TEXT NOT NULL DEFAULT '',
                      dirty INTEGER NOT NULL DEFAULT 0,
                      deleted INTEGER NOT NULL DEFAULT 0,
+                     raw TEXT NOT NULL DEFAULT '',
+                     override_of TEXT NOT NULL DEFAULT '',
                      UNIQUE(calendar_id, uid)
                  );
                  CREATE INDEX IF NOT EXISTS events_by_time ON events(start_ts);

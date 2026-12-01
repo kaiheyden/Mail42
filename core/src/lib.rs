@@ -11,6 +11,7 @@ uniffi::setup_scaffolding!();
 mod calendar;
 mod compose;
 mod contacts;
+mod dav;
 mod demo;
 mod drafts;
 mod engine;

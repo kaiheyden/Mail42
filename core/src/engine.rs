@@ -570,6 +570,9 @@ impl MailEngine {
                 Err(e) => report.errors.push(format!("{}: {e}", a.name)),
             }
         }
+        // Kalender und Adressbücher von Servern gleich mit abgleichen.
+        let (_, errors) = crate::dav::sync_all(&self.store);
+        report.errors.extend(errors);
         report
     }
 
@@ -2015,6 +2018,53 @@ impl MailEngine {
         Ok(SendOutcome {
             message: format!("{placed}, Antwort gesendet"),
             warning: String::new(),
+        })
+    }
+
+    /// Verbindungen zu Servern mit Kalendern und Adressbüchern (CalDAV, CardDAV).
+    pub fn dav_connections(&self) -> Result<Vec<DavConnection>> {
+        crate::dav::connections(&self.store())
+    }
+
+    /// Verbindet einen Server: prüft die Anmeldung, findet Kalender und Adressbücher und holt alles einmal.
+    /// `url` ist die Adresse des Servers, z. B. `cloud.firma.de` oder die volle Adresse aus dessen Einstellungen.
+    pub fn add_dav_connection(
+        &self,
+        url: String,
+        username: String,
+        password: String,
+    ) -> Result<DavConnection> {
+        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
+        let id = crate::dav::add(&self.store, &url, &username, &password)?;
+        crate::dav::connections(&self.store())?
+            .into_iter()
+            .find(|c| c.id == id)
+            .ok_or_else(|| Mail42Error::NotFound("Die Verbindung wurde nicht gespeichert.".into()))
+    }
+
+    /// Trennt die Verbindung. Ihre Kalender und Adressbücher verschwinden aus Mail42, auf dem Server bleibt alles.
+    pub fn remove_dav_connection(&self, connection_id: i64) -> Result<()> {
+        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
+        crate::dav::remove(&self.store(), connection_id)
+    }
+
+    /// Gleicht Kalender und Adressbücher jetzt mit ihren Servern ab und sagt in einem Satz, was passiert ist.
+    pub fn sync_calendars(&self) -> Result<String> {
+        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
+        if crate::dav::connections(&self.store())?.is_empty() {
+            return Ok(
+                "Kein Server verbunden. Kalender und Kontakte liegen nur auf diesem Gerät.".into(),
+            );
+        }
+        let (moved, errors) = crate::dav::sync_all(&self.store);
+        if let Some(first) = errors.into_iter().next() {
+            return Err(Mail42Error::Connection(first));
+        }
+        let changes = moved.pulled + moved.pushed + moved.removed;
+        Ok(match changes {
+            0 => "Alles aktuell".into(),
+            1 => "1 Änderung abgeglichen".into(),
+            n => format!("{n} Änderungen abgeglichen"),
         })
     }
 

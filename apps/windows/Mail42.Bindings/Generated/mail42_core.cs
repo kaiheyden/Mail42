@@ -7164,6 +7164,10 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
 /// <param name="important">
 /// Für den Filter „Wichtig“: markiert oder wartet auf eine Antwort von dir.
 /// </param>
+/// <param name="bulk">
+/// Fokus-Posteingang: Newsletter oder Werbung, gehört in den Bereich „Sonstige“.
+/// Nur im Eingang gesetzt und nur, solange der Fokus-Posteingang an ist.
+/// </param>
 /// <param name="thread_id">
 /// Kennung der Unterhaltung: Mails mit derselben Kennung gehören zusammen (Antworten aufeinander).
 /// </param>
@@ -7199,6 +7203,11 @@ public record MessageRow (
     /// </summary>
     bool @important, 
     /// <summary>
+    /// Fokus-Posteingang: Newsletter oder Werbung, gehört in den Bereich „Sonstige“.
+    /// Nur im Eingang gesetzt und nur, solange der Fokus-Posteingang an ist.
+    /// </summary>
+    bool @bulk, 
+    /// <summary>
     /// Kennung der Unterhaltung: Mails mit derselben Kennung gehören zusammen (Antworten aufeinander).
     /// </summary>
     string @threadId
@@ -7227,6 +7236,7 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             @categories: FfiConverterSequenceTypeCategory.INSTANCE.Read(stream),
             @section: FfiConverterString.INSTANCE.Read(stream),
             @important: FfiConverterBoolean.INSTANCE.Read(stream),
+            @bulk: FfiConverterBoolean.INSTANCE.Read(stream),
             @threadId: FfiConverterString.INSTANCE.Read(stream)
         );
     }
@@ -7250,6 +7260,7 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             + FfiConverterSequenceTypeCategory.INSTANCE.AllocationSize(value.@categories)
             + FfiConverterString.INSTANCE.AllocationSize(value.@section)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@important)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@bulk)
             + FfiConverterString.INSTANCE.AllocationSize(value.@threadId);
     }
 
@@ -7271,6 +7282,7 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             FfiConverterSequenceTypeCategory.INSTANCE.Write(value.@categories, stream);
             FfiConverterString.INSTANCE.Write(value.@section, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@important, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@bulk, stream);
             FfiConverterString.INSTANCE.Write(value.@threadId, stream);
     }
 }

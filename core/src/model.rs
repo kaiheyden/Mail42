@@ -248,6 +248,9 @@ pub struct MessageRow {
     pub section: String,
     /// Für den Filter „Wichtig“: markiert oder wartet auf eine Antwort von dir.
     pub important: bool,
+    /// Fokus-Posteingang: Newsletter oder Werbung, gehört in den Bereich „Sonstige“.
+    /// Nur im Eingang gesetzt und nur, solange der Fokus-Posteingang an ist.
+    pub bulk: bool,
     /// Kennung der Unterhaltung: Mails mit derselben Kennung gehören zusammen (Antworten aufeinander).
     pub thread_id: String,
 }

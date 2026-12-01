@@ -52,6 +52,7 @@ public sealed partial class MailView : UserControl
         (_sort switch { "oldest" => SortOldest, "sender" => SortSender, "subject" => SortSubject, _ => SortNewest }).IsChecked = true;
         _threads = AppCore.Engine.UiState("threads") == "1";
         ThreadsToggle.IsChecked = _threads;
+        FocusToggle.IsChecked = AppCore.Engine.UiState("focus") != "0";
         MessageItem.Compact = ThemeService.Settings.density == Density.Compact;
         MessageItem.PreviewLineCount = int.TryParse(AppCore.Engine.UiState("preview_lines"), out var lines) && lines is >= 0 and <= 3 ? lines : 2;
         (MessageItem.PreviewLineCount switch { 0 => Preview0, 1 => Preview1, 3 => Preview3, _ => Preview2 }).IsChecked = true;
@@ -124,17 +125,25 @@ public sealed partial class MailView : UserControl
 
     private static bool SameRow(MessageRow row, MessageItem item) =>
         row.id == item.Id && row.unread == item.Unread && row.flagged == item.Flagged && row.answered == item.Row.answered
-        && row.section == item.Row.section && row.dateLabel == item.Row.dateLabel && row.important == item.Row.important
+        && row.section == item.Row.section && row.dateLabel == item.Row.dateLabel && row.important == item.Row.important && row.bulk == item.Row.bulk
         && row.categories.Count == item.Row.categories.Count;
 
     /// <summary>Liste nach dem gewählten Filter (Alle, Ungelesen, Wichtig) und in Gruppen anzeigen.</summary>
     private void ShowItems(ICollection<long> keep)
     {
+        // Fokus-Posteingang: Der Kern kennzeichnet Newsletter und Werbung, sie liegen unter „Sonstige“.
+        var other = _all.Count(i => i.Row.bulk);
+        if (_filter == "other" && other == 0) _filter = "all";
+        ChipOther.Visibility = Ui.Visible(other > 0);
+        ChipOther.Content = other > 0 ? $"Sonstige {other}" : "Sonstige";
+        ChipAll.Content = other > 0 ? "Fokus" : "Alle";
+        UpdateChips();
         _items = _filter switch
         {
             "unread" => _all.Where(i => i.Unread).ToList(),
             "important" => _all.Where(i => i.Row.important).ToList(),
-            _ => _all,
+            "other" => _all.Where(i => i.Row.bulk).ToList(),
+            _ => other > 0 ? _all.Where(i => !i.Row.bulk).ToList() : _all,
         };
         // Der Kern liefert die Zeilen nach Gruppen und neueste zuerst. Andere Reihenfolgen entstehen hier.
         Func<MessageItem, string> section = i => i.Row.section;
@@ -392,10 +401,25 @@ public sealed partial class MailView : UserControl
         ShowItems(Selected.Select(i => i.Id).ToHashSet());
     }
 
+    /// <summary>Fokus-Posteingang ein- oder ausschalten; der Kern sortiert, die Liste lädt neu.</summary>
+    private async void Focus_Click(object sender, RoutedEventArgs e)
+    {
+        var value = FocusToggle.IsChecked ? "1" : "0";
+        try
+        {
+            await AppCore.Run(en => en.SetUiState("focus", value));
+            await RefreshAsync(rebuild: true);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Fokus-Posteingang: " + ex);
+        }
+    }
+
     private void UpdateChips()
     {
         var colors = ThemeService.For(ActualTheme).colors;
-        foreach (var chip in new[] { ChipAll, ChipUnread, ChipImportant })
+        foreach (var chip in new[] { ChipAll, ChipOther, ChipUnread, ChipImportant })
         {
             var active = (string)chip.Tag == _filter;
             chip.Background = Ui.Brush(active ? colors.surfaceStrong : colors.list);

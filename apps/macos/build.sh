@@ -62,6 +62,12 @@ echo "== Mail42.dmg"
 stage="$(mktemp -d)"
 cp -R "$app" "$stage/"
 ln -s /Applications "$stage/Programme"
-hdiutil create -volname "Mail42" -srcfolder "$stage" -ov -format UDZO "$dist/Mail42.dmg"
+# hdiutil meldet auf den GitHub-Rechnern ab und zu „Resource busy“: dann kurz warten und noch einmal.
+for try in 1 2 3 4 5; do
+  if hdiutil create -volname "Mail42" -srcfolder "$stage" -ov -format UDZO "$dist/Mail42.dmg"; then break; fi
+  if [ "$try" = 5 ]; then exit 1; fi
+  echo "hdiutil: neuer Versuch in $((try * 5)) s"
+  sleep $((try * 5))
+done
 ls -la "$dist"
 echo "Fertig: $dist/Mail42.dmg"

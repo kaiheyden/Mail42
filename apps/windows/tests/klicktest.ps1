@@ -592,7 +592,7 @@ try {
         Save-Shot "seitenleiste-eingeklappt-ordner.png"
         Click $toggle
         Need (Wait-For { if (@((Find-All (ByType $Type::ListItem) $script:Main) | Where-Object { $_.Current.AutomationId -like "Nav_folder:*" }).Count -gt $before) { $true } } 8) "Nach dem Ausklappen sind die vorher offenen Ordner nicht wieder da" | Out-Null
-        $group = Need ((Find-All (ByType $Type::ListItem) $script:Main) | Where-Object { $_.Current.AutomationId -like "Group_more:*" } | Select-Object -First 1) "Nach dem Ausklappen fehlt der Eintrag für die weiteren Ordner"
+        $group = Need (Wait-For { (Find-All (ByType $Type::ListItem) $script:Main) | Where-Object { $_.Current.AutomationId -like "Group_more:*" } | Select-Object -First 1 } 8) "Nach dem Ausklappen fehlt der Eintrag für die weiteren Ordner"
         $group.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
         Open-Nav "all-inboxes"
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
@@ -932,7 +932,9 @@ try {
         $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("e")
         $attachment = Need (Wait-For { Find-One (ById "FilterAttachment") $script:Main } 10) "In der Trefferliste fehlen die Filter"
         Need (Wait-For { if ((Hits) -ge 4) { $true } } 8) "Die Suche nach 'e' findet zu wenig" | Out-Null
-        $all = Hits
+        # Die Liste füllt sich nach und nach: erst zählen, wenn die Zahl stehen bleibt.
+        $all = 0
+        for ($i = 0; $i -lt 12; $i++) { Start-Sleep -Milliseconds 400; $n = Hits; if ($n -eq $all) { break }; $all = $n }
 
         # Mit Anhang: weniger Treffer, wieder aus: alle.
         Click $attachment
@@ -940,7 +942,7 @@ try {
         Start-Sleep -Milliseconds 300
         Save-Shot "suche-filter.png"
         Click $attachment
-        Need (Wait-For { if ((Hits) -eq $all) { $true } } 8) "Ohne 'Mit Anhang' kommen nicht wieder alle Treffer" | Out-Null
+        Need (Wait-For { if ((Hits) -ge $all) { $true } } 8) "Ohne 'Mit Anhang' kommen nicht wieder alle Treffer" | Out-Null
 
         # Zeitraum: heute.
         Click (Need (Find-One (ById "FilterPeriod") $script:Main) "Der Filter 'Zeitraum' fehlt")

@@ -108,6 +108,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Startet die App? Bildschirmfotos im Emulator
+        timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34

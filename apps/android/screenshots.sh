@@ -13,17 +13,19 @@ adb shell settings put global animator_duration_scale 1
 fail=0
 shot() {
   local name="$1"; shift
-  adb shell pm clear de.klug.mail42 >/dev/null
-  adb logcat -c
-  adb shell am start -W -n de.klug.mail42/.MainActivity --ez demo true "$@" >/dev/null
+  # Jeder Schritt mit Zeitlimit: ein hängender Emulator soll den Bau nicht eine halbe Stunde aufhalten.
+  timeout 30 adb shell am force-stop de.klug.mail42
+  timeout 60 adb shell pm clear de.klug.mail42 >/dev/null || echo "pm clear hing ($name)"
+  timeout 15 adb logcat -c
+  timeout 60 adb shell am start -W -n de.klug.mail42/.MainActivity --ez demo true "$@" >/dev/null || echo "Start hing ($name)"
   sleep "${WAIT:-6}"
-  if ! adb shell pidof de.klug.mail42 >/dev/null; then
+  if ! timeout 30 adb shell pidof de.klug.mail42 >/dev/null; then
     echo "::error::Mail42 läuft nicht mehr (Ansicht $name)"
-    adb logcat -d -t 300 | grep -E "AndroidRuntime|Mail42|FATAL|jna|uniffi" | tail -80
+    timeout 30 adb logcat -d -t 300 | grep -E "AndroidRuntime|Mail42|FATAL|jna|uniffi" | tail -80
     fail=1
     return
   fi
-  adb exec-out screencap -p > "screenshots/$name.png"
+  timeout 60 adb exec-out screencap -p > "screenshots/$name.png"
   echo "M42SHOT-BEGIN $name"
   base64 -w 0 "screenshots/$name.png"; echo
   echo "M42SHOT-END $name"

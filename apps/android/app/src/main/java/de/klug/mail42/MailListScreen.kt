@@ -181,6 +181,8 @@ fun MailListScreen(model: AppModel) {
                         LazyColumn(Modifier.fillMaxSize()) {
                             var lastSection = ""
                             for (row in rows) {
+                                // Dünner, dezenter Strich zwischen zwei Mails derselben Gruppe, eingerückt bis zum Text.
+                                val divider = row.section == lastSection
                                 if (row.section != lastSection && row.section.isNotEmpty()) {
                                     val title = row.section
                                     item(key = "s-$title-${row.id}") {
@@ -188,7 +190,12 @@ fun MailListScreen(model: AppModel) {
                                     }
                                 }
                                 lastSection = row.section
-                                item(key = row.id) { SwipeRow(model, row) }
+                                item(key = row.id) {
+                                    Column {
+                                        if (divider) Box(Modifier.fillMaxWidth().background(p.list).padding(start = 40.dp).height(0.6.dp).background(p.separator.copy(alpha = 0.7f)))
+                                        SwipeRow(model, row)
+                                    }
+                                }
                             }
                             item { Spacer(Modifier.height(96.dp).navigationBarsPadding()) }
                         }

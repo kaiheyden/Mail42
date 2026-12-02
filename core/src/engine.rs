@@ -940,7 +940,13 @@ impl MailEngine {
     }
 
     fn message_detail(&self, message_id: i64, dark: bool, images: bool) -> Result<MessageDetail> {
-        let (row, _account, raw) = self.loaded(message_id)?;
+        let (row, account, raw) = self.loaded(message_id)?;
+        // Erst holen, dann öffnen: Das Öffnen braucht die Datenbank selbst noch einmal.
+        let stored = self.store().raw(message_id)?;
+        let protection = match stored {
+            Some(stored) => self.unlocked(account.id, stored).1,
+            None => Protection::default(),
+        };
         let theme = self.theme(dark);
         let (sender_trusted, own_names, own_addresses) = {
             let s = self.store();
@@ -1020,6 +1026,7 @@ impl MailEngine {
             flagged: row.flagged,
             unsubscribe,
             invitation: self.invitation_of(&row, &raw),
+            protection,
         })
     }
 
@@ -1245,10 +1252,7 @@ impl MailEngine {
 
     /// Inhalt des n-ten Anhangs einer Nachricht (Reihenfolge wie in `MessageDetail.attachments`).
     pub fn attachment(&self, message_id: i64, index: u32) -> Result<AttachmentData> {
-        let raw = self
-            .store()
-            .raw(message_id)?
-            .ok_or_else(|| Mail42Error::NotFound("Nachricht nicht geladen".into()))?;
+        let (_row, _account, raw) = self.loaded(message_id)?;
         let (name, data) = mime::attachment(&raw, index as usize)
             .ok_or_else(|| Mail42Error::NotFound(format!("Anhang {index}")))?;
         // Keine Pfadbestandteile aus fremden Mails übernehmen.
@@ -3007,7 +3011,57 @@ impl MailEngine {
                 r
             }
         };
+        let (raw, _) = self.unlocked(account.id, raw);
         Ok((row, account, raw))
+    }
+
+    /// Öffnet eine verschlüsselte Mail mit dem Schlüssel des Kontos. Auf der Platte bleibt sie
+    /// verschlüsselt. Gewöhnliche Mails kommen unverändert zurück.
+    fn unlocked(&self, account_id: i64, raw: Vec<u8>) -> (Vec<u8>, Protection) {
+        // Der schnelle Blick spart bei gewöhnlichen Mails das Zerlegen.
+        let has = |needle: &[u8]| {
+            raw.windows(needle.len())
+                .any(|w| w.eq_ignore_ascii_case(needle))
+        };
+        if !has(b"-----BEGIN PGP MESSAGE-----") && !has(b"application/pgp-encrypted") {
+            return (raw, Protection::default());
+        }
+        let (secret, keys) = {
+            let s = self.store();
+            (
+                secrets::password(&s, pgp_secret_id(account_id)).ok(),
+                s.pgp_keys().unwrap_or_default(),
+            )
+        };
+        let known: Vec<String> = keys.iter().map(|k| k.armored.clone()).collect();
+        let Some((plain, p)) = crate::pgp::unwrap_mail(&raw, secret.as_deref(), &known) else {
+            return (raw, Protection::default());
+        };
+        let signer = p
+            .signed_by
+            .as_ref()
+            .and_then(|f| keys.iter().find(|k| &k.fingerprint == f))
+            .map(|k| k.user_id.clone())
+            .unwrap_or_default();
+        let note = if !p.problem.is_empty() {
+            p.problem.clone()
+        } else if !p.signed {
+            "Diese Mail kam verschlüsselt an.".to_string()
+        } else if signer.is_empty() {
+            "Diese Mail kam verschlüsselt an. Die Unterschrift lässt sich nicht prüfen, weil der Schlüssel des Absenders fehlt.".to_string()
+        } else {
+            format!("Diese Mail kam verschlüsselt an. Die Unterschrift von {signer} ist gültig.")
+        };
+        (
+            plain,
+            Protection {
+                encrypted: true,
+                readable: p.problem.is_empty(),
+                signed: p.signed,
+                signer,
+                note,
+            },
+        )
     }
 
     fn derived(&self, message_id: i64, kind: DraftKind) -> Result<Draft> {
@@ -3578,6 +3632,65 @@ mod tests {
         assert!(back.own);
         e.pgp_remove_key(key.fingerprint).unwrap();
         assert_eq!(e.pgp_keys().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn encrypted_mail_opens_with_the_account_key() {
+        let (e, _d) = engine();
+        e.add_demo_account().unwrap();
+        let account = e.accounts().unwrap()[0].clone();
+        let mail = e.messages("all-inboxes".into(), None).unwrap()[0].clone();
+        assert_eq!(
+            e.message(mail.id, false).unwrap().protection,
+            Protection::default()
+        );
+
+        let own = e.pgp_create_key(account.id).unwrap();
+        let anna = crate::pgp::generate("Anna Schmidt", "anna@bau-schmidt.example").unwrap();
+        let inner = "Content-Type: multipart/mixed; boundary=\"x\"\r\n\r\n--x\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nStreng vertraulich: Tor 3\r\n--x\r\nContent-Type: application/pdf; name=\"plan.pdf\"\r\nContent-Disposition: attachment; filename=\"plan.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0=\r\n--x--\r\n";
+        let sealed = crate::pgp::seal(
+            &[e.pgp_public_text(own.fingerprint).unwrap()],
+            Some(&anna.secret),
+            inner.as_bytes(),
+        )
+        .unwrap();
+        let raw = format!(
+            "From: Anna <anna@bau-schmidt.example>\r\nTo: {}\r\nSubject: Zugang\r\nMIME-Version: 1.0\r\nContent-Type: multipart/encrypted; protocol=\"application/pgp-encrypted\"; boundary=\"enc\"\r\n\r\n--enc\r\nContent-Type: application/pgp-encrypted\r\n\r\nVersion: 1\r\n--enc\r\nContent-Type: application/octet-stream\r\n\r\n{sealed}\r\n--enc--\r\n",
+            account.email
+        );
+        e.store().set_raw(mail.id, raw.as_bytes()).unwrap();
+
+        // Der Schlüssel der Absenderin fehlt noch: lesbar, Unterschrift offen.
+        let detail = e.message(mail.id, false).unwrap();
+        assert!(detail.plain_text.contains("Streng vertraulich: Tor 3"));
+        assert_eq!(detail.attachments.len(), 1);
+        assert!(
+            detail.protection.encrypted && detail.protection.readable && detail.protection.signed
+        );
+        assert_eq!(detail.protection.signer, "");
+        assert!(detail
+            .protection
+            .note
+            .contains("Schlüssel des Absenders fehlt"));
+        assert_eq!(e.attachment(mail.id, 0).unwrap().name, "plan.pdf");
+        // Auf der Platte bleibt die Mail verschlüsselt.
+        let stored = e.store().raw(mail.id).unwrap().unwrap();
+        assert!(!String::from_utf8_lossy(&stored).contains("Tor 3"));
+
+        e.pgp_import_public(anna.public).unwrap();
+        let detail = e.message(mail.id, false).unwrap();
+        assert_eq!(
+            detail.protection.signer,
+            "Anna Schmidt <anna@bau-schmidt.example>"
+        );
+        assert!(detail.protection.note.contains("ist gültig"));
+
+        // Ohne eigenen Schlüssel sagt Mail42 klar, woran es liegt.
+        let own = e.pgp_own_key(account.id).unwrap().unwrap();
+        e.pgp_remove_key(own.fingerprint).unwrap();
+        let detail = e.message(mail.id, false).unwrap();
+        assert!(detail.protection.encrypted && !detail.protection.readable);
+        assert!(detail.protection.note.contains("kein eigener Schlüssel"));
     }
 
     #[test]

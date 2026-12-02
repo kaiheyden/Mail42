@@ -288,6 +288,138 @@ pub(crate) fn open(secret: Option<&str>, known: &[String], armored: &str) -> Res
     })
 }
 
+/// Was Mail42 über den Schutz einer Mail weiß.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Protection {
+    pub encrypted: bool,
+    pub signed: bool,
+    /// Fingerabdruck des Schlüssels, dessen Unterschrift stimmt.
+    pub signed_by: Option<String>,
+    /// Warum die Mail nicht geöffnet werden konnte. Leer, wenn alles geklappt hat.
+    pub problem: String,
+}
+
+const ARMOR_BEGIN: &str = "-----BEGIN PGP MESSAGE-----";
+const ARMOR_END: &str = "-----END PGP MESSAGE-----";
+
+fn armor_in(text: &str) -> Option<&str> {
+    let a = text.find(ARMOR_BEGIN)?;
+    let b = text[a..].find(ARMOR_END)? + a + ARMOR_END.len();
+    Some(&text[a..b])
+}
+
+/// Kopfzeilen und Rest einer Mail trennen. Der Rest beginnt nach der Leerzeile.
+fn split_head(raw: &[u8]) -> (&[u8], &[u8]) {
+    let crlf = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .map(|i| (i + 2, i + 4));
+    let lf = raw
+        .windows(2)
+        .position(|w| w == b"\n\n")
+        .map(|i| (i + 1, i + 2));
+    let cut = match (crlf, lf) {
+        (Some(a), Some(b)) => Some(if a.0 < b.0 { a } else { b }),
+        (a, b) => a.or(b),
+    };
+    match cut {
+        Some((head, body)) => (&raw[..head], &raw[body..]),
+        None => (raw, &[]),
+    }
+}
+
+/// Kopfzeilen ohne die genannten (klein geschrieben, mit Doppelpunkt), samt Fortsetzungszeilen.
+fn head_without(head: &[u8], drop: &dyn Fn(&str) -> bool) -> Vec<u8> {
+    let mut out = Vec::with_capacity(head.len());
+    let mut skipping = false;
+    for line in head.split_inclusive(|b| *b == b'\n') {
+        let continued = line.first().is_some_and(|b| *b == b' ' || *b == b'\t');
+        if !continued {
+            let name = String::from_utf8_lossy(line.split(|b| *b == b':').next().unwrap_or(&[]))
+                .trim()
+                .to_lowercase();
+            skipping = drop(&name);
+        }
+        if !skipping {
+            out.extend_from_slice(line);
+        }
+    }
+    if !out.ends_with(b"\n") && !out.is_empty() {
+        out.extend_from_slice(b"\r\n");
+    }
+    out
+}
+
+/// Öffnet eine verschlüsselte Mail (PGP/MIME oder PGP-Text im Mailtext) und baut daraus eine
+/// normale Mail mit den ursprünglichen Kopfzeilen. `None`, wenn die Mail nicht verschlüsselt ist.
+/// Klappt das Öffnen nicht, kommt die Mail unverändert zurück und `problem` sagt, warum.
+pub(crate) fn unwrap_mail(
+    raw: &[u8],
+    secret: Option<&str>,
+    known: &[String],
+) -> Option<(Vec<u8>, Protection)> {
+    let message = crate::mime::parse(raw)?;
+    let is_pgp_mime = mail_parser::MimeHeaders::is_content_type(&message, "multipart", "encrypted");
+    let armored: String = if is_pgp_mime {
+        message
+            .parts
+            .iter()
+            .find_map(|p| armor_in(&String::from_utf8_lossy(p.contents())).map(str::to_string))?
+    } else {
+        armor_in(&message.body_text(0)?)?.to_string()
+    };
+    let opened = match open(secret, known, &armored) {
+        Ok(o) => o,
+        Err(e) => {
+            let problem = match e {
+                Mail42Error::InvalidInput(text) => text,
+                other => other.to_string(),
+            };
+            return Some((
+                raw.to_vec(),
+                Protection {
+                    encrypted: true,
+                    problem,
+                    ..Protection::default()
+                },
+            ));
+        }
+    };
+    let (head, _) = split_head(raw);
+    let mut out;
+    if is_pgp_mime {
+        // Der Inhalt ist selbst ein Mailteil mit eigenen Kopfzeilen. Manche Programme legen den
+        // echten Betreff nur dort hinein.
+        let (inner_head, _) = split_head(&opened.data);
+        let inner_head = String::from_utf8_lossy(inner_head).to_lowercase();
+        let inner_subject = inner_head.starts_with("subject:") || inner_head.contains("\nsubject:");
+        out = head_without(head, &|name| {
+            name.starts_with("content-")
+                || name == "mime-version"
+                || (inner_subject && name == "subject")
+        });
+        out.extend_from_slice(b"MIME-Version: 1.0\r\n");
+        out.extend_from_slice(&opened.data);
+    } else {
+        out = head_without(head, &|name| {
+            name.starts_with("content-") || name == "mime-version"
+        });
+        out.extend_from_slice(
+            b"MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n",
+        );
+        out.extend_from_slice(&opened.data);
+    }
+    Some((
+        out,
+        Protection {
+            encrypted: true,
+            signed: opened.signed,
+            signed_by: opened.signed_by,
+            problem: String::new(),
+        },
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -497,5 +629,71 @@ mod tests {
 
         // Kais geheimer Schlüssel lässt sich in GnuPG einlesen (Umzug auf ein anderes Programm).
         gpg(&["--import"], &kai.secret);
+    }
+
+    #[test]
+    fn encrypted_mails_become_readable_mails() {
+        let kai = generate("Kai", "kai@mail42.example").unwrap();
+        let anna = generate("Anna", "anna@bau-schmidt.example").unwrap();
+        let inner = "Subject: Angebot Kameras\r\nContent-Type: multipart/mixed; boundary=\"x\"\r\n\r\n--x\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nGeheime Grüße aus Köln\r\n--x\r\nContent-Type: application/pdf; name=\"plan.pdf\"\r\nContent-Disposition: attachment; filename=\"plan.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0=\r\n--x--\r\n";
+        let sealed = seal(
+            std::slice::from_ref(&kai.public),
+            Some(&anna.secret),
+            inner.as_bytes(),
+        )
+        .unwrap();
+        let raw = format!(
+            "From: Anna <anna@bau-schmidt.example>\r\nTo: kai@mail42.example\r\nSubject: ...\r\nDate: Wed, 2 Dec 2026 10:00:00 +0100\r\nMIME-Version: 1.0\r\nContent-Type: multipart/encrypted;\r\n protocol=\"application/pgp-encrypted\"; boundary=\"enc\"\r\n\r\n--enc\r\nContent-Type: application/pgp-encrypted\r\n\r\nVersion: 1\r\n--enc\r\nContent-Type: application/octet-stream; name=\"encrypted.asc\"\r\n\r\n{sealed}\r\n--enc--\r\n"
+        );
+        let (plain, protection) = unwrap_mail(
+            raw.as_bytes(),
+            Some(&kai.secret),
+            std::slice::from_ref(&anna.public),
+        )
+        .unwrap();
+        assert!(protection.encrypted && protection.signed);
+        assert_eq!(
+            protection.signed_by.as_deref(),
+            Some(anna.fingerprint.as_str())
+        );
+        assert_eq!(protection.problem, "");
+        let m = crate::mime::parse(&plain).unwrap();
+        assert_eq!(m.subject(), Some("Angebot Kameras"));
+        assert_eq!(
+            m.from().unwrap().first().unwrap().address(),
+            Some("anna@bau-schmidt.example")
+        );
+        assert!(m.body_text(0).unwrap().contains("Geheime Grüße aus Köln"));
+        assert_eq!(crate::mime::attachment_list(&plain).len(), 1);
+
+        // Ohne passenden Schlüssel bleibt die Mail, wie sie ist, mit einem klaren Satz dazu.
+        let (same, protection) = unwrap_mail(raw.as_bytes(), None, &[]).unwrap();
+        assert_eq!(same, raw.as_bytes());
+        assert!(protection.encrypted);
+        assert!(protection.problem.contains("kein eigener Schlüssel"));
+        let (_, protection) = unwrap_mail(raw.as_bytes(), Some(&anna.secret), &[]).unwrap();
+        assert!(protection.problem.contains("nicht entschlüsseln"));
+
+        // PGP-Text mitten im normalen Mailtext.
+        let sealed = seal(
+            std::slice::from_ref(&kai.public),
+            None,
+            "Kurz und geheim: 4711".as_bytes(),
+        )
+        .unwrap();
+        let raw = format!("From: anna@bau-schmidt.example\nTo: kai@mail42.example\nSubject: Code\nContent-Type: text/plain\n\nHallo,\n\n{sealed}\n");
+        let (plain, protection) = unwrap_mail(raw.as_bytes(), Some(&kai.secret), &[]).unwrap();
+        assert!(protection.encrypted && !protection.signed);
+        let m = crate::mime::parse(&plain).unwrap();
+        assert_eq!(m.subject(), Some("Code"));
+        assert_eq!(m.body_text(0).unwrap().trim(), "Kurz und geheim: 4711");
+
+        // Normale Mails bleiben unberührt.
+        assert!(unwrap_mail(
+            b"From: a@b.example\r\nSubject: Hallo\r\n\r\nNur Text\r\n",
+            Some(&kai.secret),
+            &[]
+        )
+        .is_none());
     }
 }

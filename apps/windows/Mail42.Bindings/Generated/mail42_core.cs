@@ -8075,6 +8075,9 @@ class FfiConverterTypeLaterOption: FfiConverterRustBuffer<LaterOption> {
 /// <param name="invitation">
 /// Die Termineinladung in dieser Mail, wenn sie eine enthält.
 /// </param>
+/// <param name="protection">
+/// Verschlüsselung und Unterschrift dieser Mail.
+/// </param>
 public record MessageDetail (
     long @id, 
     string @subject, 
@@ -8117,7 +8120,11 @@ public record MessageDetail (
     /// <summary>
     /// Die Termineinladung in dieser Mail, wenn sie eine enthält.
     /// </summary>
-    Invitation? @invitation
+    Invitation? @invitation, 
+    /// <summary>
+    /// Verschlüsselung und Unterschrift dieser Mail.
+    /// </summary>
+    Protection @protection
 ) {
 }
 
@@ -8145,7 +8152,8 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
             @unread: FfiConverterBoolean.INSTANCE.Read(stream),
             @flagged: FfiConverterBoolean.INSTANCE.Read(stream),
             @unsubscribe: FfiConverterTypeUnsubscribeWay.INSTANCE.Read(stream),
-            @invitation: FfiConverterOptionalTypeInvitation.INSTANCE.Read(stream)
+            @invitation: FfiConverterOptionalTypeInvitation.INSTANCE.Read(stream),
+            @protection: FfiConverterTypeProtection.INSTANCE.Read(stream)
         );
     }
 
@@ -8170,7 +8178,8 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@unread)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@flagged)
             + FfiConverterTypeUnsubscribeWay.INSTANCE.AllocationSize(value.@unsubscribe)
-            + FfiConverterOptionalTypeInvitation.INSTANCE.AllocationSize(value.@invitation);
+            + FfiConverterOptionalTypeInvitation.INSTANCE.AllocationSize(value.@invitation)
+            + FfiConverterTypeProtection.INSTANCE.AllocationSize(value.@protection);
     }
 
     public override void Write(MessageDetail value, BigEndianStream stream) {
@@ -8194,6 +8203,7 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
             FfiConverterBoolean.INSTANCE.Write(value.@flagged, stream);
             FfiConverterTypeUnsubscribeWay.INSTANCE.Write(value.@unsubscribe, stream);
             FfiConverterOptionalTypeInvitation.INSTANCE.Write(value.@invitation, stream);
+            FfiConverterTypeProtection.INSTANCE.Write(value.@protection, stream);
     }
 }
 
@@ -8930,6 +8940,81 @@ class FfiConverterTypePgpKey: FfiConverterRustBuffer<PgpKey> {
             FfiConverterSequenceString.INSTANCE.Write(value.@emails, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@own, stream);
             FfiConverterInt64.INSTANCE.Write(value.@accountId, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Schutz einer Mail, für das Schloss-Symbol.
+/// </summary>
+/// <param name="encrypted">
+/// Die Mail kam verschlüsselt an.
+/// </param>
+/// <param name="readable">
+/// false, wenn sie sich nicht öffnen ließ (dann steht der Grund in `note`).
+/// </param>
+/// <param name="signed">
+/// Die Mail ist unterschrieben.
+/// </param>
+/// <param name="signer">
+/// „Name <adresse>“ aus dem Schlüssel, wenn die Unterschrift geprüft und gültig ist. Sonst leer.
+/// </param>
+/// <param name="note">
+/// Ein Satz für die Anzeige. Leer bei gewöhnlichen Mails.
+/// </param>
+public record Protection (
+    /// <summary>
+    /// Die Mail kam verschlüsselt an.
+    /// </summary>
+    bool @encrypted, 
+    /// <summary>
+    /// false, wenn sie sich nicht öffnen ließ (dann steht der Grund in `note`).
+    /// </summary>
+    bool @readable, 
+    /// <summary>
+    /// Die Mail ist unterschrieben.
+    /// </summary>
+    bool @signed, 
+    /// <summary>
+    /// „Name <adresse>“ aus dem Schlüssel, wenn die Unterschrift geprüft und gültig ist. Sonst leer.
+    /// </summary>
+    string @signer, 
+    /// <summary>
+    /// Ein Satz für die Anzeige. Leer bei gewöhnlichen Mails.
+    /// </summary>
+    string @note
+) {
+}
+
+class FfiConverterTypeProtection: FfiConverterRustBuffer<Protection> {
+    public static FfiConverterTypeProtection INSTANCE = new FfiConverterTypeProtection();
+
+    public override Protection Read(BigEndianStream stream) {
+        return new Protection(
+            @encrypted: FfiConverterBoolean.INSTANCE.Read(stream),
+            @readable: FfiConverterBoolean.INSTANCE.Read(stream),
+            @signed: FfiConverterBoolean.INSTANCE.Read(stream),
+            @signer: FfiConverterString.INSTANCE.Read(stream),
+            @note: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(Protection value) {
+        return 0
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@encrypted)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@readable)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@signed)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@signer)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@note);
+    }
+
+    public override void Write(Protection value, BigEndianStream stream) {
+            FfiConverterBoolean.INSTANCE.Write(value.@encrypted, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@readable, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@signed, stream);
+            FfiConverterString.INSTANCE.Write(value.@signer, stream);
+            FfiConverterString.INSTANCE.Write(value.@note, stream);
     }
 }
 

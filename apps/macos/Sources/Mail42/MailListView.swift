@@ -490,6 +490,13 @@ struct MailRowView: View {
         }
         Menu("Bearbeitung") {
             Button("Ich übernehme (in Arbeit)") { Task { await model.setWorkState(rows, .inProgress) } }
+            Menu("Zuweisen an") {
+                ForEach(model.teamMembers, id: \.self) { name in
+                    Button(name) { Task { await model.assign(rows, to: name) } }
+                }
+                if !model.teamMembers.isEmpty { Divider() }
+                Button("Andere Person …") { Task { await model.assignToOther(rows) } }
+            }
             Button("Erledigt") { Task { await model.setWorkState(rows, .done) } }
             Button("Wieder offen") { Task { await model.setWorkState(rows, .open) } }
         }

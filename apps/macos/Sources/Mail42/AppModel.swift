@@ -311,6 +311,10 @@ final class AppModel: ObservableObject {
                 let first = rows[0].id, second = rows[1].id
                 _ = try? await AppCore.run { try $0.setWorkState(messageIds: [first], state: .inProgress) }
                 _ = try? await AppCore.run { try $0.setWorkState(messageIds: [second], state: .done) }
+                if rows.count > 3 {
+                    let fourth = rows[3].id
+                    _ = try? await AppCore.run { try $0.assignMessages(messageIds: [fourth], name: "Simone") }
+                }
                 let third = rows[2].id
                 _ = try? await AppCore.run { try $0.setCategory(messageIds: [third], name: "Angebot", on: true) }
             }

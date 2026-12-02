@@ -497,6 +497,32 @@ final class MailListModel: ObservableObject {
 
     /// Alle Kategorien (für das Menü „Kategorie“).
     var categoryNames: [String] { (try? AppCore.engine.categoryNames()) ?? [] }
+    /// Kolleginnen und Kollegen, denen schon etwas zugewiesen wurde oder deren Name an einer Mail steht.
+    var teamMembers: [String] { (try? AppCore.engine.teamMembers()) ?? [] }
+
+    func assign(_ rows: [MailRow], to name: String) async {
+        let ids = rows.map(\.id)
+        await team { try $0.assignMessages(messageIds: ids, name: name) }
+    }
+
+    /// Zuweisen an jemanden, der noch nicht in der Liste steht. Bekannte Namen stehen zur Auswahl.
+    func assignToOther(_ rows: [MailRow]) async {
+        let alert = NSAlert()
+        alert.messageText = "Zuweisen an"
+        alert.informativeText = "Die Mail ist dann in Arbeit und trägt diesen Namen."
+        let box = NSComboBox(frame: NSRect(x: 0, y: 0, width: 300, height: 26))
+        box.addItems(withObjectValues: teamMembers)
+        box.placeholderString = "Name, z. B. Simone"
+        box.completes = true
+        alert.accessoryView = box
+        alert.addButton(withTitle: "Zuweisen")
+        alert.addButton(withTitle: "Abbrechen")
+        alert.window.initialFirstResponder = box
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let name = box.stringValue.trimmingCharacters(in: .whitespaces)
+        if name.isEmpty { return }
+        await assign(rows, to: name)
+    }
 
     func setCategory(_ rows: [MailRow], name: String, on: Bool) async {
         let ids = rows.map(\.id)

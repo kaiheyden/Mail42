@@ -122,7 +122,9 @@ pub(crate) fn summarize(raw: &[u8], fallback_date: i64) -> Parsed {
         to_emails,
         date: m.date().map(|d| d.to_timestamp()).unwrap_or(fallback_date),
         preview: preview_text(&m),
+        // Bei verschlüsselten Mails ist der „Anhang“ nur die Verpackung.
         has_attachments: m.attachment_count() > 0
+            && !mail_parser::MimeHeaders::is_content_type(&m, "multipart", "encrypted")
             && !attachment_names.iter().all(|n| n.ends_with(".ics")),
         is_newsletter: m.header("List-Unsubscribe").is_some() || m.header("List-Id").is_some(),
         has_invite,

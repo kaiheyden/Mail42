@@ -928,7 +928,7 @@ try {
     Test "Suche mit Filtern: Anhang, Zeitraum, Absender, Konto" {
         function Hits { @(Get-Rows).Count }
         Open-Nav "all-inboxes"
-        $box = Need (Find-One (ById "SearchBox") $script:Main) "Das Suchfeld fehlt"
+        $box = Need (Wait-For { Find-One (ById "SearchBox") $script:Main } 10) "Das Suchfeld fehlt"
         $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("e")
         $attachment = Need (Wait-For { Find-One (ById "FilterAttachment") $script:Main } 10) "In der Trefferliste fehlen die Filter"
         Need (Wait-For { if ((Hits) -ge 4) { $true } } 8) "Die Suche nach 'e' findet zu wenig" | Out-Null

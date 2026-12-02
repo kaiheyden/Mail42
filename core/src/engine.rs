@@ -2842,7 +2842,10 @@ impl MailEngine {
                 (
                     s.pending_flags(a.id)
                         .map(|p| !p.is_empty())
-                        .unwrap_or(false),
+                        .unwrap_or(false)
+                        || s.pending_keywords(a.id)
+                            .map(|p| !p.is_empty())
+                            .unwrap_or(false),
                     s.pending_moves(a.id, due).unwrap_or_default(),
                 )
             };

@@ -190,9 +190,9 @@ private struct AddAccountSheet: View {
         }
         .onAppear {
             providers = AppCore.engine.oauthSetups()
-            if !app.testAccountEmail.isEmpty { email = app.testAccountEmail }
                 .filter { !$0.clientId.trimmingCharacters(in: .whitespaces).isEmpty }
                 .map(\.provider)
+            if !app.testAccountEmail.isEmpty { email = app.testAccountEmail }
         }
     }
 

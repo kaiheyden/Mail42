@@ -1303,6 +1303,53 @@ try {
         Need (Wait-For { if (-not (Chip "Erledigt*") -and -not (Chip "In Arbeit*")) { $true } } 8) "Nach 'Wieder offen' steht der Stand noch an der Mail" | Out-Null
     }
 
+    Test "Gemeinsames Postfach: Mail einer Kollegin zuweisen" {
+        function Right-Click($element) {
+            $r = $element.Current.BoundingRectangle
+            [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null
+            [M42Input]::SetCursorPos([int]($r.Left + $r.Width / 2), [int]($r.Top + $r.Height / 2)) | Out-Null
+            Start-Sleep -Milliseconds 200
+            [M42Input]::mouse_event(0x8, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 60
+            [M42Input]::mouse_event(0x10, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 400
+        }
+        function Chip([string]$like) {
+            (Find-All (ByType $Type::Text) $script:Main) | Where-Object { (Name-Of $_) -like $like } | Select-Object -First 1
+        }
+        function Open-Assign {
+            $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "Lager*" } | Select-Object -First 1 } 10) "Die Mail vom Lager steht nicht im Eingang"
+            Right-Click $row
+            Activate (Need (Menu-Entry "Bearbeitung") "Im Rechtsklick-Menü fehlt 'Bearbeitung'")
+            Activate (Need (Menu-Entry "Zuweisen an*") "Unter 'Bearbeitung' fehlt 'Zuweisen an'")
+            return (Need (Wait-For { Find-One (ById "AssignName") $script:Main } 8) "Das Fenster zum Zuweisen erscheint nicht")
+        }
+        function Assign-Button { Find-One (Both (ByType $Type::Button) (ByName "Zuweisen")) $script:Main }
+        Open-Nav "all-inboxes"
+        $box = Open-Assign
+        $go = Need (Assign-Button) "Im Fenster fehlt 'Zuweisen'"
+        if ($go.Current.IsEnabled) { throw "'Zuweisen' ist ohne Namen schon anklickbar" }
+        $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("Simone")
+        Need (Wait-For { $b = Assign-Button; if ($b -and $b.Current.IsEnabled) { $true } } 5) "'Zuweisen' bleibt trotz Namen grau" | Out-Null
+        Click (Assign-Button)
+        Need (Wait-For { Chip "In Arbeit*Simone" } 8) "Nach dem Zuweisen steht nicht 'In Arbeit · Simone' an der Mail" | Out-Null
+        Start-Sleep -Milliseconds 300
+        Save-Shot "zugewiesen.png"
+        # Beim zweiten Mal steht Simone als Vorschlag im Fenster.
+        Open-Assign | Out-Null
+        Need (Wait-For { Find-One (Both (ByType $Type::Button) (ByName "Simone")) $script:Main } 5) "Der schon benutzte Name wird nicht vorgeschlagen" | Out-Null
+        Start-Sleep -Milliseconds 300
+        Save-Shot "zuweisen-fenster.png"
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main) "Im Fenster fehlt 'Abbrechen'")
+        Start-Sleep -Milliseconds 500
+        # Aufräumen, damit spätere Tests die Liste wie gewohnt vorfinden.
+        $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "Lager*" } | Select-Object -First 1 } 10) "Die Mail vom Lager steht nicht im Eingang"
+        Right-Click $row
+        Activate (Need (Menu-Entry "Bearbeitung") "Im Rechtsklick-Menü fehlt 'Bearbeitung'")
+        Activate (Need (Menu-Entry "Wieder offen") "Unter 'Bearbeitung' fehlt 'Wieder offen'")
+        Need (Wait-For { if (-not (Chip "In Arbeit*")) { $true } } 8) "Nach 'Wieder offen' steht der Stand noch an der Mail" | Out-Null
+    }
+
     Test "Klick auf die 42 öffnet das Mini-Spiel" {
         $state = Join-Path $script:DataDir "game-state.txt"
         Remove-Item $state -ErrorAction SilentlyContinue

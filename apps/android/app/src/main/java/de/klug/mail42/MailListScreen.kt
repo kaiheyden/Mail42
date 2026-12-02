@@ -403,7 +403,10 @@ fun TowelMark(checked: Boolean, modifier: Modifier = Modifier, faint: Boolean = 
 private fun MessageRowView(model: AppModel, row: MessageRow) {
     val p = P
     val selected = row.id in model.selection
-    val compact = model.settings?.density == Density.COMPACT
+    val density = model.settings?.density ?: Density.COMFORTABLE
+    val compact = density == Density.COMPACT
+    val medium = density == Density.MEDIUM
+    val pad = when (density) { Density.COMPACT -> 7.dp; Density.MEDIUM -> 9.dp; Density.COMFORTABLE -> 11.dp }
     Row(
         Modifier
             .fillMaxWidth()
@@ -414,7 +417,7 @@ private fun MessageRowView(model: AppModel, row: MessageRow) {
                 },
                 onLongClick = { model.toggleSelect(row.id) },
             )
-            .padding(end = 16.dp, top = if (compact) 7.dp else 11.dp, bottom = if (compact) 7.dp else 11.dp),
+            .padding(end = 16.dp, top = pad, bottom = pad),
     ) {
         // Vorn: Punkt für ungelesen, sonst das Handtuch. Die Tippfläche ist deutlich größer als das Zeichen.
         Box(
@@ -448,9 +451,10 @@ private fun MessageRowView(model: AppModel, row: MessageRow) {
                 if (workLabel(row).isNotEmpty()) Row(Modifier.padding(top = 4.dp)) { WorkBadge(row) }
             } else {
                 T(row.subject, size = 14.5f, weight = if (row.unread) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(top = 1.dp))
-                T(row.preview, size = 13.5f, color = p.text2, maxLines = 2, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
+                // Mittel: eine Zeile Vorschau statt zwei, etwas weniger Luft.
+                T(row.preview, size = 13.5f, color = p.text2, maxLines = if (medium) 1 else 2, lineHeight = 18.sp, modifier = Modifier.padding(top = if (medium) 1.dp else 2.dp))
                 if (row.categories.isNotEmpty() || workLabel(row).isNotEmpty()) {
-                    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.padding(top = if (medium) 4.dp else 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         WorkBadge(row)
                         for (c in row.categories) {
                             val color = hex(c.color)

@@ -2,6 +2,13 @@ package de.klug.mail42
 
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.Manifest
+import android.content.pm.PackageManager
+import android.provider.ContactsContract
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -70,6 +77,36 @@ fun ComposeScreen(model: AppModel, start: Draft) {
     var draft by remember(start) { mutableStateOf(start) }
     var showCc by remember { mutableStateOf(start.cc.isNotEmpty() || start.bcc.isNotEmpty()) }
     var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+    // Wofür gerade Vorschläge gesucht werden: „to“ oder „cc“, und mit welchem Text.
+    var suggestFor by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
+    var askedContacts by remember { mutableStateOf(false) }
+    var contactsAllowed by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED)
+    }
+    val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { contactsAllowed = it }
+    // Erst suchen, wenn kurz nicht getippt wird; eine neue Eingabe bricht die alte Suche ab.
+    LaunchedEffect(query, suggestFor, contactsAllowed) {
+        if (query.length < 2) { suggestions = emptyList(); return@LaunchedEffect }
+        delay(120)
+        val fromMail = Core.call { it.suggestContacts(query) }.getOrDefault(emptyList())
+        val fromPhone = if (contactsAllowed) withContext(Dispatchers.IO) { phoneContacts(context, query) } else emptyList()
+        suggestions = mergeSuggestions(fromMail, fromPhone)
+    }
+    fun typed(field: String, v: String) {
+        suggestFor = field
+        query = v.substringAfterLast(',').trim()
+        if (!contactsAllowed && !askedContacts && query.isNotEmpty()) {
+            askedContacts = true
+            contactsPermission.launch(Manifest.permission.READ_CONTACTS)
+        }
+    }
+    fun pick(s: String) {
+        fun join(old: String) = old.substringBeforeLast(',', "").trim().let { b -> (if (b.isEmpty()) "" else "$b, ") + s + ", " }
+        draft = if (suggestFor == "cc") draft.copy(cc = join(draft.cc)) else draft.copy(to = join(draft.to))
+        suggestions = emptyList()
+        query = ""
+    }
     var laterMenu by remember { mutableStateOf(false) }
     var laterOptions by remember { mutableStateOf<List<LaterOption>>(emptyList()) }
     val accounts = model.accounts
@@ -160,25 +197,24 @@ fun ComposeScreen(model: AppModel, start: Draft) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Input(draft.to, Modifier.weight(1f), KeyboardType.Email) { v ->
                         draft = draft.copy(to = v)
-                        val last = v.substringAfterLast(',').trim()
-                        scope.launch {
-                            suggestions = if (last.length >= 2) Core.call { it.suggestContacts(last) }.getOrDefault(emptyList()).take(5) else emptyList()
-                        }
+                        typed("to", v)
                     }
                     if (!showCc) T("Cc/Bcc", size = 13.5f, color = p.text3, modifier = Modifier.clickable { showCc = true }.padding(8.dp))
                 }
             }
-            for (s in suggestions) {
-                Row(
-                    Modifier.fillMaxWidth().clickable {
-                        val before = draft.to.substringBeforeLast(',', "").trim()
-                        draft = draft.copy(to = (if (before.isEmpty()) "" else "$before, ") + s + ", ")
-                        suggestions = emptyList()
-                    }.padding(horizontal = 18.dp, vertical = 10.dp),
-                ) { T(s, size = 14.5f, color = p.text2) }
+            @Composable
+            fun SuggestionList(field: String) {
+                if (suggestFor != field) return
+                for (s in suggestions) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { pick(s) }.padding(horizontal = 18.dp, vertical = 10.dp),
+                    ) { T(s, size = 14.5f, color = p.text2, maxLines = 1) }
+                }
             }
+            SuggestionList("to")
             if (showCc) {
-                Field("Cc") { Input(draft.cc, Modifier.fillMaxWidth(), KeyboardType.Email) { draft = draft.copy(cc = it) } }
+                Field("Cc") { Input(draft.cc, Modifier.fillMaxWidth(), KeyboardType.Email) { draft = draft.copy(cc = it); typed("cc", it) } }
+                SuggestionList("cc")
                 Field("Bcc") { Input(draft.bcc, Modifier.fillMaxWidth(), KeyboardType.Email) { draft = draft.copy(bcc = it) } }
             }
             Field("Betreff") { Input(draft.subject, Modifier.fillMaxWidth()) { draft = draft.copy(subject = it) } }
@@ -228,15 +264,52 @@ private fun Field(label: String, content: @Composable () -> Unit) {
 @Composable
 private fun Input(value: String, modifier: Modifier, type: KeyboardType = KeyboardType.Text, onChange: (String) -> Unit) {
     val p = P
+    // Mit TextFieldValue statt nur Text: so bleiben Cursor und das gerade getippte Wort der Tastatur
+    // erhalten. Mit reinem Text verschluckt manche Tastatur Zeichen oder reagiert träge.
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
     BasicTextField(
-        value = value,
-        onValueChange = onChange,
+        value = field,
+        onValueChange = {
+            field = it
+            if (it.text != value) onChange(it.text)
+        },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = type),
+        keyboardOptions = KeyboardOptions(keyboardType = type, autoCorrectEnabled = type != KeyboardType.Email),
         textStyle = TextStyle(color = p.text, fontSize = (15.5f * p.scale).sp, fontFamily = Fonts.ui),
         cursorBrush = SolidColor(p.brand),
         modifier = modifier.padding(vertical = 12.dp),
     )
+}
+
+/** Adressen aus den Kontakten des Telefons, die zur Eingabe passen („Name <adresse>“). */
+private fun phoneContacts(context: android.content.Context, query: String): List<String> = try {
+    val uri = Uri.withAppendedPath(ContactsContract.CommonDataKinds.Email.CONTENT_FILTER_URI, Uri.encode(query))
+    val out = mutableListOf<String>()
+    context.contentResolver.query(
+        uri,
+        arrayOf(ContactsContract.CommonDataKinds.Email.DISPLAY_NAME_PRIMARY, ContactsContract.CommonDataKinds.Email.ADDRESS),
+        null, null, null,
+    )?.use { c ->
+        while (c.moveToNext() && out.size < 12) {
+            val name = c.getString(0)?.trim().orEmpty()
+            val address = c.getString(1)?.trim().orEmpty()
+            if (address.isEmpty()) continue
+            out += if (name.isEmpty() || name == address) address else "$name <$address>"
+        }
+    }
+    out
+} catch (e: Exception) {
+    Core.log("Kontakte des Telefons: ${e.message}")
+    emptyList()
+}
+
+/** Vorschläge aus Mails und Telefon zusammenführen, ohne dieselbe Adresse doppelt. Höchstens 8. */
+private fun mergeSuggestions(a: List<String>, b: List<String>): List<String> {
+    fun address(s: String) = s.substringAfterLast('<').trimEnd('>').trim().lowercase()
+    val out = mutableListOf<String>()
+    for (s in a + b) if (out.none { address(it) == address(s) }) out += s
+    return out.take(8)
 }
 
 /** Eine gewählte Datei für den Kern greifbar machen: Er braucht einen echten Pfad. */

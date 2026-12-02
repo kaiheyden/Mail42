@@ -47,8 +47,9 @@ shot home-hell --ez noIntro true --es theme light
 shot liste --es view list --es theme light
 shot liste-dunkel --es view list --es theme dark
 shot auswahl --es view selection --es theme light
-shot liste-kompakt --es view list --es theme light --ez compact true
-shot auswahl-kompakt --es view selection --es theme dark --ez compact true
+shot liste-mittel --es view list --es theme light --es density medium
+shot liste-kompakt --es view list --es theme light --es density compact
+shot auswahl-kompakt --es view selection --es theme dark --es density compact
 WAIT=8 shot mail --es view message --es theme light
 shot schreiben --es view compose --es theme light
 shot team --es view team --es theme light

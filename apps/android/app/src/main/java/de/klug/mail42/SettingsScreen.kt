@@ -172,7 +172,7 @@ fun SettingsScreen(model: AppModel) {
                 ) { model.saveSettings(s.copy(fontScale = it)) }
                 Choice(
                     "Mailliste",
-                    listOf(Density.COMFORTABLE to "Luftig", Density.COMPACT to "Kompakt"),
+                    listOf(Density.COMFORTABLE to "Luftig", Density.MEDIUM to "Mittel", Density.COMPACT to "Kompakt"),
                     s.density,
                 ) { model.saveSettings(s.copy(density = it)) }
                 SwitchRow("Startseite immer dunkel", "Wie im Leitstand", s.homeDark) { model.saveSettings(s.copy(homeDark = it)) }

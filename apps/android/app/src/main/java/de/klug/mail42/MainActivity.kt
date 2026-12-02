@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
                 demo = intent.getBooleanExtra("demo", false),
                 view = intent.getStringExtra("view") ?: "",
                 theme = intent.getStringExtra("theme") ?: "",
-                compact = intent.getBooleanExtra("compact", false),
+                density = intent.getStringExtra("density") ?: "",
                 noIntro = intent.getBooleanExtra("noIntro", false),
             )
         )

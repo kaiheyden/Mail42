@@ -11,7 +11,7 @@ struct MainView: View {
         ZStack {
             VStack(spacing: 0) {
                 TitleBar()
-                Rectangle().fill(p.separator).frame(height: 1)
+                // Der Inhalt sitzt mit runder Oberkante unter dem schwarzen Kopf.
                 ZStack {
                     HStack(spacing: 0) {
                         if app.page != .home {
@@ -25,8 +25,10 @@ struct MainView: View {
                             .transition(.opacity)
                     }
                 }
+                .background(p.background)
+                .clipShape(TopRounded(radius: 14))
             }
-            .background(p.background)
+            .background(Color.black)
 
             // Kurze Meldung unten rechts, z. B. „Keine Panik. 3 neue Mails.“ oder „2 Mails gelöscht · Rückgängig“
             if let toast = app.toast {
@@ -85,7 +87,8 @@ struct TitleBar: View {
     @FocusState private var searchFocused: Bool
 
     var body: some View {
-        let p = app.palette
+        // Der Kopf ist immer tiefschwarz, in Hell und Dunkel: ruhiger und edler, auf OLED wirklich aus.
+        let p = Palette(app.darkTheme)
         ZStack {
             WindowDragArea()
             HStack(spacing: 0) {
@@ -101,15 +104,19 @@ struct TitleBar: View {
                         .contentShape(Circle())
                         .onTapGesture { app.openGame() }
                         .padding(.horizontal, -4)
-                    Wordmark(palette: p)
-                    let company = app.settings.companyName.trimmingCharacters(in: .whitespaces)
-                    if !company.isEmpty {
-                        Rectangle().fill(p.separator).frame(width: 1, height: 16)
-                        Text(company.uppercased()).font(Fonts.ui(11, .medium)).tracking(0.9)
-                            .foregroundColor(p.textSecondary).lineLimit(1).frame(maxWidth: 220, alignment: .leading)
+                    if app.page == .home || app.sections.allSatisfy({ $0.accountId == 0 }) {
+                        Wordmark(palette: p)
+                        let company = app.settings.companyName.trimmingCharacters(in: .whitespaces)
+                        if !company.isEmpty {
+                            Rectangle().fill(p.separator).frame(width: 1, height: 16)
+                            Text(company.uppercased()).font(Fonts.ui(11, .medium)).tracking(0.9)
+                                .foregroundColor(p.textSecondary).lineLimit(1).frame(maxWidth: 220, alignment: .leading)
+                        }
+                    } else {
+                        AccountSwitcher(palette: p)
                     }
                     Text(app.statusText).font(Fonts.ui(12)).foregroundColor(p.textSecondary).lineLimit(1)
-                        .frame(maxWidth: 220, alignment: .leading)
+                        .frame(maxWidth: 200, alignment: .leading)
                         .help(app.statusDetail ?? "")
                 }
                 .padding(.leading, 80) // Platz für die Ampelknöpfe
@@ -129,14 +136,26 @@ struct TitleBar: View {
                         .onExitCommand { app.searchText = "" }
                 }
                 .padding(.horizontal, 12)
-                .frame(width: 420, height: 30)
-                .background(Capsule().fill(p.surface))
+                .frame(width: 380, height: 30)
+                .background(Capsule().fill(Color.white.opacity(0.10)))
                 .onChange(of: app.focusSearch) { _ in searchFocused = true }
 
                 HStack(spacing: 6) {
                     Spacer(minLength: 0)
                     AiButton(palette: p)
-                    IconButton(icon: app.windowDark ? "sun.max" : "moon", tip: "Hell oder dunkel", palette: p, size: 14) {
+                    if app.page != .home {
+                        Button { app.navigate("home") } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "house").font(.system(size: 12))
+                                Text("Übersicht").font(Fonts.ui(12.5))
+                            }
+                            .foregroundColor(p.textSecondary)
+                            .padding(.horizontal, 10).frame(height: 28).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Zur Startseite")
+                    }
+                    IconButton(icon: app.isDark ? "sun.max" : "moon", tip: "Hell oder dunkel", palette: p, size: 14) {
                         app.toggleTheme()
                     }
                 }
@@ -144,8 +163,102 @@ struct TitleBar: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
-        .frame(height: 48)
-        .background(p.page)
+        .frame(height: 50)
+        .background(Color.black)
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+/// Oben im Kopf: Logo und Name des Kontos, das gerade zu sehen ist, in gesperrten Großbuchstaben.
+/// Ein Klick klappt die Konten auf und wechselt den Posteingang.
+struct AccountSwitcher: View {
+    let palette: Palette
+    @EnvironmentObject var app: AppModel
+
+    private var accounts: [SidebarSection] { app.sections.filter { $0.accountId != 0 } }
+    private var current: SidebarSection? {
+        accounts.first { section in section.items.contains { $0.key == app.currentKey } }
+    }
+
+    var body: some View {
+        let p = palette
+        let now = current
+        Menu {
+            Button("Alle Konten") { app.navigate("all-inboxes") }
+            Divider()
+            ForEach(accounts, id: \.accountId) { section in
+                Button(section.title) {
+                    if let inbox = section.items.first { app.navigate(inbox.key) }
+                }
+            }
+            Divider()
+            Button("Konto hinzufügen …") { app.sheet = .addAccount }
+        } label: {
+            HStack(spacing: 9) {
+                if let now {
+                    AccountMark(title: now.title, color: now.color, logo: now.logo, size: 20)
+                }
+                Text((now?.title ?? "Alle Konten").uppercased())
+                    .font(Fonts.ui(12, .medium)).tracking(2.4)
+                    .foregroundColor(p.textPrimary).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundColor(p.textSecondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Konto wechseln")
+        .accessibilityLabel("Konto wechseln")
+    }
+}
+
+/// Zeichen eines Kontos: das selbst gewählte Logo, sonst bei Google ein „G“ in den vier Farben,
+/// sonst der Anfangsbuchstabe auf der Kontofarbe. Bewusst klein und ruhig.
+struct AccountMark: View {
+    let title: String
+    let color: String
+    let logo: String
+    var size: CGFloat = 20
+
+    var body: some View {
+        if !logo.isEmpty, let image = NSImage(contentsOfFile: logo) {
+            Image(nsImage: image).resizable().aspectRatio(contentMode: .fit).frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+        } else if title.lowercased().contains("google") || title.lowercased().contains("gmail") {
+            Text("G").font(.system(size: size * 0.95, weight: .bold, design: .rounded))
+                .foregroundStyle(AngularGradient(
+                    colors: [Color(hex: "#4285F4"), Color(hex: "#34A853"), Color(hex: "#FBBC05"), Color(hex: "#EA4335"), Color(hex: "#4285F4")],
+                    center: .center, startAngle: .degrees(0), endAngle: .degrees(360)))
+                .frame(width: size, height: size)
+        } else {
+            let tint = Color(hex: color.isEmpty ? "#8E8E93" : color)
+            Text(String(title.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
+                .font(.system(size: size * 0.58, weight: .semibold, design: .rounded))
+                .foregroundColor(tint)
+                .frame(width: size, height: size)
+                .background(Circle().fill(tint.opacity(0.22)))
+                .overlay(Circle().stroke(tint.opacity(0.55), lineWidth: 1))
+        }
+    }
+}
+
+/// Nur oben abgerundet: die Kante, mit der der Inhalt unter dem schwarzen Kopf sitzt.
+struct TopRounded: Shape {
+    var radius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + radius))
+        path.addArc(center: CGPoint(x: rect.minX + radius, y: rect.minY + radius), radius: radius,
+                    startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
+        path.addLine(to: CGPoint(x: rect.maxX - radius, y: rect.minY))
+        path.addArc(center: CGPoint(x: rect.maxX - radius, y: rect.minY + radius), radius: radius,
+                    startAngle: .degrees(270), endAngle: .degrees(0), clockwise: false)
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.closeSubpath()
+        return path
     }
 }
 

@@ -308,9 +308,10 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ProviderMark(account)
-                T(primary, size = 16f, color = Color.White, weight = FontWeight.SemiBold, spacing = 3.sp, maxLines = 1, modifier = Modifier.padding(start = 14.dp))
-                if (secondary.isNotEmpty()) {
-                    T(secondary, size = 13f, color = Color.White.copy(alpha = 0.62f), spacing = 1.5.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+                // Lange Namen werden gekürzt, der Pfeil zum Wechseln bleibt immer sichtbar.
+                T(primary, size = 15f, color = Color.White, weight = FontWeight.SemiBold, spacing = 2.5.sp, maxLines = 1, modifier = Modifier.padding(start = 12.dp).weight(1f, fill = false))
+                if (secondary.isNotEmpty() && primary.length + secondary.length <= 16) {
+                    T(secondary, size = 12.5f, color = Color.White.copy(alpha = 0.62f), spacing = 1.5.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
                 }
                 Icon(Icons.Outlined.ExpandMore, "Konto oder Ordner wechseln", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(start = 4.dp).size(20.dp))
             }
@@ -328,7 +329,7 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit) {
         }
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(p.list)
-                .padding(start = 16.dp, end = 8.dp, top = 14.dp),
+                .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 6.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val unread = model.rows.count { it.unread }

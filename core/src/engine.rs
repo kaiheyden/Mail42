@@ -109,6 +109,9 @@ fn category_color(name: &str, palette: &[String]) -> String {
     palette[idx % palette.len()].clone()
 }
 
+/// So viele Adressen schlägt Mail42 beim Schreiben höchstens vor. Die Liste lässt sich rollen.
+const SUGGESTIONS: usize = 20;
+
 /// Unter dieser Nummer liegt der geheime OpenPGP-Schlüssel eines Kontos im Schlüsselbund.
 fn pgp_secret_id(account_id: i64) -> i64 {
     -2_000_000_000 - account_id
@@ -2165,7 +2168,7 @@ impl MailEngine {
     pub fn suggest_contacts(&self, query: String) -> Vec<String> {
         let s = self.store();
         // Zuerst das Adressbuch, dann Leute aus dem bisherigen Mailverkehr.
-        let mut out = crate::contacts::suggest(&s, &query, 8).unwrap_or_default();
+        let mut out = crate::contacts::suggest(&s, &query, SUGGESTIONS).unwrap_or_default();
         let address = |entry: &str| {
             entry
                 .rsplit('<')
@@ -2174,12 +2177,12 @@ impl MailEngine {
                 .trim_end_matches('>')
                 .to_lowercase()
         };
-        for extra in s.contacts(&query, 8).unwrap_or_default() {
+        for extra in s.contacts(&query, SUGGESTIONS).unwrap_or_default() {
             if !out.iter().any(|have| address(have) == address(&extra)) {
                 out.push(extra);
             }
         }
-        out.truncate(8);
+        out.truncate(SUGGESTIONS);
         out
     }
 

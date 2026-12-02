@@ -4,14 +4,9 @@ name: Android
 # Mail42.apk, fester Link: .../releases/download/testversion-android/Mail42.apk
 # Läuft nur, wenn sich die Android-App oder der Kern ändert, auf main und von Hand.
 on:
+  # Bei Pushes statt bei Pull Requests: so läuft der Bau auch auf gestapelten Zweigen genau einmal.
   push:
-    branches: [main]
-    paths:
-      - 'apps/android/**'
-      - 'core/**'
-      - 'Cargo.lock'
-      - '.github/workflows/android.yml'
-  pull_request:
+    branches: [main, 'claude/**']
     paths:
       - 'apps/android/**'
       - 'core/**'
@@ -138,7 +133,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sha="${{ github.event.pull_request.head.sha || github.sha }}"
+          sha="${{ github.sha }}"
           title="Mail42 für Android 0.1.${{ github.run_number }}"
           notes="Automatisch gebaute Testversion aus ${sha:0:7}. Startet im Emulator. Installation: siehe docs/ANDROID.md."
           if ! gh release view testversion-android --repo "${{ github.repository }}" >/dev/null 2>&1; then

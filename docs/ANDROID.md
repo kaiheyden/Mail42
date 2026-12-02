@@ -20,7 +20,7 @@ fürs Telefon gedacht:
 
 - Intro „42“ mit Start-Knopf, Startseite mit Kacheln wie im Leitstand
 - Mailliste (luftig oder kompakt, Einstellungen → Aussehen): nach rechts wischen = Archivieren, nach links = Löschen (mit „Rückgängig“),
-  langes Drücken oder Tippen auf den Kreis = Mehrfachauswahl, nach unten ziehen = Abgleich
+  langes Drücken oder Tippen auf das kleine Handtuch vorn = Markieren, nach unten ziehen = Abgleich
 - Ordner, Konten und Kategorien im Menü links, Suche, Filter Alle/Ungelesen/Wichtig
 - Lesen mit Schutz vor Bildern aus dem Internet, Warnungen, Einladungen, Anhänge, Newsletter abmelden
 - Schreiben, Antworten, Weiterleiten, Anhänge, Später senden, Senden rückgängig, Entwürfe

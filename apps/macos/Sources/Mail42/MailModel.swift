@@ -34,6 +34,10 @@ final class MailListModel: ObservableObject {
     @Published var filter = "all"
     @Published var groups: [MailGroup] = []
     @Published var selection: Set<Int64> = []
+    /// Markier-Modus: ein Klick auf das Handtuch vorn an einer Mail startet ihn, ab dann sammelt jeder
+    /// weitere Klick aufs Handtuch Mails ein. Ein normaler Klick auf eine Mail beendet ihn wieder.
+    @Published var marking = false
+    var isMarking: Bool { marking || selection.count >= 2 }
     @Published var countLabel = ""
     @Published var emptyLabel = "Keine Nachrichten"
     @Published var busy = false
@@ -343,23 +347,35 @@ final class MailListModel: ObservableObject {
             return
         }
         anchor = row.id
+        marking = false
         selection = [row.id]
         applySelection()
     }
 
     /// Der Kreis vorn an einer Mail: nimmt sie zur Auswahl dazu oder wieder heraus.
     func toggle(_ row: MailRow) {
-        if selection.contains(row.id) { selection.remove(row.id) } else { selection.insert(row.id) }
+        if !isMarking {
+            // Erstes Handtuch: nur diese Mail markieren, nicht die gerade geöffnete gleich mit.
+            selection = [row.id]
+            marking = true
+        } else if selection.contains(row.id) {
+            selection.remove(row.id)
+            if selection.isEmpty { marking = false }
+        } else {
+            selection.insert(row.id)
+        }
         anchor = row.id
         applySelection()
     }
 
     func selectAll() {
         if !items.isEmpty && selection.count == items.count { selection = [] } else { selection = Set(items.map(\.id)) }
+        marking = !selection.isEmpty
         applySelection()
     }
 
     func clearSelection() {
+        marking = false
         selection = []
         applySelection()
     }

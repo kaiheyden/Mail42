@@ -78,6 +78,7 @@ jobs:
           shot auftrag --view=order --theme=light --no-intro --shot-delay=8
           shot abwesenheit --view=away --theme=light --no-intro
           shot team --view=team --theme=light --no-intro --shot-delay=7
+          shot gmail --view=gmail --theme=light --no-intro
           shot suche --view=search --theme=light --no-intro --shot-delay=8
           shot newsletter --view=newsletter --theme=light --no-intro
           shot anhaenge --view=attachments --theme=light --no-intro

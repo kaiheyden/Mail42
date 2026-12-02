@@ -58,6 +58,11 @@ struct MailView: View {
 }
 
 struct MailListView: View {
+    /// Zahl der markierten Mails. Bei genau 42 gibt es die Antwort gratis dazu.
+    static func markedText(_ n: Int) -> String {
+        n == 42 ? "42 markiert · die Antwort" : "\(n) markiert"
+    }
+
     @ObservedObject var model: MailListModel
     @EnvironmentObject var app: AppModel
     @State private var searchAccounts: [Account] = []
@@ -146,13 +151,13 @@ struct MailListView: View {
             if model.searching { searchFilters(p) }
             // Mehrere Mails markieren: Kreis vorn an jeder Mail (erscheint beim Überfahren),
             // ⌘-Klick, ⇧-Klick, ⌘A und hier „Alle auswählen“.
-            let multi = model.selection.count >= 2
+            let multi = model.isMarking
             let allSelected = !model.items.isEmpty && model.selection.count == model.items.count
             HStack(spacing: 2) {
                 Button { model.selectAll() } label: {
                     HStack(spacing: 8) {
-                        CheckCircle(checked: allSelected, palette: p)
-                        Text(multi ? "\(model.selection.count) ausgewählt" : "Alle auswählen")
+                        TowelMark(checked: allSelected, palette: p).frame(width: 16)
+                        Text(multi ? Self.markedText(model.selection.count) : "Alle auswählen")
                             .font(Fonts.ui(12)).foregroundColor(p.textSecondary)
                     }
                     .padding(.horizontal, 4).frame(height: 26).contentShape(Rectangle())
@@ -269,22 +274,29 @@ private struct MenuChip: ViewModifier {
     }
 }
 
-/// Kreis zum Markieren (gefüllt, wenn ausgewählt).
-struct CheckCircle: View {
+/// Zum Markieren: ein kleines Handtuch statt eines Kreises. Wer weiß, wo sein Handtuch ist, hat alles im Griff.
+/// Leer ist es nur ein feiner Umriss mit zwei Streifen, markiert ist es in der Akzentfarbe gefüllt.
+struct TowelMark: View {
     let checked: Bool
     let palette: Palette
-    var fill: Color = .clear
 
     var body: some View {
+        let p = palette
+        let line = checked ? p.onAccent.opacity(0.85) : p.textTertiary
         ZStack {
-            Circle().fill(fill)
-            Circle().stroke(palette.textSecondary, lineWidth: 1.2)
-            if checked {
-                Circle().fill(palette.accent)
-                Image(systemName: "checkmark").font(.system(size: 8, weight: .bold)).foregroundColor(palette.onAccent)
+            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                .fill(checked ? p.accent : Color.clear)
+            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                .strokeBorder(checked ? p.accent : p.textTertiary, lineWidth: 1)
+            VStack(spacing: 1.5) {
+                Spacer(minLength: 0)
+                Rectangle().fill(line).frame(height: 1)
+                Rectangle().fill(line).frame(height: 1)
             }
+            .padding(EdgeInsets(top: 0, leading: 1.5, bottom: 3, trailing: 1.5))
         }
-        .frame(width: 16, height: 16)
+        .frame(width: 9, height: 14)
+        .animation(.easeOut(duration: 0.15), value: checked)
     }
 }
 
@@ -300,8 +312,8 @@ struct MailRowView: View {
         let p = palette
         let r = row.row
         let selected = model.selection.contains(row.id)
-        let multi = model.selection.count >= 2
-        let showCheck = hover || (multi && selected)
+        let multi = model.isMarking
+        let showCheck = hover || multi
         let metrics = app.lightTheme.metrics
         let typo = app.lightTheme.typography
         // Kompakte Liste: zwei Zeilen je Mail, oben Absender und Uhrzeit, darunter „Betreff · Vorschau“.
@@ -312,20 +324,18 @@ struct MailRowView: View {
             ZStack(alignment: .topLeading) {
                 Circle().fill(p.unreadDot).frame(width: 8, height: 8).padding(.top, 6)
                     .opacity(row.unread && !showCheck ? 1 : 0)
-                Button { model.toggle(row) } label: {
-                    // Der Kreis ist klein, die Trefferfläche deutlich größer, damit kein Klick danebengeht.
-                    CheckCircle(checked: multi && selected, palette: p, fill: p.list)
-                        .frame(width: 34, height: 40, alignment: .center)
-                        .contentShape(Rectangle())
-                        .padding(.horizontal, -8).padding(.vertical, -10)
-                }
-                .buttonStyle(.plain)
-                .padding(.leading, -4)
-                .opacity(showCheck ? 1 : 0)
+                // Das Handtuch: sichtbar beim Überfahren und im Markier-Modus. Die Trefferfläche ist
+                // deutlich größer als das Handtuch, damit kein Klick danebengeht.
+                TowelMark(checked: multi && selected, palette: p)
+                    .frame(width: 22, height: 26, alignment: .center)
+                    .contentShape(Rectangle())
+                    .highPriorityGesture(TapGesture().onEnded { model.toggle(row) })
+                    .padding(.leading, -6).padding(.top, -3)
+                    .opacity(showCheck ? 1 : 0.001)
                 .help("Markieren")
             }
             .frame(width: 18, alignment: .leading)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: compact ? 3 : 2) {
                 HStack(spacing: 6) {
                     Text(r.sender).font(Fonts.ui(CGFloat(typo.body), row.unread ? .semibold : .regular))
                         .foregroundColor(p.textPrimary).lineLimit(1)
@@ -383,7 +393,9 @@ struct MailRowView: View {
             }
             .padding(.leading, row.threadChild ? 16 : 0)
         }
-        .padding(EdgeInsets(top: metrics.rowPadding, leading: metrics.gutter, bottom: metrics.rowPadding, trailing: metrics.gutter))
+        // Kompakt soll dicht sein, aber nicht gequetscht: etwas mehr Luft als der Grundwert vorgibt.
+        .padding(EdgeInsets(top: compact ? 7 : metrics.rowPadding, leading: metrics.gutter,
+                            bottom: compact ? 7 : metrics.rowPadding, trailing: metrics.gutter))
         .background(
             ZStack {
                 RoundedRectangle(cornerRadius: 10).fill(p.rowHover).opacity(hover ? 1 : 0)

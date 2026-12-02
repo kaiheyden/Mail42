@@ -109,6 +109,10 @@ private struct AddAccountSheet: View {
     @State private var waitingForBrowser = false
     @State private var providers: [OAuthProvider] = []
     @FocusState private var emailFocused: Bool
+    private var isGoogle: Bool {
+        let domain = email.split(separator: "@").last.map { $0.lowercased() } ?? ""
+        return email.contains("@") && (domain == "gmail.com" || domain == "googlemail.com")
+    }
 
     var body: some View {
         let p = app.modePalette
@@ -140,6 +144,18 @@ private struct AddAccountSheet: View {
                         }
                     }
                     labeled("Passwort") { SecureField("", text: $password).textFieldStyle(.roundedBorder) }
+                    if isGoogle && !providers.contains(.google) {
+                        // Google nimmt das normale Passwort nicht an, nur ein App-Passwort.
+                        HStack(alignment: .top, spacing: 6) {
+                            Image(systemName: "info.circle").foregroundColor(p.textSecondary)
+                            (Text("Bei Google braucht Mail42 ein App-Passwort, nicht dein normales Passwort. Anlegen unter ")
+                             + Text("myaccount.google.com/apppasswords").foregroundColor(p.accent)
+                             + Text(" (geht nur mit Bestätigung in zwei Schritten)."))
+                                .fixedSize(horizontal: false, vertical: true)
+                                .onTapGesture { NSWorkspace.shared.open(URL(string: "https://myaccount.google.com/apppasswords")!) }
+                        }
+                        .font(Fonts.ui(12)).foregroundColor(p.textSecondary)
+                    }
                     DisclosureGroup("Server-Einstellungen", isExpanded: $showServer) {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("Posteingang (IMAP)").font(Fonts.ui(13, .semibold)).padding(.top, 8)
@@ -174,6 +190,7 @@ private struct AddAccountSheet: View {
         }
         .onAppear {
             providers = AppCore.engine.oauthSetups()
+            if !app.testAccountEmail.isEmpty { email = app.testAccountEmail }
                 .filter { !$0.clientId.trimmingCharacters(in: .whitespaces).isEmpty }
                 .map(\.provider)
         }

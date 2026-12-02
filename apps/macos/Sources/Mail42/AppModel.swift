@@ -113,6 +113,8 @@ final class AppModel: ObservableObject {
     /// Das versteckte Mini-Spiel hinter der 42 (nil, solange es zu ist).
     @Published var game: GameModel?
     @Published var sheet: Sheet?
+    /// Nur für Testbilder: so ist die Adresse im Dialog „Konto hinzufügen“ schon eingetragen.
+    var testAccountEmail = ""
     @Published var accountsCount = 0
     /// Zählt bei jeder Änderung an Konten oder Ordnern hoch, damit die Einstellungen die Kontoliste neu laden.
     @Published var accountsVersion = 0
@@ -301,6 +303,9 @@ final class AppModel: ObservableObject {
             navigate("all-inboxes", select: rows.first?.id ?? 0)
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             askAi(reply: true)
+        case "gmail":
+            testAccountEmail = "kai.muster@gmail.com"
+            sheet = .addAccount
         case "team":
             if rows.count > 2 {
                 let first = rows[0].id, second = rows[1].id

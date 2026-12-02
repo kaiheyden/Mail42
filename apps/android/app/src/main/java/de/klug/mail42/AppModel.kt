@@ -195,7 +195,7 @@ class AppModel : ViewModel() {
             return true
         }
         if (screen is Screen.Mail && search.isNotEmpty()) {
-            setSearch("")
+            updateSearch("")
             return true
         }
         if (stack.size <= 1) return false
@@ -266,7 +266,7 @@ class AppModel : ViewModel() {
 
     private var searchJob: Job? = null
 
-    fun setSearch(text: String) {
+    fun updateSearch(text: String) {
         search = text
         searchJob?.cancel()
         searchJob = viewModelScope.launch {

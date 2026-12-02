@@ -218,7 +218,7 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit) {
                 val focus = remember { FocusRequester() }
                 BasicTextField(
                     value = model.search,
-                    onValueChange = { model.setSearch(it) },
+                    onValueChange = { model.updateSearch(it) },
                     singleLine = true,
                     textStyle = TextStyle(color = p.text, fontSize = 17.sp, fontFamily = Fonts.ui),
                     cursorBrush = SolidColor(p.brand),
@@ -229,7 +229,7 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit) {
                     },
                 )
                 LaunchedEffect(Unit) { focus.requestFocus() }
-                IconButton(onClick = { searching = false; model.setSearch("") }) { Icon(Icons.Outlined.Close, "Suche schließen", tint = p.text2) }
+                IconButton(onClick = { searching = false; model.updateSearch("") }) { Icon(Icons.Outlined.Close, "Suche schließen", tint = p.text2) }
             } else {
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
                     T(model.mailboxTitle, size = 21f, weight = FontWeight.SemiBold, maxLines = 1)

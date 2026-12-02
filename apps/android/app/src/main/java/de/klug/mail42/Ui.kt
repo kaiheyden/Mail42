@@ -1,0 +1,261 @@
+@file:OptIn(ExperimentalTextApi::class)
+
+package de.klug.mail42
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import de.klug.mail42.core.FontScale
+import de.klug.mail42.core.Theme
+
+/** Farbe aus „#RRGGBB“ oder „#AARRGGBB“, wie der Kern sie liefert. Unbekanntes wird grau. */
+fun hex(value: String, fallback: Color = Color.Gray): Color {
+    val v = value.trim().removePrefix("#")
+    return try {
+        when (v.length) {
+            6 -> Color(0xFF000000 or v.toLong(16))
+            8 -> Color(v.toLong(16))
+            else -> fallback
+        }
+    } catch (_: NumberFormatException) {
+        fallback
+    }
+}
+
+/** Die Schriften: Inter für alles, Jost für den Schriftzug, Space Grotesk für die 42 und das Spiel. */
+object Fonts {
+    private fun variable(res: Int) = FontFamily(
+        listOf(300, 400, 500, 600, 700).map { w ->
+            Font(res, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
+        }
+    )
+
+    val ui = variable(R.font.inter)
+    val wordmark = variable(R.font.jost)
+    val grotesk = variable(R.font.space_grotesk)
+}
+
+/** Alle Farben einer Ansicht, aus dem Kern (core/src/theme.rs), damit alle Plattformen gleich aussehen. */
+@Immutable
+data class Palette(
+    val dark: Boolean,
+    val page: Color,
+    val card: Color,
+    val background: Color,
+    val list: Color,
+    val surface: Color,
+    val surfaceStrong: Color,
+    val aiBackground: Color,
+    val text: Color,
+    val text2: Color,
+    val text3: Color,
+    val separator: Color,
+    val accent: Color,
+    val onAccent: Color,
+    val brand: Color,
+    val onBrand: Color,
+    val brandGlow: Color,
+    val link: Color,
+    val selection: Color,
+    val unread: Color,
+    val flag: Color,
+    val danger: Color,
+    val success: Color,
+    val successBackground: Color,
+    val radius: Dp,
+    val tileRadius: Dp,
+    val scale: Float,
+) {
+    companion object {
+        fun from(t: Theme, fontScale: FontScale): Palette {
+            val c = t.colors
+            return Palette(
+                dark = t.dark,
+                page = hex(c.page),
+                card = hex(c.card),
+                background = hex(c.background),
+                list = hex(c.list),
+                surface = hex(c.surface),
+                surfaceStrong = hex(c.surfaceStrong),
+                aiBackground = hex(c.aiBackground),
+                text = hex(c.textPrimary),
+                text2 = hex(c.textSecondary),
+                text3 = hex(c.textTertiary),
+                separator = hex(c.separator),
+                accent = hex(c.accent),
+                onAccent = hex(c.onAccent),
+                brand = hex(c.brand),
+                onBrand = hex(c.onBrand),
+                brandGlow = hex(c.brandGlow),
+                link = hex(c.link),
+                selection = hex(c.selection),
+                unread = hex(c.unreadDot),
+                flag = hex(c.flag),
+                danger = hex(c.danger),
+                success = hex(c.success),
+                successBackground = hex(c.successBackground),
+                radius = t.metrics.cornerRadius.dp,
+                tileRadius = t.metrics.tileRadius.dp,
+                scale = when (fontScale) {
+                    FontScale.SMALL -> 0.93f
+                    FontScale.MEDIUM -> 1f
+                    FontScale.LARGE -> 1.1f
+                },
+            )
+        }
+    }
+
+    fun colorScheme(): ColorScheme = if (dark) {
+        darkColorScheme(
+            primary = accent, onPrimary = onAccent, secondary = brand, onSecondary = onBrand,
+            background = background, onBackground = text, surface = list, onSurface = text,
+            surfaceVariant = surface, onSurfaceVariant = text2, outline = separator, outlineVariant = separator,
+            error = danger, surfaceContainer = card, surfaceContainerHigh = card, surfaceContainerHighest = surfaceStrong,
+            surfaceContainerLow = list, surfaceContainerLowest = background,
+        )
+    } else {
+        lightColorScheme(
+            primary = accent, onPrimary = onAccent, secondary = brand, onSecondary = onBrand,
+            background = background, onBackground = text, surface = list, onSurface = text,
+            surfaceVariant = surface, onSurfaceVariant = text2, outline = separator, outlineVariant = separator,
+            error = danger, surfaceContainer = card, surfaceContainerHigh = card, surfaceContainerHighest = surfaceStrong,
+            surfaceContainerLow = list, surfaceContainerLowest = background,
+        )
+    }
+}
+
+val LocalPalette = staticCompositionLocalOf<Palette> { error("Keine Farben gesetzt") }
+
+/** Kurzform in den Ansichten: `P.text`. */
+val P: Palette @Composable get() = LocalPalette.current
+
+@Composable
+fun M42Theme(palette: Palette, content: @Composable () -> Unit) {
+    val base = TextStyle(fontFamily = Fonts.ui, color = palette.text)
+    MaterialTheme(
+        colorScheme = palette.colorScheme(),
+        typography = MaterialTheme.typography.let { t ->
+            t.copy(
+                bodyLarge = t.bodyLarge.merge(base),
+                bodyMedium = t.bodyMedium.merge(base),
+                bodySmall = t.bodySmall.merge(base),
+                titleLarge = t.titleLarge.merge(base),
+                titleMedium = t.titleMedium.merge(base),
+                titleSmall = t.titleSmall.merge(base),
+                labelLarge = t.labelLarge.merge(base),
+                labelMedium = t.labelMedium.merge(base),
+                labelSmall = t.labelSmall.merge(base),
+                headlineSmall = t.headlineSmall.merge(base),
+                headlineMedium = t.headlineMedium.merge(base),
+            )
+        },
+    ) {
+        CompositionLocalProvider(LocalPalette provides palette, content = content)
+    }
+}
+
+/** Text in der Schrift der App, mit der eingestellten Schriftgröße. */
+@Composable
+fun T(
+    text: String,
+    size: Float = 15f,
+    color: Color = P.text,
+    weight: FontWeight = FontWeight.Normal,
+    modifier: Modifier = Modifier,
+    maxLines: Int = Int.MAX_VALUE,
+    family: FontFamily = Fonts.ui,
+    spacing: TextUnit = TextUnit.Unspecified,
+    lineHeight: TextUnit = TextUnit.Unspecified,
+    align: androidx.compose.ui.text.style.TextAlign? = null,
+) {
+    Text(
+        text = text,
+        modifier = modifier,
+        color = color,
+        fontSize = (size * P.scale).sp,
+        fontWeight = weight,
+        fontFamily = family,
+        letterSpacing = spacing,
+        lineHeight = lineHeight,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = align,
+    )
+}
+
+/** Kleine Überschrift in Großbuchstaben, wie im Leitstand („WICHTIG“). */
+@Composable
+fun Caps(text: String, modifier: Modifier = Modifier, color: Color = P.text2) {
+    T(text.uppercase(), size = 11f, color = color, weight = FontWeight.SemiBold, spacing = 1.2.sp, modifier = modifier)
+}
+
+/** Runder Knopf wie „Zu den Mails“: gefüllt oder nur umrandet. */
+@Composable
+fun Pill(
+    text: String,
+    filled: Boolean = false,
+    icon: ImageVector? = null,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val p = P
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier = modifier
+            .height(36.dp)
+            .clip(shape)
+            .then(if (filled) Modifier.background(p.accent) else Modifier.border(1.dp, p.separator, shape))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (icon != null) Icon(icon, null, tint = if (filled) p.onAccent else p.text, modifier = Modifier.size(16.dp))
+        T(text, size = 13.5f, weight = FontWeight.Medium, color = if (filled) p.onAccent else p.text, maxLines = 1)
+    }
+}
+
+/** Runder Kreis mit Initialen, Farbe aus dem Kern. */
+@Composable
+fun Avatar(initials: String, color: String, size: Dp = 40.dp) {
+    Box(
+        modifier = Modifier.size(size).clip(CircleShape).background(hex(color)),
+        contentAlignment = Alignment.Center,
+    ) {
+        T(initials, size = (size.value * 0.36f), color = Color.White, weight = FontWeight.SemiBold, maxLines = 1)
+    }
+}

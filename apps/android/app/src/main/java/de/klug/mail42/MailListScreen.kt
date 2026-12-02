@@ -1,0 +1,510 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+
+package de.klug.mail42
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.DriveFileMove
+import androidx.compose.material.icons.automirrored.outlined.Reply
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Drafts
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.HourglassEmpty
+import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.MarkEmailRead
+import androidx.compose.material.icons.outlined.MarkEmailUnread
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.Report
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Snooze
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import de.klug.mail42.core.MessageRow
+import de.klug.mail42.core.SidebarIcon
+import de.klug.mail42.core.SidebarItem
+import kotlinx.coroutines.launch
+
+fun sidebarIcon(icon: SidebarIcon): ImageVector = when (icon) {
+    SidebarIcon.HOME -> Icons.Outlined.Home
+    SidebarIcon.INBOX -> Icons.Outlined.Inbox
+    SidebarIcon.FLAGGED -> Icons.Outlined.Flag
+    SidebarIcon.UNREAD -> Icons.Outlined.MarkEmailUnread
+    SidebarIcon.SENT -> Icons.AutoMirrored.Outlined.Send
+    SidebarIcon.DRAFTS -> Icons.Outlined.Drafts
+    SidebarIcon.ARCHIVE -> Icons.Outlined.Archive
+    SidebarIcon.TRASH -> Icons.Outlined.Delete
+    SidebarIcon.JUNK -> Icons.Outlined.Report
+    SidebarIcon.FOLDER -> Icons.Outlined.Folder
+    SidebarIcon.ACCOUNT -> Icons.Outlined.Inbox
+    SidebarIcon.WAITING -> Icons.Outlined.HourglassEmpty
+    SidebarIcon.CATEGORY -> Icons.Outlined.Category
+    SidebarIcon.ATTACHMENT -> Icons.Outlined.AttachFile
+    SidebarIcon.SCHEDULED -> Icons.Outlined.Schedule
+    SidebarIcon.CALENDAR -> Icons.Outlined.CalendarMonth
+    SidebarIcon.CONTACTS -> Icons.Outlined.People
+}
+
+/** Die Mailliste: Wischen nach rechts archiviert, nach links löscht, langes Drücken wählt aus. */
+@Composable
+fun MailListScreen(model: AppModel) {
+    val p = P
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    var moving by remember { mutableStateOf<List<Long>?>(null) }
+
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        gesturesEnabled = !model.selecting,
+        drawerContent = {
+            ModalDrawerSheet(drawerContainerColor = p.list, modifier = Modifier.width(300.dp)) {
+                Sidebar(model) { key ->
+                    scope.launch { drawer.close() }
+                    when (key) {
+                        "home" -> { while (model.stack.size > 1) model.back(); if (model.screen !is Screen.Home) model.go(Screen.Home) }
+                        "settings" -> model.go(Screen.Settings)
+                        else -> model.openMailbox(key)
+                    }
+                }
+            }
+        },
+    ) {
+        Column(Modifier.fillMaxSize().background(p.list)) {
+            if (model.selecting) {
+                SelectionBar(model, onMove = { moving = model.selection.toList() })
+            } else {
+                ListBar(model, onMenu = { scope.launch { drawer.open() } })
+            }
+            FilterRow(model)
+            Box(Modifier.weight(1f)) {
+                PullToRefreshBox(isRefreshing = model.syncing, onRefresh = { model.sync() }, modifier = Modifier.fillMaxSize()) {
+                    val rows = model.rows
+                    if (rows.isEmpty() && !model.loadingList) {
+                        Column(
+                            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Spacer(Modifier.height(80.dp))
+                            T("Keine Mails", size = 17f, weight = FontWeight.SemiBold)
+                            T(
+                                if (model.search.isNotEmpty()) "Nichts gefunden für „${model.search}“." else "Hier ist gerade alles erledigt.",
+                                size = 14f, color = p.text2, modifier = Modifier.padding(top = 6.dp),
+                            )
+                        }
+                    } else {
+                        LazyColumn(Modifier.fillMaxSize()) {
+                            var lastSection = ""
+                            for (row in rows) {
+                                if (row.section != lastSection && row.section.isNotEmpty()) {
+                                    val title = row.section
+                                    item(key = "s-$title-${row.id}") {
+                                        Caps(title, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp), color = p.text3)
+                                    }
+                                }
+                                lastSection = row.section
+                                item(key = row.id) { SwipeRow(model, row) }
+                            }
+                            item { Spacer(Modifier.height(96.dp).navigationBarsPadding()) }
+                        }
+                    }
+                }
+                if (!model.selecting) {
+                    ExtendedFloatingActionButton(
+                        onClick = { model.newMail() },
+                        containerColor = p.accent,
+                        contentColor = p.onAccent,
+                        shape = RoundedCornerShape(18.dp),
+                        icon = { Icon(Icons.Outlined.Edit, null) },
+                        text = { Text("Neue Mail", fontFamily = Fonts.ui, fontWeight = FontWeight.SemiBold) },
+                        modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    moving?.let { ids ->
+        MoveDialog(ids, onDismiss = { moving = null }) { key ->
+            moving = null
+            model.move(ids, key)
+        }
+    }
+}
+
+@Composable
+private fun ListBar(model: AppModel, onMenu: () -> Unit) {
+    val p = P
+    var searching by remember { mutableStateOf(model.search.isNotEmpty()) }
+    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onMenu) { Icon(Icons.Outlined.Menu, "Ordner", tint = p.text) }
+            if (searching) {
+                val focus = remember { FocusRequester() }
+                BasicTextField(
+                    value = model.search,
+                    onValueChange = { model.setSearch(it) },
+                    singleLine = true,
+                    textStyle = TextStyle(color = p.text, fontSize = 17.sp, fontFamily = Fonts.ui),
+                    cursorBrush = SolidColor(p.brand),
+                    modifier = Modifier.weight(1f).focusRequester(focus),
+                    decorationBox = { inner ->
+                        if (model.search.isEmpty()) T("Suchen in ${model.mailboxTitle}", size = 17f, color = p.text3)
+                        inner()
+                    },
+                )
+                LaunchedEffect(Unit) { focus.requestFocus() }
+                IconButton(onClick = { searching = false; model.setSearch("") }) { Icon(Icons.Outlined.Close, "Suche schließen", tint = p.text2) }
+            } else {
+                Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                    T(model.mailboxTitle, size = 21f, weight = FontWeight.SemiBold, maxLines = 1)
+                    val unread = model.rows.count { it.unread }
+                    T(if (model.syncing) "Deep Thought holt Mails ab …" else if (unread > 0) "$unread ungelesen" else model.status, size = 12f, color = p.text3, maxLines = 1)
+                }
+                IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, "Suchen", tint = p.text) }
+                Box(Modifier.padding(end = 8.dp)) { OrbitLogo(model.syncing, 30.dp) { model.go(Screen.Game) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectionBar(model: AppModel, onMove: () -> Unit) {
+    val p = P
+    var more by remember { mutableStateOf(false) }
+    val ids = model.selection.toList()
+    val rows = model.rows.filter { it.id in model.selection }
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = { model.selection.clear() }) { Icon(Icons.Outlined.Close, "Auswahl beenden", tint = p.text) }
+        T("${ids.size} ausgewählt", size = 18f, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        IconButton(onClick = { model.archive(ids) }) { Icon(Icons.Outlined.Archive, "Archivieren", tint = p.text) }
+        IconButton(onClick = { model.delete(ids) }) { Icon(Icons.Outlined.Delete, "Löschen", tint = p.text) }
+        val anyUnread = rows.any { it.unread }
+        IconButton(onClick = { model.setRead(ids, anyUnread) }) {
+            Icon(if (anyUnread) Icons.Outlined.MarkEmailRead else Icons.Outlined.MarkEmailUnread, if (anyUnread) "Gelesen" else "Ungelesen", tint = p.text)
+        }
+        Box {
+            IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, "Mehr", tint = p.text) }
+            DropdownMenu(expanded = more, onDismissRequest = { more = false }, containerColor = p.card) {
+                val anyFlagged = rows.any { it.flagged }
+                MenuItem(if (anyFlagged) "Markierung entfernen" else "Markieren", Icons.Outlined.Flag) { more = false; model.setFlagged(ids, !anyFlagged) }
+                MenuItem("Verschieben …", Icons.Outlined.DriveFileMove) { more = false; onMove() }
+                MenuItem("Alle auswählen", Icons.Outlined.SelectAll) { more = false; model.selectAll() }
+            }
+        }
+    }
+}
+
+@Composable
+fun MenuItem(text: String, icon: ImageVector, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { T(text, size = 15f) },
+        leadingIcon = { Icon(icon, null, tint = P.text2) },
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun FilterRow(model: AppModel) {
+    val p = P
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (f in ListFilter.entries) {
+            val on = model.filter == f
+            Box(
+                Modifier.height(32.dp).clip(RoundedCornerShape(50))
+                    .background(if (on) p.selection else Color.Transparent)
+                    .border(1.dp, if (on) Color.Transparent else p.separator, RoundedCornerShape(50))
+                    .clickable { model.filter = f }
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) { T(f.title, size = 13.5f, weight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) p.text else p.text2) }
+        }
+    }
+}
+
+@Composable
+private fun SwipeRow(model: AppModel, row: MessageRow) {
+    val p = P
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> { model.archive(listOf(row.id)); true }
+                SwipeToDismissBoxValue.EndToStart -> { model.delete(listOf(row.id)); true }
+                SwipeToDismissBoxValue.Settled -> false
+            }
+        },
+        positionalThreshold = { it * 0.35f },
+    )
+    SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = !model.selecting,
+        enableDismissFromEndToStart = !model.selecting,
+        backgroundContent = {
+            val toArchive = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            val toDelete = state.dismissDirection == SwipeToDismissBoxValue.EndToStart
+            Box(
+                Modifier.fillMaxSize().background(
+                    when {
+                        toArchive -> p.success
+                        toDelete -> p.danger
+                        else -> Color.Transparent
+                    }
+                ).padding(horizontal = 24.dp),
+                contentAlignment = if (toArchive) Alignment.CenterStart else Alignment.CenterEnd,
+            ) {
+                if (toArchive || toDelete) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(if (toArchive) Icons.Outlined.Archive else Icons.Outlined.Delete, null, tint = Color.White)
+                        T(if (toArchive) "Archivieren" else "Löschen", size = 14f, color = Color.White, weight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        },
+    ) {
+        MessageRowView(model, row)
+    }
+}
+
+@Composable
+private fun MessageRowView(model: AppModel, row: MessageRow) {
+    val p = P
+    val selected = row.id in model.selection
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(if (selected) p.selection else p.list)
+            .combinedClickable(
+                onClick = {
+                    if (model.selecting) model.toggleSelect(row.id) else model.go(Screen.Reader(row.id))
+                },
+                onLongClick = { model.toggleSelect(row.id) },
+            )
+            .padding(start = 12.dp, end = 16.dp, top = 11.dp, bottom = 11.dp),
+    ) {
+        Box(Modifier.width(10.dp).padding(top = 15.dp)) {
+            if (row.unread) Box(Modifier.size(8.dp).clip(CircleShape).background(p.unread))
+        }
+        Box(Modifier.padding(end = 12.dp)) {
+            if (model.selecting) {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape)
+                        .background(if (selected) p.accent else Color.Transparent)
+                        .border(1.5.dp, if (selected) p.accent else p.text3, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { if (selected) Icon(Icons.Outlined.Check, null, tint = p.onAccent, modifier = Modifier.size(22.dp)) }
+            } else {
+                Box(Modifier.clickable { model.toggleSelect(row.id) }) { Avatar(row.initials, row.avatarColor) }
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                T(row.sender, size = 15.5f, weight = if (row.unread) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, modifier = Modifier.weight(1f))
+                if (row.flagged) Icon(Icons.Outlined.Flag, "Markiert", tint = p.flag, modifier = Modifier.padding(start = 6.dp).size(15.dp))
+                if (row.hasAttachments) Icon(Icons.Outlined.AttachFile, "Anhang", tint = p.text3, modifier = Modifier.padding(start = 4.dp).size(15.dp))
+                if (row.answered) Icon(Icons.AutoMirrored.Outlined.Reply, "Beantwortet", tint = p.text3, modifier = Modifier.padding(start = 4.dp).size(15.dp))
+                T(row.dateLabel, size = 12.5f, color = p.text3, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
+            }
+            T(row.subject, size = 14.5f, weight = if (row.unread) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(top = 1.dp))
+            T(row.preview, size = 13.5f, color = p.text2, maxLines = 2, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
+            if (row.categories.isNotEmpty() || row.handler.isNotEmpty()) {
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (c in row.categories) {
+                        val color = hex(c.color)
+                        Box(
+                            Modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 2.dp),
+                        ) { T(c.name, size = 11.5f, color = if (p.dark) color else color.copy(alpha = 1f), weight = FontWeight.Medium) }
+                    }
+                    if (row.handler.isNotEmpty()) T(row.handler, size = 11.5f, color = p.text3)
+                }
+            }
+        }
+    }
+}
+
+/** Ordner, Konten und Kategorien: das, was am Rechner links in der Seitenleiste steht. */
+@Composable
+fun Sidebar(model: AppModel, onPick: (String) -> Unit) {
+    val p = P
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(vertical = 12.dp)) {
+        Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OrbitLogo(model.syncing, 30.dp) { model.go(Screen.Game) }
+            T("MAIL42", size = 14f, family = Fonts.wordmark, weight = FontWeight.Medium, spacing = 2.5.sp, modifier = Modifier.padding(start = 10.dp))
+        }
+        val expanded = remember { mutableStateOf(setOf<String>()) }
+        for (section in model.sidebar) {
+            if (section.title.isNotEmpty()) {
+                Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (section.color.isNotEmpty()) Box(Modifier.size(8.dp).clip(CircleShape).background(hex(section.color)))
+                    Caps(section.title, modifier = Modifier.padding(start = if (section.color.isNotEmpty()) 8.dp else 0.dp))
+                }
+            }
+            val parents = section.items.map { it.parentKey }.filter { it.isNotEmpty() }.toSet()
+            for (item in section.items) {
+                if (item.parentKey.isNotEmpty() && item.parentKey !in expanded.value) continue
+                SidebarRow(
+                    item,
+                    selected = item.key == model.mailboxKey,
+                    hasChildren = item.key in parents,
+                    open = item.key in expanded.value,
+                    onToggle = {
+                        expanded.value = if (item.key in expanded.value) expanded.value - item.key else expanded.value + item.key
+                    },
+                ) { onPick(item.key) }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        SidebarRow(
+            SidebarItem("account", "Konto hinzufügen", SidebarIcon.ACCOUNT, 0u, 0u, "", ""),
+            selected = false, hasChildren = false, open = false, onToggle = {}, icon = Icons.Outlined.Add,
+        ) { model.go(Screen.AddAccount) }
+        SidebarRow(
+            SidebarItem("settings", "Einstellungen", SidebarIcon.FOLDER, 0u, 0u, "", ""),
+            selected = false, hasChildren = false, open = false, onToggle = {}, icon = Icons.Outlined.Settings,
+        ) { onPick("settings") }
+    }
+}
+
+@Composable
+private fun SidebarRow(
+    item: SidebarItem,
+    selected: Boolean,
+    hasChildren: Boolean,
+    open: Boolean,
+    onToggle: () -> Unit,
+    icon: ImageVector? = null,
+    onClick: () -> Unit,
+) {
+    val p = P
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(44.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (selected) p.selection else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(start = (12 + 14 * item.depth.toInt()).dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (item.icon == SidebarIcon.CATEGORY && item.color.isNotEmpty()) {
+            Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(9.dp).clip(CircleShape).background(hex(item.color))) }
+        } else {
+            Icon(icon ?: sidebarIcon(item.icon), null, tint = p.text2, modifier = Modifier.size(20.dp))
+        }
+        T(item.title, size = 15f, weight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, modifier = Modifier.padding(start = 14.dp).weight(1f))
+        if (item.unread > 0u) T(item.unread.toString(), size = 13f, color = p.text2)
+        if (hasChildren) {
+            Box(Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onToggle), contentAlignment = Alignment.Center) {
+                T(if (open) "−" else "+", size = 16f, color = p.text2)
+            }
+        }
+    }
+}
+
+/** Zielordner wählen. */
+@Composable
+fun MoveDialog(ids: List<Long>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val p = P
+    var targets by remember { mutableStateOf<List<SidebarItem>>(emptyList()) }
+    LaunchedEffect(ids) {
+        Core.call { it.moveTargets(ids.first()) }.onSuccess { targets = it }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = p.card,
+        title = { T("Verschieben nach", size = 19f, weight = FontWeight.SemiBold) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                for (t in targets) {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onPick(t.key) }
+                            .padding(start = (8 + 14 * t.depth.toInt()).dp, top = 12.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(sidebarIcon(t.icon), null, tint = p.text2, modifier = Modifier.size(20.dp))
+                        T(t.title, size = 15f, modifier = Modifier.padding(start = 12.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { T("Abbrechen", size = 14f, color = p.text) } },
+    )
+}

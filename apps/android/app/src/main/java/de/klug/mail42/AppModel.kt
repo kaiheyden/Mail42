@@ -1,0 +1,489 @@
+package de.klug.mail42
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import de.klug.mail42.core.Account
+import de.klug.mail42.core.AppSettings
+import de.klug.mail42.core.Draft
+import de.klug.mail42.core.HomeScreen
+import de.klug.mail42.core.MessageRow
+import de.klug.mail42.core.MoveOutcome
+import de.klug.mail42.core.SidebarSection
+import de.klug.mail42.core.ThemeMode
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/** Die Ansichten der App. Es gibt nur ein Fenster; „Zurück“ geht eine Ansicht zurück. */
+sealed interface Screen {
+    data object Intro : Screen
+    data object Welcome : Screen
+    data object Home : Screen
+    data object Mail : Screen
+    data class Reader(val id: Long) : Screen
+    data class Compose(val draft: Draft) : Screen
+    data object Settings : Screen
+    data object AddAccount : Screen
+    data object Game : Screen
+}
+
+/** Kurze Meldung unten am Rand, wahlweise mit „Rückgängig“. */
+class Toast(val text: String, val action: String? = null, val onAction: (() -> Unit)? = null)
+
+enum class ListFilter(val title: String) { ALL("Alle"), UNREAD("Ungelesen"), IMPORTANT("Wichtig") }
+
+/** Startoptionen für Tests und Bildschirmfotos (siehe .github/workflows/android.yml). */
+data class LaunchOptions(
+    val demo: Boolean = false,
+    val view: String = "",
+    val theme: String = "",
+    val noIntro: Boolean = false,
+)
+
+class AppModel : ViewModel() {
+    // ---------------------------------------------------------------- Zustand
+
+    val stack = mutableStateListOf<Screen>()
+    val screen: Screen? get() = stack.lastOrNull()
+
+    var settings by mutableStateOf<AppSettings?>(null)
+        private set
+    var accounts by mutableStateOf<List<Account>>(emptyList())
+        private set
+    var home by mutableStateOf<HomeScreen?>(null)
+        private set
+    var sidebar by mutableStateOf<List<SidebarSection>>(emptyList())
+        private set
+
+    var mailboxKey by mutableStateOf("all-inboxes")
+        private set
+    var mailboxTitle by mutableStateOf("Eingang")
+        private set
+    private var allRows by mutableStateOf<List<MessageRow>>(emptyList())
+    var filter by mutableStateOf(ListFilter.ALL)
+    var search by mutableStateOf("")
+        private set
+    var loadingList by mutableStateOf(false)
+        private set
+
+    /** Zeilen, die gerade gelöscht oder verschoben wurden und bis zur Bestätigung durch den Kern verschwinden. */
+    private val hidden = mutableStateListOf<Long>()
+
+    val rows: List<MessageRow>
+        get() = allRows.filter { r ->
+            r.id !in hidden && when (filter) {
+                ListFilter.ALL -> true
+                ListFilter.UNREAD -> r.unread
+                ListFilter.IMPORTANT -> r.important
+            }
+        }
+
+    /** Mehrfachauswahl: leer = keine Auswahl. */
+    val selection = mutableStateListOf<Long>()
+    val selecting: Boolean get() = selection.isNotEmpty()
+
+    var syncing by mutableStateOf(false)
+        private set
+    var status by mutableStateOf("")
+        private set
+
+    private val _toasts = MutableSharedFlow<Toast>(extraBufferCapacity = 8)
+    val toasts = _toasts.asSharedFlow()
+
+    var options = LaunchOptions()
+        private set
+    private var started = false
+    private var loops: Job? = null
+    private var lastSync = 0L
+
+    // ---------------------------------------------------------------- Start
+
+    fun start(options: LaunchOptions) {
+        if (started) return
+        started = true
+        this.options = options
+        viewModelScope.launch {
+            Core.call { e ->
+                if (options.demo && e.accounts().isEmpty()) e.addDemoAccount()
+                when (options.theme) {
+                    "dark" -> e.saveSettings(e.settings().copy(themeMode = ThemeMode.DARK))
+                    "light" -> e.saveSettings(e.settings().copy(themeMode = ThemeMode.LIGHT))
+                    else -> {}
+                }
+            }
+            reloadSettings()
+            refreshAll()
+            val s = settings
+            val first: Screen = when {
+                accounts.isEmpty() -> Screen.Welcome
+                s?.startOnHome != false -> Screen.Home
+                else -> Screen.Mail
+            }
+            stack.clear()
+            if (s?.showIntro != false && !options.noIntro && options.view.isEmpty()) {
+                stack.add(first)
+                stack.add(Screen.Intro)
+            } else {
+                stack.add(first)
+            }
+            if (accounts.isNotEmpty()) applyView(options.view)
+            startLoops()
+        }
+    }
+
+    /** Springt für Bildschirmfotos direkt in eine Ansicht. */
+    private suspend fun applyView(view: String) {
+        when (view) {
+            "list", "selection", "message", "compose" -> {
+                stack.add(Screen.Mail)
+                val first = rows.firstOrNull()
+                if (view == "selection" && first != null) {
+                    selection.add(first.id)
+                    rows.getOrNull(2)?.let { selection.add(it.id) }
+                }
+                if (view == "message" && first != null) stack.add(Screen.Reader(first.id))
+                if (view == "compose") newMail()
+            }
+            "settings" -> stack.add(Screen.Settings)
+            "game" -> stack.add(Screen.Game)
+            "intro" -> stack.add(Screen.Intro)
+            "account" -> stack.add(Screen.AddAccount)
+            "welcome" -> { stack.clear(); stack.add(Screen.Welcome) }
+        }
+    }
+
+    private fun startLoops() {
+        loops?.cancel()
+        loops = viewModelScope.launch {
+            // Verschickt, was fällig ist (auch „Senden rückgängig“ läuft darüber ab).
+            launch {
+                while (isActive) {
+                    delay(2000)
+                    if (accounts.isNotEmpty()) sendDue()
+                }
+            }
+            // Holt regelmäßig neue Mails, solange die App offen ist.
+            launch {
+                if (accounts.isNotEmpty() && !options.demo) sync()
+                while (isActive) {
+                    delay(60_000)
+                    if (accounts.isNotEmpty() && System.currentTimeMillis() - lastSync > 3 * 60_000) sync()
+                    status = statusLine()
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- Navigation
+
+    fun go(s: Screen) {
+        if (s is Screen.Mail && stack.lastOrNull() is Screen.Mail) return
+        stack.add(s)
+    }
+
+    /** Eine Ansicht zurück. Liefert false, wenn es nichts mehr zurück gibt (dann schließt Android die App). */
+    fun back(): Boolean {
+        if (selecting && screen is Screen.Mail) {
+            selection.clear()
+            return true
+        }
+        if (screen is Screen.Mail && search.isNotEmpty()) {
+            setSearch("")
+            return true
+        }
+        if (stack.size <= 1) return false
+        stack.removeAt(stack.lastIndex)
+        if (screen is Screen.Home || screen is Screen.Mail) refreshAll()
+        return true
+    }
+
+    fun finishIntro() {
+        if (screen is Screen.Intro) stack.removeAt(stack.lastIndex)
+    }
+
+    fun openMailbox(key: String) {
+        selection.clear()
+        filter = ListFilter.ALL
+        search = ""
+        mailboxKey = key
+        viewModelScope.launch {
+            mailboxTitle = Core.call { it.mailboxTitle(key) }.getOrDefault(mailboxTitle)
+            loadRows()
+        }
+        if (screen !is Screen.Mail) {
+            while (stack.size > 1 && stack.last() !is Screen.Home) stack.removeAt(stack.lastIndex)
+            stack.add(Screen.Mail)
+        }
+    }
+
+    fun toast(text: String, action: String? = null, onAction: (() -> Unit)? = null) {
+        _toasts.tryEmit(Toast(text, action, onAction))
+    }
+
+    // ---------------------------------------------------------------- Laden
+
+    suspend fun reloadSettings() {
+        Core.call { it.settings() }.onSuccess { settings = it }
+    }
+
+    fun saveSettings(s: AppSettings) {
+        settings = s
+        viewModelScope.launch { Core.quiet("Einstellungen") { it.saveSettings(s) } }
+    }
+
+    fun refreshAll() {
+        viewModelScope.launch { refreshNow() }
+    }
+
+    suspend fun refreshNow() {
+        Core.call { it.accounts() }.onSuccess { accounts = it }
+        Core.call { it.sidebar() }.onSuccess { sidebar = it }
+        Core.call { it.home(true) }.onSuccess { home = it }
+        loadRows()
+        status = statusLine()
+    }
+
+    private suspend fun loadRows() {
+        loadingList = true
+        val key = mailboxKey
+        val query = search.trim().ifEmpty { null }
+        Core.call { it.messages(key, query) }.onSuccess { list ->
+            if (key == mailboxKey) {
+                allRows = list
+                hidden.retainAll(list.map { it.id }.toSet())
+                selection.retainAll(list.map { it.id }.toSet())
+            }
+        }.onFailure { toast(it.message ?: "Die Liste ließ sich nicht laden") }
+        loadingList = false
+    }
+
+    private var searchJob: Job? = null
+
+    fun setSearch(text: String) {
+        search = text
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            delay(250)
+            loadRows()
+        }
+    }
+
+    private fun statusLine(): String {
+        if (syncing) return "Deep Thought holt Mails ab …"
+        val label = accounts.firstOrNull { it.lastSyncLabel.isNotEmpty() }?.lastSyncLabel
+        return if (label == null) "Alles aktuell" else "Alles aktuell · $label"
+    }
+
+    // ---------------------------------------------------------------- Abgleich
+
+    fun sync() {
+        if (syncing) return
+        viewModelScope.launch {
+            syncing = true
+            status = statusLine()
+            val report = Core.call { it.syncAll() }
+            lastSync = System.currentTimeMillis()
+            syncing = false
+            report.onSuccess { r ->
+                val n = r.newMessages.toInt()
+                if (n > 0) toast(if (n == 1) "Keine Panik. 1 neue Mail." else "Keine Panik. $n neue Mails.")
+                r.errors.firstOrNull()?.let { toast(it) }
+            }.onFailure { toast(it.message ?: "Abgleich fehlgeschlagen") }
+            refreshNow()
+        }
+    }
+
+    private suspend fun sendDue() {
+        Core.call { it.sendDue() }.onSuccess { r ->
+            r.sent.forEach { toast(it) }
+            r.failed.forEach { toast(it) }
+            if (r.sent.isNotEmpty()) refreshNow()
+        }
+    }
+
+    /** Beim Verlassen der App: Änderungen sofort zum Server, ohne Bedenkzeit. */
+    fun flush() {
+        Thread { runCatching { Core.e.flushChanges() } }.start()
+    }
+
+    // ---------------------------------------------------------------- Aktionen auf Mails
+
+    fun toggleSelect(id: Long) {
+        if (id in selection) selection.remove(id) else selection.add(id)
+    }
+
+    fun selectAll() {
+        val ids = rows.map { it.id }
+        if (selection.size == ids.size) selection.clear() else {
+            selection.clear()
+            selection.addAll(ids)
+        }
+    }
+
+    fun delete(ids: List<Long>) = remove(ids) { e -> e.deleteMessages(ids) }
+    fun archive(ids: List<Long>) = remove(ids) { e -> e.archiveMessages(ids) }
+    fun move(ids: List<Long>, folderKey: String) = remove(ids) { e -> e.moveMessages(ids, folderKey) }
+
+    /** Gemeinsamer Ablauf: sofort ausblenden, im Kern erledigen, „Rückgängig“ anbieten, später zum Server. */
+    private fun remove(ids: List<Long>, work: (de.klug.mail42.core.MailEngine) -> MoveOutcome) {
+        if (ids.isEmpty()) return
+        hidden.addAll(ids)
+        selection.clear()
+        viewModelScope.launch {
+            Core.call(work).onSuccess { outcome ->
+                toast(outcome.message, "Rückgängig") { undo(outcome.ids) }
+                schedulePush(outcome.undoSeconds.toLong())
+                refreshNow()
+            }.onFailure {
+                hidden.removeAll(ids)
+                toast(it.message ?: "Das hat nicht geklappt")
+            }
+        }
+    }
+
+    private fun undo(ids: List<Long>) {
+        viewModelScope.launch {
+            Core.call { it.undoMove(ids) }
+            hidden.removeAll(ids)
+            refreshNow()
+        }
+    }
+
+    private var pushJob: Job? = null
+
+    private fun schedulePush(seconds: Long) {
+        pushJob?.cancel()
+        pushJob = viewModelScope.launch {
+            delay((seconds + 1) * 1000)
+            Core.quiet("Zum Server") { it.pushChanges() }
+        }
+    }
+
+    fun setRead(ids: List<Long>, read: Boolean) {
+        viewModelScope.launch {
+            Core.quiet("Gelesen") { it.setReadMany(ids, read) }
+            selection.clear()
+            refreshNow()
+            schedulePush(0)
+        }
+    }
+
+    fun setFlagged(ids: List<Long>, flagged: Boolean) {
+        viewModelScope.launch {
+            Core.quiet("Markiert") { it.setFlaggedMany(ids, flagged) }
+            selection.clear()
+            refreshNow()
+            schedulePush(0)
+        }
+    }
+
+    // ---------------------------------------------------------------- Schreiben
+
+    fun newMail(to: String = "") {
+        viewModelScope.launch {
+            val accountId = accounts.firstOrNull()?.id ?: return@launch toast("Bitte zuerst ein Konto hinzufügen")
+            Core.call { it.newDraft(accountId) }.onSuccess { d ->
+                go(Screen.Compose(if (to.isEmpty()) d else d.copy(to = to)))
+            }.onFailure { toast(it.message ?: "Neue Mail ging nicht") }
+        }
+    }
+
+    fun reply(id: Long, all: Boolean) {
+        viewModelScope.launch {
+            Core.call { e ->
+                val warning = runCatching { e.replyWarning(id) }.getOrDefault("")
+                warning to e.replyDraft(id, all)
+            }.onSuccess { (warning, d) ->
+                if (warning.isNotEmpty()) toast(warning)
+                go(Screen.Compose(d))
+            }.onFailure { toast(it.message ?: "Antworten ging nicht") }
+        }
+    }
+
+    fun forward(id: Long) {
+        viewModelScope.launch {
+            Core.call { it.forwardDraft(id) }.onSuccess { go(Screen.Compose(it)) }
+                .onFailure { toast(it.message ?: "Weiterleiten ging nicht") }
+        }
+    }
+
+    fun editDraft(id: Long) {
+        viewModelScope.launch {
+            Core.call { it.editDraft(id) }.onSuccess { d ->
+                if (screen is Screen.Reader) stack.removeAt(stack.lastIndex)
+                go(Screen.Compose(d))
+            }.onFailure { toast(it.message ?: "Der Entwurf ließ sich nicht öffnen") }
+        }
+    }
+
+    /** Senden mit Bedenkzeit: Die Mail wartet kurz im Postausgang und lässt sich zurückholen. */
+    fun send(draft: Draft) {
+        viewModelScope.launch {
+            Core.call { it.sendWithUndo(draft) }.onSuccess { entry ->
+                closeCompose()
+                if (entry.undo) {
+                    toast("Wird gesendet …", "Rückgängig") {
+                        viewModelScope.launch {
+                            Core.call { it.cancelOutbox(entry.id) }.onSuccess { go(Screen.Compose(it)) }
+                                .onFailure { toast(it.message ?: "Die Mail ist schon unterwegs") }
+                        }
+                    }
+                } else {
+                    toast(entry.error.ifEmpty { "Gesendet" })
+                }
+            }.onFailure { toast(it.message ?: "Senden ging nicht") }
+        }
+    }
+
+    fun saveDraft(draft: Draft) {
+        viewModelScope.launch {
+            Core.call { it.saveDraft(draft) }.onSuccess { toast("Als Entwurf gespeichert") }
+                .onFailure { toast(it.message ?: "Entwurf ließ sich nicht speichern") }
+            refreshNow()
+        }
+    }
+
+    fun closeCompose() {
+        if (screen is Screen.Compose) stack.removeAt(stack.lastIndex)
+    }
+
+    // ---------------------------------------------------------------- Konten
+
+    fun addDemo() {
+        viewModelScope.launch {
+            Core.call { it.addDemoAccount() }
+            refreshNow()
+            stack.clear()
+            stack.add(Screen.Home)
+            startLoops()
+        }
+    }
+
+    fun accountAdded() {
+        viewModelScope.launch {
+            refreshNow()
+            stack.clear()
+            stack.add(Screen.Home)
+            startLoops()
+            sync()
+        }
+    }
+
+    fun removeAccount(id: Long) {
+        viewModelScope.launch {
+            Core.call { it.removeAccount(id) }.onFailure { toast(it.message ?: "Entfernen ging nicht") }
+            refreshNow()
+            if (accounts.isEmpty()) {
+                stack.clear()
+                stack.add(Screen.Welcome)
+            }
+        }
+    }
+}

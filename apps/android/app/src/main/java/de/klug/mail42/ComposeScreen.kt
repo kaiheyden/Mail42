@@ -1,0 +1,268 @@
+package de.klug.mail42
+
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import de.klug.mail42.core.Draft
+import de.klug.mail42.core.DraftAttachment
+import de.klug.mail42.core.DraftKind
+import de.klug.mail42.core.LaterOption
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** Neue Mail, Antwort oder Weiterleitung schreiben. „Zurück“ legt einen Entwurf ab, wenn etwas drinsteht. */
+@Composable
+fun ComposeScreen(model: AppModel, start: Draft) {
+    val p = P
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var draft by remember(start) { mutableStateOf(start) }
+    var showCc by remember { mutableStateOf(start.cc.isNotEmpty() || start.bcc.isNotEmpty()) }
+    var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+    var laterMenu by remember { mutableStateOf(false) }
+    var laterOptions by remember { mutableStateOf<List<LaterOption>>(emptyList()) }
+    val accounts = model.accounts
+    var accountMenu by remember { mutableStateOf(false) }
+
+    LaunchedEffect(start) {
+        laterOptions = Core.call { it.sendLaterOptions() }.getOrDefault(emptyList())
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        scope.launch {
+            val added = withContext(Dispatchers.IO) { uris.mapNotNull { copyToCache(context, it) } }
+            draft = draft.copy(attachments = draft.attachments + added)
+        }
+    }
+
+    fun hasContent() = draft.to.isNotBlank() || draft.subject.isNotBlank() || draft.body.isNotBlank() || draft.attachments.isNotEmpty()
+
+    fun leave() {
+        if (hasContent()) model.saveDraft(draft)
+        model.closeCompose()
+    }
+
+    BackHandler { leave() }
+
+    Column(Modifier.fillMaxSize().background(p.background).imePadding()) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { leave() }) { Icon(Icons.Outlined.Close, "Schließen", tint = p.text) }
+            T(
+                when (draft.kind) {
+                    DraftKind.REPLY, DraftKind.REPLY_ALL -> "Antworten"
+                    DraftKind.FORWARD -> "Weiterleiten"
+                    else -> "Neue Mail"
+                },
+                size = 18f, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 4.dp),
+            )
+            IconButton(onClick = { picker.launch(arrayOf("*/*")) }) { Icon(Icons.Outlined.AttachFile, "Anhang", tint = p.text) }
+            Box {
+                IconButton(onClick = { laterMenu = true }) { Icon(Icons.Outlined.Schedule, "Später senden", tint = p.text) }
+                DropdownMenu(expanded = laterMenu, onDismissRequest = { laterMenu = false }, containerColor = p.card) {
+                    T("Später senden", size = 13f, color = p.text3, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    for (o in laterOptions) {
+                        DropdownMenuItem(text = { T(o.label, size = 15f) }, onClick = {
+                            laterMenu = false
+                            scope.launch {
+                                Core.call { it.sendLater(draft, o.at) }.onSuccess { e ->
+                                    model.closeCompose()
+                                    model.toast("Wird gesendet: ${e.dueLabel}")
+                                }.onFailure { model.toast(it.message ?: "Das ging nicht") }
+                            }
+                        })
+                    }
+                }
+            }
+            Box(
+                Modifier.padding(start = 4.dp, end = 8.dp).height(38.dp).clip(RoundedCornerShape(50)).background(p.accent)
+                    .clickable {
+                        if (draft.to.isBlank()) model.toast("Bitte einen Empfänger eintragen") else model.send(draft)
+                    }
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.AutoMirrored.Outlined.Send, null, tint = p.onAccent, modifier = Modifier.size(16.dp))
+                    T("Senden", size = 14f, weight = FontWeight.SemiBold, color = p.onAccent, modifier = Modifier.padding(start = 6.dp))
+                }
+            }
+        }
+
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            if (accounts.size > 1) {
+                val current = accounts.firstOrNull { it.id == draft.accountId }
+                Box {
+                    Field("Von") {
+                        T(current?.let { "${it.label} · ${it.email}" } ?: "", size = 15.5f, modifier = Modifier.clickable { accountMenu = true })
+                    }
+                    DropdownMenu(expanded = accountMenu, onDismissRequest = { accountMenu = false }, containerColor = p.card) {
+                        for (a in accounts) {
+                            DropdownMenuItem(text = { T("${a.label} · ${a.email}", size = 15f) }, onClick = {
+                                accountMenu = false
+                                draft = draft.copy(accountId = a.id)
+                            })
+                        }
+                    }
+                }
+            }
+            Field("An") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Input(draft.to, Modifier.weight(1f), KeyboardType.Email) { v ->
+                        draft = draft.copy(to = v)
+                        val last = v.substringAfterLast(',').trim()
+                        scope.launch {
+                            suggestions = if (last.length >= 2) Core.call { it.suggestContacts(last) }.getOrDefault(emptyList()).take(5) else emptyList()
+                        }
+                    }
+                    if (!showCc) T("Cc/Bcc", size = 13.5f, color = p.text3, modifier = Modifier.clickable { showCc = true }.padding(8.dp))
+                }
+            }
+            for (s in suggestions) {
+                Row(
+                    Modifier.fillMaxWidth().clickable {
+                        val before = draft.to.substringBeforeLast(',', "").trim()
+                        draft = draft.copy(to = (if (before.isEmpty()) "" else "$before, ") + s + ", ")
+                        suggestions = emptyList()
+                    }.padding(horizontal = 18.dp, vertical = 10.dp),
+                ) { T(s, size = 14.5f, color = p.text2) }
+            }
+            if (showCc) {
+                Field("Cc") { Input(draft.cc, Modifier.fillMaxWidth(), KeyboardType.Email) { draft = draft.copy(cc = it) } }
+                Field("Bcc") { Input(draft.bcc, Modifier.fillMaxWidth(), KeyboardType.Email) { draft = draft.copy(bcc = it) } }
+            }
+            Field("Betreff") { Input(draft.subject, Modifier.fillMaxWidth()) { draft = draft.copy(subject = it) } }
+            for (a in draft.attachments) {
+                Row(Modifier.padding(horizontal = 18.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.AttachFile, null, tint = p.text2, modifier = Modifier.size(18.dp))
+                    T(a.name, size = 14f, modifier = Modifier.padding(start = 8.dp).weight(1f), maxLines = 1)
+                    T(a.sizeLabel, size = 12.5f, color = p.text3)
+                    IconButton(onClick = { draft = draft.copy(attachments = draft.attachments - a) }) {
+                        Icon(Icons.Outlined.Close, "Entfernen", tint = p.text3, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+            BasicTextField(
+                value = draft.body,
+                onValueChange = { draft = draft.copy(body = it) },
+                textStyle = TextStyle(color = p.text, fontSize = (16 * p.scale).sp, fontFamily = Fonts.ui, lineHeight = (23 * p.scale).sp),
+                cursorBrush = SolidColor(p.brand),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp).padding(18.dp),
+            )
+            if (draft.historyText.isNotBlank()) {
+                Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 24.dp)) {
+                    T(draft.historyLabel, size = 12.5f, color = p.text3)
+                    Row(Modifier.padding(top = 6.dp)) {
+                        Box(Modifier.width(2.dp).heightIn(min = 20.dp).background(p.separator))
+                        T(draft.historyText.trim(), size = 13.5f, color = p.text2, modifier = Modifier.padding(start = 10.dp), lineHeight = 19.sp, maxLines = 40)
+                    }
+                }
+            }
+            Box(Modifier.navigationBarsPadding())
+        }
+    }
+}
+
+@Composable
+private fun Field(label: String, content: @Composable () -> Unit) {
+    val p = P
+    Column {
+        Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            T(label, size = 14.5f, color = p.text3, modifier = Modifier.width(64.dp))
+            Box(Modifier.weight(1f)) { content() }
+        }
+        HorizontalDivider(color = p.separator, thickness = 0.5.dp, modifier = Modifier.padding(start = 18.dp))
+    }
+}
+
+@Composable
+private fun Input(value: String, modifier: Modifier, type: KeyboardType = KeyboardType.Text, onChange: (String) -> Unit) {
+    val p = P
+    BasicTextField(
+        value = value,
+        onValueChange = onChange,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = type),
+        textStyle = TextStyle(color = p.text, fontSize = (15.5f * p.scale).sp, fontFamily = Fonts.ui),
+        cursorBrush = SolidColor(p.brand),
+        modifier = modifier.padding(vertical = 12.dp),
+    )
+}
+
+/** Eine gewählte Datei für den Kern greifbar machen: Er braucht einen echten Pfad. */
+private fun copyToCache(context: android.content.Context, uri: Uri): DraftAttachment? = try {
+    var name = "Anhang"
+    var size = 0L
+    context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+        if (c.moveToFirst()) {
+            val n = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            val s = c.getColumnIndex(OpenableColumns.SIZE)
+            if (n >= 0) name = c.getString(n) ?: name
+            if (s >= 0) size = c.getLong(s)
+        }
+    }
+    val dir = File(context.cacheDir, "senden/${System.nanoTime()}").apply { mkdirs() }
+    val file = File(dir, name.replace(Regex("[\\\\/:*?\"<>|]"), "_"))
+    context.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
+    if (size <= 0) size = file.length()
+    DraftAttachment(name = name, path = file.absolutePath, originalIndex = -1, sizeLabel = sizeLabel(size))
+} catch (e: Exception) {
+    Core.log("Anhang: ${e.message}")
+    null
+}
+
+private fun sizeLabel(bytes: Long): String = when {
+    bytes >= 1024 * 1024 -> String.format(java.util.Locale.GERMANY, "%.1f MB", bytes / 1048576.0)
+    bytes >= 1024 -> "${bytes / 1024} KB"
+    else -> "$bytes Byte"
+}

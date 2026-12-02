@@ -1,0 +1,192 @@
+package de.klug.mail42
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.core.view.WindowCompat
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import de.klug.mail42.core.FontScale
+import de.klug.mail42.core.ThemeMode
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    private val model: AppModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
+        try {
+            Core.open(applicationContext)
+        } catch (e: Throwable) {
+            Core.log("Start: $e")
+            setContent { StartFailed(e.message ?: e.toString()) }
+            return
+        }
+        model.start(
+            LaunchOptions(
+                demo = intent.getBooleanExtra("demo", false),
+                view = intent.getStringExtra("view") ?: "",
+                theme = intent.getStringExtra("theme") ?: "",
+                noIntro = intent.getBooleanExtra("noIntro", false),
+            )
+        )
+        handleMailto(intent)
+        Mail42App.scheduleBackgroundSync(applicationContext)
+        if (Build.VERSION.SDK_INT >= 33 && !intent.getBooleanExtra("demo", false)) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
+        setContent { Root(model, this) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleMailto(intent)
+    }
+
+    private fun handleMailto(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme == "mailto") model.newMail(data.schemeSpecificPart.substringBefore('?'))
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Mail42App.visible = true
+    }
+
+    override fun onStop() {
+        super.onStop()
+        Mail42App.visible = false
+        model.flush()
+    }
+
+    /** Das Spiel läuft quer, alles andere so, wie das Telefon gehalten wird. */
+    fun landscape(on: Boolean) {
+        requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
+}
+
+@Composable
+private fun Root(model: AppModel, activity: MainActivity) {
+    val s = model.settings
+    val systemDark = isSystemInDarkTheme()
+    val dark = when (s?.themeMode) {
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+        else -> systemDark
+    }
+    val fontScale = s?.fontScale ?: FontScale.MEDIUM
+    val palettes = remember(fontScale) {
+        val e = Core.e
+        Palette.from(e.theme(false), fontScale) to Palette.from(e.theme(true), fontScale)
+    }
+    val screen = model.screen
+    // Die Startseite ist wie im Leitstand dunkel, wenn so eingestellt.
+    val screenDark = dark || (screen is Screen.Home && s?.homeDark == true) || screen is Screen.Intro || screen is Screen.Game
+    val palette = if (screenDark) palettes.second else palettes.first
+
+    LaunchedEffect(screen is Screen.Game) { activity.landscape(screen is Screen.Game) }
+    SideEffect {
+        val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+        bars.isAppearanceLightStatusBars = !screenDark
+        bars.isAppearanceLightNavigationBars = !screenDark
+    }
+
+    BackHandler(enabled = model.stack.size > 1 || model.selecting || model.search.isNotEmpty()) {
+        model.back()
+    }
+
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(Unit) {
+        model.toasts.collect { t ->
+            launch {
+                snackbar.currentSnackbarData?.dismiss()
+                val result = snackbar.showSnackbar(
+                    t.text,
+                    actionLabel = t.action,
+                    duration = if (t.action != null) SnackbarDuration.Long else SnackbarDuration.Short,
+                )
+                if (result == SnackbarResult.ActionPerformed) t.onAction?.invoke()
+            }
+        }
+    }
+
+    M42Theme(palette) {
+        Box(Modifier.fillMaxSize().background(if (screen is Screen.Intro) hex("#04060D") else palette.background)) {
+            AnimatedContent(
+                targetState = screen,
+                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
+                contentKey = { it?.let { s -> s::class } },
+                label = "ansicht",
+            ) { current ->
+                when (current) {
+                    null -> Box(Modifier.fillMaxSize().background(hex("#04060D")))
+                    Screen.Intro -> IntroScreen(onStart = { model.finishIntro() }, onGame = { model.go(Screen.Game) })
+                    Screen.Welcome -> WelcomeScreen(model)
+                    Screen.Home -> HomeScreen(model)
+                    Screen.Mail -> MailListScreen(model)
+                    is Screen.Reader -> ReaderScreen(model, current.id)
+                    is Screen.Compose -> ComposeScreen(model, current.draft)
+                    Screen.Settings -> SettingsScreen(model)
+                    Screen.AddAccount -> AddAccountScreen(model)
+                    Screen.Game -> GameScreen(onClose = { model.back() })
+                }
+            }
+            SnackbarHost(
+                snackbar,
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = 72.dp),
+            ) { data ->
+                Snackbar(
+                    data,
+                    containerColor = palette.accent,
+                    contentColor = palette.onAccent,
+                    actionColor = if (palette.dark) palette.brand else hex("#FF8FA0"),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StartFailed(message: String) {
+    Box(Modifier.fillMaxSize().background(Color.Black).padding(32.dp), contentAlignment = Alignment.Center) {
+        Text("Mail42 konnte nicht starten.\n\n$message", color = Color.White)
+    }
+}

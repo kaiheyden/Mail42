@@ -1,0 +1,331 @@
+package de.klug.mail42
+
+import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Forward
+import androidx.compose.material.icons.automirrored.outlined.Reply
+import androidx.compose.material.icons.automirrored.outlined.ReplyAll
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DriveFileMove
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.MarkEmailUnread
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Unsubscribe
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.FileProvider
+import de.klug.mail42.core.InviteAnswer
+import de.klug.mail42.core.MessageDetail
+import de.klug.mail42.core.UnsubscribeWay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** Eine Mail lesen. Oben die Aktionen, unten Antworten und Weiterleiten. */
+@Composable
+fun ReaderScreen(model: AppModel, id: Long) {
+    val p = P
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var detail by remember { mutableStateOf<MessageDetail?>(null) }
+    var images by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf(false) }
+    var summary by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(id, images, p.dark) {
+        val isDraft = Core.call { it.isDraft(id) }.getOrDefault(false)
+        if (isDraft) {
+            model.editDraft(id)
+            return@LaunchedEffect
+        }
+        Core.call { it.messageDetail(id, p.dark, images) }.onSuccess { d ->
+            detail = d
+            if (d.unread) {
+                Core.quiet("Gelesen") { it.setRead(id, true) }
+            }
+        }.onFailure { model.toast(it.message ?: "Die Mail ließ sich nicht öffnen"); model.back() }
+    }
+
+    val d = detail
+    Column(Modifier.fillMaxSize().background(p.background)) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { model.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück", tint = p.text) }
+            Box(Modifier.weight(1f))
+            IconButton(onClick = { model.archive(listOf(id)); model.back() }) { Icon(Icons.Outlined.Archive, "Archivieren", tint = p.text) }
+            IconButton(onClick = { model.delete(listOf(id)); model.back() }) { Icon(Icons.Outlined.Delete, "Löschen", tint = p.text) }
+            IconButton(onClick = { model.setRead(listOf(id), false); model.back() }) { Icon(Icons.Outlined.MarkEmailUnread, "Ungelesen", tint = p.text) }
+            Box {
+                IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, "Mehr", tint = p.text) }
+                DropdownMenu(expanded = more, onDismissRequest = { more = false }, containerColor = p.card) {
+                    val flagged = d?.flagged == true
+                    MenuItem(if (flagged) "Markierung entfernen" else "Markieren", Icons.Outlined.Flag) {
+                        more = false
+                        model.setFlagged(listOf(id), !flagged)
+                        detail = d?.copy(flagged = !flagged)
+                    }
+                    MenuItem("Verschieben …", Icons.Outlined.DriveFileMove) { more = false; moving = true }
+                    if (model.settings?.aiEnabled == true) {
+                        MenuItem("Kurz gesagt (KI)", Icons.Outlined.AutoAwesome) {
+                            more = false
+                            summary = "Deep Thought fasst zusammen …"
+                            scope.launch {
+                                summary = Core.call { it.aiSummary(id) }.fold({ a -> a.text }, { e -> e.message })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (d == null) {
+            Box(Modifier.weight(1f))
+        } else {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                Column(Modifier.padding(horizontal = 18.dp)) {
+                    T(d.subject.ifEmpty { "(kein Betreff)" }, size = 22f, weight = FontWeight.SemiBold, lineHeight = 28.sp, modifier = Modifier.padding(top = 4.dp))
+                    Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(d.initials, d.avatarColor, 40.dp)
+                        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                            T(d.sender, size = 15f, weight = FontWeight.SemiBold, maxLines = 1)
+                            T(d.senderEmail, size = 12.5f, color = p.text2, maxLines = 1)
+                            val to = (d.to + d.cc).joinToString(", ")
+                            if (to.isNotEmpty()) T("An: $to", size = 12.5f, color = p.text3, maxLines = 2)
+                            T(d.dateLong, size = 12.5f, color = p.text3, maxLines = 1)
+                        }
+                        if (d.flagged) Icon(Icons.Outlined.Flag, "Markiert", tint = p.flag)
+                    }
+                    for (w in d.warnings) Banner(Icons.Outlined.WarningAmber, w, p.danger)
+                    summary?.let { Banner(Icons.Outlined.AutoAwesome, it, p.text, background = p.aiBackground) }
+                    d.invitation?.let { inv -> InvitationCard(model, id, inv.title, inv.whenLabel, inv.location, inv.statusText, inv.conflicts, inv.canAnswer) }
+                    if (d.remoteContentBlocked && !d.remoteContentLoaded) {
+                        Banner(Icons.Outlined.Image, "Bilder aus dem Internet wurden zum Schutz nicht geladen.", p.text2, action = "Laden") { images = true }
+                    }
+                    if (d.unsubscribe != UnsubscribeWay.NONE && d.unsubscribe != UnsubscribeWay.DONE) {
+                        Banner(Icons.Outlined.Unsubscribe, "Newsletter, den du abbestellen kannst.", p.text2, action = "Abmelden") {
+                            scope.launch {
+                                Core.call { it.unsubscribe(id) }.onSuccess { o -> model.toast(o.message) }
+                                    .onFailure { e -> model.toast(e.message ?: "Abmelden ging nicht") }
+                            }
+                        }
+                    }
+                }
+                MailBody(d.htmlDocument, Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 200.dp))
+                if (d.attachments.isNotEmpty()) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Caps("Anhänge")
+                        d.attachments.forEachIndexed { i, a ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, p.separator, RoundedCornerShape(12.dp))
+                                    .clickable { scope.launch { openAttachment(context, model, id, i, a.mimeType) } }
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Outlined.AttachFile, null, tint = p.text2)
+                                T(a.name, size = 14.5f, maxLines = 1, modifier = Modifier.padding(start = 10.dp).weight(1f))
+                                T(a.sizeLabel, size = 12.5f, color = p.text3)
+                            }
+                        }
+                    }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().background(p.list).navigationBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                BottomAction("Antworten", Icons.AutoMirrored.Outlined.Reply) { model.reply(id, false) }
+                BottomAction("Allen", Icons.AutoMirrored.Outlined.ReplyAll) { model.reply(id, true) }
+                BottomAction("Weiterleiten", Icons.AutoMirrored.Outlined.Forward) { model.forward(id) }
+            }
+        }
+    }
+
+    if (moving) {
+        MoveDialog(listOf(id), onDismiss = { moving = false }) { key ->
+            moving = false
+            model.move(listOf(id), key)
+            model.back()
+        }
+    }
+}
+
+@Composable
+private fun BottomAction(label: String, icon: ImageVector, onClick: () -> Unit) {
+    Column(
+        Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, null, tint = P.text)
+        T(label, size = 12f, color = P.text2)
+    }
+}
+
+@Composable
+private fun Banner(
+    icon: ImageVector,
+    text: String,
+    tint: Color,
+    background: Color = P.surface,
+    action: String? = null,
+    onAction: () -> Unit = {},
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(12.dp)).background(background).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
+        T(text, size = 13.5f, color = P.text, modifier = Modifier.padding(start = 10.dp).weight(1f), lineHeight = 18.sp)
+        if (action != null) Pill(action, modifier = Modifier.padding(start = 8.dp), onClick = onAction)
+    }
+}
+
+@Composable
+private fun InvitationCard(
+    model: AppModel,
+    id: Long,
+    title: String,
+    whenLabel: String,
+    location: String,
+    statusText: String,
+    conflicts: List<String>,
+    canAnswer: Boolean,
+) {
+    val p = P
+    val scope = rememberCoroutineScope()
+    Column(
+        Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(14.dp)).border(1.dp, p.separator, RoundedCornerShape(14.dp)).padding(14.dp),
+    ) {
+        Caps("Einladung")
+        T(title, size = 16f, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+        T(whenLabel, size = 13.5f, color = p.text2)
+        if (location.isNotEmpty()) T(location, size = 13.5f, color = p.text2)
+        if (statusText.isNotEmpty()) T(statusText, size = 13.5f, color = p.text, modifier = Modifier.padding(top = 6.dp))
+        for (c in conflicts) T("Überschneidung: $c", size = 12.5f, color = p.danger)
+        if (canAnswer) {
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                fun answer(a: InviteAnswer) {
+                    scope.launch {
+                        Core.call { it.answerInvitation(id, a) }.onSuccess { o -> model.toast(o.message) }
+                            .onFailure { e -> model.toast(e.message ?: "Antwort ging nicht") }
+                    }
+                }
+                Pill("Zusagen", filled = true) { answer(InviteAnswer.ACCEPT) }
+                Pill("Vielleicht") { answer(InviteAnswer.TENTATIVE) }
+                Pill("Absagen") { answer(InviteAnswer.DECLINE) }
+            }
+        }
+    }
+}
+
+/**
+ * Der Inhalt der Mail. Der Kern liefert ein fertiges HTML-Dokument mit Sicherheitsrichtlinie (keine Skripte,
+ * Bilder aus dem Internet nur nach Freigabe). Links öffnen im Browser.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun MailBody(html: String, modifier: Modifier) {
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            WebView(ctx).apply {
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                settings.javaScriptEnabled = false
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.loadWithOverviewMode = true
+                settings.useWideViewPort = false
+                settings.textZoom = 100
+                isVerticalScrollBarEnabled = false
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                        openLink(view.context, request.url)
+                        return true
+                    }
+                }
+            }
+        },
+        update = { web ->
+            if (web.tag != html) {
+                web.tag = html
+                web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+            }
+        },
+    )
+}
+
+private fun openLink(context: Context, uri: Uri) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: ActivityNotFoundException) {
+        // Kein Programm dafür da: dann passiert eben nichts.
+    }
+}
+
+/** Anhang in den Zwischenspeicher legen und mit der passenden App öffnen. */
+private suspend fun openAttachment(context: Context, model: AppModel, id: Long, index: Int, mime: String) {
+    Core.call { it.attachment(id, index.toUInt()) }.onSuccess { a ->
+        val file = withContext(Dispatchers.IO) {
+            val dir = File(context.cacheDir, "anhaenge").apply { mkdirs() }
+            val safe = a.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifEmpty { "anhang" }
+            File(dir, safe).apply { writeBytes(a.data) }
+        }
+        val uri = FileProvider.getUriForFile(context, "de.klug.mail42.files", file)
+        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime.ifEmpty { "application/octet-stream" })
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(Intent.createChooser(intent, a.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: ActivityNotFoundException) {
+            model.toast("Keine App zum Öffnen von „${a.name}“ gefunden")
+        }
+    }.onFailure { model.toast(it.message ?: "Anhang ließ sich nicht öffnen") }
+}

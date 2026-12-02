@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Nur der Rahmen bis Compose übernimmt: dunkel wie das Intro, damit beim Start nichts aufblitzt. -->
+    <style name="Theme.Mail42" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/start_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <color name="start_background">#04060D</color>
+    <color name="icon_background">#141413</color>
+</resources>

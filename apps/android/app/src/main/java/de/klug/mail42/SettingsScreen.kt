@@ -1,0 +1,326 @@
+package de.klug.mail42
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import de.klug.mail42.core.Account
+import de.klug.mail42.core.FontScale
+import de.klug.mail42.core.ImapAccountSettings
+import de.klug.mail42.core.Security
+import de.klug.mail42.core.ThemeMode
+import kotlinx.coroutines.launch
+
+@Composable
+fun ScreenBar(title: String, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück", tint = P.text) }
+        T(title, size = 20f, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 4.dp))
+        actions()
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable () -> Unit) {
+    val p = P
+    Caps(title, modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 8.dp))
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(14.dp)).background(p.card)
+            .border(1.dp, p.separator, RoundedCornerShape(14.dp)),
+    ) { content() }
+}
+
+@Composable
+private fun SwitchRow(title: String, hint: String = "", on: Boolean, onChange: (Boolean) -> Unit) {
+    val p = P
+    Row(Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            T(title, size = 15.5f)
+            if (hint.isNotEmpty()) T(hint, size = 12.5f, color = p.text3)
+        }
+        Switch(
+            checked = on, onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = p.brand, checkedThumbColor = Color.White, uncheckedTrackColor = p.surface),
+        )
+    }
+}
+
+/** Mehrere Möglichkeiten nebeneinander, eine ist gewählt. */
+@Composable
+private fun <V> Choice(title: String, options: List<Pair<V, String>>, value: V, onPick: (V) -> Unit) {
+    val p = P
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        T(title, size = 15.5f)
+        Row(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).background(p.surface).padding(3.dp)) {
+            for ((v, label) in options) {
+                val on = v == value
+                Box(
+                    Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(8.dp)).background(if (on) p.card else Color.Transparent)
+                        .clickable { onPick(v) },
+                    contentAlignment = Alignment.Center,
+                ) { T(label, size = 13.5f, weight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) p.text else p.text2) }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen(model: AppModel) {
+    val p = P
+    val s = model.settings ?: return
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var undoSeconds by remember { mutableIntStateOf(10) }
+    var signature by remember { mutableStateOf(s.signature) }
+    var removing by remember { mutableStateOf<Account?>(null) }
+    LaunchedEffect(Unit) { undoSeconds = Core.call { it.undoSendSeconds().toInt() }.getOrDefault(10) }
+
+    Column(Modifier.fillMaxSize().background(p.background).imePadding()) {
+        ScreenBar("Einstellungen", onBack = {
+            if (signature != s.signature) model.saveSettings(s.copy(signature = signature))
+            model.back()
+        })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+            Section("Konten") {
+                for (a in model.accounts) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(a.label.take(1).uppercase(), a.color, 34.dp)
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            T(a.label, size = 15.5f, weight = FontWeight.Medium)
+                            T(a.email, size = 12.5f, color = p.text3)
+                        }
+                        T("Entfernen", size = 13.5f, color = p.danger, modifier = Modifier.clickable { removing = a }.padding(8.dp))
+                    }
+                }
+                Row(Modifier.fillMaxWidth().clickable { model.go(Screen.AddAccount) }.padding(16.dp)) {
+                    T("+ Konto hinzufügen", size = 15.5f, color = p.link)
+                }
+            }
+            Section("Aussehen") {
+                Choice(
+                    "Darstellung",
+                    listOf(ThemeMode.SYSTEM to "Wie Telefon", ThemeMode.LIGHT to "Hell", ThemeMode.DARK to "Dunkel"),
+                    s.themeMode,
+                ) { model.saveSettings(s.copy(themeMode = it)) }
+                Choice(
+                    "Schriftgröße",
+                    listOf(FontScale.SMALL to "Klein", FontScale.MEDIUM to "Normal", FontScale.LARGE to "Groß"),
+                    s.fontScale,
+                ) { model.saveSettings(s.copy(fontScale = it)) }
+                SwitchRow("Startseite immer dunkel", "Wie im Leitstand", s.homeDark) { model.saveSettings(s.copy(homeDark = it)) }
+            }
+            Section("Start") {
+                SwitchRow("Mit der Startseite beginnen", "Sonst geht es direkt zum Eingang", s.startOnHome) { model.saveSettings(s.copy(startOnHome = it)) }
+                SwitchRow("42-Intro zeigen", "Mit Start-Knopf", s.showIntro) { model.saveSettings(s.copy(showIntro = it)) }
+            }
+            Section("Mails") {
+                SwitchRow("Neue Mails melden", "Auch wenn Mail42 zu ist, etwa alle 15 Minuten", s.notifications) {
+                    model.saveSettings(s.copy(notifications = it))
+                }
+                Choice(
+                    "Senden rückgängig",
+                    listOf(0 to "Aus", 5 to "5 s", 10 to "10 s", 30 to "30 s"),
+                    undoSeconds,
+                ) { v ->
+                    undoSeconds = v
+                    scope.launch { Core.quiet("Senden rückgängig") { it.setUndoSendSeconds(v.toUInt()) } }
+                }
+                Column(Modifier.padding(16.dp)) {
+                    T("Signatur", size = 15.5f)
+                    OutlinedTextField(
+                        value = signature,
+                        onValueChange = { signature = it },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 110.dp),
+                        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Fonts.ui, fontSize = 15.sp, color = p.text),
+                        colors = fieldColors(),
+                    )
+                    T("Wird unter jede neue Mail gesetzt.", size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+            Section("Über Mail42") {
+                val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
+                Column(Modifier.padding(16.dp)) {
+                    T("Mail42 für Android $version", size = 15.5f)
+                    T("Gleicher Kern wie unter Windows und auf dem Mac. Deine Mails bleiben auf diesem Telefon und deinem Mailserver.", size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 4.dp))
+                    T("Keine Panik spielen", size = 15.5f, color = p.link, modifier = Modifier.padding(top = 12.dp).clickable { model.go(Screen.Game) })
+                }
+            }
+            Box(Modifier.height(40.dp))
+        }
+    }
+
+    removing?.let { a ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            containerColor = p.card,
+            title = { T("Konto entfernen?", size = 19f, weight = FontWeight.SemiBold) },
+            text = { T("${a.email} wird von diesem Telefon entfernt. Auf dem Server bleibt alles erhalten.", size = 14.5f, color = p.text2) },
+            confirmButton = { TextButton(onClick = { removing = null; model.removeAccount(a.id) }) { T("Entfernen", size = 14.5f, color = p.danger) } },
+            dismissButton = { TextButton(onClick = { removing = null }) { T("Abbrechen", size = 14.5f) } },
+        )
+    }
+}
+
+@Composable
+fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = P.text2,
+    unfocusedBorderColor = P.separator,
+    cursorColor = P.brand,
+    focusedLabelColor = P.text2,
+    unfocusedLabelColor = P.text3,
+    focusedTextColor = P.text,
+    unfocusedTextColor = P.text,
+)
+
+/** Konto hinzufügen: Name, Adresse, Passwort. Server und Anschlüsse schlägt der Kern vor; wer will, ändert sie. */
+@Composable
+fun AddAccountScreen(model: AppModel) {
+    val p = P
+    val scope = rememberCoroutineScope()
+    var name by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var expert by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var imapHost by remember { mutableStateOf("") }
+    var imapPort by remember { mutableStateOf("993") }
+    var smtpHost by remember { mutableStateOf("") }
+    var smtpPort by remember { mutableStateOf("465") }
+    var username by remember { mutableStateOf("") }
+    var guessedFor by remember { mutableStateOf("") }
+
+    suspend fun guess() {
+        if (!email.contains('@') || guessedFor == email) return
+        guessedFor = email
+        Core.call { it.suggestSettings(email) }.onSuccess { g ->
+            imapHost = g.imapHost; imapPort = g.imapPort.toString()
+            smtpHost = g.smtpHost; smtpPort = g.smtpPort.toString()
+            username = g.username
+        }
+    }
+
+    fun settings(): ImapAccountSettings {
+        val ip = imapPort.toIntOrNull() ?: 993
+        val sp = smtpPort.toIntOrNull() ?: 465
+        return ImapAccountSettings(
+            name = name.trim(), email = email.trim(),
+            imapHost = imapHost.trim(), imapPort = ip.toUShort(), imapSecurity = if (ip == 143) Security.START_TLS else Security.TLS,
+            username = username.trim().ifEmpty { email.trim() }, password = password,
+            smtpHost = smtpHost.trim(), smtpPort = sp.toUShort(), smtpSecurity = if (sp == 587) Security.START_TLS else Security.TLS,
+        )
+    }
+
+    Column(Modifier.fillMaxSize().background(p.background).imePadding()) {
+        ScreenBar("Konto hinzufügen", onBack = { model.back() })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding()) {
+            T("Mail42 verbindet sich direkt mit deinem Mailserver (IMAP und SMTP).", size = 14.5f, color = p.text2, modifier = Modifier.padding(bottom = 12.dp))
+            Labeled("Dein Name", name) { name = it }
+            Labeled("E-Mail-Adresse", email, KeyboardType.Email) { email = it; if (expert) scope.launch { guess() } }
+            Labeled("Passwort", password, KeyboardType.Password, secret = true) { password = it }
+            T(
+                if (expert) "Server ausblenden" else "Server selbst einstellen",
+                size = 14.5f, color = p.link,
+                modifier = Modifier.padding(vertical = 10.dp).clickable { expert = !expert; scope.launch { guess() } },
+            )
+            if (expert) {
+                Labeled("Benutzername (meist die Adresse)", username) { username = it }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.weight(2f)) { Labeled("Posteingang (IMAP)", imapHost) { imapHost = it } }
+                    Box(Modifier.weight(1f)) { Labeled("Port", imapPort, KeyboardType.Number) { imapPort = it } }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.weight(2f)) { Labeled("Postausgang (SMTP)", smtpHost) { smtpHost = it } }
+                    Box(Modifier.weight(1f)) { Labeled("Port", smtpPort, KeyboardType.Number) { smtpPort = it } }
+                }
+                T("Port 993/465: TLS. Port 143/587: STARTTLS.", size = 12.5f, color = p.text3)
+            }
+            if (error.isNotEmpty()) T(error, size = 14f, color = p.danger, modifier = Modifier.padding(top = 10.dp))
+            Row(Modifier.padding(top = 18.dp, bottom = 30.dp), verticalAlignment = Alignment.CenterVertically) {
+                Pill(if (busy) "Verbinde …" else "Verbinden", filled = true) {
+                    if (busy) return@Pill
+                    if (!email.contains('@') || password.isEmpty()) {
+                        error = "Bitte Adresse und Passwort eingeben."
+                        return@Pill
+                    }
+                    busy = true
+                    error = ""
+                    scope.launch {
+                        guess()
+                        val s = settings()
+                        val result = Core.call { e ->
+                            e.testImap(s)
+                            e.addImapAccount(s)
+                        }
+                        busy = false
+                        result.onSuccess { model.accountAdded() }.onFailure {
+                            error = it.message ?: "Verbindung fehlgeschlagen"
+                            expert = true
+                        }
+                    }
+                }
+                if (busy) CircularProgressIndicator(Modifier.padding(start = 14.dp).height(22.dp), color = p.brand, strokeWidth = 2.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Labeled(label: String, value: String, type: KeyboardType = KeyboardType.Text, secret: Boolean = false, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { T(label, size = 13f, color = P.text3) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = type),
+        visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Fonts.ui, fontSize = 15.sp, color = P.text),
+        colors = fieldColors(),
+        shape = RoundedCornerShape(12.dp),
+    )
+}

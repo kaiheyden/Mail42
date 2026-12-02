@@ -590,6 +590,21 @@ public sealed partial class MainWindow : Window
     /// <summary>Die Abschnitte der Seitenleiste, wie der Kern sie zuletzt geliefert hat (für den Kontowechsel im Kopf).</summary>
     private IReadOnlyList<SidebarSection> _sections = Array.Empty<SidebarSection>();
 
+    private Dictionary<long, string> _accountEmails = new();
+
+    /// <summary>Anbieter eines Kontos aus der Adresse, für das farbige Zeichen im Kopf: "google", "microsoft" oder leer.</summary>
+    private static string Provider(string email)
+    {
+        var at = email.LastIndexOf('@');
+        var domain = at < 0 ? string.Empty : email[(at + 1)..].Trim().ToLowerInvariant();
+        return domain switch
+        {
+            "gmail.com" or "googlemail.com" => "google",
+            "outlook.com" or "outlook.de" or "hotmail.com" or "hotmail.de" or "live.com" or "live.de" => "microsoft",
+            _ => string.Empty,
+        };
+    }
+
     /// <summary>Der Posteingang eines Kontos: dorthin führt der Kontowechsel im Kopf.</summary>
     private static string? InboxKey(SidebarSection section) =>
         (section.items.FirstOrDefault(i => i.icon == SidebarIcon.Inbox) ?? section.items.FirstOrDefault())?.key;
@@ -614,8 +629,12 @@ public sealed partial class MainWindow : Window
                 AccountLogo.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(current.logo));
                 logo = true;
             }
+            // Reihenfolge: eigenes Logo, sonst das Zeichen des Anbieters, sonst der Anfangsbuchstabe.
+            var provider = current != null && !logo && _accountEmails.TryGetValue(current.accountId, out var email) ? Provider(email) : string.Empty;
             AccountLogo.Visibility = Ui.Visible(logo);
-            AccountDot.Visibility = Ui.Visible(current != null && !logo);
+            AccountGoogle.Visibility = Ui.Visible(provider == "google");
+            AccountMicrosoft.Visibility = Ui.Visible(provider == "microsoft");
+            AccountDot.Visibility = Ui.Visible(current != null && !logo && provider.Length == 0);
             AccountAllIcon.Visibility = Ui.Visible(current == null);
             if (current != null)
             {
@@ -660,6 +679,14 @@ public sealed partial class MainWindow : Window
     {
         var sections = await AppCore.Run(e => e.Sidebar());
         _sections = sections;
+        try
+        {
+            _accountEmails = (await AppCore.Run(e => e.Accounts())).ToDictionary(a => a.id, a => a.email);
+        }
+        catch (Exception e)
+        {
+            Log.Write("Konten für den Kopf: " + e.Message);
+        }
         _suppressSelection = true;
         _buildingSidebar = true;
         Nav.MenuItems.Clear();

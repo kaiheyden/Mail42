@@ -60,6 +60,20 @@
                                 <TextBlock x:Name="AccountInitial" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" />
                             </Border>
                             <FontIcon x:Name="AccountAllIcon" FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE715;" Visibility="Collapsed" />
+                            <!-- Dezentes farbiges Zeichen des Anbieters, damit man das Konto auf einen Blick erkennt (wie unter Android). -->
+                            <Canvas x:Name="AccountGoogle" Width="20" Height="20" AutomationProperties.AutomationId="AccountMarkGoogle" Visibility="Collapsed">
+                                <Path Data="M18,10 A8,8 0 0 1 15.657,15.657" Stroke="#4285F4" StrokeThickness="4" />
+                                <Path Data="M15.657,15.657 A8,8 0 0 1 4.343,15.657" Stroke="#34A853" StrokeThickness="4" />
+                                <Path Data="M4.343,15.657 A8,8 0 0 1 2.750,6.619" Stroke="#FBBC05" StrokeThickness="4" />
+                                <Path Data="M2.750,6.619 A8,8 0 0 1 16.128,4.858" Stroke="#EA4335" StrokeThickness="4" />
+                                <Rectangle Canvas.Left="10" Canvas.Top="8" Width="10" Height="4" Fill="#4285F4" />
+                            </Canvas>
+                            <Canvas x:Name="AccountMicrosoft" Width="20" Height="20" AutomationProperties.AutomationId="AccountMarkMicrosoft" Visibility="Collapsed">
+                                <Rectangle Width="9.2" Height="9.2" Fill="#F25022" />
+                                <Rectangle Canvas.Left="10.8" Width="9.2" Height="9.2" Fill="#7FBA00" />
+                                <Rectangle Canvas.Top="10.8" Width="9.2" Height="9.2" Fill="#00A4EF" />
+                                <Rectangle Canvas.Left="10.8" Canvas.Top="10.8" Width="9.2" Height="9.2" Fill="#FFB900" />
+                            </Canvas>
                             <Image x:Name="AccountLogo" Width="20" Height="20" Visibility="Collapsed" />
                         </Grid>
                         <TextBlock x:Name="AccountSwitchLabel" MaxWidth="220" VerticalAlignment="Center" CharacterSpacing="200" FontSize="12" FontWeight="Medium"

@@ -45,6 +45,7 @@ data class LaunchOptions(
     val demo: Boolean = false,
     val view: String = "",
     val theme: String = "",
+    val compact: Boolean = false,
     val noIntro: Boolean = false,
 )
 
@@ -116,6 +117,7 @@ class AppModel : ViewModel() {
         viewModelScope.launch {
             Core.call { e ->
                 if (options.demo && e.accounts().isEmpty()) e.addDemoAccount()
+                if (options.compact) e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.COMPACT))
                 when (options.theme) {
                     "dark" -> e.saveSettings(e.settings().copy(themeMode = ThemeMode.DARK))
                     "light" -> e.saveSettings(e.settings().copy(themeMode = ThemeMode.LIGHT))

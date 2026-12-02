@@ -19,7 +19,7 @@ Gleicher Kern wie unter Windows und auf dem Mac (core/), Oberfläche in Kotlin +
 fürs Telefon gedacht:
 
 - Intro „42“ mit Start-Knopf, Startseite mit Kacheln wie im Leitstand
-- Mailliste: nach rechts wischen = Archivieren, nach links = Löschen (mit „Rückgängig“),
+- Mailliste (luftig oder kompakt, Einstellungen → Aussehen): nach rechts wischen = Archivieren, nach links = Löschen (mit „Rückgängig“),
   langes Drücken oder Tippen auf den Kreis = Mehrfachauswahl, nach unten ziehen = Abgleich
 - Ordner, Konten und Kategorien im Menü links, Suche, Filter Alle/Ungelesen/Wichtig
 - Lesen mit Schutz vor Bildern aus dem Internet, Warnungen, Einladungen, Anhänge, Newsletter abmelden

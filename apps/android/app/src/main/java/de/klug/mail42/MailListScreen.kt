@@ -4,6 +4,16 @@ package de.klug.mail42
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextOverflow
+import de.klug.mail42.core.Density
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -255,7 +265,7 @@ private fun SelectionBar(model: AppModel, onMove: () -> Unit, onTeam: () -> Unit
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = { model.selection.clear() }) { Icon(Icons.Outlined.Close, "Auswahl beenden", tint = p.text) }
-        T("${ids.size} ausgewählt", size = 18f, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        T(markedText(ids.size), size = 18f, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         IconButton(onClick = { model.archive(ids) }) { Icon(Icons.Outlined.Archive, "Archivieren", tint = p.text) }
         IconButton(onClick = { model.delete(ids) }) { Icon(Icons.Outlined.Delete, "Löschen", tint = p.text) }
         val anyUnread = rows.any { it.unread }
@@ -348,10 +358,45 @@ private fun SwipeRow(model: AppModel, row: MessageRow) {
     }
 }
 
+/** „3 markiert“, bei 42 mit der Antwort auf alles (wie auf dem Mac). */
+fun markedText(n: Int) = if (n == 42) "42 markiert · die Antwort" else "$n markiert"
+
+/**
+ * Zum Markieren ein kleines Handtuch statt eines großen Kreises (wie auf dem Mac):
+ * leer ein feiner Umriss mit zwei Streifen, markiert blau gefüllt.
+ */
+@Composable
+fun TowelMark(checked: Boolean, modifier: Modifier = Modifier, faint: Boolean = false) {
+    val p = P
+    val color = when {
+        checked -> p.link
+        faint -> p.text3.copy(alpha = 0.45f)
+        else -> p.text3
+    }
+    val stripe = if (checked) Color.White.copy(alpha = 0.9f) else color
+    Canvas(modifier.size(18.dp)) {
+        val u = size.width / 14f // gezeichnet in einem 14er-Raster, wie auf dem Mac
+        // Stange
+        drawRoundRect(color, topLeft = Offset(0f, 0f), size = Size(14 * u, 1.6f * u), cornerRadius = CornerRadius(0.8f * u))
+        // Handtuch
+        val left = 2 * u
+        val top = 1.6f * u
+        val w = 10 * u
+        val h = 12 * u
+        if (checked) drawRoundRect(color, Offset(left, top), Size(w, h), CornerRadius(2 * u))
+        else drawRoundRect(color, Offset(left + 0.5f * u, top + 0.5f * u), Size(w - u, h - u), CornerRadius(2 * u), style = Stroke(width = u))
+        val y2 = top + h - 2.6f * u - 0.5f * u
+        val y1 = y2 - 2.6f * u
+        drawRect(stripe, Offset(left + u, y1), Size(w - 2 * u, u))
+        drawRect(stripe, Offset(left + u, y2), Size(w - 2 * u, u))
+    }
+}
+
 @Composable
 private fun MessageRowView(model: AppModel, row: MessageRow) {
     val p = P
     val selected = row.id in model.selection
+    val compact = model.settings?.density == Density.COMPACT
     Row(
         Modifier
             .fillMaxWidth()
@@ -362,21 +407,17 @@ private fun MessageRowView(model: AppModel, row: MessageRow) {
                 },
                 onLongClick = { model.toggleSelect(row.id) },
             )
-            .padding(start = 12.dp, end = 16.dp, top = 11.dp, bottom = 11.dp),
+            .padding(end = 16.dp, top = if (compact) 7.dp else 11.dp, bottom = if (compact) 7.dp else 11.dp),
     ) {
-        Box(Modifier.width(10.dp).padding(top = 15.dp)) {
-            if (row.unread) Box(Modifier.size(8.dp).clip(CircleShape).background(p.unread))
-        }
-        Box(Modifier.padding(end = 12.dp)) {
-            if (model.selecting) {
-                Box(
-                    Modifier.size(40.dp).clip(CircleShape)
-                        .background(if (selected) p.accent else Color.Transparent)
-                        .border(1.5.dp, if (selected) p.accent else p.text3, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) { if (selected) Icon(Icons.Outlined.Check, null, tint = p.onAccent, modifier = Modifier.size(22.dp)) }
+        // Vorn: Punkt für ungelesen, sonst das Handtuch. Die Tippfläche ist deutlich größer als das Zeichen.
+        Box(
+            Modifier.width(40.dp).height(if (compact) 36.dp else 40.dp).clickable { model.toggleSelect(row.id) },
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            if (!model.selecting && row.unread) {
+                Box(Modifier.padding(top = 7.dp).size(9.dp).clip(CircleShape).background(p.unread))
             } else {
-                Box(Modifier.clickable { model.toggleSelect(row.id) }) { Avatar(row.initials, row.avatarColor) }
+                TowelMark(checked = selected, faint = !model.selecting, modifier = Modifier.padding(top = 3.dp))
             }
         }
         Column(Modifier.weight(1f)) {
@@ -387,16 +428,29 @@ private fun MessageRowView(model: AppModel, row: MessageRow) {
                 if (row.answered) Icon(Icons.AutoMirrored.Outlined.Reply, "Beantwortet", tint = p.text3, modifier = Modifier.padding(start = 4.dp).size(15.dp))
                 T(row.dateLabel, size = 12.5f, color = p.text3, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
             }
-            T(row.subject, size = 14.5f, weight = if (row.unread) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(top = 1.dp))
-            T(row.preview, size = 13.5f, color = p.text2, maxLines = 2, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
-            if (row.categories.isNotEmpty() || workLabel(row).isNotEmpty()) {
-                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    WorkBadge(row)
-                    for (c in row.categories) {
-                        val color = hex(c.color)
-                        Box(
-                            Modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 2.dp),
-                        ) { T(c.name, size = 11.5f, color = if (p.dark) color else color.copy(alpha = 1f), weight = FontWeight.Medium) }
+            if (compact) {
+                // Kompakt: zwei Zeilen je Mail, unten „Betreff · Vorschau“.
+                val line = buildAnnotatedString {
+                    withStyle(SpanStyle(color = p.text, fontWeight = if (row.unread) FontWeight.SemiBold else FontWeight.Medium)) { append(row.subject) }
+                    if (row.preview.isNotEmpty()) withStyle(SpanStyle(color = p.text2)) { append("  ·  " + row.preview) }
+                }
+                Text(
+                    line, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontFamily = Fonts.ui, fontSize = (14f * p.scale).sp, modifier = Modifier.padding(top = 2.dp),
+                )
+                if (workLabel(row).isNotEmpty()) Row(Modifier.padding(top = 4.dp)) { WorkBadge(row) }
+            } else {
+                T(row.subject, size = 14.5f, weight = if (row.unread) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(top = 1.dp))
+                T(row.preview, size = 13.5f, color = p.text2, maxLines = 2, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
+                if (row.categories.isNotEmpty() || workLabel(row).isNotEmpty()) {
+                    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        WorkBadge(row)
+                        for (c in row.categories) {
+                            val color = hex(c.color)
+                            Box(
+                                Modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 2.dp),
+                            ) { T(c.name, size = 11.5f, color = color, weight = FontWeight.Medium) }
+                        }
                     }
                 }
             }

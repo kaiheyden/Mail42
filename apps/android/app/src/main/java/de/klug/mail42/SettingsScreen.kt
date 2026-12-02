@@ -49,6 +49,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.klug.mail42.core.Account
+import de.klug.mail42.core.Density
 import de.klug.mail42.core.FontScale
 import de.klug.mail42.core.ImapAccountSettings
 import de.klug.mail42.core.Security
@@ -169,6 +170,11 @@ fun SettingsScreen(model: AppModel) {
                     listOf(FontScale.SMALL to "Klein", FontScale.MEDIUM to "Normal", FontScale.LARGE to "Groß"),
                     s.fontScale,
                 ) { model.saveSettings(s.copy(fontScale = it)) }
+                Choice(
+                    "Mailliste",
+                    listOf(Density.COMFORTABLE to "Luftig", Density.COMPACT to "Kompakt"),
+                    s.density,
+                ) { model.saveSettings(s.copy(density = it)) }
                 SwitchRow("Startseite immer dunkel", "Wie im Leitstand", s.homeDark) { model.saveSettings(s.copy(homeDark = it)) }
             }
             Section("Start") {

@@ -368,13 +368,14 @@ struct MailRowView: View {
                         .lineLimit(compact ? 4 : model.previewLines).lineSpacing(2.5)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if !r.categories.isEmpty && (!compact || expanded) {
+                let chips = Self.chips(r)
+                if !chips.isEmpty && (!compact || expanded) {
                     HStack(spacing: 6) {
-                        ForEach(r.categories, id: \.name) { c in
-                            Text(c.name).font(Fonts.ui(11))
-                                .foregroundColor(categoryText(c.color, dark: p.dark))
+                        ForEach(chips, id: \.0) { c in
+                            Text(c.0).font(Fonts.ui(11))
+                                .foregroundColor(categoryText(c.1, dark: p.dark))
                                 .padding(EdgeInsets(top: 1, leading: 8, bottom: 2, trailing: 8))
-                                .background(Capsule().fill(Color(hex: c.color, alpha: p.dark ? 60.0 / 255 : 34.0 / 255)))
+                                .background(Capsule().fill(Color(hex: c.1, alpha: p.dark ? 60.0 / 255 : 34.0 / 255)))
                         }
                     }
                     .padding(.top, 3)
@@ -429,6 +430,17 @@ struct MailRowView: View {
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     }
 
+    /// Kategorien der Mail, davor aus gemeinsamen Postfächern der Bearbeitungsstand: wer dran ist oder wer es erledigt hat.
+    static func chips(_ r: MessageRow) -> [(String, String)] {
+        var list = r.categories.map { ($0.name, $0.color) }
+        if r.workState != .open {
+            let done = r.workState == .done
+            let who = r.handler.isEmpty ? "" : r.handledByMe ? " · ich" : " · " + r.handler
+            list.insert(((done ? "Erledigt" : "In Arbeit") + who, done ? "#3C9A5F" : "#C98A00"), at: 0)
+        }
+        return list
+    }
+
     private func smallIcon(_ name: String, _ color: Color) -> some View {
         Image(systemName: name).font(.system(size: 10.5)).foregroundColor(color)
     }
@@ -448,6 +460,21 @@ struct MailRowView: View {
         }
         Button(anyUnread ? "Als gelesen markieren" : "Als ungelesen markieren") { Task { await model.run("toggle-read", only: rows) } }
         Button(anyUnflagged ? "Markieren" : "Markierung entfernen") { Task { await model.run("toggle-flag", only: rows) } }
+        Divider()
+        // Kategorien und Bearbeitungsstand liegen auf dem Server, alle im Team sehen sie.
+        Menu("Kategorie") {
+            ForEach(model.categoryNames, id: \.self) { name in
+                let has = rows.allSatisfy { r in r.row.categories.contains { $0.name == name } }
+                Button((has ? "✓ " : "") + name) { Task { await model.setCategory(rows, name: name, on: !has) } }
+            }
+            Divider()
+            Button("Neue Kategorie …") { Task { await model.newCategory(rows) } }
+        }
+        Menu("Bearbeitung") {
+            Button("Ich übernehme (in Arbeit)") { Task { await model.setWorkState(rows, .inProgress) } }
+            Button("Erledigt") { Task { await model.setWorkState(rows, .done) } }
+            Button("Wieder offen") { Task { await model.setWorkState(rows, .open) } }
+        }
         Divider()
         Button("Archivieren") { Task { await model.run("archive", only: rows) } }
         if model.key == "smart:snoozed" {

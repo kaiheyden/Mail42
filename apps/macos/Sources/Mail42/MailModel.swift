@@ -156,7 +156,8 @@ final class MailListModel: ObservableObject {
     private static func sameRow(_ r: MessageRow, _ i: MailRow) -> Bool {
         r.id == i.id && r.unread == i.unread && r.flagged == i.flagged && r.answered == i.row.answered
             && r.section == i.row.section && r.dateLabel == i.row.dateLabel && r.important == i.row.important && r.bulk == i.row.bulk
-            && r.categories.count == i.row.categories.count
+            && r.categories.map(\.name) == i.row.categories.map(\.name)
+            && r.workState == i.row.workState && r.handler == i.row.handler && r.handledByMe == i.row.handledByMe
     }
 
     private func loadMoveTargets() async {
@@ -475,6 +476,46 @@ final class MailListModel: ObservableObject {
             Log.write("Aktion \(action): \(error.text)")
             app.showMessage(error.text)
             await refresh(rebuild: true)
+        }
+    }
+
+    /// Alle Kategorien (für das Menü „Kategorie“).
+    var categoryNames: [String] { (try? AppCore.engine.categoryNames()) ?? [] }
+
+    func setCategory(_ rows: [MailRow], name: String, on: Bool) async {
+        let ids = rows.map(\.id)
+        await team { try $0.setCategory(messageIds: ids, name: name, on: on); return "" }
+    }
+
+    func setWorkState(_ rows: [MailRow], _ state: WorkState) async {
+        let ids = rows.map(\.id)
+        await team { try $0.setWorkState(messageIds: ids, state: state) }
+    }
+
+    func newCategory(_ rows: [MailRow]) async {
+        let alert = NSAlert()
+        alert.messageText = "Neue Kategorie"
+        let box = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        box.placeholderString = "Name, z. B. Angebot"
+        alert.accessoryView = box
+        alert.addButton(withTitle: "Anlegen")
+        alert.addButton(withTitle: "Abbrechen")
+        alert.window.initialFirstResponder = box
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let name = String(box.stringValue.trimmingCharacters(in: .whitespaces).prefix(40))
+        if name.isEmpty { return }
+        await setCategory(rows, name: name, on: true)
+    }
+
+    /// Kategorie oder Bearbeitungsstand ändern, Liste neu laden, kurze Meldung zeigen.
+    private func team(_ change: @escaping (MailEngine) throws -> String) async {
+        do {
+            let said = try await AppCore.run(change)
+            await refresh()
+            if !said.isEmpty { AppModel.shared.showMessage(said) }
+        } catch {
+            Log.write("Kategorie oder Bearbeitung: \(error.text)")
+            AppModel.shared.showMessage(error.text)
         }
     }
 

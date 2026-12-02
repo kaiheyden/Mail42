@@ -16,6 +16,8 @@ struct SettingsView: View {
     @State private var updateBusy = false
     @FocusState private var updateUrlFocused: Bool
     /// Pro-Einstellungen: aus zeigt nur das Wichtigste, ein zeigt alles (wie unter Windows).
+    @State private var teamName = AppCore.engine.teamName()
+    @FocusState private var teamNameFocused: Bool
     @State private var aiSetup: AiSetup?
     @State private var aiLocalUrl = ""
     @State private var aiLocalModel = ""
@@ -204,6 +206,19 @@ struct SettingsView: View {
                 }
 
                 if pro {
+                section("Gemeinsame Postfächer", p) {
+                    field("Dein Name im Team", p) {
+                        TextField("z. B. Simone", text: $teamName)
+                            .textFieldStyle(.roundedBorder).frame(width: 360)
+                            .focused($teamNameFocused)
+                            .onSubmit { saveTeamName() }
+                            .onChange(of: teamNameFocused) { focused in if !focused { saveTeamName() } }
+                    }
+                    note("In einem Postfach wie info@, das mehrere nutzen, zeigt Mail42 an jeder Mail, wer sie bearbeitet oder erledigt hat (Rechtsklick, „Bearbeitung“). Der Stand liegt auf dem Mailserver, alle sehen dasselbe. Ohne Namen steht dort der Name des Kontos.", p)
+                }
+                }
+
+                if pro {
                 section("Anmeldung über Microsoft und Google", p) {
                     note("Für Postfächer bei Microsoft 365 oder Google meldet man sich im Browser an statt mit einem Passwort in Mail42. Dafür trägt die Firma Mail42 einmalig beim Anbieter ein und bekommt eine Kennung, die hier hineingehört. Für den eigenen Mailserver ist das nicht nötig. Solange ein Feld leer ist, bietet Mail42 diesen Weg nicht an.", p)
                     ForEach(oauth.indices, id: \.self) { i in
@@ -290,6 +305,11 @@ struct SettingsView: View {
             }
         }
         }
+    }
+
+    private func saveTeamName() {
+        let name = String(teamName.prefix(30))
+        do { try AppCore.engine.setTeamName(name: name) } catch { app.showMessage(error.text) }
     }
 
     // ---------- KI-Verbindung ----------

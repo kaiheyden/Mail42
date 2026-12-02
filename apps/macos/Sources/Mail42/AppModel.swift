@@ -301,6 +301,15 @@ final class AppModel: ObservableObject {
             navigate("all-inboxes", select: rows.first?.id ?? 0)
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             askAi(reply: true)
+        case "team":
+            if rows.count > 2 {
+                let first = rows[0].id, second = rows[1].id
+                _ = try? await AppCore.run { try $0.setWorkState(messageIds: [first], state: .inProgress) }
+                _ = try? await AppCore.run { try $0.setWorkState(messageIds: [second], state: .done) }
+                let third = rows[2].id
+                _ = try? await AppCore.run { try $0.setCategory(messageIds: [third], name: "Angebot", on: true) }
+            }
+            navigate("all-inboxes", select: rows.first?.id ?? 0)
         case "order":
             navigate("all-inboxes", select: rows.first?.id ?? 0)
             try? await Task.sleep(nanoseconds: 2_000_000_000)
@@ -719,6 +728,11 @@ final class AppModel: ObservableObject {
                 }
             }
             ComposeWindow.open(draft: draft, accounts: accounts)
+            // Gemeinsames Postfach: vor einer doppelten Antwort warnen.
+            if kind == "reply" || kind == "reply-all",
+               let warning = try? await AppCore.run({ try $0.replyWarning(messageId: messageId) }), !warning.isEmpty {
+                showMessage(warning + " Sprecht euch ab, bevor zwei Antworten rausgehen.")
+            }
         } catch {
             Log.write("Schreiben: \(error.text)")
             showMessage(error.text)

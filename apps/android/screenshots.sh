@@ -21,7 +21,7 @@ shot() {
   sleep "${WAIT:-6}"
   if ! timeout 30 adb shell pidof de.klug.mail42 >/dev/null; then
     echo "::error::Mail42 läuft nicht mehr (Ansicht $name)"
-    timeout 30 adb logcat -d -t 300 | grep -E "AndroidRuntime|Mail42|FATAL|jna|uniffi" | tail -80
+    timeout 30 adb logcat -d -t 2000 | grep -iE "AndroidRuntime|Mail42|fatal|jna|uniffi|DEBUG|crash|ANR|chromium|WebView|libc|lowmemory|ActivityManager.*mail42|Process.*mail42" | tail -120
     fail=1
     return
   fi

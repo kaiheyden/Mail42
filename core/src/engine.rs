@@ -76,6 +76,9 @@ impl MailEngine {
             important: false,
             bulk: false,
             thread_id: String::new(),
+            work_state: crate::team::read(&m.keywords).0,
+            handler: crate::team::read(&m.keywords).1,
+            handled_by_me: false,
         }
     }
 }
@@ -83,7 +86,7 @@ impl MailEngine {
 fn categories(keywords: &str, palette: &[String]) -> Vec<Category> {
     keywords
         .split('\n')
-        .filter(|k| !k.is_empty())
+        .filter(|k| !k.is_empty() && !crate::team::is_internal(k))
         .map(|k| Category {
             name: k.to_string(),
             color: category_color(k, palette),
@@ -866,6 +869,18 @@ impl MailEngine {
                 row.section = format::date_group(row.timestamp, now);
             }
         }
+        // „In Bearbeitung von mir“ oder von jemand anderem?
+        let own = s.setting("team_name").unwrap_or_default();
+        let names: std::collections::HashMap<i64, String> =
+            s.accounts()?.into_iter().map(|a| (a.id, a.name)).collect();
+        for row in out.iter_mut().filter(|r| !r.handler.is_empty()) {
+            let me = if own.is_empty() {
+                names.get(&row.account_id).map(String::as_str).unwrap_or("")
+            } else {
+                own.as_str()
+            };
+            row.handled_by_me = row.handler.eq_ignore_ascii_case(me);
+        }
         Ok(out)
     }
 
@@ -1289,6 +1304,147 @@ impl MailEngine {
             self.change_flags(id, None, Some(flagged))?;
         }
         Ok(())
+    }
+
+    // ---------- Kategorien und Bearbeitungsstand ----------
+
+    /// Kategorien zur Auswahl: die üblichen und alle, die schon vergeben sind.
+    pub fn category_names(&self) -> Result<Vec<String>> {
+        let mut names: Vec<String> = ["Wichtig", "Kunde", "Rechnung", "Intern", "Privat"]
+            .iter()
+            .map(|n| n.to_string())
+            .collect();
+        for (name, _) in self.store().categories()? {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        Ok(names)
+    }
+
+    /// Eine Kategorie an Mails setzen oder wegnehmen. Sie liegt auf dem Server, alle sehen sie.
+    pub fn set_category(&self, message_ids: Vec<i64>, name: String, on: bool) -> Result<()> {
+        let name = name.trim().to_string();
+        if name.is_empty()
+            || name.chars().count() > 40
+            || name.contains(['\n', '\r'])
+            || name.starts_with(['$', '\\'])
+            || crate::team::is_internal(&name)
+        {
+            return Err(Mail42Error::InvalidInput(
+                "Der Name der Kategorie darf höchstens 40 Zeichen haben und nicht mit $ beginnen."
+                    .into(),
+            ));
+        }
+        let s = self.store();
+        for id in message_ids {
+            let row = s.message(id)?;
+            let mut keywords: Vec<String> = row
+                .keywords
+                .split('\n')
+                .filter(|k| !k.is_empty() && *k != name)
+                .map(str::to_string)
+                .collect();
+            if on {
+                keywords.push(name.clone());
+            }
+            s.set_keywords(id, &keywords)?;
+            if s.account(row.account_id)?.kind == AccountKind::Imap {
+                if on {
+                    s.queue_keyword(id, &crate::team::encode(&name), true)?;
+                } else {
+                    for atom in crate::team::category_atoms(&name) {
+                        s.queue_keyword(id, &atom, false)?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Der eigene Name für „in Bearbeitung von …“. Leer = Name des Kontos.
+    pub fn team_name(&self) -> String {
+        self.store().setting("team_name").unwrap_or_default()
+    }
+
+    pub fn set_team_name(&self, name: String) -> Result<()> {
+        let name = name.trim();
+        if name.chars().count() > 30 || name.contains(['\n', '\r']) {
+            return Err(Mail42Error::InvalidInput(
+                "Der Name darf höchstens 30 Zeichen haben.".into(),
+            ));
+        }
+        self.store().set_setting("team_name", name)
+    }
+
+    /// Bearbeitungsstand setzen. „In Arbeit“ und „Erledigt“ tragen den eigenen Namen ein,
+    /// „Offen“ nimmt Stand und Namen wieder weg. Gibt einen Satz für die Meldung zurück.
+    pub fn set_work_state(&self, message_ids: Vec<i64>, state: WorkState) -> Result<String> {
+        let own = self.team_name();
+        let s = self.store();
+        let count = message_ids.len();
+        for id in message_ids {
+            let row = s.message(id)?;
+            let account = s.account(row.account_id)?;
+            let me = if own.is_empty() {
+                account.name.clone()
+            } else {
+                own.clone()
+            };
+            let old = crate::team::internal(&row.keywords);
+            let mut new: Vec<String> = vec![];
+            if let Some(atom) = crate::team::state_atom(state) {
+                new.push(atom.to_string());
+                new.push(crate::team::who_atom(&me));
+            }
+            let mut keywords: Vec<String> = row
+                .keywords
+                .split('\n')
+                .filter(|k| !k.is_empty() && !crate::team::is_internal(k))
+                .map(str::to_string)
+                .collect();
+            keywords.extend(new.iter().cloned());
+            s.set_keywords(id, &keywords)?;
+            if account.kind == AccountKind::Imap {
+                for gone in old.iter().filter(|k| !new.contains(k)) {
+                    s.queue_keyword(id, gone, false)?;
+                }
+                for atom in &new {
+                    s.queue_keyword(id, atom, true)?;
+                }
+            }
+        }
+        let what = match state {
+            WorkState::Open => "wieder offen",
+            WorkState::InProgress => "in Arbeit",
+            WorkState::Done => "erledigt",
+        };
+        Ok(if count == 1 {
+            format!("Mail ist {what}")
+        } else {
+            format!("{count} Mails sind {what}")
+        })
+    }
+
+    /// Warnung vor einer doppelten Antwort: Leer, wenn niemand anderes an der Mail sitzt.
+    pub fn reply_warning(&self, message_id: i64) -> Result<String> {
+        let s = self.store();
+        let row = s.message(message_id)?;
+        let (state, who) = crate::team::read(&row.keywords);
+        let own = s.setting("team_name").unwrap_or_default();
+        let me = if own.is_empty() {
+            s.account(row.account_id)?.name
+        } else {
+            own
+        };
+        if who.is_empty() || who.eq_ignore_ascii_case(&me) {
+            return Ok(String::new());
+        }
+        Ok(match state {
+            WorkState::Open => String::new(),
+            WorkState::InProgress => format!("{who} bearbeitet diese Mail gerade."),
+            WorkState::Done => format!("{who} hat diese Mail schon erledigt."),
+        })
     }
 
     // ---------- Zurückstellen ----------
@@ -3999,6 +4155,81 @@ mod tests {
         assert!(summary.text.contains("Anna Schmidt"));
         assert!(!summary.note.is_empty());
         assert!(e.ai_reply(anna.id).unwrap().text.starts_with("Guten Tag"));
+    }
+
+    #[test]
+    fn categories_and_work_state_are_set_and_warn_before_a_double_reply() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let find = |e: &MailEngine| {
+            e.messages("all-inboxes".into(), None)
+                .unwrap()
+                .into_iter()
+                .find(|m| m.sender == "Lager")
+                .unwrap()
+        };
+        let mail = find(&e);
+        assert_eq!(mail.work_state, WorkState::Open);
+
+        // Kategorie mit Leerzeichen und Umlaut setzen und wieder wegnehmen.
+        e.set_category(vec![mail.id], "Büro Süd".into(), true)
+            .unwrap();
+        assert!(find(&e).categories.iter().any(|c| c.name == "Büro Süd"));
+        assert!(e
+            .category_names()
+            .unwrap()
+            .contains(&"Büro Süd".to_string()));
+        assert!(e
+            .sidebar()
+            .unwrap()
+            .iter()
+            .flat_map(|g| g.items.iter())
+            .any(|i| i.title == "Büro Süd"));
+        e.set_category(vec![mail.id], "Büro Süd".into(), false)
+            .unwrap();
+        assert!(!find(&e).categories.iter().any(|c| c.name == "Büro Süd"));
+        assert!(e.set_category(vec![mail.id], "$Junk".into(), true).is_err());
+        assert!(e.set_category(vec![mail.id], " ".into(), true).is_err());
+
+        // In Arbeit: mit eigenem Namen, ohne dass der Stand als Kategorie auftaucht.
+        e.set_team_name("Kai".into()).unwrap();
+        let before = find(&e).categories.len();
+        assert_eq!(
+            e.set_work_state(vec![mail.id], WorkState::InProgress)
+                .unwrap(),
+            "Mail ist in Arbeit"
+        );
+        let row = find(&e);
+        assert_eq!(row.work_state, WorkState::InProgress);
+        assert_eq!(row.handler, "Kai");
+        assert!(row.handled_by_me);
+        assert_eq!(row.categories.len(), before);
+        assert_eq!(e.reply_warning(mail.id).unwrap(), "");
+        assert!(!e
+            .category_names()
+            .unwrap()
+            .iter()
+            .any(|n| n.starts_with("m42.")));
+
+        // Am Rechner von Simone sieht dieselbe Mail anders aus.
+        e.set_team_name("Simone Müller".into()).unwrap();
+        assert!(!find(&e).handled_by_me);
+        assert_eq!(
+            e.reply_warning(mail.id).unwrap(),
+            "Kai bearbeitet diese Mail gerade."
+        );
+        e.set_work_state(vec![mail.id], WorkState::Done).unwrap();
+        let row = find(&e);
+        assert_eq!(
+            (row.work_state, row.handler.as_str()),
+            (WorkState::Done, "Simone Müller")
+        );
+        e.set_work_state(vec![mail.id], WorkState::Open).unwrap();
+        let row = find(&e);
+        assert_eq!(
+            (row.work_state, row.handler.as_str()),
+            (WorkState::Open, "")
+        );
     }
 
     #[test]

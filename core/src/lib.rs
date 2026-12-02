@@ -34,6 +34,7 @@ mod sieve;
 mod signature;
 mod snippets;
 mod store;
+mod team;
 mod theme;
 mod threads;
 mod unsubscribe;

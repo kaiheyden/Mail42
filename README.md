@@ -36,3 +36,7 @@ dotnet publish apps/windows/Mail42.App/Mail42.App.csproj -c Release -r win-x64 -
 ```
 
 Ändert sich die Schnittstelle des Kerns, die C#-Brücke neu erzeugen: `scripts/generate-bindings.sh` (braucht `uniffi-bindgen-cs`, Version steht im Skript).
+
+## Lizenz
+
+Mail42 steht unter der GNU General Public License, Version 3 (siehe `LICENSE`). Jeder darf Mail42 nutzen, verändern und weitergeben, muss veränderte Fassungen aber ebenfalls unter dieser Lizenz offenlegen.

@@ -136,6 +136,16 @@
                 </StackPanel>
             </Border>
 
+            <TextBlock Tag="pro" Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="Gemeinsame Postfächer" />
+            <Border Tag="pro" Style="{StaticResource Card}">
+                <StackPanel Spacing="10">
+                    <TextBox x:Name="TeamNameBox" MaxWidth="360" HorizontalAlignment="Left" MinWidth="260" Header="Dein Name im Team"
+                             LostFocus="TeamName_LostFocus" MaxLength="30" PlaceholderText="z. B. Simone" />
+                    <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap"
+                               Text="In einem Postfach wie info@, das mehrere nutzen, zeigt Mail42 an jeder Mail, wer sie bearbeitet oder erledigt hat (Rechtsklick, „Bearbeitung“). Der Stand liegt auf dem Mailserver, alle sehen dasselbe. Ohne Namen steht dort der Name des Kontos." />
+                </StackPanel>
+            </Border>
+
             <TextBlock Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="Konten" />
             <Border Style="{StaticResource Card}">
                 <StackPanel Spacing="10">

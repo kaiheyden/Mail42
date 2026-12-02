@@ -119,7 +119,7 @@ class AppModel : ViewModel() {
                 }
             }
             reloadSettings()
-            refreshAll()
+            refreshNow()
             val s = settings
             val first: Screen = when {
                 accounts.isEmpty() -> Screen.Welcome

@@ -10039,6 +10039,10 @@ public enum Density: int {
     /// </summary>
     Compact,
     /// <summary>
+    /// Dazwischen: Absender, Betreff und eine Zeile Vorschau.
+    /// </summary>
+    Medium,
+    /// <summary>
     /// Standard: luftig.
     /// </summary>
     Comfortable

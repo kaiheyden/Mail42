@@ -19,6 +19,8 @@ pub enum FontScale {
 pub enum Density {
     /// Für Vielleser: mehr Zeilen auf dem Bildschirm.
     Compact,
+    /// Dazwischen: Absender, Betreff und eine Zeile Vorschau.
+    Medium,
     /// Standard: luftig.
     Comfortable,
 }
@@ -101,6 +103,7 @@ impl AppSettings {
                 "density",
                 match self.density {
                     Density::Compact => "compact",
+                    Density::Medium => "medium",
                     Density::Comfortable => "comfortable",
                 }
                 .into(),
@@ -146,6 +149,7 @@ impl AppSettings {
             },
             density: match get("density").as_deref() {
                 Some("compact") => Density::Compact,
+                Some("medium") => Density::Medium,
                 _ => d.density,
             },
             ai_enabled: get("ai_enabled").map(|v| v == "1").unwrap_or(d.ai_enabled),

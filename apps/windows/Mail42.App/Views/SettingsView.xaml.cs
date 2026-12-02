@@ -33,7 +33,7 @@ public sealed partial class SettingsView : UserControl
         var fontIndex = Array.IndexOf(Fonts, s.fontFamily);
         FontChoice.SelectedIndex = string.IsNullOrEmpty(s.fontFamily) || fontIndex < 0 ? 0 : fontIndex;
         SizeChoice.SelectedIndex = s.fontScale switch { FontScale.Small => 0, FontScale.Large => 2, _ => 1 };
-        CompactToggle.IsOn = s.density == Density.Compact;
+        DensityChoice.SelectedIndex = s.density switch { Density.Compact => 2, Density.Medium => 1, _ => 0 };
         HomeToggle.IsOn = s.startOnHome;
         IntroToggle.IsOn = s.showIntro;
         UndoSendChoice.SelectedIndex = AppCore.Engine.UndoSendSeconds() switch { 0 => 0, <= 5 => 1, <= 10 => 2, <= 20 => 3, _ => 4 };
@@ -679,7 +679,7 @@ public sealed partial class SettingsView : UserControl
             themeMode = ThemeChoice.SelectedIndex switch { 1 => ThemeMode.Light, 2 => ThemeMode.Dark, _ => ThemeMode.System },
             fontFamily = FontChoice.SelectedIndex <= 0 ? string.Empty : Fonts[FontChoice.SelectedIndex],
             fontScale = SizeChoice.SelectedIndex switch { 0 => FontScale.Small, 2 => FontScale.Large, _ => FontScale.Medium },
-            density = CompactToggle.IsOn ? Density.Compact : Density.Comfortable,
+            density = DensityChoice.SelectedIndex switch { 2 => Density.Compact, 1 => Density.Medium, _ => Density.Comfortable },
             startOnHome = HomeToggle.IsOn,
             showIntro = IntroToggle.IsOn,
             notifications = NotifyToggle.IsOn,

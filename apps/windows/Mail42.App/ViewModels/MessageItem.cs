@@ -147,6 +147,9 @@ public sealed class MessageItem : INotifyPropertyChanged
     /// </summary>
     public static bool Compact { get; set; }
 
+    /// <summary>Abstand „Mittel“: wie luftig, aber enger und mit höchstens einer Zeile Vorschau.</summary>
+    public static bool Medium { get; set; }
+
     private bool _expanded;
 
     /// <summary>In der kompakten Liste aufgeklappt: mehrzeilige Vorschau und Kategorien wie in der normalen Liste.</summary>
@@ -174,7 +177,7 @@ public sealed class MessageItem : INotifyPropertyChanged
     public string ExpandTip => _expanded ? "Zuklappen" : "Aufklappen: mehr Vorschau zeigen";
     public double ExpandOpacity => _hover || _expanded ? 1 : 0;
 
-    public int PreviewLines => Compact ? 4 : Math.Max(1, PreviewLineCount);
+    public int PreviewLines => Compact ? 4 : Medium ? 1 : Math.Max(1, PreviewLineCount);
     public Visibility PreviewVisibility => Ui.Visible(Compact ? _expanded : PreviewLineCount > 0);
 
     /// <summary>Nach einer Änderung der Vorschau-Einstellung die Zeile neu zeichnen.</summary>

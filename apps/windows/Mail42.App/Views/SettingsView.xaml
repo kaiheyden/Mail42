@@ -48,7 +48,11 @@
                         <x:String>Mittel</x:String>
                         <x:String>Groß</x:String>
                     </ComboBox>
-                    <ToggleSwitch OffContent="Aus" OnContent="Ein" x:Name="CompactToggle" Header="Kompakte Liste (mehr Mails auf einen Blick)" Toggled="Toggle_Changed" />
+                    <ComboBox x:Name="DensityChoice" MinWidth="260" AutomationProperties.AutomationId="DensityChoice" Header="Abstand in der Mailliste" SelectionChanged="Selection_Changed">
+                        <x:String>Luftig</x:String>
+                        <x:String>Mittel</x:String>
+                        <x:String>Kompakt</x:String>
+                    </ComboBox>
                     <ToggleSwitch x:Name="SidebarBlackToggle" AutomationProperties.AutomationId="SidebarBlackToggle"
                                   Header="Seitenleiste in Schwarz (ruhiger, ideal für OLED-Bildschirme)" OffContent="Aus" OnContent="Ein"
                                   Toggled="SidebarBlack_Toggled" />

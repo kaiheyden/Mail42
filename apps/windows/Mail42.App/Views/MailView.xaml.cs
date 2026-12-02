@@ -54,6 +54,7 @@ public sealed partial class MailView : UserControl
         ThreadsToggle.IsChecked = _threads;
         FocusToggle.IsChecked = AppCore.Engine.UiState("focus") != "0";
         MessageItem.Compact = ThemeService.Settings.density == Density.Compact;
+        MessageItem.Medium = ThemeService.Settings.density == Density.Medium;
         MessageItem.PreviewLineCount = int.TryParse(AppCore.Engine.UiState("preview_lines"), out var lines) && lines is >= 0 and <= 3 ? lines : 2;
         (MessageItem.PreviewLineCount switch { 0 => Preview0, 1 => Preview1, 3 => Preview3, _ => Preview2 }).IsChecked = true;
         // Auch dann mithören, wenn die Zeile den Druck schon selbst verarbeitet hat.

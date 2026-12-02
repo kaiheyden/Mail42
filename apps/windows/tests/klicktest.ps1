@@ -666,7 +666,7 @@ try {
         $pro = Need (Wait-For { Find-One (ById "SettingsProToggle") $script:Main } 10) "In den Einstellungen fehlt der Schalter 'Pro-Einstellungen'"
         if (Find-One (ById "UndoSendChoice") $script:Main) { throw "Normal zeigt schon die Bedenkzeit, die nur zu Pro gehört" }
         if (Find-One (ByName "Anmeldung über Microsoft und Google") $script:Main) { throw "Normal zeigt schon die Anmeldung über Microsoft und Google" }
-        Need (Find-One (ById "CompactToggle") $script:Main) "Normal zeigt den Schalter 'Kompakte Liste' nicht" | Out-Null
+        Need (Find-One (ById "DensityChoice") $script:Main) "Normal zeigt die Auswahl 'Abstand in der Mailliste' nicht" | Out-Null
         Need (Find-One (ById "SnippetsManage") $script:Main) "Normal zeigt die Textbausteine nicht" | Out-Null
         Save-Shot "einstellungen-normal.png"
         $pro.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
@@ -710,22 +710,35 @@ try {
         Need (Wait-For { if (-not (Find-One (ById "OooActive") $script:Main)) { $true } } 8) "Der Dialog schließt sich nicht" | Out-Null
     }
 
-    Test "Kompakte Liste zeigt mehr Mails" {
+    Test "Abstand in der Mailliste: Luftig, Mittel, Kompakt" {
+        function Five-Rows { $rows = Get-Rows; return ($rows[4].Current.BoundingRectangle.Bottom - $rows[0].Current.BoundingRectangle.Top) }
+        # In den Einstellungen einen Abstand wählen und zurück in den Eingang gehen.
+        function Set-Density([string]$name) {
+            Open-Nav "settings"
+            $choice = Need (Wait-For { Find-One (ById "DensityChoice") $script:Main } 10) "In den Einstellungen fehlt die Auswahl 'Abstand in der Mailliste'"
+            $choice.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+            $item = Need (Wait-For { (Find-All (ByType $Type::ListItem)) | Where-Object { (Name-Of $_) -eq $name } | Select-Object -First 1 } 6) "In der Auswahl fehlt '$name'"
+            $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+            Start-Sleep -Milliseconds 200
+            try { $choice.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse() } catch { }
+            Start-Sleep -Milliseconds 400
+            Open-Nav "all-inboxes"
+            Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nach dem Umschalten auf '$name' nicht wieder" | Out-Null
+            Start-Sleep -Milliseconds 500
+        }
         Open-Nav "all-inboxes"
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht" | Out-Null
-        function Five-Rows { $rows = Get-Rows; return ($rows[4].Current.BoundingRectangle.Bottom - $rows[0].Current.BoundingRectangle.Top) }
         $normal = Five-Rows
-        Open-Nav "settings"
-        $switch = Need (Wait-For { Find-One (ById "CompactToggle") $script:Main } 10) "In den Einstellungen fehlt der Schalter 'Kompakte Liste'"
-        $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
-        Start-Sleep -Milliseconds 400
-        Open-Nav "all-inboxes"
-        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nach dem Umschalten nicht wieder" | Out-Null
-        Start-Sleep -Milliseconds 500
+        Set-Density "Mittel"
+        $medium = Five-Rows
+        Save-Shot "liste-mittel.png"
+        Set-Density "Kompakt"
         $compact = Five-Rows
         Save-Shot "liste-kompakt.png"
-        Write-Host "        Fünf Mails brauchen $([int]$normal) statt $([int]$compact) Bildpunkte Höhe (normal, kompakt)"
+        Write-Host "        Fünf Mails brauchen $([int]$normal), $([int]$medium) und $([int]$compact) Bildpunkte Höhe (luftig, mittel, kompakt)"
         if ($compact -gt $normal * 0.62) { throw "Kompakt spart zu wenig Platz: fünf Mails brauchen $([int]$compact) statt $([int]$normal) Bildpunkte" }
+        if ($medium -gt $normal * 0.92) { throw "Mittel spart gegenüber Luftig zu wenig Platz: $([int]$medium) statt $([int]$normal) Bildpunkte" }
+        if ($medium -lt $compact * 1.15) { throw "Mittel ist kaum luftiger als Kompakt: $([int]$medium) statt $([int]$compact) Bildpunkte" }
         # Der kleine Pfeil klappt eine Mail auf (mehr Vorschau) und wieder zu.
         $row = (Get-Rows)[1]
         $closed = $row.Current.BoundingRectangle.Height
@@ -735,15 +748,9 @@ try {
         Save-Shot "liste-kompakt-aufgeklappt.png"
         Click $arrow
         Need (Wait-For { if ((Get-Rows)[1].Current.BoundingRectangle.Height -lt $closed + 4) { $true } } 5) "Der Pfeil klappt die Mail nicht wieder zu" | Out-Null
-        Open-Nav "settings"
-        $switch = Need (Wait-For { Find-One (ById "CompactToggle") $script:Main } 10) "Der Schalter 'Kompakte Liste' fehlt beim zweiten Öffnen"
-        $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
-        Start-Sleep -Milliseconds 400
-        Open-Nav "all-inboxes"
-        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
-        Start-Sleep -Milliseconds 500
+        Set-Density "Luftig"
         $again = Five-Rows
-        if ($again -lt $normal * 0.95) { throw "Nach dem Ausschalten von Kompakt bleibt die Liste eng ($([int]$again) statt $([int]$normal))" }
+        if ($again -lt $normal * 0.95) { throw "Nach dem Zurückstellen auf Luftig bleibt die Liste eng ($([int]$again) statt $([int]$normal))" }
     }
 
     Test "Ansicht der Liste: Vorschau und Unterhaltungen" {

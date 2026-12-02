@@ -69,16 +69,24 @@ final class ComposeModel: ObservableObject {
 
     // ---------- Empfänger vorschlagen ----------
 
-    /// Adressen aus dem bisherigen Mailverkehr, passend zum zuletzt getippten Empfänger.
+    /// Adressen aus Adressbuch und bisherigem Mailverkehr, passend zum zuletzt getippten Empfänger.
+    /// Gesucht wird neben der Oberfläche, damit das Tippen nie hakt. Kommt eine ältere Antwort nach
+    /// einer neueren an, wird sie verworfen.
+    private var suggestRound = 0
     func suggest(_ field: String, text: String) {
         let last = text.components(separatedBy: CharacterSet(charactersIn: ",;")).last?.trimmingCharacters(in: .whitespaces) ?? ""
-        guard last.count >= 2 else {
+        suggestRound += 1
+        let round = suggestRound
+        guard !last.isEmpty else {
             suggestions = []
             return
         }
-        let found = AppCore.engine.suggestContacts(query: last)
-        suggestions = Array(found.prefix(6))
-        suggestFor = field
+        Task {
+            let found = (try? await AppCore.run { $0.suggestContacts(query: last) }) ?? []
+            guard round == self.suggestRound else { return }
+            self.suggestions = found
+            self.suggestFor = field
+        }
     }
 
     func choose(_ address: String) {

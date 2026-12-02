@@ -989,13 +989,21 @@ try {
         Need (Wait-For { if (-not (Newsletter)) { $true } } 8) "Zurück im Fokus steht der Newsletter noch da" | Out-Null
 
         # Abschalten: alles wieder in einer Liste, 'Sonstige' verschwindet. Dann wieder einschalten.
+        # Das Menü geht direkt nach dem Schließen manchmal nicht sofort wieder auf: ein zweiter Versuch.
+        function Toggle-Focus($button) {
+            $entry = $null
+            for ($try = 0; $try -lt 3 -and -not $entry; $try++) {
+                Start-Sleep -Milliseconds 400
+                Click $button
+                $entry = Menu-Entry "Fokus-Posteingang*"
+            }
+            Activate (Need $entry "Im Menü fehlt 'Fokus-Posteingang'")
+        }
         $view = Need (Find-One (ById "ViewMenu") $script:Main) "Über der Liste fehlt der Knopf für Sortieren und Ansicht"
-        Click $view
-        Activate (Need (Menu-Entry "Fokus-Posteingang*") "Im Menü fehlt 'Fokus-Posteingang'")
+        Toggle-Focus $view
         try { [System.Windows.Forms.SendKeys]::SendWait("{ESC}") } catch { }
         Need (Wait-For { if (-not (Find-One (ById "ChipOther") $script:Main)) { $true } } 8) "Ohne Fokus-Posteingang steht 'Sonstige' noch da" | Out-Null
-        Click $view
-        Activate (Need (Menu-Entry "Fokus-Posteingang*") "Im Menü fehlt 'Fokus-Posteingang'")
+        Toggle-Focus $view
         try { [System.Windows.Forms.SendKeys]::SendWait("{ESC}") } catch { }
         Need (Wait-For { Find-One (ById "ChipOther") $script:Main } 8) "Der Fokus-Posteingang lässt sich nicht wieder einschalten" | Out-Null
     }

@@ -129,7 +129,8 @@ public sealed partial class MailView : UserControl
     private static bool SameRow(MessageRow row, MessageItem item) =>
         row.id == item.Id && row.unread == item.Unread && row.flagged == item.Flagged && row.answered == item.Row.answered
         && row.section == item.Row.section && row.dateLabel == item.Row.dateLabel && row.important == item.Row.important && row.bulk == item.Row.bulk
-        && row.categories.Count == item.Row.categories.Count;
+        && row.categories.Select(c => c.name).SequenceEqual(item.Row.categories.Select(c => c.name))
+        && row.workState == item.Row.workState && row.handler == item.Row.handler && row.handledByMe == item.Row.handledByMe;
 
     /// <summary>Liste nach dem gewählten Filter (Alle, Ungelesen, Wichtig) und in Gruppen anzeigen.</summary>
     private void ShowItems(ICollection<long> keep)

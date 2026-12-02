@@ -268,7 +268,8 @@ final class AppModel: ObservableObject {
         case "header":
             // Kopf mit Anbieter-Zeichen: das Demo-Konto tut für das Bild so, als läge es bei Google.
             if let section = sections.first(where: { $0.accountId != 0 }), let inbox = section.items.first {
-                accountEmails[section.accountId] = "demo@gmail.com"
+                testAccountEmail = "demo@gmail.com"
+                await refreshSidebar()
                 navigate(inbox.key, select: rows.first?.id ?? 0)
             }
         case "collapsed":
@@ -413,7 +414,8 @@ final class AppModel: ObservableObject {
     func refreshSidebar() async {
         guard let s = try? await AppCore.run({ try $0.sidebar() }) else { return }
         let accounts = (try? await AppCore.run { try $0.accounts() }) ?? []
-        accountEmails = Dictionary(accounts.map { ($0.id, $0.email) }, uniquingKeysWith: { a, _ in a })
+        accountEmails = Dictionary(accounts.map { ($0.id, testAccountEmail.isEmpty ? $0.email : testAccountEmail) },
+                                   uniquingKeysWith: { a, _ in a })
         sections = s
         accountsVersion += 1
     }

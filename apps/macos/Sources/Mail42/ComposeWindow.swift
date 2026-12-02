@@ -284,16 +284,20 @@ struct ComposeView: View {
             .padding(EdgeInsets(top: 0, leading: 20, bottom: 10, trailing: 20))
 
             if !model.suggestions.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(model.suggestions, id: \.self) { s in
-                        Button { model.choose(s) } label: {
-                            Text(s).font(Fonts.ui(13)).foregroundColor(p.textPrimary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 10).padding(.vertical, 5).contentShape(Rectangle())
+                // Bis zu 20 Vorschläge: sieben sind sofort zu sehen, der Rest per Scrollen.
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(model.suggestions, id: \.self) { s in
+                            Button { model.choose(s) } label: {
+                                Text(s).font(Fonts.ui(13)).foregroundColor(p.textPrimary).lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 10).frame(height: 26).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
+                .frame(height: min(CGFloat(model.suggestions.count), 7) * 26)
                 .background(RoundedRectangle(cornerRadius: 8).fill(p.surface))
                 .padding(.leading, 104).padding(.trailing, 20).padding(.bottom, 8)
             }

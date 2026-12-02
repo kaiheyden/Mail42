@@ -903,3 +903,19 @@ pub struct AiAnswer {
     /// Ein Hinweis, z. B. dass die Mail zu lang war und gekürzt wurde. Leer = keiner.
     pub note: String,
 }
+
+/// Ein OpenPGP-Schlüssel, wie ihn die Einstellungen zeigen.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PgpKey {
+    /// 40 Zeichen, eindeutig für den Schlüssel.
+    pub fingerprint: String,
+    /// Fingerabdruck in Viererblöcken zum Vorlesen und Vergleichen.
+    pub fingerprint_pretty: String,
+    /// „Name <adresse>“ aus dem Schlüssel.
+    pub user_id: String,
+    pub emails: Vec<String>,
+    /// Eigener Schlüssel eines Kontos (mit geheimem Teil im Schlüsselbund).
+    pub own: bool,
+    /// Konto des eigenen Schlüssels, sonst 0.
+    pub account_id: i64,
+}

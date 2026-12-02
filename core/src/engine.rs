@@ -109,6 +109,29 @@ fn category_color(name: &str, palette: &[String]) -> String {
     palette[idx % palette.len()].clone()
 }
 
+/// Unter dieser Nummer liegt der geheime OpenPGP-Schlüssel eines Kontos im Schlüsselbund.
+fn pgp_secret_id(account_id: i64) -> i64 {
+    -2_000_000_000 - account_id
+}
+
+fn pgp_key(row: &crate::store::PgpKeyRow) -> PgpKey {
+    let pretty = row
+        .fingerprint
+        .as_bytes()
+        .chunks(4)
+        .map(|c| String::from_utf8_lossy(c).to_string())
+        .collect::<Vec<_>>()
+        .join(" ");
+    PgpKey {
+        fingerprint: row.fingerprint.clone(),
+        fingerprint_pretty: pretty,
+        user_id: row.user_id.clone(),
+        emails: row.emails.clone(),
+        own: row.account_id.is_some(),
+        account_id: row.account_id.unwrap_or(0),
+    }
+}
+
 #[uniffi::export]
 impl MailEngine {
     /// Öffnet (oder erstellt) den lokalen Speicher im angegebenen Ordner.
@@ -541,6 +564,12 @@ impl MailEngine {
         let s = self.store();
         oauth::forget(&s.scope(), account_id);
         secrets::delete_password(&s, account_id);
+        secrets::delete_password(&s, pgp_secret_id(account_id));
+        for key in s.pgp_keys()? {
+            if key.account_id == Some(account_id) {
+                s.delete_pgp_key(&key.fingerprint)?;
+            }
+        }
         s.delete_account(account_id)
     }
 
@@ -1474,6 +1503,139 @@ impl MailEngine {
             WorkState::InProgress => format!("{who} bearbeitet diese Mail gerade."),
             WorkState::Done => format!("{who} hat diese Mail schon erledigt."),
         })
+    }
+
+    // ---------- Verschlüsselung (OpenPGP) ----------
+
+    /// Alle bekannten Schlüssel, die eigenen zuerst.
+    pub fn pgp_keys(&self) -> Result<Vec<PgpKey>> {
+        Ok(self.store().pgp_keys()?.iter().map(pgp_key).collect())
+    }
+
+    /// Der eigene Schlüssel eines Kontos, falls eingerichtet.
+    pub fn pgp_own_key(&self, account_id: i64) -> Result<Option<PgpKey>> {
+        Ok(self
+            .store()
+            .pgp_keys()?
+            .iter()
+            .find(|k| k.account_id == Some(account_id))
+            .map(pgp_key))
+    }
+
+    /// Erzeugt ein Schlüsselpaar für das Konto. Der geheime Teil geht in den Schlüsselbund.
+    pub fn pgp_create_key(&self, account_id: i64) -> Result<PgpKey> {
+        if self.pgp_own_key(account_id)?.is_some() {
+            return Err(Mail42Error::InvalidInput(
+                "Für dieses Konto gibt es schon einen Schlüssel.".into(),
+            ));
+        }
+        let s = self.store();
+        let account = s.account(account_id)?;
+        let new = crate::pgp::generate(&account.name, &account.email)?;
+        let info = crate::pgp::read_public(&new.public)?;
+        secrets::set_password(&s, pgp_secret_id(account_id), &new.secret)?;
+        s.put_pgp_key(&info, Some(account_id), Local::now().timestamp())?;
+        drop(s);
+        self.pgp_own_key(account_id)?
+            .ok_or_else(|| Mail42Error::InvalidInput("Schlüssel wurde nicht gespeichert.".into()))
+    }
+
+    /// Öffentlicher Schlüssel als Text, zum Weitergeben an andere.
+    pub fn pgp_public_text(&self, fingerprint: String) -> Result<String> {
+        self.store()
+            .pgp_keys()?
+            .into_iter()
+            .find(|k| k.fingerprint == fingerprint)
+            .map(|k| k.armored)
+            .ok_or_else(|| Mail42Error::InvalidInput("Diesen Schlüssel gibt es nicht.".into()))
+    }
+
+    /// Geheimer Schlüssel eines Kontos als Text, für die Sicherung oder den Umzug auf ein anderes
+    /// Gerät. Wer diesen Text hat, kann alle Mails lesen.
+    pub fn pgp_secret_text(&self, account_id: i64) -> Result<String> {
+        secrets::password(&self.store(), pgp_secret_id(account_id)).map_err(|_| {
+            Mail42Error::InvalidInput("Für dieses Konto ist kein Schlüssel eingerichtet.".into())
+        })
+    }
+
+    /// Nimmt den öffentlichen Schlüssel eines Kontakts auf (Text mit „BEGIN PGP PUBLIC KEY“).
+    pub fn pgp_import_public(&self, text: String) -> Result<PgpKey> {
+        if text.contains("PRIVATE KEY BLOCK") {
+            return Err(Mail42Error::InvalidInput(
+                "Das ist ein geheimer Schlüssel. Den liest du beim eigenen Konto ein.".into(),
+            ));
+        }
+        let info = crate::pgp::read_public(&text)?;
+        if info.emails.is_empty() {
+            return Err(Mail42Error::InvalidInput(
+                "In dem Schlüssel steht keine Mailadresse.".into(),
+            ));
+        }
+        let s = self.store();
+        s.put_pgp_key(&info, None, Local::now().timestamp())?;
+        let row = s
+            .pgp_keys()?
+            .into_iter()
+            .find(|k| k.fingerprint == info.fingerprint)
+            .ok_or_else(|| {
+                Mail42Error::InvalidInput("Schlüssel wurde nicht gespeichert.".into())
+            })?;
+        Ok(pgp_key(&row))
+    }
+
+    /// Liest einen gesicherten geheimen Schlüssel für ein Konto ein (Umzug von einem anderen
+    /// Gerät oder Programm). Ein schon vorhandener Schlüssel des Kontos wird ersetzt.
+    pub fn pgp_import_secret(&self, account_id: i64, text: String) -> Result<PgpKey> {
+        let info = crate::pgp::public_of_secret(&text)?;
+        let s = self.store();
+        let account = s.account(account_id)?;
+        if !info.emails.contains(&account.email.to_lowercase()) {
+            return Err(Mail42Error::InvalidInput(format!(
+                "Der Schlüssel gehört nicht zu {}.",
+                account.email
+            )));
+        }
+        for old in s.pgp_keys()? {
+            if old.account_id == Some(account_id) && old.fingerprint != info.fingerprint {
+                s.delete_pgp_key(&old.fingerprint)?;
+            }
+        }
+        secrets::set_password(&s, pgp_secret_id(account_id), text.trim())?;
+        s.put_pgp_key(&info, Some(account_id), Local::now().timestamp())?;
+        drop(s);
+        self.pgp_own_key(account_id)?
+            .ok_or_else(|| Mail42Error::InvalidInput("Schlüssel wurde nicht gespeichert.".into()))
+    }
+
+    /// Entfernt einen Schlüssel. Beim eigenen Schlüssel verschwindet auch der geheime Teil:
+    /// Damit verschlüsselte Mails sind danach ohne Sicherung nicht mehr lesbar.
+    pub fn pgp_remove_key(&self, fingerprint: String) -> Result<()> {
+        let s = self.store();
+        if let Some(key) = s.pgp_keys()?.iter().find(|k| k.fingerprint == fingerprint) {
+            if let Some(account_id) = key.account_id {
+                secrets::delete_password(&s, pgp_secret_id(account_id));
+            }
+        }
+        s.delete_pgp_key(&fingerprint)
+    }
+
+    /// Welche der Empfänger noch keinen Schlüssel haben. Leer heißt: Die Mail kann an alle
+    /// verschlüsselt werden.
+    pub fn pgp_missing_keys(&self, recipients: Vec<String>) -> Result<Vec<String>> {
+        let known: Vec<String> = self
+            .store()
+            .pgp_keys()?
+            .into_iter()
+            .flat_map(|k| k.emails)
+            .collect();
+        let mut missing: Vec<String> = vec![];
+        for r in recipients {
+            let r = r.trim().to_lowercase();
+            if !r.is_empty() && !known.contains(&r) && !missing.contains(&r) {
+                missing.push(r);
+            }
+        }
+        Ok(missing)
     }
 
     // ---------- Zurückstellen ----------
@@ -3353,6 +3515,69 @@ mod tests {
             MailEngine::open(dir.path().to_string_lossy().into_owned()).unwrap(),
             dir,
         )
+    }
+
+    #[test]
+    fn pgp_keys_are_created_exported_and_imported() {
+        let (e, _d) = engine();
+        e.add_demo_account().unwrap();
+        let account = e.accounts().unwrap()[0].clone();
+        assert_eq!(e.pgp_own_key(account.id).unwrap(), None);
+        assert!(e.pgp_secret_text(account.id).is_err());
+
+        let own = e.pgp_create_key(account.id).unwrap();
+        assert!(own.own);
+        assert_eq!(own.account_id, account.id);
+        assert_eq!(own.emails, vec![account.email.to_lowercase()]);
+        assert_eq!(own.fingerprint.len(), 40);
+        assert_eq!(own.fingerprint_pretty.split(' ').count(), 10);
+        assert!(
+            e.pgp_create_key(account.id).is_err(),
+            "kein zweiter Schlüssel"
+        );
+        let public = e.pgp_public_text(own.fingerprint.clone()).unwrap();
+        assert!(public.contains("PUBLIC KEY BLOCK"));
+        let secret = e.pgp_secret_text(account.id).unwrap();
+        assert!(secret.contains("PRIVATE KEY BLOCK"));
+
+        // Schlüssel einer Kundin aufnehmen.
+        let anna =
+            crate::pgp::generate("Anna Schmidt", "Anna.Schmidt@bau-schmidt.example").unwrap();
+        assert!(e.pgp_import_public(anna.secret.clone()).is_err());
+        assert!(e.pgp_import_public("Unsinn".into()).is_err());
+        let key = e.pgp_import_public(anna.public.clone()).unwrap();
+        assert!(!key.own);
+        assert_eq!(
+            key.user_id,
+            "Anna Schmidt <Anna.Schmidt@bau-schmidt.example>"
+        );
+        e.pgp_import_public(anna.public.clone()).unwrap();
+        let all = e.pgp_keys().unwrap();
+        assert_eq!(all.len(), 2);
+        assert!(all[0].own, "der eigene Schlüssel steht oben");
+        assert_eq!(
+            e.pgp_missing_keys(vec![
+                "anna.schmidt@BAU-schmidt.example".into(),
+                " neu@fremd.example ".into(),
+                account.email.clone()
+            ])
+            .unwrap(),
+            vec!["neu@fremd.example"]
+        );
+
+        // Entfernen und aus der Sicherung zurückholen.
+        e.pgp_remove_key(own.fingerprint.clone()).unwrap();
+        assert_eq!(e.pgp_own_key(account.id).unwrap(), None);
+        assert!(e.pgp_secret_text(account.id).is_err());
+        assert!(
+            e.pgp_import_secret(account.id, anna.secret).is_err(),
+            "fremder Schlüssel"
+        );
+        let back = e.pgp_import_secret(account.id, secret).unwrap();
+        assert_eq!(back.fingerprint, own.fingerprint);
+        assert!(back.own);
+        e.pgp_remove_key(key.fingerprint).unwrap();
+        assert_eq!(e.pgp_keys().unwrap().len(), 1);
     }
 
     #[test]

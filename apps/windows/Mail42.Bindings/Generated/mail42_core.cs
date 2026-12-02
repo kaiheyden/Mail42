@@ -983,6 +983,24 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1236,6 +1254,42 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_outbox(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_pgp_create_key(IntPtr @ptr,long @accountId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_pgp_import_public(IntPtr @ptr,RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_pgp_import_secret(IntPtr @ptr,long @accountId,RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_pgp_keys(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_pgp_missing_keys(IntPtr @ptr,RustBuffer @recipients,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_pgp_own_key(IntPtr @ptr,long @accountId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_pgp_public_text(IntPtr @ptr,RustBuffer @fingerprint,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_pgp_remove_key(IntPtr @ptr,RustBuffer @fingerprint,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_pgp_secret_text(IntPtr @ptr,long @accountId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1947,6 +2001,42 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_pgp_create_key(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_pgp_import_public(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_pgp_import_secret(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_pgp_keys(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_pgp_missing_keys(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_pgp_own_key(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_pgp_public_text(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_pgp_remove_key(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_pgp_secret_text(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_print_document(
     );
 
@@ -2562,6 +2652,60 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_outbox();
             if (checksum != 16191) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_outbox` checksum `16191`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_pgp_create_key();
+            if (checksum != 59278) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_pgp_create_key` checksum `59278`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_pgp_import_public();
+            if (checksum != 58696) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_pgp_import_public` checksum `58696`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_pgp_import_secret();
+            if (checksum != 58940) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_pgp_import_secret` checksum `58940`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_pgp_keys();
+            if (checksum != 14535) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_pgp_keys` checksum `14535`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_pgp_missing_keys();
+            if (checksum != 62045) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_pgp_missing_keys` checksum `62045`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_pgp_own_key();
+            if (checksum != 9960) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_pgp_own_key` checksum `9960`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_pgp_public_text();
+            if (checksum != 33659) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_pgp_public_text` checksum `33659`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_pgp_remove_key();
+            if (checksum != 39995) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_pgp_remove_key` checksum `39995`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_pgp_secret_text();
+            if (checksum != 28431) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_pgp_secret_text` checksum `28431`, library returned `{checksum}`");
             }
         }
         {
@@ -3436,6 +3580,55 @@ public interface IMailEngine {
     /// Alles, was im Postausgang wartet, das Nächste zuerst.
     /// </summary>
     List<OutboxEntry> Outbox();
+    /// <summary>
+    /// Erzeugt ein Schlüsselpaar für das Konto. Der geheime Teil geht in den Schlüsselbund.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    PgpKey PgpCreateKey(long @accountId);
+    /// <summary>
+    /// Nimmt den öffentlichen Schlüssel eines Kontakts auf (Text mit „BEGIN PGP PUBLIC KEY“).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    PgpKey PgpImportPublic(string @text);
+    /// <summary>
+    /// Liest einen gesicherten geheimen Schlüssel für ein Konto ein (Umzug von einem anderen
+    /// Gerät oder Programm). Ein schon vorhandener Schlüssel des Kontos wird ersetzt.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    PgpKey PgpImportSecret(long @accountId, string @text);
+    /// <summary>
+    /// Alle bekannten Schlüssel, die eigenen zuerst.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<PgpKey> PgpKeys();
+    /// <summary>
+    /// Welche der Empfänger noch keinen Schlüssel haben. Leer heißt: Die Mail kann an alle
+    /// verschlüsselt werden.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<string> PgpMissingKeys(List<string> @recipients);
+    /// <summary>
+    /// Der eigene Schlüssel eines Kontos, falls eingerichtet.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    PgpKey? PgpOwnKey(long @accountId);
+    /// <summary>
+    /// Öffentlicher Schlüssel als Text, zum Weitergeben an andere.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string PgpPublicText(string @fingerprint);
+    /// <summary>
+    /// Entfernt einen Schlüssel. Beim eigenen Schlüssel verschwindet auch der geheime Teil:
+    /// Damit verschlüsselte Mails sind danach ohne Sicherung nicht mehr lesbar.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void PgpRemoveKey(string @fingerprint);
+    /// <summary>
+    /// Geheimer Schlüssel eines Kontos als Text, für die Sicherung oder den Umzug auf ein anderes
+    /// Gerät. Wer diesen Text hat, kann alle Mails lesen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string PgpSecretText(long @accountId);
     /// <summary>
     /// Die Mail als Dokument zum Drucken: immer hell, oben ein Kopf mit Absender, Empfängern,
     /// Datum und Betreff. Bilder aus dem Internet bleiben wie im Lesebereich gesperrt.
@@ -4484,6 +4677,119 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterSequenceTypeOutboxEntry.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_outbox(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Erzeugt ein Schlüsselpaar für das Konto. Der geheime Teil geht in den Schlüsselbund.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public PgpKey PgpCreateKey(long @accountId) {
+        return CallWithPointer(thisPtr => FfiConverterTypePgpKey.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_pgp_create_key(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Nimmt den öffentlichen Schlüssel eines Kontakts auf (Text mit „BEGIN PGP PUBLIC KEY“).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public PgpKey PgpImportPublic(string @text) {
+        return CallWithPointer(thisPtr => FfiConverterTypePgpKey.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_pgp_import_public(thisPtr, FfiConverterString.INSTANCE.Lower(@text), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Liest einen gesicherten geheimen Schlüssel für ein Konto ein (Umzug von einem anderen
+    /// Gerät oder Programm). Ein schon vorhandener Schlüssel des Kontos wird ersetzt.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public PgpKey PgpImportSecret(long @accountId, string @text) {
+        return CallWithPointer(thisPtr => FfiConverterTypePgpKey.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_pgp_import_secret(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), FfiConverterString.INSTANCE.Lower(@text), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Alle bekannten Schlüssel, die eigenen zuerst.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<PgpKey> PgpKeys() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypePgpKey.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_pgp_keys(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Welche der Empfänger noch keinen Schlüssel haben. Leer heißt: Die Mail kann an alle
+    /// verschlüsselt werden.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<string> PgpMissingKeys(List<string> @recipients) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_pgp_missing_keys(thisPtr, FfiConverterSequenceString.INSTANCE.Lower(@recipients), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Der eigene Schlüssel eines Kontos, falls eingerichtet.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public PgpKey? PgpOwnKey(long @accountId) {
+        return CallWithPointer(thisPtr => FfiConverterOptionalTypePgpKey.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_pgp_own_key(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Öffentlicher Schlüssel als Text, zum Weitergeben an andere.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string PgpPublicText(string @fingerprint) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_pgp_public_text(thisPtr, FfiConverterString.INSTANCE.Lower(@fingerprint), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Entfernt einen Schlüssel. Beim eigenen Schlüssel verschwindet auch der geheime Teil:
+    /// Damit verschlüsselte Mails sind danach ohne Sicherung nicht mehr lesbar.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void PgpRemoveKey(string @fingerprint) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_pgp_remove_key(thisPtr, FfiConverterString.INSTANCE.Lower(@fingerprint), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Geheimer Schlüssel eines Kontos als Text, für die Sicherung oder den Umzug auf ein anderes
+    /// Gerät. Wer diesen Text hat, kann alle Mails lesen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string PgpSecretText(long @accountId) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_pgp_secret_text(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), ref _status)
 )));
     }
     
@@ -8551,6 +8857,85 @@ class FfiConverterTypeOutboxReport: FfiConverterRustBuffer<OutboxReport> {
 
 
 /// <summary>
+/// Ein OpenPGP-Schlüssel, wie ihn die Einstellungen zeigen.
+/// </summary>
+/// <param name="fingerprint">
+/// 40 Zeichen, eindeutig für den Schlüssel.
+/// </param>
+/// <param name="fingerprint_pretty">
+/// Fingerabdruck in Viererblöcken zum Vorlesen und Vergleichen.
+/// </param>
+/// <param name="user_id">
+/// „Name <adresse>“ aus dem Schlüssel.
+/// </param>
+/// <param name="own">
+/// Eigener Schlüssel eines Kontos (mit geheimem Teil im Schlüsselbund).
+/// </param>
+/// <param name="account_id">
+/// Konto des eigenen Schlüssels, sonst 0.
+/// </param>
+public record PgpKey (
+    /// <summary>
+    /// 40 Zeichen, eindeutig für den Schlüssel.
+    /// </summary>
+    string @fingerprint, 
+    /// <summary>
+    /// Fingerabdruck in Viererblöcken zum Vorlesen und Vergleichen.
+    /// </summary>
+    string @fingerprintPretty, 
+    /// <summary>
+    /// „Name <adresse>“ aus dem Schlüssel.
+    /// </summary>
+    string @userId, 
+    List<string> @emails, 
+    /// <summary>
+    /// Eigener Schlüssel eines Kontos (mit geheimem Teil im Schlüsselbund).
+    /// </summary>
+    bool @own, 
+    /// <summary>
+    /// Konto des eigenen Schlüssels, sonst 0.
+    /// </summary>
+    long @accountId
+) {
+}
+
+class FfiConverterTypePgpKey: FfiConverterRustBuffer<PgpKey> {
+    public static FfiConverterTypePgpKey INSTANCE = new FfiConverterTypePgpKey();
+
+    public override PgpKey Read(BigEndianStream stream) {
+        return new PgpKey(
+            @fingerprint: FfiConverterString.INSTANCE.Read(stream),
+            @fingerprintPretty: FfiConverterString.INSTANCE.Read(stream),
+            @userId: FfiConverterString.INSTANCE.Read(stream),
+            @emails: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @own: FfiConverterBoolean.INSTANCE.Read(stream),
+            @accountId: FfiConverterInt64.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(PgpKey value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@fingerprint)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@fingerprintPretty)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@userId)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@emails)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@own)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@accountId);
+    }
+
+    public override void Write(PgpKey value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@fingerprint, stream);
+            FfiConverterString.INSTANCE.Write(value.@fingerprintPretty, stream);
+            FfiConverterString.INSTANCE.Write(value.@userId, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@emails, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@own, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@accountId, stream);
+    }
+}
+
+
+
+/// <summary>
 /// Ergebnis des Sendens.
 /// </summary>
 /// <param name="message">
@@ -10276,6 +10661,37 @@ class FfiConverterOptionalTypeInvitation: FfiConverterRustBuffer<Invitation?> {
 
 
 
+class FfiConverterOptionalTypePgpKey: FfiConverterRustBuffer<PgpKey?> {
+    public static FfiConverterOptionalTypePgpKey INSTANCE = new FfiConverterOptionalTypePgpKey();
+
+    public override PgpKey? Read(BigEndianStream stream) {
+        if (stream.ReadByte() == 0) {
+            return null;
+        }
+        return FfiConverterTypePgpKey.INSTANCE.Read(stream);
+    }
+
+    public override int AllocationSize(PgpKey? value) {
+        if (value == null) {
+            return 1;
+        } else {
+            return 1 + FfiConverterTypePgpKey.INSTANCE.AllocationSize((PgpKey)value);
+        }
+    }
+
+    public override void Write(PgpKey? value, BigEndianStream stream) {
+        if (value == null) {
+            stream.WriteByte(0);
+        } else {
+            stream.WriteByte(1);
+            FfiConverterTypePgpKey.INSTANCE.Write((PgpKey)value, stream);
+        }
+    }
+}
+
+
+
+
 class FfiConverterOptionalTypeOAuthProvider: FfiConverterRustBuffer<OAuthProvider?> {
     public static FfiConverterOptionalTypeOAuthProvider INSTANCE = new FfiConverterOptionalTypeOAuthProvider();
 
@@ -11434,6 +11850,48 @@ class FfiConverterSequenceTypeOutboxEntry: FfiConverterRustBuffer<List<OutboxEnt
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeOutboxEntry.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypePgpKey: FfiConverterRustBuffer<List<PgpKey>> {
+    public static FfiConverterSequenceTypePgpKey INSTANCE = new FfiConverterSequenceTypePgpKey();
+
+    public override List<PgpKey> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<PgpKey>(length);
+        var readFn = FfiConverterTypePgpKey.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<PgpKey> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypePgpKey.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<PgpKey> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypePgpKey.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

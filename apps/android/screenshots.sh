@@ -14,11 +14,18 @@ fail=0
 shot() {
   local name="$1"; shift
   # Jeder Schritt mit Zeitlimit: ein hängender Emulator soll den Bau nicht eine halbe Stunde aufhalten.
-  timeout 30 adb shell am force-stop de.klug.mail42
-  timeout 60 adb shell pm clear de.klug.mail42 >/dev/null || echo "pm clear hing ($name)"
-  timeout 15 adb logcat -c
-  timeout 60 adb shell am start -W -n de.klug.mail42/.MainActivity --ez demo true "$@" >/dev/null || echo "Start hing ($name)"
-  sleep "${WAIT:-6}"
+  # Nach „pm clear“ räumt Android die alte Aufgabe verzögert ab und kann dabei den neuen Start
+  # gleich wieder beenden. Deshalb kurz warten und notfalls ein zweites Mal starten.
+  for attempt in 1 2; do
+    timeout 30 adb shell am force-stop de.klug.mail42
+    timeout 60 adb shell pm clear de.klug.mail42 >/dev/null || echo "pm clear hing ($name)"
+    sleep 3
+    timeout 15 adb logcat -c
+    timeout 60 adb shell am start -W -n de.klug.mail42/.MainActivity --ez demo true "$@" >/dev/null || echo "Start hing ($name)"
+    sleep "${WAIT:-6}"
+    timeout 30 adb shell pidof de.klug.mail42 >/dev/null && break
+    echo "Zweiter Versuch ($name)"
+  done
   if ! timeout 30 adb shell pidof de.klug.mail42 >/dev/null; then
     echo "::error::Mail42 läuft nicht mehr (Ansicht $name)"
     timeout 30 adb logcat -d -t 2000 | grep -iE "AndroidRuntime|Mail42|fatal|jna|uniffi|DEBUG|crash|ANR|chromium|WebView|libc|lowmemory|ActivityManager.*mail42|Process.*mail42" | tail -120

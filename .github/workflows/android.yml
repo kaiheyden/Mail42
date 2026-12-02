@@ -103,7 +103,11 @@ jobs:
         env:
           MAIL42_BUILD: ${{ github.run_number }}
         run: |
-          gradle --no-daemon :app:assembleRelease
+          for i in 1 2 3; do
+            gradle --no-daemon :app:assembleRelease && break
+            [ "$i" = 3 ] && exit 1
+            echo "Versuch $i fehlgeschlagen, neuer Versuch in $((i * 30)) s"; sleep $((i * 30))
+          done
           cp app/build/outputs/apk/release/app-release.apk ../../Mail42.apk
           ls -la ../../Mail42.apk
 

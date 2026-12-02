@@ -37,6 +37,7 @@ shot liste-dunkel --es view list --es theme dark
 shot auswahl --es view selection --es theme light
 WAIT=8 shot mail --es view message --es theme light
 shot schreiben --es view compose --es theme light
+shot team --es view team --es theme light
 shot einstellungen --es view settings --es theme light
 shot willkommen --es view welcome --es theme light
 shot konto --es view account --es theme light

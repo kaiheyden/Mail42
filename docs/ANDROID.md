@@ -25,6 +25,7 @@ fürs Telefon gedacht:
 - Lesen mit Schutz vor Bildern aus dem Internet, Warnungen, Einladungen, Anhänge, Newsletter abmelden
 - Schreiben, Antworten, Weiterleiten, Anhänge, Später senden, Senden rückgängig, Entwürfe
 - Neue Mails werden etwa alle 15 Minuten im Hintergrund geholt und gemeldet
+- Gemeinsame Postfächer: „Ich übernehme“, „Erledigt“, „Wieder offen“ und Kategorien (lange auf eine Mail drücken, dann ⋮ oder in der Mail ⋮). Liegt als Kennzeichen am Server, Windows und Mac sehen dasselbe. Warnung, wenn jemand anderes die Mail schon bearbeitet. Eigener Name unter Einstellungen.
 - Spiel „Keine Panik“ hinter der 42: quer halten, Finger aufs Feld, das Schiff folgt und feuert
 
 ## Bauen

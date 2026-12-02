@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import de.klug.mail42.core.WorkState
 import de.klug.mail42.core.Account
 import de.klug.mail42.core.AppSettings
 import de.klug.mail42.core.Draft
@@ -87,6 +88,9 @@ class AppModel : ViewModel() {
 
     /** Mehrfachauswahl: leer = keine Auswahl. */
     val selection = mutableStateListOf<Long>()
+
+    /** Mails, für die gerade „Bearbeitung und Kategorie“ offen ist. */
+    var teamDialog by mutableStateOf<List<Long>?>(null)
     val selecting: Boolean get() = selection.isNotEmpty()
 
     var syncing by mutableStateOf(false)
@@ -150,6 +154,14 @@ class AppModel : ViewModel() {
                 }
                 if (view == "message" && first != null) stack.add(Screen.Reader(first.id))
                 if (view == "compose") newMail()
+            }
+            "team" -> {
+                // Beispiel für gemeinsame Postfächer: eine Mail in Arbeit, eine erledigt, Auswahl offen.
+                stack.add(Screen.Mail)
+                rows.getOrNull(0)?.let { r -> Core.quiet("Beispiel") { it.setWorkState(listOf(r.id), WorkState.IN_PROGRESS) } }
+                rows.getOrNull(2)?.let { r -> Core.quiet("Beispiel") { it.setWorkState(listOf(r.id), WorkState.DONE) } }
+                refreshNow()
+                rows.getOrNull(1)?.let { teamDialog = listOf(it.id) }
             }
             "settings" -> stack.add(Screen.Settings)
             "game" -> stack.add(Screen.Game)
@@ -381,6 +393,28 @@ class AppModel : ViewModel() {
             selection.clear()
             refreshNow()
             schedulePush(0)
+        }
+    }
+
+    // ---------------------------------------------------------------- Gemeinsame Postfächer
+
+    /** Bearbeitungsstand setzen (liegt als Schlüsselwort am Server, alle im Team sehen ihn). */
+    fun setWorkState(ids: List<Long>, state: WorkState) {
+        viewModelScope.launch {
+            Core.call { it.setWorkState(ids, state) }
+                .onSuccess { if (it.isNotEmpty()) toast(it) }
+                .onFailure { toast(it.message ?: "Bearbeitungsstand ging nicht") }
+            selection.clear()
+            refreshNow()
+        }
+    }
+
+    /** Kategorie an Mails setzen oder wegnehmen. */
+    fun setCategory(ids: List<Long>, name: String, on: Boolean) {
+        viewModelScope.launch {
+            Core.call { it.setCategory(ids, name, on) }
+                .onFailure { toast(it.message ?: "Kategorie ging nicht") }
+            refreshNow()
         }
     }
 

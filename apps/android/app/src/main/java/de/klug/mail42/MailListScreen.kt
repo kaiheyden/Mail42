@@ -147,7 +147,7 @@ fun MailListScreen(model: AppModel) {
     ) {
         Column(Modifier.fillMaxSize().background(p.list)) {
             if (model.selecting) {
-                SelectionBar(model, onMove = { moving = model.selection.toList() })
+                SelectionBar(model, onMove = { moving = model.selection.toList() }, onTeam = { model.teamDialog = model.selection.toList() })
             } else {
                 ListBar(model, onMenu = { scope.launch { drawer.open() } })
             }
@@ -199,6 +199,7 @@ fun MailListScreen(model: AppModel) {
         }
     }
 
+    model.teamDialog?.let { ids -> TeamDialog(model, ids, onDismiss = { model.teamDialog = null; model.selection.clear() }) }
     moving?.let { ids ->
         MoveDialog(ids, onDismiss = { moving = null }) { key ->
             moving = null
@@ -244,7 +245,7 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit) {
 }
 
 @Composable
-private fun SelectionBar(model: AppModel, onMove: () -> Unit) {
+private fun SelectionBar(model: AppModel, onMove: () -> Unit, onTeam: () -> Unit) {
     val p = P
     var more by remember { mutableStateOf(false) }
     val ids = model.selection.toList()
@@ -267,6 +268,7 @@ private fun SelectionBar(model: AppModel, onMove: () -> Unit) {
                 val anyFlagged = rows.any { it.flagged }
                 MenuItem(if (anyFlagged) "Markierung entfernen" else "Markieren", Icons.Outlined.Flag) { more = false; model.setFlagged(ids, !anyFlagged) }
                 MenuItem("Verschieben …", Icons.Outlined.DriveFileMove) { more = false; onMove() }
+                MenuItem("Bearbeitung und Kategorie …", Icons.Outlined.Category) { more = false; onTeam() }
                 MenuItem("Alle auswählen", Icons.Outlined.SelectAll) { more = false; model.selectAll() }
             }
         }
@@ -387,15 +389,15 @@ private fun MessageRowView(model: AppModel, row: MessageRow) {
             }
             T(row.subject, size = 14.5f, weight = if (row.unread) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(top = 1.dp))
             T(row.preview, size = 13.5f, color = p.text2, maxLines = 2, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
-            if (row.categories.isNotEmpty() || row.handler.isNotEmpty()) {
+            if (row.categories.isNotEmpty() || workLabel(row).isNotEmpty()) {
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    WorkBadge(row)
                     for (c in row.categories) {
                         val color = hex(c.color)
                         Box(
                             Modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 2.dp),
                         ) { T(c.name, size = 11.5f, color = if (p.dark) color else color.copy(alpha = 1f), weight = FontWeight.Medium) }
                     }
-                    if (row.handler.isNotEmpty()) T(row.handler, size = 11.5f, color = p.text3)
                 }
             }
         }

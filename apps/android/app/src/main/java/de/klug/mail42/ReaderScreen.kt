@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.outlined.Forward
 import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.automirrored.outlined.ReplyAll
 import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Delete
@@ -81,6 +82,7 @@ fun ReaderScreen(model: AppModel, id: Long) {
     var images by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
+    var team by remember { mutableStateOf(false) }
     var summary by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(id, images, p.dark) {
@@ -115,6 +117,7 @@ fun ReaderScreen(model: AppModel, id: Long) {
                         detail = d?.copy(flagged = !flagged)
                     }
                     MenuItem("Verschieben …", Icons.Outlined.DriveFileMove) { more = false; moving = true }
+                    MenuItem("Bearbeitung und Kategorie …", Icons.Outlined.Category) { more = false; team = true }
                     if (model.settings?.aiEnabled == true) {
                         MenuItem("Kurz gesagt (KI)", Icons.Outlined.AutoAwesome) {
                             more = false
@@ -144,6 +147,19 @@ fun ReaderScreen(model: AppModel, id: Long) {
                             T(d.dateLong, size = 12.5f, color = p.text3, maxLines = 1)
                         }
                         if (d.flagged) Icon(Icons.Outlined.Flag, "Markiert", tint = p.flag)
+                    }
+                    model.rows.firstOrNull { it.id == id }?.let { row ->
+                        if (workLabel(row).isNotEmpty() || row.categories.isNotEmpty()) {
+                            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                WorkBadge(row)
+                                for (c in row.categories) {
+                                    val color = hex(c.color)
+                                    Box(Modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 2.dp)) {
+                                        T(c.name, size = 11.5f, color = color, weight = FontWeight.Medium)
+                                    }
+                                }
+                            }
+                        }
                     }
                     for (w in d.warnings) Banner(Icons.Outlined.WarningAmber, w, p.danger)
                     summary?.let { Banner(Icons.Outlined.AutoAwesome, it, p.text, background = p.aiBackground) }
@@ -190,6 +206,7 @@ fun ReaderScreen(model: AppModel, id: Long) {
         }
     }
 
+    if (team) TeamDialog(model, listOf(id), onDismiss = { team = false })
     if (moving) {
         MoveDialog(listOf(id), onDismiss = { moving = false }) { key ->
             moving = false

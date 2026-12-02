@@ -117,11 +117,29 @@ fun SettingsScreen(model: AppModel) {
     var undoSeconds by remember { mutableIntStateOf(10) }
     var signature by remember { mutableStateOf(s.signature) }
     var removing by remember { mutableStateOf<Account?>(null) }
-    LaunchedEffect(Unit) { undoSeconds = Core.call { it.undoSendSeconds().toInt() }.getOrDefault(10) }
+    var teamName by remember { mutableStateOf("") }
+    var teamLoaded by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        undoSeconds = Core.call { it.undoSendSeconds().toInt() }.getOrDefault(10)
+        teamName = Core.call { it.teamName() }.getOrDefault("")
+        teamLoaded = teamName
+    }
+    fun saveTeamName() {
+        if (teamName.trim() != teamLoaded.trim()) {
+            val name = teamName.trim()
+            teamLoaded = name
+            scope.launch { Core.quiet("Name im Team") { it.setTeamName(name) } }
+        }
+    }
+    LaunchedEffect(teamName) {
+        kotlinx.coroutines.delay(700)
+        saveTeamName()
+    }
 
     Column(Modifier.fillMaxSize().background(p.background).imePadding()) {
         ScreenBar("Einstellungen", onBack = {
             if (signature != s.signature) model.saveSettings(s.copy(signature = signature))
+            saveTeamName()
             model.back()
         })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
@@ -179,6 +197,12 @@ fun SettingsScreen(model: AppModel) {
                         colors = fieldColors(),
                     )
                     T("Wird unter jede neue Mail gesetzt.", size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+            Section("Gemeinsame Postfächer") {
+                Column(Modifier.padding(16.dp)) {
+                    Labeled("Dein Name im Team", teamName) { teamName = it.take(30) }
+                    T("Steht bei „In Arbeit“ und „Erledigt“ an der Mail, damit alle sehen, wer sie übernommen hat. Leer = Name des Kontos.", size = 12.5f, color = p.text3)
                 }
             }
             Section("Über Mail42") {

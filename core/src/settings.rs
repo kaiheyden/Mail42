@@ -19,10 +19,11 @@ pub enum FontScale {
 pub enum Density {
     /// Für Vielleser: mehr Zeilen auf dem Bildschirm.
     Compact,
-    /// Dazwischen: Absender, Betreff und eine Zeile Vorschau.
-    Medium,
     /// Standard: luftig.
     Comfortable,
+    /// Dazwischen: etwas dichter als luftig, mit einer Zeile Vorschau. Steht absichtlich am Ende,
+    /// damit die Nummern der anderen Werte für ältere Oberflächen gleich bleiben.
+    Medium,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -103,8 +104,8 @@ impl AppSettings {
                 "density",
                 match self.density {
                     Density::Compact => "compact",
-                    Density::Medium => "medium",
                     Density::Comfortable => "comfortable",
+                    Density::Medium => "medium",
                 }
                 .into(),
             ),

@@ -10039,13 +10039,14 @@ public enum Density: int {
     /// </summary>
     Compact,
     /// <summary>
-    /// Dazwischen: Absender, Betreff und eine Zeile Vorschau.
-    /// </summary>
-    Medium,
-    /// <summary>
     /// Standard: luftig.
     /// </summary>
-    Comfortable
+    Comfortable,
+    /// <summary>
+    /// Dazwischen: etwas dichter als luftig, mit einer Zeile Vorschau. Steht absichtlich am Ende,
+    /// damit die Nummern der anderen Werte für ältere Oberflächen gleich bleiben.
+    /// </summary>
+    Medium
 }
 
 class FfiConverterTypeDensity: FfiConverterRustBuffer<Density> {

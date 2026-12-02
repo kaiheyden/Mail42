@@ -212,6 +212,11 @@ pub(crate) fn build_theme(settings: &AppSettings, dark: bool) -> Theme {
         FontScale::Large => 1.12,
     };
     let r = |v: f64| (v * scale * 2.0).round() / 2.0;
+    let row_padding = match settings.density {
+        Density::Compact => 3.0,
+        Density::Medium => 7.0,
+        Density::Comfortable => 11.0,
+    };
     Theme {
         dark,
         colors: if dark { dark_colors() } else { light_colors() },
@@ -225,11 +230,7 @@ pub(crate) fn build_theme(settings: &AppSettings, dark: bool) -> Theme {
             reading: r(15.0),
         },
         metrics: ThemeMetrics {
-            row_padding: match settings.density {
-                Density::Compact => 3.0,
-                Density::Medium => 7.0,
-                Density::Comfortable => 11.0,
-            },
+            row_padding,
             gutter: 16.0,
             sidebar_width: 232.0,
             list_width: 384.0,

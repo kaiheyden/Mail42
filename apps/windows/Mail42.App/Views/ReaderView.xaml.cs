@@ -252,6 +252,24 @@ public sealed partial class ReaderView : UserControl
             });
         }
         Warnings.Visibility = Ui.Visible(detail.warnings.Count > 0);
+        var protection = detail.protection;
+        if (protection.encrypted)
+        {
+            // Grün nur, wenn auch die Unterschrift geprüft ist. Nicht lesbar ist rot, alles andere ruhig.
+            var tone = !protection.readable ? colors.danger : protection.signer.Length > 0 ? "#2E9E5B" : colors.textSecondary;
+            var line = new Grid { ColumnSpacing = 10 };
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            line.Children.Add(new FontIcon { Glyph = protection.readable ? "\uE72E" : "\uE785", FontSize = 15, Foreground = Ui.Brush(tone), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) });
+            var note = new TextBlock { Text = protection.note, FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Brush(colors.textPrimary) };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(note, "ProtectionText");
+            Grid.SetColumn(note, 1);
+            line.Children.Add(note);
+            ProtectionNote.Child = line;
+            ProtectionNote.Background = Ui.Brush(tone, 22);
+            ProtectionNote.BorderBrush = Ui.Brush(tone, 80);
+        }
+        ProtectionNote.Visibility = Ui.Visible(protection.encrypted);
         ShowInvitation(detail);
 
         // Bilder: gesperrt (mit Angebot zum Laden) oder geladen, weil dem Absender vertraut wird.

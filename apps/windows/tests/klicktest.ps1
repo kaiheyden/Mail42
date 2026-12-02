@@ -666,7 +666,7 @@ try {
         $pro = Need (Wait-For { Find-One (ById "SettingsProToggle") $script:Main } 10) "In den Einstellungen fehlt der Schalter 'Pro-Einstellungen'"
         if (Find-One (ById "UndoSendChoice") $script:Main) { throw "Normal zeigt schon die Bedenkzeit, die nur zu Pro gehört" }
         if (Find-One (ByName "Anmeldung über Microsoft und Google") $script:Main) { throw "Normal zeigt schon die Anmeldung über Microsoft und Google" }
-        Need (Find-One (ById "CompactToggle") $script:Main) "Normal zeigt den Schalter 'Kompakte Liste' nicht" | Out-Null
+        Need (Find-One (ById "DensityChoice") $script:Main) "Normal zeigt die Auswahl 'Abstand in der Mailliste' nicht" | Out-Null
         Need (Find-One (ById "SnippetsManage") $script:Main) "Normal zeigt die Textbausteine nicht" | Out-Null
         Save-Shot "einstellungen-normal.png"
         $pro.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
@@ -710,22 +710,35 @@ try {
         Need (Wait-For { if (-not (Find-One (ById "OooActive") $script:Main)) { $true } } 8) "Der Dialog schließt sich nicht" | Out-Null
     }
 
-    Test "Kompakte Liste zeigt mehr Mails" {
+    Test "Abstand in der Mailliste: Luftig, Mittel, Kompakt" {
+        function Five-Rows { $rows = Get-Rows; return ($rows[4].Current.BoundingRectangle.Bottom - $rows[0].Current.BoundingRectangle.Top) }
+        # In den Einstellungen einen Abstand wählen und zurück in den Eingang gehen.
+        function Set-Density([string]$name) {
+            Open-Nav "settings"
+            $choice = Need (Wait-For { Find-One (ById "DensityChoice") $script:Main } 10) "In den Einstellungen fehlt die Auswahl 'Abstand in der Mailliste'"
+            $choice.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+            $item = Need (Wait-For { (Find-All (ByType $Type::ListItem)) | Where-Object { (Name-Of $_) -eq $name } | Select-Object -First 1 } 6) "In der Auswahl fehlt '$name'"
+            $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+            Start-Sleep -Milliseconds 200
+            try { $choice.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse() } catch { }
+            Start-Sleep -Milliseconds 400
+            Open-Nav "all-inboxes"
+            Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nach dem Umschalten auf '$name' nicht wieder" | Out-Null
+            Start-Sleep -Milliseconds 500
+        }
         Open-Nav "all-inboxes"
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht" | Out-Null
-        function Five-Rows { $rows = Get-Rows; return ($rows[4].Current.BoundingRectangle.Bottom - $rows[0].Current.BoundingRectangle.Top) }
         $normal = Five-Rows
-        Open-Nav "settings"
-        $switch = Need (Wait-For { Find-One (ById "CompactToggle") $script:Main } 10) "In den Einstellungen fehlt der Schalter 'Kompakte Liste'"
-        $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
-        Start-Sleep -Milliseconds 400
-        Open-Nav "all-inboxes"
-        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nach dem Umschalten nicht wieder" | Out-Null
-        Start-Sleep -Milliseconds 500
+        Set-Density "Mittel"
+        $medium = Five-Rows
+        Save-Shot "liste-mittel.png"
+        Set-Density "Kompakt"
         $compact = Five-Rows
         Save-Shot "liste-kompakt.png"
-        Write-Host "        Fünf Mails brauchen $([int]$normal) statt $([int]$compact) Bildpunkte Höhe (normal, kompakt)"
+        Write-Host "        Fünf Mails brauchen $([int]$normal), $([int]$medium) und $([int]$compact) Bildpunkte Höhe (luftig, mittel, kompakt)"
         if ($compact -gt $normal * 0.62) { throw "Kompakt spart zu wenig Platz: fünf Mails brauchen $([int]$compact) statt $([int]$normal) Bildpunkte" }
+        if ($medium -gt $normal * 0.92) { throw "Mittel spart gegenüber Luftig zu wenig Platz: $([int]$medium) statt $([int]$normal) Bildpunkte" }
+        if ($medium -lt $compact * 1.15) { throw "Mittel ist kaum luftiger als Kompakt: $([int]$medium) statt $([int]$compact) Bildpunkte" }
         # Der kleine Pfeil klappt eine Mail auf (mehr Vorschau) und wieder zu.
         $row = (Get-Rows)[1]
         $closed = $row.Current.BoundingRectangle.Height
@@ -735,15 +748,9 @@ try {
         Save-Shot "liste-kompakt-aufgeklappt.png"
         Click $arrow
         Need (Wait-For { if ((Get-Rows)[1].Current.BoundingRectangle.Height -lt $closed + 4) { $true } } 5) "Der Pfeil klappt die Mail nicht wieder zu" | Out-Null
-        Open-Nav "settings"
-        $switch = Need (Wait-For { Find-One (ById "CompactToggle") $script:Main } 10) "Der Schalter 'Kompakte Liste' fehlt beim zweiten Öffnen"
-        $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
-        Start-Sleep -Milliseconds 400
-        Open-Nav "all-inboxes"
-        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
-        Start-Sleep -Milliseconds 500
+        Set-Density "Luftig"
         $again = Five-Rows
-        if ($again -lt $normal * 0.95) { throw "Nach dem Ausschalten von Kompakt bleibt die Liste eng ($([int]$again) statt $([int]$normal))" }
+        if ($again -lt $normal * 0.95) { throw "Nach dem Zurückstellen auf Luftig bleibt die Liste eng ($([int]$again) statt $([int]$normal))" }
     }
 
     Test "Ansicht der Liste: Vorschau und Unterhaltungen" {
@@ -1349,6 +1356,57 @@ try {
         Activate (Need (Menu-Entry "Bearbeitung") "Im Rechtsklick-Menü fehlt 'Bearbeitung'")
         Activate (Need (Menu-Entry "Wieder offen") "Unter 'Bearbeitung' fehlt 'Wieder offen'")
         Need (Wait-For { if (-not (Chip "In Arbeit*")) { $true } } 8) "Nach 'Wieder offen' steht der Stand noch an der Mail" | Out-Null
+    }
+
+    Test "Verschlüsselung: Schlüssel anlegen, Beispiel-Mail zeigt das Schloss" {
+        Open-Nav "settings"
+        $pro = Need (Wait-For { Find-One (ById "SettingsProToggle") $script:Main } 10) "In den Einstellungen fehlt der Schalter 'Pro-Einstellungen'"
+        if (Find-One (ById "PgpImport") $script:Main) { throw "Normal zeigt schon die Verschlüsselung, die nur zu Pro gehört" }
+        $pro.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        $state = Need (Wait-For { Find-One (ById "PgpState0") $script:Main } 8) "Pro zeigt den Abschnitt 'Verschlüsselung' nicht"
+        if ((Name-Of $state) -ne "Noch kein Schlüssel") { throw "Vor dem Anlegen steht am Konto: '$(Name-Of $state)'" }
+        # Schlüssel anlegen: Danach steht der Fingerabdruck am Konto, und der Knopf kopiert den öffentlichen Schlüssel.
+        Click (Need (Find-One (ById "PgpCreate0") $script:Main) "Am Konto fehlt 'Schlüssel anlegen'")
+        Need (Wait-For { $s = Find-One (ById "PgpState0") $script:Main; if ($s -and (Name-Of $s) -like "Schlüssel ???? ????*") { $s } } 10) "Nach dem Anlegen steht kein Fingerabdruck am Konto" | Out-Null
+        $copy = Need (Wait-For { Find-One (ById "PgpCopy0") $script:Main } 6) "Nach dem Anlegen fehlt 'Öffentlichen Schlüssel kopieren'"
+        try { [System.Windows.Forms.Clipboard]::Clear() } catch { }
+        Click $copy
+        $key = Wait-For { $c = ""; try { $c = [System.Windows.Forms.Clipboard]::GetText() } catch { }; if ($c -like "-----BEGIN PGP PUBLIC KEY BLOCK-----*") { $c } } 6
+        Need $key "In der Zwischenablage steht nicht der öffentliche Schlüssel" | Out-Null
+        if ($key -like "*PRIVATE*") { throw "In der Zwischenablage steht ein geheimer Schlüssel" }
+        # Schlüssel aufnehmen: Unsinn wird abgelehnt, das Fenster lässt sich schließen.
+        Click (Need (Find-One (ById "PgpImport") $script:Main) "Der Knopf 'Schlüssel eines Kontakts aufnehmen' fehlt")
+        $box = Need (Wait-For { Find-One (ById "PgpImportText") $script:Main } 8) "Das Fenster zum Aufnehmen erscheint nicht"
+        $take = Need (Find-One (Both (ByType $Type::Button) (ByName "Aufnehmen")) $script:Main) "Im Fenster fehlt 'Aufnehmen'"
+        if ($take.Current.IsEnabled) { throw "'Aufnehmen' ist ohne Text schon anklickbar" }
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main) "Im Fenster fehlt 'Abbrechen'")
+        Need (Wait-For { if (-not (Find-One (ById "PgpImportText") $script:Main)) { $true } } 6) "Das Fenster zum Aufnehmen schließt sich nicht" | Out-Null
+        # Beispiel-Mail: liegt danach im Eingang, öffnet sich von selbst und zeigt das Schloss.
+        $example = Need (Find-One (ById "PgpExample") $script:Main) "Am Demo-Postfach fehlt 'Beispiel-Mail schicken'"
+        Click $example
+        Need (Wait-For { (Find-All (ByType $Type::Text) $script:Main) | Where-Object { (Name-Of $_) -like "Mail42 Beispiel*" } | Select-Object -First 1 } 10) "Der Schlüssel des Beispiel-Absenders steht nicht unter 'Schlüssel von Kontakten'" | Out-Null
+        try { (Find-One (ById "PgpImport") $script:Main).GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView() } catch { }
+        Start-Sleep -Milliseconds 500
+        Save-Shot "verschluesselung-einstellungen.png"
+        $pro.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        Open-Nav "all-inboxes"
+        Click (Need (Wait-For { Find-One (ById "ChipAll") $script:Main } 10) "Über der Liste fehlt 'Fokus'")
+        $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "Mail42 Beispiel*" } | Select-Object -First 1 } 10) "Die Beispiel-Mail steht nicht im Eingang"
+        Open-Row $row | Out-Null
+        $note = Need (Wait-For { Find-One (ById "ProtectionText") $script:Main } 8) "Über der verschlüsselten Mail fehlt das Schloss"
+        if ((Name-Of $note) -notlike "*verschlüsselt*Unterschrift von Mail42 Beispiel*gültig*") { throw "Am Schloss steht: '$(Name-Of $note)'" }
+        Start-Sleep -Milliseconds 800
+        Save-Shot "verschluesselte-mail.png"
+        # Eine gewöhnliche Mail zeigt kein Schloss.
+        $other = Need ((Get-Rows) | Where-Object { (Name-Of $_) -like "Lager*" } | Select-Object -First 1) "Die Mail vom Lager steht nicht im Eingang"
+        Open-Row $other | Out-Null
+        Need (Wait-For { if (-not (Find-One (ById "ProtectionText") $script:Main)) { $true } } 6) "Auch die gewöhnliche Mail zeigt ein Schloss" | Out-Null
+        # Aufräumen: Die Beispiel-Mail wieder löschen, damit spätere Tests den Eingang wie gewohnt vorfinden.
+        $row = Need ((Get-Rows) | Where-Object { (Name-Of $_) -like "Mail42 Beispiel*" } | Select-Object -First 1) "Die Beispiel-Mail ist verschwunden"
+        $name = Name-Of $row
+        Open-Row $row | Out-Null
+        Click (Need (Find-One (ById "ActionDelete") $script:Main) "Knopf 'Löschen' fehlt")
+        Need (Wait-For { if (-not (Find-Row $name)) { $true } } 8) "Die gelöschte Beispiel-Mail steht noch in der Liste" | Out-Null
     }
 
     Test "Klick auf die 42 öffnet das Mini-Spiel" {

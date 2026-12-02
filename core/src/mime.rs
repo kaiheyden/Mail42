@@ -122,7 +122,9 @@ pub(crate) fn summarize(raw: &[u8], fallback_date: i64) -> Parsed {
         to_emails,
         date: m.date().map(|d| d.to_timestamp()).unwrap_or(fallback_date),
         preview: preview_text(&m),
+        // Bei verschlüsselten Mails ist der „Anhang“ nur die Verpackung.
         has_attachments: m.attachment_count() > 0
+            && !mail_parser::MimeHeaders::is_content_type(&m, "multipart", "encrypted")
             && !attachment_names.iter().all(|n| n.ends_with(".ics")),
         is_newsletter: m.header("List-Unsubscribe").is_some() || m.header("List-Id").is_some(),
         has_invite,
@@ -132,6 +134,12 @@ pub(crate) fn summarize(raw: &[u8], fallback_date: i64) -> Parsed {
 
 fn preview_text(m: &Message<'_>) -> String {
     let text = m.body_text(0).map(|t| t.into_owned()).unwrap_or_default();
+    // Verschlüsselte Mails zeigen in der Liste keinen Buchstabensalat.
+    if mail_parser::MimeHeaders::is_content_type(m, "multipart", "encrypted")
+        || text.contains("-----BEGIN PGP MESSAGE-----")
+    {
+        return "Verschlüsselte Mail".into();
+    }
     let mut out = String::new();
     for line in text.lines() {
         let l = line.trim();

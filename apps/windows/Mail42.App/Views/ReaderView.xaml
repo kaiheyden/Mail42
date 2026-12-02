@@ -173,6 +173,8 @@
 
             <StackPanel Grid.Row="2" Margin="48,0,48,10" Spacing="8">
                 <!-- Warnungen vor Täuschung; die Zeilen baut ReaderView.xaml.cs. -->
+                <!-- Schloss: Die Mail kam verschlüsselt an (ReaderView.xaml.cs füllt die Zeile). -->
+                <Border x:Name="ProtectionNote" Padding="12,9,12,10" AutomationProperties.AutomationId="ProtectionNote" BorderThickness="1" CornerRadius="8" Visibility="Collapsed" />
                 <StackPanel x:Name="Warnings" Spacing="6" Visibility="Collapsed" />
                 <!-- Termineinladung: Karte mit Zusagen, Vielleicht, Absagen (wird im Code gefüllt). -->
                 <Border x:Name="InviteCard" Padding="16,14,16,14" AutomationProperties.AutomationId="InviteCard" CornerRadius="12" Visibility="Collapsed" />

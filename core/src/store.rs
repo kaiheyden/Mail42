@@ -239,6 +239,17 @@ pub(crate) enum MessageFilter {
     Snoozed,
 }
 
+/// Ein gespeicherter öffentlicher OpenPGP-Schlüssel.
+#[derive(Debug, Clone)]
+pub struct PgpKeyRow {
+    pub fingerprint: String,
+    pub user_id: String,
+    pub emails: Vec<String>,
+    pub armored: String,
+    /// Gesetzt beim eigenen Schlüssel eines Kontos.
+    pub account_id: Option<i64>,
+}
+
 impl Store {
     /// Kennung dieses Datenordners, damit sich mehrere im selben Programm nicht in die Quere kommen.
     pub fn scope(&self) -> String {
@@ -427,6 +438,23 @@ impl Store {
                      PRIMARY KEY (message_id, keyword)
                  );
                  PRAGMA user_version = 7;
+                 COMMIT;",
+            )?;
+        }
+        if version < 8 {
+            // OpenPGP: öffentliche Schlüssel (eigene und die von Kontakten). Geheime Schlüssel
+            // liegen im Schlüsselbund, nicht hier.
+            conn.execute_batch(
+                "BEGIN;
+                 CREATE TABLE IF NOT EXISTS pgp_keys (
+                     fingerprint TEXT PRIMARY KEY,
+                     user_id TEXT NOT NULL,
+                     emails TEXT NOT NULL,
+                     armored TEXT NOT NULL,
+                     account_id INTEGER,
+                     added INTEGER NOT NULL
+                 );
+                 PRAGMA user_version = 8;
                  COMMIT;",
             )?;
         }
@@ -1235,6 +1263,64 @@ impl Store {
             }
         }
         Ok(map.into_iter().collect())
+    }
+
+    // ---------- OpenPGP ----------
+
+    /// Legt einen öffentlichen Schlüssel ab. `account_id` ist gesetzt, wenn es der eigene
+    /// Schlüssel eines Kontos ist. Ein schon bekannter Schlüssel wird aufgefrischt, bleibt aber
+    /// ein eigener, wenn er es war.
+    pub fn put_pgp_key(
+        &self,
+        info: &crate::pgp::PublicInfo,
+        account_id: Option<i64>,
+        now: i64,
+    ) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO pgp_keys(fingerprint,user_id,emails,armored,account_id,added)
+             VALUES(?1,?2,?3,?4,?5,?6)
+             ON CONFLICT(fingerprint) DO UPDATE SET user_id=excluded.user_id,
+               emails=excluded.emails, armored=excluded.armored,
+               account_id=COALESCE(excluded.account_id, pgp_keys.account_id)",
+            rusqlite::params![
+                info.fingerprint,
+                info.user_ids.first().cloned().unwrap_or_default(),
+                info.emails.join("\n"),
+                info.armored,
+                account_id,
+                now
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Alle Schlüssel: (Fingerabdruck, Name, Adressen je Zeile, Schlüsseltext, Konto, seit).
+    pub fn pgp_keys(&self) -> Result<Vec<PgpKeyRow>> {
+        let mut st = self.conn.prepare(
+            "SELECT fingerprint,user_id,emails,armored,account_id FROM pgp_keys
+             ORDER BY account_id IS NULL, user_id COLLATE NOCASE",
+        )?;
+        let rows = st.query_map([], |r| {
+            Ok(PgpKeyRow {
+                fingerprint: r.get(0)?,
+                user_id: r.get(1)?,
+                emails: r
+                    .get::<_, String>(2)?
+                    .split('\n')
+                    .filter(|e| !e.is_empty())
+                    .map(str::to_string)
+                    .collect(),
+                armored: r.get(3)?,
+                account_id: r.get(4)?,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
+    }
+
+    pub fn delete_pgp_key(&self, fingerprint: &str) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM pgp_keys WHERE fingerprint=?1", [fingerprint])?;
+        Ok(())
     }
 
     /// Namen, die als Bearbeiter an einer Mail stehen.

@@ -9,6 +9,8 @@ adb install -r "$apk" || exit 1
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 1
+# Keine Hängt-Meldungen anderer Apps (etwa des Startbildschirms) über den Bildschirmfotos.
+adb shell settings put global hide_error_dialogs 1
 
 fail=0
 shot() {
@@ -32,6 +34,7 @@ shot() {
     fail=1
     return
   fi
+  timeout 15 adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1
   timeout 60 adb exec-out screencap -p > "screenshots/$name.png"
   echo "M42SHOT-BEGIN $name"
   base64 -w 0 "screenshots/$name.png"; echo

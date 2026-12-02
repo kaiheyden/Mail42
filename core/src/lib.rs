@@ -8,9 +8,11 @@
 
 uniffi::setup_scaffolding!();
 
+mod ai;
 mod calendar;
 mod compose;
 mod contacts;
+mod dav;
 mod demo;
 mod drafts;
 mod engine;
@@ -22,13 +24,17 @@ mod imap_sync;
 mod mime;
 mod model;
 mod oauth;
+mod order;
 mod outbox;
 mod safety;
+mod search;
 mod secrets;
 mod settings;
+mod sieve;
 mod signature;
 mod snippets;
 mod store;
+mod team;
 mod theme;
 mod threads;
 mod unsubscribe;

@@ -74,7 +74,11 @@ impl MailEngine {
             categories: categories(&m.keywords, palette),
             section: String::new(),
             important: false,
+            bulk: false,
             thread_id: String::new(),
+            work_state: crate::team::read(&m.keywords).0,
+            handler: crate::team::read(&m.keywords).1,
+            handled_by_me: false,
         }
     }
 }
@@ -82,7 +86,7 @@ impl MailEngine {
 fn categories(keywords: &str, palette: &[String]) -> Vec<Category> {
     keywords
         .split('\n')
-        .filter(|k| !k.is_empty())
+        .filter(|k| !k.is_empty() && !crate::team::is_internal(k))
         .map(|k| Category {
             name: k.to_string(),
             color: category_color(k, palette),
@@ -570,12 +574,16 @@ impl MailEngine {
                 Err(e) => report.errors.push(format!("{}: {e}", a.name)),
             }
         }
+        // Kalender und Adressbücher von Servern gleich mit abgleichen.
+        let (_, errors) = crate::dav::sync_all(&self.store);
+        report.errors.extend(errors);
         report
     }
 
     // ---------- Seitenleiste und Listen ----------
 
     pub fn sidebar(&self) -> Result<Vec<SidebarSection>> {
+        self.wake_snoozed();
         let s = self.store();
         let accounts = s.accounts()?;
         let all_unread = s.list(&MessageFilter::Unread, None, 100_000)?.len() as u32;
@@ -629,6 +637,17 @@ impl MailEngine {
                 item("contacts".into(), "Kontakte", SidebarIcon::Contacts, 0, 0),
             ],
         }];
+        // „Zurückgestellt“ erscheint nur, solange dort etwas liegt.
+        let snoozed = s.snoozes()?.len() as u32;
+        if snoozed > 0 {
+            sections[0].items.push(item(
+                "smart:snoozed".into(),
+                "Zurückgestellt",
+                SidebarIcon::Scheduled,
+                snoozed,
+                0,
+            ));
+        }
         // „Geplant“ erscheint nur, solange Mails auf ihren Sendezeitpunkt warten.
         let planned = crate::outbox::all(&s).iter().filter(|w| !w.undo).count() as u32;
         if planned > 0 {
@@ -729,6 +748,7 @@ impl MailEngine {
             "smart:invites" => "Termine und Einladungen".into(),
             "smart:invoices" => "Rechnungen und Belege".into(),
             "smart:newsletters" => "Newsletter".into(),
+            "smart:snoozed" => "Zurückgestellt".into(),
             k => {
                 if let Some(name) = k.strip_prefix("category:") {
                     return name.to_string();
@@ -750,9 +770,13 @@ impl MailEngine {
     /// Betreff, Absender und Vorschau.
     pub fn messages(&self, mailbox_key: String, search: Option<String>) -> Result<Vec<MessageRow>> {
         let ai_sorting = self.settings().ai_enabled; // vor dem Sperren der Datenbank lesen
+        self.wake_snoozed();
+        // Fokus-Posteingang: an, solange niemand ihn abschaltet.
+        let focus = self.ui_state("focus".into()) != "0";
         let s = self.store();
         let search = search.as_deref();
         let rows = match mailbox_key.as_str() {
+            "smart:snoozed" => s.list(&MessageFilter::Snoozed, search, 1000)?,
             "all-inboxes" => s.list(&MessageFilter::AllInboxes, search, 1000)?,
             "unread" => s.list(&MessageFilter::Unread, search, 1000)?,
             "flagged" => s.list(&MessageFilter::Flagged, search, 1000)?,
@@ -809,10 +833,53 @@ impl MailEngine {
                 };
             }
             out.sort_by_key(|r| r.section != "Braucht dich"); // stabil: Datum bleibt
+        } else if focus && inbox_like && search.is_none() {
+            // Fokus: Wichtiges steht oben, Newsletter und Werbung liegen in einem eigenen Bereich.
+            let bulk: std::collections::HashSet<i64> = rows
+                .iter()
+                .filter(|m| m.is_newsletter)
+                .map(|m| m.id)
+                .collect();
+            for row in &mut out {
+                row.bulk = bulk.contains(&row.id);
+                row.section = if row.bulk {
+                    "Newsletter und Werbung".into()
+                } else if row.important {
+                    "Wichtig".into()
+                } else {
+                    format::date_group(row.timestamp, now)
+                };
+            }
+            // stabil: Innerhalb der Bereiche bleibt die Reihenfolge nach Datum.
+            out.sort_by_key(|r| match (r.bulk, r.section == "Wichtig") {
+                (true, _) => 2,
+                (false, true) => 0,
+                _ => 1,
+            });
+        } else if mailbox_key == "smart:snoozed" {
+            // Was zuerst wiederkommt, steht oben; die Überschrift sagt, wann.
+            let until: std::collections::HashMap<i64, i64> = s.snoozes()?.into_iter().collect();
+            let at = |id: i64| until.get(&id).copied().unwrap_or(0);
+            out.sort_by_key(|r| at(r.id));
+            for row in &mut out {
+                row.section = crate::outbox::due_label(at(row.id), now.timestamp());
+            }
         } else {
             for row in &mut out {
                 row.section = format::date_group(row.timestamp, now);
             }
+        }
+        // „In Bearbeitung von mir“ oder von jemand anderem?
+        let own = s.setting("team_name").unwrap_or_default();
+        let names: std::collections::HashMap<i64, String> =
+            s.accounts()?.into_iter().map(|a| (a.id, a.name)).collect();
+        for row in out.iter_mut().filter(|r| !r.handler.is_empty()) {
+            let me = if own.is_empty() {
+                names.get(&row.account_id).map(String::as_str).unwrap_or("")
+            } else {
+                own.as_str()
+            };
+            row.handled_by_me = row.handler.eq_ignore_ascii_case(me);
         }
         Ok(out)
     }
@@ -1237,6 +1304,202 @@ impl MailEngine {
             self.change_flags(id, None, Some(flagged))?;
         }
         Ok(())
+    }
+
+    // ---------- Kategorien und Bearbeitungsstand ----------
+
+    /// Kategorien zur Auswahl: die üblichen und alle, die schon vergeben sind.
+    pub fn category_names(&self) -> Result<Vec<String>> {
+        let mut names: Vec<String> = ["Wichtig", "Kunde", "Rechnung", "Intern", "Privat"]
+            .iter()
+            .map(|n| n.to_string())
+            .collect();
+        for (name, _) in self.store().categories()? {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        Ok(names)
+    }
+
+    /// Eine Kategorie an Mails setzen oder wegnehmen. Sie liegt auf dem Server, alle sehen sie.
+    pub fn set_category(&self, message_ids: Vec<i64>, name: String, on: bool) -> Result<()> {
+        let name = name.trim().to_string();
+        if name.is_empty()
+            || name.chars().count() > 40
+            || name.contains(['\n', '\r'])
+            || name.starts_with(['$', '\\'])
+            || crate::team::is_internal(&name)
+        {
+            return Err(Mail42Error::InvalidInput(
+                "Der Name der Kategorie darf höchstens 40 Zeichen haben und nicht mit $ beginnen."
+                    .into(),
+            ));
+        }
+        let s = self.store();
+        for id in message_ids {
+            let row = s.message(id)?;
+            let mut keywords: Vec<String> = row
+                .keywords
+                .split('\n')
+                .filter(|k| !k.is_empty() && *k != name)
+                .map(str::to_string)
+                .collect();
+            if on {
+                keywords.push(name.clone());
+            }
+            s.set_keywords(id, &keywords)?;
+            if s.account(row.account_id)?.kind == AccountKind::Imap {
+                if on {
+                    s.queue_keyword(id, &crate::team::encode(&name), true)?;
+                } else {
+                    for atom in crate::team::category_atoms(&name) {
+                        s.queue_keyword(id, &atom, false)?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Der eigene Name für „in Bearbeitung von …“. Leer = Name des Kontos.
+    pub fn team_name(&self) -> String {
+        self.store().setting("team_name").unwrap_or_default()
+    }
+
+    pub fn set_team_name(&self, name: String) -> Result<()> {
+        let name = name.trim();
+        if name.chars().count() > 30 || name.contains(['\n', '\r']) {
+            return Err(Mail42Error::InvalidInput(
+                "Der Name darf höchstens 30 Zeichen haben.".into(),
+            ));
+        }
+        self.store().set_setting("team_name", name)
+    }
+
+    /// Bearbeitungsstand setzen. „In Arbeit“ und „Erledigt“ tragen den eigenen Namen ein,
+    /// „Offen“ nimmt Stand und Namen wieder weg. Gibt einen Satz für die Meldung zurück.
+    pub fn set_work_state(&self, message_ids: Vec<i64>, state: WorkState) -> Result<String> {
+        let own = self.team_name();
+        let s = self.store();
+        let count = message_ids.len();
+        for id in message_ids {
+            let row = s.message(id)?;
+            let account = s.account(row.account_id)?;
+            let me = if own.is_empty() {
+                account.name.clone()
+            } else {
+                own.clone()
+            };
+            let old = crate::team::internal(&row.keywords);
+            let mut new: Vec<String> = vec![];
+            if let Some(atom) = crate::team::state_atom(state) {
+                new.push(atom.to_string());
+                new.push(crate::team::who_atom(&me));
+            }
+            let mut keywords: Vec<String> = row
+                .keywords
+                .split('\n')
+                .filter(|k| !k.is_empty() && !crate::team::is_internal(k))
+                .map(str::to_string)
+                .collect();
+            keywords.extend(new.iter().cloned());
+            s.set_keywords(id, &keywords)?;
+            if account.kind == AccountKind::Imap {
+                for gone in old.iter().filter(|k| !new.contains(k)) {
+                    s.queue_keyword(id, gone, false)?;
+                }
+                for atom in &new {
+                    s.queue_keyword(id, atom, true)?;
+                }
+            }
+        }
+        let what = match state {
+            WorkState::Open => "wieder offen",
+            WorkState::InProgress => "in Arbeit",
+            WorkState::Done => "erledigt",
+        };
+        Ok(if count == 1 {
+            format!("Mail ist {what}")
+        } else {
+            format!("{count} Mails sind {what}")
+        })
+    }
+
+    /// Warnung vor einer doppelten Antwort: Leer, wenn niemand anderes an der Mail sitzt.
+    pub fn reply_warning(&self, message_id: i64) -> Result<String> {
+        let s = self.store();
+        let row = s.message(message_id)?;
+        let (state, who) = crate::team::read(&row.keywords);
+        let own = s.setting("team_name").unwrap_or_default();
+        let me = if own.is_empty() {
+            s.account(row.account_id)?.name
+        } else {
+            own
+        };
+        if who.is_empty() || who.eq_ignore_ascii_case(&me) {
+            return Ok(String::new());
+        }
+        Ok(match state {
+            WorkState::Open => String::new(),
+            WorkState::InProgress => format!("{who} bearbeitet diese Mail gerade."),
+            WorkState::Done => format!("{who} hat diese Mail schon erledigt."),
+        })
+    }
+
+    // ---------- Zurückstellen ----------
+
+    /// Stellt Mails zurück: Sie verschwinden aus allen Listen und kommen zum Zeitpunkt
+    /// `until` (Unix-Sekunden) ungelesen wieder. Bis dahin stehen sie unter „Zurückgestellt“.
+    /// Vorschläge für den Zeitpunkt liefert [`MailEngine::send_later_options`].
+    pub fn snooze_messages(&self, message_ids: Vec<i64>, until: i64) -> Result<String> {
+        let now = Local::now().timestamp();
+        if until <= now {
+            return Err(Mail42Error::InvalidInput(
+                "Der Zeitpunkt liegt in der Vergangenheit.".into(),
+            ));
+        }
+        let s = self.store();
+        let mut count = 0;
+        for id in message_ids {
+            if s.message(id).is_ok() {
+                s.snooze(id, until)?;
+                count += 1;
+            }
+        }
+        let when = crate::outbox::due_label(until, now);
+        Ok(match count {
+            0 => "Nichts zurückgestellt".into(),
+            1 => format!("Zurückgestellt bis {}", lower_first(&when)),
+            n => format!("{n} Mails zurückgestellt bis {}", lower_first(&when)),
+        })
+    }
+
+    /// Holt zurückgestellte Mails sofort wieder in ihre Ordner.
+    pub fn unsnooze_messages(&self, message_ids: Vec<i64>) -> Result<()> {
+        let s = self.store();
+        for id in message_ids {
+            s.unsnooze(id)?;
+        }
+        Ok(())
+    }
+
+    /// Fällige Mails wieder einblenden und als ungelesen zeigen, damit sie auffallen.
+    fn wake_snoozed(&self) {
+        let now = Local::now().timestamp();
+        let due: Vec<i64> = {
+            let s = self.store();
+            s.snoozes()
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|(_, until)| *until <= now)
+                .map(|(id, _)| id)
+                .collect()
+        };
+        for id in due {
+            let _ = self.store().unsnooze(id);
+            let _ = self.change_flags(id, Some(false), None);
+        }
     }
 
     // ---------- Löschen, Archivieren, Verschieben ----------
@@ -2018,6 +2281,321 @@ impl MailEngine {
         })
     }
 
+    /// Verbindungen zu Servern mit Kalendern und Adressbüchern (CalDAV, CardDAV).
+    pub fn dav_connections(&self) -> Result<Vec<DavConnection>> {
+        crate::dav::connections(&self.store())
+    }
+
+    /// Verbindet einen Server: prüft die Anmeldung, findet Kalender und Adressbücher und holt alles einmal.
+    /// `url` ist die Adresse des Servers, z. B. `cloud.firma.de` oder die volle Adresse aus dessen Einstellungen.
+    pub fn add_dav_connection(
+        &self,
+        url: String,
+        username: String,
+        password: String,
+    ) -> Result<DavConnection> {
+        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
+        let id = crate::dav::add(&self.store, &url, &username, &password)?;
+        crate::dav::connections(&self.store())?
+            .into_iter()
+            .find(|c| c.id == id)
+            .ok_or_else(|| Mail42Error::NotFound("Die Verbindung wurde nicht gespeichert.".into()))
+    }
+
+    /// Trennt die Verbindung. Ihre Kalender und Adressbücher verschwinden aus Mail42, auf dem Server bleibt alles.
+    pub fn remove_dav_connection(&self, connection_id: i64) -> Result<()> {
+        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
+        crate::dav::remove(&self.store(), connection_id)
+    }
+
+    // ---------- Auftrag aus Mail ----------
+
+    /// Liest aus einer Kundenmail heraus, was ein Auftrag braucht: Kunde, Firma, Telefon, Anschrift,
+    /// Anliegen. Das Adressbuch hat Vorrang vor dem, was in der Mail steht.
+    pub fn order_from_message(&self, message_id: i64) -> Result<OrderDraft> {
+        use mail_parser::MimeHeaders as _;
+        let (row, _account, raw) = self.loaded(message_id)?;
+        let parsed = mime::parse(&raw);
+        let text = parsed
+            .as_ref()
+            .and_then(|m| m.body_text(0).map(|t| t.into_owned()))
+            .unwrap_or_default();
+        let attachments = parsed
+            .as_ref()
+            .map(|m| {
+                m.attachments()
+                    .filter_map(|a| a.attachment_name().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let s = self.store();
+        let known = crate::contacts::by_email(&s, &row.from_email)?;
+        let pick = |own: Option<String>, found: String| {
+            own.filter(|v| !v.trim().is_empty()).unwrap_or(found)
+        };
+        let received_iso = chrono::DateTime::from_timestamp(row.date, 0)
+            .map(|t| t.with_timezone(&Local).to_rfc3339())
+            .unwrap_or_default();
+        Ok(OrderDraft {
+            message_id,
+            customer: pick(
+                known.as_ref().map(|c| c.name.clone()),
+                if row.from_name.trim().is_empty() {
+                    row.from_email.clone()
+                } else {
+                    row.from_name.clone()
+                },
+            ),
+            company: pick(
+                known.as_ref().map(|c| c.company.clone()),
+                crate::order::company(&text),
+            ),
+            email: row.from_email.clone(),
+            phone: pick(
+                known.as_ref().and_then(|c| c.phones.first().cloned()),
+                crate::order::phone(&text),
+            ),
+            address: pick(
+                known.as_ref().map(|c| c.address.replace('\n', ", ")),
+                crate::order::address(&text),
+            ),
+            subject: row.subject.clone(),
+            text: crate::order::request(&text),
+            received: format::long_date(row.date),
+            received_iso,
+            message_header: s.message_id_header(message_id),
+            attachments,
+        })
+    }
+
+    /// Der Auftrag als lesbarer Text, zum Einfügen in ES Office.
+    pub fn order_text(&self, draft: OrderDraft) -> String {
+        crate::order::as_text(&draft)
+    }
+
+    pub fn order_setup(&self) -> OrderSetup {
+        let s = self.store();
+        OrderSetup {
+            url: s.setting(crate::order::URL_SETTING).unwrap_or_default(),
+            has_token: secrets::password(&s, crate::order::SECRET_ID)
+                .map(|t| !t.is_empty())
+                .unwrap_or(false),
+        }
+    }
+
+    /// Adresse und Zugangsschlüssel für die Übergabe an den Leitstand. `token` leer lassen = unverändert,
+    /// ein einzelnes „-“ löscht ihn.
+    pub fn set_order_setup(&self, url: String, token: String) -> Result<OrderSetup> {
+        crate::order::check_url(&url)?;
+        {
+            let s = self.store();
+            s.set_setting(crate::order::URL_SETTING, url.trim())?;
+            match token.trim() {
+                "" => {}
+                "-" => secrets::delete_password(&s, crate::order::SECRET_ID),
+                t => secrets::set_password(&s, crate::order::SECRET_ID, t)?,
+            }
+        }
+        Ok(self.order_setup())
+    }
+
+    // ---------- KI: Zusammenfassen und Antwortvorschlag ----------
+
+    /// Womit die KI arbeitet und ob noch etwas fehlt.
+    pub fn ai_setup(&self) -> AiSetup {
+        let settings = self.settings();
+        let s = self.store();
+        let has = |id| {
+            secrets::password(&s, id)
+                .map(|t| !t.is_empty())
+                .unwrap_or(false)
+        };
+        let local_url = s.setting(crate::ai::LOCAL_URL_SETTING).unwrap_or_default();
+        let local_model = s
+            .setting(crate::ai::LOCAL_MODEL_SETTING)
+            .unwrap_or_default();
+        let has_claude_key = has(crate::ai::CLAUDE_SECRET_ID);
+        let (ready, hint) = if !settings.ai_enabled {
+            (
+                false,
+                "Die KI ist ausgeschaltet. Keine Mail verlässt das Gerät.".to_string(),
+            )
+        } else {
+            match settings.ai_provider {
+                crate::settings::AiProvider::Local => {
+                    if local_url.is_empty() || local_model.is_empty() {
+                        (
+                            false,
+                            "Für die eigene KI fehlen noch Adresse und Modell.".to_string(),
+                        )
+                    } else {
+                        (
+                            true,
+                            "Mails gehen nur an die eigene KI im Firmennetz.".to_string(),
+                        )
+                    }
+                }
+                crate::settings::AiProvider::Claude => {
+                    if has_claude_key {
+                        (
+                            true,
+                            "Die Mail, zu der du die KI fragst, geht an Claude (Anthropic)."
+                                .to_string(),
+                        )
+                    } else {
+                        (false, "Für Claude fehlt noch der Schlüssel.".to_string())
+                    }
+                }
+            }
+        };
+        AiSetup {
+            has_local_key: has(crate::ai::LOCAL_SECRET_ID),
+            has_claude_key,
+            local_url,
+            local_model,
+            ready,
+            hint,
+        }
+    }
+
+    /// Adresse, Modell und Schlüssel für die KI. Schlüssel leer lassen = unverändert, „-“ löscht ihn.
+    pub fn set_ai_setup(
+        &self,
+        local_url: String,
+        local_model: String,
+        local_key: String,
+        claude_key: String,
+    ) -> Result<AiSetup> {
+        crate::ai::check_local_url(&local_url)?;
+        {
+            let s = self.store();
+            s.set_setting(crate::ai::LOCAL_URL_SETTING, local_url.trim())?;
+            s.set_setting(crate::ai::LOCAL_MODEL_SETTING, local_model.trim())?;
+            for (id, key) in [
+                (crate::ai::LOCAL_SECRET_ID, local_key),
+                (crate::ai::CLAUDE_SECRET_ID, claude_key),
+            ] {
+                match key.trim() {
+                    "" => {}
+                    "-" => secrets::delete_password(&s, id),
+                    k => secrets::set_password(&s, id, k)?,
+                }
+            }
+        }
+        Ok(self.ai_setup())
+    }
+
+    /// Fasst eine Mail in wenigen Sätzen zusammen.
+    pub fn ai_summary(&self, message_id: i64) -> Result<AiAnswer> {
+        self.ask_ai(crate::ai::Task::Summary, message_id)
+    }
+
+    /// Schreibt einen Antwortvorschlag zu einer Mail.
+    pub fn ai_reply(&self, message_id: i64) -> Result<AiAnswer> {
+        self.ask_ai(crate::ai::Task::Reply, message_id)
+    }
+
+    /// Übergibt den Auftrag an den Leitstand und gibt einen Satz für die Meldung zurück.
+    pub fn send_order(&self, draft: OrderDraft) -> Result<String> {
+        let (url, token) = {
+            let s = self.store();
+            (
+                s.setting(crate::order::URL_SETTING).unwrap_or_default(),
+                secrets::password(&s, crate::order::SECRET_ID).unwrap_or_default(),
+            )
+        };
+        let said = crate::order::send(&url, &token, &draft, env!("CARGO_PKG_VERSION"))?;
+        // Merken, dass diese Mail schon übergeben wurde.
+        self.store()
+            .set_setting(&format!("order_sent:{}", draft.message_id), &said)?;
+        Ok(said)
+    }
+
+    // ---------- Abwesenheitsnotiz ----------
+
+    /// Die Abwesenheitsnotiz dieses Kontos, so wie sie auf dem Mailserver steht.
+    /// Kann das Konto sie nicht über Mail42 einstellen, ist `supported` falsch und `hint` sagt, warum.
+    pub fn out_of_office(&self, account_id: i64) -> Result<OutOfOffice> {
+        let account = self.store().account(account_id)?;
+        if account.kind == AccountKind::Demo {
+            let saved = self.store().setting(&format!("out_of_office:{account_id}"));
+            let (mut state, _) = crate::sieve::read_script(saved.as_deref().unwrap_or_default());
+            state.supported = true;
+            state.active = saved.is_some_and(|s| s.starts_with("# aktiv"));
+            state.hint = "Beispielkonto: Die Notiz wird nur zum Ausprobieren gespeichert.".into();
+            return Ok(state);
+        }
+        let unsupported = |hint: String| {
+            Ok(OutOfOffice {
+                hint,
+                ..OutOfOffice::default()
+            })
+        };
+        let password = match self.sieve_password(account_id)? {
+            Some(p) => p,
+            None => {
+                return unsupported(
+                    "Bei diesem Anbieter stellst du die Abwesenheitsnotiz im Webmail ein (Google Mail oder Outlook im Browser).".into(),
+                )
+            }
+        };
+        match crate::sieve::load(&self.sieve_params(&account, &password)) {
+            Ok(state) => Ok(state),
+            Err(Mail42Error::Connection(why)) => unsupported(why),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Speichert die Notiz und schaltet sie ein oder aus. Gibt den neuen Stand zurück.
+    pub fn set_out_of_office(&self, account_id: i64, state: OutOfOffice) -> Result<OutOfOffice> {
+        let account = self.store().account(account_id)?;
+        if account.kind == AccountKind::Demo {
+            if state.active && state.text.trim().is_empty() {
+                return Err(Mail42Error::InvalidInput(
+                    "Bitte einen Text für die Abwesenheitsnotiz schreiben.".into(),
+                ));
+            }
+            let script = crate::sieve::script(&state, &[], "");
+            let head = if state.active { "# aktiv\n" } else { "# aus\n" };
+            self.store().set_setting(
+                &format!("out_of_office:{account_id}"),
+                &format!("{head}{script}"),
+            )?;
+            return self.out_of_office(account_id);
+        }
+        let password = self.sieve_password(account_id)?.ok_or_else(|| {
+            Mail42Error::InvalidInput(
+                "Bei diesem Anbieter stellst du die Abwesenheitsnotiz im Webmail ein.".into(),
+            )
+        })?;
+        crate::sieve::save(
+            &self.sieve_params(&account, &password),
+            &state,
+            std::slice::from_ref(&account.email),
+        )?;
+        self.out_of_office(account_id)
+    }
+
+    /// Gleicht Kalender und Adressbücher jetzt mit ihren Servern ab und sagt in einem Satz, was passiert ist.
+    pub fn sync_calendars(&self) -> Result<String> {
+        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
+        if crate::dav::connections(&self.store())?.is_empty() {
+            return Ok(
+                "Kein Server verbunden. Kalender und Kontakte liegen nur auf diesem Gerät.".into(),
+            );
+        }
+        let (moved, errors) = crate::dav::sync_all(&self.store);
+        if let Some(first) = errors.into_iter().next() {
+            return Err(Mail42Error::Connection(first));
+        }
+        let changes = moved.pulled + moved.pushed + moved.removed;
+        Ok(match changes {
+            0 => "Alles aktuell".into(),
+            1 => "1 Änderung abgeglichen".into(),
+            n => format!("{n} Änderungen abgeglichen"),
+        })
+    }
+
     /// Alle Kontakte, alphabetisch; mit Suchtext nur die passenden.
     pub fn contacts(&self, search: Option<String>) -> Result<Vec<Contact>> {
         crate::contacts::list(&self.store(), search.as_deref())
@@ -2388,6 +2966,37 @@ impl MailEngine {
         })
     }
 
+    /// Das Passwort des Kontos; `None` bei der modernen Anmeldung (Google, Microsoft).
+    fn sieve_password(&self, account_id: i64) -> Result<Option<String>> {
+        let scope = self.store().scope();
+        Ok(
+            match oauth::credential(&self.store, &scope, account_id, &oauth::endpoints)? {
+                Credential::Password(p) => Some(p),
+                Credential::Bearer(_) => None,
+            },
+        )
+    }
+
+    fn sieve_params<'a>(
+        &self,
+        account: &'a crate::store::AccountRow,
+        password: &'a str,
+    ) -> crate::sieve::Params<'a> {
+        // Üblich ist Port 4190; für Tests und Sonderfälle lässt er sich im Datenordner umstellen.
+        let port = self
+            .store()
+            .setting("sieve_port")
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(4190);
+        crate::sieve::Params {
+            host: &account.imap_host,
+            port,
+            security: account.imap_security,
+            username: &account.username,
+            password,
+        }
+    }
+
     fn change_flags(&self, id: i64, seen: Option<bool>, flagged: Option<bool>) -> Result<()> {
         let s = self.store();
         let row = s.message(id)?;
@@ -2396,6 +3005,102 @@ impl MailEngine {
             s.queue_flags(id)?;
         }
         Ok(())
+    }
+}
+
+/// „Morgen um 08:00“ mitten im Satz: „… bis morgen um 08:00“.
+impl MailEngine {
+    fn ask_ai(&self, task: crate::ai::Task, message_id: i64) -> Result<AiAnswer> {
+        use crate::ai::Task;
+        let settings = self.settings();
+        if !settings.ai_enabled {
+            return Err(Mail42Error::InvalidInput(
+                "Die KI ist ausgeschaltet. Einschalten geht oben rechts über „KI“.".into(),
+            ));
+        }
+        let (row, account, raw) = self.loaded(message_id)?;
+        let text = mime::parse(&raw)
+            .as_ref()
+            .and_then(|m| m.body_text(0).map(|t| t.into_owned()))
+            .unwrap_or_default();
+        if text.trim().is_empty() {
+            return Err(Mail42Error::InvalidInput(
+                "Diese Mail hat keinen Text, den die KI lesen könnte.".into(),
+            ));
+        }
+        let from = if row.from_name.trim().is_empty() {
+            row.from_email.clone()
+        } else {
+            format!("{} <{}>", row.from_name, row.from_email)
+        };
+        // Das Beispielkonto fragt niemanden: Es zeigt, wie das Ergebnis aussieht.
+        if account.kind == AccountKind::Demo {
+            let who = if row.from_name.trim().is_empty() {
+                row.from_email.as_str()
+            } else {
+                row.from_name.as_str()
+            };
+            let text = match task {
+                Task::Summary => format!(
+                    "{who} schreibt zum Thema „{}“. Mit einer verbundenen KI stehen hier zwei bis vier Sätze dazu, worum es geht und was zu tun ist.",
+                    row.subject
+                ),
+                Task::Reply => format!(
+                    "Guten Tag,\n\nvielen Dank für Ihre Nachricht zu „{}“. Mit einer verbundenen KI steht hier ein fertiger Antwortvorschlag.\n\nViele Grüße",
+                    row.subject
+                ),
+            };
+            return Ok(AiAnswer {
+                text,
+                source: "Beispiel".into(),
+                note: "Beispielkonto: Dieser Text kommt nicht von einer KI.".into(),
+            });
+        }
+        let mail = crate::ai::Mail {
+            from: &from,
+            subject: &row.subject,
+            date: &format::long_date(row.date),
+            text: &text,
+            me: &account.name,
+        };
+        let (system, user, cut) = crate::ai::prompt(task, &mail);
+        let (local_url, local_model, local_key, claude_key) = {
+            let s = self.store();
+            (
+                s.setting(crate::ai::LOCAL_URL_SETTING).unwrap_or_default(),
+                s.setting(crate::ai::LOCAL_MODEL_SETTING)
+                    .unwrap_or_default(),
+                secrets::password(&s, crate::ai::LOCAL_SECRET_ID).unwrap_or_default(),
+                secrets::password(&s, crate::ai::CLAUDE_SECRET_ID).unwrap_or_default(),
+            )
+        };
+        let (text, source) = match settings.ai_provider {
+            crate::settings::AiProvider::Local => (
+                crate::ai::ask_local(&local_url, &local_model, &local_key, &system, &user)?,
+                "Eigene KI",
+            ),
+            crate::settings::AiProvider::Claude => (
+                crate::ai::ask_claude(crate::ai::CLAUDE_URL, &claude_key, &system, &user)?,
+                "Claude",
+            ),
+        };
+        Ok(AiAnswer {
+            text,
+            source: source.into(),
+            note: if cut {
+                "Die Mail war sehr lang. Die KI hat nur den Anfang gelesen.".into()
+            } else {
+                String::new()
+            },
+        })
+    }
+}
+
+fn lower_first(text: &str) -> String {
+    if text.starts_with("Heute") || text.starts_with("Morgen") {
+        text[..1].to_lowercase() + &text[1..]
+    } else {
+        text.to_string()
     }
 }
 
@@ -2793,6 +3498,8 @@ mod tests {
     #[test]
     fn list_is_grouped_and_ai_sorting_puts_needs_you_first() {
         let (e, _d) = engine();
+        // Hier geht es um die Liste nach Datum; der Fokus-Posteingang hat seinen eigenen Test.
+        e.set_ui_state("focus".into(), "0".into()).unwrap();
         e.add_demo_account().unwrap();
         // Ohne KI: Gruppen nach Datum, neueste zuerst, jede Gruppe zusammenhängend.
         let rows = e.messages("all-inboxes".into(), None).unwrap();
@@ -3002,6 +3709,7 @@ mod tests {
             .iter()
             .any(|i| i.title == "Kita Nord" && i.depth == 1));
 
+        e.set_ui_state("focus".into(), "0".into()).unwrap(); // reine Datumsfolge prüfen
         let inbox = e.messages("all-inboxes".into(), None).unwrap();
         assert_eq!(inbox.len(), 10);
         assert!(inbox.windows(2).all(|w| w[0].timestamp >= w[1].timestamp));
@@ -3311,6 +4019,304 @@ mod tests {
         assert_eq!(s.username, "kai@firma.de");
         assert_eq!(suggest("x@gmx.de").imap_host, "imap.gmx.net");
     }
+    #[test]
+    fn focus_inbox_puts_important_first_and_newsletters_apart() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let rows = e.messages("all-inboxes".into(), None).unwrap();
+        let bulk: Vec<_> = rows.iter().filter(|r| r.bulk).collect();
+        assert!(!bulk.is_empty(), "das Demo-Postfach hat einen Newsletter");
+        assert!(bulk.iter().all(|r| r.section == "Newsletter und Werbung"));
+        // Wichtiges zuerst, Newsletter zuletzt, dazwischen nach Datum.
+        let first_other = rows.iter().position(|r| r.section != "Wichtig").unwrap();
+        assert!(rows[first_other..].iter().all(|r| r.section != "Wichtig"));
+        let first_bulk = rows.iter().position(|r| r.bulk).unwrap();
+        assert!(rows[first_bulk..].iter().all(|r| r.bulk));
+        assert!(rows[..first_bulk]
+            .iter()
+            .all(|r| !r.important || r.section == "Wichtig"));
+        // In anderen Listen und mit Suche bleibt alles wie gewohnt.
+        assert!(e
+            .messages("flagged".into(), None)
+            .unwrap()
+            .iter()
+            .all(|r| !r.bulk));
+        assert!(e
+            .messages("all-inboxes".into(), Some("Norm".into()))
+            .unwrap()
+            .iter()
+            .all(|r| !r.bulk));
+        // Abgeschaltet: wieder rein nach Datum.
+        e.set_ui_state("focus".into(), "0".into()).unwrap();
+        let plain = e.messages("all-inboxes".into(), None).unwrap();
+        assert_eq!(plain.len(), rows.len());
+        assert!(plain.iter().all(|r| !r.bulk && r.section != "Wichtig"));
+        assert!(plain.windows(2).all(|w| w[0].timestamp >= w[1].timestamp));
+    }
+
+    #[test]
+    fn search_filters_narrow_the_hits() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let all = e.messages("everything".into(), Some("e".into())).unwrap();
+        let with = e
+            .messages("everything".into(), Some("e hat:anhang".into()))
+            .unwrap();
+        assert!(!with.is_empty() && with.len() < all.len());
+        assert!(with.iter().all(|m| m.has_attachments));
+        let anna = e
+            .messages("everything".into(), Some("von:anna".into()))
+            .unwrap();
+        assert!(!anna.is_empty());
+        assert!(anna.iter().all(|m| m.sender.contains("Anna")));
+        let today = e
+            .messages("everything".into(), Some("seit:heute".into()))
+            .unwrap();
+        let ever = e
+            .messages("everything".into(), Some("seit:3650".into()))
+            .unwrap();
+        assert!(!today.is_empty() && today.len() < ever.len());
+        let account = e.accounts().unwrap()[0].id;
+        let mine = e
+            .messages("everything".into(), Some(format!("konto:{account}")))
+            .unwrap();
+        assert_eq!(mine.len(), ever.len());
+        assert!(e
+            .messages("everything".into(), Some("konto:999999".into()))
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn out_of_office_on_the_demo_account() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let account = e.accounts().unwrap()[0].id;
+        let before = e.out_of_office(account).unwrap();
+        assert!(before.supported && !before.active && before.text.is_empty());
+        let mut wanted = OutOfOffice {
+            active: true,
+            subject: "Bin im Urlaub".into(),
+            from_day: "2026-12-20".into(),
+            until_day: "2027-01-06".into(),
+            ..OutOfOffice::default()
+        };
+        assert!(e.set_out_of_office(account, wanted.clone()).is_err()); // ohne Text
+        wanted.text = "Ich bin ab 7. Januar wieder da.".into();
+        let on = e.set_out_of_office(account, wanted.clone()).unwrap();
+        assert!(on.active);
+        assert_eq!(on.text, wanted.text);
+        assert_eq!(on.until_day, "2027-01-06");
+        wanted.active = false;
+        let off = e.set_out_of_office(account, wanted).unwrap();
+        assert!(!off.active);
+        assert_eq!(off.subject, "Bin im Urlaub");
+    }
+
+    #[test]
+    fn ai_needs_to_be_on_and_set_up_and_the_demo_account_shows_an_example() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let inbox = e.messages("all-inboxes".into(), None).unwrap();
+        let anna = inbox.iter().find(|m| m.sender == "Anna Schmidt").unwrap();
+        // Aus: nichts geht, mit klarem Satz.
+        assert!(matches!(
+            e.ai_summary(anna.id),
+            Err(Mail42Error::InvalidInput(_))
+        ));
+        assert!(!e.ai_setup().ready);
+        let mut s = e.settings();
+        s.ai_enabled = true;
+        s.ai_provider = crate::settings::AiProvider::Local;
+        e.save_settings(s).unwrap();
+        assert!(!e.ai_setup().ready, "Adresse und Modell fehlen noch");
+        assert!(e
+            .set_ai_setup(
+                "server:11434".into(),
+                "llama3.1".into(),
+                "".into(),
+                "".into()
+            )
+            .is_err());
+        let setup = e
+            .set_ai_setup(
+                "http://127.0.0.1:11434/v1".into(),
+                "llama3.1".into(),
+                "".into(),
+                "".into(),
+            )
+            .unwrap();
+        assert!(setup.ready);
+        assert!(!setup.has_local_key && !setup.has_claude_key);
+        // Das Beispielkonto fragt keine KI, sagt das aber dazu.
+        let summary = e.ai_summary(anna.id).unwrap();
+        assert_eq!(summary.source, "Beispiel");
+        assert!(summary.text.contains("Anna Schmidt"));
+        assert!(!summary.note.is_empty());
+        assert!(e.ai_reply(anna.id).unwrap().text.starts_with("Guten Tag"));
+    }
+
+    #[test]
+    fn categories_and_work_state_are_set_and_warn_before_a_double_reply() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let find = |e: &MailEngine| {
+            e.messages("all-inboxes".into(), None)
+                .unwrap()
+                .into_iter()
+                .find(|m| m.sender == "Lager")
+                .unwrap()
+        };
+        let mail = find(&e);
+        assert_eq!(mail.work_state, WorkState::Open);
+
+        // Kategorie mit Leerzeichen und Umlaut setzen und wieder wegnehmen.
+        e.set_category(vec![mail.id], "Büro Süd".into(), true)
+            .unwrap();
+        assert!(find(&e).categories.iter().any(|c| c.name == "Büro Süd"));
+        assert!(e
+            .category_names()
+            .unwrap()
+            .contains(&"Büro Süd".to_string()));
+        assert!(e
+            .sidebar()
+            .unwrap()
+            .iter()
+            .flat_map(|g| g.items.iter())
+            .any(|i| i.title == "Büro Süd"));
+        e.set_category(vec![mail.id], "Büro Süd".into(), false)
+            .unwrap();
+        assert!(!find(&e).categories.iter().any(|c| c.name == "Büro Süd"));
+        assert!(e.set_category(vec![mail.id], "$Junk".into(), true).is_err());
+        assert!(e.set_category(vec![mail.id], " ".into(), true).is_err());
+
+        // In Arbeit: mit eigenem Namen, ohne dass der Stand als Kategorie auftaucht.
+        e.set_team_name("Kai".into()).unwrap();
+        let before = find(&e).categories.len();
+        assert_eq!(
+            e.set_work_state(vec![mail.id], WorkState::InProgress)
+                .unwrap(),
+            "Mail ist in Arbeit"
+        );
+        let row = find(&e);
+        assert_eq!(row.work_state, WorkState::InProgress);
+        assert_eq!(row.handler, "Kai");
+        assert!(row.handled_by_me);
+        assert_eq!(row.categories.len(), before);
+        assert_eq!(e.reply_warning(mail.id).unwrap(), "");
+        assert!(!e
+            .category_names()
+            .unwrap()
+            .iter()
+            .any(|n| n.starts_with("m42.")));
+
+        // Am Rechner von Simone sieht dieselbe Mail anders aus.
+        e.set_team_name("Simone Müller".into()).unwrap();
+        assert!(!find(&e).handled_by_me);
+        assert_eq!(
+            e.reply_warning(mail.id).unwrap(),
+            "Kai bearbeitet diese Mail gerade."
+        );
+        e.set_work_state(vec![mail.id], WorkState::Done).unwrap();
+        let row = find(&e);
+        assert_eq!(
+            (row.work_state, row.handler.as_str()),
+            (WorkState::Done, "Simone Müller")
+        );
+        e.set_work_state(vec![mail.id], WorkState::Open).unwrap();
+        let row = find(&e);
+        assert_eq!(
+            (row.work_state, row.handler.as_str()),
+            (WorkState::Open, "")
+        );
+    }
+
+    #[test]
+    fn order_is_read_from_a_customer_mail() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let inbox = e.messages("all-inboxes".into(), None).unwrap();
+        let anna = inbox.iter().find(|m| m.sender == "Anna Schmidt").unwrap();
+        let order = e.order_from_message(anna.id).unwrap();
+        assert_eq!(order.customer, "Anna Schmidt");
+        assert_eq!(order.email, anna.sender_email);
+        assert_eq!(order.subject, anna.subject);
+        assert!(order.text.contains("Videoüberwachung"));
+        assert!(
+            !order.company.is_empty(),
+            "Firma aus Adressbuch oder Signatur"
+        );
+        assert!(order.received_iso.starts_with("20"));
+        let text = e.order_text(order.clone());
+        assert!(text.starts_with("Kunde: Anna Schmidt\n"));
+        // Ohne eingerichtete Adresse gibt es eine klare Meldung statt eines stillen Fehlers.
+        assert!(!e.order_setup().has_token && e.order_setup().url.is_empty());
+        assert!(matches!(
+            e.send_order(order),
+            Err(Mail42Error::InvalidInput(_))
+        ));
+        assert!(e
+            .set_order_setup("http://leitstand.example/x".into(), String::new())
+            .is_err());
+        let setup = e
+            .set_order_setup(
+                "https://leitstand.example/api/auftraege".into(),
+                String::new(),
+            )
+            .unwrap();
+        assert_eq!(setup.url, "https://leitstand.example/api/auftraege");
+    }
+
+    #[test]
+    fn snoozed_mail_hides_and_comes_back_unread() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let inbox = e.messages("all-inboxes".into(), None).unwrap();
+        let first = inbox[0].id;
+        e.set_read(first, true).unwrap();
+        let until = Local::now().timestamp() + 3600;
+        let said = e.snooze_messages(vec![first], until).unwrap();
+        assert!(said.starts_with("Zurückgestellt bis "), "{said}");
+        assert!(e
+            .messages("all-inboxes".into(), None)
+            .unwrap()
+            .iter()
+            .all(|m| m.id != first));
+        let snoozed = e.messages("smart:snoozed".into(), None).unwrap();
+        assert_eq!(snoozed.len(), 1);
+        assert_eq!(snoozed[0].id, first);
+        let side = e.sidebar().unwrap();
+        assert!(side[0]
+            .items
+            .iter()
+            .any(|i| i.key == "smart:snoozed" && i.unread == 1));
+        assert!(e.snooze_messages(vec![first], 5).is_err());
+
+        // Der Zeitpunkt ist da: wieder im Eingang, ungelesen, und der Eintrag links ist weg.
+        e.store()
+            .snooze(first, Local::now().timestamp() - 1)
+            .unwrap();
+        let back = e.messages("all-inboxes".into(), None).unwrap();
+        let row = back
+            .iter()
+            .find(|m| m.id == first)
+            .expect("wieder im Eingang");
+        assert!(row.unread);
+        assert!(e.sidebar().unwrap()[0]
+            .items
+            .iter()
+            .all(|i| i.key != "smart:snoozed"));
+
+        // Von Hand zurückholen.
+        e.snooze_messages(vec![first], until).unwrap();
+        e.unsnooze_messages(vec![first]).unwrap();
+        assert!(e
+            .messages("all-inboxes".into(), None)
+            .unwrap()
+            .iter()
+            .any(|m| m.id == first));
+    }
+
     #[test]
     fn invitation_is_shown_answered_and_lands_in_the_calendar() {
         let (e, _d) = engine();

@@ -435,6 +435,29 @@ public sealed class CalendarPage : UserControl
             };
             _calendars.Children.Add(button);
         }
+        var servers = new Button
+        {
+            Content = new TextBlock { Text = "Server verbinden …", FontSize = 12.5, Foreground = Ui.Brush(c.textSecondary) },
+            Padding = new Thickness(6, 5, 8, 6),
+            Margin = new Thickness(-6, 8, 0, 0),
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(0),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+        };
+        ToolTipService.SetToolTip(servers, "Kalender von einem Server einbinden und abgleichen");
+        AutomationProperties.SetAutomationId(servers, "CalendarServers");
+        servers.Click += async (_, _) =>
+        {
+            try
+            {
+                if (await ServerDialog.ShowAsync(XamlRoot, ActualTheme)) await LoadAsync();
+            }
+            catch (Exception e)
+            {
+                Log.Write("Server-Dialog: " + e);
+            }
+        };
+        _calendars.Children.Add(servers);
     }
 
     /// <summary>Öffnet den Termin (oder einen neuen ab `start`) und lädt danach neu, wenn sich etwas geändert hat.</summary>

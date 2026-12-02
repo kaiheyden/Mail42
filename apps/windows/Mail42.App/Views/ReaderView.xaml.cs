@@ -130,6 +130,7 @@ public sealed partial class ReaderView : UserControl
         ReplyButtons.Visibility = Visibility.Collapsed;
         PrintButton.Visibility = Visibility.Collapsed;
         EventButton.Visibility = Visibility.Collapsed;
+        OrderButton.Visibility = Visibility.Collapsed;
         MultiText.Text = $"{count} Mails ausgewählt";
         SetLabels(anyUnread, allFlagged);
     }
@@ -164,6 +165,7 @@ public sealed partial class ReaderView : UserControl
         ReplyButtons.Visibility = Visibility.Visible;
         PrintButton.Visibility = Visibility.Visible;
         EventButton.Visibility = Visibility.Visible;
+        OrderButton.Visibility = Visibility.Visible;
         Body.Visibility = Visibility.Visible;
         ErrorText.Visibility = Visibility.Collapsed;
         try
@@ -449,6 +451,24 @@ public sealed partial class ReaderView : UserControl
         catch (Exception ex)
         {
             Log.Write("Termin aus Mail: " + ex);
+            Tell(ex.Message);
+        }
+    }
+
+    /// <summary>„Auftrag aus Mail“: Kunde und Anliegen herauslesen, dann an den Leitstand oder für ES Office kopieren.</summary>
+    private async void Order_Click(object sender, RoutedEventArgs e)
+    {
+        if (_detail == null) return;
+        var id = _detail.id;
+        try
+        {
+            var draft = await AppCore.Run(en => en.OrderFromMessage(id));
+            var said = await OrderDialog.ShowAsync(XamlRoot, ActualTheme, draft);
+            if (said.Length > 0) Tell(said);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Auftrag aus Mail: " + ex);
             Tell(ex.Message);
         }
     }

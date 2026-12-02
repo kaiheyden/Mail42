@@ -117,8 +117,32 @@
                         <x:String>Claude</x:String>
                         <x:String>Eigene KI im Firmennetz</x:String>
                     </ComboBox>
+                    <StackPanel x:Name="AiLocalPanel" Spacing="10">
+                        <TextBox x:Name="AiLocalUrl" MaxWidth="460" HorizontalAlignment="Left" MinWidth="460" Header="Adresse der eigenen KI"
+                                 PlaceholderText="http://server:11434/v1" />
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBox x:Name="AiLocalModel" Width="224" Header="Modell" PlaceholderText="z. B. llama3.1" />
+                            <PasswordBox x:Name="AiLocalKey" Width="224" Header="Schlüssel (nur falls nötig)" />
+                        </StackPanel>
+                    </StackPanel>
+                    <PasswordBox x:Name="AiClaudeKey" Width="460" HorizontalAlignment="Left" Header="Schlüssel für Claude (von console.anthropic.com)" />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Button x:Name="AiSave" Click="AiSave_Click" Content="KI-Verbindung speichern" />
+                        <TextBlock x:Name="AiSetupHint" VerticalAlignment="Center" FontSize="{StaticResource M42Caption}"
+                                   Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap" />
+                    </StackPanel>
                     <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap"
-                               Text="Mit KI sortiert Mail42 den Eingang in „Braucht dich“ und „Alles andere“. Das geschieht im Moment nach festen Regeln auf diesem Gerät. Zusammenfassungen und Antwortvorschläge folgen, sobald eine KI verbunden ist. Ist die KI aus, verlässt keine Mail das Gerät." />
+                               Text="Oben rechts unter „KI“ fasst Mail42 die offene Mail zusammen oder schlägt eine Antwort vor. Nur diese eine Mail geht dafür an die gewählte KI, und nur, wenn du es anstößt. Mit der eigenen KI bleibt alles im Haus. Den Eingang sortiert Mail42 nach festen Regeln auf diesem Gerät. Ist die KI aus, verlässt keine Mail das Gerät." />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Tag="pro" Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="Gemeinsame Postfächer" />
+            <Border Tag="pro" Style="{StaticResource Card}">
+                <StackPanel Spacing="10">
+                    <TextBox x:Name="TeamNameBox" MaxWidth="360" HorizontalAlignment="Left" MinWidth="260" Header="Dein Name im Team"
+                             LostFocus="TeamName_LostFocus" MaxLength="30" PlaceholderText="z. B. Simone" />
+                    <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap"
+                               Text="In einem Postfach wie info@, das mehrere nutzen, zeigt Mail42 an jeder Mail, wer sie bearbeitet oder erledigt hat (Rechtsklick, „Bearbeitung“). Der Stand liegt auf dem Mailserver, alle sehen dasselbe. Ohne Namen steht dort der Name des Kontos." />
                 </StackPanel>
             </Border>
 

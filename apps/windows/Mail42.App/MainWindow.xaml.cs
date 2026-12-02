@@ -1116,6 +1116,35 @@ public sealed partial class MainWindow : Window
     /// „Mails in Ordner sortieren“: Der Kern schlägt für Mails im Posteingang einen Ordner vor.
     /// Verschoben wird erst nach der Bestätigung, und auch dann lässt es sich zurücknehmen.
     /// </summary>
+    private async void AiSummary_Click(object sender, RoutedEventArgs e) => await AskAiAsync(false);
+
+    private async void AiReply_Click(object sender, RoutedEventArgs e) => await AskAiAsync(true);
+
+    /// <summary>Zusammenfassung oder Antwortvorschlag zur offenen Mail.</summary>
+    public async Task AskAiAsync(bool reply)
+    {
+        try
+        {
+            var id = Nav.Content == _mailView && _mailView != null ? _mailView.OpenMailId : 0;
+            if (id == 0)
+            {
+                ShowMessage("Öffne zuerst eine Mail, dann kann die KI sie lesen.");
+                return;
+            }
+            var text = await AiDialog.ShowAsync(Root.XamlRoot, Root.ActualTheme, id, reply);
+            if (text.Length == 0) return;
+            var accounts = await AppCore.Run(e => e.Accounts());
+            var draft = await AppCore.Run(e => e.ReplyDraft(id, false));
+            var own = draft.body.TrimStart('\r', '\n');
+            OpenCompose(draft with { body = own.Length > 0 ? text.TrimEnd() + "\n\n" + own : text.TrimEnd() }, accounts);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("KI-Menü: " + ex);
+            ShowMessage(ex.Message);
+        }
+    }
+
     private async void AiSort_Click(object sender, RoutedEventArgs e) => await ShowFolderSortAsync();
 
     public async Task ShowFolderSortAsync()
@@ -1329,8 +1358,17 @@ public sealed partial class MainWindow : Window
         ToastUndo.IsEnabled = on;
         ToastUndo.Opacity = on ? 1 : 0;
         ToastUndo.MaxWidth = on ? double.PositiveInfinity : 0;
-        if (LaunchOptions.Current.TestHooks) DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, WriteToastState);
+        if (!LaunchOptions.Current.TestHooks) return;
+        // Der Knopf hat seine Breite erst nach dem nächsten Layout: dann noch einmal aufschreiben.
+        if (!_toastStateHooked)
+        {
+            _toastStateHooked = true;
+            ToastUndo.SizeChanged += (_, _) => WriteToastState();
+        }
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, WriteToastState);
     }
+
+    private bool _toastStateHooked;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool ClientToScreen(IntPtr window, ref Windows.Graphics.PointInt32 point);
@@ -1429,6 +1467,12 @@ public sealed partial class MainWindow : Window
                 _ => e.NewDraft(0),
             });
             OpenCompose(draft, accounts);
+            // Gemeinsames Postfach: vor einer doppelten Antwort warnen.
+            if (kind is "reply" or "reply-all")
+            {
+                var warning = await AppCore.Run(e => e.ReplyWarning(messageId));
+                if (warning.Length > 0) ShowMessage(warning + " Sprecht euch ab, bevor zwei Antworten rausgehen.");
+            }
         }
         catch (Exception ex)
         {

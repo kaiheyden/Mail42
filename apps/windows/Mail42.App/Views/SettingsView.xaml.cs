@@ -49,6 +49,8 @@ public sealed partial class SettingsView : UserControl
         SignatureBox.Text = s.signature;
         AiProviderChoice.SelectedIndex = s.aiProvider == AiProvider.Local ? 1 : 0;
         AiProviderChoice.IsEnabled = s.aiEnabled;
+        ShowAiSetup(AppCore.Engine.AiSetup());
+        TeamNameBox.Text = AppCore.Engine.TeamName();
         VersionText.Text = $"Mail42 {typeof(App).Assembly.GetName().Version?.ToString(3)} · Kern {Mail42CoreMethods.CoreVersion()}";
         DataDirText.Text = "Daten liegen lokal in " + AppCore.Engine.DataDir();
         ShowUpdateSetup(AppCore.Engine.UpdateSetup());
@@ -64,6 +66,7 @@ public sealed partial class SettingsView : UserControl
             var row = new Grid { ColumnSpacing = 12 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -95,9 +98,25 @@ public sealed partial class SettingsView : UserControl
             sign.Click += EditSignature_Click;
             Grid.SetColumn(sign, 3);
             row.Children.Add(sign);
+            var away = new Button { Content = "Abwesenheit", Tag = a };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(away, "AccountAway");
+            ToolTipService.SetToolTip(away, "Abwesenheitsnotiz: automatisch antworten, solange du nicht da bist");
+            away.Click += async (_, _) =>
+            {
+                try
+                {
+                    await OutOfOfficeDialog.ShowAsync(XamlRoot, ActualTheme, a);
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("Abwesenheitsnotiz: " + ex);
+                }
+            };
+            Grid.SetColumn(away, 4);
+            row.Children.Add(away);
             var remove = new Button { Content = "Entfernen", Tag = a };
             remove.Click += Remove_Click;
-            Grid.SetColumn(remove, 4);
+            Grid.SetColumn(remove, 5);
             row.Children.Add(remove);
             AccountList.Children.Add(row);
         }
@@ -488,9 +507,56 @@ public sealed partial class SettingsView : UserControl
             signature = SignatureBox.Text.Replace("\r\n", "\n").Replace('\r', '\n').TrimEnd(),
         };
         AiProviderChoice.IsEnabled = s.aiEnabled;
+        ShowAiProvider();
+        AiSetupHint.Text = AppCore.Engine.AiSetup().hint;
         AppCore.Engine.SaveSettings(s);
         // Neue Farben und Schriften sofort anwenden; die Ansichten werden beim nächsten Öffnen neu aufgebaut.
         App.Window?.ApplySettings();
+    }
+
+    private void TeamName_LostFocus(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            AppCore.Engine.SetTeamName(TeamNameBox.Text);
+        }
+        catch (Exception ex)
+        {
+            App.Window?.ShowMessage(ex.Message);
+        }
+    }
+
+    private void ShowAiSetup(AiSetup setup)
+    {
+        ShowAiProvider();
+        AiLocalUrl.Text = setup.localUrl;
+        AiLocalModel.Text = setup.localModel;
+        AiLocalKey.Password = string.Empty;
+        AiClaudeKey.Password = string.Empty;
+        AiLocalKey.PlaceholderText = setup.hasLocalKey ? "Hinterlegt (leer lassen = unverändert)" : string.Empty;
+        AiClaudeKey.PlaceholderText = setup.hasClaudeKey ? "Hinterlegt (leer lassen = unverändert)" : "sk-ant-…";
+        AiSetupHint.Text = setup.hint;
+    }
+
+    /// <summary>Nur die Felder des gewählten Anbieters zeigen.</summary>
+    private void ShowAiProvider()
+    {
+        var local = AiProviderChoice.SelectedIndex == 1;
+        AiLocalPanel.Visibility = local ? Visibility.Visible : Visibility.Collapsed;
+        AiClaudeKey.Visibility = local ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private async void AiSave_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var (url, model, localKey, claudeKey) = (AiLocalUrl.Text, AiLocalModel.Text, AiLocalKey.Password, AiClaudeKey.Password);
+            ShowAiSetup(await AppCore.Run(en => en.SetAiSetup(url, model, localKey, claudeKey)));
+        }
+        catch (Exception ex)
+        {
+            AiSetupHint.Text = ex.Message;
+        }
     }
 
     private async void Snippets_Click(object sender, RoutedEventArgs e)

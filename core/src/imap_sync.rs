@@ -601,6 +601,24 @@ fn push_pending_flags(
         session.uid_store(&set, flag_cmd).map_err(conn_err)?;
         store.lock().unwrap().clear_pending(id)?;
     }
+    // Kategorien und Bearbeitungsstand. Lehnt der Server eigene Schlüsselwörter ab, bleibt es
+    // beim lokalen Stand bis zum nächsten Abgleich; hängen bleibt nichts.
+    let pending = store.lock().unwrap().pending_keywords(account.id)?;
+    for (id, path, uid, keyword, put) in pending {
+        if current.as_deref() != Some(path.as_str()) {
+            if session.select(&path).is_err() {
+                continue;
+            }
+            current = Some(path.clone());
+        }
+        let command = format!("{}FLAGS.SILENT ({keyword})", if put { '+' } else { '-' });
+        match session.uid_store(uid.to_string(), command) {
+            Ok(_) | Err(imap::Error::No(_)) | Err(imap::Error::Bad(_)) => {
+                store.lock().unwrap().clear_pending_keyword(id, &keyword)?;
+            }
+            Err(e) => return Err(conn_err(e)),
+        }
+    }
     Ok(())
 }
 
@@ -678,7 +696,10 @@ fn category_keyword(k: &str) -> Option<String> {
     if k.starts_with('$') || lower == "nonjunk" || lower == "junk" || lower == "notjunk" {
         return None;
     }
-    Some(k.to_string())
+    if crate::team::is_internal(k) {
+        return Some(k.to_string());
+    }
+    Some(crate::team::decode(k))
 }
 
 /// UIDs als kompakte IMAP-Menge („1:5,9,12:14“).

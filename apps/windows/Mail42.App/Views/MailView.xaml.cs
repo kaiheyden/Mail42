@@ -52,6 +52,7 @@ public sealed partial class MailView : UserControl
         (_sort switch { "oldest" => SortOldest, "sender" => SortSender, "subject" => SortSubject, _ => SortNewest }).IsChecked = true;
         _threads = AppCore.Engine.UiState("threads") == "1";
         ThreadsToggle.IsChecked = _threads;
+        FocusToggle.IsChecked = AppCore.Engine.UiState("focus") != "0";
         MessageItem.Compact = ThemeService.Settings.density == Density.Compact;
         MessageItem.PreviewLineCount = int.TryParse(AppCore.Engine.UiState("preview_lines"), out var lines) && lines is >= 0 and <= 3 ? lines : 2;
         (MessageItem.PreviewLineCount switch { 0 => Preview0, 1 => Preview1, 3 => Preview3, _ => Preview2 }).IsChecked = true;
@@ -72,6 +73,9 @@ public sealed partial class MailView : UserControl
         }
         _key = key;
         _search = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
+        if (_search == null) ClearSearchFilters();
+        SearchFilters.Visibility = Ui.Visible(_search != null);
+        UpdateSearchFilters();
         MailboxTitle.Text = await AppCore.Run(e => e.MailboxTitle(key));
         // Anderes Postfach: Auswahl nicht mitnehmen und die Liste auf jeden Fall neu aufbauen.
         await RefreshAsync(selectMessage, replaceSelection: other, rebuild: other);
@@ -95,7 +99,7 @@ public sealed partial class MailView : UserControl
     {
         var version = ++_loadVersion;
         var key = _key;
-        var search = _search;
+        var search = SearchWithFilters();
         try
         {
             var rows = await AppCore.Run(e => e.Messages(key, search));
@@ -124,17 +128,25 @@ public sealed partial class MailView : UserControl
 
     private static bool SameRow(MessageRow row, MessageItem item) =>
         row.id == item.Id && row.unread == item.Unread && row.flagged == item.Flagged && row.answered == item.Row.answered
-        && row.section == item.Row.section && row.dateLabel == item.Row.dateLabel && row.important == item.Row.important
+        && row.section == item.Row.section && row.dateLabel == item.Row.dateLabel && row.important == item.Row.important && row.bulk == item.Row.bulk
         && row.categories.Count == item.Row.categories.Count;
 
     /// <summary>Liste nach dem gewählten Filter (Alle, Ungelesen, Wichtig) und in Gruppen anzeigen.</summary>
     private void ShowItems(ICollection<long> keep)
     {
+        // Fokus-Posteingang: Der Kern kennzeichnet Newsletter und Werbung, sie liegen unter „Sonstige“.
+        var other = _all.Count(i => i.Row.bulk);
+        if (_filter == "other" && other == 0) _filter = "all";
+        ChipOther.Visibility = Ui.Visible(other > 0);
+        ChipOther.Content = other > 0 ? $"Sonstige {other}" : "Sonstige";
+        ChipAll.Content = other > 0 ? "Fokus" : "Alle";
+        UpdateChips();
         _items = _filter switch
         {
             "unread" => _all.Where(i => i.Unread).ToList(),
             "important" => _all.Where(i => i.Row.important).ToList(),
-            _ => _all,
+            "other" => _all.Where(i => i.Row.bulk).ToList(),
+            _ => other > 0 ? _all.Where(i => !i.Row.bulk).ToList() : _all,
         };
         // Der Kern liefert die Zeilen nach Gruppen und neueste zuerst. Andere Reihenfolgen entstehen hier.
         Func<MessageItem, string> section = i => i.Row.section;
@@ -258,6 +270,9 @@ public sealed partial class MailView : UserControl
         if (_items.Count > 0) MessageWindow.Show(this, _items[0]);
     }
 
+    /// <summary>Die Mail, die gerade rechts offen ist (0 = keine).</summary>
+    public long OpenMailId => Reader.CurrentId;
+
     /// <summary>Für die Bildschirmfotos: die offene Mail drucken.</summary>
     public Task PrintOpenMailAsync() => Reader.PrintAsync();
 
@@ -288,6 +303,13 @@ public sealed partial class MailView : UserControl
     private void RowExpand_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is MessageItem item) item.Expanded = !item.Expanded;
+    }
+
+    /// <summary>Schnellaktionen an der Zeile: gelten für genau diese Mail, die Auswahl bleibt, wie sie ist.</summary>
+    private async void RowQuick_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: MessageItem item } button || button.Tag is not string action) return;
+        await RunActionAsync(action, button, new List<MessageItem> { item });
     }
 
     private void Row_PointerEntered(object sender, PointerRoutedEventArgs e)
@@ -385,10 +407,161 @@ public sealed partial class MailView : UserControl
         ShowItems(Selected.Select(i => i.Id).ToHashSet());
     }
 
+    // ---------- Suche eingrenzen ----------
+
+    private bool _withAttachment;
+    private string _period = string.Empty;
+    private string _periodTitle = string.Empty;
+    private string _searchSender = string.Empty;
+    private long _searchAccount;
+    private string _searchAccountTitle = string.Empty;
+
+    /// <summary>Der Suchtext samt den gewählten Eingrenzungen, so wie der Kern ihn versteht.</summary>
+    private string? SearchWithFilters()
+    {
+        if (_search == null) return null;
+        var query = _search;
+        if (_withAttachment) query += " hat:anhang";
+        if (_period.Length > 0) query += " seit:" + _period;
+        if (_searchAccount != 0) query += " konto:" + _searchAccount;
+        if (_searchSender.Length > 0) query += " von:\"" + _searchSender.Replace("\"", string.Empty) + "\"";
+        return query;
+    }
+
+    private void ClearSearchFilters()
+    {
+        _withAttachment = false;
+        _period = _periodTitle = _searchSender = _searchAccountTitle = string.Empty;
+        _searchAccount = 0;
+    }
+
+    private void UpdateSearchFilters()
+    {
+        var colors = ThemeService.For(ActualTheme).colors;
+        void Paint(Button chip, bool active, string text)
+        {
+            chip.Content = text;
+            chip.Background = Ui.Brush(active ? colors.surfaceStrong : colors.list);
+            chip.BorderBrush = Ui.Brush(active ? colors.surfaceStrong : colors.separator);
+            chip.Foreground = Ui.Brush(active ? colors.textPrimary : colors.textSecondary);
+            chip.FontWeight = Ui.Weight(active);
+        }
+        Paint(FilterAttachment, _withAttachment, "Mit Anhang");
+        Paint(FilterPeriod, _period.Length > 0, _period.Length > 0 ? _periodTitle : "Zeitraum");
+        Paint(FilterSender, _searchSender.Length > 0, _searchSender.Length > 0 ? _searchSender : "Absender");
+        Paint(FilterAccount, _searchAccount != 0, _searchAccount != 0 ? _searchAccountTitle : "Konto");
+    }
+
+    private async Task SearchFiltersChangedAsync()
+    {
+        UpdateSearchFilters();
+        await RefreshAsync(replaceSelection: true, rebuild: true);
+    }
+
+    private async void FilterAttachment_Click(object sender, RoutedEventArgs e)
+    {
+        _withAttachment = !_withAttachment;
+        await SearchFiltersChangedAsync();
+    }
+
+    private void FilterPeriod_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new MenuFlyout();
+        foreach (var (value, title) in new[] { ("", "Jederzeit"), ("heute", "Heute"), ("7", "Letzte 7 Tage"), ("30", "Letzte 30 Tage"), ("jahr", "Dieses Jahr") })
+        {
+            var entry = new RadioMenuFlyoutItem { Text = title, IsChecked = _period == value, GroupName = "m42period" };
+            entry.Click += async (_, _) =>
+            {
+                _period = value;
+                _periodTitle = title;
+                await SearchFiltersChangedAsync();
+            };
+            menu.Items.Add(entry);
+        }
+        menu.ShowAt(FilterPeriod);
+    }
+
+    /// <summary>Die häufigsten Absender unter den Treffern zur Auswahl.</summary>
+    private void FilterSender_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new MenuFlyout();
+        var all = new MenuFlyoutItem { Text = "Alle Absender" };
+        all.Click += async (_, _) =>
+        {
+            _searchSender = string.Empty;
+            await SearchFiltersChangedAsync();
+        };
+        menu.Items.Add(all);
+        var names = _all.GroupBy(i => i.Sender).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Take(10).Select(g => g.Key).ToList();
+        if (_searchSender.Length > 0 && !names.Contains(_searchSender)) names.Insert(0, _searchSender);
+        if (names.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
+        foreach (var name in names)
+        {
+            var entry = new MenuFlyoutItem { Text = name };
+            entry.Click += async (_, _) =>
+            {
+                _searchSender = name;
+                await SearchFiltersChangedAsync();
+            };
+            menu.Items.Add(entry);
+        }
+        menu.ShowAt(FilterSender);
+    }
+
+    private async void FilterAccount_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var accounts = await AppCore.Run(en => en.Accounts());
+            var menu = new MenuFlyout();
+            var all = new MenuFlyoutItem { Text = "Alle Konten" };
+            all.Click += async (_, _) =>
+            {
+                _searchAccount = 0;
+                await SearchFiltersChangedAsync();
+            };
+            menu.Items.Add(all);
+            menu.Items.Add(new MenuFlyoutSeparator());
+            foreach (var account in accounts)
+            {
+                var title = account.label.Length > 0 ? account.label : account.email;
+                var entry = new MenuFlyoutItem { Text = title };
+                var id = account.id;
+                entry.Click += async (_, _) =>
+                {
+                    _searchAccount = id;
+                    _searchAccountTitle = title;
+                    await SearchFiltersChangedAsync();
+                };
+                menu.Items.Add(entry);
+            }
+            menu.ShowAt(FilterAccount);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Suche nach Konto: " + ex);
+        }
+    }
+
+    /// <summary>Fokus-Posteingang ein- oder ausschalten; der Kern sortiert, die Liste lädt neu.</summary>
+    private async void Focus_Click(object sender, RoutedEventArgs e)
+    {
+        var value = FocusToggle.IsChecked ? "1" : "0";
+        try
+        {
+            await AppCore.Run(en => en.SetUiState("focus", value));
+            await RefreshAsync(rebuild: true);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Fokus-Posteingang: " + ex);
+        }
+    }
+
     private void UpdateChips()
     {
         var colors = ThemeService.For(ActualTheme).colors;
-        foreach (var chip in new[] { ChipAll, ChipUnread, ChipImportant })
+        foreach (var chip in new[] { ChipAll, ChipOther, ChipUnread, ChipImportant })
         {
             var active = (string)chip.Tag == _filter;
             chip.Background = Ui.Brush(active ? colors.surfaceStrong : colors.list);
@@ -407,6 +580,7 @@ public sealed partial class MailView : UserControl
     {
         SetSplitterHighlight(false);
         UpdateChips();
+        UpdateSearchFilters();
         _ = RefreshAsync(rebuild: true); // Kategorie-Farben passen sich an hell/dunkel an
         _ = Reader.ReloadAsync();
     }
@@ -474,6 +648,37 @@ public sealed partial class MailView : UserControl
                 case "archive":
                     await RelocateAsync(items, e => e.ArchiveMessages(ids));
                     break;
+                case "snooze":
+                    if (_key == "smart:snoozed")
+                    {
+                        await AppCore.Run(e => e.UnsnoozeMessages(ids));
+                        await AfterLeavingAsync(items);
+                        App.Window?.ShowMessage(items.Count == 1 ? "Wieder im Eingang" : $"{items.Count} Mails wieder im Eingang");
+                        break;
+                    }
+                    var times = new MenuFlyout();
+                    foreach (var option in await AppCore.Run(e => e.SendLaterOptions()))
+                    {
+                        var entry = new MenuFlyoutItem { Text = option.label };
+                        var at = option.at;
+                        entry.Click += async (_, _) =>
+                        {
+                            try
+                            {
+                                var said = await AppCore.Run(e => e.SnoozeMessages(ids, at));
+                                await AfterLeavingAsync(items);
+                                App.Window?.ShowMessage(said);
+                            }
+                            catch (Exception ex)
+                            {
+                                Log.Write("Zurückstellen: " + ex);
+                                App.Window?.ShowMessage(ex.Message);
+                            }
+                        };
+                        times.Items.Add(entry);
+                    }
+                    times.ShowAt(anchor ?? List);
+                    break;
                 case "move":
                     var flyout = new MenuFlyout();
                     await AddMoveTargetsAsync(flyout.Items, items);
@@ -522,19 +727,50 @@ public sealed partial class MailView : UserControl
     /// </summary>
     private async Task RelocateAsync(List<MessageItem> items, Func<MailEngine, MoveOutcome> work)
     {
-        var gone = items.Select(i => i.Id).ToHashSet();
-        var last = _items.FindLastIndex(i => gone.Contains(i.Id));
-        var next = _items.Skip(last + 1).FirstOrDefault() ?? _items.Take(Math.Max(last, 0)).LastOrDefault(i => !gone.Contains(i.Id));
+        var stay = StayAfter(items);
         var outcome = await AppCore.Run(work);
         if (outcome.ids.Count == 0)
         {
             App.Window?.ShowMessage(outcome.message);
             return;
         }
-        await RefreshAsync(next?.Id ?? 0, replaceSelection: true);
+        await RefreshAsync(stay, replaceSelection: true);
         FocusSelection();
         App.Window?.ShowMoved(outcome);
-        Relocated?.Invoke(gone);
+        Relocated?.Invoke(items.Select(i => i.Id).ToHashSet());
+    }
+
+    /// <summary>
+    /// Welche Mail ausgewählt sein soll, wenn `items` gleich aus der Liste verschwinden: die bisherige,
+    /// wenn sie bleibt (Schnellaktion an einer anderen Zeile), sonst die nächste darunter.
+    /// </summary>
+    private long StayAfter(List<MessageItem> items)
+    {
+        var gone = items.Select(i => i.Id).ToHashSet();
+        var selected = Selected;
+        if (selected.Count > 0 && !selected.Any(i => gone.Contains(i.Id))) return selected[0].Id;
+        // Nichts war geöffnet (Schnellaktion an der Zeile): Dann öffnet sich auch danach nichts von selbst.
+        if (selected.Count == 0) return 0;
+        var last = _items.FindLastIndex(i => gone.Contains(i.Id));
+        var next = _items.Skip(last + 1).FirstOrDefault() ?? _items.Take(Math.Max(last, 0)).LastOrDefault(i => !gone.Contains(i.Id));
+        return next?.Id ?? 0;
+    }
+
+    /// <summary>Nach dem Zurückstellen oder Zurückholen: Liste und Seitenleiste neu, Auswahl sinnvoll weiter.</summary>
+    private async Task AfterLeavingAsync(List<MessageItem> items)
+    {
+        var stay = StayAfter(items);
+        await RefreshAsync(stay, replaceSelection: true);
+        FocusSelection();
+        Relocated?.Invoke(items.Select(i => i.Id).ToHashSet());
+        // Ist „Zurückgestellt“ leer, verschwindet der Eintrag links: dann zurück in den Eingang.
+        if (_key == "smart:snoozed" && _all.Count == 0 && App.Window != null)
+        {
+            await App.Window.RefreshSidebarAsync();
+            App.Window.Navigate("all-inboxes");
+            return;
+        }
+        App.Window?.SetUnreadCountsChanged();
     }
 
     /// <summary>Tastatur bleibt in der Liste, damit man mit Pfeiltasten und Entf weiterarbeiten kann.</summary>
@@ -696,9 +932,37 @@ public sealed partial class MailView : UserControl
             Add(items.Any(i => !i.Flagged) ? "Markieren" : "Markierung entfernen", "\uE7C1", "toggle-flag");
             menu.Items.Add(new MenuFlyoutSeparator());
             Add("Archivieren", "\uE7B8", "archive");
+            Add(_key == "smart:snoozed" ? "Jetzt zurückholen" : "Zurückstellen", "\uE823", "snooze");
             var move = new MenuFlyoutSubItem { Text = "Verschieben nach", Icon = new FontIcon { Glyph = "\uE8DE" } };
             await AddMoveTargetsAsync(move.Items, items);
             if (move.Items.Count > 0) menu.Items.Add(move);
+            // Kategorien und Bearbeitungsstand liegen auf dem Server, alle im Team sehen sie.
+            var ids = items.Select(i => i.Id).ToList();
+            var categories = new MenuFlyoutSubItem { Text = "Kategorie", Icon = new FontIcon { Glyph = "\uE8EC" } };
+            foreach (var name in await AppCore.Run(en => en.CategoryNames()))
+            {
+                var has = items.All(i => i.Row.categories.Any(c => c.name == name));
+                var entry = new ToggleMenuFlyoutItem { Text = name, IsChecked = has };
+                entry.Click += (_, _) => _ = TeamAsync(en => { en.SetCategory(ids, name, !has); return string.Empty; });
+                categories.Items.Add(entry);
+            }
+            categories.Items.Add(new MenuFlyoutSeparator());
+            var fresh = new MenuFlyoutItem { Text = "Neue Kategorie …" };
+            fresh.Click += (_, _) => _ = NewCategoryAsync(ids);
+            categories.Items.Add(fresh);
+            menu.Items.Add(categories);
+            var work = new MenuFlyoutSubItem { Text = "Bearbeitung", Icon = new FontIcon { Glyph = "\uE77B" } };
+            void Work(string text, WorkState state)
+            {
+                var entry = new MenuFlyoutItem { Text = text };
+                entry.Click += (_, _) => _ = TeamAsync(en => en.SetWorkState(ids, state));
+                work.Items.Add(entry);
+            }
+            Work("Ich übernehme (in Arbeit)", WorkState.InProgress);
+            Work("Erledigt", WorkState.Done);
+            Work("Wieder offen", WorkState.Open);
+            menu.Items.Add(work);
+            menu.Items.Add(new MenuFlyoutSeparator());
             Add(items.Count == 1 ? "Löschen" : $"{items.Count} Mails löschen", "\uE74D", "delete");
             menu.ShowAt(List, new FlyoutShowOptions { Position = position });
         }
@@ -706,6 +970,42 @@ public sealed partial class MailView : UserControl
         {
             Log.Write("Menü: " + ex);
         }
+    }
+
+    /// <summary>Kategorie oder Bearbeitungsstand ändern, Liste neu laden, kurze Meldung zeigen.</summary>
+    private async Task TeamAsync(Func<MailEngine, string> change)
+    {
+        try
+        {
+            var said = await AppCore.Run(change);
+            await RefreshAsync();
+            if (said.Length > 0) App.Window?.ShowMessage(said);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Kategorie oder Bearbeitung: " + ex);
+            App.Window?.ShowMessage(ex.Message);
+        }
+    }
+
+    private async Task NewCategoryAsync(List<long> ids)
+    {
+        var box = new TextBox { PlaceholderText = "Name, z. B. Angebot", MaxLength = 40, Width = 320 };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(box, "NewCategoryName");
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme,
+            Title = "Neue Kategorie",
+            Content = box,
+            PrimaryButtonText = "Anlegen",
+            CloseButtonText = "Abbrechen",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        var name = box.Text.Trim();
+        if (name.Length == 0) return;
+        await TeamAsync(en => { en.SetCategory(ids, name, true); return string.Empty; });
     }
 
     /// <summary>Tastatur wie in Outlook: Entf löscht, Rücktaste archiviert, Strg+Umschalt+V verschiebt, Strg+R antwortet, Strg+Z nimmt zurück.</summary>

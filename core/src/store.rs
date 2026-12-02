@@ -140,6 +140,7 @@ pub(crate) struct MsgRow {
 
 /// (Nachrichten-ID, Ordnerpfad, UID, gelesen, markiert)
 pub(crate) type PendingFlags = (i64, String, u32, bool, bool);
+pub(crate) type PendingKeyword = (i64, String, u32, String, bool);
 
 /// Eine Mail, die lokal schon verschoben ist und auf dem Server noch nachgezogen werden muss.
 #[derive(Debug, Clone)]
@@ -234,6 +235,8 @@ pub(crate) enum MessageFilter {
     Category(String),
     /// Alles mit Anhang, außer Papierkorb und Spam.
     Attachments,
+    /// Zurückgestellte Mails, die sonst nirgends auftauchen.
+    Snoozed,
 }
 
 impl Store {
@@ -366,6 +369,8 @@ impl Store {
                      etag TEXT NOT NULL DEFAULT '',
                      dirty INTEGER NOT NULL DEFAULT 0,
                      deleted INTEGER NOT NULL DEFAULT 0,
+                     raw TEXT NOT NULL DEFAULT '',
+                     override_of TEXT NOT NULL DEFAULT '',
                      UNIQUE(calendar_id, uid)
                  );
                  CREATE INDEX IF NOT EXISTS events_by_time ON events(start_ts);
@@ -396,6 +401,32 @@ impl Store {
                      UNIQUE(book_id, uid)
                  );
                  PRAGMA user_version = 5;
+                 COMMIT;",
+            )?;
+        }
+        if version < 6 {
+            // Zurückgestellte Mails: bis zum Zeitpunkt aus allen Listen ausgeblendet.
+            conn.execute_batch(
+                "BEGIN;
+                 CREATE TABLE IF NOT EXISTS snoozes (
+                     message_id INTEGER PRIMARY KEY,
+                     until INTEGER NOT NULL
+                 );
+                 PRAGMA user_version = 6;
+                 COMMIT;",
+            )?;
+        }
+        if version < 7 {
+            // Kategorien und Bearbeitungsstand, die noch zum Server müssen.
+            conn.execute_batch(
+                "BEGIN;
+                 CREATE TABLE IF NOT EXISTS pending_keywords (
+                     message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+                     keyword TEXT NOT NULL,
+                     put INTEGER NOT NULL,
+                     PRIMARY KEY (message_id, keyword)
+                 );
+                 PRAGMA user_version = 7;
                  COMMIT;",
             )?;
         }
@@ -725,6 +756,23 @@ impl Store {
             )
             .optional()?
             .unwrap_or(false);
+        // Dasselbe gilt für Kategorien und Bearbeitungsstand.
+        let own_keywords: bool = self
+            .conn
+            .query_row(
+                "SELECT 1 FROM pending_keywords WHERE message_id=?1 LIMIT 1",
+                [id],
+                |_| Ok(true),
+            )
+            .optional()?
+            .unwrap_or(false);
+        let kept;
+        let keywords: &[String] = if own_keywords {
+            kept = self.message(id)?.keywords;
+            &[kept][..]
+        } else {
+            keywords
+        };
         if pending {
             self.conn.execute(
                 "UPDATE messages SET answered=?2, keywords=?3 WHERE id=?1",
@@ -787,6 +835,50 @@ impl Store {
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows)
+    }
+
+    /// Schlüsselwörter einer Mail lokal ersetzen (eins pro Eintrag).
+    pub fn set_keywords(&self, id: i64, keywords: &[String]) -> Result<()> {
+        self.conn.execute(
+            "UPDATE messages SET keywords=?2 WHERE id=?1",
+            params![id, keywords.join("\n")],
+        )?;
+        Ok(())
+    }
+
+    /// Ein Schlüsselwort für den Server vormerken: setzen (`put`) oder entfernen.
+    pub fn queue_keyword(&self, id: i64, keyword: &str, put: bool) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO pending_keywords(message_id,keyword,put) VALUES(?1,?2,?3)
+             ON CONFLICT(message_id,keyword) DO UPDATE SET put=excluded.put",
+            params![id, keyword, put],
+        )?;
+        Ok(())
+    }
+
+    /// (Nachrichten-ID, Ordnerpfad, UID, Schlüsselwort, setzen) für ein Konto.
+    pub fn pending_keywords(&self, account_id: i64) -> Result<Vec<PendingKeyword>> {
+        let mut st = self.conn.prepare(
+            "SELECT m.id, f.path, COALESCE(m.orig_uid, m.uid), p.keyword, p.put FROM pending_keywords p
+             JOIN messages m ON m.id=p.message_id
+             JOIN folders f ON f.id=COALESCE(m.orig_folder, m.folder_id)
+             WHERE m.account_id=?1 AND COALESCE(m.orig_uid, m.uid)>0
+             ORDER BY f.path, p.put",
+        )?;
+        let rows = st
+            .query_map([account_id], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    pub fn clear_pending_keyword(&self, id: i64, keyword: &str) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM pending_keywords WHERE message_id=?1 AND keyword=?2",
+            params![id, keyword],
+        )?;
+        Ok(())
     }
 
     pub fn clear_pending(&self, id: i64) -> Result<()> {
@@ -1024,6 +1116,7 @@ impl Store {
             MessageFilter::Attachments => {
                 sql.push_str("m.has_attachments=1 AND f.role NOT IN ('trash','junk')")
             }
+            MessageFilter::Snoozed => sql.push_str("m.id IN (SELECT message_id FROM snoozes)"),
             MessageFilter::Category(name) => {
                 // Schlagwörter stehen zeilenweise in einer Spalte.
                 sql.push_str(
@@ -1032,17 +1125,78 @@ impl Store {
                 args.push(name.clone().into());
             }
         }
+        // Zurückgestelltes bleibt bis zu seinem Zeitpunkt aus allen Listen heraus.
+        if !matches!(filter, MessageFilter::Snoozed | MessageFilter::Ids(_)) {
+            sql.push_str(" AND m.id NOT IN (SELECT message_id FROM snoozes)");
+        }
         if let Some(q) = search.map(str::trim).filter(|q| !q.is_empty()) {
-            let like = format!("%{}%", q.replace(['%', '_'], ""));
-            sql.push_str(" AND (m.subject LIKE ? OR m.from_name LIKE ? OR m.from_email LIKE ? OR m.preview LIKE ?)");
-            for _ in 0..4 {
-                args.push(like.clone().into());
+            let query = crate::search::parse(q, chrono::Local::now());
+            let like = |text: &str| format!("%{}%", text.replace(['%', '_'], ""));
+            if !query.text.is_empty() {
+                sql.push_str(" AND (m.subject LIKE ? OR m.from_name LIKE ? OR m.from_email LIKE ? OR m.preview LIKE ?)");
+                for _ in 0..4 {
+                    args.push(like(&query.text).into());
+                }
+            }
+            for sender in &query.from {
+                sql.push_str(" AND (m.from_name LIKE ? OR m.from_email LIKE ?)");
+                for _ in 0..2 {
+                    args.push(like(sender).into());
+                }
+            }
+            if query.attachment {
+                sql.push_str(" AND m.has_attachments=1");
+            }
+            if query.unread {
+                sql.push_str(" AND m.seen=0");
+            }
+            if let Some(since) = query.since {
+                sql.push_str(" AND m.date>=?");
+                args.push(since.into());
+            }
+            if let Some(account) = query.account {
+                sql.push_str(" AND m.account_id=?");
+                args.push(account.into());
             }
         }
         sql.push_str(&format!(" ORDER BY m.date DESC LIMIT {limit}"));
         let mut st = self.conn.prepare(&sql)?;
         let rows = st
             .query_map(rusqlite::params_from_iter(args), msg_from_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    // ---------- Zurückstellen ----------
+
+    pub fn snooze(&self, id: i64, until: i64) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO snoozes(message_id, until) VALUES(?1, ?2)
+             ON CONFLICT(message_id) DO UPDATE SET until=excluded.until",
+            params![id, until],
+        )?;
+        Ok(())
+    }
+
+    pub fn unsnooze(&self, id: i64) -> Result<bool> {
+        Ok(self
+            .conn
+            .execute("DELETE FROM snoozes WHERE message_id=?1", [id])?
+            > 0)
+    }
+
+    /// Alle zurückgestellten Mails mit ihrem Zeitpunkt, die nächste zuerst.
+    /// Einträge zu Mails, die es nicht mehr gibt, werden dabei aufgeräumt.
+    pub fn snoozes(&self) -> Result<Vec<(i64, i64)>> {
+        self.conn.execute(
+            "DELETE FROM snoozes WHERE message_id NOT IN (SELECT id FROM messages WHERE expunge=0)",
+            [],
+        )?;
+        let mut st = self
+            .conn
+            .prepare("SELECT message_id, until FROM snoozes ORDER BY until")?;
+        let rows = st
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows)
     }
@@ -1073,7 +1227,10 @@ impl Store {
         let mut map = std::collections::BTreeMap::<String, u32>::new();
         for row in st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?)))? {
             let (keywords, seen) = row?;
-            for k in keywords.split('\n').filter(|k| !k.is_empty()) {
+            for k in keywords
+                .split('\n')
+                .filter(|k| !k.is_empty() && !crate::team::is_internal(k))
+            {
                 *map.entry(k.to_string()).or_default() += u32::from(!seen);
             }
         }

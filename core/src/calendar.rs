@@ -83,6 +83,8 @@ pub(crate) struct Ev {
     pub exdates: Vec<i64>,
     pub sequence: i64,
     pub cancelled: bool,
+    /// Bei einer Ausnahme innerhalb einer Serie: der ursprüngliche Zeitpunkt dieses einen Vorkommens.
+    pub recurrence_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -104,6 +106,10 @@ pub(crate) struct Stored {
     pub etag: String,
     pub calendar_name: String,
     pub color: String,
+    /// Der Termin, wie er vom Server kam. Was Mail42 nicht kennt (Erinnerungen, Ausnahmen), bleibt so beim Ändern erhalten.
+    pub raw: String,
+    /// Bei einer Ausnahme: die Kennung der Serie, zu der sie gehört.
+    pub override_of: String,
 }
 
 // ---------- Zeilen lesen (iCalendar und vCard haben dieselbe Form) ----------
@@ -397,6 +403,7 @@ pub(crate) fn parse_ics(text: &str) -> Ics {
             }
             "SEQUENCE" => ev.sequence = line.value.trim().parse().unwrap_or(0),
             "STATUS" => ev.cancelled = line.value.trim().eq_ignore_ascii_case("CANCELLED"),
+            "RECURRENCE-ID" => ev.recurrence_id = parse_time(&line.value).map(|(ts, _)| ts),
             "ORGANIZER" => ev.organizer = person(&line),
             "ATTENDEE" => ev.attendees.push(person(&line)),
             _ => {}
@@ -850,7 +857,7 @@ fn people_from(json: &str) -> Vec<Person> {
 
 const EVENT_COLUMNS: &str = "e.id, e.calendar_id, e.uid, e.title, e.start_ts, e.end_ts, e.all_day, e.location, e.notes,
      e.organizer_name, e.organizer_email, e.attendees, e.rrule, e.exdates, e.sequence, e.my_status, e.href, e.etag,
-     c.name, c.color";
+     c.name, c.color, e.raw, e.override_of";
 
 fn stored(r: &rusqlite::Row<'_>) -> rusqlite::Result<Stored> {
     let exdates: String = r.get(13)?;
@@ -875,7 +882,10 @@ fn stored(r: &rusqlite::Row<'_>) -> rusqlite::Result<Stored> {
             exdates: exdates.split(',').filter_map(|t| t.parse().ok()).collect(),
             sequence: r.get(14)?,
             cancelled: false,
+            recurrence_id: None,
         },
+        raw: r.get(20)?,
+        override_of: r.get(21)?,
         my_status: r.get(15)?,
         href: r.get(16)?,
         etag: r.get(17)?,
@@ -1056,6 +1066,9 @@ pub(crate) fn is_remote(store: &Store, calendar_id: i64) -> bool {
 /// Löscht den Termin. Liegt er auch auf einem Server, verschwindet er dort beim nächsten Abgleich.
 pub(crate) fn delete(store: &Store, id: i64) -> Result<()> {
     let st = get(store, id)?;
+    if !st.override_of.is_empty() {
+        return Err(Mail42Error::InvalidInput(SERIES_EXCEPTION.into()));
+    }
     if is_remote(store, st.calendar_id) && !st.href.is_empty() {
         store
             .conn
@@ -1064,6 +1077,183 @@ pub(crate) fn delete(store: &Store, id: i64) -> Result<()> {
         store.conn.execute("DELETE FROM events WHERE id=?1", [id])?;
     }
     Ok(())
+}
+
+const SERIES_EXCEPTION: &str = "Das ist ein einzelner, verschobener Termin einer Serie vom Server. Solche Ausnahmen lassen sich in Mail42 noch nicht ändern.";
+
+/// Trennt bei einer Ausnahme die Kennung der Serie vom ursprünglichen Zeitpunkt.
+const OVERRIDE_MARK: &str = "#ausnahme-";
+
+/// Legt einen Termin ab, wie er vom Server kam (`raw`). Ausnahmen einer Serie bekommen eine eigene Zeile.
+pub(crate) fn put_from_server(
+    store: &Store,
+    calendar_id: i64,
+    ev: &Ev,
+    href: &str,
+    etag: &str,
+    raw: &str,
+) -> Result<i64> {
+    let (stored_ev, override_of) = match ev.recurrence_id {
+        Some(at) => {
+            let mut single = ev.clone();
+            single.uid = format!("{}{OVERRIDE_MARK}{at}", ev.uid);
+            single.rrule.clear();
+            (single, ev.uid.clone())
+        }
+        None => (ev.clone(), String::new()),
+    };
+    let id = put(store, calendar_id, &stored_ev, "", href, etag, false)?;
+    store.conn.execute(
+        "UPDATE events SET raw=?2, override_of=?3 WHERE id=?1",
+        params![id, raw, override_of],
+    )?;
+    Ok(id)
+}
+
+/// Vorkommen, die durch eine Ausnahme ersetzt sind: je Serie die ursprünglichen Zeitpunkte.
+fn replaced(store: &Store) -> Result<std::collections::HashMap<(i64, String), Vec<i64>>> {
+    let mut st = store.conn.prepare(
+        "SELECT calendar_id, override_of, uid FROM events WHERE override_of<>'' AND deleted=0",
+    )?;
+    let rows = st.query_map([], |r| {
+        Ok((
+            r.get::<_, i64>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+        ))
+    })?;
+    let mut map: std::collections::HashMap<(i64, String), Vec<i64>> = Default::default();
+    for row in rows {
+        let (calendar, master, uid) = row?;
+        if let Some(at) = uid
+            .rsplit_once(OVERRIDE_MARK)
+            .and_then(|(_, t)| t.parse().ok())
+        {
+            map.entry((calendar, master)).or_default().push(at);
+        }
+    }
+    Ok(map)
+}
+
+/// Felder eines Termins, die Mail42 selbst schreibt. Alles andere bleibt beim Ändern erhalten.
+const OWN_EVENT: [&str; 12] = [
+    "UID",
+    "DTSTAMP",
+    "DTSTART",
+    "DTEND",
+    "DURATION",
+    "SUMMARY",
+    "LOCATION",
+    "DESCRIPTION",
+    "RRULE",
+    "EXDATE",
+    "SEQUENCE",
+    "STATUS",
+];
+
+fn line_name(line: &str) -> String {
+    line.split([':', ';'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_uppercase()
+}
+
+/// Der Termin für den Server. Kam er von dort (`raw`), wird nur der geänderte Teil ersetzt:
+/// Erinnerungen, Teilnehmer mit ihren Angaben und Ausnahmen der Serie bleiben stehen.
+pub(crate) fn ics_for_server(st: &Stored, now: i64) -> String {
+    let fresh = write_ics(&st.ev, None, now);
+    if st.raw.is_empty() {
+        return fresh;
+    }
+    // Die neuen Zeilen des Termins, ohne Teilnehmer (die bleiben, wie sie waren).
+    let mut ours: Vec<&str> = vec![];
+    let mut inside = false;
+    let mut keep = false;
+    for line in fresh.split("\r\n") {
+        if line == "BEGIN:VEVENT" {
+            inside = true;
+            continue;
+        }
+        if line == "END:VEVENT" {
+            break;
+        }
+        if !inside {
+            continue;
+        }
+        if !line.starts_with(' ') {
+            keep = !matches!(line_name(line).as_str(), "ORGANIZER" | "ATTENDEE");
+        }
+        if keep {
+            ours.push(line);
+        }
+    }
+    let lines: Vec<&str> = st
+        .raw
+        .split('\n')
+        .map(|l| l.strip_suffix('\r').unwrap_or(l))
+        .collect();
+    let mut out = String::new();
+    let mut done = false;
+    let mut i = 0;
+    while i < lines.len() {
+        let line = lines[i];
+        if !line.eq_ignore_ascii_case("BEGIN:VEVENT") {
+            if !line.is_empty() {
+                out.push_str(line);
+                out.push_str("\r\n");
+            }
+            i += 1;
+            continue;
+        }
+        let end = (i..lines.len())
+            .find(|j| lines[*j].eq_ignore_ascii_case("END:VEVENT"))
+            .unwrap_or(lines.len() - 1);
+        let block = &lines[i + 1..end];
+        let is_override = block.iter().any(|l| line_name(l) == "RECURRENCE-ID");
+        if is_override || done {
+            for l in &lines[i..=end] {
+                out.push_str(l);
+                out.push_str("\r\n");
+            }
+        } else {
+            done = true;
+            out.push_str("BEGIN:VEVENT\r\n");
+            for l in &ours {
+                out.push_str(l);
+                out.push_str("\r\n");
+            }
+            let mut depth = 0;
+            let mut keep = false;
+            for l in block {
+                if l.starts_with(' ') || l.starts_with('\t') {
+                    if keep {
+                        out.push_str(l);
+                        out.push_str("\r\n");
+                    }
+                    continue;
+                }
+                let name = line_name(l);
+                if name == "BEGIN" {
+                    depth += 1;
+                }
+                keep = !l.is_empty() && (depth > 0 || !OWN_EVENT.contains(&name.as_str()));
+                if keep {
+                    out.push_str(l);
+                    out.push_str("\r\n");
+                }
+                if name == "END" {
+                    depth -= 1;
+                }
+            }
+            out.push_str("END:VEVENT\r\n");
+        }
+        i = end + 1;
+    }
+    if done {
+        out
+    } else {
+        fresh
+    }
 }
 
 fn new_uid() -> String {
@@ -1082,7 +1272,17 @@ fn candidates(store: &Store, from: NaiveDate, to: NaiveDate) -> Result<Vec<Store
          WHERE e.deleted=0 AND c.visible=1 AND e.start_ts < ?2 AND (e.rrule<>'' OR e.end_ts > ?1)"
     ))?;
     let rows = st.query_map(params![low, high], stored)?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+    let mut list: Vec<Stored> = rows.collect::<rusqlite::Result<_>>()?;
+    // Wo eine Ausnahme ein Vorkommen ersetzt, fällt das ursprüngliche weg.
+    let replaced = replaced(store)?;
+    if !replaced.is_empty() {
+        for st in &mut list {
+            if let Some(times) = replaced.get(&(st.calendar_id, st.ev.uid.clone())) {
+                st.ev.exdates.extend(times);
+            }
+        }
+    }
+    Ok(list)
 }
 
 /// Alle Termine im Zeitraum, nach Tag sortiert: ganztägige zuerst, dann nach Uhrzeit.
@@ -1253,6 +1453,9 @@ pub(crate) fn save(store: &Store, draft: &EventDraft) -> Result<i64> {
     } else {
         None
     };
+    if previous.as_ref().is_some_and(|p| !p.override_of.is_empty()) {
+        return Err(Mail42Error::InvalidInput(SERIES_EXCEPTION.into()));
+    }
     let (start, end) = if draft.all_day {
         let first = local_naive(draft.start).date();
         let last = local_naive(draft.end.max(draft.start)).date();

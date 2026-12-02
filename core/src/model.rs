@@ -248,8 +248,26 @@ pub struct MessageRow {
     pub section: String,
     /// Für den Filter „Wichtig“: markiert oder wartet auf eine Antwort von dir.
     pub important: bool,
+    /// Fokus-Posteingang: Newsletter oder Werbung, gehört in den Bereich „Sonstige“.
+    /// Nur im Eingang gesetzt und nur, solange der Fokus-Posteingang an ist.
+    pub bulk: bool,
     /// Kennung der Unterhaltung: Mails mit derselben Kennung gehören zusammen (Antworten aufeinander).
     pub thread_id: String,
+    /// Bearbeitungsstand, für gemeinsame Postfächer. Liegt auf dem Server, alle sehen dasselbe.
+    pub work_state: WorkState,
+    /// Wer die Mail bearbeitet oder erledigt hat. Leer = niemand.
+    pub handler: String,
+    /// Ob man selbst diese Person ist.
+    pub handled_by_me: bool,
+}
+
+/// Bearbeitungsstand einer Mail in einem gemeinsamen Postfach.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Enum)]
+pub enum WorkState {
+    #[default]
+    Open,
+    InProgress,
+    Done,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -794,4 +812,94 @@ pub struct Contact {
     /// Buchstabe für die Zwischenüberschrift, „#“ für alles ohne Buchstaben.
     pub section: String,
     pub book_name: String,
+}
+
+/// Eine Verbindung zu einem Server mit Kalendern und Adressbüchern (CalDAV, CardDAV).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct DavConnection {
+    pub id: i64,
+    /// Name des Servers.
+    pub name: String,
+    pub url: String,
+    pub username: String,
+    pub calendars: u32,
+    pub address_books: u32,
+    /// „Abgeglichen vor 3 Minuten“ oder „Noch nicht abgeglichen“.
+    pub last_sync_label: String,
+    /// Warum der letzte Abgleich gescheitert ist. Sonst leer.
+    pub error: String,
+}
+
+/// Abwesenheitsnotiz eines Kontos. Sie liegt auf dem Mailserver und antwortet auch, wenn Mail42 aus ist.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct OutOfOffice {
+    /// Falsch, wenn dieses Konto die Notiz nicht über Mail42 einstellen kann; `hint` sagt, warum.
+    pub supported: bool,
+    /// Ein Satz zur Erklärung für die Oberfläche.
+    pub hint: String,
+    pub active: bool,
+    pub subject: String,
+    pub text: String,
+    /// Erster Tag als `2026-12-20`, leer = ab sofort.
+    pub from_day: String,
+    /// Letzter Tag als `2027-01-06`, leer = bis zum Abschalten.
+    pub until_day: String,
+}
+
+/// „Auftrag aus Mail“: Was Mail42 aus einer Kundenmail für einen Auftrag herausgelesen hat.
+/// Alles lässt sich vor der Übergabe ändern.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct OrderDraft {
+    pub message_id: i64,
+    /// Name des Absenders.
+    pub customer: String,
+    pub company: String,
+    pub email: String,
+    pub phone: String,
+    pub address: String,
+    pub subject: String,
+    /// Das Anliegen: der Text der Mail ohne zitierte ältere Mails.
+    pub text: String,
+    /// Wann die Mail kam, zum Lesen („Dienstag, 1. Dezember 2026 um 19:46“).
+    pub received: String,
+    /// Derselbe Zeitpunkt für Programme (ISO 8601).
+    pub received_iso: String,
+    /// Kennung der Mail (Message-ID), damit der Leitstand doppelte Übergaben erkennt.
+    pub message_header: String,
+    /// Namen der Anhänge.
+    pub attachments: Vec<String>,
+}
+
+/// Wohin „Auftrag aus Mail“ übergibt.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct OrderSetup {
+    /// Adresse auf dem eigenen Server, leer = noch nicht eingerichtet.
+    pub url: String,
+    /// Ob ein Zugangsschlüssel hinterlegt ist (er selbst verlässt den Schlüsselbund nicht).
+    pub has_token: bool,
+}
+
+/// Womit die KI arbeitet. Schlüssel selbst verlassen den Schlüsselbund nicht.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct AiSetup {
+    /// Basisadresse der eigenen KI, z. B. `http://server:11434/v1`. Leer = nicht eingerichtet.
+    pub local_url: String,
+    /// Name des Modells auf der eigenen KI.
+    pub local_model: String,
+    pub has_local_key: bool,
+    pub has_claude_key: bool,
+    /// Ob der gewählte Anbieter alles hat, was er braucht.
+    pub ready: bool,
+    /// Ein Satz dazu, was noch fehlt oder wohin die Mails gehen.
+    pub hint: String,
+}
+
+/// Was die KI zu einer Mail geschrieben hat.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct AiAnswer {
+    pub text: String,
+    /// Wer geantwortet hat, für die Zeile unter dem Text („Claude“, „Eigene KI“, „Beispiel“).
+    pub source: String,
+    /// Ein Hinweis, z. B. dass die Mail zu lang war und gekürzt wurde. Leer = keiner.
+    pub note: String,
 }

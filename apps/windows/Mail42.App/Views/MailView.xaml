@@ -50,6 +50,7 @@
                                 <RadioMenuFlyoutItem x:Name="SortSender" Click="Sort_Click" GroupName="m42sort" Tag="sender" Text="Nach Absender" />
                                 <RadioMenuFlyoutItem x:Name="SortSubject" Click="Sort_Click" GroupName="m42sort" Tag="subject" Text="Nach Betreff" />
                                 <MenuFlyoutSeparator />
+                                <ToggleMenuFlyoutItem x:Name="FocusToggle" Click="Focus_Click" Text="Fokus-Posteingang (Wichtiges oben, Newsletter getrennt)" />
                                 <ToggleMenuFlyoutItem x:Name="ThreadsToggle" Click="Threads_Click" Text="Unterhaltungen zusammenfassen" />
                                 <MenuFlyoutSubItem Text="Vorschau">
                                     <RadioMenuFlyoutItem x:Name="Preview0" Click="Preview_Click" GroupName="m42preview" Tag="0" Text="Nur Betreff" />
@@ -76,8 +77,18 @@
                 </Grid>
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <Button x:Name="ChipAll" Click="Chip_Click" Content="Alle" Style="{StaticResource Chip}" Tag="all" />
+                    <!-- Fokus-Posteingang: Newsletter und Werbung liegen hier, nicht zwischen der Post. -->
+                    <Button x:Name="ChipOther" Click="Chip_Click" Content="Sonstige" Style="{StaticResource Chip}" Tag="other"
+                            ToolTipService.ToolTip="Newsletter und Werbung" Visibility="Collapsed" />
                     <Button x:Name="ChipUnread" Click="Chip_Click" Content="Ungelesen" Style="{StaticResource Chip}" Tag="unread" />
                     <Button x:Name="ChipImportant" Click="Chip_Click" Content="Wichtig" Style="{StaticResource Chip}" Tag="important" />
+                </StackPanel>
+                <!-- Suche eingrenzen: nur in der Trefferliste sichtbar. -->
+                <StackPanel x:Name="SearchFilters" Orientation="Horizontal" Spacing="6" Visibility="Collapsed">
+                    <Button x:Name="FilterAttachment" Click="FilterAttachment_Click" Content="Mit Anhang" Style="{StaticResource Chip}" />
+                    <Button x:Name="FilterPeriod" Click="FilterPeriod_Click" Content="Zeitraum" Style="{StaticResource Chip}" />
+                    <Button x:Name="FilterSender" Click="FilterSender_Click" Content="Absender" Style="{StaticResource Chip}" />
+                    <Button x:Name="FilterAccount" Click="FilterAccount_Click" Content="Konto" Style="{StaticResource Chip}" />
                 </StackPanel>
                 <!-- Mehrere Mails markieren wie in Outlook: Kreis vorn an jeder Mail (erscheint beim Überfahren),
                      Strg+Klick, Umschalt+Klick, Strg+A und hier „Alle auswählen“. -->
@@ -269,6 +280,28 @@
                                 </ItemsControl>
                             </StackPanel>
                         </Grid>
+                            <!-- Schnellaktionen: erscheinen beim Überfahren unten rechts, ohne die Mail zu öffnen. -->
+                            <Border Margin="0,0,8,5" Padding="2" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                    Background="{ThemeResource M42Surface}" BorderBrush="{ThemeResource M42Separator}" BorderThickness="1"
+                                    CornerRadius="9" Visibility="{x:Bind QuickVisibility, Mode=OneWay}">
+                                <StackPanel Orientation="Horizontal" Spacing="1">
+                                <Button Width="28" Height="24" MinWidth="0" MinHeight="0" Padding="0" AutomationProperties.AutomationId="QuickArchive"
+                                        AutomationProperties.Name="Archivieren" Background="Transparent" BorderThickness="0" Click="RowQuick_Click"
+                                        CornerRadius="7" IsTabStop="False" Tag="archive" ToolTipService.ToolTip="Archivieren">
+                                    <FontIcon FontSize="12" Foreground="{ThemeResource M42TextPrimary}" Glyph="&#xE7B8;" />
+                                </Button>
+                                <Button Width="28" Height="24" MinWidth="0" MinHeight="0" Padding="0" AutomationProperties.AutomationId="QuickSnooze"
+                                        AutomationProperties.Name="Zurückstellen" Background="Transparent" BorderThickness="0" Click="RowQuick_Click"
+                                        CornerRadius="7" IsTabStop="False" Tag="snooze" ToolTipService.ToolTip="Zurückstellen">
+                                    <FontIcon FontSize="12" Foreground="{ThemeResource M42TextPrimary}" Glyph="&#xE823;" />
+                                </Button>
+                                <Button Width="28" Height="24" MinWidth="0" MinHeight="0" Padding="0" AutomationProperties.AutomationId="QuickDelete"
+                                        AutomationProperties.Name="Löschen" Background="Transparent" BorderThickness="0" Click="RowQuick_Click"
+                                        CornerRadius="7" IsTabStop="False" Tag="delete" ToolTipService.ToolTip="Löschen">
+                                    <FontIcon FontSize="12" Foreground="{ThemeResource M42TextPrimary}" Glyph="&#xE74D;" />
+                                </Button>
+                                </StackPanel>
+                            </Border>
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>

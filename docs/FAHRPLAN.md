@@ -59,6 +59,16 @@ In dieser Reihenfolge, vor den übrigen Komfortfunktionen:
 
 Ausdrücklich nicht: Tastenkürzel wie in Outlook und Lesebestätigung.
 
+Stand 02.12.2026 früh:
+
+- Kalender und Kontakte: Monatsansicht, Termine, Einladungen zu- und absagen, Termin aus Mail, Adressbuch. Abgleich mit Servern über CalDAV und CardDAV (Nextcloud, mailbox.org, Posteo, Synology …), geprüft gegen einen Testserver. Google- und Microsoft-365-Kalender fehlen noch (brauchen eigene Anmeldung und ein echtes Postfach zum Testen). Geänderte Einzeltermine einer Serie vom Server werden gezeigt, lassen sich aber noch nicht bearbeiten.
+- Schnellaktionen an der Zeile (Archivieren, Zurückstellen, Löschen) und „Zurückgestellt“ in der Seitenleiste. Zurückstellen gilt bisher nur auf diesem Gerät.
+- Fokus-Posteingang: Wichtiges oben, Newsletter und Werbung unter „Sonstige“, im Ansicht-Menü abschaltbar.
+- Suche mit Filtern: Mit Anhang, Zeitraum, Absender, Konto. Wer mag, tippt `von:`, `hat:anhang`, `seit:7`, `ist:ungelesen`.
+- Abwesenheitsnotiz: liegt auf dem Mailserver (ManageSieve), geprüft gegen einen Dovecot-Testserver ohne Verschlüsselung; der verschlüsselte Weg ist gebaut, aber noch nicht gegen einen echten Server gelaufen. Bei Google und Microsoft 365 verweist Mail42 auf das Webmail.
+- Auftrag aus Mail: siehe docs/AUFTRAG-AUS-MAIL.md. Kopieren für ES Office geht sofort, der Leitstand braucht eine Annahmestelle.
+- Einstellungen in Normal und Pro.
+
 ## Entscheidungen zu Updates (Kai, 01.12.2026)
 
 - Den Update-Ordner auf dem Strato-Server richten wir ein.
@@ -68,3 +78,20 @@ Ausdrücklich nicht: Tastenkürzel wie in Outlook und Lesebestätigung.
 ## Außerdem geplant
 
 Echte KI-Anbindung (Claude oder lokale KI, abschaltbar), Anbindung des firmeneigenen Mail-Servers (Vorlagen, Kontakte, geplantes Senden), Exchange/Microsoft 365, sofortige Zustellung (IMAP IDLE), Mac-App, später Android und iOS.
+
+## KI-Knopf (02.12.2026)
+
+Eingebaut (Windows, Kern): Oben rechts unter „KI“ gibt es „Mail zusammenfassen“ und „Antwort vorschlagen“ für die offene Mail. Der Vorschlag lässt sich in ein Antwortfenster übernehmen. In den Einstellungen (Pro, „KI“) wählt man den Anbieter und trägt die Verbindung ein:
+
+- Eigene KI im Firmennetz: Adresse und Modell, über die verbreitete Chat-Schnittstelle (`…/v1/chat/completions`, z. B. Ollama oder LM Studio). Die Mail bleibt im Haus.
+- Claude: eigener Schlüssel von Anthropic. Nur die eine Mail, zu der gefragt wird, geht raus.
+
+Schlüssel liegen im Schlüsselbund von Windows. Ist die KI aus, verlässt keine Mail das Gerät. Das Beispielkonto zeigt nur einen Beispieltext.
+
+Offen: Noch gegen keine echte KI gelaufen (dafür braucht es die Adresse der eigenen KI oder einen Claude-Schlüssel). „Vertrauliche Mails nur an die lokale KI“ ist noch nicht eingebaut, weil es noch keine Kennzeichnung für vertrauliche Mails gibt.
+
+## Gemeinsame Postfächer, erster Schritt (02.12.2026)
+
+Eingebaut (Kern, Windows): Rechtsklick auf eine Mail bietet „Kategorie“ (setzen, wegnehmen, neue anlegen) und „Bearbeitung“ (Ich übernehme, Erledigt, Wieder offen). An der Mail steht dann „In Arbeit · Simone“ oder „Erledigt · Kai“. Wer auf eine Mail antwortet, die jemand anderes bearbeitet, bekommt einen Hinweis. Alles liegt als Schlüsselwort am Server (`m42.stand.…`, `m42.von.…`), der eigene Name steht in den Einstellungen (Pro, „Gemeinsame Postfächer“).
+
+Offen: gegen einen echten Mailserver mit zwei Rechnern erproben; manche Server erlauben keine eigenen Schlüsselwörter. Die Live-Anzeige „hat die Mail gerade offen“ und das Zuweisen an andere fehlen noch.

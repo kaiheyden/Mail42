@@ -89,6 +89,14 @@
                             <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Termin" />
                         </StackPanel>
                     </Button>
+                    <Button x:Name="OrderButton" Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
+                            Click="Order_Click" AutomationProperties.AutomationId="ActionOrder" AutomationProperties.Name="Auftrag"
+                            ToolTipService.ToolTip="Aus dieser Mail einen Auftrag machen (für den Leitstand oder ES Office)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE9D5;" />
+                            <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Auftrag" />
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="PrintButton" Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
                             Click="Print_Click" AutomationProperties.Name="Drucken" ToolTipService.ToolTip="Drucken (Strg+P)">
                         <Button.KeyboardAccelerators>

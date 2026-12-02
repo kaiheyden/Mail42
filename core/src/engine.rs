@@ -1380,40 +1380,7 @@ impl MailEngine {
     /// Bearbeitungsstand setzen. „In Arbeit“ und „Erledigt“ tragen den eigenen Namen ein,
     /// „Offen“ nimmt Stand und Namen wieder weg. Gibt einen Satz für die Meldung zurück.
     pub fn set_work_state(&self, message_ids: Vec<i64>, state: WorkState) -> Result<String> {
-        let own = self.team_name();
-        let s = self.store();
-        let count = message_ids.len();
-        for id in message_ids {
-            let row = s.message(id)?;
-            let account = s.account(row.account_id)?;
-            let me = if own.is_empty() {
-                account.name.clone()
-            } else {
-                own.clone()
-            };
-            let old = crate::team::internal(&row.keywords);
-            let mut new: Vec<String> = vec![];
-            if let Some(atom) = crate::team::state_atom(state) {
-                new.push(atom.to_string());
-                new.push(crate::team::who_atom(&me));
-            }
-            let mut keywords: Vec<String> = row
-                .keywords
-                .split('\n')
-                .filter(|k| !k.is_empty() && !crate::team::is_internal(k))
-                .map(str::to_string)
-                .collect();
-            keywords.extend(new.iter().cloned());
-            s.set_keywords(id, &keywords)?;
-            if account.kind == AccountKind::Imap {
-                for gone in old.iter().filter(|k| !new.contains(k)) {
-                    s.queue_keyword(id, gone, false)?;
-                }
-                for atom in &new {
-                    s.queue_keyword(id, atom, true)?;
-                }
-            }
-        }
+        let count = self.write_work_state(message_ids, state, None)?;
         let what = match state {
             WorkState::Open => "wieder offen",
             WorkState::InProgress => "in Arbeit",
@@ -1423,6 +1390,68 @@ impl MailEngine {
             format!("Mail ist {what}")
         } else {
             format!("{count} Mails sind {what}")
+        })
+    }
+
+    /// Kolleginnen und Kollegen, denen man eine Mail zuweisen kann: alle Namen, die schon an
+    /// einer Mail stehen, und alle, denen von diesem Rechner aus schon etwas zugewiesen wurde.
+    /// Der eigene Name ist nicht dabei.
+    pub fn team_members(&self) -> Result<Vec<String>> {
+        let own = self.team_name();
+        let s = self.store();
+        let mut names: Vec<String> = s
+            .setting("team_members")
+            .unwrap_or_default()
+            .split('\n')
+            .map(str::to_string)
+            .collect();
+        names.extend(s.handlers()?);
+        let mine: Vec<String> = if own.is_empty() {
+            s.accounts()?.into_iter().map(|a| a.name).collect()
+        } else {
+            vec![own]
+        };
+        let mut out: Vec<String> = vec![];
+        for n in names {
+            let n = n.trim().to_string();
+            if n.is_empty()
+                || mine.iter().any(|m| m.eq_ignore_ascii_case(&n))
+                || out.iter().any(|o| o.eq_ignore_ascii_case(&n))
+            {
+                continue;
+            }
+            out.push(n);
+        }
+        out.sort_by_key(|n| n.to_lowercase());
+        Ok(out)
+    }
+
+    /// Weist Mails einer Kollegin oder einem Kollegen zu: Die Mail ist dann „in Arbeit“ und
+    /// trägt deren Namen. Der Name wird für das nächste Mal gemerkt.
+    pub fn assign_messages(&self, message_ids: Vec<i64>, name: String) -> Result<String> {
+        let name = name.trim().to_string();
+        if name.is_empty() || name.chars().count() > 30 || name.contains(['\n', '\r']) {
+            return Err(Mail42Error::InvalidInput(
+                "Bitte einen Namen mit höchstens 30 Zeichen angeben.".into(),
+            ));
+        }
+        let count = self.write_work_state(message_ids, WorkState::InProgress, Some(&name))?;
+        {
+            let s = self.store();
+            let saved = s.setting("team_members").unwrap_or_default();
+            if !saved.split('\n').any(|n| n.eq_ignore_ascii_case(&name)) {
+                let all = if saved.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{saved}\n{name}")
+                };
+                s.set_setting("team_members", &all)?;
+            }
+        }
+        Ok(if count == 1 {
+            format!("Mail ist {name} zugewiesen")
+        } else {
+            format!("{count} Mails sind {name} zugewiesen")
         })
     }
 
@@ -3013,6 +3042,49 @@ impl MailEngine {
 
 /// „Morgen um 08:00“ mitten im Satz: „… bis morgen um 08:00“.
 impl MailEngine {
+    fn write_work_state(
+        &self,
+        message_ids: Vec<i64>,
+        state: WorkState,
+        who: Option<&str>,
+    ) -> Result<usize> {
+        let own = self.team_name();
+        let s = self.store();
+        let count = message_ids.len();
+        for id in message_ids {
+            let row = s.message(id)?;
+            let account = s.account(row.account_id)?;
+            let me = match who {
+                Some(name) => name.to_string(),
+                None if own.is_empty() => account.name.clone(),
+                None => own.clone(),
+            };
+            let old = crate::team::internal(&row.keywords);
+            let mut new: Vec<String> = vec![];
+            if let Some(atom) = crate::team::state_atom(state) {
+                new.push(atom.to_string());
+                new.push(crate::team::who_atom(&me));
+            }
+            let mut keywords: Vec<String> = row
+                .keywords
+                .split('\n')
+                .filter(|k| !k.is_empty() && !crate::team::is_internal(k))
+                .map(str::to_string)
+                .collect();
+            keywords.extend(new.iter().cloned());
+            s.set_keywords(id, &keywords)?;
+            if account.kind == AccountKind::Imap {
+                for gone in old.iter().filter(|k| !new.contains(k)) {
+                    s.queue_keyword(id, gone, false)?;
+                }
+                for atom in &new {
+                    s.queue_keyword(id, atom, true)?;
+                }
+            }
+        }
+        Ok(count)
+    }
+
     fn ask_ai(&self, task: crate::ai::Task, message_id: i64) -> Result<AiAnswer> {
         use crate::ai::Task;
         let settings = self.settings();
@@ -4233,6 +4305,24 @@ mod tests {
             (row.work_state, row.handler.as_str()),
             (WorkState::Open, "")
         );
+
+        // Zuweisen: Die Mail trägt den Namen der Kollegin, der Name wird gemerkt.
+        e.set_team_name("Kai".into()).unwrap();
+        assert!(e.team_members().unwrap().is_empty());
+        assert_eq!(
+            e.assign_messages(vec![mail.id], " Simone Müller ".into())
+                .unwrap(),
+            "Mail ist Simone Müller zugewiesen"
+        );
+        let row = find(&e);
+        assert_eq!(
+            (row.work_state, row.handler.as_str(), row.handled_by_me),
+            (WorkState::InProgress, "Simone Müller", false)
+        );
+        assert_eq!(e.team_members().unwrap(), vec!["Simone Müller"]);
+        e.set_work_state(vec![mail.id], WorkState::Open).unwrap();
+        assert_eq!(e.team_members().unwrap(), vec!["Simone Müller"]);
+        assert!(e.assign_messages(vec![mail.id], "  ".into()).is_err());
     }
 
     #[test]

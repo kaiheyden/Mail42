@@ -979,6 +979,10 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1040,6 +1044,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_archive_messages(IntPtr @ptr,RustBuffer @messageIds,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_assign_messages(IntPtr @ptr,RustBuffer @messageIds,RustBuffer @name,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1423,6 +1431,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_team_members(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_team_name(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1740,6 +1752,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_archive_messages(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_assign_messages(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2123,6 +2139,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_team_members(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_team_name(
     );
 
@@ -2254,6 +2274,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_archive_messages();
             if (checksum != 43031) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_archive_messages` checksum `43031`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_assign_messages();
+            if (checksum != 13495) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_assign_messages` checksum `13495`, library returned `{checksum}`");
             }
         }
         {
@@ -2827,6 +2853,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_team_members();
+            if (checksum != 25748) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_team_members` checksum `25748`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_team_name();
             if (checksum != 50814) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_team_name` checksum `50814`, library returned `{checksum}`");
@@ -3185,6 +3217,12 @@ public interface IMailEngine {
     MoveOutcome ApplyMoves(List<FolderMove> @moves);
     /// <exception cref="Mail42Exception"></exception>
     MoveOutcome ArchiveMessages(List<long> @messageIds);
+    /// <summary>
+    /// Weist Mails einer Kollegin oder einem Kollegen zu: Die Mail ist dann „in Arbeit“ und
+    /// trägt deren Namen. Der Name wird für das nächste Mal gemerkt.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string AssignMessages(List<long> @messageIds, string @name);
     /// <summary>
     /// Inhalt des n-ten Anhangs einer Nachricht (Reihenfolge wie in `MessageDetail.attachments`).
     /// </summary>
@@ -3617,6 +3655,13 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     string SyncCalendars();
     /// <summary>
+    /// Kolleginnen und Kollegen, denen man eine Mail zuweisen kann: alle Namen, die schon an
+    /// einer Mail stehen, und alle, denen von diesem Rechner aus schon etwas zugewiesen wurde.
+    /// Der eigene Name ist nicht dabei.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<string> TeamMembers();
+    /// <summary>
     /// Der eigene Name für „in Bearbeitung von …“. Leer = Name des Kontos.
     /// </summary>
     string TeamName();
@@ -3880,6 +3925,19 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeMoveOutcome.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_archive_messages(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@messageIds), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Weist Mails einer Kollegin oder einem Kollegen zu: Die Mail ist dann „in Arbeit“ und
+    /// trägt deren Namen. Der Name wird für das nächste Mal gemerkt.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string AssignMessages(List<long> @messageIds, string @name) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_assign_messages(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@messageIds), FfiConverterString.INSTANCE.Lower(@name), ref _status)
 )));
     }
     
@@ -5000,6 +5058,20 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_sync_calendars(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Kolleginnen und Kollegen, denen man eine Mail zuweisen kann: alle Namen, die schon an
+    /// einer Mail stehen, und alle, denen von diesem Rechner aus schon etwas zugewiesen wurde.
+    /// Der eigene Name ist nicht dabei.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<string> TeamMembers() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_team_members(thisPtr,  ref _status)
 )));
     }
     

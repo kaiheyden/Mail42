@@ -95,3 +95,4 @@ Offen: Noch gegen keine echte KI gelaufen (dafür braucht es die Adresse der eig
 Eingebaut (Kern, Windows): Rechtsklick auf eine Mail bietet „Kategorie“ (setzen, wegnehmen, neue anlegen) und „Bearbeitung“ (Ich übernehme, Erledigt, Wieder offen). An der Mail steht dann „In Arbeit · Simone“ oder „Erledigt · Kai“. Wer auf eine Mail antwortet, die jemand anderes bearbeitet, bekommt einen Hinweis. Alles liegt als Schlüsselwort am Server (`m42.stand.…`, `m42.von.…`), der eigene Name steht in den Einstellungen (Pro, „Gemeinsame Postfächer“).
 
 Offen: gegen einen echten Mailserver mit zwei Rechnern erproben; manche Server erlauben keine eigenen Schlüsselwörter. Die Live-Anzeige „hat die Mail gerade offen“ und das Zuweisen an andere fehlen noch.
+- Zuweisen (02.12.2026): Rechtsklick, „Bearbeitung“, „Zuweisen an …“. Die Mail steht dann bei allen als „In Arbeit“ mit dem Namen der Kollegin oder des Kollegen. Schon benutzte Namen werden vorgeschlagen.

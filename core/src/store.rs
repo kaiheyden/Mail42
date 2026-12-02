@@ -1237,6 +1237,21 @@ impl Store {
         Ok(map.into_iter().collect())
     }
 
+    /// Namen, die als Bearbeiter an einer Mail stehen.
+    pub fn handlers(&self) -> Result<Vec<String>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT DISTINCT keywords FROM messages WHERE keywords LIKE '%m42.von.%'")?;
+        let mut out = vec![];
+        for row in st.query_map([], |r| r.get::<_, String>(0))? {
+            let who = crate::team::read(&row?).1;
+            if !who.is_empty() && !out.contains(&who) {
+                out.push(who);
+            }
+        }
+        Ok(out)
+    }
+
     pub fn own_addresses(&self) -> Result<std::collections::HashSet<String>> {
         Ok(self
             .accounts()?

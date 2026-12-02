@@ -373,8 +373,9 @@ try {
         # Senden: Das Fenster schließt sich, die Meldung bietet 'Rückgängig' an, und die Mail kommt zurück.
         $window = Reply-Window
         Click (Need (Find-One (ById "SendButton") $window) "Im Schreibfenster fehlt 'Senden'")
+        # Erst nach der Meldung sehen: Sie bleibt nur ein paar Sekunden, die Fenster zu zählen dauert auf langsamen Rechnern.
+        $undo = Need (Wait-For { Toast-Undo } 10) "Nach 'Senden' fehlt der Knopf 'Rückgängig'"
         Need (Wait-For { if ((Compose-Windows).Count -eq 0) { $true } } 8) "Nach 'Senden' ist das Schreibfenster noch offen" | Out-Null
-        $undo = Need (Wait-For { Toast-Undo } 5) "Nach 'Senden' fehlt der Knopf 'Rückgängig'"
         Save-Shot "senden-rueckgaengig.png"
         Click-Undo $undo
         $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 } 8) "'Rückgängig' hat die Mail nicht zurück ins Schreibfenster geholt"

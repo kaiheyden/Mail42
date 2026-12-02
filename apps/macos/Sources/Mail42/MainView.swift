@@ -163,7 +163,7 @@ struct TitleBar: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
-        .frame(height: 50)
+        .frame(height: 48)
         .background(Color.black)
         .environment(\.colorScheme, .dark)
     }
@@ -197,6 +197,8 @@ struct AccountSwitcher: View {
             HStack(spacing: 9) {
                 if let now {
                     AccountMark(title: now.title, color: now.color, logo: now.logo, size: 20)
+                } else {
+                    Image(systemName: "envelope").font(.system(size: 13)).foregroundColor(p.textSecondary)
                 }
                 Text((now?.title ?? "Alle Konten").uppercased())
                     .font(Fonts.ui(12, .medium)).tracking(2.4)
@@ -213,8 +215,8 @@ struct AccountSwitcher: View {
     }
 }
 
-/// Zeichen eines Kontos: das selbst gewählte Logo, sonst bei Google ein „G“ in den vier Farben,
-/// sonst der Anfangsbuchstabe auf der Kontofarbe. Bewusst klein und ruhig.
+/// Zeichen eines Kontos: das selbst gewählte Logo (Einstellungen, „Name und Logo“), sonst der
+/// Anfangsbuchstabe auf der Kontofarbe. Markenlogos zeichnen wir nicht nach. Bewusst klein und ruhig.
 struct AccountMark: View {
     let title: String
     let color: String
@@ -225,12 +227,6 @@ struct AccountMark: View {
         if !logo.isEmpty, let image = NSImage(contentsOfFile: logo) {
             Image(nsImage: image).resizable().aspectRatio(contentMode: .fit).frame(width: size, height: size)
                 .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
-        } else if title.lowercased().contains("google") || title.lowercased().contains("gmail") {
-            Text("G").font(.system(size: size * 0.95, weight: .bold, design: .rounded))
-                .foregroundStyle(AngularGradient(
-                    colors: [Color(hex: "#4285F4"), Color(hex: "#34A853"), Color(hex: "#FBBC05"), Color(hex: "#EA4335"), Color(hex: "#4285F4")],
-                    center: .center, startAngle: .degrees(0), endAngle: .degrees(360)))
-                .frame(width: size, height: size)
         } else {
             let tint = Color(hex: color.isEmpty ? "#8E8E93" : color)
             Text(String(title.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())

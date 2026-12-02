@@ -979,6 +979,7 @@ public sealed partial class MailView : UserControl
         try
         {
             var said = await AppCore.Run(change);
+            App.Window?.PushChangesSoon();
             await RefreshAsync();
             if (said.Length > 0) App.Window?.ShowMessage(said);
         }

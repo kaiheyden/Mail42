@@ -4,7 +4,7 @@
 //! (unverschlüsselt, nur für einen lokalen Testserver). In der CI startet dafür
 //! ein Dovecot, siehe `scripts/test-imap-server.sh`.
 
-use mail42_core::{ImapAccountSettings, Mail42Error, MailEngine, Security};
+use mail42_core::{ImapAccountSettings, Mail42Error, MailEngine, Security, WorkState};
 
 struct Server {
     host: String,
@@ -521,5 +521,105 @@ fn sync_against_real_server() {
         .suggest_contacts("ann".into())
         .iter()
         .any(|c| c.contains("anna@kunde.example")));
+    // Gemeinsames Postfach: Kategorie und Bearbeitungsstand liegen als Schlüsselwörter am Server.
+    imap.append(
+        "INBOX",
+        &mail(
+            "Info <kunde@x.example>",
+            &s.user,
+            "Anfrage Wartung",
+            "Hallo",
+        ),
+    )
+    .finish()
+    .unwrap();
+    assert!(engine.sync_all().errors.is_empty());
+    let subject = "Anfrage Wartung".to_string();
+    let query = format!("SUBJECT \"{subject}\"");
+    let keywords = |imap: &mut imap::Session<imap::Connection>| -> Vec<String> {
+        imap.select("INBOX").unwrap();
+        let uid = *imap.uid_search(&query).unwrap().iter().next().unwrap();
+        let fetched = imap.uid_fetch(uid.to_string(), "FLAGS").unwrap();
+        fetched
+            .iter()
+            .next()
+            .unwrap()
+            .flags()
+            .iter()
+            .filter_map(|f| match f {
+                imap::types::Flag::Custom(c) => Some(c.to_string()),
+                _ => None,
+            })
+            .collect()
+    };
+    let invoice = |engine: &MailEngine| {
+        engine
+            .messages("all-inboxes".into(), None)
+            .unwrap()
+            .into_iter()
+            .find(|m| m.subject == subject)
+            .unwrap()
+    };
+    let id = invoice(&engine).id;
+    engine.set_team_name("Simone Müller".into()).unwrap();
+    engine
+        .set_category(vec![id], "Büro Süd".into(), true)
+        .unwrap();
+    engine
+        .set_work_state(vec![id], WorkState::InProgress)
+        .unwrap();
+    let pushed = engine.push_changes();
+    assert!(pushed.errors.is_empty(), "{:?}", pushed.errors);
+    let on_server = keywords(&mut imap);
+    for expected in [
+        "B=C3=BCro_S=C3=BCd",
+        "m42.stand.inarbeit",
+        "m42.von.Simone_M=C3=BCller",
+    ] {
+        assert!(
+            on_server.iter().any(|k| k.eq_ignore_ascii_case(expected)),
+            "{expected} fehlt: {on_server:?}"
+        );
+    }
+    // Nach dem Abgleich steht alles noch da, lesbar.
+    assert!(engine.sync_all().errors.is_empty());
+    let row = invoice(&engine);
+    assert!(
+        row.categories.iter().any(|c| c.name == "Büro Süd"),
+        "{:?}",
+        row.categories
+    );
+    assert_eq!(row.work_state, WorkState::InProgress);
+    assert_eq!(row.handler, "Simone Müller");
+    assert!(row.handled_by_me);
+
+    // Ein Kollege übernimmt an seinem Rechner: Das kommt hier an und warnt vor doppelter Antwort.
+    let uid = *imap.uid_search(&query).unwrap().iter().next().unwrap();
+    imap.uid_store(uid.to_string(), "-FLAGS (m42.von.Simone_M=C3=BCller)")
+        .unwrap();
+    imap.uid_store(uid.to_string(), "+FLAGS (m42.von.Kai)")
+        .unwrap();
+    assert!(engine.sync_all().errors.is_empty());
+    let row = invoice(&engine);
+    assert_eq!(row.handler, "Kai");
+    assert!(!row.handled_by_me);
+    assert_eq!(
+        engine.reply_warning(id).unwrap(),
+        "Kai bearbeitet diese Mail gerade."
+    );
+
+    // Wieder offen und Kategorie weg: Die Schlüsselwörter verschwinden vom Server.
+    engine.set_work_state(vec![id], WorkState::Open).unwrap();
+    engine
+        .set_category(vec![id], "Büro Süd".into(), false)
+        .unwrap();
+    assert!(engine.push_changes().errors.is_empty());
+    let on_server = keywords(&mut imap);
+    assert!(
+        !on_server
+            .iter()
+            .any(|k| k.to_lowercase().starts_with("m42.") || k.contains("ro_S")),
+        "{on_server:?}"
+    );
     let _ = imap.logout();
 }

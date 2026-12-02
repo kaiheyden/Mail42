@@ -50,7 +50,13 @@ jobs:
 
       - name: Kotlin prüfen (schnell, vor dem langen Bau des Kerns)
         working-directory: apps/android
-        run: gradle --no-daemon :app:compileReleaseKotlin
+        # Maven Central antwortet manchmal mit 429 (zu viele Anfragen): dann kurz warten und noch einmal.
+        run: |
+          for i in 1 2 3; do
+            gradle --no-daemon :app:compileReleaseKotlin && exit 0
+            echo "Versuch $i fehlgeschlagen, neuer Versuch in $((i * 30)) s"; sleep $((i * 30))
+          done
+          exit 1
 
       - name: Kern für Android bauen (arm64 für Telefone, x86_64 für den Emulator)
         run: |

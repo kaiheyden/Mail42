@@ -21,6 +21,9 @@ pub enum Density {
     Compact,
     /// Standard: luftig.
     Comfortable,
+    /// Dazwischen: etwas dichter als luftig, mit einer Zeile Vorschau. Steht absichtlich am Ende,
+    /// damit die Nummern der anderen Werte für ältere Oberflächen gleich bleiben.
+    Medium,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -102,6 +105,7 @@ impl AppSettings {
                 match self.density {
                     Density::Compact => "compact",
                     Density::Comfortable => "comfortable",
+                    Density::Medium => "medium",
                 }
                 .into(),
             ),
@@ -146,6 +150,7 @@ impl AppSettings {
             },
             density: match get("density").as_deref() {
                 Some("compact") => Density::Compact,
+                Some("medium") => Density::Medium,
                 _ => d.density,
             },
             ai_enabled: get("ai_enabled").map(|v| v == "1").unwrap_or(d.ai_enabled),

@@ -258,6 +258,11 @@ final class AppModel: ObservableObject {
             save(s)
             navigate("all-inboxes", select: rows.first?.id ?? 0)
             if rows.count > 1 { mail.expandedRows = [rows[1].id] }
+        case "medium":
+            var s = settings
+            s.density = .medium
+            save(s)
+            navigate("all-inboxes", select: rows.first?.id ?? 0)
         case "collapsed":
             if !sidebarCollapsed { toggleSidebar() }
             navigate("all-inboxes", select: rows.first?.id ?? 0)

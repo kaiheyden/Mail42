@@ -79,10 +79,14 @@ struct SettingsView: View {
                         }
                         .labelsHidden().frame(width: 260)
                     }
-                    toggle("Kompakte Liste (mehr Mails auf einen Blick)", Binding(
-                        get: { app.settings.density == .compact },
-                        set: { on in update { $0.density = on ? .compact : .comfortable } }
-                    ), p)
+                    field("Abstand in der Mailliste", p) {
+                        Picker("", selection: bind(\.density)) {
+                            Text("Luftig").tag(Density.comfortable)
+                            Text("Mittel").tag(Density.medium)
+                            Text("Kompakt").tag(Density.compact)
+                        }
+                        .labelsHidden().frame(width: 260)
+                    }
                     toggle("Seitenleiste in Schwarz (ruhiger, ideal für OLED-Bildschirme)", Binding(
                         get: { app.sidebarBlack }, set: { app.setSidebarBlack($0) }
                     ), p)

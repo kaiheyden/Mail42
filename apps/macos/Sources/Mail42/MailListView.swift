@@ -325,6 +325,8 @@ struct MailRowView: View {
         // Kompakte Liste: zwei Zeilen je Mail, oben Absender und Uhrzeit, darunter „Betreff · Vorschau“.
         // Der kleine Pfeil klappt eine Mail auf.
         let compact = app.settings.density == .compact
+        // Mittel: wie luftig, aber dichter und mit höchstens einer Zeile Vorschau.
+        let medium = app.settings.density == .medium
         let expanded = compact && model.expandedRows.contains(row.id)
         HStack(alignment: .top, spacing: 0) {
             ZStack(alignment: .topLeading) {
@@ -381,7 +383,7 @@ struct MailRowView: View {
                 }
                 if compact ? expanded : model.previewLines > 0 {
                     Text(r.preview).font(Fonts.ui(12.5)).foregroundColor(p.textSecondary)
-                        .lineLimit(compact ? 4 : model.previewLines).lineSpacing(2.5)
+                        .lineLimit(compact ? 4 : medium ? 1 : model.previewLines).lineSpacing(2.5)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 let chips = Self.chips(r)
@@ -400,8 +402,8 @@ struct MailRowView: View {
             .padding(.leading, row.threadChild ? 16 : 0)
         }
         // Kompakt soll dicht sein, aber nicht gequetscht: etwas mehr Luft als der Grundwert vorgibt.
-        .padding(EdgeInsets(top: compact ? 7 : metrics.rowPadding, leading: metrics.gutter,
-                            bottom: compact ? 7 : metrics.rowPadding, trailing: metrics.gutter))
+        .padding(EdgeInsets(top: compact ? 5 : metrics.rowPadding, leading: metrics.gutter,
+                            bottom: compact ? 5 : metrics.rowPadding, trailing: metrics.gutter))
         .background(
             ZStack {
                 RoundedRectangle(cornerRadius: 10).fill(p.rowHover).opacity(hover ? 1 : 0)

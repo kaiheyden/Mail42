@@ -39,6 +39,26 @@ pub(crate) struct ConnectParams<'a> {
     pub credential: &'a Credential,
 }
 
+/// Google und Microsoft lassen Programme nicht mehr mit dem normalen Passwort an das Postfach. Statt der
+/// knappen englischen Meldung des Servers sagt Mail42 dann, was zu tun ist.
+pub(crate) fn password_hint(host: &str, server_text: &str) -> String {
+    let host = host.trim().to_lowercase();
+    if host.ends_with("gmail.com") || host.ends_with("googlemail.com") {
+        return format!(
+            "Google lässt Mail-Programme nicht mit dem normalen Passwort hinein. Lege unter \
+             myaccount.google.com/apppasswords ein App-Passwort an (dafür muss die Bestätigung in zwei \
+             Schritten eingeschaltet sein) und gib dieses 16-stellige Passwort hier ein. ({server_text})"
+        );
+    }
+    if host.ends_with("office365.com") || host.ends_with("outlook.com") {
+        return format!(
+            "Microsoft lässt Mail-Programme meist nicht mit dem normalen Passwort hinein. Nutze die \
+             Anmeldung mit Microsoft oder ein App-Passwort aus deinem Microsoft-Konto. ({server_text})"
+        );
+    }
+    server_text.to_string()
+}
+
 pub(crate) fn connect(p: &ConnectParams<'_>) -> Result<Session<Conn>> {
     if p.host.trim().is_empty() {
         return Err(Mail42Error::InvalidInput("IMAP-Server fehlt".into()));
@@ -65,7 +85,7 @@ pub(crate) fn connect(p: &ConnectParams<'_>) -> Result<Session<Conn>> {
     match p.credential {
         Credential::Password(password) => client
             .login(p.username, password)
-            .map_err(|(e, _)| Mail42Error::Authentication(e.to_string())),
+            .map_err(|(e, _)| Mail42Error::Authentication(password_hint(p.host, &e.to_string()))),
         Credential::Bearer(token) => client
             .authenticate(
                 "XOAUTH2",
@@ -857,5 +877,18 @@ mod tests {
         assert_eq!(detect_role("Entw&APw-rfe", "/", &[]), FolderRole::Drafts);
         assert_eq!(detect_role("Projekte/Sent", "/", &[]), FolderRole::Other);
         assert_eq!(detect_role("Foo", "/", &["sent".into()]), FolderRole::Sent);
+    }
+}
+
+#[cfg(test)]
+mod password_hint_tests {
+    use super::password_hint;
+
+    #[test]
+    fn google_gets_app_password_hint() {
+        let t = password_hint("imap.gmail.com", "Invalid credentials");
+        assert!(t.contains("App-Passwort"));
+        assert!(t.contains("Invalid credentials"));
+        assert_eq!(password_hint("mail.example.de", "nope"), "nope");
     }
 }

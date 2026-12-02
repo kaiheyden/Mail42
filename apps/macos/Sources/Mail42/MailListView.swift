@@ -282,20 +282,26 @@ struct TowelMark: View {
 
     var body: some View {
         let p = palette
-        let line = checked ? p.onAccent.opacity(0.85) : p.textTertiary
-        ZStack {
-            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                .fill(checked ? p.accent : Color.clear)
-            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                .strokeBorder(checked ? p.accent : p.textTertiary, lineWidth: 1)
-            VStack(spacing: 1.5) {
-                Spacer(minLength: 0)
-                Rectangle().fill(line).frame(height: 1)
-                Rectangle().fill(line).frame(height: 1)
+        let color = checked ? p.link : p.textTertiary
+        let stripe = checked ? Color.white.opacity(0.9) : p.textTertiary
+        // Eine kleine Stange, darüber hängt das Handtuch mit zwei Streifen.
+        VStack(spacing: 0) {
+            Capsule().fill(color).frame(width: 14, height: 1.6)
+            ZStack {
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(checked ? p.link : Color.clear)
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .strokeBorder(color, lineWidth: 1)
+                VStack(spacing: 1.6) {
+                    Spacer(minLength: 0)
+                    Rectangle().fill(stripe).frame(height: 1)
+                    Rectangle().fill(stripe).frame(height: 1)
+                }
+                .padding(EdgeInsets(top: 0, leading: 1, bottom: 2.6, trailing: 1))
             }
-            .padding(EdgeInsets(top: 0, leading: 1.5, bottom: 3, trailing: 1.5))
+            .frame(width: 10, height: 12)
         }
-        .frame(width: 9, height: 14)
+        .frame(width: 14, height: 14)
         .animation(.easeOut(duration: 0.15), value: checked)
     }
 }

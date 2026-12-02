@@ -149,7 +149,7 @@ private struct AddAccountSheet: View {
                         HStack(alignment: .top, spacing: 6) {
                             Image(systemName: "info.circle").foregroundColor(p.textSecondary)
                             (Text("Bei Google braucht Mail42 ein App-Passwort, nicht dein normales Passwort. Anlegen unter ")
-                             + Text("myaccount.google.com/apppasswords").foregroundColor(p.accent)
+                             + Text("myaccount.google.com/apppasswords").foregroundColor(p.link)
                              + Text(" (geht nur mit Bestätigung in zwei Schritten)."))
                                 .fixedSize(horizontal: false, vertical: true)
                                 .onTapGesture { NSWorkspace.shared.open(URL(string: "https://myaccount.google.com/apppasswords")!) }

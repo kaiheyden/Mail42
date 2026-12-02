@@ -26,6 +26,8 @@ mod model;
 mod oauth;
 mod order;
 mod outbox;
+#[allow(dead_code)]
+mod pgp;
 mod safety;
 mod search;
 mod secrets;

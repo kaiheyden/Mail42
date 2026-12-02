@@ -96,3 +96,9 @@ Eingebaut (Kern, Windows): Rechtsklick auf eine Mail bietet „Kategorie“ (set
 
 Offen: gegen einen echten Mailserver mit zwei Rechnern erproben; manche Server erlauben keine eigenen Schlüsselwörter. Die Live-Anzeige „hat die Mail gerade offen“ und das Zuweisen an andere fehlen noch.
 - Zuweisen (02.12.2026): Rechtsklick, „Bearbeitung“, „Zuweisen an …“. Die Mail steht dann bei allen als „In Arbeit“ mit dem Namen der Kollegin oder des Kollegen. Schon benutzte Namen werden vorgeschlagen.
+
+## Verschlüsselung, erster Schritt (02.12.2026)
+
+- Der Kern kann OpenPGP: Schlüsselpaar erzeugen, öffentliche Schlüssel lesen und prüfen, Mails verschlüsseln und unterschreiben, verschlüsselte Mails öffnen und Unterschriften prüfen (`core/src/pgp.rs`, Bibliothek rPGP, reines Rust).
+- Erprobt in beide Richtungen gegen GnuPG 2.4 (Probe von Hand: `cargo test -p mail42-core --lib gnupg -- --ignored`).
+- Noch nicht in den Apps sichtbar. Es fehlen: Schlüssel pro Konto im Schlüsselbund ablegen, Schlüssel von Kontakten verwalten, Mails beim Lesen und Senden tatsächlich ver- und entschlüsseln (PGP/MIME), Schloss-Symbol, S/MIME.

@@ -64,6 +64,7 @@ jobs:
           shot eingeklappt-dunkel --view=collapsed --theme=dark --no-intro
           shot kompakt --view=compact --theme=light --no-intro
           shot mittel --view=medium --theme=light --no-intro
+          shot kopf --view=header --theme=light --no-intro
           shot geplant --view=outbox --theme=light --no-intro
           shot einstellungen-pro --view=settings-pro --theme=light --no-intro
           shot kalender --view=calendar --theme=light --no-intro

@@ -196,7 +196,8 @@ struct AccountSwitcher: View {
         } label: {
             HStack(spacing: 9) {
                 if let now {
-                    AccountMark(title: now.title, color: now.color, logo: now.logo, size: 20)
+                    AccountMark(title: now.title, color: now.color, logo: now.logo,
+                                email: app.accountEmails[now.accountId] ?? "", size: 20)
                 } else {
                     Image(systemName: "envelope").font(.system(size: 13)).foregroundColor(p.textSecondary)
                 }
@@ -215,18 +216,58 @@ struct AccountSwitcher: View {
     }
 }
 
-/// Zeichen eines Kontos: das selbst gewählte Logo (Einstellungen, „Name und Logo“), sonst der
-/// Anfangsbuchstabe auf der Kontofarbe. Markenlogos zeichnen wir nicht nach. Bewusst klein und ruhig.
+/// Zeichen eines Kontos: das selbst gewählte Logo (Einstellungen, „Name und Logo“) hat Vorrang. Sonst
+/// das dezente, farbige Zeichen des Anbieters wie in der Android-App (Google: vierfarbiges „G“ aus
+/// Bögen, Microsoft: vier Quadrate), sonst der Anfangsbuchstabe auf der Kontofarbe.
 struct AccountMark: View {
     let title: String
     let color: String
     let logo: String
+    var email: String = ""
     var size: CGFloat = 20
+
+    private var provider: String {
+        let domain = email.split(separator: "@").last.map { $0.lowercased() } ?? ""
+        if !email.contains("@") { return "" }
+        if domain == "gmail.com" || domain == "googlemail.com" { return "google" }
+        if ["outlook.com", "outlook.de", "hotmail.com", "hotmail.de", "live.com", "live.de"].contains(domain) { return "microsoft" }
+        return ""
+    }
 
     var body: some View {
         if !logo.isEmpty, let image = NSImage(contentsOfFile: logo) {
             Image(nsImage: image).resizable().aspectRatio(contentMode: .fit).frame(width: size, height: size)
                 .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+        } else if provider == "google" {
+            Canvas { context, area in
+                let w = min(area.width, area.height)
+                let stroke = w * 0.2
+                let center = CGPoint(x: w / 2, y: w / 2)
+                let radius = (w - stroke) / 2
+                // Bögen im Uhrzeigersinn ab 3 Uhr: Blau, Grün, Gelb, Rot.
+                let arcs: [(String, Double, Double)] = [("#4285F4", 0, 45), ("#34A853", 45, 90), ("#FBBC05", 135, 70), ("#EA4335", 205, 115)]
+                for (hex, start, sweep) in arcs {
+                    var path = Path()
+                    path.addArc(center: center, radius: radius, startAngle: .degrees(start), endAngle: .degrees(start + sweep), clockwise: false)
+                    context.stroke(path, with: .color(Color(hex: hex)), lineWidth: stroke)
+                }
+                // Querbalken des G
+                context.fill(Path(CGRect(x: w / 2, y: w / 2 - stroke / 2, width: w / 2, height: stroke)), with: .color(Color(hex: "#4285F4")))
+            }
+            .frame(width: size * 0.9, height: size * 0.9)
+            .frame(width: size, height: size)
+        } else if provider == "microsoft" {
+            Canvas { context, area in
+                let w = min(area.width, area.height)
+                let gap = w * 0.08
+                let q = (w - gap) / 2
+                let squares: [(String, CGFloat, CGFloat)] = [("#F25022", 0, 0), ("#7FBA00", q + gap, 0), ("#00A4EF", 0, q + gap), ("#FFB900", q + gap, q + gap)]
+                for (hex, x, y) in squares {
+                    context.fill(Path(CGRect(x: x, y: y, width: q, height: q)), with: .color(Color(hex: hex)))
+                }
+            }
+            .frame(width: size * 0.8, height: size * 0.8)
+            .frame(width: size, height: size)
         } else {
             let tint = Color(hex: color.isEmpty ? "#8E8E93" : color)
             Text(String(title.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())

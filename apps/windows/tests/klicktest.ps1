@@ -1358,6 +1358,32 @@ try {
         Need (Wait-For { if (-not (Chip "In Arbeit*")) { $true } } 8) "Nach 'Wieder offen' steht der Stand noch an der Mail" | Out-Null
     }
 
+    Test "Schwarzer Kopf: Konto wechseln und zur Übersicht" {
+        function Switch-Name { Name-Of (Need (Find-One (ById "AccountSwitch") $script:Main) "Im Kopf fehlt der Kontowechsel") }
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Switch-Name) -eq "Konto: Alle Konten") { $true } } 8) "Im Eingang aller Konten steht im Kopf: '$(Switch-Name)'" | Out-Null
+        # Ein Konto wählen: Der Kopf zeigt seinen Namen, die Liste seine Mails.
+        Click (Find-One (ById "AccountSwitch") $script:Main)
+        $pick = Need (Wait-For { (Find-All (ByType $Type::MenuItem)) | Where-Object { $_.Current.AutomationId -like "AccountPick_*" -and $_.Current.AutomationId -ne "AccountPick_all" } | Select-Object -First 1 } 6) "Im Kontowechsel steht kein Konto"
+        $account = Name-Of $pick
+        Activate $pick
+        Need (Wait-For { if ((Switch-Name) -eq "Konto: $account") { $true } } 8) "Nach dem Wechsel steht im Kopf: '$(Switch-Name)' statt '$account'" | Out-Null
+        Need (Wait-For { if ((Get-Rows).Count -ge 3) { $true } } 10) "Nach dem Kontowechsel bleibt die Mailliste leer" | Out-Null
+        Start-Sleep -Milliseconds 500
+        Save-Shot "kopf-schwarz.png"
+        # Zurück zu allen Konten.
+        Click (Find-One (ById "AccountSwitch") $script:Main)
+        Activate (Need (Wait-For { (Find-All (ByType $Type::MenuItem)) | Where-Object { $_.Current.AutomationId -eq "AccountPick_all" } | Select-Object -First 1 } 6) "Im Kontowechsel fehlt 'Alle Konten'")
+        Need (Wait-For { if ((Switch-Name) -eq "Konto: Alle Konten") { $true } } 8) "Nach 'Alle Konten' steht im Kopf: '$(Switch-Name)'" | Out-Null
+        # 'Übersicht' führt zur Startseite.
+        Click (Need (Find-One (ById "OverviewButton") $script:Main) "Im Kopf fehlt 'Übersicht'")
+        Need (Wait-For { if ((Home-Positions).Count -gt 0) { $true } } 10) "'Übersicht' führt nicht zur Startseite" | Out-Null
+        Start-Sleep -Milliseconds 600
+        Save-Shot "kopf-schwarz-start.png"
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 3) { $true } } 10) "Von der Startseite zurück bleibt die Mailliste leer" | Out-Null
+    }
+
     Test "Verschlüsselung: Schlüssel anlegen, Beispiel-Mail zeigt das Schloss" {
         Open-Nav "settings"
         $pro = Need (Wait-For { Find-One (ById "SettingsProToggle") $script:Main } 10) "In den Einstellungen fehlt der Schalter 'Pro-Einstellungen'"

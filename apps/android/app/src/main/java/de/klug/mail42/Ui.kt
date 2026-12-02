@@ -165,7 +165,8 @@ val P: Palette @Composable get() = LocalPalette.current
 
 @Composable
 fun M42Theme(palette: Palette, content: @Composable () -> Unit) {
-    val base = TextStyle(fontFamily = Fonts.ui, color = palette.text)
+    // Ohne feste Farbe: Material-Bausteine (Knöpfe, Meldungen) setzen ihre eigene Textfarbe.
+    val base = TextStyle(fontFamily = Fonts.ui)
     MaterialTheme(
         colorScheme = palette.colorScheme(),
         typography = MaterialTheme.typography.let { t ->

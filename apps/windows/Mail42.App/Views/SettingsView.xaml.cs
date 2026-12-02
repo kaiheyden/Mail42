@@ -50,6 +50,7 @@ public sealed partial class SettingsView : UserControl
         AiProviderChoice.SelectedIndex = s.aiProvider == AiProvider.Local ? 1 : 0;
         AiProviderChoice.IsEnabled = s.aiEnabled;
         ShowAiSetup(AppCore.Engine.AiSetup());
+        TeamNameBox.Text = AppCore.Engine.TeamName();
         VersionText.Text = $"Mail42 {typeof(App).Assembly.GetName().Version?.ToString(3)} · Kern {Mail42CoreMethods.CoreVersion()}";
         DataDirText.Text = "Daten liegen lokal in " + AppCore.Engine.DataDir();
         ShowUpdateSetup(AppCore.Engine.UpdateSetup());
@@ -511,6 +512,18 @@ public sealed partial class SettingsView : UserControl
         AppCore.Engine.SaveSettings(s);
         // Neue Farben und Schriften sofort anwenden; die Ansichten werden beim nächsten Öffnen neu aufgebaut.
         App.Window?.ApplySettings();
+    }
+
+    private void TeamName_LostFocus(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            AppCore.Engine.SetTeamName(TeamNameBox.Text);
+        }
+        catch (Exception ex)
+        {
+            App.Window?.ShowMessage(ex.Message);
+        }
     }
 
     private void ShowAiSetup(AiSetup setup)

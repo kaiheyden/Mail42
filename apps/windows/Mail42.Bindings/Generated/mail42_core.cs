@@ -967,6 +967,18 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1060,6 +1072,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_cancel_outbox(IntPtr @ptr,long @id,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_category_names(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1235,6 +1251,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_reply_warning(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_reset_home_layout(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1303,6 +1323,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_set_category(IntPtr @ptr,RustBuffer @messageIds,RustBuffer @name,sbyte @on,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_set_flagged(IntPtr @ptr,long @messageId,sbyte @flagged,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1339,6 +1363,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_set_team_name(IntPtr @ptr,RustBuffer @name,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_set_ui_state(IntPtr @ptr,RustBuffer @key,RustBuffer @value,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1348,6 +1376,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_set_update_setup(IntPtr @ptr,RustBuffer @url,RustBuffer @channel,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_set_work_state(IntPtr @ptr,RustBuffer @messageIds,RustBuffer @state,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1388,6 +1420,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_sync_calendars(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_team_name(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1739,6 +1775,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_category_names(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_check_update(
     );
 
@@ -1911,6 +1951,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_reply_warning(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_reset_home_layout(
     );
 
@@ -1979,6 +2023,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_category(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_flagged(
     );
 
@@ -2015,6 +2063,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_team_name(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_ui_state(
     );
 
@@ -2024,6 +2076,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_update_setup(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_work_state(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2064,6 +2120,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_sync_calendars(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_team_name(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2242,6 +2302,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_cancel_outbox();
             if (checksum != 1123) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_cancel_outbox` checksum `1123`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_category_names();
+            if (checksum != 22387) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_category_names` checksum `22387`, library returned `{checksum}`");
             }
         }
         {
@@ -2503,6 +2569,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_reply_warning();
+            if (checksum != 50055) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_reply_warning` checksum `50055`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_reset_home_layout();
             if (checksum != 47875) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_reset_home_layout` checksum `47875`, library returned `{checksum}`");
@@ -2605,6 +2677,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_category();
+            if (checksum != 45516) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_category` checksum `45516`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_flagged();
             if (checksum != 29493) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_flagged` checksum `29493`, library returned `{checksum}`");
@@ -2659,6 +2737,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_team_name();
+            if (checksum != 18924) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_team_name` checksum `18924`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_ui_state();
             if (checksum != 12474) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_ui_state` checksum `12474`, library returned `{checksum}`");
@@ -2674,6 +2758,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_update_setup();
             if (checksum != 30908) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_update_setup` checksum `30908`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_work_state();
+            if (checksum != 18958) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_work_state` checksum `18958`, library returned `{checksum}`");
             }
         }
         {
@@ -2734,6 +2824,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_sync_calendars();
             if (checksum != 62832) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_sync_calendars` checksum `62832`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_team_name();
+            if (checksum != 50814) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_team_name` checksum `50814`, library returned `{checksum}`");
             }
         }
         {
@@ -3127,6 +3223,11 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     Draft CancelOutbox(long @id);
     /// <summary>
+    /// Kategorien zur Auswahl: die üblichen und alle, die schon vergeben sind.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<string> CategoryNames();
+    /// <summary>
     /// Fragt den eigenen Server, ob eine andere Version freigegeben ist. `current_version` ist die laufende.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -3322,6 +3423,11 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     Draft ReplyDraft(long @messageId, bool @all);
     /// <summary>
+    /// Warnung vor einer doppelten Antwort: Leer, wenn niemand anderes an der Mail sitzt.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string ReplyWarning(long @messageId);
+    /// <summary>
     /// Zurück zur ruhigen Standard-Startseite.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -3405,6 +3511,11 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     void SetCalendarVisible(long @calendarId, bool @visible);
+    /// <summary>
+    /// Eine Kategorie an Mails setzen oder wegnehmen. Sie liegt auf dem Server, alle sehen sie.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void SetCategory(List<long> @messageIds, string @name, bool @on);
     /// <exception cref="Mail42Exception"></exception>
     void SetFlagged(long @messageId, bool @flagged);
     /// <exception cref="Mail42Exception"></exception>
@@ -3444,6 +3555,8 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     void SetReadMany(List<long> @messageIds, bool @read);
     /// <exception cref="Mail42Exception"></exception>
+    void SetTeamName(string @name);
+    /// <exception cref="Mail42Exception"></exception>
     void SetUiState(string @key, string @value);
     /// <exception cref="Mail42Exception"></exception>
     void SetUndoSendSeconds(uint @seconds);
@@ -3452,6 +3565,12 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     void SetUpdateSetup(string @url, string @channel);
+    /// <summary>
+    /// Bearbeitungsstand setzen. „In Arbeit“ und „Erledigt“ tragen den eigenen Namen ein,
+    /// „Offen“ nimmt Stand und Namen wieder weg. Gibt einen Satz für die Meldung zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string SetWorkState(List<long> @messageIds, WorkState @state);
     AppSettings Settings();
     /// <exception cref="Mail42Exception"></exception>
     List<SidebarSection> Sidebar();
@@ -3497,6 +3616,10 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     string SyncCalendars();
+    /// <summary>
+    /// Der eigene Name für „in Bearbeitung von …“. Leer = Name des Kontos.
+    /// </summary>
+    string TeamName();
     /// <summary>
     /// Prüft Server und Anmeldung, ohne etwas zu speichern.
     /// </summary>
@@ -3850,6 +3973,18 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeDraft.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_cancel_outbox(thisPtr, FfiConverterInt64.INSTANCE.Lower(@id), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Kategorien zur Auswahl: die üblichen und alle, die schon vergeben sind.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<string> CategoryNames() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_category_names(thisPtr,  ref _status)
 )));
     }
     
@@ -4357,6 +4492,18 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Warnung vor einer doppelten Antwort: Leer, wenn niemand anderes an der Mail sitzt.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string ReplyWarning(long @messageId) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_reply_warning(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Zurück zur ruhigen Standard-Startseite.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -4565,6 +4712,19 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     
+    /// <summary>
+    /// Eine Kategorie an Mails setzen oder wegnehmen. Sie liegt auf dem Server, alle sehen sie.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void SetCategory(List<long> @messageIds, string @name, bool @on) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_category(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@messageIds), FfiConverterString.INSTANCE.Lower(@name), FfiConverterBoolean.INSTANCE.Lower(@on), ref _status)
+));
+    }
+    
+    
+    
     /// <exception cref="Mail42Exception"></exception>
     public void SetFlagged(long @messageId, bool @flagged) {
         CallWithPointer(thisPtr =>
@@ -4674,6 +4834,16 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <exception cref="Mail42Exception"></exception>
+    public void SetTeamName(string @name) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_team_name(thisPtr, FfiConverterString.INSTANCE.Lower(@name), ref _status)
+));
+    }
+    
+    
+    
+    /// <exception cref="Mail42Exception"></exception>
     public void SetUiState(string @key, string @value) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
@@ -4704,6 +4874,19 @@ public class MailEngine : IMailEngine, IDisposable {
 ));
     }
     
+    
+    
+    /// <summary>
+    /// Bearbeitungsstand setzen. „In Arbeit“ und „Erledigt“ tragen den eigenen Namen ein,
+    /// „Offen“ nimmt Stand und Namen wieder weg. Gibt einen Satz für die Meldung zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string SetWorkState(List<long> @messageIds, WorkState @state) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_work_state(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@messageIds), FfiConverterTypeWorkState.INSTANCE.Lower(@state), ref _status)
+)));
+    }
     
     
     public AppSettings Settings() {
@@ -4817,6 +5000,17 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_sync_calendars(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Der eigene Name für „in Bearbeitung von …“. Leer = Name des Kontos.
+    /// </summary>
+    public string TeamName() {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_team_name(thisPtr,  ref _status)
 )));
     }
     
@@ -7650,6 +7844,15 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
 /// <param name="thread_id">
 /// Kennung der Unterhaltung: Mails mit derselben Kennung gehören zusammen (Antworten aufeinander).
 /// </param>
+/// <param name="work_state">
+/// Bearbeitungsstand, für gemeinsame Postfächer. Liegt auf dem Server, alle sehen dasselbe.
+/// </param>
+/// <param name="handler">
+/// Wer die Mail bearbeitet oder erledigt hat. Leer = niemand.
+/// </param>
+/// <param name="handled_by_me">
+/// Ob man selbst diese Person ist.
+/// </param>
 public record MessageRow (
     long @id, 
     long @accountId, 
@@ -7689,7 +7892,19 @@ public record MessageRow (
     /// <summary>
     /// Kennung der Unterhaltung: Mails mit derselben Kennung gehören zusammen (Antworten aufeinander).
     /// </summary>
-    string @threadId
+    string @threadId, 
+    /// <summary>
+    /// Bearbeitungsstand, für gemeinsame Postfächer. Liegt auf dem Server, alle sehen dasselbe.
+    /// </summary>
+    WorkState @workState, 
+    /// <summary>
+    /// Wer die Mail bearbeitet oder erledigt hat. Leer = niemand.
+    /// </summary>
+    string @handler, 
+    /// <summary>
+    /// Ob man selbst diese Person ist.
+    /// </summary>
+    bool @handledByMe
 ) {
 }
 
@@ -7716,7 +7931,10 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             @section: FfiConverterString.INSTANCE.Read(stream),
             @important: FfiConverterBoolean.INSTANCE.Read(stream),
             @bulk: FfiConverterBoolean.INSTANCE.Read(stream),
-            @threadId: FfiConverterString.INSTANCE.Read(stream)
+            @threadId: FfiConverterString.INSTANCE.Read(stream),
+            @workState: FfiConverterTypeWorkState.INSTANCE.Read(stream),
+            @handler: FfiConverterString.INSTANCE.Read(stream),
+            @handledByMe: FfiConverterBoolean.INSTANCE.Read(stream)
         );
     }
 
@@ -7740,7 +7958,10 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             + FfiConverterString.INSTANCE.AllocationSize(value.@section)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@important)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@bulk)
-            + FfiConverterString.INSTANCE.AllocationSize(value.@threadId);
+            + FfiConverterString.INSTANCE.AllocationSize(value.@threadId)
+            + FfiConverterTypeWorkState.INSTANCE.AllocationSize(value.@workState)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@handler)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@handledByMe);
     }
 
     public override void Write(MessageRow value, BigEndianStream stream) {
@@ -7763,6 +7984,9 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             FfiConverterBoolean.INSTANCE.Write(value.@important, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@bulk, stream);
             FfiConverterString.INSTANCE.Write(value.@threadId, stream);
+            FfiConverterTypeWorkState.INSTANCE.Write(value.@workState, stream);
+            FfiConverterString.INSTANCE.Write(value.@handler, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@handledByMe, stream);
     }
 }
 
@@ -9872,6 +10096,43 @@ class FfiConverterTypeUnsubscribeWay: FfiConverterRustBuffer<UnsubscribeWay> {
     }
 
     public override void Write(UnsubscribeWay value, BigEndianStream stream) {
+        stream.WriteInt((int)value + 1);
+    }
+}
+
+
+
+
+
+
+
+/// <summary>
+/// Bearbeitungsstand einer Mail in einem gemeinsamen Postfach.
+/// </summary>
+public enum WorkState: int {
+    
+    Open,
+    InProgress,
+    Done
+}
+
+class FfiConverterTypeWorkState: FfiConverterRustBuffer<WorkState> {
+    public static FfiConverterTypeWorkState INSTANCE = new FfiConverterTypeWorkState();
+
+    public override WorkState Read(BigEndianStream stream) {
+        var value = stream.ReadInt() - 1;
+        if (Enum.IsDefined(typeof(WorkState), value)) {
+            return (WorkState)value;
+        } else {
+            throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeWorkState.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(WorkState value) {
+        return 4;
+    }
+
+    public override void Write(WorkState value, BigEndianStream stream) {
         stream.WriteInt((int)value + 1);
     }
 }

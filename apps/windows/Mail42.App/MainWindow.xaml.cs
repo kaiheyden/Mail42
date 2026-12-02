@@ -1467,6 +1467,12 @@ public sealed partial class MainWindow : Window
                 _ => e.NewDraft(0),
             });
             OpenCompose(draft, accounts);
+            // Gemeinsames Postfach: vor einer doppelten Antwort warnen.
+            if (kind is "reply" or "reply-all")
+            {
+                var warning = await AppCore.Run(e => e.ReplyWarning(messageId));
+                if (warning.Length > 0) ShowMessage(warning + " Sprecht euch ab, bevor zwei Antworten rausgehen.");
+            }
         }
         catch (Exception ex)
         {

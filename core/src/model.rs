@@ -253,6 +253,21 @@ pub struct MessageRow {
     pub bulk: bool,
     /// Kennung der Unterhaltung: Mails mit derselben Kennung gehören zusammen (Antworten aufeinander).
     pub thread_id: String,
+    /// Bearbeitungsstand, für gemeinsame Postfächer. Liegt auf dem Server, alle sehen dasselbe.
+    pub work_state: WorkState,
+    /// Wer die Mail bearbeitet oder erledigt hat. Leer = niemand.
+    pub handler: String,
+    /// Ob man selbst diese Person ist.
+    pub handled_by_me: bool,
+}
+
+/// Bearbeitungsstand einer Mail in einem gemeinsamen Postfach.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Enum)]
+pub enum WorkState {
+    #[default]
+    Open,
+    InProgress,
+    Done,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]

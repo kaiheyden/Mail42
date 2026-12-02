@@ -28,6 +28,14 @@ public sealed class MessageItem : INotifyPropertyChanged
         Categories = row.categories
             .Select(c => new CategoryChip(c.name, Ui.Brush(c.color, (byte)(dark ? 60 : 34)), CategoryText(c.color, dark)))
             .ToList();
+        // Bearbeitungsstand aus gemeinsamen Postfächern: wer dran ist oder wer es erledigt hat.
+        if (row.workState != WorkState.Open)
+        {
+            var done = row.workState == WorkState.Done;
+            var color = done ? "#3C9A5F" : "#C98A00";
+            var who = row.handler.Length == 0 ? string.Empty : row.handledByMe ? " · ich" : " · " + row.handler;
+            Categories.Insert(0, new CategoryChip((done ? "Erledigt" : "In Arbeit") + who, Ui.Brush(color, (byte)(dark ? 60 : 34)), CategoryText(color, dark)));
+        }
     }
 
     public MessageRow Row { get; }

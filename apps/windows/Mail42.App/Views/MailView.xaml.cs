@@ -936,6 +936,33 @@ public sealed partial class MailView : UserControl
             var move = new MenuFlyoutSubItem { Text = "Verschieben nach", Icon = new FontIcon { Glyph = "\uE8DE" } };
             await AddMoveTargetsAsync(move.Items, items);
             if (move.Items.Count > 0) menu.Items.Add(move);
+            // Kategorien und Bearbeitungsstand liegen auf dem Server, alle im Team sehen sie.
+            var ids = items.Select(i => i.Id).ToList();
+            var categories = new MenuFlyoutSubItem { Text = "Kategorie", Icon = new FontIcon { Glyph = "\uE8EC" } };
+            foreach (var name in await AppCore.Run(en => en.CategoryNames()))
+            {
+                var has = items.All(i => i.Row.categories.Any(c => c.name == name));
+                var entry = new ToggleMenuFlyoutItem { Text = name, IsChecked = has };
+                entry.Click += (_, _) => _ = TeamAsync(en => { en.SetCategory(ids, name, !has); return string.Empty; });
+                categories.Items.Add(entry);
+            }
+            categories.Items.Add(new MenuFlyoutSeparator());
+            var fresh = new MenuFlyoutItem { Text = "Neue Kategorie …" };
+            fresh.Click += (_, _) => _ = NewCategoryAsync(ids);
+            categories.Items.Add(fresh);
+            menu.Items.Add(categories);
+            var work = new MenuFlyoutSubItem { Text = "Bearbeitung", Icon = new FontIcon { Glyph = "\uE77B" } };
+            void Work(string text, WorkState state)
+            {
+                var entry = new MenuFlyoutItem { Text = text };
+                entry.Click += (_, _) => _ = TeamAsync(en => en.SetWorkState(ids, state));
+                work.Items.Add(entry);
+            }
+            Work("Ich übernehme (in Arbeit)", WorkState.InProgress);
+            Work("Erledigt", WorkState.Done);
+            Work("Wieder offen", WorkState.Open);
+            menu.Items.Add(work);
+            menu.Items.Add(new MenuFlyoutSeparator());
             Add(items.Count == 1 ? "Löschen" : $"{items.Count} Mails löschen", "\uE74D", "delete");
             menu.ShowAt(List, new FlyoutShowOptions { Position = position });
         }
@@ -943,6 +970,42 @@ public sealed partial class MailView : UserControl
         {
             Log.Write("Menü: " + ex);
         }
+    }
+
+    /// <summary>Kategorie oder Bearbeitungsstand ändern, Liste neu laden, kurze Meldung zeigen.</summary>
+    private async Task TeamAsync(Func<MailEngine, string> change)
+    {
+        try
+        {
+            var said = await AppCore.Run(change);
+            await RefreshAsync();
+            if (said.Length > 0) App.Window?.ShowMessage(said);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Kategorie oder Bearbeitung: " + ex);
+            App.Window?.ShowMessage(ex.Message);
+        }
+    }
+
+    private async Task NewCategoryAsync(List<long> ids)
+    {
+        var box = new TextBox { PlaceholderText = "Name, z. B. Angebot", MaxLength = 40, Width = 320 };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(box, "NewCategoryName");
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme,
+            Title = "Neue Kategorie",
+            Content = box,
+            PrimaryButtonText = "Anlegen",
+            CloseButtonText = "Abbrechen",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        var name = box.Text.Trim();
+        if (name.Length == 0) return;
+        await TeamAsync(en => { en.SetCategory(ids, name, true); return string.Empty; });
     }
 
     /// <summary>Tastatur wie in Outlook: Entf löscht, Rücktaste archiviert, Strg+Umschalt+V verschiebt, Strg+R antwortet, Strg+Z nimmt zurück.</summary>

@@ -1261,6 +1261,40 @@ try {
         }
     }
 
+    Test "Gemeinsames Postfach: Mail übernehmen und wieder freigeben" {
+        function Right-Click($element) {
+            $r = $element.Current.BoundingRectangle
+            [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null
+            [M42Input]::SetCursorPos([int]($r.Left + $r.Width / 2), [int]($r.Top + $r.Height / 2)) | Out-Null
+            Start-Sleep -Milliseconds 200
+            [M42Input]::mouse_event(0x8, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 60
+            [M42Input]::mouse_event(0x10, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 400
+        }
+        function Chip([string]$like) {
+            (Find-All (ByType $Type::Text) $script:Main) | Where-Object { (Name-Of $_) -like $like } | Select-Object -First 1
+        }
+        function Work([string]$entry) {
+            $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "Lager*" } | Select-Object -First 1 } 10) "Die Mail vom Lager steht nicht im Eingang"
+            Right-Click $row
+            Activate (Need (Menu-Entry "Bearbeitung") "Im Rechtsklick-Menü fehlt 'Bearbeitung'")
+            Activate (Need (Menu-Entry $entry) "Unter 'Bearbeitung' fehlt '$entry'")
+        }
+        Open-Nav "all-inboxes"
+        Click (Need (Wait-For { Find-One (ById "ChipAll") $script:Main } 10) "Über der Liste fehlt 'Fokus'")
+        Start-Sleep -Milliseconds 500
+        if (Chip "In Arbeit*") { throw "Schon vor dem Übernehmen steht 'In Arbeit' an einer Mail" }
+        Work "Ich übernehme*"
+        Need (Wait-For { Chip "In Arbeit*ich" } 8) "Nach dem Übernehmen steht nicht 'In Arbeit · ich' an der Mail" | Out-Null
+        Start-Sleep -Milliseconds 300
+        Save-Shot "in-arbeit.png"
+        Work "Erledigt"
+        Need (Wait-For { Chip "Erledigt*" } 8) "Nach 'Erledigt' steht der Stand nicht an der Mail" | Out-Null
+        Work "Wieder offen"
+        Need (Wait-For { if (-not (Chip "Erledigt*") -and -not (Chip "In Arbeit*")) { $true } } 8) "Nach 'Wieder offen' steht der Stand noch an der Mail" | Out-Null
+    }
+
     Test "Klick auf die 42 öffnet das Mini-Spiel" {
         $state = Join-Path $script:DataDir "game-state.txt"
         Remove-Item $state -ErrorAction SilentlyContinue

@@ -140,6 +140,7 @@ pub(crate) struct MsgRow {
 
 /// (Nachrichten-ID, Ordnerpfad, UID, gelesen, markiert)
 pub(crate) type PendingFlags = (i64, String, u32, bool, bool);
+pub(crate) type PendingKeyword = (i64, String, u32, String, bool);
 
 /// Eine Mail, die lokal schon verschoben ist und auf dem Server noch nachgezogen werden muss.
 #[derive(Debug, Clone)]
@@ -412,6 +413,20 @@ impl Store {
                      until INTEGER NOT NULL
                  );
                  PRAGMA user_version = 6;
+                 COMMIT;",
+            )?;
+        }
+        if version < 7 {
+            // Kategorien und Bearbeitungsstand, die noch zum Server müssen.
+            conn.execute_batch(
+                "BEGIN;
+                 CREATE TABLE IF NOT EXISTS pending_keywords (
+                     message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+                     keyword TEXT NOT NULL,
+                     put INTEGER NOT NULL,
+                     PRIMARY KEY (message_id, keyword)
+                 );
+                 PRAGMA user_version = 7;
                  COMMIT;",
             )?;
         }
@@ -741,6 +756,23 @@ impl Store {
             )
             .optional()?
             .unwrap_or(false);
+        // Dasselbe gilt für Kategorien und Bearbeitungsstand.
+        let own_keywords: bool = self
+            .conn
+            .query_row(
+                "SELECT 1 FROM pending_keywords WHERE message_id=?1 LIMIT 1",
+                [id],
+                |_| Ok(true),
+            )
+            .optional()?
+            .unwrap_or(false);
+        let kept;
+        let keywords: &[String] = if own_keywords {
+            kept = self.message(id)?.keywords;
+            &[kept][..]
+        } else {
+            keywords
+        };
         if pending {
             self.conn.execute(
                 "UPDATE messages SET answered=?2, keywords=?3 WHERE id=?1",
@@ -803,6 +835,50 @@ impl Store {
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows)
+    }
+
+    /// Schlüsselwörter einer Mail lokal ersetzen (eins pro Eintrag).
+    pub fn set_keywords(&self, id: i64, keywords: &[String]) -> Result<()> {
+        self.conn.execute(
+            "UPDATE messages SET keywords=?2 WHERE id=?1",
+            params![id, keywords.join("\n")],
+        )?;
+        Ok(())
+    }
+
+    /// Ein Schlüsselwort für den Server vormerken: setzen (`put`) oder entfernen.
+    pub fn queue_keyword(&self, id: i64, keyword: &str, put: bool) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO pending_keywords(message_id,keyword,put) VALUES(?1,?2,?3)
+             ON CONFLICT(message_id,keyword) DO UPDATE SET put=excluded.put",
+            params![id, keyword, put],
+        )?;
+        Ok(())
+    }
+
+    /// (Nachrichten-ID, Ordnerpfad, UID, Schlüsselwort, setzen) für ein Konto.
+    pub fn pending_keywords(&self, account_id: i64) -> Result<Vec<PendingKeyword>> {
+        let mut st = self.conn.prepare(
+            "SELECT m.id, f.path, COALESCE(m.orig_uid, m.uid), p.keyword, p.put FROM pending_keywords p
+             JOIN messages m ON m.id=p.message_id
+             JOIN folders f ON f.id=COALESCE(m.orig_folder, m.folder_id)
+             WHERE m.account_id=?1 AND COALESCE(m.orig_uid, m.uid)>0
+             ORDER BY f.path, p.put",
+        )?;
+        let rows = st
+            .query_map([account_id], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    pub fn clear_pending_keyword(&self, id: i64, keyword: &str) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM pending_keywords WHERE message_id=?1 AND keyword=?2",
+            params![id, keyword],
+        )?;
+        Ok(())
     }
 
     pub fn clear_pending(&self, id: i64) -> Result<()> {
@@ -1151,7 +1227,10 @@ impl Store {
         let mut map = std::collections::BTreeMap::<String, u32>::new();
         for row in st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?)))? {
             let (keywords, seen) = row?;
-            for k in keywords.split('\n').filter(|k| !k.is_empty()) {
+            for k in keywords
+                .split('\n')
+                .filter(|k| !k.is_empty() && !crate::team::is_internal(k))
+            {
                 *map.entry(k.to_string()).or_default() += u32::from(!seen);
             }
         }

@@ -1351,6 +1351,57 @@ try {
         Need (Wait-For { if (-not (Chip "In Arbeit*")) { $true } } 8) "Nach 'Wieder offen' steht der Stand noch an der Mail" | Out-Null
     }
 
+    Test "Verschlüsselung: Schlüssel anlegen, Beispiel-Mail zeigt das Schloss" {
+        Open-Nav "settings"
+        $pro = Need (Wait-For { Find-One (ById "SettingsProToggle") $script:Main } 10) "In den Einstellungen fehlt der Schalter 'Pro-Einstellungen'"
+        if (Find-One (ById "PgpImport") $script:Main) { throw "Normal zeigt schon die Verschlüsselung, die nur zu Pro gehört" }
+        $pro.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        $state = Need (Wait-For { Find-One (ById "PgpState0") $script:Main } 8) "Pro zeigt den Abschnitt 'Verschlüsselung' nicht"
+        if ((Name-Of $state) -ne "Noch kein Schlüssel") { throw "Vor dem Anlegen steht am Konto: '$(Name-Of $state)'" }
+        # Schlüssel anlegen: Danach steht der Fingerabdruck am Konto, und der Knopf kopiert den öffentlichen Schlüssel.
+        Click (Need (Find-One (ById "PgpCreate0") $script:Main) "Am Konto fehlt 'Schlüssel anlegen'")
+        Need (Wait-For { $s = Find-One (ById "PgpState0") $script:Main; if ($s -and (Name-Of $s) -like "Schlüssel ???? ????*") { $s } } 10) "Nach dem Anlegen steht kein Fingerabdruck am Konto" | Out-Null
+        $copy = Need (Wait-For { Find-One (ById "PgpCopy0") $script:Main } 6) "Nach dem Anlegen fehlt 'Öffentlichen Schlüssel kopieren'"
+        try { [System.Windows.Forms.Clipboard]::Clear() } catch { }
+        Click $copy
+        $key = Wait-For { $c = ""; try { $c = [System.Windows.Forms.Clipboard]::GetText() } catch { }; if ($c -like "-----BEGIN PGP PUBLIC KEY BLOCK-----*") { $c } } 6
+        Need $key "In der Zwischenablage steht nicht der öffentliche Schlüssel" | Out-Null
+        if ($key -like "*PRIVATE*") { throw "In der Zwischenablage steht ein geheimer Schlüssel" }
+        # Schlüssel aufnehmen: Unsinn wird abgelehnt, das Fenster lässt sich schließen.
+        Click (Need (Find-One (ById "PgpImport") $script:Main) "Der Knopf 'Schlüssel eines Kontakts aufnehmen' fehlt")
+        $box = Need (Wait-For { Find-One (ById "PgpImportText") $script:Main } 8) "Das Fenster zum Aufnehmen erscheint nicht"
+        $take = Need (Find-One (Both (ByType $Type::Button) (ByName "Aufnehmen")) $script:Main) "Im Fenster fehlt 'Aufnehmen'"
+        if ($take.Current.IsEnabled) { throw "'Aufnehmen' ist ohne Text schon anklickbar" }
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main) "Im Fenster fehlt 'Abbrechen'")
+        Need (Wait-For { if (-not (Find-One (ById "PgpImportText") $script:Main)) { $true } } 6) "Das Fenster zum Aufnehmen schließt sich nicht" | Out-Null
+        # Beispiel-Mail: liegt danach im Eingang, öffnet sich von selbst und zeigt das Schloss.
+        $example = Need (Find-One (ById "PgpExample") $script:Main) "Am Demo-Postfach fehlt 'Beispiel-Mail schicken'"
+        Click $example
+        Need (Wait-For { (Find-All (ByType $Type::Text) $script:Main) | Where-Object { (Name-Of $_) -like "Mail42 Beispiel*" } | Select-Object -First 1 } 10) "Der Schlüssel des Beispiel-Absenders steht nicht unter 'Schlüssel von Kontakten'" | Out-Null
+        try { (Find-One (ById "PgpImport") $script:Main).GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView() } catch { }
+        Start-Sleep -Milliseconds 500
+        Save-Shot "verschluesselung-einstellungen.png"
+        $pro.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        Open-Nav "all-inboxes"
+        Click (Need (Wait-For { Find-One (ById "ChipAll") $script:Main } 10) "Über der Liste fehlt 'Fokus'")
+        $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "Mail42 Beispiel*" } | Select-Object -First 1 } 10) "Die Beispiel-Mail steht nicht im Eingang"
+        Open-Row $row | Out-Null
+        $note = Need (Wait-For { Find-One (ById "ProtectionText") $script:Main } 8) "Über der verschlüsselten Mail fehlt das Schloss"
+        if ((Name-Of $note) -notlike "*verschlüsselt*Unterschrift von Mail42 Beispiel*gültig*") { throw "Am Schloss steht: '$(Name-Of $note)'" }
+        Start-Sleep -Milliseconds 800
+        Save-Shot "verschluesselte-mail.png"
+        # Eine gewöhnliche Mail zeigt kein Schloss.
+        $other = Need ((Get-Rows) | Where-Object { (Name-Of $_) -like "Lager*" } | Select-Object -First 1) "Die Mail vom Lager steht nicht im Eingang"
+        Open-Row $other | Out-Null
+        Need (Wait-For { if (-not (Find-One (ById "ProtectionText") $script:Main)) { $true } } 6) "Auch die gewöhnliche Mail zeigt ein Schloss" | Out-Null
+        # Aufräumen: Die Beispiel-Mail wieder löschen, damit spätere Tests den Eingang wie gewohnt vorfinden.
+        $row = Need ((Get-Rows) | Where-Object { (Name-Of $_) -like "Mail42 Beispiel*" } | Select-Object -First 1) "Die Beispiel-Mail ist verschwunden"
+        $name = Name-Of $row
+        Open-Row $row | Out-Null
+        Click (Need (Find-One (ById "ActionDelete") $script:Main) "Knopf 'Löschen' fehlt")
+        Need (Wait-For { if (-not (Find-Row $name)) { $true } } 8) "Die gelöschte Beispiel-Mail steht noch in der Liste" | Out-Null
+    }
+
     Test "Klick auf die 42 öffnet das Mini-Spiel" {
         $state = Join-Path $script:DataDir "game-state.txt"
         Remove-Item $state -ErrorAction SilentlyContinue

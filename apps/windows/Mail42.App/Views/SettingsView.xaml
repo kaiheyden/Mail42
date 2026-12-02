@@ -146,6 +146,19 @@
                 </StackPanel>
             </Border>
 
+            <TextBlock Tag="pro" Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="Verschlüsselung" />
+            <Border Tag="pro" Style="{StaticResource Card}">
+                <StackPanel Spacing="12">
+                    <!-- Die Zeilen baut SettingsView.xaml.cs: ein Schlüssel je Konto, darunter die Schlüssel von Kontakten. -->
+                    <StackPanel x:Name="PgpList" Spacing="10" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button AutomationProperties.AutomationId="PgpImport" Click="PgpImport_Click" Content="Schlüssel eines Kontakts aufnehmen …" />
+                    </StackPanel>
+                    <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap"
+                               Text="Mit einem Schlüssel (OpenPGP) kann dir jemand Mails schicken, die nur du lesen kannst. Gib dafür deinen öffentlichen Schlüssel weiter. Der geheime Teil bleibt im Schlüsselbund von Windows. Mail42 öffnet verschlüsselte Mails beim Lesen von selbst und zeigt ein Schloss. Verschlüsselt senden kommt als Nächstes." />
+                </StackPanel>
+            </Border>
+
             <TextBlock Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="Konten" />
             <Border Style="{StaticResource Card}">
                 <StackPanel Spacing="10">

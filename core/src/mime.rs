@@ -132,6 +132,12 @@ pub(crate) fn summarize(raw: &[u8], fallback_date: i64) -> Parsed {
 
 fn preview_text(m: &Message<'_>) -> String {
     let text = m.body_text(0).map(|t| t.into_owned()).unwrap_or_default();
+    // Verschlüsselte Mails zeigen in der Liste keinen Buchstabensalat.
+    if mail_parser::MimeHeaders::is_content_type(m, "multipart", "encrypted")
+        || text.contains("-----BEGIN PGP MESSAGE-----")
+    {
+        return "Verschlüsselte Mail".into();
+    }
     let mut out = String::new();
     for line in text.lines() {
         let l = line.trim();

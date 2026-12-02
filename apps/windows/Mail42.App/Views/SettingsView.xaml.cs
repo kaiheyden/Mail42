@@ -121,10 +121,194 @@ public sealed partial class SettingsView : UserControl
             AccountList.Children.Add(row);
         }
         DemoButton.Visibility = Ui.Visible(!accounts.Any(a => a.kind == AccountKind.Demo));
+        await LoadPgpAsync(accounts);
         if (accounts.Count == 0)
         {
             AccountList.Children.Add(new TextBlock { Text = "Noch kein Konto eingerichtet.", Opacity = 0.65 });
         }
+    }
+
+    // ---------- Verschlüsselung ----------
+
+    private async Task LoadPgpAsync(IReadOnlyList<Account>? accounts = null)
+    {
+        try
+        {
+            accounts ??= await AppCore.Run(en => en.Accounts());
+            var keys = await AppCore.Run(en => en.PgpKeys());
+            PgpList.Children.Clear();
+            var index = 0;
+            foreach (var a in accounts)
+            {
+                var own = keys.FirstOrDefault(k => k.own && k.accountId == a.id);
+                var row = new Grid { ColumnSpacing = 12 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                text.Children.Add(new TextBlock { Text = a.label, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+                var state = new TextBlock
+                {
+                    Text = own == null ? "Noch kein Schlüssel" : "Schlüssel " + own.fingerprintPretty,
+                    FontSize = 12,
+                    Opacity = 0.65,
+                    TextWrapping = TextWrapping.Wrap,
+                    IsTextSelectionEnabled = own != null,
+                };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(state, "PgpState" + index);
+                text.Children.Add(state);
+                row.Children.Add(text);
+                if (a.kind == AccountKind.Demo)
+                {
+                    var example = new Button { Content = "Beispiel-Mail schicken", Tag = a, VerticalAlignment = VerticalAlignment.Center };
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(example, "PgpExample");
+                    ToolTipService.SetToolTip(example, "Legt eine verschlüsselte Mail ins Demo-Postfach, damit du das Schloss einmal siehst");
+                    example.Click += PgpExample_Click;
+                    Grid.SetColumn(example, 1);
+                    row.Children.Add(example);
+                }
+                var main = new Button { Tag = a, VerticalAlignment = VerticalAlignment.Center };
+                if (own == null)
+                {
+                    main.Content = "Schlüssel anlegen";
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(main, "PgpCreate" + index);
+                    main.Click += PgpCreate_Click;
+                }
+                else
+                {
+                    main.Content = "Öffentlichen Schlüssel kopieren";
+                    main.Tag = own;
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(main, "PgpCopy" + index);
+                    main.Click += PgpCopy_Click;
+                }
+                Grid.SetColumn(main, 2);
+                row.Children.Add(main);
+                PgpList.Children.Add(row);
+                index++;
+            }
+            if (accounts.Count == 0)
+            {
+                PgpList.Children.Add(new TextBlock { Text = "Richte zuerst ein Konto ein.", Opacity = 0.65 });
+            }
+            var others = keys.Where(k => !k.own).ToList();
+            if (others.Count > 0)
+            {
+                PgpList.Children.Add(new TextBlock { Text = "Schlüssel von Kontakten", FontSize = 12, Opacity = 0.65, Margin = new Thickness(0, 6, 0, 0) });
+            }
+            foreach (var key in others)
+            {
+                var row = new Grid { ColumnSpacing = 12 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                text.Children.Add(new TextBlock { Text = key.userId, TextTrimming = TextTrimming.CharacterEllipsis });
+                text.Children.Add(new TextBlock { Text = key.fingerprintPretty, FontSize = 12, Opacity = 0.65, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+                row.Children.Add(text);
+                var remove = new Button { Content = "Entfernen", Tag = key, VerticalAlignment = VerticalAlignment.Center };
+                remove.Click += PgpRemove_Click;
+                Grid.SetColumn(remove, 1);
+                row.Children.Add(remove);
+                PgpList.Children.Add(row);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Schlüssel anzeigen: " + ex);
+        }
+    }
+
+    /// <summary>Etwas mit Schlüsseln tun, die Liste neu zeigen und kurz sagen, was passiert ist.</summary>
+    private async Task PgpAsync(Func<MailEngine, string> action)
+    {
+        try
+        {
+            var said = await AppCore.Run(action);
+            await LoadPgpAsync();
+            if (said.Length > 0) App.Window?.ShowMessage(said);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Schlüssel: " + ex);
+            App.Window?.ShowMessage(ex.Message);
+        }
+    }
+
+    private async void PgpCreate_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: Account account }) return;
+        await PgpAsync(en => { en.PgpCreateKey(account.id); return "Schlüssel angelegt"; });
+    }
+
+    private async void PgpCopy_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: PgpKey key }) return;
+        try
+        {
+            var text = await AppCore.Run(en => en.PgpPublicText(key.fingerprint));
+            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            package.SetText(text);
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+            Windows.ApplicationModel.DataTransfer.Clipboard.Flush();
+            App.Window?.ShowMessage("Öffentlicher Schlüssel kopiert. Du kannst ihn in eine Mail einfügen.");
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Schlüssel kopieren: " + ex);
+            App.Window?.ShowMessage("Der Schlüssel ließ sich nicht kopieren.");
+        }
+    }
+
+    private async void PgpExample_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: Account account }) return;
+        await PgpAsync(en => { en.PgpExampleMail(account.id); return "Die Beispiel-Mail liegt im Eingang des Demo-Postfachs"; });
+        if (App.Window != null) await App.Window.RefreshSidebarAsync();
+    }
+
+    private async void PgpRemove_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: PgpKey key }) return;
+        await PgpAsync(en => { en.PgpRemoveKey(key.fingerprint); return "Schlüssel entfernt"; });
+    }
+
+    private async void PgpImport_Click(object sender, RoutedEventArgs e)
+    {
+        var box = new TextBox
+        {
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.NoWrap,
+            Width = 440,
+            Height = 180,
+            FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+            FontSize = 12,
+            PlaceholderText = "-----BEGIN PGP PUBLIC KEY BLOCK-----",
+        };
+        ScrollViewer.SetVerticalScrollBarVisibility(box, ScrollBarVisibility.Auto);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(box, "PgpImportText");
+        var panel = new StackPanel { Spacing = 10 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Füge hier den öffentlichen Schlüssel ein, den dir dein Kontakt geschickt hat. Vergleiche danach am besten kurz am Telefon den Fingerabdruck.",
+            TextWrapping = TextWrapping.Wrap,
+            Width = 440,
+            Opacity = 0.7,
+        });
+        panel.Children.Add(box);
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme,
+            Title = "Schlüssel aufnehmen",
+            Content = panel,
+            PrimaryButtonText = "Aufnehmen",
+            CloseButtonText = "Abbrechen",
+            DefaultButton = ContentDialogButton.Primary,
+            IsPrimaryButtonEnabled = false,
+        };
+        box.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = box.Text.Trim().Length > 0;
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        var text = box.Text.Replace("\r", "\n");
+        await PgpAsync(en => "Schlüssel von " + en.PgpImportPublic(text).userId + " aufgenommen");
     }
 
     private async void Remove_Click(object sender, RoutedEventArgs e)

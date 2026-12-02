@@ -1623,6 +1623,66 @@ impl MailEngine {
         s.delete_pgp_key(&fingerprint)
     }
 
+    /// Legt eine verschlüsselte, unterschriebene Beispiel-Mail ins Demo-Postfach, damit man das
+    /// Schloss einmal sieht, ohne dass jemand mitmachen muss. Legt dafür bei Bedarf den eigenen
+    /// Schlüssel an. Gibt die Nummer der neuen Mail zurück.
+    pub fn pgp_example_mail(&self, account_id: i64) -> Result<i64> {
+        let account = self.store().account(account_id)?;
+        if account.kind != AccountKind::Demo {
+            return Err(Mail42Error::InvalidInput(
+                "Die Beispiel-Mail gibt es nur im Demo-Postfach.".into(),
+            ));
+        }
+        let own = match self.pgp_own_key(account_id)? {
+            Some(key) => key,
+            None => self.pgp_create_key(account_id)?,
+        };
+        let own_public = self.pgp_public_text(own.fingerprint)?;
+        let sender = crate::pgp::generate("Mail42 Beispiel", "beispiel@mail42.example")?;
+        let s = self.store();
+        // Frühere Beispiel-Schlüssel räumen, sonst sammeln sie sich an.
+        for old in s.pgp_keys()? {
+            if old.account_id.is_none() && old.emails == ["beispiel@mail42.example"] {
+                s.delete_pgp_key(&old.fingerprint)?;
+            }
+        }
+        let now = Local::now();
+        s.put_pgp_key(
+            &crate::pgp::read_public(&sender.public)?,
+            None,
+            now.timestamp(),
+        )?;
+        let inner = "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\nHallo,\r\n\r\ndiese Mail kam verschlüsselt und unterschrieben an. Unterwegs und auf dem Mailserver war sie nicht lesbar, und auch auf diesem Gerät liegt sie verschlüsselt. Geöffnet hat sie der Schlüssel deines Kontos.\r\n\r\nDas Schloss über der Mail zeigt dir das an.\r\n\r\nViele Grüße\r\nMail42\r\n";
+        let sealed = crate::pgp::seal(&[own_public], Some(&sender.secret), inner.as_bytes())?;
+        let raw = format!(
+            "From: Mail42 Beispiel <beispiel@mail42.example>\r\nTo: {}\r\nSubject: Verschlüsselte Beispiel-Mail\r\nDate: {}\r\nMessage-ID: <pgp-beispiel-{}@mail42.example>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/encrypted; protocol=\"application/pgp-encrypted\"; boundary=\"m42enc\"\r\n\r\n--m42enc\r\nContent-Type: application/pgp-encrypted\r\n\r\nVersion: 1\r\n--m42enc\r\nContent-Type: application/octet-stream; name=\"encrypted.asc\"\r\n\r\n{sealed}\r\n--m42enc--\r\n",
+            account.email,
+            now.to_rfc2822(),
+            now.timestamp_millis()
+        );
+        let folder = s
+            .folders(account_id)?
+            .into_iter()
+            .find(|f| f.role == FolderRole::Inbox)
+            .ok_or_else(|| Mail42Error::NotFound("Posteingang".into()))?;
+        let parsed = mime::summarize(raw.as_bytes(), now.timestamp());
+        s.insert_message(
+            account_id,
+            folder.id,
+            &crate::store::NewMessage {
+                uid: s.next_local_uid(folder.id)?,
+                parsed: &parsed,
+                seen: false,
+                flagged: false,
+                answered: false,
+                keywords: &[],
+                raw: Some(raw.as_bytes()),
+            },
+        )?;
+        s.find_by_message_id(folder.id, &parsed.message_id)?
+            .ok_or_else(|| Mail42Error::NotFound("Beispiel-Mail".into()))
+    }
+
     /// Welche der Empfänger noch keinen Schlüssel haben. Leer heißt: Die Mail kann an alle
     /// verschlüsselt werden.
     pub fn pgp_missing_keys(&self, recipients: Vec<String>) -> Result<Vec<String>> {
@@ -3684,6 +3744,30 @@ mod tests {
             "Anna Schmidt <anna@bau-schmidt.example>"
         );
         assert!(detail.protection.note.contains("ist gültig"));
+
+        // Die Beispiel-Mail fürs Demo-Postfach: verschlüsselt, unterschrieben, sofort lesbar.
+        let example = e.pgp_example_mail(account.id).unwrap();
+        let detail = e.message(example, false).unwrap();
+        assert!(detail
+            .plain_text
+            .contains("verschlüsselt und unterschrieben"));
+        assert_eq!(
+            detail.protection.signer,
+            "Mail42 Beispiel <beispiel@mail42.example>"
+        );
+        let row = e
+            .messages("all-inboxes".into(), None)
+            .unwrap()
+            .into_iter()
+            .find(|m| m.id == example)
+            .unwrap();
+        assert_eq!(row.preview, "Verschlüsselte Mail");
+        e.pgp_example_mail(account.id).unwrap();
+        assert_eq!(
+            e.pgp_keys().unwrap().len(),
+            3,
+            "eigener, Anna, ein Beispiel"
+        );
 
         // Ohne eigenen Schlüssel sagt Mail42 klar, woran es liegt.
         let own = e.pgp_own_key(account.id).unwrap().unwrap();

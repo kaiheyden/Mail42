@@ -1001,6 +1001,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1258,6 +1260,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_pgp_create_key(IntPtr @ptr,long @accountId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern long uniffi_mail42_core_fn_method_mailengine_pgp_example_mail(IntPtr @ptr,long @accountId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2005,6 +2011,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_pgp_example_mail(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_pgp_import_public(
     );
 
@@ -2658,6 +2668,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_pgp_create_key();
             if (checksum != 59278) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_pgp_create_key` checksum `59278`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_pgp_example_mail();
+            if (checksum != 54289) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_pgp_example_mail` checksum `54289`, library returned `{checksum}`");
             }
         }
         {
@@ -3585,6 +3601,13 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     PgpKey PgpCreateKey(long @accountId);
+    /// <summary>
+    /// Legt eine verschlüsselte, unterschriebene Beispiel-Mail ins Demo-Postfach, damit man das
+    /// Schloss einmal sieht, ohne dass jemand mitmachen muss. Legt dafür bei Bedarf den eigenen
+    /// Schlüssel an. Gibt die Nummer der neuen Mail zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    long PgpExampleMail(long @accountId);
     /// <summary>
     /// Nimmt den öffentlichen Schlüssel eines Kontakts auf (Text mit „BEGIN PGP PUBLIC KEY“).
     /// </summary>
@@ -4689,6 +4712,20 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypePgpKey.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_pgp_create_key(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Legt eine verschlüsselte, unterschriebene Beispiel-Mail ins Demo-Postfach, damit man das
+    /// Schloss einmal sieht, ohne dass jemand mitmachen muss. Legt dafür bei Bedarf den eigenen
+    /// Schlüssel an. Gibt die Nummer der neuen Mail zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public long PgpExampleMail(long @accountId) {
+        return CallWithPointer(thisPtr => FfiConverterInt64.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_pgp_example_mail(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), ref _status)
 )));
     }
     

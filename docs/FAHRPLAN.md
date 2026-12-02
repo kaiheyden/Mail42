@@ -101,4 +101,7 @@ Offen: gegen einen echten Mailserver mit zwei Rechnern erproben; manche Server e
 
 - Der Kern kann OpenPGP: Schlüsselpaar erzeugen, öffentliche Schlüssel lesen und prüfen, Mails verschlüsseln und unterschreiben, verschlüsselte Mails öffnen und Unterschriften prüfen (`core/src/pgp.rs`, Bibliothek rPGP, reines Rust).
 - Erprobt in beide Richtungen gegen GnuPG 2.4 (Probe von Hand: `cargo test -p mail42-core --lib gnupg -- --ignored`).
-- Noch nicht in den Apps sichtbar. Es fehlen: Schlüssel pro Konto im Schlüsselbund ablegen, Schlüssel von Kontakten verwalten, Mails beim Lesen und Senden tatsächlich ver- und entschlüsseln (PGP/MIME), Schloss-Symbol, S/MIME.
+- Schlüssel je Konto: anlegen, öffentlichen Teil weitergeben, Sicherung einlesen. Der geheime Teil liegt im Schlüsselbund. Schlüssel von Kontakten aufnehmen und entfernen.
+- Lesen: Verschlüsselte Mails (PGP/MIME und PGP-Text im Mailtext) öffnet Mail42 von selbst, prüft die Unterschrift und zeigt ein Schloss. Auf der Platte bleiben sie verschlüsselt.
+- Windows: Einstellungen (Pro), Abschnitt „Verschlüsselung“, mit Beispiel-Mail fürs Demo-Postfach.
+- Es fehlen: verschlüsselt und unterschrieben senden, Schlüssel aus eingehenden Mails automatisch übernehmen, nur unterschriebene Mails prüfen (PGP/MIME), Sicherung des geheimen Schlüssels in der Oberfläche, S/MIME, Regel für die KI.

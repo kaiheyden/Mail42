@@ -183,17 +183,9 @@ struct AccountSwitcher: View {
     var body: some View {
         let p = palette
         let now = current
-        Menu {
-            Button("Alle Konten") { app.navigate("all-inboxes") }
-            Divider()
-            ForEach(accounts, id: \.accountId) { section in
-                Button(section.title) {
-                    if let inbox = section.items.first { app.navigate(inbox.key) }
-                }
-            }
-            Divider()
-            Button("Konto hinzufügen …") { app.sheet = .addAccount }
-        } label: {
+        // Eigener Knopf mit eigenem Menü: Das Menü des Systems zeigt als Beschriftung nur Text und
+        // einfache Symbole, das farbige Zeichen des Anbieters ginge dort verloren.
+        Button { showMenu() } label: {
             HStack(spacing: 9) {
                 if let now {
                     AccountMark(title: now.title, color: now.color, logo: now.logo,
@@ -204,16 +196,49 @@ struct AccountSwitcher: View {
                 Text((now?.title ?? "Alle Konten").uppercased())
                     .font(Fonts.ui(12, .medium)).tracking(2.4)
                     .foregroundColor(p.textPrimary).lineLimit(1)
+                    .frame(maxWidth: 220, alignment: .leading).fixedSize()
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundColor(p.textSecondary)
             }
+            .frame(height: 30)
             .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
+        .buttonStyle(.plain)
         .help("Konto wechseln")
         .accessibilityLabel("Konto wechseln")
     }
+
+    private func showMenu() {
+        let menu = NSMenu()
+        menu.addItem(ActionItem("Alle Konten") { app.navigate("all-inboxes") })
+        menu.addItem(.separator())
+        for section in accounts {
+            let item = ActionItem(section.title) {
+                if let inbox = section.items.first { app.navigate(inbox.key) }
+            }
+            if current?.accountId == section.accountId { item.state = .on }
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        menu.addItem(ActionItem("Konto hinzufügen …") { app.sheet = .addAccount })
+        guard let window = NSApp.keyWindow, let view = window.contentView else { return }
+        let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        menu.popUp(positioning: nil, at: NSPoint(x: point.x - 20, y: point.y - 12), in: view)
+    }
+}
+
+/// Menüeintrag, der beim Wählen einfach einen Block ausführt.
+final class ActionItem: NSMenuItem {
+    private let run: () -> Void
+
+    init(_ title: String, _ run: @escaping () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) { fatalError("nicht benutzt") }
+
+    @objc private func fire() { run() }
 }
 
 /// Zeichen eines Kontos: das selbst gewählte Logo (Einstellungen, „Name und Logo“) hat Vorrang. Sonst

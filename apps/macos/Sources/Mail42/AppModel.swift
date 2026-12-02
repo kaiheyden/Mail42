@@ -82,7 +82,7 @@ final class AppModel: ObservableObject {
     @Published var currentKey = "home"
     @Published var sections: [SidebarSection] = []
     /// Adresse je Konto: daraus liest der Kopf den Anbieter für das farbige Zeichen.
-    var accountEmails: [Int64: String] = [:]
+    @Published var accountEmails: [Int64: String] = [:]
     @Published var expanded: Set<String> = []
     @Published var sidebarCollapsed = false
     @Published var sidebarBlack = false

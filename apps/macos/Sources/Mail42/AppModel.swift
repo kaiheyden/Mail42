@@ -297,6 +297,7 @@ final class AppModel: ObservableObject {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             mail.setFilter("other")
         case "ai":
+            if !settings.aiEnabled { toggleAi() }
             navigate("all-inboxes", select: rows.first?.id ?? 0)
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             askAi(reply: true)

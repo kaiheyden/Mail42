@@ -175,6 +175,7 @@ struct MailListView: View {
 
     /// Suche eingrenzen: Mit Anhang, Zeitraum, Absender, Konto. Nur in der Trefferliste sichtbar.
     private func searchFilters(_ p: Palette) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 6) {
             Button { model.withAttachment.toggle(); model.searchFiltersChanged() } label: {
                 chipLabel("Mit Anhang", active: model.withAttachment, p)
@@ -218,6 +219,8 @@ struct MailListView: View {
             }
             .modifier(MenuChip(active: model.searchAccount != 0, palette: p))
         }
+        .padding(1)
+        }
         .task { searchAccounts = (try? await AppCore.run { try $0.accounts() }) ?? [] }
     }
 
@@ -230,7 +233,7 @@ struct MailListView: View {
     private func chipLabel(_ title: String, active: Bool, _ p: Palette) -> some View {
         Text(title).font(Fonts.ui(12, active ? .semibold : .regular))
             .foregroundColor(active ? p.textPrimary : p.textSecondary)
-            .lineLimit(1)
+            .lineLimit(1).fixedSize()
             .padding(.horizontal, 12).frame(height: 26)
             .background(Capsule().fill(active ? p.surfaceStrong : p.list))
             .overlay(Capsule().stroke(active ? p.surfaceStrong : p.separator))

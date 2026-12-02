@@ -4,6 +4,9 @@ package de.klug.mail42
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.unit.Dp
+import de.klug.mail42.core.Account
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -216,7 +219,7 @@ fun MailListScreen(model: AppModel) {
         }
     }
 
-    model.teamDialog?.let { ids -> TeamDialog(model, ids, onDismiss = { model.teamDialog = null; model.selection.clear() }) }
+    model.teamDialog?.let { ids -> TeamDialog(model, ids, onDismiss = { model.teamDialog = null; model.endSelection() }) }
     moving?.let { ids ->
         MoveDialog(ids, onDismiss = { moving = null }) { key ->
             moving = null
@@ -225,37 +228,141 @@ fun MailListScreen(model: AppModel) {
     }
 }
 
+/** Das Konto, zu dem die offene Liste gehört (oder das einzige Konto). Null bei „Alle Konten“. */
+private fun currentAccount(model: AppModel): Account? {
+    val key = model.mailboxKey
+    if (key.startsWith("account:")) key.removePrefix("account:").toLongOrNull()?.let { id -> return model.accounts.firstOrNull { it.id == id } }
+    return model.accounts.singleOrNull()
+}
+
+/** Kurzname des Anbieters aus der Adresse: „GMAIL“, „OUTLOOK“, sonst der Name vor der Endung. */
+private fun providerName(email: String): String {
+    val domain = email.substringAfter('@', "").lowercase()
+    return when {
+        domain.isEmpty() -> ""
+        domain == "gmail.com" || domain == "googlemail.com" -> "GMAIL"
+        domain in setOf("outlook.com", "outlook.de", "hotmail.com", "hotmail.de", "live.com", "live.de") -> "OUTLOOK"
+        domain == "icloud.com" || domain == "me.com" -> "ICLOUD"
+        else -> domain.substringBeforeLast('.').substringAfterLast('.').uppercase()
+    }
+}
+
+/**
+ * Dezentes, farbiges Zeichen des Anbieters: bei Google ein vierfarbiges „G“ aus Bögen, bei Microsoft
+ * vier Quadrate, sonst ein Kreis in der Kontofarbe mit dem Anfangsbuchstaben.
+ */
+@Composable
+fun ProviderMark(account: Account?, size: Dp = 26.dp) {
+    val provider = account?.let { providerName(it.email) } ?: ""
+    when (provider) {
+        "GMAIL" -> Canvas(Modifier.size(size)) {
+            val w = this.size.minDimension
+            val stroke = w * 0.2f
+            val inset = stroke / 2
+            val box = Size(w - stroke, w - stroke)
+            val tl = Offset(inset, inset)
+            // Bögen im Uhrzeigersinn ab 3 Uhr: Blau unten rechts, Grün unten, Gelb links unten, Rot oben.
+            drawArc(Color(0xFF4285F4), 0f, 45f, false, tl, box, style = Stroke(stroke))
+            drawArc(Color(0xFF34A853), 45f, 90f, false, tl, box, style = Stroke(stroke))
+            drawArc(Color(0xFFFBBC05), 135f, 70f, false, tl, box, style = Stroke(stroke))
+            drawArc(Color(0xFFEA4335), 205f, 115f, false, tl, box, style = Stroke(stroke))
+            // Querbalken des G
+            drawRect(Color(0xFF4285F4), Offset(w / 2, w / 2 - stroke / 2), Size(w / 2, stroke))
+        }
+        "OUTLOOK" -> Canvas(Modifier.size(size)) {
+            val w = this.size.minDimension
+            val g = w * 0.08f
+            val q = (w - g) / 2
+            drawRect(Color(0xFFF25022), Offset(0f, 0f), Size(q, q))
+            drawRect(Color(0xFF7FBA00), Offset(q + g, 0f), Size(q, q))
+            drawRect(Color(0xFF00A4EF), Offset(0f, q + g), Size(q, q))
+            drawRect(Color(0xFFFFB900), Offset(q + g, q + g), Size(q, q))
+        }
+        else -> {
+            val color = account?.let { hex(it.color) } ?: Color(0xFFE30613)
+            Box(Modifier.size(size).clip(CircleShape).background(color.copy(alpha = 0.9f)), contentAlignment = Alignment.Center) {
+                T((account?.label ?: "M").take(1).uppercase(), size = size.value * 0.5f, color = Color.White, weight = FontWeight.Bold, maxLines = 1)
+            }
+        }
+    }
+}
+
+/**
+ * Kopf der Mailliste wie in der Klug Zentrale: oben schwarz (auf OLED-Bildschirmen echtes Schwarz)
+ * mit Anbieter-Zeichen und Kontoname in Großbuchstaben, darunter der helle Bereich mit runder Kante.
+ */
 @Composable
 private fun ListBar(model: AppModel, onMenu: () -> Unit) {
     val p = P
-    var searching by remember { mutableStateOf(model.search.isNotEmpty()) }
-    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onMenu) { Icon(Icons.Outlined.Menu, "Ordner", tint = p.text) }
-            if (searching) {
-                val focus = remember { FocusRequester() }
+    val account = currentAccount(model)
+    val primary = (account?.label ?: "Alle Konten").uppercase()
+    val provider = account?.let { providerName(it.email) } ?: ""
+    val secondary = if (provider.isEmpty() || provider == primary) "" else provider
+    Column(Modifier.fillMaxWidth().background(Color.Black)) {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(start = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClick = onMenu).padding(horizontal = 6.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ProviderMark(account)
+                T(primary, size = 16f, color = Color.White, weight = FontWeight.SemiBold, spacing = 3.sp, maxLines = 1, modifier = Modifier.padding(start = 14.dp))
+                if (secondary.isNotEmpty()) {
+                    T(secondary, size = 13f, color = Color.White.copy(alpha = 0.62f), spacing = 1.5.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+                }
+                Icon(Icons.Outlined.ExpandMore, "Konto oder Ordner wechseln", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(start = 4.dp).size(20.dp))
+            }
+            // Die 42: zeigt, wenn Deep Thought arbeitet, und führt zum Spiel.
+            OrbitLogo(model.syncing, 30.dp, color = Color.White) { model.go(Screen.Game) }
+            Row(
+                Modifier.padding(start = 6.dp).clip(RoundedCornerShape(10.dp))
+                    .clickable { while (model.stack.size > 1) model.back(); if (model.screen !is Screen.Home) model.go(Screen.Home) }
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Home, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(19.dp))
+                T("Übersicht", size = 14.5f, color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+            }
+        }
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(p.list)
+                .padding(start = 16.dp, end = 8.dp, top = 14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val unread = model.rows.count { it.unread }
+                val line = when {
+                    model.syncing -> "Deep Thought holt Mails ab …"
+                    else -> model.mailboxTitle + " · " + (if (unread > 0) "$unread ungelesen" else "${model.rows.size} Mails")
+                }
+                T(line, size = 13.5f, color = p.text2, maxLines = 1, modifier = Modifier.weight(1f))
+                T("Ordner", size = 14f, color = p.text2, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onMenu).padding(horizontal = 8.dp, vertical = 8.dp))
+                T("Auswählen", size = 14f, color = p.text2, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { model.marking = true }.padding(horizontal = 8.dp, vertical = 8.dp))
+            }
+            Row(
+                Modifier.padding(top = 6.dp, end = 8.dp).fillMaxWidth().height(44.dp)
+                    .border(1.dp, p.separator, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Search, null, tint = p.text3, modifier = Modifier.size(19.dp))
                 BasicTextField(
                     value = model.search,
                     onValueChange = { model.updateSearch(it) },
                     singleLine = true,
-                    textStyle = TextStyle(color = p.text, fontSize = 17.sp, fontFamily = Fonts.ui),
+                    textStyle = TextStyle(color = p.text, fontSize = (15f * p.scale).sp, fontFamily = Fonts.ui),
                     cursorBrush = SolidColor(p.brand),
-                    modifier = Modifier.weight(1f).focusRequester(focus),
+                    modifier = Modifier.weight(1f).padding(start = 10.dp),
                     decorationBox = { inner ->
-                        if (model.search.isEmpty()) T("Suchen in ${model.mailboxTitle}", size = 17f, color = p.text3)
-                        inner()
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (model.search.isEmpty()) T("In ${model.mailboxTitle} suchen", size = 15f, color = p.text3, maxLines = 1)
+                            inner()
+                        }
                     },
                 )
-                LaunchedEffect(Unit) { focus.requestFocus() }
-                IconButton(onClick = { searching = false; model.updateSearch("") }) { Icon(Icons.Outlined.Close, "Suche schließen", tint = p.text2) }
-            } else {
-                Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                    T(model.mailboxTitle, size = 21f, weight = FontWeight.SemiBold, maxLines = 1)
-                    val unread = model.rows.count { it.unread }
-                    T(if (model.syncing) "Deep Thought holt Mails ab …" else if (unread > 0) "$unread ungelesen" else model.status, size = 12f, color = p.text3, maxLines = 1)
+                if (model.search.isNotEmpty()) {
+                    Icon(Icons.Outlined.Close, "Suche leeren", tint = p.text3, modifier = Modifier.size(19.dp).clickable { model.updateSearch("") })
                 }
-                IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, "Suchen", tint = p.text) }
-                Box(Modifier.padding(end = 8.dp)) { OrbitLogo(model.syncing, 30.dp) { model.go(Screen.Game) } }
             }
         }
     }
@@ -271,7 +378,7 @@ private fun SelectionBar(model: AppModel, onMove: () -> Unit, onTeam: () -> Unit
         Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = { model.selection.clear() }) { Icon(Icons.Outlined.Close, "Auswahl beenden", tint = p.text) }
+        IconButton(onClick = { model.endSelection() }) { Icon(Icons.Outlined.Close, "Auswahl beenden", tint = p.text) }
         T(markedText(ids.size), size = 18f, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         IconButton(onClick = { model.archive(ids) }) { Icon(Icons.Outlined.Archive, "Archivieren", tint = p.text) }
         IconButton(onClick = { model.delete(ids) }) { Icon(Icons.Outlined.Delete, "Löschen", tint = p.text) }

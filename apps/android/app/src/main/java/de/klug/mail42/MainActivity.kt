@@ -125,7 +125,9 @@ private fun Root(model: AppModel, activity: MainActivity) {
     LaunchedEffect(screen is Screen.Game) { activity.landscape(screen is Screen.Game) }
     SideEffect {
         val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
-        bars.isAppearanceLightStatusBars = !screenDark
+        // Die Mailliste hat oben einen schwarzen Kopf: dann helle Symbole in der Statusleiste.
+        val blackTop = screen is Screen.Mail && !model.selecting
+        bars.isAppearanceLightStatusBars = !screenDark && !blackTop
         bars.isAppearanceLightNavigationBars = !screenDark
     }
 

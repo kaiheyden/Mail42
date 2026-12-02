@@ -194,7 +194,9 @@ fun ComposeScreen(model: AppModel, start: Draft) {
                 }
             }
             Field("An") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // Volle Breite: sonst ist das leere Adressfeld nur so breit wie der Cursor und
+                // lässt sich kaum antippen.
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Input(draft.to, Modifier.weight(1f), KeyboardType.Email) { v ->
                         draft = draft.copy(to = v)
                         typed("to", v)
@@ -278,7 +280,7 @@ private fun Input(value: String, modifier: Modifier, type: KeyboardType = Keyboa
         keyboardOptions = KeyboardOptions(keyboardType = type, autoCorrectEnabled = type != KeyboardType.Email),
         textStyle = TextStyle(color = p.text, fontSize = (15.5f * p.scale).sp, fontFamily = Fonts.ui),
         cursorBrush = SolidColor(p.brand),
-        modifier = modifier.padding(vertical = 12.dp),
+        modifier = modifier.heightIn(min = 48.dp).padding(vertical = 12.dp),
     )
 }
 

@@ -57,7 +57,7 @@ import kotlin.math.sin
 
 /** Die „42“ mit Umlaufbahn. Während Deep Thought arbeitet, kreist ein Lichtpunkt. Antippen öffnet das Spiel. */
 @Composable
-fun OrbitLogo(active: Boolean, size: Dp = 30.dp, onClick: () -> Unit) {
+fun OrbitLogo(active: Boolean, size: Dp = 30.dp, color: Color = P.text, onClick: () -> Unit) {
     val p = P
     val turn by rememberInfiniteTransition(label = "bahn").animateFloat(
         0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart), label = "punkt",
@@ -65,12 +65,12 @@ fun OrbitLogo(active: Boolean, size: Dp = 30.dp, onClick: () -> Unit) {
     Box(Modifier.size(size).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val r = this.size.minDimension / 2 - 2.dp.toPx()
-            drawCircle(p.text.copy(alpha = 0.28f), radius = r, style = Stroke(1.dp.toPx()))
+            drawCircle(color.copy(alpha = 0.28f), radius = r, style = Stroke(1.dp.toPx()))
             val a = (if (active) turn else 0.12f) * 2 * PI.toFloat() - PI.toFloat() / 2
             val dot = Offset(center.x + cos(a) * r, center.y + sin(a) * r)
             drawCircle(p.brand, radius = 2.6.dp.toPx(), center = dot)
         }
-        T("42", size = size.value * 0.36f, family = Fonts.grotesk, weight = FontWeight.Bold, color = p.text)
+        T("42", size = size.value * 0.36f, family = Fonts.grotesk, weight = FontWeight.Bold, color = color)
     }
 }
 

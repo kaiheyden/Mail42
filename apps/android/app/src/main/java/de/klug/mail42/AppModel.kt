@@ -93,7 +93,14 @@ class AppModel : ViewModel() {
 
     /** Mails, für die gerade „Bearbeitung und Kategorie“ offen ist. */
     var teamDialog by mutableStateOf<List<Long>?>(null)
-    val selecting: Boolean get() = selection.isNotEmpty()
+    /** Markier-Modus ohne markierte Mail („Auswählen“ oben), wie auf dem Mac. */
+    var marking by mutableStateOf(false)
+    val selecting: Boolean get() = marking || selection.isNotEmpty()
+
+    fun endSelection() {
+        selection.clear()
+        marking = false
+    }
 
     var syncing by mutableStateOf(false)
         private set
@@ -209,7 +216,7 @@ class AppModel : ViewModel() {
     /** Eine Ansicht zurück. Liefert false, wenn es nichts mehr zurück gibt (dann schließt Android die App). */
     fun back(): Boolean {
         if (selecting && screen is Screen.Mail) {
-            selection.clear()
+            endSelection()
             return true
         }
         if (screen is Screen.Mail && search.isNotEmpty()) {
@@ -227,7 +234,7 @@ class AppModel : ViewModel() {
     }
 
     fun openMailbox(key: String) {
-        selection.clear()
+        endSelection()
         filter = ListFilter.ALL
         search = ""
         mailboxKey = key
@@ -334,7 +341,10 @@ class AppModel : ViewModel() {
     // ---------------------------------------------------------------- Aktionen auf Mails
 
     fun toggleSelect(id: Long) {
-        if (id in selection) selection.remove(id) else selection.add(id)
+        if (id in selection) {
+            selection.remove(id)
+            if (selection.isEmpty()) marking = false
+        } else selection.add(id)
     }
 
     fun selectAll() {
@@ -353,7 +363,7 @@ class AppModel : ViewModel() {
     private fun remove(ids: List<Long>, work: (de.klug.mail42.core.MailEngine) -> MoveOutcome) {
         if (ids.isEmpty()) return
         hidden.addAll(ids)
-        selection.clear()
+        endSelection()
         viewModelScope.launch {
             Core.call(work).onSuccess { outcome ->
                 toast(outcome.message, "Rückgängig") { undo(outcome.ids) }
@@ -387,7 +397,7 @@ class AppModel : ViewModel() {
     fun setRead(ids: List<Long>, read: Boolean) {
         viewModelScope.launch {
             Core.quiet("Gelesen") { it.setReadMany(ids, read) }
-            selection.clear()
+            endSelection()
             refreshNow()
             schedulePush(0)
         }
@@ -396,7 +406,7 @@ class AppModel : ViewModel() {
     fun setFlagged(ids: List<Long>, flagged: Boolean) {
         viewModelScope.launch {
             Core.quiet("Markiert") { it.setFlaggedMany(ids, flagged) }
-            selection.clear()
+            endSelection()
             refreshNow()
             schedulePush(0)
         }
@@ -410,7 +420,7 @@ class AppModel : ViewModel() {
             Core.call { it.setWorkState(ids, state) }
                 .onSuccess { if (it.isNotEmpty()) toast(it) }
                 .onFailure { toast(it.message ?: "Bearbeitungsstand ging nicht") }
-            selection.clear()
+            endSelection()
             refreshNow()
         }
     }

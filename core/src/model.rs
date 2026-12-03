@@ -678,6 +678,8 @@ pub struct CalendarEvent {
     pub attendees: Vec<String>,
     /// `accepted`, `tentative`, `declined` oder leer.
     pub my_status: String,
+    /// Gehört zu einer Serie: Beim Öffnen fragen, ob nur dieser Termin oder die ganze Serie gemeint ist.
+    pub series: bool,
 }
 
 /// Ein Kästchen der Monatsansicht.
@@ -799,6 +801,11 @@ pub struct EventDraft {
     pub can_invite: bool,
     /// Wer eingeladen hat, wenn man es nicht selbst war. Sonst leer.
     pub organizer: String,
+    /// Ungleich 0: Das ist ein einzelner Termin einer Serie (ihre Nummer; -1, wenn sie fehlt). Wiederholung
+    /// und Kalender lassen sich dann nur an der Serie ändern.
+    pub series_id: i64,
+    /// Bei einem einzelnen Termin einer Serie: das Vorkommen, das er ersetzt.
+    pub occurrence: i64,
 }
 
 /// Jemand, der zu einem Termin eingeladen ist.

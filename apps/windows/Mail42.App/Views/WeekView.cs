@@ -26,7 +26,7 @@ public sealed class WeekView
     private bool _scrollPending = true;
 
     /// <summary>Ein Termin wurde angeklickt.</summary>
-    public event Action<long>? OpenEvent;
+    public event Action<CalendarEvent>? OpenEvent;
 
     /// <summary>Eine freie Stelle wurde angeklickt: neuer Termin ab dieser Zeit (auf halbe Stunden gerundet).</summary>
     public event Action<long>? NewAt;
@@ -251,7 +251,7 @@ public sealed class WeekView
         ToolTipService.SetToolTip(chip, $"{ev.title}\n{ev.whenLabel}");
         AutomationProperties.SetAutomationId(chip, $"WeekAllDay_{day.dateKey}_{index}");
         AutomationProperties.SetName(chip, $"{ev.title}, {ev.timeLabel}");
-        chip.Click += (_, _) => OpenEvent?.Invoke(ev.id);
+        chip.Click += (_, _) => OpenEvent?.Invoke(ev);
         return chip;
     }
 
@@ -305,7 +305,7 @@ public sealed class WeekView
         ToolTipService.SetToolTip(block, ev.location.Length > 0 ? $"{ev.title}\n{ev.timeLabel} · {ev.location}" : $"{ev.title}\n{ev.timeLabel}");
         AutomationProperties.SetAutomationId(block, $"WeekEvent_{day.dateKey}_{index}");
         AutomationProperties.SetName(block, $"{ev.title}, {ev.timeLabel}");
-        block.Click += (_, _) => OpenEvent?.Invoke(ev.id);
+        block.Click += (_, _) => OpenEvent?.Invoke(ev);
         return block;
     }
 }

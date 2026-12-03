@@ -486,6 +486,11 @@ fn person_line(kind: &str, p: &Person, with_status: bool) -> String {
 
 /// Schreibt einen Termin als iCalendar. `method` für Einladungen und Antworten (`REPLY`).
 pub(crate) fn write_ics(ev: &Ev, method: Option<&str>, now: i64) -> String {
+    write_calendar(&[ev], method, now)
+}
+
+/// Mehrere Termine in einer Datei: eine Serie mit ihren einzeln geänderten Terminen.
+pub(crate) fn write_calendar(events: &[&Ev], method: Option<&str>, now: i64) -> String {
     let mut out = String::new();
     let mut put = |line: String| fold(&line, &mut out);
     put("BEGIN:VCALENDAR".into());
@@ -494,6 +499,16 @@ pub(crate) fn write_ics(ev: &Ev, method: Option<&str>, now: i64) -> String {
     if let Some(m) = method {
         put(format!("METHOD:{m}"));
     }
+    for ev in events {
+        write_event(ev, method, now, &mut out);
+    }
+    fold("END:VCALENDAR", &mut out);
+    out
+}
+
+/// Ein Termin als Block von `BEGIN:VEVENT` bis `END:VEVENT`.
+fn write_event(ev: &Ev, method: Option<&str>, now: i64, out: &mut String) {
+    let mut put = |line: String| fold(&line, out);
     put("BEGIN:VEVENT".into());
     put(format!("UID:{}", ev.uid));
     put(format!("DTSTAMP:{}", stamp(now)));
@@ -503,6 +518,14 @@ pub(crate) fn write_ics(ev: &Ev, method: Option<&str>, now: i64) -> String {
     } else {
         put(format!("DTSTART:{}", stamp(ev.start)));
         put(format!("DTEND:{}", stamp(ev.end)));
+    }
+    // Ein einzeln geänderter Termin einer Serie: welches Vorkommen er ersetzt.
+    if let Some(at) = ev.recurrence_id {
+        if ev.all_day {
+            put(format!("RECURRENCE-ID;VALUE=DATE:{}", date_stamp(at)));
+        } else {
+            put(format!("RECURRENCE-ID:{}", stamp(at)));
+        }
     }
     put(format!("SUMMARY:{}", escape(&ev.title)));
     if !ev.location.is_empty() {
@@ -551,8 +574,6 @@ pub(crate) fn write_ics(ev: &Ev, method: Option<&str>, now: i64) -> String {
         put("END:VALARM".into());
     }
     put("END:VEVENT".into());
-    put("END:VCALENDAR".into());
-    out
 }
 
 // ---------- Wiederholungen ----------
@@ -888,6 +909,7 @@ fn event_view(st: &Stored, start: NaiveDateTime, end: NaiveDateTime) -> Calendar
         organizer: ev.organizer.display(),
         attendees: ev.attendees.iter().map(|a| a.display()).collect(),
         my_status: st.my_status.clone(),
+        series: !ev.rrule.is_empty() || !st.override_of.is_empty(),
     }
 }
 
@@ -1127,20 +1149,140 @@ pub(crate) fn is_remote(store: &Store, calendar_id: i64) -> bool {
 /// Löscht den Termin. Liegt er auch auf einem Server, verschwindet er dort beim nächsten Abgleich.
 pub(crate) fn delete(store: &Store, id: i64) -> Result<()> {
     let st = get(store, id)?;
-    if !st.override_of.is_empty() {
-        return Err(Mail42Error::InvalidInput(SERIES_EXCEPTION.into()));
+    if let Some(at) = override_at(&st) {
+        // Ein einzeln geänderter Termin einer Serie: Er verschwindet, und die Serie lässt ihn aus.
+        store.conn.execute("DELETE FROM events WHERE id=?1", [id])?;
+        if let Some(mut master) = master_of(store, &st)? {
+            skip_occurrence(store, &mut master, at)?;
+        }
+        return Ok(());
     }
     if is_remote(store, st.calendar_id) && !st.href.is_empty() {
         store
             .conn
             .execute("UPDATE events SET deleted=1, dirty=1 WHERE id=?1", [id])?;
+        // Die Einzeltermine der Serie gehen mit; der Abgleich räumt sie mit der Serie weg.
+        store.conn.execute(
+            "UPDATE events SET deleted=1 WHERE calendar_id=?1 AND override_of=?2 AND override_of<>''",
+            params![st.calendar_id, st.ev.uid],
+        )?;
     } else {
         store.conn.execute("DELETE FROM events WHERE id=?1", [id])?;
+        store.conn.execute(
+            "DELETE FROM events WHERE calendar_id=?1 AND override_of=?2 AND override_of<>''",
+            params![st.calendar_id, st.ev.uid],
+        )?;
     }
     Ok(())
 }
 
-const SERIES_EXCEPTION: &str = "Das ist ein einzelner, verschobener Termin einer Serie vom Server. Solche Ausnahmen lassen sich in Mail42 noch nicht ändern.";
+/// Die Serie lässt dieses eine Vorkommen aus.
+fn skip_occurrence(store: &Store, master: &mut Stored, at: i64) -> Result<()> {
+    if !master.ev.exdates.contains(&at) {
+        master.ev.exdates.push(at);
+    }
+    master.ev.sequence += 1;
+    let remote = is_remote(store, master.calendar_id);
+    put(
+        store,
+        master.calendar_id,
+        &master.ev,
+        "",
+        &master.href,
+        &master.etag,
+        remote,
+    )?;
+    Ok(())
+}
+
+/// Das Vorkommen der Serie, das zu diesem Zeitpunkt beginnt: sein Kennzeichen in der Serie, Beginn und Ende.
+fn occurrence_at(
+    store: &Store,
+    master: &Stored,
+    start: i64,
+) -> Result<(i64, NaiveDateTime, NaiveDateTime)> {
+    let day = local_naive(start).date();
+    // Wo schon ein Einzeltermin steht, gibt es das ursprüngliche Vorkommen nicht mehr.
+    let mut ev = master.ev.clone();
+    for single in overrides_of(store, master)? {
+        if let Some(at) = override_at(&single) {
+            ev.exdates.push(at);
+        }
+    }
+    occurrences(&ev, day - Duration::days(1), day + Duration::days(2))
+        .into_iter()
+        .find(|(begin, _)| {
+            if ev.all_day {
+                begin.date() == day
+            } else {
+                local_ts(*begin) == start
+            }
+        })
+        .map(|(begin, finish)| {
+            let at = if ev.all_day {
+                midnight(begin.date()).and_utc().timestamp()
+            } else {
+                local_ts(begin)
+            };
+            (at, begin, finish)
+        })
+        .ok_or_else(|| {
+            Mail42Error::NotFound("Diesen einzelnen Termin der Serie gibt es nicht mehr.".into())
+        })
+}
+
+/// Löscht nur diesen einen Termin einer Serie. Bei einem einmaligen Termin ist es dasselbe wie Löschen.
+pub(crate) fn delete_occurrence(store: &Store, id: i64, start: i64) -> Result<()> {
+    let mut st = get(store, id)?;
+    if !st.override_of.is_empty() || st.ev.rrule.is_empty() {
+        return delete(store, id);
+    }
+    let (at, _, _) = occurrence_at(store, &st, start)?;
+    skip_occurrence(store, &mut st, at)
+}
+
+/// Ein einzelner Termin einer Serie zum Bearbeiten. Gespeichert wird er als eigener Termin, der dieses
+/// eine Vorkommen ersetzt; die Serie selbst bleibt, wie sie ist.
+pub(crate) fn occurrence_draft(
+    store: &Store,
+    id: i64,
+    start: i64,
+    own: &std::collections::HashSet<String>,
+) -> Result<EventDraft> {
+    let st = get(store, id)?;
+    if !st.override_of.is_empty() || st.ev.rrule.is_empty() {
+        return single_draft(store, &st, own);
+    }
+    let (at, begin, finish) = occurrence_at(store, &st, start)?;
+    let mut draft = draft_of(&st, own);
+    draft.id = 0;
+    draft.series_id = st.id;
+    draft.occurrence = at;
+    draft.start = local_ts(begin);
+    draft.end = if st.ev.all_day {
+        local_ts(midnight(last_day(begin, finish)))
+    } else {
+        local_ts(finish)
+    };
+    draft.repeat = RepeatRule::None;
+    draft.can_invite = false;
+    Ok(draft)
+}
+
+/// Der Entwurf eines gespeicherten Termins; bei einem Einzeltermin einer Serie mit dem Verweis auf sie.
+pub(crate) fn single_draft(
+    store: &Store,
+    st: &Stored,
+    own: &std::collections::HashSet<String>,
+) -> Result<EventDraft> {
+    let mut draft = draft_of(st, own);
+    if let Some(at) = override_at(st) {
+        draft.series_id = master_of(store, st)?.map_or(-1, |m| m.id);
+        draft.occurrence = at;
+        draft.can_invite = false;
+    }
+    Ok(draft)
+}
 
 /// Trennt bei einer Ausnahme die Kennung der Serie vom ursprünglichen Zeitpunkt.
 const OVERRIDE_MARK: &str = "#ausnahme-";
@@ -1221,33 +1363,128 @@ fn line_name(line: &str) -> String {
 
 /// Der Termin für den Server. Kam er von dort (`raw`), wird nur der geänderte Teil ersetzt:
 /// Erinnerungen, Teilnehmer mit ihren Angaben und Ausnahmen der Serie bleiben stehen.
-pub(crate) fn ics_for_server(st: &Stored, now: i64) -> String {
-    let fresh = write_ics(&st.ev, None, now);
+pub(crate) fn ics_for_server(st: &Stored, overrides: &[Stored], mine: bool, now: i64) -> String {
+    // Die einzeln geänderten Termine der Serie, mit dem Zeitpunkt, den sie ersetzen.
+    let singles: Vec<(i64, Ev)> = overrides.iter().filter_map(as_override).collect();
+    let fresh = || {
+        let mut all: Vec<&Ev> = vec![&st.ev];
+        all.extend(singles.iter().map(|(_, e)| e));
+        write_calendar(&all, None, now)
+    };
     if st.raw.is_empty() {
-        return fresh;
+        return fresh();
     }
+    let lines: Vec<&str> = st
+        .raw
+        .split('\n')
+        .map(|l| l.strip_suffix('\r').unwrap_or(l))
+        .collect();
+    let mut out = String::new();
+    let mut done = false;
+    let mut used: Vec<i64> = vec![];
+    let mut i = 0;
+    while i < lines.len() {
+        let line = lines[i];
+        if !line.eq_ignore_ascii_case("BEGIN:VEVENT") {
+            if line.eq_ignore_ascii_case("END:VCALENDAR") {
+                // Neu angelegte Einzeltermine kommen ans Ende.
+                for (at, ev) in &singles {
+                    if !used.contains(at) {
+                        write_event(ev, None, now, &mut out);
+                    }
+                }
+                used.extend(singles.iter().map(|(at, _)| *at));
+            }
+            if !line.is_empty() {
+                out.push_str(line);
+                out.push_str("\r\n");
+            }
+            i += 1;
+            continue;
+        }
+        let end = (i..lines.len())
+            .find(|j| lines[*j].eq_ignore_ascii_case("END:VEVENT"))
+            .unwrap_or(lines.len() - 1);
+        let block = &lines[i + 1..end];
+        let replaces = block
+            .iter()
+            .find(|l| line_name(l) == "RECURRENCE-ID")
+            .and_then(|l| crate::calendar::lines(l).into_iter().next())
+            .and_then(|l| parse_time(&l.value))
+            .map(|(at, _)| at);
+        match replaces {
+            Some(at) => {
+                // Gibt es den Einzeltermin hier noch, bekommt er unsere Werte; sonst wurde er gelöscht.
+                if let Some((_, ev)) = singles.iter().find(|(t, _)| *t == at) {
+                    merge_block(&mut out, block, ev, mine, now);
+                    used.push(at);
+                }
+            }
+            None if !done => {
+                done = true;
+                merge_block(&mut out, block, &st.ev, mine, now);
+            }
+            None => {
+                for l in &lines[i..=end] {
+                    out.push_str(l);
+                    out.push_str("\r\n");
+                }
+            }
+        }
+        i = end + 1;
+    }
+    if done {
+        out
+    } else {
+        fresh()
+    }
+}
+
+/// Ein gespeicherter Einzeltermin einer Serie, wie er in der Datei der Serie steht: mit der Kennung
+/// der Serie und dem Zeitpunkt des Vorkommens, das er ersetzt.
+fn as_override(row: &Stored) -> Option<(i64, Ev)> {
+    let at = override_at(row)?;
+    let mut ev = row.ev.clone();
+    ev.uid = row.override_of.clone();
+    ev.recurrence_id = Some(at);
+    ev.rrule.clear();
+    ev.exdates.clear();
+    Some((at, ev))
+}
+
+/// Welches Vorkommen der Serie dieser Einzeltermin ersetzt.
+pub(crate) fn override_at(row: &Stored) -> Option<i64> {
+    if row.override_of.is_empty() {
+        return None;
+    }
+    row.ev
+        .uid
+        .rsplit_once(OVERRIDE_MARK)
+        .and_then(|(_, t)| t.parse().ok())
+}
+
+/// Schreibt einen Terminblock für den Server: unsere Werte, dazu alles aus dem Block des Servers, was
+/// Mail42 nicht kennt. Teilnehmer bleiben wörtlich stehen, solange jemand anderes einlädt (`mine` = false).
+fn merge_block(out: &mut String, block: &[&str], ev: &Ev, mine: bool, now: i64) {
+    let old = parse_ics(&format!(
+        "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n{}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        block.join("\r\n")
+    ))
+    .events
+    .into_iter()
+    .next();
     // Wurde die Erinnerung nicht angefasst, bleiben die Erinnerungen des Servers wörtlich stehen (auch
     // mehrere oder solche per Mail). Sonst ersetzt die eigene sie alle.
-    let own_alarm = parse_ics(&st.raw)
-        .events
-        .iter()
-        .find(|e| e.recurrence_id.is_none())
-        .is_some_and(|e| e.reminder != st.ev.reminder);
-    // Die neuen Zeilen des Termins, ohne Teilnehmer (die bleiben, wie sie waren).
-    let mut ours: Vec<&str> = vec![];
+    let own_alarm = old.as_ref().is_none_or(|o| o.reminder != ev.reminder);
+    let people = |name: &str| matches!(name, "ORGANIZER" | "ATTENDEE");
+    let mut fresh = String::new();
+    write_event(ev, None, now, &mut fresh);
+    out.push_str("BEGIN:VEVENT\r\n");
     let mut alarm: Vec<&str> = vec![];
-    let mut inside = false;
     let mut keep = false;
     let mut nested = false;
     for line in fresh.split("\r\n") {
-        if line == "BEGIN:VEVENT" {
-            inside = true;
-            continue;
-        }
-        if line == "END:VEVENT" {
-            break;
-        }
-        if !inside {
+        if line.is_empty() || line == "BEGIN:VEVENT" || line == "END:VEVENT" {
             continue;
         }
         if line == "BEGIN:VALARM" {
@@ -1261,94 +1498,89 @@ pub(crate) fn ics_for_server(st: &Stored, now: i64) -> String {
             continue;
         }
         if !line.starts_with(' ') {
-            keep = !matches!(line_name(line).as_str(), "ORGANIZER" | "ATTENDEE");
+            let name = line_name(line);
+            // Welches Vorkommen ersetzt wird, steht schon im Block des Servers, in dessen Schreibweise.
+            keep = name != "RECURRENCE-ID" && (mine || !people(&name));
         }
         if keep {
-            ours.push(line);
+            out.push_str(line);
+            out.push_str("\r\n");
         }
     }
-    let lines: Vec<&str> = st
-        .raw
-        .split('\n')
-        .map(|l| l.strip_suffix('\r').unwrap_or(l))
-        .collect();
-    let mut out = String::new();
-    let mut done = false;
-    let mut i = 0;
-    while i < lines.len() {
-        let line = lines[i];
-        if !line.eq_ignore_ascii_case("BEGIN:VEVENT") {
-            if !line.is_empty() {
-                out.push_str(line);
+    let mut depth = 0;
+    let mut keep = false;
+    let mut dropping = false;
+    for l in block {
+        if l.starts_with(' ') || l.starts_with('\t') {
+            if keep {
+                out.push_str(l);
                 out.push_str("\r\n");
             }
-            i += 1;
             continue;
         }
-        let end = (i..lines.len())
-            .find(|j| lines[*j].eq_ignore_ascii_case("END:VEVENT"))
-            .unwrap_or(lines.len() - 1);
-        let block = &lines[i + 1..end];
-        let is_override = block.iter().any(|l| line_name(l) == "RECURRENCE-ID");
-        if is_override || done {
-            for l in &lines[i..=end] {
-                out.push_str(l);
-                out.push_str("\r\n");
+        let name = line_name(l);
+        if name == "BEGIN" {
+            depth += 1;
+            if depth == 1 && own_alarm && l.trim().eq_ignore_ascii_case("BEGIN:VALARM") {
+                dropping = true;
             }
-        } else {
-            done = true;
-            out.push_str("BEGIN:VEVENT\r\n");
-            for l in &ours {
-                out.push_str(l);
-                out.push_str("\r\n");
-            }
-            let mut depth = 0;
-            let mut keep = false;
-            let mut dropping = false;
-            for l in block {
-                if l.starts_with(' ') || l.starts_with('\t') {
-                    if keep {
-                        out.push_str(l);
-                        out.push_str("\r\n");
-                    }
-                    continue;
-                }
-                let name = line_name(l);
-                if name == "BEGIN" {
-                    depth += 1;
-                    if depth == 1 && own_alarm && l.trim().eq_ignore_ascii_case("BEGIN:VALARM") {
-                        dropping = true;
-                    }
-                }
-                keep = !l.is_empty()
-                    && !dropping
-                    && (depth > 0 || !OWN_EVENT.contains(&name.as_str()));
-                if keep {
-                    out.push_str(l);
-                    out.push_str("\r\n");
-                }
-                if name == "END" {
-                    depth -= 1;
-                    if depth == 0 {
-                        dropping = false;
-                    }
-                }
-            }
-            if own_alarm {
-                for l in &alarm {
-                    out.push_str(l);
-                    out.push_str("\r\n");
-                }
-            }
-            out.push_str("END:VEVENT\r\n");
         }
-        i = end + 1;
+        keep = !l.is_empty()
+            && !dropping
+            && (depth > 0 || !(OWN_EVENT.contains(&name.as_str()) || (mine && people(&name))));
+        if keep {
+            out.push_str(l);
+            out.push_str("\r\n");
+        }
+        if name == "END" {
+            depth -= 1;
+            if depth == 0 {
+                dropping = false;
+            }
+        }
     }
-    if done {
-        out
-    } else {
-        fresh
+    if own_alarm {
+        for l in &alarm {
+            out.push_str(l);
+            out.push_str("\r\n");
+        }
     }
+    out.push_str("END:VEVENT\r\n");
+}
+
+/// Die einzeln geänderten Termine einer Serie.
+pub(crate) fn overrides_of(store: &Store, master: &Stored) -> Result<Vec<Stored>> {
+    let mut st = store.conn.prepare(&format!(
+        "SELECT {EVENT_COLUMNS} FROM events e JOIN calendars c ON c.id=e.calendar_id
+         WHERE e.calendar_id=?1 AND e.override_of=?2 AND e.deleted=0 ORDER BY e.start_ts"
+    ))?;
+    let rows = st.query_map(params![master.calendar_id, master.ev.uid], stored)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Die Serie, zu der ein Einzeltermin gehört.
+fn master_of(store: &Store, single: &Stored) -> Result<Option<Stored>> {
+    Ok(store
+        .conn
+        .query_row(
+            &format!(
+                "SELECT {EVENT_COLUMNS} FROM events e JOIN calendars c ON c.id=e.calendar_id
+                 WHERE e.calendar_id=?1 AND e.uid=?2 AND e.override_of='' AND e.deleted=0"
+            ),
+            params![single.calendar_id, single.override_of],
+            stored,
+        )
+        .optional()?)
+}
+
+/// Die Serie muss neu zum Server: Einer ihrer Einzeltermine hat sich geändert.
+fn touch_master(store: &Store, master: &Stored) -> Result<()> {
+    if is_remote(store, master.calendar_id) {
+        store
+            .conn
+            .execute("UPDATE events SET dirty=1 WHERE id=?1", [master.id])?;
+    }
+    Ok(())
 }
 
 fn new_uid() -> String {
@@ -1670,6 +1902,88 @@ pub(crate) fn week(
     })
 }
 
+// ---------- Suche ----------
+
+/// Sucht in Titel, Ort, Notizen und Teilnehmern aller sichtbaren Kalender. Alle Wörter müssen vorkommen,
+/// Groß- und Kleinschreibung ist egal. Erst kommt, was noch bevorsteht (das Nächste zuerst), dann
+/// Vergangenes (das Jüngste zuerst). Eine Serie steht einmal da: mit ihrem nächsten Termin.
+pub(crate) fn search(
+    store: &Store,
+    query: &str,
+    limit: u32,
+    now: NaiveDateTime,
+) -> Result<Vec<CalendarEvent>> {
+    let words: Vec<String> = query.split_whitespace().map(|w| w.to_lowercase()).collect();
+    if words.is_empty() {
+        return Ok(vec![]);
+    }
+    let all: Vec<Stored> = {
+        let mut st = store.conn.prepare(&format!(
+            "SELECT {EVENT_COLUMNS} FROM events e JOIN calendars c ON c.id=e.calendar_id
+             WHERE e.deleted=0 AND c.visible=1"
+        ))?;
+        let rows = st.query_map([], stored)?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
+    let replaced = replaced(store)?;
+    let today = now.date();
+    let (mut coming, mut past) = (vec![], vec![]);
+    for mut st in all {
+        let people: Vec<String> = st
+            .ev
+            .attendees
+            .iter()
+            .chain(std::iter::once(&st.ev.organizer))
+            .map(|p| format!("{} {}", p.name, p.email))
+            .collect();
+        let hay = format!(
+            "{}\n{}\n{}\n{}",
+            st.ev.title,
+            st.ev.location,
+            st.ev.notes,
+            people.join("\n")
+        )
+        .to_lowercase();
+        if !words.iter().all(|w| hay.contains(w)) {
+            continue;
+        }
+        if let Some(times) = replaced.get(&(st.calendar_id, st.ev.uid.clone())) {
+            st.ev.exdates.extend(times);
+        }
+        let (begin, finish) = if st.ev.rrule.is_empty() {
+            local_span(&st.ev)
+        } else {
+            // Der nächste Termin der Serie, sonst ihr letzter.
+            let next = occurrences(&st.ev, today, today + Duration::days(800))
+                .into_iter()
+                .find(|(_, finish)| *finish > now);
+            match next.or_else(|| {
+                occurrences(
+                    &st.ev,
+                    today - Duration::days(800),
+                    today + Duration::days(1),
+                )
+                .into_iter()
+                .next_back()
+            }) {
+                Some(span) => span,
+                None => continue,
+            }
+        };
+        let view = event_view(&st, begin, finish);
+        if finish > now {
+            coming.push(view);
+        } else {
+            past.push(view);
+        }
+    }
+    coming.sort_by(|a, b| (a.start, a.title.as_str()).cmp(&(b.start, b.title.as_str())));
+    past.sort_by(|a, b| (b.start, a.title.as_str()).cmp(&(a.start, b.title.as_str())));
+    coming.extend(past);
+    coming.truncate(limit.clamp(1, 500) as usize);
+    Ok(coming)
+}
+
 // ---------- Erinnerungen ----------
 
 /// Neue Termine mit Uhrzeit erinnern eine Viertelstunde vorher.
@@ -1837,6 +2151,8 @@ pub(crate) fn new_draft(store: &Store, start: i64, now: DateTime<Local>) -> Resu
         attendees: Vec::new(),
         can_invite: true,
         organizer: String::new(),
+        series_id: 0,
+        occurrence: 0,
     })
 }
 
@@ -1897,6 +2213,8 @@ pub(crate) fn draft_of(st: &Stored, own: &std::collections::HashSet<String>) -> 
         } else {
             st.ev.organizer.display()
         },
+        series_id: 0,
+        occurrence: 0,
     }
 }
 
@@ -1947,8 +2265,23 @@ pub(crate) fn save_as(store: &Store, draft: &EventDraft, me: Option<&Person>) ->
     } else {
         None
     };
-    if previous.as_ref().is_some_and(|p| !p.override_of.is_empty()) {
-        return Err(Mail42Error::InvalidInput(SERIES_EXCEPTION.into()));
+    // Ein einzelner Termin einer Serie: neu angelegt (ersetzt ein Vorkommen) oder schon vorhanden.
+    let series = if draft.id == 0 && draft.series_id > 0 {
+        Some(get(store, draft.series_id)?)
+    } else {
+        None
+    };
+    let single = series.is_some() || previous.as_ref().is_some_and(|p| !p.override_of.is_empty());
+    if single {
+        let kind = series
+            .as_ref()
+            .or(previous.as_ref())
+            .is_some_and(|s| s.ev.all_day);
+        if kind != draft.all_day {
+            return Err(Mail42Error::InvalidInput(
+                "Bei einem einzelnen Termin einer Serie lässt sich „Ganztägig“ nicht umstellen. Ändere dafür die ganze Serie.".into(),
+            ));
+        }
     }
     let (start, end) = if draft.all_day {
         let first = local_naive(draft.start).date();
@@ -1966,6 +2299,11 @@ pub(crate) fn save_as(store: &Store, draft: &EventDraft, me: Option<&Person>) ->
         (draft.start, draft.end)
     };
     let mut ev = previous.as_ref().map(|p| p.ev.clone()).unwrap_or_default();
+    if let Some(master) = &series {
+        ev = master.ev.clone();
+        ev.uid = format!("{}{OVERRIDE_MARK}{}", master.ev.uid, draft.occurrence);
+        ev.exdates.clear();
+    }
     if ev.uid.is_empty() {
         ev.uid = new_uid();
     }
@@ -1978,7 +2316,7 @@ pub(crate) fn save_as(store: &Store, draft: &EventDraft, me: Option<&Person>) ->
     ev.reminder = (draft.reminder_minutes >= 0).then_some(draft.reminder_minutes as i64);
     // Teilnehmer: nur wenn man selbst einlädt. Wer schon geantwortet hat, behält seine Antwort.
     let own = store.own_addresses()?;
-    if is_own(&ev, &own) {
+    if is_own(&ev, &own) && !single {
         let mut list: Vec<Person> = Vec::new();
         for a in &draft.attendees {
             let mut p = typed_person(&a.name, &a.email)?;
@@ -2014,11 +2352,40 @@ pub(crate) fn save_as(store: &Store, draft: &EventDraft, me: Option<&Person>) ->
             }
         }
     }
-    ev.rrule = rrule_of(draft.repeat, &ev.rrule);
+    ev.rrule = if single {
+        String::new()
+    } else {
+        rrule_of(draft.repeat, &ev.rrule)
+    };
     if ev.rrule.is_empty() {
         ev.exdates.clear();
     }
-    ev.sequence += i64::from(previous.is_some());
+    ev.sequence += i64::from(previous.is_some() || series.is_some());
+    if let Some(master) = &series {
+        // Der neue Einzeltermin liegt bei seiner Serie: gleicher Kalender, gleiche Datei auf dem Server.
+        let id = put(
+            store,
+            master.calendar_id,
+            &ev,
+            &master.my_status,
+            &master.href,
+            &master.etag,
+            false,
+        )?;
+        store.conn.execute(
+            "UPDATE events SET override_of=?2, raw=?3 WHERE id=?1",
+            params![id, master.ev.uid, master.raw],
+        )?;
+        touch_master(store, master)?;
+        return Ok(id);
+    }
+    if let Some(p) = previous.as_ref().filter(|p| !p.override_of.is_empty()) {
+        let id = put(store, p.calendar_id, &ev, "", &p.href, &p.etag, false)?;
+        if let Some(master) = master_of(store, p)? {
+            touch_master(store, &master)?;
+        }
+        return Ok(id);
+    }
     let calendar_id = if draft.calendar_id != 0 {
         draft.calendar_id
     } else {
@@ -2405,6 +2772,8 @@ pub(crate) fn draft_from_mail(
         attendees: Vec::new(),
         can_invite: true,
         organizer: String::new(),
+        series_id: 0,
+        occurrence: 0,
     })
 }
 
@@ -2697,20 +3066,20 @@ BEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-P1D\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:
         assert_eq!(st.ev.reminder, Some(30));
         // Nur der Titel ändert sich: beide Erinnerungen bleiben wörtlich.
         st.ev.title = "Neu".into();
-        let kept = ics_for_server(&st, 0);
+        let kept = ics_for_server(&st, &[], false, 0);
         assert!(kept.contains("SUMMARY:Neu") && kept.contains("X-FREMD:bleibt"));
         assert!(kept.contains("TRIGGER:-PT30M") && kept.contains("ACTION:EMAIL"));
         assert_eq!(kept.matches("BEGIN:VALARM").count(), 2);
         // Die Erinnerung wird geändert: Nur noch die eigene steht drin.
         st.ev.reminder = Some(60);
-        let changed = ics_for_server(&st, 0);
+        let changed = ics_for_server(&st, &[], false, 0);
         assert_eq!(changed.matches("BEGIN:VALARM").count(), 1);
         assert!(changed.contains("TRIGGER:-PT1H") && !changed.contains("ACTION:EMAIL"));
         assert!(changed.contains("X-FREMD:bleibt"));
         assert_eq!(parse_ics(&changed).events[0].reminder, Some(60));
         // Abgeschaltet: keine mehr.
         st.ev.reminder = None;
-        assert!(!ics_for_server(&st, 0).contains("VALARM"));
+        assert!(!ics_for_server(&st, &[], false, 0).contains("VALARM"));
     }
 
     #[test]
@@ -2791,6 +3160,169 @@ BEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-P1D\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:
         assert_eq!(reminder_label(60), "1 Stunde vorher");
         assert_eq!(reminder_label(10_080), "1 Woche vorher");
         assert_eq!(reminder_choices(15).len(), 11);
+    }
+
+    #[test]
+    fn single_occurrences_of_a_series_can_be_changed_and_deleted() {
+        let store = Store::open_in_memory().unwrap();
+        let own = Default::default();
+        // Jeden Tag um 9, ab dem 1. Dezember.
+        let mut series = new_draft(
+            &store,
+            local_ts(d(2026, 12, 1).and_hms_opt(9, 0, 0).unwrap()),
+            Local::now(),
+        )
+        .unwrap();
+        series.title = "Morgenrunde".into();
+        series.repeat = RepeatRule::Daily;
+        let id = save(&store, &series).unwrap();
+        let at = |day: u32, h: u32| local_ts(d(2026, 12, day).and_hms_opt(h, 0, 0).unwrap());
+        let on = |day: u32| -> Vec<(String, String, bool)> {
+            let m = month(&store, 2026, 12, d(2026, 12, 1)).unwrap();
+            m.days
+                .iter()
+                .find(|x| x.date_key == format!("2026-12-{day:02}"))
+                .unwrap()
+                .events
+                .iter()
+                .map(|e| (e.title.clone(), e.start_label.clone(), e.series))
+                .collect()
+        };
+        assert_eq!(
+            on(3),
+            vec![("Morgenrunde".to_string(), "09:00".to_string(), true)]
+        );
+
+        // Nur der 3. Dezember: zwei Stunden später und anders benannt.
+        let mut one = occurrence_draft(&store, id, at(3, 9), &own).unwrap();
+        assert_eq!((one.id, one.series_id, one.occurrence), (0, id, at(3, 9)));
+        assert_eq!(one.repeat, RepeatRule::None);
+        one.title = "Morgenrunde mit Gast".into();
+        one.start = at(3, 11);
+        one.end = at(3, 12);
+        let single = save(&store, &one).unwrap();
+        assert_ne!(single, id);
+        assert_eq!(
+            on(3),
+            vec![(
+                "Morgenrunde mit Gast".to_string(),
+                "11:00".to_string(),
+                true
+            )]
+        );
+        assert_eq!(on(2)[0].1, "09:00");
+        assert_eq!(on(4)[0].1, "09:00");
+        // Das ursprüngliche Vorkommen gibt es nicht mehr.
+        assert!(occurrence_draft(&store, id, at(3, 9), &own).is_err());
+        // Den Einzeltermin noch einmal ändern: Er bleibt ein Einzeltermin derselben Serie.
+        let mut again = single_draft(&store, &get(&store, single).unwrap(), &own).unwrap();
+        assert_eq!(
+            (again.id, again.series_id, again.occurrence),
+            (single, id, at(3, 9))
+        );
+        again.location = "Werkstatt".into();
+        again.all_day = true;
+        assert!(
+            save(&store, &again).is_err(),
+            "Ganztägig geht nur an der Serie"
+        );
+        again.all_day = false;
+        assert_eq!(save(&store, &again).unwrap(), single);
+        assert_eq!(get(&store, single).unwrap().ev.location, "Werkstatt");
+
+        // Den 5. Dezember ganz streichen.
+        delete_occurrence(&store, id, at(5, 9)).unwrap();
+        assert!(on(5).is_empty());
+        assert_eq!(on(6).len(), 1);
+
+        // So geht die Serie zum Server: die Serie mit der Auslassung, dazu der Einzeltermin.
+        let master = get(&store, id).unwrap();
+        let singles = overrides_of(&store, &master).unwrap();
+        assert_eq!(singles.len(), 1);
+        let text = ics_for_server(&master, &singles, true, 0);
+        assert_eq!(text.matches("BEGIN:VEVENT").count(), 2);
+        let back = parse_ics(&text);
+        assert_eq!(back.events.len(), 2);
+        assert_eq!(back.events[0].exdates, vec![at(5, 9)]);
+        assert_eq!(back.events[0].uid, back.events[1].uid);
+        assert_eq!(back.events[1].recurrence_id, Some(at(3, 9)));
+        assert_eq!(back.events[1].title, "Morgenrunde mit Gast");
+        assert!(back.events[1].rrule.is_empty());
+
+        // Kommt dieselbe Datei vom Server zurück (mit etwas Fremdem darin), bleibt das Fremde beim Ändern stehen.
+        let raw = text.replace(
+            "SUMMARY:Morgenrunde mit Gast",
+            "SUMMARY:Morgenrunde mit Gast\r\nX-FREMD:bleibt",
+        );
+        let mut from_server = master.clone();
+        from_server.raw = raw;
+        let merged = ics_for_server(&from_server, &singles, true, 0);
+        assert_eq!(merged.matches("BEGIN:VEVENT").count(), 2);
+        assert_eq!(merged.matches("RECURRENCE-ID").count(), 1);
+        assert!(merged.contains("X-FREMD:bleibt") && merged.contains("LOCATION:Werkstatt"));
+        // Ist der Einzeltermin hier gelöscht, verschwindet er auch dort.
+        let without = ics_for_server(&from_server, &[], true, 0);
+        assert_eq!(without.matches("BEGIN:VEVENT").count(), 1);
+        assert!(without.ends_with("END:VCALENDAR\r\n"));
+
+        // Den Einzeltermin löschen: Der Tag bleibt leer, das alte Vorkommen kommt nicht zurück.
+        delete(&store, single).unwrap();
+        assert!(on(3).is_empty());
+        assert!(get(&store, id).unwrap().ev.exdates.contains(&at(3, 9)));
+        // Die Serie löschen nimmt ihre Einzeltermine mit.
+        let mut other = occurrence_draft(&store, id, at(8, 9), &own).unwrap();
+        other.title = "Einzeln".into();
+        let other_id = save(&store, &other).unwrap();
+        delete(&store, id).unwrap();
+        assert!(get(&store, other_id).is_err());
+        assert!(on(8).is_empty() && on(9).is_empty());
+    }
+
+    #[test]
+    fn search_finds_upcoming_first_and_series_once() {
+        let store = Store::open_in_memory().unwrap();
+        let cal = local_calendar(&store).unwrap();
+        let add = |uid: &str, title: &str, day: u32, place: &str, rrule: &str| {
+            let mut e = ev(d(2026, 12, day).and_hms_opt(10, 0, 0).unwrap(), 60, rrule);
+            e.uid = uid.into();
+            e.title = title.into();
+            e.location = place.into();
+            put(&store, cal, &e, "", "", "", false).unwrap();
+        };
+        add("a", "Wartung Brandmeldeanlage", 1, "Rathaus", "");
+        add("b", "Wartung Videoanlage", 10, "Autohaus Berger", "");
+        add("c", "Team-Runde", 1, "Besprechungsraum", "FREQ=WEEKLY");
+        add("d", "Abnahme", 20, "RATHAUS, Technikraum", "");
+        let now = d(2026, 12, 3).and_hms_opt(8, 0, 0).unwrap();
+        let find = |q: &str| -> Vec<(String, String)> {
+            search(&store, q, 50, now)
+                .unwrap()
+                .into_iter()
+                .map(|e| (e.title, date_key(local_naive(e.start).date())))
+                .collect()
+        };
+        // Bevorstehendes zuerst, Vergangenes danach.
+        assert_eq!(
+            find("wartung"),
+            vec![
+                ("Wartung Videoanlage".to_string(), "2026-12-10".to_string()),
+                (
+                    "Wartung Brandmeldeanlage".to_string(),
+                    "2026-12-01".to_string()
+                ),
+            ]
+        );
+        // Ort zählt mit, Groß- und Kleinschreibung nicht; alle Wörter müssen passen.
+        assert_eq!(find("rathaus").len(), 2);
+        assert_eq!(find("rathaus technik")[0].0, "Abnahme");
+        assert!(find("rathaus berger").is_empty());
+        // Die Serie steht einmal da, mit ihrem nächsten Termin (Dienstag, 8. Dezember).
+        assert_eq!(
+            find("team"),
+            vec![("Team-Runde".to_string(), "2026-12-08".to_string())]
+        );
+        assert!(find("  ").is_empty());
+        assert_eq!(search(&store, "a", 2, now).unwrap().len(), 2);
     }
 
     #[test]

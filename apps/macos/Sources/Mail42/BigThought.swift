@@ -1,0 +1,406 @@
+import AppKit
+import SwiftUI
+
+// Big Thought (Kai, 03.12.2026): der Knopf oben rechts auf der Startseite öffnet einen KI-Chat im Vollbild.
+// Beim Öffnen zerfällt der ganze Bildschirm in Pixel, die nach oben wegtreiben. Darunter liegt ein fast
+// schwarzer Raum mit einem orangenen Nebel, der in der Mitte wabert. Antworten kommen vorerst von Claude oder
+// der eigenen KI, je nachdem, was in den Einstellungen unter „KI“ gewählt ist (Kern: ai_chat).
+
+private let ember = Color(hex: "#FF7A1A")
+private let emberLight = Color(hex: "#FFB37A")
+
+/// Ein Beitrag im Gespräch.
+struct ThoughtLine: Identifiable, Equatable {
+    let id = UUID()
+    let fromMe: Bool
+    let text: String
+    /// Wer geantwortet hat („Claude“, „Eigene KI“), leer bei eigenen Fragen.
+    var source = ""
+    /// true = Fehlermeldung statt Antwort.
+    var failed = false
+}
+
+@MainActor
+final class BigThoughtModel: ObservableObject {
+    @Published var lines: [ThoughtLine] = []
+    @Published var draft = ""
+    @Published var thinking = false
+
+    func send() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !thinking else { return }
+        draft = ""
+        lines.append(ThoughtLine(fromMe: true, text: text))
+        let turns = lines.filter { !$0.failed }.map { AiChatTurn(fromMe: $0.fromMe, text: $0.text) }
+        thinking = true
+        Task {
+            do {
+                let answer = try await AppCore.run { try $0.aiChat(turns: turns) }
+                lines.append(ThoughtLine(fromMe: false, text: answer.text, source: answer.note.isEmpty ? answer.source : "\(answer.source) · \(answer.note)"))
+            } catch {
+                Log.write("Big Thought: \(error.text)")
+                lines.append(ThoughtLine(fromMe: false, text: error.text, failed: true))
+            }
+            thinking = false
+        }
+    }
+
+    /// Nur für Testbilder: ein kurzes Beispielgespräch ohne echte KI.
+    func showExample() {
+        lines = [
+            ThoughtLine(fromMe: true, text: "Was steht diese Woche bei mir an?"),
+            ThoughtLine(fromMe: false, text: "Drei Dinge: Anna Schmidt wartet auf das Angebot für die Videoüberwachung, die Rechnung 2026-11873 von Elektro Großhandel Süd ist offen, und Donnerstag um 10 Uhr ist die Baubesprechung Neubau Kita.", source: "Beispiel"),
+        ]
+    }
+}
+
+// ---------- Knopf ----------
+
+/// Das Zeichen: ein kleiner glühender Kern, darum ein schräger Ring, auf dem ein weißer Funke kreist.
+struct BigThoughtMark: View {
+    var size: CGFloat = 22
+    var spin = true
+
+    var body: some View {
+        TimelineView(.animation(paused: !spin || !animationsEnabled)) { time in
+            Canvas { context, canvas in
+                let c = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
+                let r = canvas.width / 2
+                let tilt = -24.0 * Double.pi / 180
+                let angle = time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.4) / 2.4 * 2 * .pi
+                func onRing(_ a: Double) -> CGPoint {
+                    let x = Double(r) * 0.92 * cos(a), y = Double(r) * 0.36 * sin(a)
+                    return CGPoint(x: c.x + CGFloat(x * cos(tilt) - y * sin(tilt)), y: c.y + CGFloat(x * sin(tilt) + y * cos(tilt)))
+                }
+                let behind = sin(angle) < 0
+                func spark() {
+                    let s = onRing(angle)
+                    var glow = context
+                    glow.addFilter(.blur(radius: r * 0.18))
+                    glow.fill(Path(ellipseIn: CGRect(x: s.x - r * 0.2, y: s.y - r * 0.2, width: r * 0.4, height: r * 0.4)), with: .color(.white.opacity(0.8)))
+                    context.fill(Path(ellipseIn: CGRect(x: s.x - r * 0.11, y: s.y - r * 0.11, width: r * 0.22, height: r * 0.22)),
+                                 with: .color(.white.opacity(behind ? 0.55 : 1)))
+                }
+                if behind { spark() }
+                // Glut um den Kern
+                var halo = context
+                halo.addFilter(.blur(radius: r * 0.35))
+                halo.fill(Path(ellipseIn: CGRect(x: c.x - r * 0.55, y: c.y - r * 0.55, width: r * 1.1, height: r * 1.1)), with: .color(ember.opacity(0.75)))
+                // Ring
+                var ring = Path()
+                for i in 0...48 {
+                    let p = onRing(Double(i) / 48 * 2 * .pi)
+                    if i == 0 { ring.move(to: p) } else { ring.addLine(to: p) }
+                }
+                context.stroke(ring, with: .color(.white.opacity(0.38)), lineWidth: max(0.8, r * 0.07))
+                // Kern
+                let core = CGRect(x: c.x - r * 0.3, y: c.y - r * 0.3, width: r * 0.6, height: r * 0.6)
+                context.fill(Path(ellipseIn: core), with: .radialGradient(
+                    Gradient(colors: [Color(hex: "#FFE2C2"), ember, Color(hex: "#C2410C")]),
+                    center: CGPoint(x: core.midX - r * 0.08, y: core.midY - r * 0.08), startRadius: 0, endRadius: r * 0.34))
+                if !behind { spark() }
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// Oben rechts auf der Startseite, wo früher der Panik-Schalter saß.
+struct BigThoughtButton: View {
+    @EnvironmentObject var app: AppModel
+    @State private var hover = false
+
+    var body: some View {
+        Button { app.openBigThought() } label: {
+            HStack(spacing: 6) {
+                BigThoughtMark(size: 18)
+                Text("Big Thought").font(Fonts.ui(11.5, .medium)).foregroundColor(emberLight)
+            }
+            .padding(.leading, 5).padding(.trailing, 10).frame(height: 26)
+            .background(Capsule().fill(ember.opacity(hover ? 0.16 : 0.08)))
+            .overlay(Capsule().stroke(ember.opacity(hover ? 0.7 : 0.42), lineWidth: 1))
+            .shadow(color: ember.opacity(hover ? 0.45 : 0.2), radius: hover ? 10 : 6)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .padding(.leading, 4)
+        .help("Big Thought: mit der KI sprechen (Claude oder eigene KI)")
+        .accessibilityLabel("Big Thought öffnen")
+    }
+}
+
+// ---------- Nebel ----------
+
+/// Orangener Nebel, der langsam wabert. Beim Nachdenken schneller und heller.
+struct ThoughtNebula: View {
+    let thinking: Bool
+
+    var body: some View {
+        TimelineView(.animation(paused: !animationsEnabled)) { time in
+            Canvas { context, size in
+                let t = time.date.timeIntervalSinceReferenceDate * (thinking ? 2.4 : 1)
+                let c = CGPoint(x: size.width / 2, y: size.height / 2)
+                let base = Double(min(size.width, size.height))
+                context.addFilter(.blur(radius: CGFloat(base * 0.09)))
+                context.blendMode = .plusLighter
+                let blobs: [(Color, Double, Double, Double, Double)] = [
+                    (Color(hex: "#FF5A00"), 0.34, 0.21, 0.17, 0.0),
+                    (Color(hex: "#FF8A1F"), 0.27, 0.13, 0.23, 1.7),
+                    (Color(hex: "#FFB347"), 0.19, 0.29, 0.11, 3.1),
+                    (Color(hex: "#E03A00"), 0.3, 0.17, 0.31, 4.4),
+                    (Color(hex: "#FFD08A"), 0.12, 0.37, 0.19, 5.2),
+                ]
+                let glow = thinking ? 0.62 : 0.42
+                for (color, radius, sx, sy, phase) in blobs {
+                    let wobble = 1 + 0.12 * sin(t * 0.9 + phase * 2)
+                    let r = CGFloat(base * radius * wobble * (thinking ? 1.08 : 1))
+                    let x = c.x + CGFloat(base * 0.13 * sin(t * sx + phase))
+                    let y = c.y + CGFloat(base * 0.1 * cos(t * sy + phase * 1.3))
+                    context.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r * 0.82, width: r * 2, height: r * 1.64)),
+                                 with: .radialGradient(Gradient(colors: [color.opacity(glow), color.opacity(0)]),
+                                                       center: CGPoint(x: x, y: y), startRadius: 0, endRadius: r))
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+// ---------- Vollbild ----------
+
+struct BigThoughtView: View {
+    @ObservedObject var model: BigThoughtModel
+    @EnvironmentObject var app: AppModel
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        ZStack {
+            Color(hex: "#050506")
+            GeometryReader { geo in
+                let side = min(geo.size.width, geo.size.height) * 0.78
+                ThoughtNebula(thinking: model.thinking)
+                    .frame(width: side, height: side)
+                    .opacity(model.lines.isEmpty ? 1 : 0.55)
+                    .position(x: geo.size.width / 2, y: geo.size.height * (model.lines.isEmpty ? 0.44 : 0.4))
+                    .animation(.easeInOut(duration: 0.8), value: model.lines.isEmpty)
+            }
+            VStack(spacing: 0) {
+                topBar
+                conversation
+                footer
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .onExitCommand { app.closeBigThought() }
+        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { focused = true } }
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 10) {
+            Spacer()
+            BigThoughtMark(size: 20)
+            Text("BIG THOUGHT").font(Fonts.ui(12, .semibold)).tracking(3).foregroundColor(.white.opacity(0.85))
+            Spacer()
+        }
+        .overlay(alignment: .trailing) {
+            Button { app.closeBigThought() } label: {
+                HStack(spacing: 6) {
+                    Text("Schließen").font(Fonts.ui(12))
+                    Image(systemName: "xmark").font(.system(size: 11, weight: .medium))
+                }
+                .foregroundColor(.white.opacity(0.6))
+                .padding(.horizontal, 12).frame(height: 28)
+                .background(Capsule().fill(Color.white.opacity(0.07)))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .help("Zurück (Esc)")
+            .padding(.trailing, 18)
+        }
+        .frame(height: 52)
+        .padding(.top, 4)
+        .background(WindowDragArea())
+    }
+
+    private var conversation: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 18) {
+                    ForEach(model.lines) { line in
+                        lineView(line).id(line.id)
+                    }
+                    if model.thinking {
+                        Text("…").font(Fonts.ui(22, .light)).foregroundColor(emberLight.opacity(0.8)).id("thinking")
+                    }
+                }
+                .frame(maxWidth: 720)
+                .padding(.horizontal, 28).padding(.vertical, 24)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollIndicators(.never)
+            .onChange(of: model.lines.count) { _ in
+                guard let last = model.lines.last?.id else { return }
+                withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(last, anchor: .bottom) }
+            }
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private func lineView(_ line: ThoughtLine) -> some View {
+        if line.fromMe {
+            HStack {
+                Spacer(minLength: 80)
+                Text(line.text).font(Fonts.ui(14.5)).foregroundColor(.white.opacity(0.92))
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.08)))
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(line.text).font(Fonts.ui(15)).lineSpacing(5)
+                    .foregroundColor(line.failed ? Color(hex: "#FF8A7A") : .white.opacity(0.9))
+                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                if !line.source.isEmpty {
+                    Text(line.source).font(Fonts.ui(11.5)).foregroundColor(.white.opacity(0.4))
+                }
+            }
+            .padding(.trailing, 60)
+        }
+    }
+
+    private var footer: some View {
+        VStack(spacing: 14) {
+            Text(model.thinking ? "Big Thought denkt nach …" : model.lines.isEmpty ? "Big Thought wartet auf deine Frage." : "Big Thought hört zu.")
+                .font(Fonts.ui(13)).italic().foregroundColor(.white.opacity(0.5))
+                .animation(.easeOut(duration: 0.2), value: model.thinking)
+            HStack(spacing: 10) {
+                ZStack(alignment: .leading) {
+                    if model.draft.isEmpty {
+                        Text("Frag Big Thought …").font(Fonts.ui(14.5)).foregroundColor(.white.opacity(0.35)).allowsHitTesting(false)
+                    }
+                    TextField("", text: $model.draft)
+                        .textFieldStyle(.plain).font(Fonts.ui(14.5)).foregroundColor(.white)
+                        .focused($focused)
+                        .onSubmit { model.send() }
+                }
+                .padding(.leading, 20)
+                Button { model.send() } label: {
+                    Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold)).foregroundColor(.black)
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(ember))
+                        .shadow(color: ember.opacity(0.55), radius: 8)
+                }
+                .buttonStyle(.plain)
+                .disabled(model.thinking || model.draft.trimmingCharacters(in: .whitespaces).isEmpty)
+                .opacity(model.thinking || model.draft.trimmingCharacters(in: .whitespaces).isEmpty ? 0.55 : 1)
+                .padding(.trailing, 6)
+                .help("Senden (Enter)")
+            }
+            .frame(height: 46)
+            .background(Capsule().fill(Color.white.opacity(0.07)))
+            .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
+            .frame(maxWidth: 720)
+            .padding(.horizontal, 28)
+        }
+        .padding(.bottom, 28)
+    }
+}
+
+// ---------- Bildschirm zerfällt in Pixel ----------
+
+/// Ein Standbild des Fensters, aufgeteilt in kleine Blöcke, die nacheinander nach oben wegtreiben.
+struct PixelDissolveState {
+    let image: NSImage
+    let columns: Int
+    let rows: Int
+    let colors: [Color]
+    let delay: [Double]
+    let rise: [Double]
+    let drift: [Double]
+    let start = Date()
+
+    static let duration = 1.15
+    static let block: CGFloat = 12
+    /// Nur für Testbilder: hält den Zerfall an dieser Stelle (0 bis 1) an.
+    static var freeze: Double?
+
+    /// Nimmt das Hauptfenster auf, ohne Bildschirmaufnahme-Erlaubnis (zeichnet die eigene Ansicht nach).
+    @MainActor
+    static func capture() -> PixelDissolveState? {
+        guard let window = NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }),
+              let view = window.contentView, view.bounds.width > 10,
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        guard let cg = rep.cgImage else { return nil }
+        let image = NSImage(size: view.bounds.size)
+        image.addRepresentation(rep)
+        let columns = max(1, Int((view.bounds.width / block).rounded(.up)))
+        let rows = max(1, Int((view.bounds.height / block).rounded(.up)))
+        // Auf ein Blockraster verkleinern: jeder Bildpunkt ist dann die Durchschnittsfarbe eines Blocks.
+        var pixels = [UInt8](repeating: 0, count: columns * rows * 4)
+        let ok: Bool = pixels.withUnsafeMutableBytes { buffer in
+            guard let ctx = CGContext(data: buffer.baseAddress, width: columns, height: rows, bitsPerComponent: 8,
+                                      bytesPerRow: columns * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.interpolationQuality = .medium
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: columns, height: rows))
+            return true
+        }
+        guard ok else { return nil }
+        var colors: [Color] = [], delay: [Double] = [], rise: [Double] = [], drift: [Double] = []
+        colors.reserveCapacity(columns * rows)
+        var seed: UInt64 = 0x42
+        func next() -> Double {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Double((seed >> 33) % 10_000) / 10_000
+        }
+        for row in 0..<rows {
+            for column in 0..<columns {
+                let i = (row * columns + column) * 4
+                colors.append(Color(.sRGB, red: Double(pixels[i]) / 255, green: Double(pixels[i + 1]) / 255,
+                                    blue: Double(pixels[i + 2]) / 255, opacity: 1))
+                // Unten fängt es an, nach oben hin später, dazu etwas Zufall.
+                let fromBottom = 1 - Double(row) / Double(max(rows - 1, 1))
+                delay.append(0.42 * (1 - fromBottom) * 0.6 + next() * 0.3)
+                rise.append(60 + next() * 220)
+                drift.append(next() * 36 - 18)
+            }
+        }
+        return PixelDissolveState(image: image, columns: columns, rows: rows, colors: colors, delay: delay, rise: rise, drift: drift)
+    }
+}
+
+struct PixelDissolveView: View {
+    let state: PixelDissolveState
+
+    var body: some View {
+        TimelineView(.animation) { time in
+            Canvas { context, size in
+                let t = PixelDissolveState.freeze ?? min(max(time.date.timeIntervalSince(state.start) / PixelDissolveState.duration, 0), 1)
+                let bw = size.width / CGFloat(state.columns), bh = size.height / CGFloat(state.rows)
+                for row in 0..<state.rows {
+                    for column in 0..<state.columns {
+                        let i = row * state.columns + column
+                        let local = min(max((t - state.delay[i]) / 0.5, 0), 1)
+                        if local >= 1 { continue }
+                        let eased = local * local
+                        let shrink = 1 - 0.35 * local
+                        let rect = CGRect(x: CGFloat(column) * bw + CGFloat(state.drift[i] * eased),
+                                          y: CGFloat(row) * bh - CGFloat(state.rise[i] * eased),
+                                          width: bw * shrink + 0.5, height: bh * shrink + 0.5)
+                        context.fill(Path(rect), with: .color(state.colors[i].opacity(1 - local)))
+                    }
+                }
+                // Ganz am Anfang liegt das scharfe Bild noch darüber und blendet schnell in die Blöcke über.
+                let sharp = max(0, 1 - t / 0.12)
+                if sharp > 0 {
+                    context.opacity = sharp
+                    context.draw(Image(nsImage: state.image), in: CGRect(origin: .zero, size: size))
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}

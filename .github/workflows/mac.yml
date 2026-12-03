@@ -66,6 +66,9 @@ jobs:
           shot auswahl --view=selection --theme=light --no-intro --shot-delay=8
           shot schreiben --view=compose --theme=light --no-intro
           shot kacheln --view=widgets --theme=light --no-intro
+          shot kacheln-ziehen --view=widgets-drag --theme=light --no-intro --shot-delay=8
+          shot big-thought --view=bigthought --theme=light --no-intro --shot-delay=8
+          shot big-thought-pixel --view=bigthought-dust --theme=light --no-intro --shot-delay=8
           shot einstellungen --view=settings --theme=light --no-intro
           shot bausteine --view=snippets --theme=light --no-intro --shot-delay=8
           shot eingeklappt --view=collapsed --theme=light --no-intro

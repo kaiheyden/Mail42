@@ -91,6 +91,9 @@ struct SettingsView: View {
                         }
                         .labelsHidden().frame(width: 260)
                     }
+                    // Der Schalter saß früher oben rechts auf der Startseite; dort ist jetzt Big Thought (Kai, 03.12.2026).
+                    toggle("Panik-Modus (Intro, Pixelstaub und kleine Spiele; aus = seriös ohne Effekte)",
+                           Binding(get: { app.playful }, set: { on in if on != app.playful { app.togglePlayful() } }), p)
                     if pro {
                     toggle("Nach dem Start die Startseite zeigen", bind(\.startOnHome), p)
                     toggle("Beim Start das kurze 42-Intro zeigen", bind(\.showIntro), p)

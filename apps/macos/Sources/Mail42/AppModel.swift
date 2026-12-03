@@ -91,6 +91,29 @@ final class AppModel: ObservableObject {
     @Published var accountPanel = false
     /// Bilder groß ansehen (Klick auf eine Vorschau in der Mail).
     @Published var imageViewer: ImageViewerState?
+    /// Big Thought: KI-Chat im Vollbild (nil, solange zu).
+    @Published var bigThought: BigThoughtModel?
+    /// Standbild, das beim Öffnen von Big Thought in Pixel zerfällt.
+    @Published var dissolve: PixelDissolveState?
+
+    func openBigThought(example: Bool = false) {
+        guard bigThought == nil else { return }
+        let model = BigThoughtModel()
+        if example { model.showExample() }
+        if playful && animationsEnabled && !example, let shot = PixelDissolveState.capture() {
+            dissolve = shot
+            bigThought = model
+            DispatchQueue.main.asyncAfter(deadline: .now() + PixelDissolveState.duration + 0.05) {
+                if PixelDissolveState.freeze == nil { self.dissolve = nil }
+            }
+        } else {
+            withAnimation(.easeOut(duration: 0.25)) { bigThought = model }
+        }
+    }
+
+    func closeBigThought() {
+        withAnimation(.easeOut(duration: 0.25)) { bigThought = nil }
+    }
 
     func toggleAccountPanel() {
         withAnimation(animationsEnabled && playful ? .spring(response: 0.36, dampingFraction: 0.86) : nil) { accountPanel.toggle() }
@@ -305,6 +328,28 @@ final class AppModel: ObservableObject {
         case "collapsed":
             if !sidebarCollapsed { toggleSidebar() }
             navigate("all-inboxes", select: rows.first?.id ?? 0)
+        case "bigthought":
+            navigate("home")
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            openBigThought(example: true)
+        case "bigthought-dust":
+            PixelDissolveState.freeze = 0.42
+            navigate("home")
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            openBigThought()
+        case "widgets-drag":
+            _ = try? await AppCore.run {
+                try $0.setHomeLayout(items: [
+                    HomeLayoutItem(kind: "reply", size: .large), HomeLayoutItem(kind: "unread", size: .small),
+                    HomeLayoutItem(kind: "waiting", size: .small), HomeLayoutItem(kind: "flagged", size: .small),
+                    HomeLayoutItem(kind: "invoices", size: .medium), HomeLayoutItem(kind: "invites", size: .medium),
+                ])
+            }
+            navigate("home")
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            home.editing = true
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            home.showTestDrag(kind: "flagged", over: "unread", shift: CGSize(width: -40, height: -26))
         case "widgets":
             _ = try? await AppCore.run {
                 try $0.setHomeLayout(items: [

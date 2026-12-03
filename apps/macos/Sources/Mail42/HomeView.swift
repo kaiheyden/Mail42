@@ -13,6 +13,65 @@ final class HomeModel: ObservableObject {
     /// Wird bei jedem frischen Öffnen erhöht: Die Kacheln steigen dann nacheinander auf.
     @Published var riseToken = 0
 
+    // ---------- Ziehen wie App-Symbole (Kai, 03.12.2026) ----------
+    // Während eine Kachel gezogen wird, gilt eine vorläufige Reihenfolge: Die anderen Kacheln rutschen sofort
+    // und federnd zur Seite, nicht erst beim Loslassen. Gespeichert wird beim Loslassen.
+    /// Vorläufige Reihenfolge (Arten der Kacheln) oder nil.
+    @Published var preview: [String]?
+    /// Die Kachel, die gerade an der Maus hängt.
+    @Published var dragKind: String?
+    /// Wo die gezogene Kachel beim Anfassen stand (nil = an ihrem jetzigen Platz, nur für Testbilder).
+    @Published var dragOrigin: CGPoint?
+    /// Wie weit die Maus seit dem Anfassen gewandert ist.
+    @Published var dragShift: CGSize = .zero
+    /// Über welcher Kachel zuletzt getauscht wurde: verhindert Hin-und-her-Springen.
+    var lastTarget: String?
+
+    func ordered(_ widgets: [HomeWidget]) -> [HomeWidget] {
+        guard let preview else { return widgets }
+        let byKind = Dictionary(widgets.map { ($0.kind, $0) }, uniquingKeysWith: { a, _ in a })
+        let list = preview.compactMap { byKind[$0] }
+        return list.count == widgets.count ? list : widgets
+    }
+
+    /// Die gezogene Kachel schiebt sich vor oder hinter die Kachel unter der Maus.
+    func dragOver(_ target: String) {
+        guard let kind = dragKind, var order = preview, target != kind, target != lastTarget,
+              let from = order.firstIndex(of: kind), let over = order.firstIndex(of: target) else { return }
+        lastTarget = target
+        order.remove(at: from)
+        let to = order.firstIndex(of: target) ?? over
+        order.insert(kind, at: from < over ? to + 1 : to)
+        withAnimation(animationsEnabled ? .spring(response: 0.36, dampingFraction: 0.78) : nil) { preview = order }
+    }
+
+    func endDrag() {
+        let order = preview
+        withAnimation(animationsEnabled ? .spring(response: 0.38, dampingFraction: 0.8) : nil) {
+            dragKind = nil
+            dragShift = .zero
+            dragOrigin = nil
+        }
+        lastTarget = nil
+        let widgets = screen?.widgets ?? []
+        guard let order, order != widgets.map(\.kind) else { preview = nil; return }
+        let sizes = Dictionary(widgets.map { ($0.kind, $0.size) }, uniquingKeysWith: { a, _ in a })
+        let items = order.compactMap { kind in sizes[kind].map { HomeLayoutItem(kind: kind, size: $0) } }
+        Task {
+            await save(items)
+            preview = nil
+        }
+    }
+
+    /// Nur für Testbilder: Kachel mitten im Ziehen zeigen.
+    func showTestDrag(kind: String, over target: String, shift: CGSize) {
+        preview = (screen?.widgets ?? []).map(\.kind)
+        dragKind = kind
+        dragShift = shift
+        lastTarget = nil
+        dragOver(target)
+    }
+
     func open() async {
         editing = false
         riseToken += 1
@@ -115,7 +174,7 @@ struct HomeView: View {
         GeometryReader { geo in
             let total = min(max(geo.size.width, narrowWidth), fullWidth)
             let sheetWidth = total - 64
-            let placed = place(model.screen?.widgets ?? [])
+            let placed = place(model.ordered(model.screen?.widgets ?? []))
             let rows = (placed.map { $0.row + $0.height }.max() ?? 0)
             let height = sheetHeight(rows: rows)
             // Passt die Seite nicht ins Fenster, wird sie im Ganzen verkleinert, damit alles auf einen Blick
@@ -151,12 +210,22 @@ struct HomeView: View {
                     ForEach(placed, id: \.widget.kind) { item in
                         let w = CGFloat(item.width) * cell + CGFloat(item.width - 1) * spacing
                         let h = CGFloat(item.height) * rowHeight + CGFloat(item.height - 1) * spacing
-                        HomeTile(widget: item.widget, index: item.index, count: screen.widgets.count, model: model, palette: p)
+                        let origin = CGPoint(x: CGFloat(item.column) * (cell + spacing), y: CGFloat(item.row) * (rowHeight + spacing))
+                        let lifted = model.dragKind == item.widget.kind
+                        let base = lifted ? (model.dragOrigin ?? origin) : origin
+                        HomeTile(widget: item.widget, index: item.index, count: screen.widgets.count, model: model, palette: p, lifted: lifted)
                             .frame(width: w, height: h)
                             .modifier(RiseIn(delay: Double(item.index) * 0.07, token: model.riseToken))
-                            .offset(x: CGFloat(item.column) * (cell + spacing), y: CGFloat(item.row) * (rowHeight + spacing))
+                            .scaleEffect(lifted ? 1.04 : 1)
+                            .shadow(color: lifted ? Color.black.opacity(0.22) : .clear, radius: 18, y: 8)
+                            .offset(x: base.x + (lifted ? model.dragShift.width : 0), y: base.y + (lifted ? model.dragShift.height : 0))
+                            // Die anderen Kacheln rutschen federnd an ihren neuen Platz.
+                            .animation(lifted || !animationsEnabled ? nil : .spring(response: 0.36, dampingFraction: 0.78), value: origin)
+                            .zIndex(lifted ? 1 : 0)
+                            .gesture(tileDrag(item, origin: origin, cell: cell), including: model.editing ? .all : .subviews)
                     }
                 }
+                .coordinateSpace(name: "tiles")
                 .frame(width: width, height: CGFloat(rows) * rowHeight + CGFloat(max(rows - 1, 0)) * spacing, alignment: .topLeading)
                 .padding(.top, 22)
             } else if model.screen != nil {
@@ -242,6 +311,34 @@ struct HomeView: View {
         }
     }
 
+    /// Im Anpassen-Modus: Kachel anfassen und ziehen. Die anderen weichen schon während des Ziehens aus.
+    private func tileDrag(_ item: Placed, origin: CGPoint, cell: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 3, coordinateSpace: .named("tiles"))
+            .onChanged { value in
+                if model.dragKind == nil {
+                    model.preview = place(model.ordered(model.screen?.widgets ?? [])).map(\.widget.kind)
+                    model.dragOrigin = origin
+                    model.lastTarget = nil
+                    model.dragKind = item.widget.kind
+                }
+                model.dragShift = value.translation
+                // Über welcher anderen Kachel steht die Maus gerade (nach der vorläufigen Reihenfolge)?
+                let now = place(model.ordered(model.screen?.widgets ?? []))
+                let hit = now.first { other in
+                    let x = CGFloat(other.column) * (cell + spacing), y = CGFloat(other.row) * (rowHeight + spacing)
+                    let w = CGFloat(other.width) * cell + CGFloat(other.width - 1) * spacing
+                    let h = CGFloat(other.height) * rowHeight + CGFloat(other.height - 1) * spacing
+                    return CGRect(x: x, y: y, width: w, height: h).contains(value.location)
+                }
+                if let hit, hit.widget.kind != model.dragKind {
+                    model.dragOver(hit.widget.kind)
+                } else {
+                    model.lastTarget = nil
+                }
+            }
+            .onEnded { _ in model.endDrag() }
+    }
+
     private var companyLogo: NSImage? {
         let path = app.settings.companyLogo
         guard !path.isEmpty, FileManager.default.fileExists(atPath: path) else { return nil }
@@ -307,9 +404,10 @@ struct HomeTile: View {
     let count: Int
     @ObservedObject var model: HomeModel
     let palette: Palette
+    /// Hängt gerade an der Maus (Anpassen-Modus).
+    var lifted = false
     @EnvironmentObject var app: AppModel
     @State private var hover = false
-    @State private var dropTarget = false
 
     var body: some View {
         let p = palette
@@ -335,24 +433,14 @@ struct HomeTile: View {
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(model.editing ? (dropTarget ? p.accent : p.surfaceStrong) : p.separator, lineWidth: dropTarget ? 2 : 1)
+                .stroke(model.editing ? (lifted ? p.accent : p.surfaceStrong) : p.separator, lineWidth: lifted ? 2 : 1)
         )
-        // Wohin die gezogene Kachel einrastet, leuchtet auf.
-        .shadow(color: dropTarget ? p.accent.opacity(0.35) : .clear, radius: 12)
+        // Die angefasste Kachel leuchtet leicht.
+        .shadow(color: lifted ? p.accent.opacity(0.35) : .clear, radius: 12)
 
         if model.editing {
-            // Im Anpassen-Modus lässt sich die Kachel mit der Maus an einen anderen Platz ziehen.
+            // Im Anpassen-Modus zieht man die Kachel mit der Maus (siehe HomeView.tileDrag).
             card
-                .onDrag { NSItemProvider(object: "mail42-tile:\(index)" as NSString) }
-                .onDrop(of: [UTType.plainText], isTargeted: $dropTarget) { providers in
-                    guard let provider = providers.first else { return false }
-                    _ = provider.loadObject(ofClass: NSString.self) { value, _ in
-                        guard let text = value as? String, text.hasPrefix("mail42-tile:"),
-                              let from = Int(text.dropFirst("mail42-tile:".count)) else { return }
-                        Task { @MainActor in await model.move(from: from, to: index) }
-                    }
-                    return true
-                }
         } else {
             card
                 .offset(y: hover && animationsEnabled ? -3 : 0)

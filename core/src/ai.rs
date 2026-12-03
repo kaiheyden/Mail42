@@ -104,6 +104,16 @@ fn detail(response: ureq::Response) -> String {
 
 /// Fragt Claude. `base` ist außer in Tests immer [`CLAUDE_URL`].
 pub(crate) fn ask_claude(base: &str, key: &str, system: &str, user: &str) -> Result<String> {
+    ask_claude_turns(base, key, system, &[(true, user.to_string())])
+}
+
+/// Wie [`ask_claude`], aber mit einem ganzen Gespräch (true = Nutzer, false = KI).
+pub(crate) fn ask_claude_turns(
+    base: &str,
+    key: &str,
+    system: &str,
+    turns: &[(bool, String)],
+) -> Result<String> {
     if key.trim().is_empty() {
         return Err(Mail42Error::InvalidInput(
             "Für Claude fehlt noch der Schlüssel (Einstellungen, Pro, „KI“).".into(),
@@ -116,7 +126,7 @@ pub(crate) fn ask_claude(base: &str, key: &str, system: &str, user: &str) -> Res
         // Lehnt das Modell aus Sicherheitsgründen ab, übernimmt ein anderes im selben Aufruf.
         "fallbacks": "default",
         "system": system,
-        "messages": [{ "role": "user", "content": user }],
+        "messages": messages(turns, None),
     });
     let result = agent()?
         .post(&format!("{}/v1/messages", base.trim_end_matches('/')))
@@ -174,6 +184,17 @@ pub(crate) fn ask_local(
     system: &str,
     user: &str,
 ) -> Result<String> {
+    ask_local_turns(url, model, key, system, &[(true, user.to_string())])
+}
+
+/// Wie [`ask_local`], aber mit einem ganzen Gespräch (true = Nutzer, false = KI).
+pub(crate) fn ask_local_turns(
+    url: &str,
+    model: &str,
+    key: &str,
+    system: &str,
+    turns: &[(bool, String)],
+) -> Result<String> {
     let url = url.trim().trim_end_matches('/');
     if url.is_empty() {
         return Err(Mail42Error::InvalidInput(
@@ -194,10 +215,7 @@ pub(crate) fn ask_local(
     let body = serde_json::json!({
         "model": model.trim(),
         "stream": false,
-        "messages": [
-            { "role": "system", "content": system },
-            { "role": "user", "content": user },
-        ],
+        "messages": messages(turns, Some(system)),
     });
     let mut request = agent()?
         .post(&endpoint)
@@ -238,6 +256,24 @@ pub(crate) fn ask_local(
     }
 }
 
+/// Nachrichten für die Schnittstelle. Mit `system` steht die Anweisung vorne (Schnittstelle der eigenen KI).
+fn messages(turns: &[(bool, String)], system: Option<&str>) -> serde_json::Value {
+    let mut out = Vec::new();
+    if let Some(system) = system {
+        out.push(serde_json::json!({ "role": "system", "content": system }));
+    }
+    for (me, text) in turns {
+        out.push(serde_json::json!({
+            "role": if *me { "user" } else { "assistant" },
+            "content": text,
+        }));
+    }
+    serde_json::Value::Array(out)
+}
+
+/// Anweisung für Big Thought, den freien KI-Chat in Mail42.
+pub(crate) const BIG_THOUGHT_SYSTEM: &str = "Du bist Big Thought, die KI in Mail42, einem Mailprogramm für einen Handwerksbetrieb. Antworte auf Deutsch, freundlich, klar und knapp. Hilf beim Formulieren von Mails, beim Planen, Rechnen und Nachdenken. Erfinde keine Fakten; wenn du etwas nicht weißt, sag es. Ein leiser, trockener Humor ist erlaubt, aber die Antwort geht immer vor. Verwende keine Markdown-Überschriften und keine Tabellen.";
+
 /// Manche lokalen Modelle schreiben ihr Nachdenken in `<think>…</think>` vor die Antwort.
 fn strip_thinking(text: &str) -> String {
     let mut out = text.to_string();
@@ -268,6 +304,21 @@ fn finish(text: String, cut_off: bool, who: &str) -> Result<String> {
 mod tests {
     use super::*;
     use std::io::{Read, Write};
+
+    #[test]
+    fn chat_turns_become_user_and_assistant_messages() {
+        let turns = vec![
+            (true, "Frage".to_string()),
+            (false, "Antwort".to_string()),
+            (true, "Noch eine".to_string()),
+        ];
+        let m = messages(&turns, Some("Anweisung"));
+        assert_eq!(m[0]["role"], "system");
+        assert_eq!(m[1]["role"], "user");
+        assert_eq!(m[2]["role"], "assistant");
+        assert_eq!(m[3]["content"], "Noch eine");
+        assert_eq!(messages(&turns, None).as_array().unwrap().len(), 3);
+    }
 
     fn serve(
         status: &'static str,

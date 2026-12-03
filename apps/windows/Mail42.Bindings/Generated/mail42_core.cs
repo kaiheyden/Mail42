@@ -1043,6 +1043,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1088,6 +1090,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern long uniffi_mail42_core_fn_method_mailengine_add_imap_account(IntPtr @ptr,RustBuffer @settings,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_ai_chat(IntPtr @ptr,RustBuffer @turns,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1919,6 +1925,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ai_chat(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ai_reply(
     );
 
@@ -2550,6 +2560,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_add_imap_account();
             if (checksum != 9442) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_add_imap_account` checksum `9442`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ai_chat();
+            if (checksum != 26461) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_chat` checksum `26461`, library returned `{checksum}`");
             }
         }
         {
@@ -3682,6 +3698,12 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     long AddImapAccount(ImapAccountSettings @settings);
     /// <summary>
+    /// Big Thought: freier Chat mit der eingestellten KI (Claude oder eigene KI).
+    /// `turns` ist das bisherige Gespräch, der letzte Beitrag ist die neue Frage.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    AiAnswer AiChat(List<AiChatTurn> @turns);
+    /// <summary>
     /// Schreibt einen Antwortvorschlag zu einer Mail.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -4532,6 +4554,19 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterInt64.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_add_imap_account(thisPtr, FfiConverterTypeImapAccountSettings.INSTANCE.Lower(@settings), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Big Thought: freier Chat mit der eingestellten KI (Claude oder eigene KI).
+    /// `turns` ist das bisherige Gespräch, der letzte Beitrag ist die neue Frage.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public AiAnswer AiChat(List<AiChatTurn> @turns) {
+        return CallWithPointer(thisPtr => FfiConverterTypeAiAnswer.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_ai_chat(thisPtr, FfiConverterSequenceTypeAiChatTurn.INSTANCE.Lower(@turns), ref _status)
 )));
     }
     
@@ -6466,9 +6501,6 @@ class FfiConverterTypeAgendaDay: FfiConverterRustBuffer<AgendaDay> {
 
 
 
-/// <summary>
-/// Was die KI zu einer Mail geschrieben hat.
-/// </summary>
 /// <param name="source">
 /// Wer geantwortet hat, für die Zeile unter dem Text („Claude“, „Eigene KI“, „Beispiel“).
 /// </param>
@@ -6510,6 +6542,46 @@ class FfiConverterTypeAiAnswer: FfiConverterRustBuffer<AiAnswer> {
             FfiConverterString.INSTANCE.Write(value.@text, stream);
             FfiConverterString.INSTANCE.Write(value.@source, stream);
             FfiConverterString.INSTANCE.Write(value.@note, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Was die KI zu einer Mail geschrieben hat.
+/// Ein Beitrag im Gespräch mit Big Thought, dem KI-Chat von Mail42.
+/// </summary>
+/// <param name="from_me">
+/// true = vom Nutzer, false = Antwort der KI.
+/// </param>
+public record AiChatTurn (
+    /// <summary>
+    /// true = vom Nutzer, false = Antwort der KI.
+    /// </summary>
+    bool @fromMe, 
+    string @text
+) {
+}
+
+class FfiConverterTypeAiChatTurn: FfiConverterRustBuffer<AiChatTurn> {
+    public static FfiConverterTypeAiChatTurn INSTANCE = new FfiConverterTypeAiChatTurn();
+
+    public override AiChatTurn Read(BigEndianStream stream) {
+        return new AiChatTurn(
+            @fromMe: FfiConverterBoolean.INSTANCE.Read(stream),
+            @text: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(AiChatTurn value) {
+        return 0
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@fromMe)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@text);
+    }
+
+    public override void Write(AiChatTurn value, BigEndianStream stream) {
+            FfiConverterBoolean.INSTANCE.Write(value.@fromMe, stream);
+            FfiConverterString.INSTANCE.Write(value.@text, stream);
     }
 }
 
@@ -12383,6 +12455,48 @@ class FfiConverterSequenceTypeAgendaDay: FfiConverterRustBuffer<List<AgendaDay>>
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeAgendaDay.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeAiChatTurn: FfiConverterRustBuffer<List<AiChatTurn>> {
+    public static FfiConverterSequenceTypeAiChatTurn INSTANCE = new FfiConverterSequenceTypeAiChatTurn();
+
+    public override List<AiChatTurn> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<AiChatTurn>(length);
+        var readFn = FfiConverterTypeAiChatTurn.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<AiChatTurn> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeAiChatTurn.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<AiChatTurn> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeAiChatTurn.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

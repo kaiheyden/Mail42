@@ -1037,6 +1037,14 @@ pub struct AiSetup {
 }
 
 /// Was die KI zu einer Mail geschrieben hat.
+/// Ein Beitrag im Gespräch mit Big Thought, dem KI-Chat von Mail42.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct AiChatTurn {
+    /// true = vom Nutzer, false = Antwort der KI.
+    pub from_me: bool,
+    pub text: String,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct AiAnswer {
     pub text: String,

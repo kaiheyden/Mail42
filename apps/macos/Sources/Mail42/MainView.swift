@@ -61,6 +61,16 @@ struct MainView: View {
                     .ignoresSafeArea()
             }
 
+            if let thought = app.bigThought {
+                BigThoughtView(model: thought)
+                    .transition(.opacity)
+                    .ignoresSafeArea()
+            }
+            if let dissolve = app.dissolve {
+                PixelDissolveView(state: dissolve)
+                    .ignoresSafeArea()
+            }
+
             if app.introShown {
                 IntroView(spec: AppCore.engine.intro()) { app.endIntro() }
                     .transition(.opacity)
@@ -179,8 +189,8 @@ struct TitleBar: View {
                     IconButton(icon: app.isDark ? "sun.max" : "moon", tip: "Hell oder dunkel", palette: p, size: 14) {
                         app.toggleTheme()
                     }
-                    // Panik oder Seriös umschalten nur auf der Startseite (Kai, 03.12.2026).
-                    if app.page == .home { ModeSwitch(palette: p) }
+                    // Big Thought statt Panik-Schalter (Kai, 03.12.2026); Panik-Modus steht jetzt in den Einstellungen.
+                    if app.page == .home { BigThoughtButton() }
                 }
                 .padding(.trailing, 12)
                 .frame(maxWidth: .infinity, alignment: .trailing)

@@ -255,9 +255,9 @@ fun IntroScreen(onStart: () -> Unit, onGame: () -> Unit) {
         ) {
             Box(
                 Modifier.size(320.dp, 120.dp).offset(y = (-31).dp).alpha(halo)
-                    .background(Brush.radialGradient(listOf(ringBlue.copy(alpha = 0.22f), ringBlue.copy(alpha = 0.07f), Color.Transparent))),
+                    .background(Brush.radialGradient(listOf(hex("#5B8CFF").copy(alpha = 0.32f), hex("#5B8CFF").copy(alpha = 0.1f), Color.Transparent))),
             )
-            StartButton("Mail42 starten", ringBlue) {
+            StartButton("Mail42 starten", hex("#5B8CFF")) {
                 if (ready && !closing) {
                     closing = true
                     onStart()
@@ -291,7 +291,7 @@ private fun StartButton(label: String, glow: Color, onClick: () -> Unit) {
     val progress = remember { Animatable(0f) }
     var busy by remember { mutableStateOf(false) }
     var panic by remember { mutableStateOf(false) }
-    val grains = remember { List(220) { FloatArray(4) { Random.nextFloat() } } }
+    val grains = remember { List(160) { FloatArray(4) { Random.nextFloat() } } }
     val shape = RoundedCornerShape(50)
     Box(
         Modifier
@@ -303,12 +303,12 @@ private fun StartButton(label: String, glow: Color, onClick: () -> Unit) {
                 }
                 val front = size.width * (t / 0.7f)
                 clipRect(left = front.coerceAtMost(size.width)) { this@drawWithContent.drawContent() }
-                for (g in grains) {
+                grains.forEachIndexed { i, g ->
                     val born = g[0] * 0.7f
                     val life = (t - born) / 0.3f
-                    if (life <= 0f || life >= 1f) continue
+                    if (life <= 0f || life >= 1f) return@forEachIndexed
                     val drift = Offset((8 + g[2] * 34).dp.toPx() * life, -(6 + g[3] * 30).dp.toPx() * life)
-                    val c = if (g[1] > 0.55f) Color.White else glow
+                    val c = if (i % 4 == 0) Color.White else glow
                     drawCircle(
                         c.copy(alpha = (1f - life) * 0.9f),
                         radius = (0.8f + g[3] * 1.3f).dp.toPx(),
@@ -316,22 +316,30 @@ private fun StartButton(label: String, glow: Color, onClick: () -> Unit) {
                     )
                 }
             }
-            .height(54.dp)
+            .height(46.dp)
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.07f), Color.White.copy(alpha = 0.02f))))
-            .border(1.dp, Brush.horizontalGradient(listOf(glow.copy(alpha = 0.35f), glow.copy(alpha = 0.75f), glow.copy(alpha = 0.35f))), shape)
+            .background(hex("#0B1430").copy(alpha = 0.72f))
+            .border(1.dp, Brush.verticalGradient(listOf(glow.copy(alpha = 0.7f), glow.copy(alpha = 0.25f))), shape)
             .clickable(enabled = !busy) {
                 busy = true
                 scope.launch {
                     panic = true
-                    delay(650)
-                    progress.animateTo(1f, tween(700, easing = LinearEasing))
+                    delay(750)
+                    progress.animateTo(1f, tween(550, easing = LinearEasing))
                     onClick()
                 }
             }
-            .padding(horizontal = 34.dp),
+            .padding(horizontal = 26.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text((if (panic) "Keine Panik" else label).uppercase(), color = Color.White.copy(alpha = 0.92f), fontFamily = Fonts.grotesk, fontWeight = FontWeight.Medium, fontSize = 15.sp, letterSpacing = 3.5.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.animation.Crossfade(panic, label = "start") { on ->
+                Text(
+                    if (on) "Keine Panik" else label, color = Color.White.copy(alpha = 0.92f), fontFamily = Fonts.grotesk,
+                    fontWeight = FontWeight.Medium, fontSize = 15.sp, letterSpacing = 2.2.sp,
+                )
+            }
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = hex("#9DBBFF"), modifier = Modifier.padding(start = 10.dp).size(16.dp))
+        }
     }
 }

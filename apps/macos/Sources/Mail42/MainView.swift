@@ -107,11 +107,14 @@ struct TitleBar: View {
                         }
                     }
                     // Wer auf die 42 klickt, findet ein kleines Spiel. Absichtlich ohne Hinweis.
-                    OrbitLogo(state: app.orbit, palette: p)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Circle())
-                        .onTapGesture { app.openGame() }
-                        .padding(.horizontal, -4)
+                    // Als echter Knopf: Ein bloßer Tipp in der Titelleiste wird vom Mac sonst als Fenster-Ziehen gedeutet.
+                    Button { app.openGame() } label: {
+                        OrbitLogo(state: app.orbit, palette: p)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, -4)
                     if app.page == .home || app.sections.allSatisfy({ $0.accountId == 0 }) {
                         Wordmark(palette: p)
                         let company = app.settings.companyName.trimmingCharacters(in: .whitespaces)

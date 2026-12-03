@@ -91,9 +91,6 @@ struct SettingsView: View {
                         }
                         .labelsHidden().frame(width: 260)
                     }
-                    toggle("Seitenleiste in Schwarz (ruhiger, ideal für OLED-Bildschirme)", Binding(
-                        get: { app.sidebarBlack }, set: { app.setSidebarBlack($0) }
-                    ), p)
                     if pro {
                     toggle("Nach dem Start die Startseite zeigen", bind(\.startOnHome), p)
                     toggle("Beim Start das kurze 42-Intro zeigen", bind(\.showIntro), p)

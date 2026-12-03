@@ -173,7 +173,8 @@ struct TitleBar: View {
                     IconButton(icon: app.isDark ? "sun.max" : "moon", tip: "Hell oder dunkel", palette: p, size: 14) {
                         app.toggleTheme()
                     }
-                    ModeSwitch(palette: p)
+                    // Panik oder Seriös umschalten nur auf der Startseite (Kai, 03.12.2026).
+                    if app.page == .home { ModeSwitch(palette: p) }
                 }
                 .padding(.trailing, 12)
                 .frame(maxWidth: .infinity, alignment: .trailing)

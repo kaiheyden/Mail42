@@ -33,7 +33,9 @@ struct SidebarView: View {
 
     var body: some View {
         // Auf Wunsch ist die Seitenleiste schwarz mit heller Schrift, auch wenn der Rest hell ist.
-        let p = app.sidebarBlack ? Palette(app.darkTheme) : app.palette
+        // Die Ordnerliste ist immer OLED-schwarz (Kai, 03.12.2026), auch im hellen Aussehen.
+        let black = true
+        let p = black ? Palette(app.darkTheme) : app.palette
         let collapsed = app.sidebarCollapsed
         VStack(alignment: .leading, spacing: 0) {
             if !collapsed { SidebarAccountHeader(palette: p) }
@@ -86,8 +88,8 @@ struct SidebarView: View {
                 .padding(.bottom, 8)
         }
         .frame(width: collapsed ? Self.collapsedWidth : sidebarWidth)
-        .background(app.sidebarBlack ? Color.black : p.sidebar)
-        .environment(\.colorScheme, app.sidebarBlack || app.windowDark ? .dark : .light)
+        .background(black ? Color.black : p.sidebar)
+        .environment(\.colorScheme, black || app.windowDark ? .dark : .light)
     }
 
     private var sidebarWidth: CGFloat { CGFloat(app.lightTheme.metrics.sidebarWidth) }

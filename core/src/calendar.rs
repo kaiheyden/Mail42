@@ -1241,6 +1241,62 @@ pub(crate) fn delete_occurrence(store: &Store, id: i64, start: i64) -> Result<()
     skip_occurrence(store, &mut st, at)
 }
 
+/// Verschiebt den Entwurf auf einen neuen Beginn; die Dauer bleibt. Ganztägige Termine wandern um ganze Tage.
+pub(crate) fn shift_draft(draft: &mut EventDraft, new_start: i64) {
+    if draft.all_day {
+        let days = (local_naive(new_start).date() - local_naive(draft.start).date()).num_days();
+        let step = Duration::days(days);
+        draft.start = local_ts(local_naive(draft.start) + step);
+        draft.end = local_ts(local_naive(draft.end) + step);
+    } else {
+        let shift = new_start - draft.start;
+        draft.start += shift;
+        draft.end += shift;
+    }
+}
+
+/// Der Termin, wie er in einer Mail an die Teilnehmer steht: Ein einzeln geänderter Termin einer Serie
+/// trägt die Kennung der Serie und den Zeitpunkt, den er ersetzt.
+pub(crate) fn mail_shape(st: &Stored) -> Ev {
+    as_override(st).map_or_else(|| st.ev.clone(), |(_, ev)| ev)
+}
+
+/// Ein Vorkommen der Serie als eigener Termin für eine Mail: so, wie es ohne Änderung stattfindet.
+/// `at` ist der Zeitpunkt des Vorkommens, wie ihn [`occurrence_draft`] liefert.
+pub(crate) fn occurrence_ev(store: &Store, series_id: i64, at: i64) -> Result<Ev> {
+    let master = get(store, series_id)?;
+    let mut ev = master.ev.clone();
+    ev.recurrence_id = Some(at);
+    ev.rrule.clear();
+    ev.exdates.clear();
+    let start = if ev.all_day {
+        // Ganztägige Vorkommen sind als Mitternacht ohne Zeitzone abgelegt.
+        chrono::DateTime::from_timestamp(at, 0)
+            .map(|d| local_ts(midnight(d.date_naive())))
+            .unwrap_or(at)
+    } else {
+        at
+    };
+    if let Ok((_, begin, finish)) = occurrence_at(store, &master, start) {
+        if ev.all_day {
+            ev.start = midnight(begin.date()).and_utc().timestamp();
+            ev.end = midnight(finish.date()).and_utc().timestamp();
+            if ev.end <= ev.start {
+                ev.end = ev.start + 86_400;
+            }
+        } else {
+            ev.start = local_ts(begin);
+            ev.end = local_ts(finish);
+        }
+    } else {
+        // Das Vorkommen gibt es so nicht mehr: Länge der Serie ab dem genannten Zeitpunkt.
+        let length = master.ev.end - master.ev.start;
+        ev.start = at;
+        ev.end = at + length;
+    }
+    Ok(ev)
+}
+
 /// Ein einzelner Termin einer Serie zum Bearbeiten. Gespeichert wird er als eigener Termin, der dieses
 /// eine Vorkommen ersetzt; die Serie selbst bleibt, wie sie ist.
 pub(crate) fn occurrence_draft(
@@ -1442,7 +1498,7 @@ pub(crate) fn ics_for_server(st: &Stored, overrides: &[Stored], mine: bool, now:
 
 /// Ein gespeicherter Einzeltermin einer Serie, wie er in der Datei der Serie steht: mit der Kennung
 /// der Serie und dem Zeitpunkt des Vorkommens, das er ersetzt.
-fn as_override(row: &Stored) -> Option<(i64, Ev)> {
+pub(crate) fn as_override(row: &Stored) -> Option<(i64, Ev)> {
     let at = override_at(row)?;
     let mut ev = row.ev.clone();
     ev.uid = row.override_of.clone();

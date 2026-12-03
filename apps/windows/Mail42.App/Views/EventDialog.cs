@@ -76,7 +76,9 @@ public static class EventDialog
         var attendees = draft.attendees.ToList();
         var people = new StackPanel { Spacing = 2 };
         var addBox = new AutoSuggestBox { PlaceholderText = "Name oder Mailadresse, Eingabe fügt hinzu", Visibility = Ui.Visible(draft.canInvite) };
-        var peopleHead = new TextBlock { Text = draft.canInvite ? "Teilnehmer" : $"Teilnehmer · eingeladen von {draft.organizer}", Foreground = Ui.Brush(c.textPrimary) };
+        // Bei einem einzelnen Termin der eigenen Serie steht die Liste fest, Post geht trotzdem raus.
+        var ownSingle = !draft.canInvite && draft.organizer == "" && draft.attendees.Count > 0;
+        var peopleHead = new TextBlock { Text = draft.canInvite ? "Teilnehmer" : draft.organizer == "" ? "Teilnehmer der Serie" : $"Teilnehmer · eingeladen von {draft.organizer}", Foreground = Ui.Brush(c.textPrimary) };
         var peoplePanel = new StackPanel { Spacing = 6, Visibility = Ui.Visible(draft.canInvite || attendees.Count > 0) };
         peoplePanel.Children.Add(peopleHead);
         peoplePanel.Children.Add(people);
@@ -270,7 +272,7 @@ public static class EventDialog
             RequestedTheme = theme,
             Title = single ? "Einzelner Termin einer Serie" : existing ? "Termin" : "Neuer Termin",
             Content = panel,
-            PrimaryButtonText = "Speichern",
+            PrimaryButtonText = ownSingle ? "Speichern und senden" : "Speichern",
             SecondaryButtonText = existing ? (draft.repeat == RepeatRule.None ? "Löschen" : "Serie löschen") : "",
             CloseButtonText = "Abbrechen",
             DefaultButton = ContentDialogButton.Primary,
@@ -340,7 +342,7 @@ public static class EventDialog
                 if (single && draft.id == 0)
                 {
                     // Noch die Serie selbst: Sie lässt nur diesen einen Termin aus.
-                    await AppCore.Run(en => en.DeleteOccurrence(draft.seriesId, occurrenceStart));
+                    Tell(await AppCore.Run(en => en.DeleteOccurrenceAndCancel(draft.seriesId, occurrenceStart)));
                 }
                 else
                 {

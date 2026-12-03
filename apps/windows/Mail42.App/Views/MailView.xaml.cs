@@ -1185,6 +1185,7 @@ public sealed partial class MailView : UserControl
         var theme = ThemeService.For(ActualTheme);
         SplitterLine.Fill = Ui.Brush(on ? theme.colors.accent : theme.colors.separator);
         SplitterLine.Width = on ? 2 : 1;
+        SplitterGrip.Fill = Ui.Brush(on ? theme.colors.accent : theme.colors.textTertiary, on ? (byte)255 : (byte)150);
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs e)

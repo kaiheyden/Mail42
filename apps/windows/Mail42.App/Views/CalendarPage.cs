@@ -141,6 +141,7 @@ public sealed class CalendarPage : UserControl
         _weekView.OpenEvent += async ev => await OpenAsync(ev);
         _weekView.NewAt += async start => await EditAsync(0, start);
         _weekView.OpenDay += start => SetMode("day", start);
+        _weekView.MoveEvent += async (ev, start) => await MoveAsync(ev, start);
         try
         {
             var saved = AppCore.Engine.UiState("calendar_mode");
@@ -722,6 +723,25 @@ public sealed class CalendarPage : UserControl
         var choice = await ask.ShowAsync();
         if (choice == ContentDialogResult.Primary) await ShowAsync(en => en.EditOccurrence(ev.id, ev.start));
         else if (choice == ContentDialogResult.Secondary) await ShowAsync(en => en.EditSeries(ev.id));
+    }
+
+    /// <summary>Ein Termin wurde im Raster an eine andere Stelle gezogen. Bei einer Serie wandert nur dieser eine.</summary>
+    private async Task MoveAsync(CalendarEvent ev, long start)
+    {
+        try
+        {
+            var outcome = await AppCore.Run(en => en.MoveEvent(ev.id, ev.start, start));
+            var text = outcome.warning == "" ? outcome.message : $"{outcome.message}. {outcome.warning}";
+            if (outcome.message != "Gespeichert" || outcome.warning != "") App.Window?.ShowMessage(text);
+            App.Window?.CheckReminders();
+        }
+        catch (Exception e)
+        {
+            Log.Write("Termin verschieben: " + e);
+            App.Window?.ShowMessage(e.Message);
+        }
+        // Auch nach einem Fehler neu zeichnen: Der Termin springt dann an seinen alten Platz zurück.
+        await LoadAsync();
     }
 
     private async Task ShowAsync(Func<MailEngine, EventDraft> load)

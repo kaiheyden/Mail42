@@ -749,8 +749,8 @@ struct EventSheet: View {
             // Ein noch nie geänderter Einzeltermin hat keine eigene Nummer: Er wird aus der Serie gestrichen.
             let outcome: SendOutcome = try await AppCore.run { e in
                 if id == 0 && series != 0 {
-                    try e.deleteOccurrence(eventId: series, start: original)
-                    return SendOutcome(message: "", warning: "")
+                    // Wer selbst eingeladen hat, sagt damit nur diesen einen Termin ab.
+                    return try e.deleteOccurrenceAndCancel(eventId: series, start: original)
                 }
                 return try e.deleteEventAndCancel(eventId: id)
             }

@@ -865,6 +865,18 @@ final class AppModel: ObservableObject {
 
     /// Termin öffnen (oder einen neuen ab `start`, Unix-Zeit).
     /// Klick auf einen Termin. Gehört er zu einer Serie, erst fragen: nur dieser oder die ganze Serie.
+    /// Ein Termin wurde im Raster an eine andere Stelle gezogen. Nach einem Fehler springt er zurück.
+    func moveEvent(_ event: CalendarEvent, to start: Int64) async {
+        do {
+            let outcome = try await AppCore.run { try $0.moveEvent(eventId: event.id, start: event.start, newStart: start) }
+            if outcome.message != "Gespeichert" || !outcome.warning.isEmpty { showOutcome(outcome) }
+        } catch {
+            showOutcome(SendOutcome(message: error.text, warning: ""))
+        }
+        calendarVersion += 1
+        await checkReminders()
+    }
+
     func openEvent(_ event: CalendarEvent) async {
         guard event.series else {
             await editEvent(event.id)

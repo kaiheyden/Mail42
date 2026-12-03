@@ -8,6 +8,7 @@ struct WeekView: View {
     let palette: Palette
     /// Klick auf die Tageszahl: diesen Tag allein zeigen.
     let openDay: (Int64) -> Void
+    @State private var draggedDay: Int = -1
 
     static let hour: CGFloat = 46
     static let timeColumn: CGFloat = 54
@@ -103,19 +104,25 @@ struct WeekView: View {
                         .id("hour-\(h)")
                 }
             }
-            ForEach(week.days, id: \.dateKey) { day in
-                DayColumn(day: day, nowMinute: week.nowMinute, palette: p)
+            ForEach(Array(week.days.enumerated()), id: \.element.dateKey) { index, day in
+                DayColumn(day: day, dayIndex: index, dayStarts: week.days.map { $0.start }, nowMinute: week.nowMinute, palette: p)
+                    // Ein gezogener Termin soll über den Nachbartagen liegen, nicht dahinter.
+                    .zIndex(draggedDay == index ? 1 : 0)
             }
         }
         .frame(height: Self.hour * 24)
+        .onPreferenceChange(DraggedDayKey.self) { draggedDay = $0 }
     }
 }
 
 /// Ein Tag im Raster: Stundenlinien, Termine, heute die rote Linie für jetzt.
 private struct DayColumn: View {
     let day: WeekDay
+    let dayIndex: Int
+    let dayStarts: [Int64]
     let nowMinute: UInt32
     let palette: Palette
+    @State private var dragging = false
 
     var body: some View {
         let p = palette
@@ -140,7 +147,9 @@ private struct DayColumn: View {
                     let width = (geo.size.width - 10) / lanes
                     let top = CGFloat(item.startMinute) / 60 * lineHeight
                     let height = max(CGFloat(item.endMinute - min(item.startMinute, item.endMinute)) / 60 * lineHeight, lineHeight / 4)
-                    TimedBlock(event: item.event, height: height - 2, palette: p)
+                    TimedBlock(event: item.event, height: height - 2, palette: p,
+                               startMinute: Int(item.startMinute), endMinute: Int(item.endMinute),
+                               dayIndex: dayIndex, dayStarts: dayStarts, column: geo.size.width, dragging: $dragging)
                         .frame(width: max(width - 2, 8), height: height - 2, alignment: .topLeading)
                         .offset(x: 4 + CGFloat(item.lane) * width, y: top + 1)
                 }
@@ -153,8 +162,16 @@ private struct DayColumn: View {
         }
         .frame(maxWidth: .infinity)
         .overlay(alignment: .leading) { Rectangle().fill(p.separator).frame(width: 1) }
-        .clipped()
+        // Beim Ziehen darf der Termin die Spalte verlassen.
+        .clipShape(Rectangle().inset(by: dragging ? -4000 : 0))
+        .preference(key: DraggedDayKey.self, value: dragging ? dayIndex : -1)
     }
+}
+
+/// Meldet nach oben, in welcher Spalte gerade ein Termin gezogen wird (-1: in keiner).
+private struct DraggedDayKey: PreferenceKey {
+    static var defaultValue: Int = -1
+    static func reduce(value: inout Int, nextValue: () -> Int) { value = max(value, nextValue()) }
 }
 
 /// Ein Termin im Raster: zarte Fläche in der Kalenderfarbe, links ein Balken, Titel, bei genug Platz Zeit und Ort.
@@ -162,7 +179,42 @@ private struct TimedBlock: View {
     let event: CalendarEvent
     let height: CGFloat
     let palette: Palette
+    let startMinute: Int
+    let endMinute: Int
+    let dayIndex: Int
+    let dayStarts: [Int64]
+    let column: CGFloat
+    @Binding var dragging: Bool
     @State private var hover = false
+    @State private var dayShift = 0
+    @State private var minuteShift = 0
+
+    /// Verschieben mit der Maus wie unter Windows: Viertelstunden nach oben und unten, tageweise zur Seite.
+    /// Die Dauer bleibt; bei einer Serie wandert nur dieser eine Termin. Ein Klick ohne Ziehen öffnet ihn.
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 10, coordinateSpace: .global)
+            .onChanged { value in
+                dragging = true
+                let wide = max(1, Double(column))
+                let days = Int((Double(value.translation.width) / wide).rounded())
+                dayShift = min(max(days, -dayIndex), dayStarts.count - 1 - dayIndex)
+                let length = max(15, endMinute - startMinute)
+                let minutes = Int((Double(value.translation.height) / Double(WeekView.hour) * 4).rounded()) * 15
+                minuteShift = min(max(minutes, -startMinute), max(-startMinute, 24 * 60 - length - startMinute))
+            }
+            .onEnded { _ in
+                let days = dayShift, minutes = minuteShift
+                guard days != 0 || minutes != 0 else { dragging = false; return }
+                let target = dayStarts[dayIndex + days] - dayStarts[dayIndex] + Int64(minutes) * 60
+                let ev = event
+                Task {
+                    await AppModel.shared.moveEvent(ev, to: ev.start + target)
+                    dayShift = 0
+                    minuteShift = 0
+                    dragging = false
+                }
+            }
+    }
 
     var body: some View {
         let p = palette
@@ -189,7 +241,10 @@ private struct TimedBlock: View {
             .contentShape(RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(.plain)
-        .opacity(event.myStatus == "tentative" ? 0.65 : 1)
+        .opacity(dragging && (dayShift != 0 || minuteShift != 0) ? 0.8 : event.myStatus == "tentative" ? 0.65 : 1)
+        .offset(x: CGFloat(dayShift) * column, y: CGFloat(minuteShift) / 60 * WeekView.hour)
+        .zIndex(dayShift != 0 || minuteShift != 0 ? 10 : 0)
+        .highPriorityGesture(drag)
         .onHover { hover = $0 }
         .help(event.location.isEmpty ? "\(event.title)\n\(event.timeLabel)" : "\(event.title)\n\(event.timeLabel) · \(event.location)")
         .accessibilityLabel("\(event.title), \(event.timeLabel)")

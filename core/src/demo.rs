@@ -97,7 +97,7 @@ anderem die Einbruchmeldeanlage und die Zutrittskontrolle.\n\nGruß\nThomas",
             keywords: &["Kunde"],
             extra_headers: "In-Reply-To: <wartung-1@mail42.example>\r\n",
             body: Body::Text(
-                "Hallo Kai,\n\nder 9. Dezember passt uns grundsätzlich. Können eure Techniker schon um 7 Uhr da sein? \
+                "Hallo Kai,\n\nder kommende Dienstag passt uns grundsätzlich. Können eure Techniker schon um 7 Uhr da sein? \
 Dann ist die Halle noch leer.\n\nBeste Grüße\nMarkus\n\nAm 27.11.2026 schrieb Kai Muster:\n\
 > Hallo Markus,\n> wir würden die jährliche Wartung gern im Dezember machen.\n",
             ),

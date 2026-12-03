@@ -333,6 +333,8 @@ pub struct MessageDetail {
     pub unsubscribe: UnsubscribeWay,
     /// Die Termineinladung in dieser Mail, wenn sie eine enthält.
     pub invitation: Option<Invitation>,
+    /// Die Mail handelt von einem Termin: die Frage, ob er in den Kalender soll. Sonst `None`.
+    pub event_hint: Option<EventHint>,
     /// Verschlüsselung und Unterschrift dieser Mail.
     pub protection: Protection,
 }
@@ -777,6 +779,25 @@ pub struct AgendaDay {
     pub title: String,
     pub date_key: String,
     pub events: Vec<CalendarEvent>,
+}
+
+/// Die Frage über einer Mail, die von einem Termin handelt: „Soll das in den Kalender?“
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct EventHint {
+    /// „Terminanfrage“, „Termin“ oder, wenn schon erledigt, „Im Kalender eingetragen“.
+    pub headline: String,
+    /// „Dienstag, 8. Dezember 2026, 10:00–11:00“.
+    pub when_label: String,
+    /// Der Satz aus der Mail, in dem der Termin steht.
+    pub quote: String,
+    /// „Überschneidet sich mit Team-Runde (09:00–09:30)“. Leer, wenn da noch nichts im Kalender steht.
+    pub conflict: String,
+    /// Der Termin steht schon im Kalender: Dann gibt es nur noch „Öffnen“.
+    pub entered: bool,
+    /// Der eingetragene Termin (sonst 0).
+    pub event_id: i64,
+    /// Der Vorschlag, fertig zum Speichern oder zum Anpassen im Termin-Dialog.
+    pub draft: EventDraft,
 }
 
 /// Ein Termin beim Anlegen oder Bearbeiten.

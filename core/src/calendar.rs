@@ -15,7 +15,7 @@ use rusqlite::{params, OptionalExtension};
 use crate::error::{Mail42Error, Result};
 use crate::model::{
     AgendaDay, Attendee, CalendarDay, CalendarEvent, CalendarInfo, CalendarMonth, CalendarWeek,
-    EventDraft, Reminder, ReminderChoice, RepeatRule, TimedEvent, WeekDay,
+    EventDraft, EventHint, Reminder, ReminderChoice, RepeatRule, TimedEvent, WeekDay,
 };
 use crate::store::Store;
 
@@ -2631,6 +2631,47 @@ fn next_time(chars: &[char], from: usize, reach: usize) -> Option<(u32, u32, usi
     (from..chars.len().min(from + reach)).find_map(|i| time_at(chars, i))
 }
 
+/// „um 10“ ohne „Uhr“, höchstens `reach` Zeichen hinter `from`. Nur übliche Tageszeiten, und nicht,
+/// wenn danach eine Einheit steht („um 10 Prozent“).
+fn bare_hour(chars: &[char], from: usize, reach: usize) -> Option<(u32, u32, usize)> {
+    for i in from..chars.len().min(from + reach) {
+        let word_start = i == 0 || !chars[i - 1].is_alphanumeric();
+        let um = chars[i..chars.len().min(i + 3)]
+            .iter()
+            .collect::<String>()
+            .to_lowercase();
+        if !word_start || um != "um " {
+            continue;
+        }
+        let Some((hour, end)) = number(chars, i + 3, 2) else {
+            continue;
+        };
+        if !(6..=22).contains(&hour) {
+            continue;
+        }
+        let rest: String = chars[end..chars.len().min(end + 10)]
+            .iter()
+            .collect::<String>()
+            .to_lowercase();
+        let unit = [
+            "%", "€", "prozent", "euro", "minute", "tage", "stück", "grad", "uhr",
+        ]
+        .iter()
+        .any(|u| rest.trim_start().starts_with(u));
+        let glued = rest
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_alphanumeric() || c == ':' || c == ',');
+        let decimal =
+            rest.starts_with('.') && rest.chars().nth(1).is_some_and(|c| c.is_ascii_digit());
+        if unit || glued || decimal {
+            continue;
+        }
+        return Some((hour, 0, end));
+    }
+    None
+}
+
 fn month_by_name(word: &str) -> Option<u32> {
     let w = word.to_lowercase();
     let names = [
@@ -2650,7 +2691,8 @@ fn month_by_name(word: &str) -> Option<u32> {
 pub(crate) fn detect(text: &str, today: NaiveDate) -> Option<Found> {
     let chars: Vec<char> = text.chars().collect();
     let lower: Vec<char> = text.to_lowercase().chars().collect();
-    let mut dates: Vec<(NaiveDate, usize)> = vec![];
+    // Datum, wo es im Text anfängt und wo es aufhört.
+    let mut dates: Vec<(NaiveDate, usize, usize)> = vec![];
     let future = |day: u32, month: u32, year: Option<i32>| -> Option<NaiveDate> {
         match year {
             Some(y) => NaiveDate::from_ymd_opt(if y < 100 { 2000 + y } else { y }, month, day),
@@ -2687,7 +2729,7 @@ pub(crate) fn detect(text: &str, today: NaiveDate) -> Option<Found> {
                         if (dotted || year.is_some()) && !is_time {
                             let end = year.map(|(_, e)| e).unwrap_or(after_month + 1);
                             if let Some(d) = future(day, month, year.map(|(y, _)| y as i32)) {
-                                dates.push((d, end));
+                                dates.push((d, i, end));
                                 i = end;
                                 continue;
                             }
@@ -2711,7 +2753,7 @@ pub(crate) fn detect(text: &str, today: NaiveDate) -> Option<Found> {
                             let year = number(&chars, y, 4).filter(|(_, end)| end - y == 4);
                             let end = year.map(|(_, end)| end).unwrap_or(e);
                             if let Some(d) = future(day, month, year.map(|(v, _)| v as i32)) {
-                                dates.push((d, end));
+                                dates.push((d, i, end));
                                 i = end;
                                 continue;
                             }
@@ -2748,15 +2790,20 @@ pub(crate) fn detect(text: &str, today: NaiveDate) -> Option<Found> {
                     }),
             };
             if let Some(days) = relative {
-                dates.push((today + Duration::days(days), e));
+                dates.push((today + Duration::days(days), i, e));
             }
             i = e.max(i + 1);
             continue;
         }
         i += 1;
     }
-    let (date, after) = dates.into_iter().find(|(d, _)| *d >= today)?;
-    match next_time(&chars, after, 30) {
+    let (date, begin, after) = dates.into_iter().find(|(d, _, _)| *d >= today)?;
+    // Die Uhrzeit steht meist hinter dem Datum, manchmal ohne „Uhr“ („am Dienstag um 10“), manchmal davor
+    // („um 14 Uhr am Freitag“).
+    let time = next_time(&chars, after, 30)
+        .or_else(|| bare_hour(&chars, after, 30))
+        .or_else(|| (begin.saturating_sub(30)..begin).find_map(|i| time_at(&chars, i)));
+    match time {
         Some((hour, minute, end)) => {
             let start = date.and_hms_opt(hour, minute, 0)?;
             // „bis 16 Uhr“ oder „14:00-15:30“ direkt dahinter ist das Ende.
@@ -2784,6 +2831,331 @@ pub(crate) fn detect(text: &str, today: NaiveDate) -> Option<Found> {
             all_day: true,
         }),
     }
+}
+
+/// Ein Termin, nach dem eine Mail fragt oder den sie ankündigt, samt dem Satz, in dem er steht.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Suggestion {
+    pub found: Found,
+    pub quote: String,
+    /// Der Absender fragt („Haben Sie am … Zeit?“), statt etwas anzukündigen.
+    pub question: bool,
+}
+
+/// Der eigene Text einer Mail: ohne zitierte Antworten, ohne das, was nach dem Gruß kommt.
+fn own_lines(text: &str) -> Vec<&str> {
+    let mut out = vec![];
+    for line in text.lines() {
+        let t = line.trim();
+        let lower = t.to_lowercase();
+        if t.starts_with('>') {
+            continue;
+        }
+        let quoted_head = (lower.starts_with("-----") && lower.contains("nachricht"))
+            || lower.starts_with("-----original")
+            || (lower.starts_with("am ") && lower.contains("schrieb"))
+            || (lower.starts_with("on ") && lower.ends_with("wrote:"))
+            || lower.starts_with("von: ")
+            || lower.starts_with("from: ");
+        let closing = t == "--"
+            || [
+                "mit freundlichen grüßen",
+                "mit freundlichem gruß",
+                "freundliche grüße",
+                "viele grüße",
+                "beste grüße",
+                "liebe grüße",
+                "herzliche grüße",
+                "mfg",
+                "gruß",
+                "grüße",
+            ]
+            .iter()
+            .any(|g| lower.starts_with(g));
+        if quoted_head || closing {
+            break;
+        }
+        out.push(t);
+    }
+    out
+}
+
+/// Zerlegt eine Zeile in Sätze. Der Punkt in „12.12.“ oder „14.30 Uhr“ beendet keinen Satz.
+fn sentences(line: &str) -> Vec<String> {
+    let chars: Vec<char> = line.chars().collect();
+    let mut out = vec![];
+    let mut current = String::new();
+    for (i, c) in chars.iter().enumerate() {
+        current.push(*c);
+        let last = i + 1 == chars.len();
+        let space_next = last || chars[i + 1] == ' ';
+        let end = match c {
+            '?' | '!' => true,
+            '.' => space_next && i > 0 && !chars[i - 1].is_ascii_digit(),
+            _ => false,
+        };
+        if end || last {
+            let s = current.trim().to_string();
+            if !s.is_empty() {
+                out.push(s);
+            }
+            current.clear();
+        }
+    }
+    out
+}
+
+/// Kürzt einen Satz für die Anzeige.
+fn short(sentence: &str) -> String {
+    if sentence.chars().count() > 160 {
+        sentence.chars().take(159).collect::<String>() + "…"
+    } else {
+        sentence.to_string()
+    }
+}
+
+/// Findet in einer Mail den Termin, um den es geht. Zurückhaltend: Ein Datum allein reicht nicht, es muss
+/// nach einem Termin klingen. Rechnungen, Fristen und Lieferungen bleiben unbeachtet.
+/// `written`: der Tag, an dem die Mail geschrieben wurde („morgen“ zählt von dort). `today`: heute.
+pub(crate) fn suggest(
+    subject: &str,
+    text: &str,
+    written: NaiveDate,
+    today: NaiveDate,
+) -> Option<Suggestion> {
+    const AGAINST: [&str; 16] = [
+        "rechnung",
+        "zahlbar",
+        "zahlung",
+        "fällig",
+        "überweis",
+        "gültig",
+        "skonto",
+        "mahnung",
+        "abbuch",
+        "lastschrift",
+        "versand",
+        "zugestellt",
+        "sendung",
+        "geliefert",
+        "lieferung",
+        "abmelden",
+    ];
+    const STEMS: [&str; 26] = [
+        "termin",
+        "treff",
+        "besprech",
+        "passt",
+        "passen",
+        "vorbei",
+        "komm",
+        "besuch",
+        "telefon",
+        "anruf",
+        "meeting",
+        "abnahme",
+        "wartung",
+        "besichtig",
+        "montage",
+        "inbetriebnahme",
+        "schulung",
+        "einweisung",
+        "begehung",
+        "aufmaß",
+        "techniker",
+        "monteur",
+        "verabred",
+        "vorschlag",
+        "einlad",
+        "vorstellung",
+    ];
+    const ASKING: [&str; 8] = [
+        "zeit",
+        "passt",
+        "passen",
+        "vorschlag",
+        "möglich",
+        "können wir",
+        "hätten sie",
+        "haben sie",
+    ];
+    // Rückblick statt Verabredung: „wie am Montag besprochen“, „danke für den Termin am Freitag“.
+    const LOOKING_BACK: [&str; 7] = [
+        "besprochen",
+        "danke für",
+        "vielen dank",
+        "gestern",
+        "letzten ",
+        "letzte woche",
+        "vergangen",
+    ];
+    let mut candidates: Vec<Suggestion> = vec![];
+    // Der letzte Vorschlag ohne Uhrzeit und in welchem Satz er stand: Die Uhrzeit folgt oft im nächsten
+    // Satz („Der 9. Dezember passt. Können Sie um 7 Uhr da sein?“).
+    let mut open_day: Option<(usize, usize)> = None;
+    let mut all: Vec<String> = sentences(subject.trim());
+    for line in own_lines(text) {
+        all.extend(sentences(line));
+    }
+    for (n, sentence) in all.iter().enumerate() {
+        let lower = sentence.to_lowercase();
+        if AGAINST.iter().any(|w| lower.contains(w)) {
+            continue;
+        }
+        let question = lower.contains('?') || ASKING.iter().any(|a| lower.contains(a));
+        let Some(found) = detect(sentence, written) else {
+            // Kein Datum, aber eine Uhrzeit gleich nach einem Satz mit Datum: Die beiden gehören zusammen.
+            if let Some((at, index)) = open_day.filter(|(at, _)| n - at <= 2) {
+                let chars: Vec<char> = sentence.chars().collect();
+                let time = (0..chars.len())
+                    .find_map(|i| time_at(&chars, i))
+                    .or_else(|| bare_hour(&chars, 0, chars.len()));
+                if let Some((hour, minute, _)) = time {
+                    let c = &mut candidates[index];
+                    if let Some(start) = c.found.start.date().and_hms_opt(hour, minute, 0) {
+                        c.found = Found {
+                            start,
+                            end: start + Duration::hours(1),
+                            all_day: false,
+                        };
+                        c.quote = short(&format!("{} {}", all[at], sentence));
+                        c.question |= question;
+                        open_day = None;
+                    }
+                }
+            }
+            continue;
+        };
+        // Schon vorbei oder weiter weg, als man plant: kein Vorschlag.
+        if found.start.date() < today || found.start.date() > today + Duration::days(550) {
+            continue;
+        }
+        let words: Vec<&str> = lower
+            .split(|c: char| !c.is_alphabetic())
+            .filter(|w| !w.is_empty())
+            .collect();
+        let about = words
+            .iter()
+            .any(|w| *w == "zeit" || *w == "call" || STEMS.iter().any(|s| w.starts_with(s)));
+        let back = LOOKING_BACK.iter().any(|w| lower.contains(w));
+        if (about && !(found.all_day && back)) || (!found.all_day && question) {
+            if found.all_day {
+                open_day = Some((n, candidates.len()));
+            }
+            candidates.push(Suggestion {
+                found,
+                quote: short(sentence),
+                question,
+            });
+        }
+    }
+    // Ein Satz mit Uhrzeit sagt mehr als einer, der nur den Tag nennt.
+    let timed = candidates.iter().position(|c| !c.found.all_day);
+    Some(candidates.swap_remove(timed.or((!candidates.is_empty()).then_some(0))?))
+}
+
+/// Was der Benutzer zu dem Vorschlag in einer Mail entschieden hat: (`entered` oder `dismissed`, Termin).
+pub(crate) fn hint_state(store: &Store, message_id: i64) -> Result<Option<(String, i64)>> {
+    Ok(store
+        .conn
+        .query_row(
+            "SELECT state, event_id FROM event_hints WHERE message_id=?1",
+            [message_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?)
+}
+
+pub(crate) fn set_hint_state(
+    store: &Store,
+    message_id: i64,
+    state: &str,
+    event_id: i64,
+) -> Result<()> {
+    store.conn.execute(
+        "INSERT INTO event_hints (message_id, state, event_id) VALUES (?1, ?2, ?3)
+         ON CONFLICT(message_id) DO UPDATE SET state=?2, event_id=?3",
+        params![message_id, state, event_id],
+    )?;
+    Ok(())
+}
+
+/// Die Frage „Soll das in den Kalender?“ zu einer Mail, oder nichts, wenn sie von keinem Termin handelt
+/// oder der Benutzer schon abgewinkt hat. `written` ist der Zeitpunkt der Mail.
+pub(crate) fn mail_hint(
+    store: &Store,
+    message_id: i64,
+    subject: &str,
+    text: &str,
+    sender: &str,
+    written: i64,
+    now: DateTime<Local>,
+) -> Result<Option<EventHint>> {
+    if store.setting("ui.event_hints").as_deref() == Some("0") {
+        return Ok(None);
+    }
+    let state = hint_state(store, message_id)?;
+    if let Some((kind, event_id)) = &state {
+        if kind == "dismissed" {
+            return Ok(None);
+        }
+        // Eingetragen: nur noch zeigen, wo der Termin jetzt steht. Wurde er gelöscht, ist Ruhe.
+        let Ok(st) = get(store, *event_id) else {
+            return Ok(None);
+        };
+        let (start, end) = local_span(&st.ev);
+        return Ok(Some(EventHint {
+            headline: "Im Kalender eingetragen".into(),
+            when_label: when_label(start, end, st.ev.all_day),
+            quote: String::new(),
+            conflict: String::new(),
+            entered: true,
+            event_id: st.id,
+            draft: draft_of(&st, &store.own_addresses()?),
+        }));
+    }
+    let today = now.date_naive();
+    let Some(found) = suggest(subject, text, local_naive(written).date(), today) else {
+        return Ok(None);
+    };
+    let mut draft = draft_from_mail(store, subject, "", now)?;
+    if draft.title.is_empty() {
+        draft.title = format!("Termin mit {sender}");
+    }
+    draft.start = local_ts(found.found.start);
+    draft.end = local_ts(found.found.end);
+    draft.all_day = found.found.all_day;
+    draft.reminder_minutes = if draft.all_day { -1 } else { DEFAULT_REMINDER };
+    draft.notes = format!("{}\n\nAus der Mail von {sender}", found.quote);
+    let probe = Ev {
+        start: draft.start,
+        end: draft.end,
+        all_day: draft.all_day,
+        ..Ev::default()
+    };
+    let busy = conflicts(store, &probe)?;
+    let end_shown = if found.found.all_day {
+        found.found.end + Duration::days(1)
+    } else {
+        found.found.end
+    };
+    Ok(Some(EventHint {
+        headline: if found.question {
+            "Terminanfrage".into()
+        } else {
+            "Termin".into()
+        },
+        when_label: when_label(found.found.start, end_shown, found.found.all_day),
+        quote: found.quote,
+        conflict: match busy.len() {
+            0 => String::new(),
+            1 => format!("Überschneidet sich mit {}", busy[0]),
+            n => format!("Überschneidet sich mit {} und {} weiteren", busy[0], n - 1),
+        },
+        entered: false,
+        event_id: 0,
+        draft,
+    }))
 }
 
 /// Ein Terminvorschlag aus einer Mail: Betreff als Titel, das erkannte Datum, sonst morgen um neun.
@@ -3594,6 +3966,152 @@ BEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-P1D\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:
         );
         assert!(detect("Version 2.5.1 kostet 14.30 Euro", d(2026, 6, 1)).is_none_or(|f| f.all_day));
         assert!(detect("Vielen Dank und viele Grüße", today).is_none());
+    }
+
+    #[test]
+    fn appointments_are_found_in_mails_and_nothing_else() {
+        let today = d(2026, 12, 1); // Dienstag
+        let at = |m, day, h, min| d(2026, m, day).and_hms_opt(h, min, 0).unwrap();
+        let ask = |text: &str| suggest("", text, today, today);
+
+        let s = ask("Guten Tag Herr Heyden,\nhaben Sie am 10.12. um 14 Uhr Zeit?\nViele Grüße")
+            .unwrap();
+        assert_eq!(
+            (s.found.start, s.found.all_day, s.question),
+            (at(12, 10, 14, 0), false, true)
+        );
+        assert_eq!(s.quote, "haben Sie am 10.12. um 14 Uhr Zeit?");
+        // Wochentag, Uhrzeit ohne „Uhr“.
+        let s = ask("Hätten Sie nächsten Dienstag um 10 Zeit für ein kurzes Gespräch?").unwrap();
+        assert_eq!(
+            (s.found.start, s.found.end),
+            (at(12, 8, 10, 0), at(12, 8, 11, 0))
+        );
+        // Eine Ankündigung ohne Frage, ohne Uhrzeit.
+        let s = ask("Wir kommen am Freitag zur Wartung vorbei.").unwrap();
+        assert_eq!(
+            (s.found.start, s.found.all_day, s.question),
+            (at(12, 4, 0, 0), true, false)
+        );
+        // Die Uhrzeit steht vor dem Tag.
+        let s = ask("Unser Techniker ist um 14 Uhr am Freitag bei Ihnen.").unwrap();
+        assert_eq!(s.found.start, at(12, 4, 14, 0));
+        // Der Tag in einem Satz, die Uhrzeit im nächsten.
+        let s = ask("Hallo Kai,\n\nder 9. Dezember passt uns grundsätzlich. Können eure Techniker schon um 7 Uhr da sein? Dann ist die Halle noch leer.").unwrap();
+        assert_eq!(
+            (s.found.start, s.found.all_day, s.question),
+            (at(12, 9, 7, 0), false, true)
+        );
+        assert!(s.quote.starts_with("der 9. Dezember") && s.quote.ends_with("da sein?"));
+        // Der Betreff zählt mit.
+        let s = suggest(
+            "Besichtigung am 15.12. um 9 Uhr",
+            "Passt das?",
+            today,
+            today,
+        )
+        .unwrap();
+        assert_eq!(s.found.start, at(12, 15, 9, 0));
+
+        // Kein Termin: Rechnungen, Lieferungen, Rückblicke, bloße Daten, Zitate, Text nach dem Gruß.
+        for text in [
+            "Rechnung vom 03.11.2026, zahlbar bis 17.12.2026",
+            "Ihre Sendung wird morgen zwischen 9 und 13 Uhr zugestellt.",
+            "Die Lieferung erfolgt am 12.12.",
+            "Wie am Montag besprochen schicke ich Ihnen die Unterlagen.",
+            "Vielen Dank für den Termin am Freitag.",
+            "Das Angebot gilt bis 31.12.2026.",
+            "Um 10 Prozent günstiger wird es am Freitag nicht.",
+            "> Haben Sie am 10.12. um 14 Uhr Zeit?",
+            "Alles klar.\nViele Grüße\nAnna\nBetriebsferien: Termine wieder ab 4.1.",
+            "Alles klar.\n\nAm 27.11.2026 schrieb Kai Muster:\nHaben Sie am 10.12. um 14 Uhr Zeit?",
+            "Guten Morgen, die Unterlagen sind da.",
+        ] {
+            assert_eq!(ask(text), None, "{text}");
+        }
+        // „morgen“ zählt ab dem Tag der Mail: Eine alte Mail fragt nicht mehr.
+        let old = suggest(
+            "",
+            "Haben Sie morgen um 9 Uhr Zeit?",
+            d(2026, 11, 20),
+            today,
+        );
+        assert_eq!(old, None);
+        let fresh = suggest(
+            "",
+            "Haben Sie morgen um 9 Uhr Zeit?",
+            d(2026, 11, 30),
+            today,
+        )
+        .unwrap();
+        assert_eq!(fresh.found.start, at(12, 1, 9, 0));
+    }
+
+    #[test]
+    fn a_mail_asks_whether_its_appointment_should_go_into_the_calendar() {
+        let store = Store::open_in_memory().unwrap();
+        let now = Local.with_ymd_and_hms(2026, 12, 1, 12, 0, 0).unwrap();
+        let written = now.timestamp() - 3600;
+        let text = "Guten Tag,\nhaben Sie am 10.12. um 14 Uhr Zeit für die Abnahme?\nViele Grüße";
+        let ask = |s: &Store| {
+            mail_hint(
+                s,
+                7,
+                "AW: Abnahme Videoanlage",
+                text,
+                "Anna Schmidt",
+                written,
+                now,
+            )
+            .unwrap()
+        };
+        let hint = ask(&store).unwrap();
+        assert_eq!(hint.headline, "Terminanfrage");
+        assert_eq!(
+            hint.when_label,
+            "Donnerstag, 10. Dezember 2026, 14:00–15:00"
+        );
+        assert_eq!((hint.conflict.as_str(), hint.entered), ("", false));
+        assert_eq!(hint.draft.title, "Abnahme Videoanlage");
+        assert!(
+            hint.draft.notes.contains("haben Sie am 10.12.")
+                && hint.draft.notes.ends_with("Aus der Mail von Anna Schmidt")
+        );
+        assert_eq!(hint.draft.reminder_minutes, DEFAULT_REMINDER as i32);
+
+        // Steht da schon etwas, sagt die Frage es gleich dazu.
+        let mut other = new_draft(&store, 0, now).unwrap();
+        other.title = "Team-Runde".into();
+        other.start = local_ts(d(2026, 12, 10).and_hms_opt(14, 30, 0).unwrap());
+        other.end = other.start + 1800;
+        let other_id = save(&store, &other).unwrap();
+        assert_eq!(
+            ask(&store).unwrap().conflict,
+            "Überschneidet sich mit Team-Runde (14:30–15:00)"
+        );
+        delete(&store, other_id).unwrap();
+
+        // Eingetragen: Die Frage zeigt nur noch, wo der Termin steht. Gelöscht: Ruhe.
+        let id = save(&store, &hint.draft).unwrap();
+        set_hint_state(&store, 7, "entered", id).unwrap();
+        let done = ask(&store).unwrap();
+        assert_eq!(
+            (done.headline.as_str(), done.entered, done.event_id),
+            ("Im Kalender eingetragen", true, id)
+        );
+        assert_eq!(done.when_label, hint.when_label);
+        delete(&store, id).unwrap();
+        assert_eq!(ask(&store), None);
+
+        // Abgewinkt bleibt abgewinkt, und der Schalter stellt alles ab.
+        let again = |s: &Store| mail_hint(s, 8, "", text, "Anna", written, now).unwrap();
+        assert_eq!(again(&store).unwrap().draft.title, "Termin mit Anna");
+        set_hint_state(&store, 8, "dismissed", 0).unwrap();
+        assert_eq!(again(&store), None);
+        let third = |s: &Store| mail_hint(s, 9, "", text, "Anna", written, now).unwrap();
+        assert!(third(&store).is_some());
+        store.set_setting("ui.event_hints", "0").unwrap();
+        assert_eq!(third(&store), None);
     }
 
     #[test]

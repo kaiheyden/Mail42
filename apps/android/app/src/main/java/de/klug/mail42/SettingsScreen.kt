@@ -467,7 +467,7 @@ private fun OAuthSetupRows(model: AppModel) {
 
 /** KI an oder aus, Claude oder eigene KI, und die Schlüssel dafür. Gilt für Big Thought und den KI-Knopf in Mails. */
 @Composable
-private fun AiSetupRows(model: AppModel, s: AppSettings) {
+private fun AiSetupRows(model: AppModel, s: de.klug.mail42.core.AppSettings) {
     val p = P
     val scope = rememberCoroutineScope()
     var setup by remember { mutableStateOf<de.klug.mail42.core.AiSetup?>(null) }

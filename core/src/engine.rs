@@ -1008,6 +1008,10 @@ impl MailEngine {
                 UnsubscribeWay::Web
             }
         };
+        // Ein Fehler beim Erkennen darf das Öffnen der Mail nie verhindern.
+        let event_hint = self
+            .hint_of(&row, &rendered.plain_text, &sender)
+            .unwrap_or(None);
         Ok(MessageDetail {
             id: row.id,
             subject: if row.subject.is_empty() {
@@ -1032,6 +1036,7 @@ impl MailEngine {
             unread: !row.seen,
             flagged: row.flagged,
             unsubscribe,
+            event_hint,
             invitation: self.invitation_of(&row, &raw),
             protection,
         })
@@ -2738,6 +2743,28 @@ impl MailEngine {
         crate::calendar::delete(&self.store(), event_id)
     }
 
+    /// Trägt den Termin, nach dem die Mail fragt, so in den Kalender ein, wie Mail42 ihn erkannt hat.
+    /// Gibt die Frage in ihrem neuen Zustand zurück („Im Kalender eingetragen“).
+    pub fn enter_event_hint(&self, message_id: i64) -> Result<EventHint> {
+        let hint = self.message(message_id, false)?.event_hint.ok_or_else(|| {
+            Mail42Error::NotFound("In dieser Mail steht kein Termin mehr zum Eintragen.".into())
+        })?;
+        if hint.entered {
+            return Ok(hint);
+        }
+        let event_id = self.save_event(hint.draft)?;
+        crate::calendar::set_hint_state(&self.store(), message_id, "entered", event_id)?;
+        self.message(message_id, false)?
+            .event_hint
+            .ok_or_else(|| Mail42Error::NotFound("Der Termin wurde nicht gespeichert.".into()))
+    }
+
+    /// Die Frage zu dieser Mail nicht mehr zeigen: weil sie nicht passt, oder weil der Termin nach dem
+    /// Anpassen von Hand gespeichert wurde.
+    pub fn dismiss_event_hint(&self, message_id: i64) -> Result<()> {
+        crate::calendar::set_hint_state(&self.store(), message_id, "dismissed", 0)
+    }
+
     /// Macht aus einer Mail einen Terminvorschlag: Betreff als Titel und das Datum, das im Text steht.
     /// Gespeichert wird erst mit [`MailEngine::save_event`].
     pub fn event_from_message(&self, message_id: i64) -> Result<EventDraft> {
@@ -3317,6 +3344,27 @@ fn invite_key(uid: &str) -> String {
 }
 
 impl MailEngine {
+    /// Die Frage, ob der Termin aus dieser Mail in den Kalender soll. Nicht bei eigenen Mails, Newslettern,
+    /// Rechnungen und echten Einladungen (die haben ihre eigene Karte).
+    fn hint_of(&self, row: &MsgRow, text: &str, sender: &str) -> Result<Option<EventHint>> {
+        let s = self.store();
+        let own = s.own_addresses()?.contains(&row.from_email.to_lowercase());
+        let outgoing = matches!(row.role, FolderRole::Sent | FolderRole::Drafts);
+        let known = crate::calendar::hint_state(&s, row.id)?.is_some();
+        if !known && (own || outgoing || row.is_newsletter || row.is_invoice || row.has_invite) {
+            return Ok(None);
+        }
+        crate::calendar::mail_hint(
+            &s,
+            row.id,
+            &row.subject,
+            text,
+            sender,
+            row.date,
+            Local::now(),
+        )
+    }
+
     /// Mit welchem Anbieter das Konto modern angemeldet ist. `None` bei Konten mit Passwort.
     fn signed_in_with(s: &Store, account_id: i64) -> Option<OAuthProvider> {
         let secret = secrets::password(s, account_id).ok()?;
@@ -4092,6 +4140,44 @@ mod tests {
             e.find_update("0.2.0", Some(&public)).unwrap().1,
             crate::update::Found::UpToDate(_)
         ));
+    }
+
+    #[test]
+    fn a_mail_about_an_appointment_offers_to_enter_it() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let inbox = e.messages("all-inboxes".into(), None).unwrap();
+        let mut asking: Vec<(i64, String)> = Vec::new();
+        for m in &inbox {
+            if e.message(m.id, false).unwrap().event_hint.is_some() {
+                asking.push((m.id, m.subject.clone()));
+            }
+        }
+        // Von den Beispielmails fragt genau eine: die mit dem Wartungstermin.
+        assert_eq!(
+            asking.iter().map(|(_, s)| s.as_str()).collect::<Vec<_>>(),
+            vec!["Re: Wartungstermin Alarmanlage"]
+        );
+        let id = asking[0].0;
+        let hint = e.message(id, false).unwrap().event_hint.unwrap();
+        assert_eq!(hint.headline, "Terminanfrage");
+        assert!(
+            hint.when_label.starts_with("Dienstag, ") && hint.when_label.ends_with("07:00–08:00")
+        );
+        assert_eq!(hint.draft.title, "Wartungstermin Alarmanlage");
+
+        let done = e.enter_event_hint(id).unwrap();
+        assert!(done.entered && done.event_id != 0);
+        assert_eq!(done.when_label, hint.when_label);
+        assert_eq!(
+            e.edit_event(done.event_id).unwrap().title,
+            "Wartungstermin Alarmanlage"
+        );
+        // Ein zweiter Klick legt nichts doppelt an.
+        assert_eq!(e.enter_event_hint(id).unwrap().event_id, done.event_id);
+        // Abwinken: Die Mail fragt nicht mehr.
+        e.dismiss_event_hint(id).unwrap();
+        assert!(e.message(id, false).unwrap().event_hint.is_none());
     }
 
     #[test]

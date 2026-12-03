@@ -504,6 +504,19 @@ impl Store {
                 }
             }
         }
+        if version < 10 {
+            // Terminfrage in einer Mail: was der Benutzer dazu entschieden hat (eingetragen oder abgewinkt).
+            conn.execute_batch(
+                "BEGIN;
+                 CREATE TABLE IF NOT EXISTS event_hints (
+                     message_id INTEGER PRIMARY KEY,
+                     state TEXT NOT NULL,
+                     event_id INTEGER NOT NULL DEFAULT 0
+                 );
+                 PRAGMA user_version = 10;
+                 COMMIT;",
+            )?;
+        }
         Ok(())
     }
 

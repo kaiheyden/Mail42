@@ -1494,6 +1494,51 @@ try {
         Need (Wait-For { if (-not (Find-One (ById "ServerConnect") $script:Main)) { $true } } 6) "Der Server-Dialog schließt sich nicht" | Out-Null
     }
 
+    Test "Mail mit Terminfrage: direkt in den Kalender eintragen" {
+        function Hint-Text { $t = Find-One (ById "EventHintWhen") $script:Main; if ($t) { Name-Of $t } else { "" } }
+        Open-Nav "all-inboxes"
+        try {
+            # Eine Mail ohne Termin zeigt keine Frage.
+            $plain = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "*Angebot Video*berwachung Lagerhalle*" } | Select-Object -First 1 } 15) "Die Beispielmail zum Angebot steht nicht in der Liste"
+            Open-Row $plain | Out-Null
+            Start-Sleep -Milliseconds 800
+            if (Find-One (ById "EventHintEnter") $script:Main) { throw "Eine Mail ohne Termin fragt nach dem Kalender" }
+            # Die Mail zum Wartungstermin fragt: Dienstag um 7.
+            $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "*Wartungstermin Alarmanlage*" } | Select-Object -First 1 } 15) "Die Beispielmail zum Wartungstermin steht nicht in der Liste"
+            Open-Row $row | Out-Null
+            $enter = Need (Wait-For { Find-One (ById "EventHintEnter") $script:Main } 10) "An der Mail mit dem Terminvorschlag fehlt 'Eintragen'"
+            $asked = Hint-Text
+            if ($asked -notlike "Terminanfrage: Dienstag, *07:00*08:00") { throw "Die Terminfrage zeigt '$asked'" }
+            Need (Find-One (ById "EventHintAdjust") $script:Main) "An der Terminfrage fehlt 'Anpassen'" | Out-Null
+            Need (Find-One (ById "EventHintDismiss") $script:Main) "An der Terminfrage fehlt das Kreuz" | Out-Null
+            Start-Sleep -Milliseconds 400
+            Save-Shot "terminfrage.png"
+            # Anpassen öffnet den Termin mit Titel aus dem Betreff; abbrechen ändert nichts.
+            Click (Find-One (ById "EventHintAdjust") $script:Main)
+            Need (Wait-For { $f = Find-One (ById "EventTitle") $script:Main; if ($f -and $f.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -eq "Wartungstermin Alarmanlage") { $f } } 8) "'Anpassen' öffnet den Termin nicht mit dem Betreff als Titel" | Out-Null
+            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main) "Im Termin-Dialog fehlt 'Abbrechen'")
+            Need (Wait-For { if (-not (Find-One (ById "EventTitle") $script:Main)) { $true } } 6) "Der Termin-Dialog schließt sich nicht" | Out-Null
+            # Eintragen: Die Leiste meldet es und bietet 'Öffnen' an.
+            Click (Need (Wait-For { $b = Find-One (ById "EventHintEnter") $script:Main; if ($b -and $b.Current.IsEnabled) { $b } } 6) "'Eintragen' ist nach dem Abbrechen nicht wieder benutzbar")
+            $open = Need (Wait-For { Find-One (ById "EventHintOpen") $script:Main } 8) "Nach 'Eintragen' fehlt 'Öffnen'"
+            $done = Hint-Text
+            if ($done -notlike "Im Kalender eingetragen: Dienstag, *07:00*08:00") { throw "Nach dem Eintragen zeigt die Leiste '$done'" }
+            Start-Sleep -Milliseconds 400
+            Save-Shot "terminfrage-eingetragen.png"
+            # Öffnen zeigt den Termin; dort gelöscht, verschwindet auch die Leiste.
+            Click $open
+            Need (Wait-For { $f = Find-One (ById "EventTitle") $script:Main; if ($f -and $f.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -eq "Wartungstermin Alarmanlage") { $f } } 8) "'Öffnen' zeigt den eingetragenen Termin nicht" | Out-Null
+            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Löschen")) $script:Main) "Im Termin-Dialog fehlt 'Löschen'")
+            Need (Wait-For { if (-not (Find-One (ById "EventTitle") $script:Main) -and -not (Find-One (ById "EventHintOpen") $script:Main)) { $true } } 8) "Nach dem Löschen des Termins bleibt die Leiste stehen" | Out-Null
+        }
+        finally {
+            if (Find-One (ById "EventTitle") $script:Main) {
+                $cancel = Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main
+                if ($cancel) { Click $cancel; Start-Sleep -Milliseconds 600 }
+            }
+        }
+    }
+
     Test "Einladung zusagen und Termin aus einer Mail machen" {
         Open-Nav "all-inboxes"
         $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "*Einladung: Baubesprechung*" } | Select-Object -First 1 } 15) "Die Beispiel-Einladung steht nicht in der Liste"

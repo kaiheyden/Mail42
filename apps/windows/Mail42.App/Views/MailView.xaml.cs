@@ -203,6 +203,13 @@ public sealed partial class MailView : UserControl
         };
         // Der Kern liefert die Zeilen nach Gruppen und neueste zuerst. Andere Reihenfolgen entstehen hier.
         Func<MessageItem, string> section = i => i.Row.section;
+        // Nur „Fokus“ teilt in Wichtig, Datum und Newsletter. „Alle“, „Ungelesen“ und „Wichtig“ zeigen jede Mail
+        // schlicht nach Datum (Heute, Gestern, Diese Woche, Früher), wie auf dem Mac und unter Android.
+        if (_filter is "everything" or "unread" or "important" && _items.Any(i => FocusSections.Contains(i.Row.section)))
+        {
+            _items = _items.OrderByDescending(i => i.Row.timestamp).ToList();
+            section = i => DateGroup(i.Row.timestamp);
+        }
         switch (_sort)
         {
             case "oldest":
@@ -255,6 +262,16 @@ public sealed partial class MailView : UserControl
             : "Keine Nachrichten";
         EmptyLabel.Visibility = Ui.Visible(_items.Count == 0);
         SelectIds(keep);
+    }
+
+    private static readonly HashSet<string> FocusSections = new() { "Wichtig", "Newsletter und Werbung", "Braucht dich", "Alles andere" };
+
+    /// <summary>Wie format::date_group im Kern.</summary>
+    private static string DateGroup(long timestamp)
+    {
+        var day = DateTimeOffset.FromUnixTimeSeconds(timestamp).ToLocalTime().Date;
+        var days = (DateTime.Now.Date - day).Days;
+        return days <= 0 ? "Heute" : days == 1 ? "Gestern" : days <= 6 ? "Diese Woche" : "Früher";
     }
 
     /// <summary>Genau diese Mails auswählen (soweit sie in der Liste stehen) und den Lesebereich nachziehen.</summary>

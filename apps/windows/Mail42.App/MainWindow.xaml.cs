@@ -48,7 +48,7 @@ public sealed partial class MainWindow : Window
         Title = "Mail42";
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
-        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Standard;
         try
         {
             AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Mail42.ico"));
@@ -89,7 +89,7 @@ public sealed partial class MainWindow : Window
             ApplySidebarLook();
         };
         AppTitleBar.SizeChanged += (_, _) => UpdateTitleBarLayout();
-        AccountSwitch.SizeChanged += (_, _) => UpdateTitleBarLayout();
+        AccountSwitchLabel.SizeChanged += (_, _) => UpdateTitleBarLayout();
         ModeButton.SizeChanged += (_, _) => UpdateTitleBarLayout();
         CompanyLabel.SizeChanged += (_, _) => UpdateTitleBarLayout();
         _headerName = AppCore.Engine.UiState("header_name") == "1";
@@ -205,20 +205,21 @@ public sealed partial class MainWindow : Window
         var full = ThemeService.Light.metrics.sidebarWidth;
         var pane = _sidebarCollapsed ? CollapsedSidebarWidth : width < 1100 ? Math.Min(full, 188) : width < 1300 ? Math.Min(full, 208) : full;
         if (Math.Abs(Nav.OpenPaneLength - pane) > 0.5) Nav.OpenPaneLength = pane;
+        ContentCorner.Margin = new Thickness(pane, 0, 0, 0);
         CompanyLabel.MaxWidth = width < 1200 ? 130 : 260;
         StatusText.MaxWidth = width < 1200 ? 130 : 220;
         AccountSwitchLabel.MaxWidth = width < 1200 ? 120 : 220;
     }
 
     /// <summary>
-    /// Auf Wunsch (Einstellungen, Darstellung) ist die Seitenleiste schwarz mit heller Schrift, auch wenn
-    /// der Rest der App hell ist. Sie tritt dann zurück und der Blick bleibt bei den Mails.
+    /// Die Ordnerliste ist immer tiefschwarz mit heller Schrift, auch wenn der Rest der App hell ist (wie der Kopf,
+    /// auf allen Plattformen gleich). Sie tritt zurück und der Blick bleibt bei den Mails.
     /// </summary>
     public void ApplySidebarLook(bool rebuild = false)
     {
         try
         {
-            var black = AppCore.Engine.UiState("sidebar_black") == "1";
+            var black = true;
             if (FindChild(Nav, "PaneContentGrid") is not Panel pane)
             {
                 Log.Write("Seitenleiste: Bereich nicht gefunden, Schwarz lässt sich nicht einstellen.");
@@ -264,7 +265,6 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private static void ApplyBlackLook(NavigationViewItem item)
     {
-        if (AppCore.Engine.UiState("sidebar_black") != "1") return;
         var white = new SolidColorBrush(Colors.White);
         foreach (var state in new[] { "", "PointerOver", "Pressed", "Selected", "SelectedPointerOver", "SelectedPressed" })
         {
@@ -297,6 +297,36 @@ public sealed partial class MainWindow : Window
     private void SidebarToggle_Click(object sender, RoutedEventArgs e)
     {
         SetSidebarCollapsed(!_sidebarCollapsed);
+        PopFolderIcon();
+    }
+
+    /// <summary>Der Ordner springt beim Klick kurz auf und federt zurück, dann gleitet die Ordnerliste.</summary>
+    private void PopFolderIcon()
+    {
+        if (!Ui.AnimationsEnabled) return;
+        try
+        {
+            var board = new Storyboard();
+            foreach (var axis in new[] { "ScaleX", "ScaleY" })
+            {
+                var pop = new DoubleAnimationUsingKeyFrames();
+                pop.KeyFrames.Add(new DiscreteDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = 0.78 });
+                pop.KeyFrames.Add(new EasingDoubleKeyFrame
+                {
+                    KeyTime = TimeSpan.FromMilliseconds(420),
+                    Value = 1,
+                    EasingFunction = new ElasticEase { EasingMode = EasingMode.EaseOut, Oscillations = 2, Springiness = 5 },
+                });
+                Storyboard.SetTarget(pop, SidebarToggleScale);
+                Storyboard.SetTargetProperty(pop, axis);
+                board.Children.Add(pop);
+            }
+            board.Begin();
+        }
+        catch (Exception e)
+        {
+            Log.Write("Ordner-Symbol: " + e.Message);
+        }
     }
 
     private void SetSidebarCollapsed(bool collapsed)
@@ -324,7 +354,7 @@ public sealed partial class MainWindow : Window
             NewMailButton.Margin = _sidebarCollapsed ? new Thickness(4, 8, 4, 2) : new Thickness(12, 8, 12, 2);
             NewMailButton.Padding = _sidebarCollapsed ? new Thickness(13, 0, 13, 0) : new Thickness(12, 0, 14, 0);
             PaneFooterPanel.Visibility = Ui.Visible(!_sidebarCollapsed);
-            SidebarToggleIcon.Glyph = _sidebarCollapsed ? "\uE8A0" : "\uE89F";
+            SidebarToggleIcon.Glyph = _sidebarCollapsed ? "\uE8B7" : "\uE838"; // Ordner zu oder offen
         }
         catch (Exception e)
         {
@@ -608,18 +638,10 @@ public sealed partial class MainWindow : Window
 
     private Dictionary<long, string> _accountEmails = new();
 
-    /// <summary>Anbieter eines Kontos aus der Adresse, für das farbige Zeichen im Kopf: "google", "microsoft" oder leer.</summary>
-    private static string Provider(string email)
-    {
-        var at = email.LastIndexOf('@');
-        var domain = at < 0 ? string.Empty : email[(at + 1)..].Trim().ToLowerInvariant();
-        return domain switch
-        {
-            "gmail.com" or "googlemail.com" => "google",
-            "outlook.com" or "outlook.de" or "hotmail.com" or "hotmail.de" or "live.com" or "live.de" => "microsoft",
-            _ => string.Empty,
-        };
-    }
+    /// <summary>Anbieter je Konto, wie der Kern ihn erkennt: "google", "microsoft", "strato", "klug" oder leer.</summary>
+    private Dictionary<long, string> _accountBrands = new();
+
+    private string BrandOf(long accountId) => _accountBrands.TryGetValue(accountId, out var brand) ? brand : string.Empty;
 
     /// <summary>Der Posteingang eines Kontos: dorthin führt der Kontowechsel im Kopf.</summary>
     private static string? InboxKey(SidebarSection section) =>
@@ -635,33 +657,18 @@ public sealed partial class MainWindow : Window
             var show = accounts.Count > 0 && _currentKey is not ("home" or "welcome");
             AccountHost.Visibility = Ui.Visible(show);
             WordmarkHost.Visibility = Ui.Visible(!show);
-            AccountSwitchLabel.Visibility = Ui.Visible(_headerName);
-            ToolTipService.SetToolTip(AccountLogoButton, _headerName ? "Namen ausblenden" : "Namen einblenden");
+            // Der Panik-Schalter steht nur auf der Startseite, nicht im Kopf der Mailansicht.
+            ModeButton.Visibility = Ui.Visible(_currentKey == "home");
+            if (!show && _accountPanelOpen) SetAccountPanel(false);
+            AccountSwitchLabel.Visibility = Ui.Visible(_accountPanelOpen);
             ShowCompany();
             var current = accounts.FirstOrDefault(s => s.items.Any(i => i.key == _currentKey));
             var title = current?.title ?? "Alle Konten";
             AccountSwitchLabel.Text = title.ToUpperInvariant();
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(AccountSwitch, "Konto: " + title);
-            var logo = false;
-            if (current != null && !string.IsNullOrEmpty(current.logo) && File.Exists(current.logo))
-            {
-                AccountLogo.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(current.logo));
-                logo = true;
-            }
-            // Reihenfolge: eigenes Logo, sonst das Zeichen des Anbieters, sonst der Anfangsbuchstabe.
-            var provider = current != null && !logo && _accountEmails.TryGetValue(current.accountId, out var email) ? Provider(email) : string.Empty;
-            AccountLogo.Visibility = Ui.Visible(logo);
-            AccountGoogle.Visibility = Ui.Visible(provider == "google");
-            AccountMicrosoft.Visibility = Ui.Visible(provider == "microsoft");
-            AccountDot.Visibility = Ui.Visible(current != null && !logo && provider.Length == 0);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(AccountLogoButton, "Konto: " + title);
             AccountAllIcon.Visibility = Ui.Visible(current == null);
-            if (current != null)
-            {
-                var color = string.IsNullOrEmpty(current.color) ? "#8E8E93" : current.color;
-                AccountDot.Background = Ui.Brush(color, 56);
-                AccountInitial.Foreground = Ui.Brush(color);
-                AccountInitial.Text = current.title.Trim().Length > 0 ? current.title.Trim()[..1].ToUpperInvariant() : "?";
-            }
+            AccountMarkHost.Child = current == null ? null : BrandMark.Make(BrandOf(current.accountId), current.logo, current.title, current.color, 20);
+            TitleBarChangedSoon();
         }
         catch (Exception e)
         {
@@ -669,34 +676,183 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void AccountMenu_Opening(object? sender, object e)
+    // ---------- „Konto wählen“ ----------
+
+    private bool _accountPanelOpen;
+    private Storyboard? _accountPanelBoard;
+
+    private void AccountLogo_Click(object sender, RoutedEventArgs e) => SetAccountPanel(!_accountPanelOpen);
+
+    private void AccountPanelClose_Click(object sender, RoutedEventArgs e) => SetAccountPanel(false);
+
+    private void AccountPanelShade_Tapped(object sender, TappedRoutedEventArgs e) => SetAccountPanel(false);
+
+    /// <summary>
+    /// „Konto wählen“ fährt unter dem Kopf herunter oder wieder hinauf. Solange es offen ist, steht der Name des
+    /// Kontos neben seinem Zeichen im Kopf.
+    /// </summary>
+    private void SetAccountPanel(bool open)
     {
-        AccountMenu.Items.Clear();
-        var all = new MenuFlyoutItem { Text = "Alle Konten", Icon = new FontIcon { Glyph = "\uE715" } };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(all, "AccountPick_all");
-        all.Click += (_, _) => Navigate("all-inboxes");
-        AccountMenu.Items.Add(all);
-        AccountMenu.Items.Add(new MenuFlyoutSeparator());
-        foreach (var section in _sections.Where(s => s.accountId != 0))
+        if (open == _accountPanelOpen) return;
+        _accountPanelOpen = open;
+        try
+        {
+            _accountPanelBoard?.Stop();
+            _accountPanelBoard = null;
+            if (open)
+            {
+                BuildAccountCards();
+                AccountPanelHost.Visibility = Visibility.Visible;
+            }
+            AccountSwitchLabel.Visibility = Ui.Visible(open);
+            if (open) Ui.FadeIn(AccountSwitchLabel, 260);
+            TitleBarChangedSoon();
+            if (!Ui.AnimationsEnabled)
+            {
+                AccountPanelMove.Y = 0;
+                AccountPanelShade.Opacity = 1;
+                if (!open) AccountPanelHost.Visibility = Visibility.Collapsed;
+                return;
+            }
+            const double hidden = -230;
+            var board = new Storyboard();
+            var slide = new DoubleAnimation
+            {
+                From = open ? hidden : 0,
+                To = open ? 0 : hidden,
+                Duration = TimeSpan.FromMilliseconds(open ? 280 : 200),
+                EasingFunction = new CubicEase { EasingMode = open ? EasingMode.EaseOut : EasingMode.EaseIn },
+            };
+            Storyboard.SetTarget(slide, AccountPanelMove);
+            Storyboard.SetTargetProperty(slide, "Y");
+            board.Children.Add(slide);
+            var fade = new DoubleAnimation { From = open ? 0 : 1, To = open ? 1 : 0, Duration = slide.Duration };
+            Storyboard.SetTarget(fade, AccountPanelShade);
+            Storyboard.SetTargetProperty(fade, "Opacity");
+            board.Children.Add(fade);
+            if (!open)
+            {
+                board.Completed += (_, _) =>
+                {
+                    if (!_accountPanelOpen) AccountPanelHost.Visibility = Visibility.Collapsed;
+                };
+            }
+            _accountPanelBoard = board;
+            board.Begin();
+        }
+        catch (Exception e)
+        {
+            Log.Write("Konto wählen: " + e);
+            AccountPanelHost.Visibility = Ui.Visible(open);
+        }
+    }
+
+    private void BuildAccountCards()
+    {
+        AccountCards.Children.Clear();
+        var accounts = _sections.Where(s => s.accountId != 0).ToList();
+        var current = accounts.FirstOrDefault(s => s.items.Any(i => i.key == _currentKey));
+        uint Unread(SidebarSection section) => (section.items.FirstOrDefault(i => i.icon == SidebarIcon.Inbox) ?? section.items.FirstOrDefault())?.unread ?? 0;
+
+        if (accounts.Count > 1)
+        {
+            var total = (uint)accounts.Sum(a => (long)Unread(a));
+            var icon = new FontIcon { Glyph = "\uE715", FontSize = 20, Foreground = Ui.Brush("#C7C7CC") };
+            AccountCards.Children.Add(AccountCard("AccountPick_all", "Alle Konten", $"{accounts.Count} Konten in einem Eingang", icon, "#8E8E93", total,
+                current == null, () => Navigate("all-inboxes")));
+        }
+        foreach (var section in accounts)
         {
             var key = InboxKey(section);
             if (key == null) continue;
-            var item = new MenuFlyoutItem { Text = section.title };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(item, "AccountPick_" + section.accountId);
-            item.Click += (_, _) => Navigate(key);
-            AccountMenu.Items.Add(item);
+            var brand = BrandOf(section.accountId);
+            _accountEmails.TryGetValue(section.accountId, out var email);
+            AccountCards.Children.Add(AccountCard("AccountPick_" + section.accountId, section.title, email ?? string.Empty,
+                BrandMark.Make(brand, section.logo, section.title, section.color, 24), BrandMark.Color(brand, section.color), Unread(section),
+                ReferenceEquals(section, current) || (accounts.Count == 1 && current == null), () => Navigate(key)));
         }
-        AccountMenu.Items.Add(new MenuFlyoutSeparator());
-        var add = new MenuFlyoutItem { Text = "Konto hinzufügen …", Icon = new FontIcon { Glyph = "\uE710" } };
-        add.Click += async (_, _) => await AddAccountAsync();
-        AccountMenu.Items.Add(add);
+        var plus = new FontIcon { Glyph = "\uE710", FontSize = 18, Foreground = Ui.Brush("#8E8E93") };
+        AccountCards.Children.Add(AccountCard("AccountPanelAdd", "Konto hinzufügen", "Google, Microsoft, eigener Server", plus, "#8E8E93", 0, false,
+            () => _ = AddAccountAsync()));
+    }
+
+    /// <summary>Eine Kontokarte: oben das Zeichen und die Zahl ungelesener Mails, unten Name und Adresse.</summary>
+    private Button AccountCard(string id, string title, string detail, FrameworkElement mark, string color, uint unread, bool selected, Action pick)
+    {
+        var content = new Grid { Width = 230, Height = 118, CornerRadius = new CornerRadius(17) };
+        if (selected)
+        {
+            // Die gewählte Karte leuchtet oben links in der Farbe ihres Anbieters.
+            var glow = Ui.ParseColor(color);
+            var brush = new RadialGradientBrush { Center = new Windows.Foundation.Point(0.5, 0.5), RadiusX = 0.5, RadiusY = 0.5, GradientOrigin = new Windows.Foundation.Point(0.5, 0.5) };
+            brush.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(120, glow.R, glow.G, glow.B), Offset = 0 });
+            brush.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(0, glow.R, glow.G, glow.B), Offset = 1 });
+            content.Children.Add(new Ellipse
+            {
+                Width = 240,
+                Height = 240,
+                Fill = brush,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(-110, -130, 0, 0),
+                IsHitTestVisible = false,
+            });
+        }
+        var inner = new Grid { Padding = new Thickness(16, 14, 16, 14) };
+        mark.HorizontalAlignment = HorizontalAlignment.Left;
+        mark.VerticalAlignment = VerticalAlignment.Top;
+        inner.Children.Add(mark);
+        if (unread > 0)
+        {
+            inner.Children.Add(new TextBlock
+            {
+                Text = unread == 1 ? "1 ungelesen" : $"{unread} ungelesen",
+                FontSize = 12,
+                Foreground = Ui.Brush("#C7C7CC"),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 3, 0, 0),
+            });
+        }
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Spacing = 2 };
+        text.Children.Add(new TextBlock { Text = title, FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = new SolidColorBrush(Colors.White), TextTrimming = TextTrimming.CharacterEllipsis });
+        text.Children.Add(new TextBlock { Text = detail, FontSize = 12, Foreground = Ui.Brush("#8E8E93"), TextTrimming = TextTrimming.CharacterEllipsis });
+        inner.Children.Add(text);
+        content.Children.Add(inner);
+
+        var fill = Ui.Brush("#0E0E10");
+        var over = Ui.Brush("#17171A");
+        var edge = selected ? Ui.Brush(color) : new SolidColorBrush(Windows.UI.Color.FromArgb(36, 255, 255, 255));
+        var button = new Button
+        {
+            Content = content,
+            Padding = new Thickness(0),
+            CornerRadius = new CornerRadius(18),
+            Background = fill,
+            BorderBrush = edge,
+            BorderThickness = new Thickness(selected ? 1.5 : 1),
+        };
+        button.Resources["ButtonBackground"] = fill;
+        button.Resources["ButtonBackgroundPointerOver"] = over;
+        button.Resources["ButtonBackgroundPressed"] = over;
+        button.Resources["ButtonBorderBrush"] = edge;
+        button.Resources["ButtonBorderBrushPointerOver"] = edge;
+        button.Resources["ButtonBorderBrushPressed"] = edge;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(button, id);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, selected ? title + ", gewählt" : title);
+        button.Click += (_, _) =>
+        {
+            SetAccountPanel(false);
+            pick();
+        };
+        return button;
     }
 
     private void Overview_Click(object sender, RoutedEventArgs e) => Navigate("home");
 
     /// <summary>
-    /// Name des Kontos (bzw. der Firma neben dem Schriftzug) im Kopf: Standard aus, nur das Logo. Ein Klick aufs Logo
-    /// blendet ihn ein oder aus. Gemeinsamer Wert im Kern unter „header_name“, wie auf dem Mac und unter Android.
+    /// Name der Firma neben dem Schriftzug im Kopf: Standard aus. Ein Klick auf den Schriftzug blendet ihn ein oder
+    /// aus. Gemeinsamer Wert im Kern unter „header_name“, wie auf dem Mac und unter Android.
     /// </summary>
     private bool _headerName;
 
@@ -769,7 +925,9 @@ public sealed partial class MainWindow : Window
         _sections = sections;
         try
         {
-            _accountEmails = (await AppCore.Run(e => e.Accounts())).ToDictionary(a => a.id, a => a.email);
+            var accounts = await AppCore.Run(e => e.Accounts());
+            _accountEmails = accounts.ToDictionary(a => a.id, a => a.email);
+            _accountBrands = await AppCore.Run(e => accounts.ToDictionary(a => a.id, a => e.AccountBrand(a.id)));
         }
         catch (Exception e)
         {
@@ -1021,22 +1179,25 @@ public sealed partial class MainWindow : Window
 
     private NavigationViewItem MakeAccountHeader(SidebarSection section, NavigationViewItem folders)
     {
-        IconElement icon = new FontIcon { Glyph = "\uECCC", FontSize = 15, Foreground = Ui.Brush(string.IsNullOrEmpty(section.color) ? "#8E8E93" : section.color) };
-        try
+        // Das Zeichen des Kontos (eigenes Logo, Anbieter oder Anfangsbuchstabe, nie mit Kreis), daneben der Name.
+        var mark = BrandMark.Make(BrandOf(section.accountId), section.logo, section.title, section.color, 16);
+        mark.VerticalAlignment = VerticalAlignment.Center;
+        var name = new TextBlock
         {
-            if (!string.IsNullOrEmpty(section.logo) && File.Exists(section.logo))
-            {
-                icon = new ImageIcon { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(section.logo)) };
-            }
-        }
-        catch (Exception e)
-        {
-            Log.Write("Logo: " + e.Message);
-        }
+            Text = section.title.ToUpperInvariant(),
+            FontSize = 11.5,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            CharacterSpacing = 140,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Visibility = Ui.Visible(!_sidebarCollapsed),
+        };
+        var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(_sidebarCollapsed ? 0 : 2, 0, 0, 0) };
+        line.Children.Add(mark);
+        line.Children.Add(name);
         var header = new NavigationViewItem
         {
-            Content = new TextBlock { Text = section.title, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
-            Icon = icon,
+            Content = line,
             SelectsOnInvoked = false,
             IsTabStop = false,
             Margin = new Thickness(0, 10, 0, 0),
@@ -1070,7 +1231,7 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private string? CollapsedIconColor(SidebarIcon icon)
     {
-        var c = ThemeService.For(Root.ActualTheme).colors;
+        var c = ThemeService.For(ElementTheme.Dark).colors;
         return icon switch
         {
             SidebarIcon.Home => c.textPrimary,
@@ -2116,7 +2277,7 @@ public sealed partial class MainWindow : Window
             if (inset > 0) CaptionColumn.Width = new GridLength(inset);
 
             var rects = new List<RectInt32>();
-            foreach (var element in new FrameworkElement[] { SidebarButton, OrbitButton, WordmarkHost, AccountLogoButton, AccountSwitch, SearchBox, AiButton, OverviewButton, ThemeButton, ModeButton })
+            foreach (var element in new FrameworkElement[] { SidebarButton, OrbitButton, WordmarkHost, AccountLogoButton, SearchBox, AiButton, OverviewButton, ThemeButton, ModeButton })
             {
                 if (element.ActualWidth <= 0) continue;
                 var bounds = element.TransformToVisual(null)

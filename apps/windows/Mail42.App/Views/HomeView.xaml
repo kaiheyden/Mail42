@@ -41,9 +41,9 @@
                 <StackPanel Grid.Column="1" VerticalAlignment="Bottom" Spacing="10">
                     <Border x:Name="Logo" Width="44" Height="44" HorizontalAlignment="Right" CornerRadius="11" Visibility="Collapsed" />
                     <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="6">
-                        <DropDownButton x:Name="AddButton" Height="30" MinHeight="30" Padding="12,0,10,0" Content="Kachel hinzufügen" CornerRadius="15"
+                        <DropDownButton x:Name="AddButton" AutomationProperties.AutomationId="HomeAdd" Height="30" MinHeight="30" Padding="12,0,10,0" Content="Kachel hinzufügen" CornerRadius="15"
                                         FontSize="12" Visibility="Collapsed" />
-                        <Button x:Name="ResetButton" Click="Reset_Click" Content="Zurücksetzen" Style="{StaticResource HomeAction}" Visibility="Collapsed" />
+                        <Button x:Name="ResetButton" AutomationProperties.AutomationId="HomeReset" Click="Reset_Click" Content="Zurücksetzen" Style="{StaticResource HomeAction}" Visibility="Collapsed" />
                         <Button x:Name="MailsButton" AutomationProperties.AutomationId="HomeMails" AutomationProperties.Name="Mails" Click="Mails_Click"
                                 Style="{StaticResource HomeAction}" FontWeight="SemiBold" ToolTipService.ToolTip="Ordner, Mailliste und Lesebereich öffnen">
                             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -65,7 +65,7 @@
                                 <TextBlock VerticalAlignment="Center" Text="Einstellungen" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="EditButton" AutomationProperties.Name="Anpassen" Click="Edit_Click" Style="{StaticResource HomeAction}"
+                        <Button x:Name="EditButton" AutomationProperties.AutomationId="HomeEdit" AutomationProperties.Name="Anpassen" Click="Edit_Click" Style="{StaticResource HomeAction}"
                                 ToolTipService.ToolTip="Kacheln hinzufügen, entfernen, verschieben und in der Größe ändern">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <FontIcon FontSize="13" Glyph="&#xE9E9;" />

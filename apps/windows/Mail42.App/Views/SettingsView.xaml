@@ -53,9 +53,6 @@
                         <x:String>Mittel</x:String>
                         <x:String>Kompakt</x:String>
                     </ComboBox>
-                    <ToggleSwitch x:Name="SidebarBlackToggle" AutomationProperties.AutomationId="SidebarBlackToggle"
-                                  Header="Seitenleiste in Schwarz (ruhiger, ideal für OLED-Bildschirme)" OffContent="Aus" OnContent="Ein"
-                                  Toggled="SidebarBlack_Toggled" />
                     <ToggleSwitch OffContent="Aus" OnContent="Ein" x:Name="HomeToggle" Tag="pro" Header="Nach dem Start die Startseite zeigen" Toggled="Toggle_Changed" />
                     <ToggleSwitch OffContent="Aus" OnContent="Ein" x:Name="IntroToggle" Tag="pro" Header="Beim Start das kurze 42-Intro zeigen" Toggled="Toggle_Changed" />
                     <ComboBox x:Name="UndoSendChoice" Tag="pro" MinWidth="260" AutomationProperties.AutomationId="UndoSendChoice"

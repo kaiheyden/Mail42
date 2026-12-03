@@ -39,7 +39,6 @@ public sealed partial class SettingsView : UserControl
         UndoSendChoice.SelectedIndex = AppCore.Engine.UndoSendSeconds() switch { 0 => 0, <= 5 => 1, <= 10 => 2, <= 20 => 3, _ => 4 };
         NotifyToggle.IsOn = s.notifications;
         HomeDarkToggle.IsOn = s.homeDark;
-        SidebarBlackToggle.IsOn = AppCore.Engine.UiState("sidebar_black") == "1";
         EventHintToggle.IsOn = AppCore.Engine.UiState("event_hints") != "0";
         ProToggle.IsOn = AppCore.Engine.UiState("settings_pro") == "1";
         ShowPro(ProToggle.IsOn);
@@ -697,14 +696,6 @@ public sealed partial class SettingsView : UserControl
         if (_loading) return;
         var value = EventHintToggle.IsOn ? "1" : "0";
         await AppCore.Run(en => en.SetUiState("event_hints", value));
-    }
-
-    private async void SidebarBlack_Toggled(object sender, RoutedEventArgs e)
-    {
-        if (_loading) return;
-        var value = SidebarBlackToggle.IsOn ? "1" : "0";
-        await AppCore.Run(en => en.SetUiState("sidebar_black", value));
-        App.Window?.ApplySidebarLook(rebuild: true);
     }
 
     private void Save()

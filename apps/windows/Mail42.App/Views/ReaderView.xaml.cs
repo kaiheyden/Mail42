@@ -393,7 +393,7 @@ public sealed partial class ReaderView : UserControl
 
     /// <summary>
     /// Die Mail handelt von einem Termin: eine schmale Leiste fragt, ob er in den Kalender soll.
-    /// Links, wann er wäre und ob da schon etwas steht; rechts „Eintragen“, „Anpassen“ und ein Kreuz.
+    /// Links die Frage, wann er wäre und ob da schon etwas steht; rechts „Ja, eintragen“, „Anpassen“ und „Nein“.
     /// Ist er eingetragen, bleibt nur ein ruhiger Hinweis mit „Öffnen“.
     /// </summary>
     private void ShowEventHint(long messageId, EventHint? hint)
@@ -412,31 +412,44 @@ public sealed partial class ReaderView : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.Children.Add(new FontIcon
         {
-            Glyph = hint.entered ? "\uE73E" : "\uE787",
+            Glyph = hint.entered ? "\uE73E" : "\uE734", // eingetragen: Haken, sonst der KI-Stern: Mail42 fragt von sich aus
             FontSize = 15,
             Foreground = Ui.Brush(hint.entered ? c.textSecondary : c.accent),
             VerticalAlignment = VerticalAlignment.Center,
         });
 
         var text = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
-        var first = new TextBlock { FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.Brush(c.textPrimary) };
-        first.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = hint.entered ? hint.headline : hint.whenLabel, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-        first.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "  ·  " + (hint.entered ? hint.whenLabel : hint.headline), Foreground = Ui.Brush(c.textSecondary) });
-        AutomationProperties.SetAutomationId(first, "EventHintWhen");
-        AutomationProperties.SetName(first, hint.entered ? $"{hint.headline}: {hint.whenLabel}" : $"{hint.headline}: {hint.whenLabel}");
-        text.Children.Add(first);
         if (!hint.entered)
         {
-            var busy = hint.conflict.Length > 0;
+            // Mail42 fragt direkt, wie auf dem Mac und unter Android.
+            var question = new TextBlock
+            {
+                Text = "Termin gefunden. Soll ich ihn in deinen Kalender eintragen?",
+                FontSize = 13,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Foreground = Ui.Brush(c.textPrimary),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            };
+            AutomationProperties.SetAutomationId(question, "EventHintQuestion");
+            text.Children.Add(question);
+        }
+        var first = new TextBlock { FontSize = hint.entered ? 13 : 12.5, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.Brush(c.textPrimary) };
+        first.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = hint.entered ? hint.headline : hint.whenLabel, FontWeight = hint.entered ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal });
+        first.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "  ·  " + (hint.entered ? hint.whenLabel : hint.headline), Foreground = Ui.Brush(c.textSecondary) });
+        AutomationProperties.SetAutomationId(first, "EventHintWhen");
+        AutomationProperties.SetName(first, $"{hint.headline}: {hint.whenLabel}");
+        if (!hint.entered && hint.quote.Length > 0) ToolTipService.SetToolTip(first, $"„{hint.quote}“");
+        text.Children.Add(first);
+        if (!hint.entered && hint.conflict.Length > 0)
+        {
             var second = new TextBlock
             {
-                Text = busy ? hint.conflict : $"„{hint.quote}“",
+                Text = hint.conflict,
                 FontSize = 12,
-                Foreground = Ui.Brush(busy ? c.danger : c.textTertiary),
+                Foreground = Ui.Brush(c.danger),
                 TextTrimming = TextTrimming.CharacterEllipsis,
             };
             AutomationProperties.SetAutomationId(second, "EventHintNote");
-            if (hint.quote.Length > 0) ToolTipService.SetToolTip(second, $"„{hint.quote}“");
             text.Children.Add(second);
         }
         Grid.SetColumn(text, 1);
@@ -495,7 +508,7 @@ public sealed partial class ReaderView : UserControl
         }
         else
         {
-            var enter = Pill("Eintragen", "EventHintEnter", true);
+            var enter = Pill("Ja, eintragen", "EventHintEnter", true);
             enter.Click += async (_, _) => await Do(async () =>
             {
                 var done = await AppCore.Run(en => en.EnterEventHint(messageId));
@@ -518,19 +531,7 @@ public sealed partial class ReaderView : UserControl
                     Busy(false);
                 }
             }, "Termin anpassen");
-            var dismiss = new Button
-            {
-                Content = new FontIcon { Glyph = "\uE711", FontSize = 10, Foreground = Ui.Brush(c.textSecondary) },
-                Width = 28,
-                Height = 28,
-                MinHeight = 28,
-                MinWidth = 28,
-                Padding = new Thickness(0),
-                CornerRadius = new CornerRadius(14),
-                BorderThickness = new Thickness(0),
-                Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
-            };
-            AutomationProperties.SetAutomationId(dismiss, "EventHintDismiss");
+            var dismiss = Pill("Nein", "EventHintDismiss", false);
             AutomationProperties.SetName(dismiss, "Nicht eintragen");
             ToolTipService.SetToolTip(dismiss, "Nicht eintragen und bei dieser Mail nicht mehr fragen");
             dismiss.Click += async (_, _) => await Do(async () =>

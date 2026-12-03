@@ -6,16 +6,15 @@ import UniformTypeIdentifiers
 /// Die Trennung ist ein echter Mac-Trenner (NSSplitView) wie in Apple Mail: über die ganze Höhe greifbar,
 /// Doppelpfeil als Mauszeiger, beim Ziehen wird nichts neu aufgebaut, deshalb ruckelt nichts.
 struct MailView: View {
-    @ObservedObject var model: MailListModel
+    /// Absichtlich nicht beobachtet: Liste und Lesebereich beobachten selbst, was sie brauchen. Sonst würde
+    /// jede kleine Änderung (Auswahl, Abruf läuft, …) beide Hälften komplett neu aufbauen.
+    let model: MailListModel
     @EnvironmentObject var app: AppModel
 
     var body: some View {
         let p = app.palette
-        let scheme: ColorScheme = app.isDark ? .dark : .light
         ListSplitView(
-            left: AnyView(MailListView(model: model).environmentObject(app).environment(\.colorScheme, scheme)),
-            right: AnyView(ReaderView(model: model.reader, palette: p, inWindow: false, moveTargets: moveTargetsForSelection)
-                .environmentObject(app).environment(\.colorScheme, scheme)),
+            model: model, app: app,
             width: model.listWidth,
             standard: app.lightTheme.metrics.listWidth,
             leftColor: NSColor(p.list), rightColor: NSColor(p.background),
@@ -25,17 +24,32 @@ struct MailView: View {
                 model.saveListWidth()
             })
     }
+}
 
-    private var moveTargetsForSelection: [SidebarItem] {
-        guard let first = model.selectedRows.first else { return [] }
-        return model.moveTargets[first.row.accountId] ?? []
+/// Linke Hälfte: die Mailliste im richtigen Hell/Dunkel.
+private struct ListPane: View {
+    let model: MailListModel
+    @EnvironmentObject var app: AppModel
+    var body: some View {
+        MailListView(model: model).environment(\.colorScheme, app.isDark ? .dark : .light)
+    }
+}
+
+/// Rechte Hälfte: der Lesebereich. Beobachtet nur, was er braucht (Auswahl für „Verschieben nach“).
+private struct ReaderPane: View {
+    @ObservedObject var model: MailListModel
+    @EnvironmentObject var app: AppModel
+    var body: some View {
+        ReaderView(model: model.reader, palette: app.palette, inWindow: false, moveTargets: model.moveTargetsForSelection)
+            .environment(\.colorScheme, app.isDark ? .dark : .light)
     }
 }
 
 /// Mac-Trenner zwischen zwei Bereichen. Die Breite links wird erst beim Loslassen gemeldet und gespeichert.
+/// Beide Hälften werden genau einmal angelegt und danach nur noch von SwiftUI selbst aufgefrischt.
 struct ListSplitView: NSViewRepresentable {
-    let left: AnyView
-    let right: AnyView
+    let model: MailListModel
+    let app: AppModel
     let width: Double
     let standard: Double
     let leftColor, rightColor, lineColor, gripColor, activeColor: NSColor
@@ -72,8 +86,8 @@ struct ListSplitView: NSViewRepresentable {
         split.isVertical = true
         split.dividerStyle = .thin
         split.delegate = context.coordinator
-        let l = NSHostingView(rootView: left)
-        let r = NSHostingView(rootView: right)
+        let l = NSHostingView(rootView: AnyView(ListPane(model: model).environmentObject(app)))
+        let r = NSHostingView(rootView: AnyView(ReaderPane(model: model).environmentObject(app)))
         split.addArrangedSubview(l)
         split.addArrangedSubview(r)
         split.setHoldingPriority(NSLayoutConstraint.Priority(260), forSubviewAt: 0)
@@ -85,18 +99,19 @@ struct ListSplitView: NSViewRepresentable {
     }
 
     func updateNSView(_ split: GripSplitView, context: Context) {
-        context.coordinator.left?.rootView = left
-        context.coordinator.right?.rootView = right
         update(split, context)
     }
 
     private func update(_ split: GripSplitView, _ context: Context) {
         let c = context.coordinator
-        split.colors = (leftColor, rightColor, lineColor, gripColor, activeColor)
+        let old = split.colors
+        if old.left != leftColor || old.right != rightColor || old.line != lineColor || old.grip != gripColor || old.active != activeColor {
+            split.colors = (leftColor, rightColor, lineColor, gripColor, activeColor)
+            split.needsDisplay = true
+        }
         split.standard = CGFloat(standard)
         let report = onResized
         split.onResized = { report(Double($0)) }
-        split.needsDisplay = true
         // Die gespeicherte Breite nur einmal setzen, sobald das Fenster seine Größe kennt.
         if !c.placed {
             let target = CGFloat(width)
@@ -152,14 +167,22 @@ final class GripSplitView: NSSplitView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let t = tracking { removeTrackingArea(t) }
-        let t = NSTrackingArea(rect: grabRect, options: [.mouseEnteredAndExited, .activeInKeyWindow, .cursorUpdate], owner: self)
+        let t = NSTrackingArea(rect: grabRect, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self)
         addTrackingArea(t)
         tracking = t
     }
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
-    override func mouseExited(with event: NSEvent) { hovering = false }
-    override func cursorUpdate(with event: NSEvent) { NSCursor.resizeLeftRight.set() }
+    override func mouseExited(with event: NSEvent) {
+        hovering = false
+        // Sicherheitshalber: Neben dem Trenner gilt wieder der normale Pfeil.
+        if !dragging { NSCursor.arrow.set() }
+    }
+
+    /// Doppelpfeil nur über dem Trenner: Der Mac setzt den Zeiger beim Verlassen dieser Fläche selbst zurück.
+    override func resetCursorRects() {
+        addCursorRect(grabRect, cursor: .resizeLeftRight)
+    }
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
@@ -174,12 +197,18 @@ final class GripSplitView: NSSplitView {
         super.mouseDown(with: event) // NSSplitView zieht selbst, bis die Maus losgelassen wird.
         dragging = false
         updateTrackingAreas()
+        window?.invalidateCursorRects(for: self)
+        if !grabRect.contains(convert(window?.mouseLocationOutsideOfEventStream ?? .zero, from: nil)) {
+            hovering = false
+            NSCursor.arrow.set()
+        }
         if abs(listWidth - before) >= 1 { onResized(listWidth) }
     }
 
     override func resizeSubviews(withOldSize oldSize: NSSize) {
         super.resizeSubviews(withOldSize: oldSize)
         updateTrackingAreas()
+        window?.invalidateCursorRects(for: self)
     }
 }
 

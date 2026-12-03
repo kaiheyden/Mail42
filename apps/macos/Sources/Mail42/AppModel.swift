@@ -30,6 +30,7 @@ enum Sheet: Identifiable {
     case event(EventDraft)
     case contact(Contact?)
     case servers
+    case accountServers(Account)
     case order(OrderDraft)
     case outOfOffice(Account)
     case ai(messageId: Int64, reply: Bool)
@@ -43,6 +44,7 @@ enum Sheet: Identifiable {
         case let .event(d): return "event\(d.id)-\(d.start)"
         case let .contact(c): return "contact\(c?.id ?? 0)"
         case .servers: return "servers"
+        case let .accountServers(a): return "accountServers\(a.id)"
         case let .order(d): return "order\(d.messageId)"
         case let .outOfOffice(a): return "away\(a.id)"
         case let .ai(id, reply): return "ai\(id)-\(reply)"
@@ -115,6 +117,9 @@ final class AppModel: ObservableObject {
     /// Panik-Modus (verspielt: Intro, Pixelstaub, Spiel hinter der 42, kleine Anspielungen) oder seriöser Modus
     /// (alles davon aus, direkt zu den Mails). Gemeinsamer Wert im Kern unter „fun_mode“: „1“ oder „0“, Standard „1“.
     @Published var playful = true
+    /// Name des Kontos (bzw. der Firma) oben im Kopf: Standard aus, nur das Logo. Ein Klick aufs Logo blendet ihn ein
+    /// oder aus. Gemeinsamer Wert im Kern unter „header_name“: „1“ an, sonst aus.
+    @Published var headerName = false
     /// Das versteckte Mini-Spiel hinter der 42 (nil, solange es zu ist).
     @Published var game: GameModel?
     @Published var sheet: Sheet?
@@ -158,6 +163,7 @@ final class AppModel: ObservableObject {
         expanded = Set(engine.uiState(key: "expanded_folders").split(separator: "|").map(String.init))
         let options = LaunchOptions.current
         playful = engine.uiState(key: "fun_mode") != "0"
+        headerName = engine.uiState(key: "header_name") == "1"
         introShown = options.view == "intro" || (!options.noIntro && settings.showIntro)
 
         // Hell/Dunkel des Systems verfolgen (für „Wie System“).
@@ -432,6 +438,12 @@ final class AppModel: ObservableObject {
     }
 
     // ---------- Mini-Spiel hinter der 42 ----------
+
+    func toggleHeaderName() {
+        withAnimation(.easeOut(duration: 0.18)) { headerName.toggle() }
+        let value = headerName ? "1" : "0"
+        Task { await AppCore.quiet("Kopf") { try $0.setUiState(key: "header_name", value: value) } }
+    }
 
     func togglePlayful() {
         playful.toggle()

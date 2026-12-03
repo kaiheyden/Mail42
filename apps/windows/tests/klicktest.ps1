@@ -43,25 +43,25 @@ public static class M42Input {
         Thread.Sleep(40);
         mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
     }
+    [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
+    // Bewegt die Maus als echte Eingabe genau auf einen Bildschirmpunkt (0x8000 = absolute Angabe).
+    public static void MoveTo(int x, int y) {
+        int w = Math.Max(2, GetSystemMetrics(0)), h = Math.Max(2, GetSystemMetrics(1));
+        mouse_event(0x8001, (uint)(x * 65535 / (w - 1)), (uint)(y * 65535 / (h - 1)), 0, UIntPtr.Zero);
+    }
     // Ziehen mit gedrückter Maustaste, in kleinen Schritten wie von Hand.
     public static void Drag(int x, int y, int dx, int dy) {
         SetCursorPos(x, y);
         Thread.Sleep(600);
         mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
-        // Echte Bewegungen: Nur den Zeiger zu versetzen, kommt bei gedrückter Taste nicht als Bewegung an.
-        int doneX = 0, doneY = 0;
+        // Echte Bewegungen an genaue Stellen: Den Zeiger nur zu versetzen, kommt bei gedrückter Taste nicht
+        // als Bewegung an, und Schritte relativ zur alten Stelle verfälscht die Mausbeschleunigung.
         for (int i = 1; i <= 12; i++) {
             Thread.Sleep(30);
-            int stepX = dx * i / 12 - doneX, stepY = dy * i / 12 - doneY;
-            doneX += stepX; doneY += stepY;
-            mouse_event(0x0001, unchecked((uint)stepX), unchecked((uint)stepY), 0, UIntPtr.Zero);
+            MoveTo(x + dx * i / 12, y + dy * i / 12);
         }
-        // Genau auf das Ziel setzen und noch einmal leicht wackeln, falls Windows die Schritte beschleunigt hat.
         Thread.Sleep(60);
-        SetCursorPos(x + dx, y + dy);
-        mouse_event(0x0001, 1, 0, 0, UIntPtr.Zero);
-        Thread.Sleep(40);
-        mouse_event(0x0001, unchecked((uint)-1), 0, 0, UIntPtr.Zero);
+        MoveTo(x + dx, y + dy);
         Thread.Sleep(250);
         mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
     }
@@ -976,23 +976,23 @@ try {
         Need (Wait-For { if ((Hits) -ge $all) { $true } } 8) "Ohne 'Mit Anhang' kommen nicht wieder alle Treffer" | Out-Null
 
         # Zeitraum: heute.
-        Click (Need (Find-One (ById "FilterPeriod") $script:Main) "Der Filter 'Zeitraum' fehlt")
+        Click (Need (Wait-For { Find-One (ById "FilterPeriod") $script:Main } 6) "Der Filter 'Zeitraum' fehlt")
         Activate (Need (Menu-Entry "Heute") "Im Menü 'Zeitraum' fehlt 'Heute'")
         Need (Wait-For { $n = Hits; if ($n -gt 0 -and $n -lt $all) { $true } } 8) "'Heute' grenzt die Treffer nicht ein" | Out-Null
-        Click (Need (Find-One (ById "FilterPeriod") $script:Main) "Der Filter 'Zeitraum' fehlt")
+        Click (Need (Wait-For { Find-One (ById "FilterPeriod") $script:Main } 6) "Der Filter 'Zeitraum' fehlt")
         Activate (Need (Menu-Entry "Jederzeit") "Im Menü 'Zeitraum' fehlt 'Jederzeit'")
         Need (Wait-For { if ((Hits) -eq $all) { $true } } 8) "'Jederzeit' bringt nicht wieder alle Treffer" | Out-Null
 
         # Absender: einer aus den Treffern.
-        Click (Need (Find-One (ById "FilterSender") $script:Main) "Der Filter 'Absender' fehlt")
+        Click (Need (Wait-For { Find-One (ById "FilterSender") $script:Main } 6) "Der Filter 'Absender' fehlt")
         Click (Need (Menu-Entry "Anna Schmidt") "Im Menü 'Absender' fehlt Anna Schmidt")
         Need (Wait-For { $r = @(Get-Rows); if ($r.Count -gt 0 -and $r.Count -lt $all -and -not ($r | Where-Object { (Name-Of $_) -notlike "Anna Schmidt*" })) { $true } } 8) "Der Filter 'Absender' zeigt nicht nur Mails von Anna Schmidt" | Out-Null
-        Click (Need (Find-One (ById "FilterSender") $script:Main) "Der Filter 'Absender' fehlt")
+        Click (Need (Wait-For { Find-One (ById "FilterSender") $script:Main } 6) "Der Filter 'Absender' fehlt")
         Click (Need (Menu-Entry "Alle Absender") "Im Menü 'Absender' fehlt 'Alle Absender'")
         Need (Wait-For { if ((Hits) -eq $all) { $true } } 8) "'Alle Absender' bringt nicht wieder alle Treffer" | Out-Null
 
         # Konto: Das Menü nennt das Demo-Konto.
-        Click (Need (Find-One (ById "FilterAccount") $script:Main) "Der Filter 'Konto' fehlt")
+        Click (Need (Wait-For { Find-One (ById "FilterAccount") $script:Main } 6) "Der Filter 'Konto' fehlt")
         Need (Menu-Entry "Alle Konten") "Im Menü 'Konto' fehlt 'Alle Konten'" | Out-Null
         try { [System.Windows.Forms.SendKeys]::SendWait("{ESC}") } catch { }
 

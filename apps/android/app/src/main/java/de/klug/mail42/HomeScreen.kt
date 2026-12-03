@@ -109,13 +109,15 @@ fun HomeScreen(model: AppModel) {
             T(home.greeting, size = 30f, weight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp), lineHeight = 36.sp)
             T(home.brief, size = 14.5f, color = p.text2, modifier = Modifier.padding(top = 4.dp))
 
+            // Schlicht statt dicker Knöpfe: drei ruhige Punkte in einer Reihe, sie passen immer auf den Schirm.
             Row(
-                Modifier.padding(top = 16.dp, bottom = 16.dp).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.padding(top = 12.dp, bottom = 12.dp).padding(start = 0.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Pill("Zu den Mails", filled = true, icon = Icons.Outlined.Email) { model.openMailbox("all-inboxes") }
-                Pill("Neue Mail", icon = Icons.Outlined.Edit) { model.newMail() }
-                Pill("Einstellungen", icon = Icons.Outlined.Settings) { model.go(Screen.Settings) }
+                DustLink("Mails", Icons.Outlined.Email, strong = true) { model.openMailbox("all-inboxes") }
+                DustLink("Neue Mail", Icons.Outlined.Edit) { model.newMail() }
+                DustLink("Einstellungen", Icons.Outlined.Settings) { model.go(Screen.Settings) }
             }
 
             // Kacheln: große und mittlere über die ganze Breite, kleine zu zweit nebeneinander.

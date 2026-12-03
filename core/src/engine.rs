@@ -225,6 +225,14 @@ impl MailEngine {
             .collect()
     }
 
+    /// Welches hinterlegte Anbieterzeichen zu einem Konto passt (für alle Oberflächen gleich):
+    /// "google", "microsoft", "strato", "klug" oder leer (dann Anfangsbuchstabe). Ein eigenes Logo geht immer vor.
+    pub fn account_brand(&self, account_id: i64) -> Result<String> {
+        let s = self.store();
+        let a = s.account(account_id)?;
+        Ok(brand_for(&account_label(&a), &a.email, &a.imap_host).to_string())
+    }
+
     /// Anzeigename und Logo eines Kontos ändern. Ein leerer Name stellt den Namen des Anbieters wieder her.
     pub fn set_account_look(&self, account_id: i64, label: String, logo: String) -> Result<()> {
         let s = self.store();
@@ -883,6 +891,8 @@ impl MailEngine {
     /// Nachrichten eines Postfachs, neueste zuerst. `search` filtert nach
     /// Betreff, Absender und Vorschau.
     pub fn messages(&self, mailbox_key: String, search: Option<String>) -> Result<Vec<MessageRow>> {
+        // So viele Mails zeigt eine Liste höchstens; passt zu dem, was der Abgleich je Ordner lokal hält.
+        const LIST_LIMIT: u32 = 5000;
         let ai_sorting = self.settings().ai_enabled; // vor dem Sperren der Datenbank lesen
         self.wake_snoozed();
         // Fokus-Posteingang: an, solange niemand ihn abschaltet.
@@ -890,24 +900,28 @@ impl MailEngine {
         let s = self.store();
         let search = search.as_deref();
         let rows = match mailbox_key.as_str() {
-            "smart:snoozed" => s.list(&MessageFilter::Snoozed, search, 1000)?,
-            "all-inboxes" => s.list(&MessageFilter::AllInboxes, search, 1000)?,
-            "unread" => s.list(&MessageFilter::Unread, search, 1000)?,
-            "flagged" => s.list(&MessageFilter::Flagged, search, 1000)?,
-            "everything" => s.list(&MessageFilter::Everything, search, 1000)?,
+            "smart:snoozed" => s.list(&MessageFilter::Snoozed, search, LIST_LIMIT)?,
+            "all-inboxes" => s.list(&MessageFilter::AllInboxes, search, LIST_LIMIT)?,
+            "unread" => s.list(&MessageFilter::Unread, search, LIST_LIMIT)?,
+            "flagged" => s.list(&MessageFilter::Flagged, search, LIST_LIMIT)?,
+            "everything" => s.list(&MessageFilter::Everything, search, LIST_LIMIT)?,
             "smart:important" => ids_filtered(&s, home::important(&s)?, search)?,
             "smart:reply" => ids_filtered(&s, home::needs_reply(&s)?, search)?,
             "smart:waiting" => ids_filtered(&s, home::awaiting(&s)?, search)?,
             "smart:invites" => ids_filtered(&s, home::invites(&s)?, search)?,
             "smart:invoices" => ids_filtered(&s, home::invoices(&s)?, search)?,
-            "smart:newsletters" => s.list(&MessageFilter::Newsletters, search, 1000)?,
+            "smart:newsletters" => s.list(&MessageFilter::Newsletters, search, LIST_LIMIT)?,
             k => {
                 if let Some(id) = k.strip_prefix("folder:").and_then(|v| v.parse().ok()) {
-                    s.list(&MessageFilter::Folder(id), search, 1000)?
+                    s.list(&MessageFilter::Folder(id), search, LIST_LIMIT)?
                 } else if let Some(id) = k.strip_prefix("account:").and_then(|v| v.parse().ok()) {
-                    s.list(&MessageFilter::AccountInbox(id), search, 1000)?
+                    s.list(&MessageFilter::AccountInbox(id), search, LIST_LIMIT)?
                 } else if let Some(name) = k.strip_prefix("category:") {
-                    s.list(&MessageFilter::Category(name.to_string()), search, 1000)?
+                    s.list(
+                        &MessageFilter::Category(name.to_string()),
+                        search,
+                        LIST_LIMIT,
+                    )?
                 } else {
                     return Err(Mail42Error::InvalidInput(format!(
                         "Unbekanntes Postfach {k}"
@@ -2457,6 +2471,12 @@ impl MailEngine {
         crate::calendar::due_reminders(&self.store(), Local::now().naive_local())
     }
 
+    /// Zeitpunkt der nächsten Erinnerung (Unix-Sekunden), 0 = keine. Android stellt damit seinen Wecker,
+    /// damit Erinnerungen auch bei geschlossener App kommen.
+    pub fn next_reminder_at(&self) -> Result<i64> {
+        crate::calendar::next_reminder_at(&self.store(), Local::now().naive_local())
+    }
+
     /// Eine Erinnerung ist gesehen. `again_minutes` > 0: in so vielen Minuten noch einmal erinnern.
     pub fn reminder_done(&self, event_id: i64, start: i64, again_minutes: u32) -> Result<()> {
         crate::calendar::reminder_done(
@@ -3590,6 +3610,25 @@ impl MailEngine {
     }
 }
 
+/// Zuordnung Konto → hinterlegtes Anbieterzeichen, nach Name, Mailadresse und Posteingangsserver.
+pub(crate) fn brand_for(label: &str, email: &str, imap_host: &str) -> &'static str {
+    let label = label.to_lowercase();
+    let domain = email.rsplit('@').next().unwrap_or("").to_lowercase();
+    let host = imap_host.to_lowercase();
+    let any = |keys: &[&str]| keys.iter().any(|k| domain.contains(k) || host.contains(k));
+    if label.contains("klug") {
+        "klug"
+    } else if any(&["gmail.", "googlemail.", "google."]) {
+        "google"
+    } else if any(&["outlook.", "hotmail.", "live.", "msn.", "office365.", "microsoft"]) {
+        "microsoft"
+    } else if any(&["strato."]) || label.contains("strato") {
+        "strato"
+    } else {
+        ""
+    }
+}
+
 fn account_label(a: &crate::store::AccountRow) -> String {
     if !a.label.trim().is_empty() {
         a.label.trim().to_string()
@@ -4165,6 +4204,15 @@ pub(crate) fn suggest(email: &str) -> ImapAccountSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn brand_marks_follow_name_address_and_server() {
+        assert_eq!(brand_for("Google", "a@gmail.com", "imap.gmail.com"), "google");
+        assert_eq!(brand_for("Firma", "a@firma.de", "imap.strato.de"), "strato");
+        assert_eq!(brand_for("Klug", "a@firma.de", "imap.strato.de"), "klug");
+        assert_eq!(brand_for("Outlook", "a@hotmail.com", "outlook.office365.com"), "microsoft");
+        assert_eq!(brand_for("Web", "a@web.de", "imap.web.de"), "");
+    }
 
     #[test]
     fn updates_come_only_from_the_configured_server_with_the_right_key() {
@@ -4776,7 +4824,8 @@ mod tests {
             focus.count
         );
         assert!(focus.cards.len() <= 6);
-        assert_eq!(home.widgets.len(), 8);
+        assert_eq!(home.widgets.len(), 9);
+        assert!(home.widgets.iter().any(|w| w.kind == "calendar"));
         assert_eq!(home.available.len(), 2);
         assert!(!focus.faces.is_empty() && !focus.people.is_empty());
         e.set_home_tile_image("drafts".into(), "C:\\Bilder\\stift.png".into())
@@ -5035,6 +5084,8 @@ mod tests {
                  ALTER TABLE accounts DROP COLUMN label;
                  ALTER TABLE accounts DROP COLUMN logo;
                  ALTER TABLE messages DROP COLUMN refs;
+                 UPDATE messages SET raw=(SELECT raw FROM bodies WHERE message_id=messages.id);
+                 DROP TABLE bodies;
                  PRAGMA user_version = 0;",
             )
             .unwrap();
@@ -5058,6 +5109,16 @@ mod tests {
             )
             .unwrap();
         assert_eq!(refs, "wartung-1@mail42.example");
+        // Der Inhalt liegt danach in einer eigenen Tabelle, nicht mehr mitten in jeder Zeile.
+        let (left, moved): (i64, i64) = conn
+            .query_row(
+                "SELECT (SELECT COUNT(*) FROM messages WHERE raw IS NOT NULL), (SELECT COUNT(*) FROM bodies)",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(left, 0);
+        assert!(moved >= 10, "{moved}");
     }
 
     #[test]
@@ -5413,13 +5474,13 @@ mod tests {
         assert_eq!(home.widgets[0].size, HomeSize::Medium);
         assert!(home.widgets[0].cards.len() <= 3);
         assert!(home.widgets[1].cards.is_empty());
-        assert_eq!(home.available.len(), 8);
+        assert_eq!(home.available.len(), 9);
 
         // Auch eine leere Seite bleibt leer, bis man zurücksetzt.
         e.set_home_layout(vec![]).unwrap();
         assert!(e.home(false).unwrap().widgets.is_empty());
         e.reset_home_layout().unwrap();
-        assert_eq!(e.home(false).unwrap().widgets.len(), 8);
+        assert_eq!(e.home(false).unwrap().widgets.len(), 9);
     }
 
     #[test]
@@ -5852,5 +5913,76 @@ mod tests {
         let from_mail = e.contact_from_message(invite.id).unwrap();
         assert!(from_mail.id != 0, "Thomas Weber steht schon im Adressbuch");
         assert_eq!(e.contacts(Some("weber".into())).unwrap().len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod speed_probe {
+    use super::*;
+    /// Ein Ordner mit vielen Mails muss sofort aufgehen (Kai: Durchklicken war zäh).
+    #[test]
+    fn folder_with_many_mails_opens_fast() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = MailEngine::open(dir.path().to_string_lossy().into()).unwrap();
+        e.add_demo_account().unwrap();
+        let inbox = e.messages("all-inboxes".into(), None).unwrap();
+        let (acc, folder) = {
+            let s = e.store();
+            let m = s.message(inbox[0].id).unwrap();
+            (m.account_id, m.folder_id)
+        };
+        {
+            let s = e.store();
+            s.conn.execute_batch("BEGIN").unwrap();
+            for i in 0..6000u32 {
+                let p = crate::mime::Parsed {
+                    message_id: format!("m{i}@x"),
+                    refs: if i % 3 == 0 {
+                        vec![]
+                    } else {
+                        vec![format!("m{}@x", i - 1)]
+                    },
+                    subject: format!(
+                        "{}Betreff {}",
+                        if i % 4 == 0 { "Re: " } else { "" },
+                        i % 300
+                    ),
+                    from_name: format!("Name {}", i % 50),
+                    from_email: format!("a{}@b.de", i % 50),
+                    to_emails: vec![],
+                    date: 1_700_000_000 + i as i64 * 600,
+                    preview: "Vorschau ".repeat(10),
+                    has_attachments: false,
+                    is_newsletter: i % 7 == 0,
+                    has_invite: false,
+                    is_invoice: false,
+                };
+                s.insert_message(
+                    acc,
+                    folder,
+                    &crate::store::NewMessage {
+                        uid: 100000 + i,
+                        parsed: &p,
+                        seen: i % 5 != 0,
+                        flagged: false,
+                        answered: false,
+                        keywords: &[],
+                        raw: None,
+                    },
+                )
+                .unwrap();
+            }
+            s.conn.execute_batch("COMMIT").unwrap();
+        }
+        for key in [format!("folder:{folder}"), "all-inboxes".into()] {
+            let t = std::time::Instant::now();
+            let n = e.messages(key.clone(), None).unwrap().len();
+            assert_eq!(n, 5000, "{key}");
+            assert!(
+                t.elapsed() < std::time::Duration::from_secs(2),
+                "{key}: {:?}",
+                t.elapsed()
+            );
+        }
     }
 }

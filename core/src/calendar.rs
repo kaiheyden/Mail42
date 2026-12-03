@@ -2151,6 +2151,54 @@ pub(crate) fn due_reminders(store: &Store, now: NaiveDateTime) -> Result<Vec<Rem
     Ok(out)
 }
 
+/// Wann die nächste Erinnerung fällig wird (Unix-Sekunden), 0 = keine in den nächsten vier Wochen.
+/// Für Systeme, die die App zum richtigen Zeitpunkt wecken müssen (Android-Wecker). Schon fällige,
+/// noch nicht weggeklickte Erinnerungen zählen nicht; die liefert [`due_reminders`].
+pub(crate) fn next_reminder_at(store: &Store, now: NaiveDateTime) -> Result<i64> {
+    let today = now.date();
+    let now_ts = local_ts(now);
+    let mut next: Option<i64> = None;
+    let mut take = |t: i64| {
+        if t > now_ts && next.is_none_or(|n| t < n) {
+            next = Some(t);
+        }
+    };
+    for st in candidates(store, today - Duration::days(1), today + Duration::days(29))? {
+        let Some(minutes) = st.ev.reminder else {
+            continue;
+        };
+        if st.my_status == "declined" {
+            continue;
+        }
+        for (begin, finish) in occurrences(
+            &st.ev,
+            today - Duration::days(1),
+            today + Duration::days(29),
+        ) {
+            let fire = begin - Duration::minutes(minutes);
+            let until = finish.max(begin + Duration::minutes(15));
+            if now >= until {
+                continue;
+            }
+            let start = local_ts(begin);
+            let again: Option<i64> = store
+                .conn
+                .query_row(
+                    "SELECT again_at FROM reminders_done WHERE event_id=?1 AND start_ts=?2",
+                    params![st.id, start],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            match again {
+                Some(0) => {}
+                Some(at) if at > now_ts => take(at),
+                _ => take(local_ts(fire)),
+            }
+        }
+    }
+    Ok(next.unwrap_or(0))
+}
+
 /// Eine Erinnerung ist gesehen. `again_minutes` > 0: in so vielen Minuten noch einmal erinnern.
 pub(crate) fn reminder_done(
     store: &Store,
@@ -3575,6 +3623,10 @@ BEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-P1D\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:
         assert_eq!(titles(at(9, 50)).len(), 1);
         reminder_done(&store, r.event_id, r.start, 0, local_ts(at(9, 50))).unwrap();
         assert!(titles(at(9, 55)).is_empty());
+        // Der Wecker für Android: immer der nächste Zeitpunkt, der noch kommt.
+        let next = |now| next_reminder_at(&store, now).unwrap();
+        assert_eq!(next(at(6, 0)), local_ts(at(7, 0)));
+        assert_eq!(next(at(7, 30)), local_ts(d(2026, 12, 4).and_hms_opt(7, 0, 0).unwrap()), "Besprechung erledigt");
         // Bei einer Serie zählt jedes Vorkommen für sich.
         let today = due_reminders(&store, at(7, 30)).unwrap().remove(0);
         reminder_done(&store, daily_id, today.start, 0, local_ts(at(7, 30))).unwrap();

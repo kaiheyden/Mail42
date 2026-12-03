@@ -146,7 +146,7 @@ fn brief(reply: usize, unread: usize) -> String {
 }
 
 /// Alle Kacheln, die es gibt: Art, Titel, Postfach, Text wenn leer.
-const KINDS: [(&str, &str, &str, &str); 10] = [
+const KINDS: [(&str, &str, &str, &str); 11] = [
     (
         "reply",
         "Wichtig",
@@ -192,6 +192,12 @@ const KINDS: [(&str, &str, &str, &str); 10] = [
         "smart:newsletters",
         "Keine Newsletter.",
     ),
+    (
+        "calendar",
+        "Kalender",
+        "calendar",
+        "Keine Termine in den nächsten Tagen.",
+    ),
 ];
 
 /// „v2“: Mit dem Aussehen im Stil des Leitstands beginnt jede Startseite einmal mit der neuen Anordnung.
@@ -204,6 +210,7 @@ pub(crate) fn default_layout() -> Vec<HomeLayoutItem> {
     };
     vec![
         item("reply", HomeSize::Large),
+        item("calendar", HomeSize::Medium),
         item("waiting", HomeSize::Medium),
         item("inbox", HomeSize::Small),
         item("drafts", HomeSize::Small),
@@ -243,8 +250,24 @@ pub(crate) fn layout(store: &Store) -> Vec<HomeLayoutItem> {
             },
         });
     }
+    // Die Kalender-Kachel kam später dazu: einmalig an zweiter Stelle einfügen, danach entscheidet der Nutzer.
+    if store.setting(CALENDAR_ADDED_KEY).as_deref() != Some("1") {
+        if !out.iter().any(|i| i.kind == "calendar") {
+            out.insert(
+                out.len().min(1),
+                HomeLayoutItem {
+                    kind: "calendar".into(),
+                    size: HomeSize::Medium,
+                },
+            );
+            let _ = save_layout(store, &out);
+        }
+        let _ = store.set_setting(CALENDAR_ADDED_KEY, "1");
+    }
     out
 }
+
+const CALENDAR_ADDED_KEY: &str = "home_calendar_added";
 
 pub(crate) fn save_layout(store: &Store, items: &[HomeLayoutItem]) -> Result<()> {
     let mut seen = HashSet::new();
@@ -254,7 +277,9 @@ pub(crate) fn save_layout(store: &Store, items: &[HomeLayoutItem]) -> Result<()>
         .map(|i| format!("{}:{}", i.kind, size_name(i.size)))
         .collect::<Vec<_>>()
         .join(",");
-    store.set_setting(LAYOUT_KEY, &text)
+    store.set_setting(LAYOUT_KEY, &text)?;
+    // Wer selbst anordnet, hat entschieden: die Kalender-Kachel nicht mehr von allein einfügen.
+    store.set_setting(CALENDAR_ADDED_KEY, "1")
 }
 
 fn image_key(kind: &str) -> String {
@@ -463,6 +488,30 @@ pub(crate) fn build(store: &Store, settings: &AppSettings) -> Result<HomeScreen>
         let Some(kind) = KINDS.iter().find(|k| k.0 == item.kind) else {
             continue;
         };
+        if kind.0 == "calendar" {
+            // Termine statt Mails: Anzahl der nächsten 7 Tage, darunter der nächste Termin.
+            let days = crate::calendar::agenda(store, 7, now.date_naive())?;
+            let total: usize = days.iter().map(|d| d.events.len()).sum();
+            let next = days
+                .iter()
+                .find_map(|d| d.events.first().map(|e| format!("{} · {} {}", d.title, e.time_label, e.title)))
+                .unwrap_or_default();
+            widgets.push(HomeWidget {
+                kind: kind.0.into(),
+                title: kind.1.into(),
+                size: item.size,
+                mailbox_key: kind.2.into(),
+                count: total as u32,
+                cards: vec![],
+                empty_text: kind.3.into(),
+                hint: next,
+                faces: vec![],
+                people: String::new(),
+                caption: if total == 1 { "Termin".into() } else { "Termine".into() },
+                image: store.setting(&image_key(kind.0)).unwrap_or_default(),
+            });
+            continue;
+        }
         let rows = rows_for(store, kind.0)?;
         let max = match item.size {
             HomeSize::Small => 0,

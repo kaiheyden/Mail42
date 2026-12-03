@@ -45,6 +45,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.animation.core.VectorConverter
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -208,68 +214,105 @@ private fun HomeTiles(model: AppModel, home: de.klug.mail42.core.HomeScreen) {
     var order by remember(home) { mutableStateOf(home.widgets.map { it.kind }) }
     val sizes = remember(home) { mutableStateMapOf<String, HomeSize>().apply { home.widgets.forEach { put(it.kind, it.size) } } }
     val byKind = home.widgets.associateBy { it.kind }
-    val bounds = remember { mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>() }
     var dragging by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
-    var hover by remember { mutableStateOf<String?>(null) }
+    var dragBase by remember { mutableStateOf(IntOffset.Zero) }
+    // Reihenfolge während des Ziehens: die anderen Kacheln rutschen sofort zur Seite und machen Platz.
+    var live by remember { mutableStateOf<List<String>?>(null) }
+    val tileScope = rememberCoroutineScope()
 
     fun save() = model.saveHomeLayout(order.map { de.klug.mail42.core.HomeLayoutItem(it, sizes[it] ?: HomeSize.SMALL) })
 
-    val rows = mutableListOf<List<String>>()
-    val pending = mutableListOf<String>()
-    for (k in order) {
-        if (byKind[k] == null) continue
-        if ((sizes[k] ?: HomeSize.SMALL) == HomeSize.SMALL) {
-            pending.add(k)
-            if (pending.size == 2) { rows.add(pending.toList()); pending.clear() }
-        } else {
-            rows.add(listOf(k))
+    // Raster wie auf dem Handy-Startbildschirm: zwei Spalten, kleine Kacheln teilen sich eine Reihe,
+    // mittlere und große gehen über die ganze Breite. Jede Kachel gleitet animiert an ihren Platz.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val gapPx = with(density) { 10.dp.roundToPx() }
+    fun tileH(k: String) = with(density) { (if ((sizes[k] ?: HomeSize.SMALL) == HomeSize.LARGE) 210.dp else 128.dp).roundToPx() }
+    val visible = (live ?: order).filter { byKind[it] != null }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val full = constraints.maxWidth
+        val half = (full - gapPx) / 2
+        val slots = HashMap<String, IntRect>()
+        var y = 0
+        var pendingSmall: String? = null
+        for (k in visible) {
+            val small = (sizes[k] ?: HomeSize.SMALL) == HomeSize.SMALL
+            if (small) {
+                val left = pendingSmall
+                if (left == null) {
+                    slots[k] = IntRect(0, y, half, y + tileH(k)); pendingSmall = k
+                } else {
+                    slots[k] = IntRect(half + gapPx, y, full, y + tileH(k)); y += tileH(k) + gapPx; pendingSmall = null
+                }
+            } else {
+                if (pendingSmall != null) { y += tileH(pendingSmall) + gapPx; pendingSmall = null }
+                slots[k] = IntRect(0, y, full, y + tileH(k)); y += tileH(k) + gapPx
+            }
         }
-    }
-    if (pending.isNotEmpty()) rows.add(pending.toList())
-
-    for (row in rows) {
-        // Die Reihe mit der gezogenen Kachel liegt oben, damit die Kachel über allen anderen schwebt.
-        Row(Modifier.fillMaxWidth().zIndex(if (dragging in row) 1f else 0f).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (k in row) {
-                val w = byKind[k]!!.copy(size = sizes[k] ?: HomeSize.SMALL)
-                val isDragged = dragging == k
+        if (pendingSmall != null) y += tileH(pendingSmall) + gapPx
+        val slotState = androidx.compose.runtime.rememberUpdatedState(slots.toMap())
+        // Beim ersten Zeigen stehen die Kacheln sofort an ihrem Platz, erst danach wird animiert.
+        var animate by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; animate = true }
+        Box(Modifier.fillMaxWidth().height(with(density) { y.toDp() })) {
+            for (k in visible) {
                 androidx.compose.runtime.key(k) {
-                Box(
-                    Modifier.weight(1f)
-                        .zIndex(if (isDragged) 1f else 0f)
-                        .onGloballyPositioned { if (!isDragged) bounds[k] = it.boundsInRoot() }
-                        .graphicsLayer {
-                            if (isDragged) { translationX = dragOffset.x; translationY = dragOffset.y; scaleX = 1.03f; scaleY = 1.03f; alpha = 0.9f }
-                        }
-                        // Gedrückt halten, dann ziehen. Die Reihenfolge ändert sich erst beim Loslassen,
-                        // die Kachel rastet dann sauber an ihrem neuen Platz ein; nichts überlappt dauerhaft.
-                        .pointerInput(k) {
-                            detectDragGesturesAfterLongPress(
-                                onDragStart = { dragging = k; dragOffset = Offset.Zero; hover = null; editing = true },
-                                onDragEnd = {
-                                    val target = hover
-                                    if (target != null && target != k) {
-                                        order = order.toMutableList().apply {
-                                            val ti = indexOf(target)
-                                            remove(k)
-                                            add(ti.coerceIn(0, size), k)
+                    val slot = slots.getValue(k)
+                    val target = slot.topLeft
+                    val w = byKind[k]!!.copy(size = sizes[k] ?: HomeSize.SMALL)
+                    val isDragged = dragging == k
+                    val pos = remember { androidx.compose.animation.core.Animatable(target, IntOffset.VectorConverter) }
+                    LaunchedEffect(target, isDragged, animate) {
+                        if (isDragged) return@LaunchedEffect
+                        if (!animate) pos.snapTo(target)
+                        else pos.animateTo(target, androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = 420f))
+                    }
+                    Box(
+                        Modifier
+                            .zIndex(if (isDragged) 2f else if (pos.isRunning) 1f else 0f)
+                            .offset { if (isDragged) dragBase + IntOffset(dragOffset.x.roundToInt(), dragOffset.y.roundToInt()) else pos.value }
+                            .width(with(density) { slot.width.toDp() })
+                            .graphicsLayer { if (isDragged) { scaleX = 1.05f; scaleY = 1.05f; alpha = 0.92f; shadowElevation = 18f } }
+                            // Gedrückt halten, dann ziehen: kommt die Kachel über eine andere, rutscht diese weg und macht Platz.
+                            .pointerInput(k) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        dragBase = pos.value; dragOffset = Offset.Zero
+                                        live = order.filter { byKind[it] != null }
+                                        dragging = k; editing = true
+                                    },
+                                    onDragEnd = {
+                                        val finalOrder = live
+                                        val at = dragBase + IntOffset(dragOffset.x.roundToInt(), dragOffset.y.roundToInt())
+                                        tileScope.launch {
+                                            pos.snapTo(at)
+                                            if (finalOrder != null && finalOrder != order.filter { byKind[it] != null }) {
+                                                order = finalOrder + order.filter { it !in finalOrder }
+                                                save()
+                                            }
+                                            live = null; dragging = null; dragOffset = Offset.Zero
                                         }
-                                        save()
-                                    }
-                                    dragging = null; dragOffset = Offset.Zero; hover = null
-                                },
-                                onDragCancel = { dragging = null; dragOffset = Offset.Zero; hover = null },
-                            ) { change, amount ->
-                                change.consume()
-                                dragOffset += amount
-                                val from = bounds[k] ?: return@detectDragGesturesAfterLongPress
-                                val point = from.center + dragOffset
-                                hover = bounds.entries.firstOrNull { it.key != k && it.key in order && it.value.contains(point) }?.key
-                            }
-                        },
-                ) {
-                    Tile(model, w, Modifier.fillMaxWidth(), editing, highlight = hover == k) {
+                                    },
+                                    onDragCancel = {
+                                        val at = dragBase + IntOffset(dragOffset.x.roundToInt(), dragOffset.y.roundToInt())
+                                        tileScope.launch { pos.snapTo(at); live = null; dragging = null; dragOffset = Offset.Zero }
+                                    },
+                                ) { change, amount ->
+                                    change.consume()
+                                    dragOffset += amount
+                                    val cur = live ?: return@detectDragGesturesAfterLongPress
+                                    val me = slotState.value[k] ?: return@detectDragGesturesAfterLongPress
+                                    val cx = dragBase.x + dragOffset.x + me.width / 2f
+                                    val cy = dragBase.y + dragOffset.y + me.height / 2f
+                                    val over = slotState.value.entries.firstOrNull { (key, r) ->
+                                        key != k && cx >= r.left && cx < r.right && cy >= r.top && cy < r.bottom
+                                    }?.key ?: return@detectDragGesturesAfterLongPress
+                                    val to = cur.indexOf(over)
+                                    if (to >= 0) live = cur.toMutableList().apply { remove(k); add(to.coerceIn(0, size), k) }
+                                }
+                            },
+                    ) {
+                    Tile(model, w, Modifier.fillMaxWidth(), editing, highlight = false) {
                         when {
                             editing -> {}
                             k == "calendar" -> model.go(Screen.Calendar)
@@ -312,12 +355,12 @@ private fun HomeTiles(model: AppModel, home: de.klug.mail42.core.HomeScreen) {
                             Icon(Icons.Outlined.OpenInFull, "Größe ändern", tint = p.text2, modifier = Modifier.size(16.dp))
                         }
                     }
-                }
+                    }
                 }
             }
-            if (row.size == 1 && (sizes[row[0]] ?: HomeSize.SMALL) == HomeSize.SMALL) Spacer(Modifier.weight(1f))
         }
     }
+    Spacer(Modifier.height(10.dp))
 
     if (editing) {
         // Kacheln hinzufügen: alles, was gerade nicht auf der Seite liegt.

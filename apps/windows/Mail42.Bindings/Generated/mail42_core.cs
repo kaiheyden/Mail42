@@ -1027,6 +1027,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1180,6 +1182,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_delete_occurrence(IntPtr @ptr,long @eventId,long @start,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_delete_occurrence_and_cancel(IntPtr @ptr,long @eventId,long @start,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1979,6 +1985,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_delete_occurrence_and_cancel(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_delete_snippet(
     );
 
@@ -2632,6 +2642,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_delete_occurrence();
             if (checksum != 61312) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_delete_occurrence` checksum `61312`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_delete_occurrence_and_cancel();
+            if (checksum != 46535) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_delete_occurrence_and_cancel` checksum `46535`, library returned `{checksum}`");
             }
         }
         {
@@ -3679,6 +3695,13 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     void DeleteOccurrence(long @eventId, long @start);
+    /// <summary>
+    /// Löscht einen einzelnen Termin einer Serie; die Serie selbst bleibt. Hat man selbst dazu eingeladen,
+    /// bekommen die Teilnehmer eine Absage nur für diesen einen Termin.
+    /// `event_id` ist die Serie (oder ein schon einzeln geänderter Termin), `start` der Beginn des Termins.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    SendOutcome DeleteOccurrenceAndCancel(long @eventId, long @start);
     /// <exception cref="Mail42Exception"></exception>
     void DeleteSnippet(string @id);
     /// <summary>
@@ -4676,6 +4699,20 @@ public class MailEngine : IMailEngine, IDisposable {
 ));
     }
     
+    
+    
+    /// <summary>
+    /// Löscht einen einzelnen Termin einer Serie; die Serie selbst bleibt. Hat man selbst dazu eingeladen,
+    /// bekommen die Teilnehmer eine Absage nur für diesen einen Termin.
+    /// `event_id` ist die Serie (oder ein schon einzeln geänderter Termin), `start` der Beginn des Termins.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public SendOutcome DeleteOccurrenceAndCancel(long @eventId, long @start) {
+        return CallWithPointer(thisPtr => FfiConverterTypeSendOutcome.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_delete_occurrence_and_cancel(thisPtr, FfiConverterInt64.INSTANCE.Lower(@eventId), FfiConverterInt64.INSTANCE.Lower(@start), ref _status)
+)));
+    }
     
     
     /// <exception cref="Mail42Exception"></exception>

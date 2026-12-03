@@ -2462,23 +2462,22 @@ impl MailEngine {
     /// Ohne Teilnehmer ist es dasselbe wie [`MailEngine::save_event`].
     pub fn save_event_and_invite(&self, draft: EventDraft) -> Result<SendOutcome> {
         use crate::calendar as cal;
-        if draft.series_id != 0 {
-            // Ein einzelner Termin einer Serie: Dafür geht (noch) keine Post raus.
-            self.save_event(draft)?;
-            return Ok(SendOutcome {
-                message: "Gespeichert".into(),
-                warning: String::new(),
-            });
-        }
-        let before = if draft.id != 0 {
-            Some(cal::get(&self.store(), draft.id)?)
-        } else {
-            None
+        // Ein einzelner Termin einer Serie wird mit dem Vorkommen verglichen, das er ersetzt.
+        let single = draft.series_id != 0;
+        let before: Option<cal::Ev> = {
+            let s = self.store();
+            if draft.id != 0 {
+                Some(cal::mail_shape(&cal::get(&s, draft.id)?))
+            } else if draft.series_id > 0 {
+                Some(cal::occurrence_ev(&s, draft.series_id, draft.occurrence)?)
+            } else {
+                None
+            }
         };
         let id = self.save_event(draft)?;
         let (after, own) = {
             let s = self.store();
-            (cal::get(&s, id)?, s.own_addresses()?)
+            (cal::mail_shape(&cal::get(&s, id)?), s.own_addresses()?)
         };
         let saved = |extra: &str| SendOutcome {
             message: format!("Gespeichert{extra}"),
@@ -2486,19 +2485,19 @@ impl MailEngine {
         };
         let was: Vec<cal::Person> = before
             .as_ref()
-            .filter(|b| cal::is_own(&b.ev, &own))
-            .map(|b| b.ev.attendees.clone())
+            .filter(|b| cal::is_own(b, &own))
+            .map(|b| b.attendees.clone())
             .unwrap_or_default();
-        if !cal::is_own(&after.ev, &own) || (after.ev.attendees.is_empty() && was.is_empty()) {
+        if !cal::is_own(&after, &own) || (after.attendees.is_empty() && was.is_empty()) {
             return Ok(saved(""));
         }
-        let organizer = if after.ev.organizer.email.is_empty() {
+        let organizer = if after.organizer.email.is_empty() {
             before
                 .as_ref()
-                .map(|b| b.ev.organizer.email.clone())
+                .map(|b| b.organizer.email.clone())
                 .unwrap_or_default()
         } else {
-            after.ev.organizer.email.clone()
+            after.organizer.email.clone()
         };
         let Some(account) = Self::inviter(&self.store(), &organizer)? else {
             return Ok(SendOutcome {
@@ -2507,22 +2506,20 @@ impl MailEngine {
             });
         };
         let changed = before.as_ref().is_none_or(|b| {
-            (b.ev.start, b.ev.end, b.ev.all_day) != (after.ev.start, after.ev.end, after.ev.all_day)
-                || b.ev.title != after.ev.title
-                || b.ev.location != after.ev.location
-                || b.ev.notes != after.ev.notes
-                || b.ev.rrule != after.ev.rrule
+            (b.start, b.end, b.all_day) != (after.start, after.end, after.all_day)
+                || b.title != after.title
+                || b.location != after.location
+                || b.notes != after.notes
+                || b.rrule != after.rrule
         });
         let has = |list: &[cal::Person], p: &cal::Person| list.iter().any(|x| x.email == p.email);
         let fresh: Vec<cal::Person> = after
-            .ev
             .attendees
             .iter()
             .filter(|p| !has(&was, p))
             .cloned()
             .collect();
         let known: Vec<cal::Person> = after
-            .ev
             .attendees
             .iter()
             .filter(|p| has(&was, p))
@@ -2530,7 +2527,7 @@ impl MailEngine {
             .collect();
         let gone: Vec<cal::Person> = was
             .iter()
-            .filter(|p| !has(&after.ev.attendees, p))
+            .filter(|p| !has(&after.attendees, p))
             .cloned()
             .collect();
         let now = chrono::Utc::now().timestamp();
@@ -2568,7 +2565,7 @@ impl MailEngine {
                     Err(e) => problems.push(e.to_string()),
                 }
             };
-        let request = after.ev.clone();
+        let request = after.clone();
         post(
             &fresh,
             &request,
@@ -2582,7 +2579,11 @@ impl MailEngine {
                 &request,
                 "REQUEST",
                 format!("Aktualisiert: {}", request.title),
-                format!("{host} hat den Termin geändert:"),
+                if single {
+                    format!("{host} hat einen einzelnen Termin der Serie geändert:")
+                } else {
+                    format!("{host} hat den Termin geändert:")
+                },
             );
         }
         if !gone.is_empty() {
@@ -2628,26 +2629,49 @@ impl MailEngine {
     /// Löscht den Termin. Hat man selbst dazu eingeladen, bekommen die Teilnehmer eine Absage.
     pub fn delete_event_and_cancel(&self, event_id: i64) -> Result<SendOutcome> {
         use crate::calendar as cal;
-        let (st, own) = {
-            let s = self.store();
-            (cal::get(&s, event_id)?, s.own_addresses()?)
-        };
+        let gone = cal::mail_shape(&cal::get(&self.store(), event_id)?);
         cal::delete(&self.store(), event_id)?;
+        self.send_cancellation(gone)
+    }
+
+    /// Löscht einen einzelnen Termin einer Serie; die Serie selbst bleibt. Hat man selbst dazu eingeladen,
+    /// bekommen die Teilnehmer eine Absage nur für diesen einen Termin.
+    /// `event_id` ist die Serie (oder ein schon einzeln geänderter Termin), `start` der Beginn des Termins.
+    pub fn delete_occurrence_and_cancel(&self, event_id: i64, start: i64) -> Result<SendOutcome> {
+        use crate::calendar as cal;
+        let gone = {
+            let s = self.store();
+            let st = cal::get(&s, event_id)?;
+            if !st.override_of.is_empty() || st.ev.rrule.is_empty() {
+                cal::mail_shape(&st)
+            } else {
+                let at =
+                    cal::occurrence_draft(&s, event_id, start, &s.own_addresses()?)?.occurrence;
+                cal::occurrence_ev(&s, event_id, at)?
+            }
+        };
+        cal::delete_occurrence(&self.store(), event_id, start)?;
+        self.send_cancellation(gone)
+    }
+}
+
+impl MailEngine {
+    /// Sagt einen schon gelöschten Termin bei seinen Teilnehmern ab, wenn man selbst dazu eingeladen hat.
+    fn send_cancellation(&self, gone: crate::calendar::Ev) -> Result<SendOutcome> {
+        use crate::calendar as cal;
+        let own = self.store().own_addresses()?;
         let deleted = SendOutcome {
             message: "Gelöscht".into(),
             warning: String::new(),
         };
-        if st.ev.attendees.is_empty()
-            || st.ev.organizer.email.is_empty()
-            || !st.override_of.is_empty()
-            || !cal::is_own(&st.ev, &own)
+        if gone.attendees.is_empty() || gone.organizer.email.is_empty() || !cal::is_own(&gone, &own)
         {
             return Ok(deleted);
         }
-        let Some(account) = Self::inviter(&self.store(), &st.ev.organizer.email)? else {
+        let Some(account) = Self::inviter(&self.store(), &gone.organizer.email)? else {
             return Ok(deleted);
         };
-        let mut cancel = st.ev.clone();
+        let mut cancel = gone;
         cancel.cancelled = true;
         cancel.sequence += 1;
         let host = if account.name.trim().is_empty() {
@@ -2691,7 +2715,10 @@ impl MailEngine {
             },
         })
     }
+}
 
+#[uniffi::export]
+impl MailEngine {
     /// Löscht den Termin (bei Serien die ganze Serie).
     pub fn delete_event(&self, event_id: i64) -> Result<()> {
         crate::calendar::delete(&self.store(), event_id)
@@ -4711,6 +4738,54 @@ mod tests {
         assert_eq!(out.message, "Gelöscht, Absage an 2 Personen gesendet");
         assert_eq!(mails("Abgesagt: Abnahme").len(), 2);
         assert!(e.edit_event(id).is_err());
+
+        // Eine Serie mit Teilnehmern: Ein einzeln geänderter Termin geht als Aktualisierung nur für
+        // dieses Vorkommen raus, ein einzeln gelöschter als Absage nur dafür.
+        let mut weekly = e.new_event(0).unwrap();
+        weekly.title = "Wochenrunde".into();
+        weekly.repeat = RepeatRule::Weekly;
+        weekly.attendees = vec![person("anna@bau-schmidt.example")];
+        let (begin, week) = (weekly.start, 7 * 86_400);
+        e.save_event_and_invite(weekly).unwrap();
+        let invite = mails("Einladung: Wochenrunde");
+        assert!(invite[0].contains("RRULE:FREQ=WEEKLY") && !invite[0].contains("RECURRENCE-ID"));
+        let series = crate::calendar::find_uid(
+            &e.store(),
+            &crate::calendar::parse_ics(&invite[0][invite[0].find("BEGIN:VCALENDAR").unwrap()..])
+                .events[0]
+                .uid,
+        )
+        .unwrap()
+        .unwrap();
+        // Unverändert gespeichert: niemand bekommt Post.
+        let same = e.edit_occurrence(series.id, begin + week).unwrap();
+        assert_eq!(
+            e.save_event_and_invite(same).unwrap().message,
+            "Gespeichert"
+        );
+        let mut moved = e.edit_occurrence(series.id, begin + 2 * week).unwrap();
+        moved.location = "Besprechungsraum 2".into();
+        moved.start += 3600;
+        moved.end += 3600;
+        let out = e.save_event_and_invite(moved).unwrap();
+        assert_eq!(out.message, "Gespeichert, 1 Person benachrichtigt");
+        let update = mails("Aktualisiert: Wochenrunde");
+        assert_eq!(update.len(), 1);
+        assert!(update[0].contains("einzelnen Termin der Serie"));
+        assert!(update[0].contains("METHOD:REQUEST") && update[0].contains("RECURRENCE-ID"));
+        assert!(update[0].contains(&format!("UID:{}\r\n", series.ev.uid)));
+        assert!(!update[0].contains("RRULE") && update[0].contains("Besprechungsraum 2"));
+        // Einen weiteren Termin der Serie löschen: Absage nur für diesen.
+        let out = e
+            .delete_occurrence_and_cancel(series.id, begin + 3 * week)
+            .unwrap();
+        assert_eq!(out.message, "Gelöscht, Absage an 1 Person gesendet");
+        let cancel = mails("Abgesagt: Wochenrunde");
+        assert_eq!(cancel.len(), 1);
+        assert!(cancel[0].contains("METHOD:CANCEL") && cancel[0].contains("RECURRENCE-ID"));
+        assert!(!cancel[0].contains("RRULE"));
+        // Die Serie selbst steht noch.
+        assert!(e.edit_series(series.id).is_ok());
 
         // Ohne Teilnehmer bleibt alles still.
         let mut alone = e.new_event(0).unwrap();

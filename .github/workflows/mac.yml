@@ -30,6 +30,14 @@ jobs:
           workspaces: |
             . -> target
             apps/macos/tools/uniffi-bindgen -> target
+      - name: Signaturzertifikat aus dem Zwischenspeicher
+        # Bleibt von Bau zu Bau gleich, damit der Schlüsselbund auf dem Mac nicht nach jedem Update neu fragt.
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/mail42-signing
+          key: mail42-mac-signing-v1
+      - name: Feste Signatur vorbereiten
+        run: apps/macos/signing.sh "$RUNNER_TEMP/mail42-signing"
       - name: Mail42.app und Mail42.dmg bauen
         env:
           MAIL42_UPDATE_KEY: ${{ vars.MAIL42_UPDATE_KEY }}

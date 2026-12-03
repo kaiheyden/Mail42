@@ -54,9 +54,24 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$iconset" -o "$app/Contents/Resources/Mail42.icns"
 
-# Ohne Apple-Entwicklerkonto: ad hoc signiert (nötig, damit die App auf Apple-Silicon-Macs startet).
-codesign --force --deep --sign - --timestamp=none "$app"
+# Ohne Apple-Entwicklerkonto. Mit dem festen eigenen Zertifikat (apps/macos/signing.sh) erkennt der
+# Schlüsselbund die App nach einem Update wieder. Fehlt es, wird ad hoc signiert: Das ist nötig,
+# damit die App auf Apple-Silicon-Macs überhaupt startet, der Schlüsselbund fragt dann aber nach jedem Update neu.
+signed=no
+if [ -n "${MAC_SIGN_IDENTITY:-}" ]; then
+  if codesign --force --deep --sign "$MAC_SIGN_IDENTITY" --keychain "$MAC_SIGN_KEYCHAIN" \
+      --identifier de.klug.mail42 --timestamp=none "$app"; then
+    signed=yes
+  else
+    echo "::warning::Signieren mit dem festen Zertifikat ging nicht, die App wird ad hoc signiert."
+  fi
+fi
+if [ "$signed" = no ]; then
+  codesign --force --deep --sign - --timestamp=none "$app"
+fi
 codesign --verify --verbose "$app"
+# Woran der Schlüsselbund die App wiedererkennt (muss von Bau zu Bau gleich bleiben).
+echo "M42SIGN $(codesign -d -r- "$app" 2>&1 | grep designated || true)"
 
 echo "== Mail42.dmg"
 stage="$(mktemp -d)"

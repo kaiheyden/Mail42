@@ -151,7 +151,7 @@ class AppModel : ViewModel() {
                 if (options.demo && e.accounts().isEmpty()) e.addDemoAccount()
                 if (options.funMode == "serious") e.setUiState("fun_mode", "0")
                 playful = runCatching { e.uiState("fun_mode") }.getOrDefault("") != "0"
-                showAccountName = runCatching { e.uiState("header_account_name") }.getOrDefault("") == "1"
+                showAccountName = runCatching { e.uiState("header_name") }.getOrDefault("") == "1"
                 when (options.density) {
                     "compact" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.COMPACT))
                     "medium" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.MEDIUM))
@@ -530,7 +530,7 @@ class AppModel : ViewModel() {
     fun toggleAccountName() {
         showAccountName = !showAccountName
         val v = if (showAccountName) "1" else "0"
-        viewModelScope.launch { Core.quiet("Kopf") { it.setUiState("header_account_name", v) } }
+        viewModelScope.launch { Core.quiet("Kopf") { it.setUiState("header_name", v) } }
     }
 
     /** Panik-Modus (Standard) oder Seriöser Modus; gleicher Schlüssel wie auf dem Mac. */

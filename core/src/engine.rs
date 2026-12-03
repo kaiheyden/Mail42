@@ -31,6 +31,20 @@ pub struct MailEngine {
 }
 
 impl MailEngine {
+    /// Senden über den Postausgang. Hat Mail42 dabei eine andere Kombination aus Port und
+    /// Verschlüsselung gefunden, die funktioniert, wird sie für das Konto gespeichert.
+    fn send_over_smtp(
+        &self,
+        account: &crate::store::AccountRow,
+        credential: &oauth::Credential,
+        message: &lettre::Message,
+    ) -> Result<()> {
+        if let Some((port, security)) = compose::send_smtp(account, credential, message)? {
+            let _ = self.store().set_smtp_transport(account.id, port, security);
+        }
+        Ok(())
+    }
+
     fn store(&self) -> std::sync::MutexGuard<'_, Store> {
         self.store.lock().unwrap_or_else(|p| p.into_inner())
     }
@@ -250,6 +264,70 @@ impl MailEngine {
             credential: &Credential::Password(settings.password.clone()),
         })?;
         let _ = session.logout();
+        Ok(())
+    }
+
+    /// Die Server-Einstellungen eines Kontos zum Bearbeiten. Das Passwort bleibt leer (es steht im Schlüsselbund).
+    pub fn account_settings(&self, account_id: i64) -> Result<ImapAccountSettings> {
+        let a = self.store().account(account_id)?;
+        Ok(ImapAccountSettings {
+            name: a.name,
+            email: a.email,
+            imap_host: a.imap_host,
+            imap_port: a.imap_port,
+            imap_security: a.imap_security,
+            username: a.username,
+            password: String::new(),
+            smtp_host: a.smtp_host,
+            smtp_port: a.smtp_port,
+            smtp_security: a.smtp_security,
+        })
+    }
+
+    /// Server-Einstellungen eines Kontos ändern. Mit neuem Passwort wird die Anmeldung erst geprüft;
+    /// ein leeres Passwort lässt das gespeicherte, wie es ist.
+    pub fn update_imap_account(
+        &self,
+        account_id: i64,
+        settings: ImapAccountSettings,
+    ) -> Result<()> {
+        if !settings.email.contains('@') {
+            return Err(Mail42Error::InvalidInput(
+                "Bitte eine gültige E-Mail-Adresse eingeben".into(),
+            ));
+        }
+        if settings.imap_host.trim().is_empty()
+            || settings.imap_port == 0
+            || settings.smtp_port == 0
+        {
+            return Err(Mail42Error::InvalidInput(
+                "Bitte Server und Port für Posteingang und Postausgang eintragen".into(),
+            ));
+        }
+        if !settings.password.is_empty() {
+            self.test_imap(settings.clone())?;
+        }
+        let s = self.store();
+        let name = if settings.name.trim().is_empty() {
+            settings.email.trim()
+        } else {
+            settings.name.trim()
+        };
+        s.update_account_servers(
+            account_id,
+            name,
+            settings.email.trim(),
+            settings.imap_host.trim(),
+            settings.imap_port,
+            settings.imap_security,
+            settings.username.trim(),
+            settings.smtp_host.trim(),
+            settings.smtp_port,
+            settings.smtp_security,
+        )?;
+        if !settings.password.is_empty() {
+            secrets::set_password(&s, account_id, &settings.password)?;
+        }
         Ok(())
     }
 
@@ -2262,7 +2340,7 @@ impl MailEngine {
             let scope = self.store().scope();
             oauth::credential(&self.store, &scope, account.id, &oauth::endpoints)?
         };
-        compose::send_smtp(&account, &credential, &built.message)?;
+        self.send_over_smtp(&account, &credential, &built.message)?;
 
         // Ab hier ist die Mail draußen. Was jetzt noch schiefgeht, ist nur ein Hinweis.
         if replied {
@@ -2904,7 +2982,7 @@ impl MailEngine {
             let scope = self.store().scope();
             oauth::credential(&self.store, &scope, account.id, &oauth::endpoints)?
         };
-        if let Err(e) = compose::send_smtp(&account, &credential, &message) {
+        if let Err(e) = self.send_over_smtp(&account, &credential, &message) {
             return Ok(SendOutcome {
                 message: placed.into(),
                 warning: format!("Die Antwort an {organizer} ging nicht raus: {e}"),
@@ -3417,7 +3495,7 @@ impl MailEngine {
             let scope = self.store().scope();
             oauth::credential(&self.store, &scope, account.id, &oauth::endpoints)?
         };
-        compose::send_smtp(account, &credential, message)?;
+        self.send_over_smtp(account, &credential, message)?;
         let free = self.sync_lock.try_lock();
         let _ = imap_sync::file_sent(&self.store, account, &bytes, None, free.is_ok());
         Ok(true)
@@ -4117,14 +4195,15 @@ mod tests {
             .contains("kein Update-Server"));
 
         let installer = b"neue Version".repeat(100);
-        let release = manifest(21, "0.2.0", &installer);
+        let here = crate::update::HERE;
+        let release = manifest_for(here, 21, "0.2.0", &installer);
         let mut files = std::collections::HashMap::new();
         files.insert(
-            "stabil.json.sig".to_string(),
+            format!("stabil{}.json.sig", here.suffix),
             sign(&key, &release).into_bytes(),
         );
-        files.insert("stabil.json".to_string(), release);
-        files.insert("Mail42-Setup-0.2.0.exe".to_string(), installer.clone());
+        files.insert(format!("stabil{}.json", here.suffix), release);
+        files.insert(installer_name(here, "0.2.0"), installer.clone());
         let base = server(files);
         e.store().set_setting("update_url", &base).unwrap();
 

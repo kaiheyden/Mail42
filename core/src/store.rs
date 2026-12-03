@@ -662,6 +662,54 @@ impl Store {
         Ok(())
     }
 
+    /// Server-Einstellungen eines Kontos ändern (Name, Adresse, Posteingang, Benutzer, Postausgang).
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_account_servers(
+        &self,
+        id: i64,
+        name: &str,
+        email: &str,
+        imap_host: &str,
+        imap_port: u16,
+        imap_security: Security,
+        username: &str,
+        smtp_host: &str,
+        smtp_port: u16,
+        smtp_security: Security,
+    ) -> Result<()> {
+        self.conn.execute(
+            "UPDATE accounts SET name=?2, email=?3, imap_host=?4, imap_port=?5, imap_security=?6, username=?7,
+             smtp_host=?8, smtp_port=?9, smtp_security=?10 WHERE id=?1",
+            params![
+                id,
+                name,
+                email,
+                imap_host,
+                imap_port,
+                imap_security.as_str(),
+                username,
+                smtp_host,
+                smtp_port,
+                smtp_security.as_str()
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Postausgang: Port und Verschlüsselung (wenn Mail42 die passende Kombination selbst gefunden hat).
+    pub fn set_smtp_transport(
+        &self,
+        id: i64,
+        port: u16,
+        security: crate::model::Security,
+    ) -> Result<()> {
+        self.conn.execute(
+            "UPDATE accounts SET smtp_port=?2, smtp_security=?3 WHERE id=?1",
+            params![id, port, security.as_str()],
+        )?;
+        Ok(())
+    }
+
     pub fn set_last_sync(&self, id: i64, ts: i64) -> Result<()> {
         self.conn.execute(
             "UPDATE accounts SET last_sync=?2 WHERE id=?1",

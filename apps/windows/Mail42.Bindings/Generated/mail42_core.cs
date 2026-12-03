@@ -1035,6 +1035,10 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1052,6 +1056,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr uniffi_mail42_core_fn_constructor_mailengine_open(RustBuffer @dataDir,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_account_settings(IntPtr @ptr,long @accountId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1627,6 +1635,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_update_imap_account(IntPtr @ptr,long @accountId,RustBuffer @settings,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_update_setup(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1864,6 +1876,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_func_core_version(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_account_settings(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2439,6 +2455,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_update_imap_account(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_update_setup(
     );
 
@@ -2468,6 +2488,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_func_core_version();
             if (checksum != 63025) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_func_core_version` checksum `63025`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_account_settings();
+            if (checksum != 59400) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_account_settings` checksum `59400`, library returned `{checksum}`");
             }
         }
         {
@@ -3329,6 +3355,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_update_imap_account();
+            if (checksum != 61243) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_update_imap_account` checksum `61243`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_update_setup();
             if (checksum != 30000) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_update_setup` checksum `30000`, library returned `{checksum}`");
@@ -3581,6 +3613,11 @@ class FfiConverterByteArray: FfiConverterRustBuffer<byte[]> {
 
 
 public interface IMailEngine {
+    /// <summary>
+    /// Die Server-Einstellungen eines Kontos zum Bearbeiten. Das Passwort bleibt leer (es steht im Schlüsselbund).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    ImapAccountSettings AccountSettings(long @accountId);
     /// <summary>
     /// Signatur eines Kontos mit den Antworten des Assistenten. Beim ersten Mal sind Name,
     /// Mailadresse und, wenn erkennbar, die Webseite der Firma schon eingetragen.
@@ -4269,6 +4306,12 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     UnsubscribeOutcome Unsubscribe(long @messageId);
+    /// <summary>
+    /// Server-Einstellungen eines Kontos ändern. Mit neuem Passwort wird die Anmeldung erst geprüft;
+    /// ein leeres Passwort lässt das gespeicherte, wie es ist.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void UpdateImapAccount(long @accountId, ImapAccountSettings @settings);
     UpdateSetup UpdateSetup();
     /// <summary>
     /// Fällige Mails wieder einblenden und als ungelesen zeigen, damit sie auffallen.
@@ -4363,6 +4406,18 @@ public class MailEngine : IMailEngine, IDisposable {
         }
     }
 
+    
+    /// <summary>
+    /// Die Server-Einstellungen eines Kontos zum Bearbeiten. Das Passwort bleibt leer (es steht im Schlüsselbund).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public ImapAccountSettings AccountSettings(long @accountId) {
+        return CallWithPointer(thisPtr => FfiConverterTypeImapAccountSettings.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_account_settings(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), ref _status)
+)));
+    }
+    
     
     /// <summary>
     /// Signatur eines Kontos mit den Antworten des Assistenten. Beim ersten Mal sind Name,
@@ -6082,6 +6137,20 @@ public class MailEngine : IMailEngine, IDisposable {
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_unsubscribe(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
 )));
     }
+    
+    
+    /// <summary>
+    /// Server-Einstellungen eines Kontos ändern. Mit neuem Passwort wird die Anmeldung erst geprüft;
+    /// ein leeres Passwort lässt das gespeicherte, wie es ist.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void UpdateImapAccount(long @accountId, ImapAccountSettings @settings) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_update_imap_account(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), FfiConverterTypeImapAccountSettings.INSTANCE.Lower(@settings), ref _status)
+));
+    }
+    
     
     
     public UpdateSetup UpdateSetup() {

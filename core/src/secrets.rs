@@ -16,16 +16,39 @@ fn key(account_id: i64) -> String {
     format!("account-{account_id}")
 }
 
+/// Was schon einmal aus dem Schlüsselbund gelesen wurde, bleibt bis zum Beenden im Speicher.
+/// Sonst fragt der Mac bei jedem Abruf für jedes Konto neu nach dem Schlüsselbund, und jeder
+/// Abruf kostet einen Gang zum Betriebssystem. `None` heißt: nachgesehen, es gibt keinen Eintrag.
+#[cfg(any(windows, target_os = "macos"))]
+fn cache() -> std::sync::MutexGuard<'static, std::collections::HashMap<String, Option<String>>> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
+    CACHE
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
 #[cfg(any(windows, target_os = "macos"))]
 fn raw_set(_store: &Store, key: &str, value: Option<&str>) -> Result<()> {
     let entry =
         keyring::Entry::new(SERVICE, key).map_err(|e| Mail42Error::Credentials(e.to_string()))?;
     match value {
-        Some(v) => entry
-            .set_password(v)
-            .map_err(|e| Mail42Error::Credentials(e.to_string())),
+        Some(v) => {
+            let done = entry
+                .set_password(v)
+                .map_err(|e| Mail42Error::Credentials(e.to_string()));
+            match done {
+                Ok(()) => cache().insert(key.to_string(), Some(v.to_string())),
+                // Unklar, was jetzt im Schlüsselbund steht: beim nächsten Lesen neu nachsehen.
+                Err(_) => cache().remove(key),
+            };
+            done
+        }
         None => {
             let _ = entry.delete_credential();
+            cache().insert(key.to_string(), None);
             Ok(())
         }
     }
@@ -33,9 +56,21 @@ fn raw_set(_store: &Store, key: &str, value: Option<&str>) -> Result<()> {
 
 #[cfg(any(windows, target_os = "macos"))]
 fn raw_get(_store: &Store, key: &str) -> Option<String> {
-    keyring::Entry::new(SERVICE, key)
-        .and_then(|e| e.get_password())
-        .ok()
+    if let Some(known) = cache().get(key) {
+        return known.clone();
+    }
+    match keyring::Entry::new(SERVICE, key).and_then(|e| e.get_password()) {
+        Ok(v) => {
+            cache().insert(key.to_string(), Some(v.clone()));
+            Some(v)
+        }
+        Err(keyring::Error::NoEntry) => {
+            cache().insert(key.to_string(), None);
+            None
+        }
+        // Abgelehnt oder Schlüsselbund gesperrt: nicht merken, später noch einmal fragen.
+        Err(_) => None,
+    }
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]

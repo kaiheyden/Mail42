@@ -126,6 +126,8 @@ final class AppModel: ObservableObject {
     @Published var outboxVersion = 0
     /// Zählt hoch, wenn ein Termin oder ein Kontakt gespeichert oder gelöscht wurde.
     @Published var calendarVersion = 0
+    /// Läuft einmal, nachdem der Termin-Dialog gespeichert oder gelöscht hat (zum Beispiel: Terminfrage in der Mail ausblenden).
+    var onEventSaved: (() async -> Void)?
     @Published var contactsVersion = 0
     /// Kontakt, den die Kontaktseite nach dem Speichern auswählt.
     var contactToSelect: Int64 = 0
@@ -397,6 +399,9 @@ final class AppModel: ObservableObject {
         case "invitation":
             let invite = rows.first { $0.subject.contains("Einladung: Baubesprechung") } ?? rows.first
             navigate("all-inboxes", select: invite?.id ?? 0)
+        case "eventhint":
+            let source = rows.first { $0.subject.contains("Wartungstermin Alarmanlage") } ?? rows.first
+            navigate("all-inboxes", select: source?.id ?? 0)
         case "event":
             let source = rows.first { $0.subject.contains("Wartungstermin Alarmanlage") } ?? rows.first
             navigate("all-inboxes", select: source?.id ?? 0)

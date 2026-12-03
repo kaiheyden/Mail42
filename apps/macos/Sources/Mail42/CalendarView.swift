@@ -521,7 +521,7 @@ struct EventSheet: View {
         DialogFrame(title: single ? "Einzelner Termin einer Serie" : existing ? "Termin" : "Neuer Termin", width: 560, primary: invites ? "Speichern und senden" : "Speichern",
                     extra: existing ? (single || draft.repeat == .none ? "Löschen" : "Serie löschen") : nil,
                     onExtra: { Task { await delete() } },
-                    onPrimary: { Task { await save() } }, onCancel: { app.sheet = nil }) {
+                    onPrimary: { Task { await save() } }, onCancel: { app.onEventSaved = nil; app.sheet = nil }) {
             VStack(alignment: .leading, spacing: 14) {
                 TextField("Titel", text: $title)
                     .textFieldStyle(.plain).font(Fonts.ui(18))
@@ -738,6 +738,10 @@ struct EventSheet: View {
             app.sheet = nil
             app.calendarVersion += 1
             app.showOutcome(outcome)
+            if let after = app.onEventSaved {
+                app.onEventSaved = nil
+                await after()
+            }
         } catch {
             self.error = error.text
         }
@@ -757,6 +761,10 @@ struct EventSheet: View {
             app.sheet = nil
             app.calendarVersion += 1
             app.showOutcome(outcome)
+            if let after = app.onEventSaved {
+                app.onEventSaved = nil
+                await after()
+            }
         } catch {
             self.error = error.text
         }

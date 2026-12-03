@@ -85,6 +85,7 @@ jobs:
           shot kalender-dunkel --view=calendar --theme=dark --no-intro
           shot kontakte --view=contacts --theme=light --no-intro
           shot einladung --view=invitation --theme=light --no-intro --shot-delay=8
+          shot terminfrage --view=eventhint --theme=light --no-intro --shot-delay=8
           shot termin-aus-mail --view=event --theme=light --no-intro --shot-delay=8
           shot sonstige --view=other --theme=light --no-intro
           shot schnellaktionen --view=quick --theme=light --no-intro

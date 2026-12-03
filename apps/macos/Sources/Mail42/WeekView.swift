@@ -18,7 +18,8 @@ struct WeekView: View {
             header(p)
             Rectangle().fill(p.separator).frame(height: 1)
             ScrollViewReader { proxy in
-                ScrollView(.vertical) {
+                // Ohne Rollbalken, sonst wären die Spalten des Rasters schmaler als die Tage im Kopf.
+                ScrollView(.vertical, showsIndicators: false) {
                     grid(p)
                 }
                 .onAppear { scroll(proxy) }

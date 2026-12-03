@@ -107,6 +107,16 @@ fun BigThoughtMark(modifier: Modifier, spin: Float, breathe: Float) {
     Canvas(modifier) {
         val c = center
         val r = size.minDimension / 2
+        // Halo: weicher Lichtschein rund um das Zeichen und ein feiner leuchtender Ring, der mitatmet.
+        val haloR = r * 1.55f
+        drawCircle(
+            Brush.radialGradient(
+                0f to Color.Transparent, 0.45f to Ember.copy(alpha = 0.10f * breathe), 0.62f to Amber.copy(alpha = 0.32f * breathe),
+                0.72f to Ember.copy(alpha = 0.14f * breathe), 1f to Color.Transparent, center = c, radius = haloR,
+            ),
+            haloR, c,
+        )
+        drawCircle(Amber.copy(alpha = 0.55f * breathe), r * 1.08f, c, style = Stroke(1.1.dp.toPx()))
         drawCircle(Brush.radialGradient(listOf(Ember.copy(alpha = 0.55f * breathe), Color.Transparent), c, r), r, c)
         drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE0B0), Ember, DeepRed), c, r * 0.42f * breathe), r * 0.42f * breathe, c)
         val tilt = Math.toRadians(-28.0)

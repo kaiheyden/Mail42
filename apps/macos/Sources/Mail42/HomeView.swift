@@ -218,22 +218,25 @@ struct HomeView: View {
                         }
                         Button("Zurücksetzen") { Task { await model.reset() } }.buttonStyle(PillButtonStyle(palette: p))
                     } else {
-                        Button { app.navigate("all-inboxes") } label: {
-                            Text("Zu den Mails").font(Fonts.ui(13, .semibold)).foregroundColor(p.onAccent)
-                                .padding(.horizontal, 14).frame(height: 30)
-                                .background(Capsule().fill(p.accent))
-                        }
-                        .buttonStyle(.plain)
-                        .help("Ordner, Mailliste und Lesebereich öffnen")
-                        Button("Neue Mail") { Task { await app.compose("new") } }.buttonStyle(PillButtonStyle(palette: p))
+                        // Drei ruhige Wegweiser ohne Rahmen. Beim Klick zerfällt der Punkt zu Pixelstaub,
+                        // dann geht es dorthin.
+                        DustLink(title: "Mails", icon: "envelope", strong: true, palette: p) { app.navigate("all-inboxes") }
+                            .help("Ordner, Mailliste und Lesebereich öffnen")
+                        DustLink(title: "Neue Mail", icon: "square.and.pencil", palette: p) { Task { await app.compose("new") } }
                             .help("Neue Mail schreiben (⌘N)")
-                        Button("Einstellungen") { app.openSettings() }.buttonStyle(PillButtonStyle(palette: p))
+                        DustLink(title: "Einstellungen", icon: "gearshape", palette: p) { app.openSettings() }
                     }
-                    Button(model.editing ? "Fertig" : "Anpassen") {
-                        withAnimation(.easeOut(duration: 0.2)) { model.editing.toggle() }
+                    if model.editing {
+                        Button("Fertig") {
+                            withAnimation(.easeOut(duration: 0.2)) { model.editing = false }
+                        }
+                        .buttonStyle(PillButtonStyle(palette: p))
+                    } else {
+                        DustLink(title: "Anpassen", icon: "slider.horizontal.3", palette: p, dust: false) {
+                            withAnimation(.easeOut(duration: 0.2)) { model.editing = true }
+                        }
+                        .help("Kacheln hinzufügen, entfernen, verschieben und in der Größe ändern")
                     }
-                    .buttonStyle(PillButtonStyle(palette: p))
-                    .help("Kacheln hinzufügen, entfernen, verschieben und in der Größe ändern")
                 }
             }
         }
@@ -511,6 +514,81 @@ struct RiseIn: ViewModifier {
 }
 
 /// Ruhige runde Knöpfe (oben rechts auf der Startseite).
+/// Wegweiser auf der Startseite: Symbol und Wort, kein Rahmen. Ein Klick löst ihn in Pixelstaub auf
+/// (knapp eine halbe Sekunde), erst danach wird gewechselt.
+struct DustLink: View {
+    let title: String
+    let icon: String
+    var strong = false
+    let palette: Palette
+    /// Ohne Staub wirkt der Klick sofort (für Schalter, die nirgendwohin führen).
+    var dust = true
+    let action: () -> Void
+    @State private var hover = false
+    @State private var started: Date?
+
+    static let duration = 0.42
+    /// Nur für Testbilder: hält den Staub des ersten Wegweisers auf halbem Weg an.
+    static var freeze: Double?
+
+    var body: some View {
+        let p = palette
+        let color = strong || hover ? p.textPrimary : p.textSecondary
+        HStack(spacing: 6) {
+            Image(systemName: icon).font(.system(size: 12, weight: strong ? .semibold : .regular))
+            Text(title).font(Fonts.ui(13, strong ? .semibold : .regular))
+        }
+        .foregroundColor(color)
+        .opacity(started == nil ? 1 : 0)
+        .animation(.easeOut(duration: 0.16), value: started == nil)
+        .padding(.horizontal, 9).frame(height: 30)
+        .contentShape(Rectangle())
+        .overlay {
+            if let started {
+                TimelineView(.animation) { time in
+                    Canvas { context, size in
+                        let t = Self.freeze ?? min(max(time.date.timeIntervalSince(started) / Self.duration, 0), 1)
+                        // Immer derselbe Staub je Wegweiser: die Körner entstehen aus festen Zufallszahlen.
+                        var seed = UInt64(truncatingIfNeeded: title.hashValue) | 1
+                        func next() -> Double {
+                            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                            return Double((seed >> 33) % 10_000) / 10_000
+                        }
+                        for _ in 0..<70 {
+                            let x0 = 9 + next() * (size.width - 18)
+                            let y0 = size.height / 2 - 6 + next() * 12
+                            let dx = 10 + next() * 34
+                            let dy = -(4 + next() * 22) + next() * 8
+                            let delay = (x0 / size.width) * 0.35
+                            let local = min(max((t - delay) / (1 - delay), 0), 1)
+                            let side = 1.4 + next() * 1.4
+                            let rect = CGRect(x: x0 + dx * local, y: y0 + dy * local * local, width: side, height: side)
+                            context.fill(Path(rect), with: .color(color.opacity((1 - local) * 0.9)))
+                        }
+                    }
+                }
+                .frame(width: 220, height: 80)
+                .allowsHitTesting(false)
+            }
+        }
+        .onHover { hover = $0 }
+        .onAppear { if Self.freeze != nil && strong { started = Date() } }
+        .onTapGesture {
+            guard started == nil else { return }
+            if !dust { action(); return }
+            started = Date()
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.duration) {
+                action()
+                // Kurz warten, bis die Seite gewechselt hat, dann steht der Wegweiser wieder da.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { started = nil }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(title)
+    }
+}
+
 struct PillButtonStyle: ButtonStyle {
     let palette: Palette
     @State private var hover = false

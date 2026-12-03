@@ -265,6 +265,9 @@ final class AppModel: ObservableObject {
             s.density = .medium
             save(s)
             navigate("all-inboxes", select: rows.first?.id ?? 0)
+        case "dust":
+            DustLink.freeze = 0.45
+            navigate("home")
         case "header":
             // Kopf mit Anbieter-Zeichen: das Demo-Konto tut für das Bild so, als läge es bei Google.
             if let section = sections.first(where: { $0.accountId != 0 }), let inbox = section.items.first {

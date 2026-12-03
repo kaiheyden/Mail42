@@ -190,10 +190,13 @@
 
         <!-- „Konto wählen“: fährt unter dem schwarzen Kopf herunter. Kontokarten mit Zeichen, Name, Adresse und der Zahl
              ungelesener Mails; die gewählte Karte leuchtet in der Farbe ihres Anbieters. Ein Klick daneben schließt es. -->
-        <!-- Eigener Bereich für die Bedienhilfen (PeerHost), damit Bildschirmleser und Klicktests die Karten finden. -->
-        <views:PeerHost x:Name="AccountPanelHost" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-                        PeerName="Konto wählen" RequestedTheme="Dark" Visibility="Collapsed">
-          <Grid>
+        <!-- Als Popup, damit Bildschirmleser und Klicktests die Karten finden (ein später eingeblendeter Bereich im
+             Fenster selbst bleibt für sie unsichtbar). Der Ausschnitt verhindert, dass es beim Herunterfahren den Kopf überdeckt. -->
+        <Popup x:Name="AccountPanelHost" Grid.Row="1" IsOpen="False">
+          <Grid x:Name="AccountPanelRoot" RequestedTheme="Dark">
+            <Grid.Clip>
+                <RectangleGeometry x:Name="AccountPanelClip" />
+            </Grid.Clip>
             <Border x:Name="AccountPanelShade" Background="#73000000" Tapped="AccountPanelShade_Tapped" />
             <Border x:Name="AccountPanel" Padding="22,6,22,18" VerticalAlignment="Top" Background="#000000" CornerRadius="0,0,26,26">
                 <Border.RenderTransform>
@@ -214,7 +217,7 @@
                 </StackPanel>
             </Border>
           </Grid>
-        </views:PeerHost>
+        </Popup>
 
         <!-- Erinnerungen an Termine: Karten unten rechts über der kurzen Meldung (MainWindow.Reminders.cs). -->
         <StackPanel x:Name="Reminders" Grid.Row="1" Width="340" Margin="0,0,24,76" HorizontalAlignment="Right" VerticalAlignment="Bottom"

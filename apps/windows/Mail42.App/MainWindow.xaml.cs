@@ -66,6 +66,10 @@ public sealed partial class MainWindow : Window
             if (LaunchOptions.Current.Maximized) presenter.Maximize();
         }
         Root.SizeChanged += (_, _) => UpdateCompactLayout();
+        Root.SizeChanged += (_, _) =>
+        {
+            if (_accountPanelOpen) SizeAccountPanel();
+        };
         _sidebarCollapsed = AppCore.Engine.UiState("sidebar_collapsed") == "1";
         ApplySidebarCollapsed();
 
@@ -699,9 +703,8 @@ public sealed partial class MainWindow : Window
         void Hide()
         {
             if (_accountPanelOpen) return;
-            AccountPanelHost.Visibility = Visibility.Collapsed;
+            AccountPanelHost.IsOpen = false;
             AccountCards.Children.Clear();
-            AccountPanelHost.Announce();
         }
         try
         {
@@ -710,8 +713,8 @@ public sealed partial class MainWindow : Window
             if (open)
             {
                 BuildAccountCards();
-                AccountPanelHost.Visibility = Visibility.Visible;
-                AccountPanelHost.Announce();
+                SizeAccountPanel();
+                AccountPanelHost.IsOpen = true;
             }
             AccountSwitchLabel.Visibility = Ui.Visible(open);
             if (open) Ui.FadeIn(AccountSwitchLabel, 260);
@@ -746,9 +749,19 @@ public sealed partial class MainWindow : Window
         catch (Exception e)
         {
             Log.Write("Konto wählen: " + e);
-            AccountPanelHost.Visibility = Ui.Visible(open);
+            AccountPanelHost.IsOpen = open;
             Hide();
         }
+    }
+
+    /// <summary>„Konto wählen“ deckt genau den Bereich unter dem Kopf ab.</summary>
+    private void SizeAccountPanel()
+    {
+        var width = Math.Max(0, Root.ActualWidth);
+        var height = Math.Max(0, Root.ActualHeight - AppTitleBar.ActualHeight);
+        AccountPanelRoot.Width = width;
+        AccountPanelRoot.Height = height;
+        AccountPanelClip.Rect = new Windows.Foundation.Rect(0, 0, width, height);
     }
 
     private void BuildAccountCards()

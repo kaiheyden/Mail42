@@ -424,7 +424,7 @@ private fun CalendarTile(model: AppModel, w: HomeWidget) {
             T(if (w.count == 0u) w.emptyText else w.hint, size = 12.5f, color = p.text2, maxLines = 2)
             return@Column
         }
-        val max = if (w.size == HomeSize.LARGE) 6 else 3
+        val max = if (w.size == HomeSize.LARGE) 5 else 2
         val events = agenda.flatMap { d -> d.events.map { d.title to it } }.take(max)
         if (events.isEmpty()) {
             Spacer(Modifier.weight(1f))

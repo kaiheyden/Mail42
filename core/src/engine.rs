@@ -267,6 +267,70 @@ impl MailEngine {
         Ok(())
     }
 
+    /// Die Server-Einstellungen eines Kontos zum Bearbeiten. Das Passwort bleibt leer (es steht im Schlüsselbund).
+    pub fn account_settings(&self, account_id: i64) -> Result<ImapAccountSettings> {
+        let a = self.store().account(account_id)?;
+        Ok(ImapAccountSettings {
+            name: a.name,
+            email: a.email,
+            imap_host: a.imap_host,
+            imap_port: a.imap_port,
+            imap_security: a.imap_security,
+            username: a.username,
+            password: String::new(),
+            smtp_host: a.smtp_host,
+            smtp_port: a.smtp_port,
+            smtp_security: a.smtp_security,
+        })
+    }
+
+    /// Server-Einstellungen eines Kontos ändern. Mit neuem Passwort wird die Anmeldung erst geprüft;
+    /// ein leeres Passwort lässt das gespeicherte, wie es ist.
+    pub fn update_imap_account(
+        &self,
+        account_id: i64,
+        settings: ImapAccountSettings,
+    ) -> Result<()> {
+        if !settings.email.contains('@') {
+            return Err(Mail42Error::InvalidInput(
+                "Bitte eine gültige E-Mail-Adresse eingeben".into(),
+            ));
+        }
+        if settings.imap_host.trim().is_empty()
+            || settings.imap_port == 0
+            || settings.smtp_port == 0
+        {
+            return Err(Mail42Error::InvalidInput(
+                "Bitte Server und Port für Posteingang und Postausgang eintragen".into(),
+            ));
+        }
+        if !settings.password.is_empty() {
+            self.test_imap(settings.clone())?;
+        }
+        let s = self.store();
+        let name = if settings.name.trim().is_empty() {
+            settings.email.trim()
+        } else {
+            settings.name.trim()
+        };
+        s.update_account_servers(
+            account_id,
+            name,
+            settings.email.trim(),
+            settings.imap_host.trim(),
+            settings.imap_port,
+            settings.imap_security,
+            settings.username.trim(),
+            settings.smtp_host.trim(),
+            settings.smtp_port,
+            settings.smtp_security,
+        )?;
+        if !settings.password.is_empty() {
+            secrets::set_password(&s, account_id, &settings.password)?;
+        }
+        Ok(())
+    }
+
     /// Prüft die Anmeldung und legt das Konto an. Das Passwort geht in den
     /// Schlüsselbund des Betriebssystems.
     pub fn add_imap_account(&self, settings: ImapAccountSettings) -> Result<i64> {

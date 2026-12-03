@@ -30,6 +30,7 @@ enum Sheet: Identifiable {
     case event(EventDraft)
     case contact(Contact?)
     case servers
+    case accountServers(Account)
     case order(OrderDraft)
     case outOfOffice(Account)
     case ai(messageId: Int64, reply: Bool)
@@ -43,6 +44,7 @@ enum Sheet: Identifiable {
         case let .event(d): return "event\(d.id)-\(d.start)"
         case let .contact(c): return "contact\(c?.id ?? 0)"
         case .servers: return "servers"
+        case let .accountServers(a): return "accountServers\(a.id)"
         case let .order(d): return "order\(d.messageId)"
         case let .outOfOffice(a): return "away\(a.id)"
         case let .ai(id, reply): return "ai\(id)-\(reply)"

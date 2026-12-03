@@ -24,6 +24,8 @@ struct SheetHost: View {
                 ContactSheet(contact: contact)
             case .servers:
                 ServerSheet()
+            case let .accountServers(account):
+                AccountServerSheet(account: account)
             case let .order(draft):
                 OrderSheet(draft: draft)
             case let .outOfOffice(account):
@@ -89,6 +91,112 @@ func labeled<Content: View>(_ header: String, @ViewBuilder _ content: () -> Cont
 }
 
 // ---------- Konto hinzufügen ----------
+
+/// Server-Einstellungen eines bestehenden Kontos ändern: Posteingang, Postausgang, Benutzer, Passwort.
+private struct AccountServerSheet: View {
+    let account: Account
+    @EnvironmentObject var app: AppModel
+    @State private var name = ""
+    @State private var email = ""
+    @State private var password = ""
+    @State private var imapHost = ""
+    @State private var imapPort = ""
+    @State private var imapSecurity: Security = .tls
+    @State private var username = ""
+    @State private var smtpHost = ""
+    @State private var smtpPort = ""
+    @State private var smtpSecurity: Security = .startTls
+    @State private var busy: String?
+    @State private var error: String?
+
+    var body: some View {
+        let p = app.modePalette
+        DialogFrame(title: "Server-Einstellungen", width: 468, primary: "Speichern", primaryEnabled: busy == nil,
+                    onPrimary: { Task { await save() } }, onCancel: { app.sheet = nil }) {
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 12) {
+                    labeled("Name") { TextField("", text: $name).textFieldStyle(.roundedBorder) }
+                    labeled("E-Mail-Adresse") { TextField("", text: $email).textFieldStyle(.roundedBorder) }
+                    Text("Posteingang (IMAP)").font(Fonts.ui(13, .semibold)).padding(.top, 4)
+                    HStack(spacing: 8) {
+                        labeled("Server") { TextField("", text: $imapHost).textFieldStyle(.roundedBorder) }
+                        labeled("Port") { TextField("", text: $imapPort).textFieldStyle(.roundedBorder).frame(width: 80) }
+                    }
+                    securityPicker($imapSecurity)
+                    labeled("Benutzername") { TextField("", text: $username).textFieldStyle(.roundedBorder) }
+                    labeled("Neues Passwort (leer lassen = unverändert)") { SecureField("", text: $password).textFieldStyle(.roundedBorder) }
+                    Text("Postausgang (SMTP)").font(Fonts.ui(13, .semibold)).padding(.top, 4)
+                    HStack(spacing: 8) {
+                        labeled("Server") { TextField("", text: $smtpHost).textFieldStyle(.roundedBorder) }
+                        labeled("Port") { TextField("", text: $smtpPort).textFieldStyle(.roundedBorder).frame(width: 80) }
+                    }
+                    securityPicker($smtpSecurity)
+                    Text("Üblich für den Postausgang: Port 465 mit SSL/TLS oder Port 587 mit STARTTLS.")
+                        .font(Fonts.ui(12)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
+                    if let busy {
+                        HStack(spacing: 10) {
+                            ProgressView().controlSize(.small)
+                            Text(busy)
+                        }
+                    }
+                    if let error {
+                        Text(error).foregroundColor(p.danger).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.trailing, 12)
+            }
+            .frame(maxHeight: 560)
+        }
+        .onAppear(perform: load)
+    }
+
+    private func securityPicker(_ value: Binding<Security>) -> some View {
+        labeled("Verschlüsselung") {
+            Picker("", selection: value) {
+                Text("SSL/TLS").tag(Security.tls)
+                Text("STARTTLS").tag(Security.startTls)
+                Text("Keine (nicht empfohlen)").tag(Security.none)
+            }
+            .labelsHidden()
+        }
+    }
+
+    private func load() {
+        guard let s = try? AppCore.engine.accountSettings(accountId: account.id) else {
+            error = "Die Einstellungen ließen sich nicht laden."
+            return
+        }
+        name = s.name; email = s.email
+        imapHost = s.imapHost; imapPort = String(s.imapPort); imapSecurity = s.imapSecurity
+        username = s.username
+        smtpHost = s.smtpHost; smtpPort = String(s.smtpPort); smtpSecurity = s.smtpSecurity
+    }
+
+    private func save() async {
+        error = nil
+        let settings = ImapAccountSettings(
+            name: name.trimmingCharacters(in: .whitespaces), email: email.trimmingCharacters(in: .whitespaces),
+            imapHost: imapHost.trimmingCharacters(in: .whitespaces), imapPort: UInt16(imapPort.trimmingCharacters(in: .whitespaces)) ?? 0,
+            imapSecurity: imapSecurity,
+            username: username.trimmingCharacters(in: .whitespaces), password: password,
+            smtpHost: smtpHost.trimmingCharacters(in: .whitespaces), smtpPort: UInt16(smtpPort.trimmingCharacters(in: .whitespaces)) ?? 0,
+            smtpSecurity: smtpSecurity
+        )
+        let id = account.id
+        busy = password.isEmpty ? "Wird gespeichert …" : "Anmeldung wird geprüft …"
+        defer { busy = nil }
+        do {
+            try await AppCore.run { try $0.updateImapAccount(accountId: id, settings: settings) }
+            app.sheet = nil
+            app.accountsVersion += 1
+            await app.refreshSidebar()
+            app.showToast("Server-Einstellungen gespeichert", seconds: 2.5)
+        } catch {
+            Log.write("Server-Einstellungen: \(error.text)")
+            self.error = error.text
+        }
+    }
+}
 
 private struct AddAccountSheet: View {
     @EnvironmentObject var app: AppModel

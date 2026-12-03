@@ -448,6 +448,10 @@ struct SettingsView: View {
             }
             Spacer(minLength: 8)
             Button("Name und Logo") { app.sheet = .accountLook(id: a.id, title: a.label, logo: a.logo) }
+            if a.kind == .imap {
+                Button("Server") { app.sheet = .accountServers(a) }
+                    .help("Posteingang, Postausgang, Benutzer und Passwort ändern")
+            }
             Button("Signatur") { app.sheet = .signature(a) }
             Button("Abwesenheit") { app.sheet = .outOfOffice(a) }
                 .help("Abwesenheitsnotiz: automatisch antworten, solange du nicht da bist")

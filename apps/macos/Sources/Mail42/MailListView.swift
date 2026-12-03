@@ -152,14 +152,22 @@ final class GripSplitView: NSSplitView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let t = tracking { removeTrackingArea(t) }
-        let t = NSTrackingArea(rect: grabRect, options: [.mouseEnteredAndExited, .activeInKeyWindow, .cursorUpdate], owner: self)
+        let t = NSTrackingArea(rect: grabRect, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self)
         addTrackingArea(t)
         tracking = t
     }
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
-    override func mouseExited(with event: NSEvent) { hovering = false }
-    override func cursorUpdate(with event: NSEvent) { NSCursor.resizeLeftRight.set() }
+    override func mouseExited(with event: NSEvent) {
+        hovering = false
+        // Sicherheitshalber: Neben dem Trenner gilt wieder der normale Pfeil.
+        if !dragging { NSCursor.arrow.set() }
+    }
+
+    /// Doppelpfeil nur über dem Trenner: Der Mac setzt den Zeiger beim Verlassen dieser Fläche selbst zurück.
+    override func resetCursorRects() {
+        addCursorRect(grabRect, cursor: .resizeLeftRight)
+    }
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
@@ -174,12 +182,18 @@ final class GripSplitView: NSSplitView {
         super.mouseDown(with: event) // NSSplitView zieht selbst, bis die Maus losgelassen wird.
         dragging = false
         updateTrackingAreas()
+        window?.invalidateCursorRects(for: self)
+        if !grabRect.contains(convert(window?.mouseLocationOutsideOfEventStream ?? .zero, from: nil)) {
+            hovering = false
+            NSCursor.arrow.set()
+        }
         if abs(listWidth - before) >= 1 { onResized(listWidth) }
     }
 
     override func resizeSubviews(withOldSize oldSize: NSSize) {
         super.resizeSubviews(withOldSize: oldSize)
         updateTrackingAreas()
+        window?.invalidateCursorRects(for: self)
     }
 }
 

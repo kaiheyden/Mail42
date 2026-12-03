@@ -168,7 +168,7 @@ fun MailListScreen(model: AppModel) {
             if (model.selecting) {
                 SelectionBar(model, onMove = { moving = model.selection.toList() }, onTeam = { model.teamDialog = model.selection.toList() })
             } else {
-                ListBar(model, onMenu = { accountSheet = true })
+                ListBar(model, onMenu = { accountSheet = true }, onFolders = { scope.launch { drawer.open() } })
             }
             FilterRow(model)
             Box(Modifier.weight(1f)) {
@@ -223,7 +223,7 @@ fun MailListScreen(model: AppModel) {
                 }
             }
         }
-        AccountSheet(model, accountSheet, onClose = { accountSheet = false }, onAllFolders = { accountSheet = false; scope.launch { drawer.open() } })
+        AccountSheet(model, accountSheet, onClose = { accountSheet = false })
       }
     }
 
@@ -332,7 +332,7 @@ private fun BrandLetter(letter: String, color: Color, size: Dp) {
  * mit Anbieter-Zeichen und Kontoname in Großbuchstaben, darunter der helle Bereich mit runder Kante.
  */
 @Composable
-private fun ListBar(model: AppModel, onMenu: () -> Unit) {
+private fun ListBar(model: AppModel, onMenu: () -> Unit, onFolders: () -> Unit) {
     val p = P
     val account = currentAccount(model)
     val primary = (account?.label ?: "Alle Konten").uppercase()
@@ -372,7 +372,7 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit) {
                     else -> model.mailboxTitle + " · " + (if (unread > 0) "$unread ungelesen" else "${model.rows.size} Mails")
                 }
                 T(line, size = 13.5f, color = p.text2, maxLines = 1, modifier = Modifier.weight(1f))
-                T("Ordner", size = 14f, color = p.text2, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onMenu).padding(horizontal = 8.dp, vertical = 6.dp))
+                T("Ordner", size = 14f, color = p.text2, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onFolders).padding(horizontal = 8.dp, vertical = 6.dp))
                 T("Auswählen", size = 14f, color = p.text2, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { model.marking = true }.padding(horizontal = 8.dp, vertical = 6.dp))
             }
             Row(
@@ -816,10 +816,10 @@ private fun brandColor(account: Account): Color = when (BrandMarks.map[account.i
 
 /**
  * „Konto wählen“: fährt schwarz von oben herunter, Konten als Karten (gewähltes leuchtet in seiner Farbe),
- * darunter die wichtigsten Ordner als Knöpfe. Die Liste dahinter wird abgedunkelt.
+ * Die Ordner bleiben links in der Seitenleiste (Kai). Die Liste dahinter wird abgedunkelt.
  */
 @Composable
-private fun AccountSheet(model: AppModel, open: Boolean, onClose: () -> Unit, onAllFolders: () -> Unit) {
+private fun AccountSheet(model: AppModel, open: Boolean, onClose: () -> Unit) {
     val playful = LocalPlayful.current
     androidx.compose.animation.AnimatedVisibility(
         open,
@@ -868,6 +868,7 @@ private fun AccountSheet(model: AppModel, open: Boolean, onClose: () -> Unit, on
                             .clickable {
                                 val inbox = model.sidebar.firstOrNull { it.accountId == a.id }?.items?.firstOrNull { it.icon == SidebarIcon.INBOX }?.key
                                 model.openMailbox(inbox ?: "account:${a.id}")
+                                onClose()
                             }
                             .padding(16.dp),
                     ) {
@@ -890,39 +891,6 @@ private fun AccountSheet(model: AppModel, open: Boolean, onClose: () -> Unit, on
                     Icon(Icons.Outlined.Add, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(30.dp))
                     T("Konto hinzufügen", size = 15.5f, color = Color.White.copy(alpha = 0.85f), weight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 18.dp))
                     T("Google oder andere", size = 12.5f, color = Color.White.copy(alpha = 0.5f), maxLines = 1, modifier = Modifier.padding(top = 2.dp))
-                }
-            }
-            // Die wichtigsten Ordner des gewählten Kontos; „Alle Ordner“ öffnet die Seitenleiste.
-            val wanted = listOf(SidebarIcon.INBOX, SidebarIcon.SENT, SidebarIcon.DRAFTS, SidebarIcon.ARCHIVE, SidebarIcon.JUNK, SidebarIcon.TRASH)
-            val folders = (model.sidebar.firstOrNull { it.accountId == current?.id } ?: model.sidebar.firstOrNull { it.accountId != 0L })
-                ?.items.orEmpty().filter { it.icon in wanted && it.depth == 0u }.sortedBy { wanted.indexOf(it.icon) }
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                for (f in folders) {
-                    val on = f.key == model.mailboxKey
-                    val chip = RoundedCornerShape(50)
-                    Row(
-                        Modifier.height(40.dp).clip(chip)
-                            .background(if (on) hex("#5B8CFF").copy(alpha = 0.14f) else Color.Transparent)
-                            .border(1.dp, if (on) hex("#5B8CFF").copy(alpha = 0.8f) else Color.White.copy(alpha = 0.2f), chip)
-                            .clickable { model.openMailbox(f.key); onClose() }.padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(sidebarIcon(f.icon), null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
-                        T(f.title, size = 14.5f, color = Color.White, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
-                        if (f.unread > 0u && f.icon == SidebarIcon.INBOX) T(f.unread.toString(), size = 12.5f, color = Color.White.copy(alpha = 0.55f), modifier = Modifier.padding(start = 6.dp))
-                    }
-                }
-                val chip = RoundedCornerShape(50)
-                Row(
-                    Modifier.height(40.dp).clip(chip).border(1.dp, Color.White.copy(alpha = 0.2f), chip)
-                        .clickable(onClick = onAllFolders).padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Outlined.Folder, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
-                    T("Alle Ordner", size = 14.5f, color = Color.White, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
                 }
             }
         }

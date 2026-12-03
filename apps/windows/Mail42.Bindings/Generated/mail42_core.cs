@@ -1023,6 +1023,10 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1103,6 +1107,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_calendar_accounts(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_calendar_agenda(IntPtr @ptr,uint @days,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1132,6 +1140,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_check_update(IntPtr @ptr,RustBuffer @currentVersion,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_connect_account_calendar(IntPtr @ptr,long @accountId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1891,6 +1903,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_calendar_accounts(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_calendar_agenda(
     );
 
@@ -1920,6 +1936,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_check_update(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_connect_account_calendar(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2501,6 +2521,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_calendar_accounts();
+            if (checksum != 62477) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_calendar_accounts` checksum `62477`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_calendar_agenda();
             if (checksum != 19384) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_calendar_agenda` checksum `19384`, library returned `{checksum}`");
@@ -2546,6 +2572,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_check_update();
             if (checksum != 29959) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_check_update` checksum `29959`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_connect_account_calendar();
+            if (checksum != 59543) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_connect_account_calendar` checksum `59543`, library returned `{checksum}`");
             }
         }
         {
@@ -3559,6 +3591,12 @@ public interface IMailEngine {
     /// </summary>
     string BuildSignature(SignatureAnswers @answers);
     /// <summary>
+    /// Mailkonten, deren Kalender und Kontakte sich mit einem Klick verbinden lassen, weil der Anbieter
+    /// sie über dieselbe Anmeldung herausgibt (zurzeit Google) und sie noch nicht verbunden sind.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<Account> CalendarAccounts();
+    /// <summary>
     /// Die nächsten `days` Tage, nur Tage mit Terminen.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -3596,6 +3634,11 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     UpdateInfo CheckUpdate(string @currentVersion);
+    /// <summary>
+    /// Verbindet Kalender und Kontakte eines Mailkontos über dessen Anmeldung und holt alles einmal.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    DavConnection ConnectAccountCalendar(long @accountId);
     /// <summary>
     /// Der Absender dieser Mail als Kontakt: der vorhandene Eintrag, sonst ein Vorschlag zum Speichern (`id` 0).
     /// </summary>
@@ -4411,6 +4454,19 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Mailkonten, deren Kalender und Kontakte sich mit einem Klick verbinden lassen, weil der Anbieter
+    /// sie über dieselbe Anmeldung herausgibt (zurzeit Google) und sie noch nicht verbunden sind.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<Account> CalendarAccounts() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeAccount.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_calendar_accounts(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Die nächsten `days` Tage, nur Tage mit Terminen.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -4500,6 +4556,18 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeUpdateInfo.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_check_update(thisPtr, FfiConverterString.INSTANCE.Lower(@currentVersion), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Verbindet Kalender und Kontakte eines Mailkontos über dessen Anmeldung und holt alles einmal.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public DavConnection ConnectAccountCalendar(long @accountId) {
+        return CallWithPointer(thisPtr => FfiConverterTypeDavConnection.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_connect_account_calendar(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), ref _status)
 )));
     }
     
@@ -7192,6 +7260,9 @@ class FfiConverterTypeContact: FfiConverterRustBuffer<Contact> {
 /// <param name="name">
 /// Name des Servers.
 /// </param>
+/// <param name="account_id">
+/// Mailkonto, über dessen Anmeldung die Verbindung läuft (Google). 0 = eigener Server mit Passwort.
+/// </param>
 /// <param name="last_sync_label">
 /// „Abgeglichen vor 3 Minuten“ oder „Noch nicht abgeglichen“.
 /// </param>
@@ -7206,6 +7277,10 @@ public record DavConnection (
     string @name, 
     string @url, 
     string @username, 
+    /// <summary>
+    /// Mailkonto, über dessen Anmeldung die Verbindung läuft (Google). 0 = eigener Server mit Passwort.
+    /// </summary>
+    long @accountId, 
     uint @calendars, 
     uint @addressBooks, 
     /// <summary>
@@ -7228,6 +7303,7 @@ class FfiConverterTypeDavConnection: FfiConverterRustBuffer<DavConnection> {
             @name: FfiConverterString.INSTANCE.Read(stream),
             @url: FfiConverterString.INSTANCE.Read(stream),
             @username: FfiConverterString.INSTANCE.Read(stream),
+            @accountId: FfiConverterInt64.INSTANCE.Read(stream),
             @calendars: FfiConverterUInt32.INSTANCE.Read(stream),
             @addressBooks: FfiConverterUInt32.INSTANCE.Read(stream),
             @lastSyncLabel: FfiConverterString.INSTANCE.Read(stream),
@@ -7241,6 +7317,7 @@ class FfiConverterTypeDavConnection: FfiConverterRustBuffer<DavConnection> {
             + FfiConverterString.INSTANCE.AllocationSize(value.@name)
             + FfiConverterString.INSTANCE.AllocationSize(value.@url)
             + FfiConverterString.INSTANCE.AllocationSize(value.@username)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@accountId)
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.@calendars)
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.@addressBooks)
             + FfiConverterString.INSTANCE.AllocationSize(value.@lastSyncLabel)
@@ -7252,6 +7329,7 @@ class FfiConverterTypeDavConnection: FfiConverterRustBuffer<DavConnection> {
             FfiConverterString.INSTANCE.Write(value.@name, stream);
             FfiConverterString.INSTANCE.Write(value.@url, stream);
             FfiConverterString.INSTANCE.Write(value.@username, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@accountId, stream);
             FfiConverterUInt32.INSTANCE.Write(value.@calendars, stream);
             FfiConverterUInt32.INSTANCE.Write(value.@addressBooks, stream);
             FfiConverterString.INSTANCE.Write(value.@lastSyncLabel, stream);

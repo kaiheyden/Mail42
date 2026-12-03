@@ -22,6 +22,8 @@ public static class ServerDialog
         var changed = false;
 
         var list = new StackPanel { Spacing = 8 };
+        var offers = new StackPanel { Spacing = 8 };
+        var offerStatus = new TextBlock { FontSize = 12.5, Foreground = Ui.Brush(c.textSecondary), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         var sync = new Button { Content = "Jetzt abgleichen", CornerRadius = new CornerRadius(8), Visibility = Visibility.Collapsed };
         var syncStatus = new TextBlock { FontSize = 12.5, Foreground = Ui.Brush(c.textSecondary), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         var address = new TextBox { Header = "Adresse des Servers", PlaceholderText = "cloud.beispiel.de/remote.php/dav" };
@@ -32,6 +34,7 @@ public static class ServerDialog
         var status = new TextBlock { FontSize = 12.5, Foreground = Ui.Brush(c.danger), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
 
         AutomationProperties.SetAutomationId(list, "ServerList");
+        AutomationProperties.SetAutomationId(offerStatus, "ServerAccountStatus");
         AutomationProperties.SetAutomationId(sync, "ServerSync");
         AutomationProperties.SetAutomationId(syncStatus, "ServerSyncStatus");
         AutomationProperties.SetAutomationId(address, "ServerAddress");
@@ -40,8 +43,58 @@ public static class ServerDialog
         AutomationProperties.SetAutomationId(connect, "ServerConnect");
         AutomationProperties.SetAutomationId(status, "ServerStatus");
 
+        // Konten, deren Kalender und Kontakte über dieselbe Anmeldung kommen (Google): ein Klick genügt.
+        async Task LoadOffersAsync()
+        {
+            var accounts = await AppCore.Run(en => en.CalendarAccounts());
+            offers.Children.Clear();
+            foreach (var account in accounts)
+            {
+                var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+                text.Children.Add(new TextBlock { Text = $"Kalender und Kontakte von {account.name}", FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = Ui.Brush(c.textPrimary), TextTrimming = TextTrimming.CharacterEllipsis });
+                text.Children.Add(new TextBlock { Text = $"{account.email} · ohne zweites Passwort, über die Anmeldung des Kontos", FontSize = 12.5, Foreground = Ui.Brush(c.textSecondary), TextTrimming = TextTrimming.CharacterEllipsis });
+                var join = new Button { Content = "Verbinden", CornerRadius = new CornerRadius(8), VerticalAlignment = VerticalAlignment.Center };
+                AutomationProperties.SetAutomationId(join, "ServerAccount_" + account.email);
+                var id = account.id;
+                join.Click += async (_, _) =>
+                {
+                    join.IsEnabled = false;
+                    offerStatus.Visibility = Visibility.Visible;
+                    offerStatus.Foreground = Ui.Brush(c.textSecondary);
+                    offerStatus.Text = "Suche Kalender und Adressbücher …";
+                    try
+                    {
+                        var added = await AppCore.Run(en => en.ConnectAccountCalendar(id));
+                        changed = true;
+                        offerStatus.Text = $"{added.name} ist verbunden: {Plural(added.calendars, "Kalender", "Kalender")}, {Plural(added.addressBooks, "Adressbuch", "Adressbücher")}.";
+                        await LoadAsync();
+                    }
+                    catch (Exception e)
+                    {
+                        join.IsEnabled = true;
+                        offerStatus.Foreground = Ui.Brush(c.danger);
+                        offerStatus.Text = e.Message;
+                    }
+                };
+                var row = new Grid { ColumnSpacing = 12 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.Children.Add(text);
+                Grid.SetColumn(join, 1);
+                row.Children.Add(join);
+                offers.Children.Add(new Border
+                {
+                    Child = row,
+                    Padding = new Thickness(14, 10, 12, 11),
+                    CornerRadius = new CornerRadius(10),
+                    Background = Ui.Brush(c.surfaceStrong),
+                });
+            }
+        }
+
         async Task LoadAsync()
         {
+            await LoadOffersAsync();
             var connections = await AppCore.Run(en => en.DavConnections());
             list.Children.Clear();
             sync.Visibility = Ui.Visible(connections.Count > 0);
@@ -190,6 +243,8 @@ public static class ServerDialog
         login.Children.Add(password);
 
         var panel = new StackPanel { Spacing = 12, Width = 520 };
+        panel.Children.Add(offers);
+        panel.Children.Add(offerStatus);
         panel.Children.Add(list);
         panel.Children.Add(syncRow);
         panel.Children.Add(new Border { Height = 1, Background = Ui.Brush(c.separator), Margin = new Thickness(0, 6, 0, 2) });

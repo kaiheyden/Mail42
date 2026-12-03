@@ -23,11 +23,14 @@ Zu prüfen im Exchange Admin Center: IMAP muss für die Postfächer erlaubt sein
 ## Google
 
 1. In der Google Cloud Console ein Projekt anlegen, zum Beispiel „Mail42“.
-2. Zustimmungsbildschirm (OAuth consent screen) einrichten. Mit Google Workspace den Typ „Intern“ wählen, dann ist keine Prüfung durch Google nötig. Als Bereich `https://mail.google.com/` eintragen.
-3. Unter „Anmeldedaten“ eine „OAuth-Client-ID“ vom Typ „Desktop-App“ anlegen.
-4. Client-ID und Clientschlüssel in Mail42 eintragen. Bei Desktop-Programmen gilt dieser Schlüssel bei Google nicht als Geheimnis.
+2. Zustimmungsbildschirm (OAuth consent screen) einrichten. Mit Google Workspace den Typ „Intern“ wählen, dann ist keine Prüfung durch Google nötig. Als Bereiche `https://mail.google.com/`, `https://www.googleapis.com/auth/calendar` und `https://www.googleapis.com/auth/carddav` eintragen. Die beiden letzten sind für Kalender und Kontakte; ohne sie laufen die Mails trotzdem.
+3. Unter „APIs und Dienste“ die „CalDAV API“ und die API für Kontakte (in der Liste „CardDAV API“ oder „People API“) für das Projekt einschalten, sonst lehnt Google Kalender und Kontakte ab.
+4. Unter „Anmeldedaten“ eine „OAuth-Client-ID“ vom Typ „Desktop-App“ anlegen.
+5. Client-ID und Clientschlüssel in Mail42 eintragen. Bei Desktop-Programmen gilt dieser Schlüssel bei Google nicht als Geheimnis.
 
 Hinweis für private Adressen (gmail.com): Ohne Workspace gibt es nur den Typ „Extern“. Ungeprüft läuft er im Testmodus, dann müssen die Adressen als Testnutzer eingetragen sein und die Anmeldung läuft nach sieben Tagen ab. Für einzelne private Postfächer ist ein App-Passwort von Google der einfachere Weg: in Mail42 als normales Konto mit diesem Passwort anlegen.
+
+Kalender und Kontakte von Google: Im Kalender unter „Server verbinden“ steht für jedes Google-Konto ein Knopf „Verbinden“. Mail42 benutzt dafür die Anmeldung des Mailkontos (CalDAV und CardDAV), ein zweites Passwort gibt es nicht. Konten, die vor dem 03.12.2026 angemeldet wurden, haben die Erlaubnis für Kalender und Kontakte noch nicht: einmal mit derselben Adresse über „Konto hinzufügen“ neu anmelden. Stand: gebaut und mit einem nachgebauten Server geprüft, aber noch nicht mit einem echten Google-Konto gelaufen.
 
 ## Was Mail42 dabei tut
 

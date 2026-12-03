@@ -189,7 +189,6 @@ fn xml_escape(text: &str) -> String {
 #[derive(Clone)]
 pub(crate) enum Auth {
     Basic(String, String),
-    #[allow(dead_code)]
     Bearer(String),
 }
 
@@ -990,13 +989,66 @@ struct Source {
     name: String,
     url: String,
     username: String,
+    /// Mailkonto, dessen Anmeldung diese Verbindung benutzt. 0 = eigene Anmeldung mit Passwort.
+    account_id: i64,
     last_sync: i64,
     last_error: String,
 }
 
+/// Eine Verbindung kann mehrere Startadressen haben (Google trennt Kalender und Kontakte).
+fn roots(url: &str) -> Vec<String> {
+    url.split_whitespace().map(str::to_string).collect()
+}
+
+/// Sucht unter allen Startadressen und legt die Funde zusammen.
+fn discover_all(http: &Http, url: &str) -> Result<Found> {
+    let mut all = Found::default();
+    for root in roots(url) {
+        let found = discover(http, &root)?;
+        all.calendars.extend(found.calendars);
+        all.books.extend(found.books);
+    }
+    Ok(all)
+}
+
+/// Wo Google Kalender und Kontakte eines Kontos anbietet.
+pub(crate) fn google_roots(email: &str) -> [String; 2] {
+    let email = email.trim();
+    [
+        format!("https://apidata.googleusercontent.com/caldav/v2/{email}/user"),
+        format!("https://www.googleapis.com/carddav/v1/principals/{email}/"),
+    ]
+}
+
+/// Womit sich die Verbindung ausweist: eigenes Passwort oder die Anmeldung des Mailkontos.
+fn auth_of(store: &Mutex<Store>, source: &Source) -> Result<Auth> {
+    if source.account_id == 0 {
+        let password = crate::secrets::password(&lock(store), secret_id(source.id))?;
+        return Ok(Auth::Basic(source.username.clone(), password));
+    }
+    let scope = lock(store).scope();
+    Ok(
+        match crate::oauth::credential(store, &scope, source.account_id, &crate::oauth::endpoints)?
+        {
+            crate::oauth::Credential::Password(p) => Auth::Basic(source.username.clone(), p),
+            crate::oauth::Credential::Bearer(token) => Auth::Bearer(token),
+        },
+    )
+}
+
+/// Lehnt der Anbieter ab, fehlt bei einem Konto mit moderner Anmeldung meist die Erlaubnis für den Kalender.
+fn explain(source: &Source, error: Mail42Error) -> Mail42Error {
+    match error {
+        Mail42Error::Authentication(_) if source.account_id != 0 => Mail42Error::Authentication(
+            "Der Anbieter erlaubt Mail42 den Zugriff auf Kalender und Kontakte noch nicht. Bitte das Konto in den Einstellungen neu anmelden und dabei den Zugriff auf Kalender und Kontakte bestätigen.".into(),
+        ),
+        other => other,
+    }
+}
+
 fn sources(s: &Store) -> Result<Vec<Source>> {
     let mut st = s.conn.prepare(
-        "SELECT id, name, url, username, last_sync, last_error FROM dav_sources ORDER BY id",
+        "SELECT id, name, url, username, account_id, last_sync, last_error FROM dav_sources ORDER BY id",
     )?;
     let rows = st.query_map([], |r| {
         Ok(Source {
@@ -1004,8 +1056,9 @@ fn sources(s: &Store) -> Result<Vec<Source>> {
             name: r.get(1)?,
             url: r.get(2)?,
             username: r.get(3)?,
-            last_sync: r.get(4)?,
-            last_error: r.get(5)?,
+            account_id: r.get(4)?,
+            last_sync: r.get(5)?,
+            last_error: r.get(6)?,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -1038,6 +1091,7 @@ pub(crate) fn connections(s: &Store) -> Result<Vec<DavConnection>> {
                 name: src.name,
                 url: src.url,
                 username: src.username,
+                account_id: src.account_id,
                 error: src.last_error,
             })
         })
@@ -1139,6 +1193,76 @@ pub(crate) fn add(store: &Mutex<Store>, url: &str, username: &str, password: &st
     Ok(id)
 }
 
+/// Die Verbindung, die über die Anmeldung dieses Mailkontos läuft.
+pub(crate) fn of_account(s: &Store, account_id: i64) -> Result<Option<i64>> {
+    Ok(sources(s)?
+        .into_iter()
+        .find(|x| account_id != 0 && x.account_id == account_id)
+        .map(|x| x.id))
+}
+
+/// Verbindet Kalender und Kontakte eines Mailkontos. Angemeldet wird mit der Anmeldung des Kontos,
+/// es wird kein zweites Passwort gespeichert. Startadressen, die der Anbieter nicht freigibt, bleiben weg.
+pub(crate) fn add_for_account(
+    store: &Mutex<Store>,
+    account_id: i64,
+    name: &str,
+    username: &str,
+    urls: &[String],
+) -> Result<i64> {
+    // Erst nachsehen und die Sperre loslassen, dann abgleichen: Der Abgleich sperrt selbst.
+    let existing = of_account(&lock(store), account_id)?;
+    if let Some(id) = existing {
+        sync(store, id)?;
+        return Ok(id);
+    }
+    let probe = Source {
+        id: 0,
+        name: name.to_string(),
+        url: String::new(),
+        username: username.to_string(),
+        account_id,
+        last_sync: 0,
+        last_error: String::new(),
+    };
+    let http = Http::new(auth_of(store, &probe)?)?;
+    let mut usable = vec![];
+    let mut all = Found::default();
+    let mut first_error = None;
+    for url in urls {
+        match discover(&http, url) {
+            Ok(found) if !found.calendars.is_empty() || !found.books.is_empty() => {
+                usable.push(url.clone());
+                all.calendars.extend(found.calendars);
+                all.books.extend(found.books);
+            }
+            Ok(_) => {}
+            Err(e) => {
+                first_error.get_or_insert(explain(&probe, e));
+            }
+        }
+    }
+    if usable.is_empty() {
+        return Err(first_error.unwrap_or_else(|| {
+            Mail42Error::NotFound(
+                "Zu diesem Konto gibt es weder Kalender noch Adressbücher.".into(),
+            )
+        }));
+    }
+    let id = {
+        let s = lock(store);
+        s.conn.execute(
+            "INSERT INTO dav_sources (name, url, username, account_id) VALUES (?1, ?2, ?3, ?4)",
+            params![name, usable.join(" "), username, account_id],
+        )?;
+        let id = s.conn.last_insert_rowid();
+        reconcile(&s, id, &all)?;
+        id
+    };
+    let _ = sync(store, id);
+    Ok(id)
+}
+
 pub(crate) fn remove(s: &Store, id: i64) -> Result<()> {
     s.conn
         .execute("DELETE FROM calendars WHERE source_id=?1", [id])?;
@@ -1168,17 +1292,12 @@ pub(crate) fn sync(store: &Mutex<Store>, id: i64) -> Result<Moved> {
 }
 
 fn sync_inner(store: &Mutex<Store>, id: i64) -> Result<Moved> {
-    let (source, password) = {
-        let s = lock(store);
-        let source = sources(&s)?
-            .into_iter()
-            .find(|x| x.id == id)
-            .ok_or_else(|| Mail42Error::NotFound("Diese Verbindung gibt es nicht mehr.".into()))?;
-        let password = crate::secrets::password(&s, secret_id(id))?;
-        (source, password)
-    };
-    let http = Http::new(Auth::Basic(source.username.clone(), password))?;
-    let found = discover(&http, &source.url)?;
+    let source = sources(&lock(store))?
+        .into_iter()
+        .find(|x| x.id == id)
+        .ok_or_else(|| Mail42Error::NotFound("Diese Verbindung gibt es nicht mehr.".into()))?;
+    let http = Http::new(auth_of(store, &source)?)?;
+    let found = discover_all(&http, &source.url).map_err(|e| explain(&source, e))?;
     let (calendars, books): (Vec<(i64, String)>, Vec<(i64, String)>) = {
         let s = lock(store);
         reconcile(&s, id, &found)?;
@@ -1221,6 +1340,156 @@ pub(crate) fn sync_all(store: &Mutex<Store>) -> (Moved, Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Ein nachgebauter Server: antwortet auf alles gleich und merkt sich, womit sich Mail42 ausgewiesen hat.
+    fn fake_dav(status: u16, body: &'static str) -> (String, Arc<Mutex<Vec<String>>>) {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let url = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let seen = Arc::new(Mutex::new(vec![]));
+        let seen2 = seen.clone();
+        std::thread::spawn(move || {
+            while let Ok((stream, _)) = listener.accept() {
+                let mut reader = BufReader::new(stream);
+                let mut length = 0usize;
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                        break;
+                    }
+                    let lower = line.to_lowercase();
+                    if let Some(v) = lower.strip_prefix("content-length:") {
+                        length = v.trim().parse().unwrap_or(0);
+                    }
+                    if lower.starts_with("authorization:") {
+                        seen2.lock().unwrap().push(line.trim().to_string());
+                    }
+                }
+                let mut rest = vec![0u8; length];
+                let _ = reader.read_exact(&mut rest);
+                let mut stream = reader.into_inner();
+                let _ = stream.write_all(
+                    format!(
+                        "HTTP/1.1 {status} X\r\nContent-Type: application/xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                    .as_bytes(),
+                );
+            }
+        });
+        (url, seen)
+    }
+
+    /// Ein Konto mit moderner Anmeldung, dessen kurzlebiger Schlüssel schon vorliegt.
+    fn signed_in(store: &Mutex<Store>, account_id: i64) {
+        let s = lock(store);
+        crate::secrets::set_password(
+            &s,
+            account_id,
+            &crate::oauth::pack_secret(crate::model::OAuthProvider::Google, "dauer"),
+        )
+        .unwrap();
+        crate::oauth::remember(
+            &s.scope(),
+            account_id,
+            &crate::oauth::Tokens {
+                access: "kurz-42".into(),
+                refresh: None,
+                expires_in: 3600,
+            },
+        );
+    }
+
+    #[test]
+    fn an_account_connection_uses_the_sign_in_of_the_mail_account() {
+        let (url, seen) = fake_dav(
+            207,
+            r#"<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
+ <d:response>
+  <d:href>/kal/arbeit/</d:href>
+  <d:propstat><d:prop>
+   <d:resourcetype><d:collection/><cal:calendar/></d:resourcetype>
+   <d:displayname>Arbeit</d:displayname>
+  </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+ </d:response>
+</d:multistatus>"#,
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let store = Mutex::new(Store::open(&dir.path().join("a.db")).unwrap());
+        let account = 990_301;
+        signed_in(&store, account);
+        // Die zweite Startadresse ist nicht erreichbar: Sie bleibt weg, die erste reicht.
+        let urls = [
+            format!("{url}/kal/"),
+            "http://127.0.0.1:9/kontakte/".to_string(),
+        ];
+        let id = add_for_account(
+            &store,
+            account,
+            "Google (kai@test.example)",
+            "kai@test.example",
+            &urls,
+        )
+        .unwrap();
+        {
+            let s = lock(&store);
+            let list = connections(&s).unwrap();
+            assert_eq!(list.len(), 1);
+            assert_eq!(list[0].account_id, account);
+            assert_eq!(list[0].calendars, 1);
+            assert_eq!(list[0].url, format!("{url}/kal/"));
+            assert_eq!(of_account(&s, account).unwrap(), Some(id));
+            assert_eq!(of_account(&s, 0).unwrap(), None);
+            // Für diese Verbindung liegt kein eigenes Passwort im Schlüsselbund.
+            assert!(crate::secrets::password(&s, secret_id(id)).is_err());
+        }
+        let seen = seen.lock().unwrap().clone();
+        assert!(!seen.is_empty());
+        assert!(
+            seen.iter().all(|a| a.ends_with("Bearer kurz-42")),
+            "{seen:?}"
+        );
+        // Ein zweites Verbinden legt nichts doppelt an.
+        let _ = add_for_account(&store, account, "x", "x", &urls);
+        assert_eq!(connections(&lock(&store)).unwrap().len(), 1);
+        crate::oauth::forget(&lock(&store).scope(), account);
+    }
+
+    #[test]
+    fn a_refused_account_connection_says_what_to_do() {
+        let (url, _) = fake_dav(403, "");
+        let dir = tempfile::tempdir().unwrap();
+        let store = Mutex::new(Store::open(&dir.path().join("a.db")).unwrap());
+        let account = 990_302;
+        signed_in(&store, account);
+        let error = add_for_account(
+            &store,
+            account,
+            "Google",
+            "kai@test.example",
+            &[format!("{url}/kal/")],
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("neu anmelden"), "{error}");
+        assert!(connections(&lock(&store)).unwrap().is_empty());
+        crate::oauth::forget(&lock(&store).scope(), account);
+    }
+
+    #[test]
+    fn google_keeps_calendars_and_contacts_at_two_addresses() {
+        let [calendars, contacts] = google_roots(" kai@test.example ");
+        assert_eq!(
+            calendars,
+            "https://apidata.googleusercontent.com/caldav/v2/kai@test.example/user"
+        );
+        assert_eq!(
+            contacts,
+            "https://www.googleapis.com/carddav/v1/principals/kai@test.example/"
+        );
+        assert_eq!(roots(&format!("{calendars} {contacts}")).len(), 2);
+    }
 
     #[test]
     fn reads_a_multistatus_answer() {

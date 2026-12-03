@@ -44,6 +44,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -157,24 +172,7 @@ fun HomeScreen(model: AppModel) {
                 DustLink("Kalender", Icons.Outlined.CalendarMonth) { model.go(Screen.Calendar) }
             }
 
-            // Kacheln: große und mittlere über die ganze Breite, kleine zu zweit nebeneinander.
-            val pending = mutableListOf<HomeWidget>()
-            val rows = mutableListOf<List<HomeWidget>>()
-            for (w in home.widgets) {
-                if (w.size == HomeSize.SMALL) {
-                    pending.add(w)
-                    if (pending.size == 2) { rows.add(pending.toList()); pending.clear() }
-                } else {
-                    rows.add(listOf(w))
-                }
-            }
-            if (pending.isNotEmpty()) rows.add(pending.toList())
-            for (row in rows) {
-                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    for (w in row) Tile(w, Modifier.weight(1f)) { if (w.mailboxKey.isNotEmpty()) model.openMailbox(w.mailboxKey) }
-                    if (row.size == 1 && row[0].size == HomeSize.SMALL) Spacer(Modifier.weight(1f))
-                }
-            }
+            HomeTiles(model, home)
 
             if (home.chips.isNotEmpty()) {
                 Caps("Alles andere", modifier = Modifier.padding(top = 10.dp, bottom = 8.dp))
@@ -197,8 +195,161 @@ fun HomeScreen(model: AppModel) {
     }
 }
 
+/**
+ * Die Kacheln der Startseite. Große und mittlere über die ganze Breite, kleine zu zweit nebeneinander.
+ * Langes Drücken (oder „Anpassen“) startet das Bearbeiten: Kacheln mit dem Finger verschieben,
+ * an der Ecke größer oder kleiner ziehen, mit × entfernen und unten neue hinzufügen.
+ */
 @Composable
-private fun Tile(w: HomeWidget, modifier: Modifier, onClick: () -> Unit) {
+private fun HomeTiles(model: AppModel, home: de.klug.mail42.core.HomeScreen) {
+    val p = P
+    var editing by remember { mutableStateOf(model.options.view == "kacheln") }
+    // Reihenfolge und Größen leben während des Bearbeitens hier und werden bei jeder Änderung gespeichert.
+    var order by remember(home) { mutableStateOf(home.widgets.map { it.kind }) }
+    val sizes = remember(home) { mutableStateMapOf<String, HomeSize>().apply { home.widgets.forEach { put(it.kind, it.size) } } }
+    val byKind = home.widgets.associateBy { it.kind }
+    val bounds = remember { mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>() }
+    var dragging by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+
+    fun save() = model.saveHomeLayout(order.map { de.klug.mail42.core.HomeLayoutItem(it, sizes[it] ?: HomeSize.SMALL) })
+
+    val rows = mutableListOf<List<String>>()
+    val pending = mutableListOf<String>()
+    for (k in order) {
+        if (byKind[k] == null) continue
+        if ((sizes[k] ?: HomeSize.SMALL) == HomeSize.SMALL) {
+            pending.add(k)
+            if (pending.size == 2) { rows.add(pending.toList()); pending.clear() }
+        } else {
+            rows.add(listOf(k))
+        }
+    }
+    if (pending.isNotEmpty()) rows.add(pending.toList())
+
+    for (row in rows) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (k in row) {
+                val w = byKind[k]!!.copy(size = sizes[k] ?: HomeSize.SMALL)
+                val isDragged = dragging == k
+                Box(
+                    Modifier.weight(1f)
+                        .zIndex(if (isDragged) 1f else 0f)
+                        .onGloballyPositioned { if (!isDragged) bounds[k] = it.boundsInRoot() }
+                        .graphicsLayer {
+                            if (isDragged) { translationX = dragOffset.x; translationY = dragOffset.y; scaleX = 1.04f; scaleY = 1.04f; alpha = 0.92f }
+                        }
+                        .pointerInput(k, editing) {
+                            val start: (Offset) -> Unit = { dragging = k; dragOffset = Offset.Zero; editing = true }
+                            val drag: (androidx.compose.ui.input.pointer.PointerInputChange, Offset) -> Unit = { change, amount ->
+                                change.consume()
+                                dragOffset += amount
+                                val from = bounds[k]
+                                if (from != null) {
+                                    val point = from.center + dragOffset
+                                    val target = bounds.entries.firstOrNull { it.key != k && it.value.contains(point) }?.key
+                                    if (target != null) {
+                                        val to = bounds[target]!!
+                                        order = order.toMutableList().apply {
+                                            val ti = indexOf(target)
+                                            removeAt(indexOf(k))
+                                            add(ti.coerceIn(0, size), k)
+                                        }
+                                        // Die Kachel springt an den neuen Platz; der Finger bleibt, wo er ist.
+                                        dragOffset -= (to.center - from.center)
+                                        bounds[k] = to
+                                    }
+                                }
+                            }
+                            val end: () -> Unit = { dragging = null; dragOffset = Offset.Zero; save() }
+                            if (editing) detectDragGestures(onDragStart = start, onDragEnd = end, onDragCancel = end, onDrag = drag)
+                            else detectDragGesturesAfterLongPress(onDragStart = start, onDragEnd = end, onDragCancel = end, onDrag = drag)
+                        },
+                ) {
+                    Tile(model, w, Modifier.fillMaxWidth(), editing) {
+                        when {
+                            editing -> {}
+                            k == "calendar" -> model.go(Screen.Calendar)
+                            w.mailboxKey.isNotEmpty() -> model.openMailbox(w.mailboxKey)
+                        }
+                    }
+                    if (editing) {
+                        // × zum Entfernen
+                        Box(
+                            Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp).clip(CircleShape).background(p.surfaceStrong)
+                                .clickable { order = order - k; save() },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Outlined.Close, "Kachel entfernen", tint = p.text, modifier = Modifier.size(15.dp)) }
+                        // Ecke zum Größer- und Kleinerziehen; Antippen schaltet weiter.
+                        var pull by remember { mutableStateOf(0f) }
+                        val step = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
+                        fun resize(up: Boolean) {
+                            val all = listOf(HomeSize.SMALL, HomeSize.MEDIUM, HomeSize.LARGE)
+                            val i = all.indexOf(sizes[k] ?: HomeSize.SMALL)
+                            val n = (if (up) i + 1 else i - 1).coerceIn(0, 2)
+                            if (n != i) { sizes[k] = all[n]; save() }
+                        }
+                        Box(
+                            Modifier.align(Alignment.BottomEnd).padding(4.dp).size(34.dp).clip(CircleShape)
+                                .pointerInput(k) {
+                                    detectDragGestures(onDragEnd = { pull = 0f }) { change, amount ->
+                                        change.consume()
+                                        pull += amount.x + amount.y
+                                        if (pull > step) { pull = 0f; resize(true) }
+                                        if (pull < -step) { pull = 0f; resize(false) }
+                                    }
+                                }
+                                .clickable {
+                                    val s0 = sizes[k] ?: HomeSize.SMALL
+                                    sizes[k] = when (s0) { HomeSize.SMALL -> HomeSize.MEDIUM; HomeSize.MEDIUM -> HomeSize.LARGE; HomeSize.LARGE -> HomeSize.SMALL }
+                                    save()
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Outlined.OpenInFull, "Größe ändern", tint = p.text2, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+            if (row.size == 1 && (sizes[row[0]] ?: HomeSize.SMALL) == HomeSize.SMALL) Spacer(Modifier.weight(1f))
+        }
+    }
+
+    if (editing) {
+        // Kacheln hinzufügen: alles, was gerade nicht auf der Seite liegt.
+        val missing = home.available.filter { it.kind !in order } +
+            home.widgets.filter { it.kind !in order }.map { de.klug.mail42.core.HomeChoice(it.kind, it.title) }
+        if (missing.isNotEmpty()) {
+            Caps("Kachel hinzufügen", modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (c in missing.distinctBy { it.kind }) {
+                    Row(
+                        Modifier.height(36.dp).clip(RoundedCornerShape(50)).border(1.dp, p.separator, RoundedCornerShape(50))
+                            .clickable {
+                                order = order + c.kind
+                                sizes[c.kind] = if (c.kind == "calendar") HomeSize.MEDIUM else HomeSize.SMALL
+                                save()
+                            }.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.Add, null, tint = p.text2, modifier = Modifier.size(16.dp))
+                        T(c.title, size = 13.5f, weight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+                    }
+                }
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) {
+        T(
+            if (editing) "Fertig" else "Kacheln anpassen", size = 13.5f, color = if (editing) p.brand else p.text3,
+            weight = if (editing) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { editing = !editing }.padding(horizontal = 8.dp, vertical = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun Tile(model: AppModel, w: HomeWidget, modifier: Modifier, editing: Boolean, onClick: () -> Unit) {
     val p = P
     val shape = RoundedCornerShape(p.tileRadius)
     val large = w.size == HomeSize.LARGE
@@ -206,8 +357,14 @@ private fun Tile(w: HomeWidget, modifier: Modifier, onClick: () -> Unit) {
         HomeSize.LARGE -> 210.dp
         else -> 128.dp
     }
+    // Leises Wackeln beim Bearbeiten, damit man sieht: jetzt lässt sich alles verschieben.
+    val wobble = if (editing && LocalPlayful.current) {
+        val t = rememberInfiniteTransition(label = "wackeln")
+        t.animateFloat(-0.6f, 0.6f, infiniteRepeatable(tween(260, easing = LinearEasing), RepeatMode.Reverse), label = "w").value
+    } else 0f
     Box(
-        modifier.height(height).clip(shape).background(p.card).border(1.dp, p.separator, shape).clickable(onClick = onClick),
+        modifier.height(height).graphicsLayer { rotationZ = wobble }.clip(shape).background(p.card)
+            .border(1.dp, if (editing) p.brand.copy(alpha = 0.45f) else p.separator, shape).clickable(onClick = onClick),
     ) {
         if (large) {
             // Das rote Leuchten oben rechts, wie im Leitstand
@@ -218,6 +375,7 @@ private fun Tile(w: HomeWidget, modifier: Modifier, onClick: () -> Unit) {
                 )
             }
         }
+        if (w.kind == "calendar") { CalendarTile(model, w); return@Box }
         Column(Modifier.fillMaxSize().padding(16.dp)) {
             Caps(w.title)
             Spacer(Modifier.weight(1f))
@@ -243,6 +401,50 @@ private fun Tile(w: HomeWidget, modifier: Modifier, onClick: () -> Unit) {
                     T(w.people, size = 12.5f, color = p.text2, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
                 }
             }
+        }
+    }
+}
+
+/** Die Kalender-Kachel: klein die Zahl und der nächste Termin, mittel und groß die nächsten Termine mit Uhrzeit. */
+@Composable
+private fun CalendarTile(model: AppModel, w: HomeWidget) {
+    val p = P
+    var agenda by remember { mutableStateOf<List<de.klug.mail42.core.AgendaDay>>(emptyList()) }
+    LaunchedEffect(model.calendarVersion, w.size) {
+        agenda = Core.call { it.calendarAgenda(7u) }.getOrDefault(emptyList())
+    }
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.CalendarMonth, null, tint = p.brand, modifier = Modifier.size(15.dp))
+            Caps(w.title, modifier = Modifier.padding(start = 6.dp))
+        }
+        if (w.size == HomeSize.SMALL) {
+            Spacer(Modifier.weight(1f))
+            T(w.count.toString(), size = 34f, weight = FontWeight.Light, lineHeight = 38.sp, maxLines = 1)
+            T(if (w.count == 0u) w.emptyText else w.hint, size = 12.5f, color = p.text2, maxLines = 2)
+            return@Column
+        }
+        val max = if (w.size == HomeSize.LARGE) 6 else 3
+        val events = agenda.flatMap { d -> d.events.map { d.title to it } }.take(max)
+        if (events.isEmpty()) {
+            Spacer(Modifier.weight(1f))
+            T(w.emptyText, size = 13.5f, color = p.text2, maxLines = 2)
+            return@Column
+        }
+        Spacer(Modifier.height(8.dp))
+        var lastDay = ""
+        for ((day, ev) in events) {
+            if (day != lastDay && w.size == HomeSize.LARGE) {
+                T(day, size = 11.5f, color = if (day == "Heute") p.brand else p.text3, weight = FontWeight.Medium, modifier = Modifier.padding(top = 4.dp))
+            }
+            Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(hex(ev.color)))
+                val time = if (ev.allDay) "ganztägig" else ev.timeLabel.substringBefore('–')
+                val label = if (w.size == HomeSize.MEDIUM && day != "Heute") "$day $time" else time
+                T(label, size = 12f, color = p.text2, maxLines = 1, modifier = Modifier.padding(start = 8.dp).width(if (w.size == HomeSize.MEDIUM) 108.dp else 66.dp))
+                T(ev.title.ifEmpty { "(Ohne Titel)" }, size = 13.5f, maxLines = 1, modifier = Modifier.weight(1f))
+            }
+            lastDay = day
         }
     }
 }

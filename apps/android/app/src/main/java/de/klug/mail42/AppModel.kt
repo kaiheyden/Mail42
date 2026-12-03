@@ -227,6 +227,7 @@ class AppModel : ViewModel() {
             "syncing" -> { stack.add(Screen.Mail); syncing = true } // Bildschirmfoto: die 42 glüht beim Abholen
             "drawer" -> stack.add(Screen.Mail) // die Liste öffnet dann die Seitenleiste
             "kopf-offen" -> stack.add(Screen.Mail) // die Liste zeigt dann den aufgeklappten Streifen
+            "kacheln" -> stack.add(Screen.Home) // Startseite im Bearbeiten der Kacheln
             "hint" -> {
                 // Eine Mail, in der Mail42 einen Termin erkannt hat.
                 stack.add(Screen.Mail)
@@ -361,6 +362,14 @@ class AppModel : ViewModel() {
 
     fun refreshAll() {
         viewModelScope.launch { refreshNow() }
+    }
+
+    /** Neue Anordnung der Kacheln auf der Startseite merken und die Seite neu aufbauen. */
+    fun saveHomeLayout(items: List<de.klug.mail42.core.HomeLayoutItem>) {
+        viewModelScope.launch {
+            Core.call { it.setHomeLayout(items) }
+            Core.call { it.home(true) }.onSuccess { home = it }
+        }
     }
 
     suspend fun refreshNow() {

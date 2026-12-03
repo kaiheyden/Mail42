@@ -16,6 +16,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import de.klug.mail42.core.Density
+import de.klug.mail42.core.FontScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.activity.compose.BackHandler
@@ -149,7 +150,11 @@ fun MailListScreen(model: AppModel) {
         drawerState = drawer,
         gesturesEnabled = !model.selecting,
         drawerContent = {
-            ModalDrawerSheet(drawerContainerColor = p.list, modifier = Modifier.width(300.dp)) {
+            // Die aufgeklappte Ordnerliste ist immer OLED-schwarz, auch im hellen Aussehen (Kai).
+            val fs = model.settings?.fontScale ?: FontScale.MEDIUM
+            val oled = remember(fs) { Palette.from(Core.e.theme(true), fs).let { it.copy(page = Color.Black, background = Color.Black, list = Color.Black) } }
+            androidx.compose.runtime.CompositionLocalProvider(LocalPalette provides oled) {
+            ModalDrawerSheet(drawerContainerColor = Color.Black, drawerContentColor = oled.text, modifier = Modifier.width(300.dp)) {
                 Sidebar(model, open = drawer.targetValue == DrawerValue.Open) { key ->
                     scope.launch { drawer.close() }
                     when (key) {
@@ -159,6 +164,7 @@ fun MailListScreen(model: AppModel) {
                         else -> model.openMailbox(key)
                     }
                 }
+            }
             }
         },
     ) {

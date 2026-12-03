@@ -44,6 +44,7 @@ shot() {
 WAIT=9 shot intro --es view intro
 shot home --ez noIntro true --es theme dark
 shot home-hell --ez noIntro true --es theme light
+shot kacheln --es view kacheln --es theme dark
 shot liste --es view list --es theme light
 shot abholen --es view syncing --es theme light
 shot kopf-offen --es view kopf-offen --es theme light

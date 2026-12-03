@@ -312,13 +312,16 @@
         </Grid>
 
         <!-- Trennlinie zum Ziehen: Breite der Liste anpassen, Doppelklick stellt den Standard wieder her. -->
-        <local:SplitterBar x:Name="Splitter" Grid.Column="1" Width="9" Margin="-4,0,-4,0" Background="Transparent"
+        <local:SplitterBar x:Name="Splitter" Grid.Column="1" Width="14" Margin="-7,0,-6,0" Background="Transparent"
                            Canvas.ZIndex="1" DoubleTapped="Splitter_DoubleTapped" PointerCanceled="Splitter_PointerReleased"
                            PointerCaptureLost="Splitter_PointerReleased" PointerEntered="Splitter_PointerEntered"
                            PointerExited="Splitter_PointerExited" PointerMoved="Splitter_PointerMoved"
                            PointerPressed="Splitter_PointerPressed" PointerReleased="Splitter_PointerReleased"
                            ToolTipService.ToolTip="Ziehen, um die Breite zu ändern">
             <Rectangle x:Name="SplitterLine" Width="1" HorizontalAlignment="Center" Fill="{ThemeResource M42Separator}" />
+            <!-- Kleine Griffmarke in der Mitte: zeigt, dass sich hier ziehen lässt. -->
+            <Rectangle x:Name="SplitterGrip" Width="4" Height="34" RadiusX="2" RadiusY="2" HorizontalAlignment="Center"
+                       VerticalAlignment="Center" Fill="{ThemeResource M42Separator}" IsHitTestVisible="False" />
         </local:SplitterBar>
 
         <local:ReaderView x:Name="Reader" Grid.Column="2" />

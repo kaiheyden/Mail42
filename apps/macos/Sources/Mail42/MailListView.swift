@@ -266,13 +266,19 @@ struct MailListView: View {
                 .frame(width: 32, height: 28)
                 .help("Sortieren und Ansicht")
             }
-            HStack(spacing: 6) {
-                chip(model.otherCount > 0 ? "Fokus" : "Alle", "all", p)
-                if model.otherCount > 0 {
-                    chip("Sonstige \(model.otherCount)", "other", p).help("Newsletter und Werbung")
+            if model.key != "everything" { listSearch(p) }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    if model.otherCount > 0 {
+                        chip("Alle", "everything", p).help("Alle Mails, auch Newsletter und Werbung")
+                        chip("Fokus", "all", p).help("Ohne Newsletter und Werbung")
+                        chip("Sonstige \(model.otherCount)", "other", p).help("Newsletter und Werbung")
+                    } else {
+                        chip("Alle", "all", p)
+                    }
+                    chip("Ungelesen", "unread", p)
+                    chip("Wichtig", "important", p)
                 }
-                chip("Ungelesen", "unread", p)
-                chip("Wichtig", "important", p)
             }
             if model.searching { searchFilters(p) }
             // Mehrere Mails markieren: Kreis vorn an jeder Mail (erscheint beim Überfahren),
@@ -359,6 +365,28 @@ struct MailListView: View {
         Text(title).font(Fonts.ui(12, active ? .semibold : .regular))
             .foregroundColor(active ? p.textPrimary : p.textSecondary)
             .lineLimit(1)
+    }
+
+    /// Suchfeld über der Liste: sucht nur im geöffneten Ordner, schon beim Tippen.
+    private func listSearch(_ p: Palette) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass").font(.system(size: 11.5)).foregroundColor(p.textTertiary)
+            TextField("In \(model.title.isEmpty ? "diesem Ordner" : model.title) suchen", text: $model.localSearch)
+                .textFieldStyle(.plain)
+                .font(Fonts.ui(12.5))
+                .foregroundColor(p.textPrimary)
+                .onChange(of: model.localSearch) { _ in model.localSearchChanged() }
+                .onExitCommand { model.localSearch = "" }
+            if !model.localSearch.isEmpty {
+                Button { model.localSearch = "" } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 12)).foregroundColor(p.textTertiary)
+                }
+                .buttonStyle(.plain)
+                .help("Suche leeren")
+            }
+        }
+        .padding(.horizontal, 10).frame(height: 28)
+        .background(RoundedRectangle(cornerRadius: 7).fill(p.surface))
     }
 
     private func chipLabel(_ title: String, active: Bool, _ p: Palette) -> some View {

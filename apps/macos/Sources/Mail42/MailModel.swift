@@ -62,6 +62,26 @@ final class MailListModel: ObservableObject {
     private(set) var items: [MailRow] = []
     private var search: String?
     var searching: Bool { search != nil }
+    /// Suchfeld über der Liste: sucht nur in diesem Ordner.
+    @Published var localSearch = ""
+    private var localSearchTask: Task<Void, Never>?
+
+    /// Text im Suchfeld der Liste hat sich geändert: kurz warten (Tippen), dann in diesem Ordner suchen.
+    func localSearchChanged() {
+        localSearchTask?.cancel()
+        let text = localSearch.trimmingCharacters(in: .whitespaces)
+        localSearchTask = Task {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            if Task.isCancelled { return }
+            search = text.isEmpty ? nil : text
+            if search == nil {
+                withAttachment = false
+                period = ""; periodTitle = ""; searchSender = ""; searchAccountTitle = ""
+                searchAccount = 0
+            }
+            await refresh(replaceSelection: true, rebuild: true)
+        }
+    }
 
     // Suche eingrenzen (nur in der Trefferliste): wird an den Suchtext gehängt, so wie der Kern ihn versteht.
     @Published var withAttachment = false
@@ -119,9 +139,16 @@ final class MailListModel: ObservableObject {
     /// Postfach zeigen. `search` kommt aus dem Suchfeld der Titelleiste.
     func load(_ key: String, select: Int64 = 0, search: String? = nil) async {
         let other = key != self.key
-        if other { filter = "all" }
+        if other {
+            filter = "all"
+            localSearchTask?.cancel()
+            localSearch = ""
+        }
         self.key = key
         self.search = (search?.isEmpty ?? true) ? nil : search
+        if self.search == nil && !localSearch.trimmingCharacters(in: .whitespaces).isEmpty {
+            self.search = localSearch.trimmingCharacters(in: .whitespaces)
+        }
         if self.search == nil {
             withAttachment = false
             period = ""; periodTitle = ""; searchSender = ""; searchAccountTitle = ""
@@ -186,6 +213,7 @@ final class MailListModel: ObservableObject {
         case "unread": list = all.filter(\.unread)
         case "important": list = all.filter(\.row.important)
         case "other": list = all.filter(\.row.bulk)
+        case "everything": list = all
         default: list = other > 0 ? all.filter { !$0.row.bulk } : all
         }
         var section: (MailRow) -> String = { $0.row.section }

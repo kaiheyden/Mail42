@@ -87,6 +87,12 @@ final class AppModel: ObservableObject {
     @Published var accountEmails: [Int64: String] = [:]
     /// Hinterlegtes Anbieterzeichen je Konto aus dem Kern: "google", "microsoft", "strato", "klug" oder leer.
     @Published var accountBrands: [Int64: String] = [:]
+    /// „Konto wählen“: fährt unter dem schwarzen Kopf herunter (Klick aufs Kontologo).
+    @Published var accountPanel = false
+
+    func toggleAccountPanel() {
+        withAnimation(animationsEnabled && playful ? .spring(response: 0.36, dampingFraction: 0.86) : nil) { accountPanel.toggle() }
+    }
     @Published var expanded: Set<String> = []
     @Published var sidebarCollapsed = false
     @Published var sidebarBlack = false

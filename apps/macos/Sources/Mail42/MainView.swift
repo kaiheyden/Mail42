@@ -24,6 +24,15 @@ struct MainView: View {
                         HomeView(model: app.home)
                             .transition(.opacity)
                     }
+                    if app.accountPanel {
+                        Color.black.opacity(0.38)
+                            .contentShape(Rectangle())
+                            .onTapGesture { app.toggleAccountPanel() }
+                            .transition(.opacity)
+                        AccountPanel()
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
                 }
                 .background(p.background)
                 .clipShape(TopRounded(radius: 14))
@@ -190,9 +199,8 @@ struct AccountSwitcher: View {
     var body: some View {
         let p = palette
         let now = current
-        // Nur das Logo (Kai, 03.12.2026): Ein Klick öffnet oder schließt die Ordner. Der Kontoname steht dann
-        // oben in der Seitenleiste und gleitet dort herein. Rechtsklick wechselt das Konto.
-        Button { app.toggleSidebar() } label: {
+        // Nur das Logo (Kai, 03.12.2026): Ein Klick lässt „Konto wählen“ von oben herunterfahren.
+        Button { app.toggleAccountPanel() } label: {
             Group {
                 if let now {
                     AccountMark(title: now.title, color: now.color, logo: now.logo,
@@ -204,7 +212,7 @@ struct AccountSwitcher: View {
             .frame(width: 30, height: 30).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(app.sidebarCollapsed ? "Ordner zeigen (Rechtsklick: Konto wechseln)" : "Ordner ausblenden (Rechtsklick: Konto wechseln)")
+        .help("Konto wählen")
         .contextMenu {
             Button("Alle Konten") { app.navigate("all-inboxes") }
             Divider()
@@ -216,7 +224,7 @@ struct AccountSwitcher: View {
             Divider()
             Button("Konto hinzufügen …") { app.sheet = .addAccount }
         }
-        .accessibilityLabel("Ordner zeigen oder ausblenden")
+        .accessibilityLabel("Konto wählen")
     }
 
     /// Das Konto, in dem gerade ein Ordner offen ist (nil: alle Konten).
@@ -588,5 +596,173 @@ struct ModeSwitch: View {
         .help(fun ? "Panik-Modus: Intro, Pixelstaub und kleine Spiele sind an. Klick: seriöser Modus ohne Effekte."
                   : "Seriöser Modus: schlichtes Startbild, keine Effekte. Klick: Panik-Modus mit allem Verspielten.")
         .accessibilityLabel(fun ? "Panik-Modus, umschalten auf seriös" : "Seriöser Modus, umschalten auf Panik")
+    }
+}
+
+
+/// „Konto wählen“ (Kai, 03.12.2026, nach Vorlage): schwarze Leiste, die unter dem Kopf herunterfährt.
+/// Konten als dunkle Karten, das gewählte mit Rand und weichem Leuchten in seiner Farbe, am Ende
+/// „Konto hinzufügen“. Darunter die wichtigsten Ordner als Kapseln und „Alle Ordner“.
+struct AccountPanel: View {
+    @EnvironmentObject var app: AppModel
+
+    static func brandColor(_ brand: String, _ fallback: String) -> Color {
+        switch brand {
+        case "google": return Color(hex: "#4285F4")
+        case "microsoft": return Color(hex: "#00A4EF")
+        case "strato": return Color(hex: "#FF8800")
+        case "klug": return Color(hex: "#E30613")
+        default: return Color(hex: fallback.isEmpty ? "#8E9BC4" : fallback)
+        }
+    }
+
+    private static func providerName(_ email: String) -> String {
+        let domain = email.split(separator: "@").last.map { $0.lowercased() } ?? ""
+        if domain.hasPrefix("gmail.") || domain.hasPrefix("googlemail.") { return "Gmail" }
+        if ["outlook.", "hotmail.", "live."].contains(where: domain.hasPrefix) { return "Outlook" }
+        return ""
+    }
+
+    var body: some View {
+        let accounts = app.sections.filter { $0.accountId != 0 }
+        let current = AccountSwitcher.current(app) ?? accounts.first
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("KONTO WÄHLEN").font(Fonts.ui(11.5, .semibold)).tracking(2.4).foregroundColor(.white.opacity(0.6))
+                Spacer()
+                Button { app.toggleAccountPanel() } label: {
+                    Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundColor(.white.opacity(0.7))
+                        .frame(width: 28, height: 28).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
+                .help("Schließen (Esc)")
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(accounts, id: \.accountId) { section in
+                        card(section, selected: section.accountId == current?.accountId)
+                    }
+                    addCard
+                }
+                .padding(.vertical, 14).padding(.horizontal, 2)
+            }
+            .padding(.vertical, -14)
+            if let current {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(current.items.filter { $0.depth == 0 }.prefix(6), id: \.key) { item in
+                            chip(symbol(item.icon), item.title, count: item.icon == .inbox ? item.unread : 0,
+                                 active: item.key == app.currentKey) {
+                                app.navigate(item.key)
+                                app.toggleAccountPanel()
+                            }
+                        }
+                        chip("sidebar.left", "Alle Ordner", count: 0, active: false) {
+                            if app.sidebarCollapsed { app.toggleSidebar() }
+                            app.toggleAccountPanel()
+                        }
+                    }
+                }
+            }
+        }
+        .padding(EdgeInsets(top: 10, leading: 22, bottom: 20, trailing: 16))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(BottomRounded(radius: 26).fill(Color.black))
+        .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
+        .environment(\.colorScheme, .dark)
+    }
+
+    private func card(_ section: SidebarSection, selected: Bool) -> some View {
+        let id = section.accountId
+        let email = app.accountEmails[id] ?? ""
+        let brand = app.accountBrands[id] ?? ""
+        let glow = Self.brandColor(brand, section.color)
+        let unread = section.items.first(where: { $0.icon == .inbox })?.unread ?? 0
+        let provider = Self.providerName(email)
+        let title = provider.isEmpty || provider.caseInsensitiveCompare(section.title) == .orderedSame
+            ? section.title : "\(section.title) · \(provider)"
+        return Button {
+            if let inbox = section.items.first { app.navigate(inbox.key) }
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top) {
+                    AccountMark(title: section.title, color: section.color, logo: section.logo, email: email, brand: brand, size: 26)
+                    Spacer()
+                    if unread > 0 {
+                        Text("\(unread)").font(Fonts.ui(13, .semibold)).foregroundColor(glow)
+                    }
+                }
+                Spacer(minLength: 14)
+                Text(title).font(Fonts.ui(14.5, .semibold)).foregroundColor(.white).lineLimit(1)
+                Text(email).font(Fonts.ui(12)).foregroundColor(.white.opacity(0.6)).lineLimit(1).truncationMode(.middle)
+                    .padding(.top, 2)
+            }
+            .padding(16)
+            .frame(width: 230, height: 118, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(hex: "#0E0E10")))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(selected ? glow.opacity(0.9) : Color.white.opacity(0.14), lineWidth: selected ? 1.5 : 1))
+            .shadow(color: selected ? glow.opacity(0.45) : .clear, radius: 14)
+            .contentShape(RoundedRectangle(cornerRadius: 18))
+        }
+        .buttonStyle(.plain)
+        .help(email)
+    }
+
+    private var addCard: some View {
+        Button {
+            app.toggleAccountPanel()
+            app.sheet = .addAccount
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                Image(systemName: "plus").font(.system(size: 18, weight: .medium)).foregroundColor(.white.opacity(0.75))
+                    .frame(height: 26)
+                Spacer(minLength: 14)
+                Text("Konto hinzufügen").font(Fonts.ui(14.5, .semibold)).foregroundColor(.white.opacity(0.85))
+                Text("Google oder andere").font(Fonts.ui(12)).foregroundColor(.white.opacity(0.5)).padding(.top, 2)
+            }
+            .padding(16)
+            .frame(width: 200, height: 118, alignment: .topLeading)
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(Color.white.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+            .contentShape(RoundedRectangle(cornerRadius: 18))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func chip(_ icon: String, _ title: String, count: UInt32, active: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                Image(systemName: icon).font(.system(size: 12))
+                Text(title).font(Fonts.ui(13)).lineLimit(1)
+                if count > 0 { Text("\(count)").font(Fonts.ui(12)).foregroundColor(.white.opacity(0.55)) }
+            }
+            .foregroundColor(.white)
+            .padding(.horizontal, 14).frame(height: 32)
+            .background(Capsule().fill(Color.white.opacity(active ? 0.06 : 0.08)))
+            .overlay(Capsule().stroke(active ? Color(hex: "#5B8CFF") : Color.white.opacity(0.12), lineWidth: active ? 1.5 : 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Unten gerundete Fläche (die herunterfahrende Leiste).
+struct BottomRounded: Shape {
+    var radius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - radius))
+        path.addArc(center: CGPoint(x: rect.maxX - radius, y: rect.maxY - radius), radius: radius,
+                    startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
+        path.addLine(to: CGPoint(x: rect.minX + radius, y: rect.maxY))
+        path.addArc(center: CGPoint(x: rect.minX + radius, y: rect.maxY - radius), radius: radius,
+                    startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
+        path.closeSubpath()
+        return path
     }
 }

@@ -3,6 +3,7 @@ using Mail42.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace Mail42.Views;
 
@@ -68,6 +69,116 @@ public static class EventDialog
         var reminder = new ComboBox { Header = "Erinnerung", MinWidth = 230 };
         foreach (var choice in reminders) reminder.Items.Add(choice.label);
         reminder.SelectedIndex = Math.Max(0, reminders.FindIndex(r => r.minutes == draft.reminderMinutes));
+        // Teilnehmer: eine ruhige Liste mit dem Stand der Antwort, darunter das Feld zum Hinzufügen.
+        var attendees = draft.attendees.ToList();
+        var people = new StackPanel { Spacing = 2 };
+        var addBox = new AutoSuggestBox { PlaceholderText = "Name oder Mailadresse, Eingabe fügt hinzu", Visibility = Ui.Visible(draft.canInvite) };
+        var peopleHead = new TextBlock { Text = draft.canInvite ? "Teilnehmer" : $"Teilnehmer · eingeladen von {draft.organizer}", Foreground = Ui.Brush(c.textPrimary) };
+        var peoplePanel = new StackPanel { Spacing = 6, Visibility = Ui.Visible(draft.canInvite || attendees.Count > 0) };
+        peoplePanel.Children.Add(peopleHead);
+        peoplePanel.Children.Add(people);
+        peoplePanel.Children.Add(addBox);
+        ContentDialog? dialogRef = null;
+        void DrawPeople()
+        {
+            people.Children.Clear();
+            for (var i = 0; i < attendees.Count; i++)
+            {
+                var person = attendees[i];
+                var row = new Grid { ColumnSpacing = 10, MinHeight = 30 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var who = new TextBlock { FontSize = 13, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+                if (person.name.Length > 0)
+                {
+                    who.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = person.name, Foreground = Ui.Brush(c.textPrimary) });
+                    who.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "  " + person.email, Foreground = Ui.Brush(c.textSecondary) });
+                }
+                else
+                {
+                    who.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = person.email, Foreground = Ui.Brush(c.textPrimary) });
+                }
+                row.Children.Add(who);
+                var state = new TextBlock
+                {
+                    Text = person.statusLabel.Length > 0 ? person.statusLabel : "Wird eingeladen",
+                    FontSize = 12,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Foreground = person.status switch
+                    {
+                        "accepted" => Ui.Brush("#22A06B"),
+                        "declined" => Ui.Brush(c.danger),
+                        _ => Ui.Brush(c.textSecondary),
+                    },
+                };
+                AutomationProperties.SetAutomationId(state, "EventAttendeeState" + i);
+                Grid.SetColumn(state, 1);
+                row.Children.Add(state);
+                if (draft.canInvite)
+                {
+                    var remove = new Button
+                    {
+                        Content = new FontIcon { Glyph = "\uE711", FontSize = 9, Foreground = Ui.Brush(c.textSecondary) },
+                        Width = 26,
+                        Height = 26,
+                        MinHeight = 26,
+                        MinWidth = 26,
+                        Padding = new Thickness(0),
+                        CornerRadius = new CornerRadius(13),
+                        BorderThickness = new Thickness(0),
+                        Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                    };
+                    AutomationProperties.SetAutomationId(remove, "EventAttendeeRemove" + i);
+                    AutomationProperties.SetName(remove, person.email + " entfernen");
+                    ToolTipService.SetToolTip(remove, "Entfernen");
+                    remove.Click += (_, _) =>
+                    {
+                        attendees.Remove(person);
+                        DrawPeople();
+                    };
+                    Grid.SetColumn(remove, 2);
+                    row.Children.Add(remove);
+                }
+                people.Children.Add(row);
+            }
+            // Mit Teilnehmern geht beim Speichern Post raus: Das soll der Knopf sagen.
+            if (dialogRef != null && draft.canInvite) dialogRef.PrimaryButtonText = attendees.Count > 0 ? "Speichern und senden" : "Speichern";
+        }
+        // Nimmt, was im Feld steht, in die Liste auf: mehrere Adressen mit Komma oder Semikolon getrennt.
+        void AddTyped(string text)
+        {
+            foreach (var part in text.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (attendees.Any(a => part.Contains(a.email, StringComparison.OrdinalIgnoreCase))) continue;
+                attendees.Add(new Attendee(name: "", email: part, status: "", statusLabel: ""));
+            }
+            addBox.Text = "";
+            DrawPeople();
+        }
+        addBox.TextChanged += async (sender, args) =>
+        {
+            if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+            var token = sender.Text.Trim();
+            if (token.Length < 2)
+            {
+                sender.ItemsSource = null;
+                return;
+            }
+            try
+            {
+                var found = await AppCore.Run(en => en.SuggestContacts(token));
+                if (sender.Text.Trim() == token) sender.ItemsSource = found;
+            }
+            catch (Exception e)
+            {
+                Log.Write("Teilnehmer vorschlagen: " + e.Message);
+            }
+        };
+        addBox.QuerySubmitted += (_, args) => AddTyped(args.ChosenSuggestion as string ?? args.QueryText);
+        AutomationProperties.SetAutomationId(addBox, "EventAttendeeAdd");
+        AutomationProperties.SetName(addBox, "Teilnehmer hinzufügen");
+
         var notes = new TextBox { Header = "Notizen", Text = draft.notes.Replace("\n", "\r"), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 96 };
         ScrollViewer.SetVerticalScrollBarVisibility(notes, ScrollBarVisibility.Auto);
         var status = new TextBlock { FontSize = 12.5, Foreground = Ui.Brush(c.danger), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
@@ -139,10 +250,14 @@ public static class EventDialog
         panel.Children.Add(title);
         panel.Children.Add(Row("Beginn", startDate, startTime));
         panel.Children.Add(Row("Ende", endDate, endTime));
-        panel.Children.Add(allDay);
+        var dayRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
+        allDay.MinWidth = 230;
+        dayRow.Children.Add(allDay);
+        dayRow.Children.Add(reminder);
+        panel.Children.Add(dayRow);
         panel.Children.Add(location);
+        panel.Children.Add(peoplePanel);
         panel.Children.Add(options);
-        panel.Children.Add(reminder);
         panel.Children.Add(notes);
         panel.Children.Add(status);
 
@@ -158,10 +273,19 @@ public static class EventDialog
             DefaultButton = ContentDialogButton.Primary,
         };
         dialog.Resources["ContentDialogMaxWidth"] = 640.0;
+        dialogRef = dialog;
+        DrawPeople();
         dialog.Opened += (_, _) =>
         {
             if (!existing) title.Focus(FocusState.Programmatic);
         };
+
+        // Nur wenn Post rausging oder etwas nicht geklappt hat, kommt eine kurze Meldung.
+        void Tell(SendOutcome outcome)
+        {
+            if (outcome.warning.Length > 0) App.Window?.ShowMessage($"{outcome.message}. {outcome.warning}");
+            else if (outcome.message.Contains(',')) App.Window?.ShowMessage(outcome.message);
+        }
 
         void Fail(ContentDialogButtonClickEventArgs args, Exception e)
         {
@@ -175,6 +299,8 @@ public static class EventDialog
             var wait = args.GetDeferral();
             try
             {
+                // Was noch im Feld steht, zählt mit.
+                if (draft.canInvite && addBox.Text.Trim().Length > 0) AddTyped(addBox.Text);
                 var day = allDay.IsOn;
                 var rule = repeat.SelectedIndex >= 0 && repeat.SelectedIndex < Repeats.Length ? Repeats[repeat.SelectedIndex].Rule : draft.repeat;
                 var filled = draft with
@@ -188,9 +314,11 @@ public static class EventDialog
                     repeat = rule,
                     reminderMinutes = reminder.SelectedIndex >= 0 && reminder.SelectedIndex < reminders.Count ? reminders[reminder.SelectedIndex].minutes : draft.reminderMinutes,
                     calendarId = calendar.SelectedIndex >= 0 && calendar.SelectedIndex < calendars.Count ? calendars[calendar.SelectedIndex].id : draft.calendarId,
+                    attendees = attendees,
                 };
-                await AppCore.Run(en => en.SaveEvent(filled));
+                var outcome = await AppCore.Run(en => en.SaveEventAndInvite(filled));
                 changed = true;
+                Tell(outcome);
             }
             catch (Exception e)
             {
@@ -206,8 +334,9 @@ public static class EventDialog
             var wait = args.GetDeferral();
             try
             {
-                await AppCore.Run(en => en.DeleteEvent(draft.id));
+                var outcome = await AppCore.Run(en => en.DeleteEventAndCancel(draft.id));
                 changed = true;
+                Tell(outcome);
             }
             catch (Exception e)
             {

@@ -1141,7 +1141,7 @@ try {
             Need (Wait-For { if ((Week-Days).Count -eq 7) { $true } } 8) "Die Wochenansicht zeigt keine sieben Tage" | Out-Null
             $week = Cal-Title
             if ($week -eq $month -or $week -notlike "*–*") { throw "Die Wochenansicht hat keinen Wochentitel: '$week'" }
-            $lunch = Need (Wait-For { Week-Events | Where-Object { $_.Current.Name -like "Mittag mit Thomas*" } | Select-Object -First 1 } 8) "In der Woche fehlt der Beispieltermin von heute"
+            $lunch = Need (Wait-For { (Week-Events) | Where-Object { $_.Current.Name -like "Mittag mit Thomas*" } | Select-Object -First 1 } 8) "In der Woche fehlt der Beispieltermin von heute"
             Start-Sleep -Milliseconds 600
             Save-Shot "kalender-woche.png"
             # Ein Klick auf den Termin öffnet ihn.
@@ -1158,7 +1158,7 @@ try {
             # Tag: ein einzelner Tag, wieder mit dem Termin von heute.
             Click (Need (Find-One (ById "CalendarModeDay") $script:Main) "Im Kalender fehlt 'Tag'")
             Need (Wait-For { if ((Week-Days).Count -eq 1) { $true } } 8) "Die Tagesansicht zeigt nicht genau einen Tag" | Out-Null
-            Need (Wait-For { Week-Events | Where-Object { $_.Current.Name -like "Mittag mit Thomas*" } | Select-Object -First 1 } 8) "Am Tag fehlt der Beispieltermin von heute" | Out-Null
+            Need (Wait-For { (Week-Events) | Where-Object { $_.Current.Name -like "Mittag mit Thomas*" } | Select-Object -First 1 } 8) "Am Tag fehlt der Beispieltermin von heute" | Out-Null
             $day = Cal-Title
             Start-Sleep -Milliseconds 600
             Save-Shot "kalender-tag.png"
@@ -1174,6 +1174,11 @@ try {
             Need (Wait-For { if ((Week-Days).Count -eq 1 -and (Cal-Title) -eq $label) { $true } } 8) "Der Klick auf die Zahl eines Tages zeigt nicht diesen Tag ('$label')" | Out-Null
         }
         finally {
+            # Ein noch offener Termin würde alle späteren Tests blockieren.
+            if (Find-One (ById "EventTitle") $script:Main) {
+                $cancel = Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main
+                if ($cancel) { Click $cancel; Start-Sleep -Milliseconds 600 }
+            }
             # Die späteren Tests erwarten den Monat.
             $back = Find-One (ById "CalendarModeMonth") $script:Main
             if ($back) { Click $back }
@@ -1240,9 +1245,69 @@ try {
             Need (Wait-For { if ($null -eq (Card "Erinnerung Zwei")) { $true } } 8) "Nach 'OK' bleibt die Erinnerung stehen" | Out-Null
         }
         finally {
+            if (Find-One (ById "EventTitle") $script:Main) {
+                $cancel = Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main
+                if ($cancel) { Click $cancel; Start-Sleep -Milliseconds 600 }
+            }
             Remove-Event "Erinnerung Eins"
             Remove-Event "Erinnerung Zwei"
         }
+    }
+
+    Test "Kalender: Teilnehmer einladen, Stand sehen, absagen" {
+        function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
+        function Agenda-Entry([string]$like) {
+            foreach ($b in $script:Main.FindAll($Scope::Descendants, (ByType $Type::Button))) {
+                if ($b.Current.AutomationId -like "AgendaEvent*" -and $b.Current.Name -like $like) { return $b }
+            }
+            return $null
+        }
+        function Primary([string]$name) { Find-One (Both (ByType $Type::Button) (ByName $name)) $script:Main }
+        Open-Nav "calendar"
+        Click (Need (Wait-For { Find-One (ById "CalendarAdd") $script:Main } 10) "Im Kalender fehlt 'Neuer Termin'")
+        $field = Need (Wait-For { Find-One (ById "EventTitle") $script:Main } 8) "Der Dialog für den neuen Termin geht nicht auf"
+        try {
+            Set-Value $field "Abnahme Klicktest"
+            # Das Feld für Teilnehmer: Was beim Speichern noch drinsteht, wird eingeladen.
+            $add = Need (Find-One (ById "EventAttendeeAdd") $script:Main) "Im Termin-Dialog fehlt das Feld für Teilnehmer"
+            $edit = $add.FindFirst($Scope::Descendants, (ByType $Type::Edit))
+            if (-not $edit) { $edit = $add }
+            Set-Value $edit "Anna Schmidt <anna.schmidt@bau-schmidt.example>, t.weber@example.org"
+            Start-Sleep -Milliseconds 300
+            Click (Need (Primary "Speichern") "Im Termin-Dialog fehlt 'Speichern'")
+            $entry = Need (Wait-For { Agenda-Entry "Abnahme Klicktest*" } 10) "Der Termin mit Teilnehmern steht nicht unter 'Als Nächstes'"
+
+            # Wieder öffnen: Beide stehen drin, noch ohne Antwort, und der Knopf sagt, dass Post rausgeht.
+            Click $entry
+            Need (Wait-For { Find-One (ById "EventTitle") $script:Main } 8) "Der Termin lässt sich nicht öffnen" | Out-Null
+            $state = Need (Wait-For { Find-One (ById "EventAttendeeState1") $script:Main } 6) "Im Termin stehen nicht beide Teilnehmer"
+            if ((Name-Of $state) -ne "Noch keine Antwort") { throw "Der Stand des Teilnehmers heißt '$(Name-Of $state)' statt 'Noch keine Antwort'" }
+            Need (Primary "Speichern und senden") "Mit Teilnehmern heißt der Knopf nicht 'Speichern und senden'" | Out-Null
+            Start-Sleep -Milliseconds 300
+            Save-Shot "termin-teilnehmer.png"
+            # Einen entfernen, dann den anderen: Ohne Teilnehmer heißt der Knopf wieder 'Speichern'.
+            Click (Need (Find-One (ById "EventAttendeeRemove1") $script:Main) "Am Teilnehmer fehlt 'Entfernen'")
+            Need (Wait-For { if (-not (Find-One (ById "EventAttendeeState1") $script:Main)) { $true } } 6) "Der entfernte Teilnehmer steht noch in der Liste" | Out-Null
+            Click (Need (Find-One (ById "EventAttendeeRemove0") $script:Main) "Am Teilnehmer fehlt 'Entfernen'")
+            Need (Wait-For { Primary "Speichern" } 6) "Ohne Teilnehmer heißt der Knopf nicht wieder 'Speichern'" | Out-Null
+            # Nicht speichern: Die Einladung bleibt, wie sie war.
+            Click (Need (Primary "Abbrechen") "Im Termin-Dialog fehlt 'Abbrechen'")
+            Need (Wait-For { if (-not (Find-One (ById "EventTitle") $script:Main)) { $true } } 6) "Der Termin-Dialog schließt sich nicht" | Out-Null
+
+            # Löschen sagt den Teilnehmern ab.
+            Click (Need (Agenda-Entry "Abnahme Klicktest*") "Der Termin ist verschwunden")
+            Need (Wait-For { Find-One (ById "EventAttendeeState1") $script:Main } 8) "Nach dem Abbrechen fehlen die Teilnehmer" | Out-Null
+            Click (Need (Primary "Löschen") "Im Termin-Dialog fehlt 'Löschen'")
+            Need (Wait-For { if (-not (Agenda-Entry "Abnahme Klicktest*")) { $true } } 8) "Der gelöschte Termin steht noch im Kalender" | Out-Null
+        }
+        finally {
+            if (Find-One (ById "EventTitle") $script:Main) {
+                $cancel = Primary "Abbrechen"
+                if ($cancel) { Click $cancel; Start-Sleep -Milliseconds 600 }
+            }
+        }
+        # Die Einladung und die Absage liegen unter 'Gesendet' (das Demo-Postfach verschickt nicht wirklich).
+        if ($app.HasExited) { throw "Mail42 ist beim Einladen abgestürzt (Exitcode $($app.ExitCode))" }
     }
 
     Test "Kalender und Kontakte: Server verbinden zeigt klare Meldungen" {

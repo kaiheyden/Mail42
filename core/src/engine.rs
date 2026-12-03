@@ -2404,14 +2404,248 @@ impl MailEngine {
     /// Ein bestehender Termin zum Bearbeiten. Bei Serien ist es immer die ganze Serie.
     pub fn edit_event(&self, event_id: i64) -> Result<EventDraft> {
         let s = self.store();
-        Ok(crate::calendar::draft_of(&crate::calendar::get(
-            &s, event_id,
-        )?))
+        Ok(crate::calendar::draft_of(
+            &crate::calendar::get(&s, event_id)?,
+            &s.own_addresses()?,
+        ))
     }
 
-    /// Speichert den Termin und gibt seine Nummer zurück.
+    /// Speichert den Termin und gibt seine Nummer zurück. Einladungen gehen dabei nicht raus;
+    /// dafür ist [`MailEngine::save_event_and_invite`] da.
     pub fn save_event(&self, draft: EventDraft) -> Result<i64> {
-        crate::calendar::save(&self.store(), &draft)
+        let s = self.store();
+        let me = Self::inviter(&s, "")?.map(|a| crate::calendar::Person {
+            name: a.name.trim().to_string(),
+            email: a.email.to_lowercase(),
+            status: String::new(),
+        });
+        crate::calendar::save_as(&s, &draft, me.as_ref())
+    }
+
+    /// Speichert den Termin und schreibt den Teilnehmern: neue bekommen die Einladung, bei geänderter
+    /// Zeit, geändertem Ort oder Titel alle die Aktualisierung, Ausgeladene eine Absage.
+    /// Ohne Teilnehmer ist es dasselbe wie [`MailEngine::save_event`].
+    pub fn save_event_and_invite(&self, draft: EventDraft) -> Result<SendOutcome> {
+        use crate::calendar as cal;
+        let before = if draft.id != 0 {
+            Some(cal::get(&self.store(), draft.id)?)
+        } else {
+            None
+        };
+        let id = self.save_event(draft)?;
+        let (after, own) = {
+            let s = self.store();
+            (cal::get(&s, id)?, s.own_addresses()?)
+        };
+        let saved = |extra: &str| SendOutcome {
+            message: format!("Gespeichert{extra}"),
+            warning: String::new(),
+        };
+        let was: Vec<cal::Person> = before
+            .as_ref()
+            .filter(|b| cal::is_own(&b.ev, &own))
+            .map(|b| b.ev.attendees.clone())
+            .unwrap_or_default();
+        if !cal::is_own(&after.ev, &own) || (after.ev.attendees.is_empty() && was.is_empty()) {
+            return Ok(saved(""));
+        }
+        let organizer = if after.ev.organizer.email.is_empty() {
+            before
+                .as_ref()
+                .map(|b| b.ev.organizer.email.clone())
+                .unwrap_or_default()
+        } else {
+            after.ev.organizer.email.clone()
+        };
+        let Some(account) = Self::inviter(&self.store(), &organizer)? else {
+            return Ok(SendOutcome {
+                message: "Gespeichert".into(),
+                warning: "Ohne Mailkonto gehen keine Einladungen raus.".into(),
+            });
+        };
+        let changed = before.as_ref().is_none_or(|b| {
+            (b.ev.start, b.ev.end, b.ev.all_day) != (after.ev.start, after.ev.end, after.ev.all_day)
+                || b.ev.title != after.ev.title
+                || b.ev.location != after.ev.location
+                || b.ev.notes != after.ev.notes
+                || b.ev.rrule != after.ev.rrule
+        });
+        let has = |list: &[cal::Person], p: &cal::Person| list.iter().any(|x| x.email == p.email);
+        let fresh: Vec<cal::Person> = after
+            .ev
+            .attendees
+            .iter()
+            .filter(|p| !has(&was, p))
+            .cloned()
+            .collect();
+        let known: Vec<cal::Person> = after
+            .ev
+            .attendees
+            .iter()
+            .filter(|p| has(&was, p))
+            .cloned()
+            .collect();
+        let gone: Vec<cal::Person> = was
+            .iter()
+            .filter(|p| !has(&after.ev.attendees, p))
+            .cloned()
+            .collect();
+        let now = chrono::Utc::now().timestamp();
+        let host = if account.name.trim().is_empty() {
+            account.email.clone()
+        } else {
+            account.name.trim().to_string()
+        };
+        let mut sent = 0usize;
+        let mut demo = false;
+        let mut problems: Vec<String> = Vec::new();
+        let mut post =
+            |to: &[cal::Person], ev: &cal::Ev, method: &str, subject: String, opening: String| {
+                if to.is_empty() {
+                    return;
+                }
+                let pairs: Vec<(String, String)> = to
+                    .iter()
+                    .map(|p| (p.name.clone(), p.email.clone()))
+                    .collect();
+                let result = compose::calendar_mail(
+                    &account,
+                    &pairs,
+                    &subject,
+                    &cal::invitation_text(ev, &opening),
+                    &cal::write_ics(ev, Some(method), now),
+                    method,
+                )
+                .and_then(|m| self.deliver_calendar(&account, &m));
+                match result {
+                    Ok(real) => {
+                        sent += to.len();
+                        demo |= !real;
+                    }
+                    Err(e) => problems.push(e.to_string()),
+                }
+            };
+        let request = after.ev.clone();
+        post(
+            &fresh,
+            &request,
+            "REQUEST",
+            format!("Einladung: {}", request.title),
+            format!("{host} lädt ein:"),
+        );
+        if changed {
+            post(
+                &known,
+                &request,
+                "REQUEST",
+                format!("Aktualisiert: {}", request.title),
+                format!("{host} hat den Termin geändert:"),
+            );
+        }
+        if !gone.is_empty() {
+            let mut cancel = request.clone();
+            cancel.cancelled = true;
+            cancel.attendees = gone.clone();
+            if cancel.organizer.email.is_empty() {
+                cancel.organizer = cal::Person {
+                    name: account.name.trim().to_string(),
+                    email: account.email.to_lowercase(),
+                    status: String::new(),
+                };
+            }
+            post(
+                &gone,
+                &cancel,
+                "CANCEL",
+                format!("Abgesagt: {}", cancel.title),
+                format!("{host} hat dich von diesem Termin ausgeladen:"),
+            );
+        }
+        let people = |n: usize| {
+            if n == 1 {
+                "1 Person".to_string()
+            } else {
+                format!("{n} Personen")
+            }
+        };
+        let mut warning = problems.join(" ");
+        if demo && warning.is_empty() {
+            warning = "Das Demo-Postfach verschickt die Einladung nicht wirklich.".into();
+        }
+        Ok(SendOutcome {
+            message: if sent > 0 {
+                format!("Gespeichert, {} benachrichtigt", people(sent))
+            } else {
+                "Gespeichert".into()
+            },
+            warning,
+        })
+    }
+
+    /// Löscht den Termin. Hat man selbst dazu eingeladen, bekommen die Teilnehmer eine Absage.
+    pub fn delete_event_and_cancel(&self, event_id: i64) -> Result<SendOutcome> {
+        use crate::calendar as cal;
+        let (st, own) = {
+            let s = self.store();
+            (cal::get(&s, event_id)?, s.own_addresses()?)
+        };
+        cal::delete(&self.store(), event_id)?;
+        let deleted = SendOutcome {
+            message: "Gelöscht".into(),
+            warning: String::new(),
+        };
+        if st.ev.attendees.is_empty()
+            || st.ev.organizer.email.is_empty()
+            || !cal::is_own(&st.ev, &own)
+        {
+            return Ok(deleted);
+        }
+        let Some(account) = Self::inviter(&self.store(), &st.ev.organizer.email)? else {
+            return Ok(deleted);
+        };
+        let mut cancel = st.ev.clone();
+        cancel.cancelled = true;
+        cancel.sequence += 1;
+        let host = if account.name.trim().is_empty() {
+            account.email.clone()
+        } else {
+            account.name.trim().to_string()
+        };
+        let pairs: Vec<(String, String)> = cancel
+            .attendees
+            .iter()
+            .map(|p| (p.name.clone(), p.email.clone()))
+            .collect();
+        let now = chrono::Utc::now().timestamp();
+        let result = compose::calendar_mail(
+            &account,
+            &pairs,
+            &format!("Abgesagt: {}", cancel.title),
+            &cal::invitation_text(&cancel, &format!("{host} hat diesen Termin abgesagt:")),
+            &cal::write_ics(&cancel, Some("CANCEL"), now),
+            "CANCEL",
+        )
+        .and_then(|m| self.deliver_calendar(&account, &m));
+        let n = pairs.len();
+        let people = if n == 1 {
+            "1 Person".to_string()
+        } else {
+            format!("{n} Personen")
+        };
+        Ok(match result {
+            Ok(real) => SendOutcome {
+                message: format!("Gelöscht, Absage an {people} gesendet"),
+                warning: if real {
+                    String::new()
+                } else {
+                    "Das Demo-Postfach verschickt die Absage nicht wirklich.".into()
+                },
+            },
+            Err(e) => SendOutcome {
+                message: "Gelöscht".into(),
+                warning: format!("Die Absage ging nicht raus: {e}"),
+            },
+        })
     }
 
     /// Löscht den Termin (bei Serien die ganze Serie).
@@ -2945,6 +3179,58 @@ fn invite_key(uid: &str) -> String {
 }
 
 impl MailEngine {
+    /// Das Konto, das Einladungen verschickt: das mit der Adresse des Einladenden, sonst das erste.
+    fn inviter(s: &Store, organizer: &str) -> Result<Option<crate::store::AccountRow>> {
+        let accounts = s.accounts()?;
+        Ok(accounts
+            .iter()
+            .find(|a| !organizer.is_empty() && a.email.eq_ignore_ascii_case(organizer))
+            .or_else(|| accounts.first())
+            .cloned())
+    }
+
+    /// Verschickt eine Kalendermail und legt sie unter „Gesendet“ ab. true = wirklich gesendet,
+    /// false = Demo-Postfach (nur abgelegt).
+    fn deliver_calendar(
+        &self,
+        account: &crate::store::AccountRow,
+        message: &lettre::Message,
+    ) -> Result<bool> {
+        let bytes = message.formatted();
+        if account.kind != AccountKind::Imap {
+            let s = self.store();
+            if let Some(sent) = s
+                .folders(account.id)?
+                .into_iter()
+                .find(|f| f.role == FolderRole::Sent)
+            {
+                let parsed = mime::summarize(&bytes, chrono::Utc::now().timestamp());
+                s.insert_message(
+                    account.id,
+                    sent.id,
+                    &crate::store::NewMessage {
+                        uid: s.next_local_uid(sent.id)?,
+                        parsed: &parsed,
+                        seen: true,
+                        flagged: false,
+                        answered: false,
+                        keywords: &[],
+                        raw: Some(&bytes),
+                    },
+                )?;
+            }
+            return Ok(false);
+        }
+        let credential = {
+            let scope = self.store().scope();
+            oauth::credential(&self.store, &scope, account.id, &oauth::endpoints)?
+        };
+        compose::send_smtp(account, &credential, message)?;
+        let free = self.sync_lock.try_lock();
+        let _ = imap_sync::file_sent(&self.store, account, &bytes, None, free.is_ok());
+        Ok(true)
+    }
+
     /// Die Einladung in einer Mail, für die Karte über dem Text.
     fn invitation_of(&self, row: &MsgRow, raw: &[u8]) -> Option<Invitation> {
         use crate::calendar as cal;
@@ -2965,6 +3251,10 @@ impl MailEngine {
             "REPLY" => InviteKind::Reply,
             _ => InviteKind::Info,
         };
+        if kind == InviteKind::Reply {
+            // Die Antwort steht ab jetzt auch im eigenen Termin. Klappt das nicht, bleibt die Karte trotzdem lesbar.
+            let _ = cal::apply_reply(&s, ev);
+        }
         let cancelled = kind == InviteKind::Cancel || ev.cancelled;
         let status_text = if cancelled {
             "Der Termin wurde abgesagt.".to_string()
@@ -4118,6 +4408,141 @@ mod tests {
         assert!(drafts.mailbox_key.starts_with("folder:"));
         assert!(home.chips.iter().any(|c| c.title == "Kunde" && c.count > 0));
         assert_eq!(e.intro().answer, "42");
+    }
+
+    #[test]
+    fn inviting_updating_and_cancelling_writes_to_the_attendees() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let sidebar = e.sidebar().unwrap();
+        let sent_key = sidebar
+            .iter()
+            .flat_map(|s| s.items.iter())
+            .find(|i| i.title == "Gesendet")
+            .unwrap()
+            .key
+            .clone();
+        let mails = |prefix: &str| -> Vec<String> {
+            // Erst die Liste holen, dann den Speicher sperren: beides zugleich würde sich gegenseitig blockieren.
+            let list = e.messages(sent_key.clone(), None).unwrap();
+            let s = e.store();
+            list.into_iter()
+                .filter(|m| m.subject.starts_with(prefix))
+                .map(|m| {
+                    // Kopfzeilen der Mail und dahinter der entschlüsselte Kalenderteil.
+                    let raw = s.raw(m.id).unwrap().unwrap();
+                    let head = String::from_utf8_lossy(&raw).into_owned();
+                    let ics = crate::calendar::invite_text(&raw).unwrap_or_default();
+                    format!("{head}\n{}", ics.replace("\r\n ", ""))
+                })
+                .collect()
+        };
+        let person = |email: &str| Attendee {
+            name: String::new(),
+            email: email.into(),
+            status: String::new(),
+            status_label: String::new(),
+        };
+
+        let mut draft = e.new_event(0).unwrap();
+        draft.title = "Abnahme Videoanlage".into();
+        draft.location = "Autohaus Berger".into();
+        draft.attendees = vec![
+            person("Anna Schmidt <Anna@Bau-Schmidt.example>"),
+            person("t.weber@example.org"),
+            person("anna@bau-schmidt.example"),
+        ];
+        let bad = EventDraft {
+            attendees: vec![person("kein at")],
+            ..draft.clone()
+        };
+        assert!(e.save_event_and_invite(bad).is_err());
+        let out = e.save_event_and_invite(draft.clone()).unwrap();
+        assert_eq!(out.message, "Gespeichert, 2 Personen benachrichtigt");
+        assert!(out.warning.contains("Demo"));
+        let first = mails("Einladung: Abnahme Videoanlage");
+        assert_eq!(first.len(), 1);
+        assert!(first[0].contains("method=REQUEST"));
+        assert!(first[0].contains("METHOD:REQUEST"));
+        assert!(first[0].contains("ORGANIZER"));
+        assert!(
+            first[0].contains("PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:anna@bau-schmidt.example")
+        );
+        assert!(first[0].contains("mailto:t.weber@example.org"));
+        assert!(
+            !first[0].contains("VALARM"),
+            "die eigene Erinnerung geht nicht mit"
+        );
+
+        let id = crate::calendar::find_uid(
+            &e.store(),
+            &crate::calendar::parse_ics(&first[0][first[0].find("BEGIN:VCALENDAR").unwrap()..])
+                .events[0]
+                .uid,
+        )
+        .unwrap()
+        .unwrap()
+        .id;
+        let mut again = e.edit_event(id).unwrap();
+        assert!(again.can_invite);
+        assert_eq!(again.attendees.len(), 2);
+        assert_eq!(again.attendees[0].name, "Anna Schmidt");
+        assert_eq!(again.attendees[0].status_label, "Noch keine Antwort");
+
+        // Anna sagt zu: Das steht danach im Termin.
+        let mut reply = crate::calendar::get(&e.store(), id).unwrap().ev;
+        reply.attendees = vec![crate::calendar::Person {
+            name: String::new(),
+            email: "anna@bau-schmidt.example".into(),
+            status: "ACCEPTED".into(),
+        }];
+        assert!(crate::calendar::apply_reply(&e.store(), &reply).unwrap());
+        assert!(!crate::calendar::apply_reply(&e.store(), &reply).unwrap());
+        assert_eq!(
+            e.edit_event(id).unwrap().attendees[0].status_label,
+            "Zugesagt"
+        );
+
+        // Nur die Erinnerung ändern: Niemand bekommt Post.
+        again = e.edit_event(id).unwrap();
+        again.reminder_minutes = 60;
+        assert_eq!(
+            e.save_event_and_invite(again.clone()).unwrap().message,
+            "Gespeichert"
+        );
+        // Eine Stunde später, Thomas raus, Jonas dazu: Aktualisierung, Absage, Einladung.
+        again = e.edit_event(id).unwrap();
+        again.start += 3600;
+        again.end += 3600;
+        again.attendees.retain(|a| a.email != "t.weber@example.org");
+        again.attendees.push(person("jonas@example.org"));
+        let out = e.save_event_and_invite(again).unwrap();
+        assert_eq!(out.message, "Gespeichert, 3 Personen benachrichtigt");
+        let update = mails("Aktualisiert: Abnahme");
+        assert_eq!(update.len(), 1);
+        assert!(
+            update[0].contains("mailto:anna@bau-schmidt.example")
+                && update[0].contains("PARTSTAT=ACCEPTED")
+        );
+        let cancel = mails("Abgesagt: Abnahme");
+        assert_eq!(cancel.len(), 1);
+        assert!(cancel[0].contains("METHOD:CANCEL") && cancel[0].contains("STATUS:CANCELLED"));
+        assert!(cancel[0].contains("mailto:t.weber@example.org") && !cancel[0].contains("jonas@"));
+        assert_eq!(mails("Einladung: Abnahme").len(), 2);
+
+        // Löschen sagt allen ab.
+        let out = e.delete_event_and_cancel(id).unwrap();
+        assert_eq!(out.message, "Gelöscht, Absage an 2 Personen gesendet");
+        assert_eq!(mails("Abgesagt: Abnahme").len(), 2);
+        assert!(e.edit_event(id).is_err());
+
+        // Ohne Teilnehmer bleibt alles still.
+        let mut alone = e.new_event(0).unwrap();
+        alone.title = "Allein".into();
+        assert_eq!(
+            e.save_event_and_invite(alone).unwrap().message,
+            "Gespeichert"
+        );
     }
 
     #[test]

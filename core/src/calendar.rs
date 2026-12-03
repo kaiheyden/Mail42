@@ -14,8 +14,8 @@ use rusqlite::{params, OptionalExtension};
 
 use crate::error::{Mail42Error, Result};
 use crate::model::{
-    AgendaDay, CalendarDay, CalendarEvent, CalendarInfo, CalendarMonth, CalendarWeek, EventDraft,
-    Reminder, ReminderChoice, RepeatRule, TimedEvent, WeekDay,
+    AgendaDay, Attendee, CalendarDay, CalendarEvent, CalendarInfo, CalendarMonth, CalendarWeek,
+    EventDraft, Reminder, ReminderChoice, RepeatRule, TimedEvent, WeekDay,
 };
 use crate::store::Store;
 
@@ -476,6 +476,9 @@ fn person_line(kind: &str, p: &Person, with_status: bool) -> String {
     }
     if with_status && !p.status.is_empty() {
         line.push_str(&format!(";PARTSTAT={}", p.status));
+        if p.status == "NEEDS-ACTION" {
+            line.push_str(";RSVP=TRUE");
+        }
     }
     line.push_str(&format!(":mailto:{}", p.email));
     line
@@ -1831,11 +1834,36 @@ pub(crate) fn new_draft(store: &Store, start: i64, now: DateTime<Local>) -> Resu
         notes: String::new(),
         repeat: RepeatRule::None,
         reminder_minutes: DEFAULT_REMINDER,
+        attendees: Vec::new(),
+        can_invite: true,
+        organizer: String::new(),
     })
 }
 
-pub(crate) fn draft_of(st: &Stored) -> EventDraft {
+/// Der Stand einer Antwort, wie ihn die Oberfläche zeigt.
+fn attendee_view(p: &Person) -> Attendee {
+    let (status, label) = match p.status.as_str() {
+        "ACCEPTED" => ("accepted", "Zugesagt"),
+        "TENTATIVE" => ("tentative", "Vielleicht"),
+        "DECLINED" => ("declined", "Abgesagt"),
+        _ => ("", "Noch keine Antwort"),
+    };
+    Attendee {
+        name: p.name.clone(),
+        email: p.email.clone(),
+        status: status.into(),
+        status_label: label.into(),
+    }
+}
+
+/// Lädt man selbst ein? Ja, wenn es keinen Einladenden gibt oder es eine eigene Adresse ist.
+pub(crate) fn is_own(ev: &Ev, own: &std::collections::HashSet<String>) -> bool {
+    ev.organizer.email.is_empty() || own.contains(&ev.organizer.email.to_lowercase())
+}
+
+pub(crate) fn draft_of(st: &Stored, own: &std::collections::HashSet<String>) -> EventDraft {
     let (start, end) = local_span(&st.ev);
+    let mine = is_own(&st.ev, own);
     EventDraft {
         id: st.id,
         calendar_id: st.calendar_id,
@@ -1855,11 +1883,59 @@ pub(crate) fn draft_of(st: &Stored) -> EventDraft {
             .ev
             .reminder
             .map_or(-1, |m| m.clamp(0, i32::MAX as i64) as i32),
+        attendees: st
+            .ev
+            .attendees
+            .iter()
+            // Man selbst steht als Einladender nicht noch einmal in der Liste.
+            .filter(|p| !(mine && p.email.eq_ignore_ascii_case(&st.ev.organizer.email)))
+            .map(attendee_view)
+            .collect(),
+        can_invite: mine,
+        organizer: if mine {
+            String::new()
+        } else {
+            st.ev.organizer.display()
+        },
     }
 }
 
-/// Speichert den Entwurf als neuen Termin oder ändert den bestehenden.
+/// Speichert den Entwurf als neuen Termin oder ändert den bestehenden (ohne einladende Person).
+#[cfg(test)]
 pub(crate) fn save(store: &Store, draft: &EventDraft) -> Result<i64> {
+    save_as(store, draft, None)
+}
+
+/// Eine Mailadresse aus der Eingabe: „Anna Schmidt <anna@example.org>“ oder nur die Adresse.
+fn typed_person(name: &str, email: &str) -> Result<Person> {
+    let raw = email.trim();
+    let (mut name, mut address) = (name.trim().to_string(), raw.to_string());
+    if let (Some(open), Some(close)) = (raw.rfind('<'), raw.rfind('>')) {
+        if open < close {
+            address = raw[open + 1..close].trim().to_string();
+            if name.is_empty() {
+                name = raw[..open].trim().trim_matches('"').trim().to_string();
+            }
+        }
+    }
+    let address = address.to_lowercase();
+    let ok = address.split_once('@').is_some_and(|(local, domain)| {
+        !local.is_empty() && domain.contains('.') && !address.contains(char::is_whitespace)
+    });
+    if !ok {
+        return Err(Mail42Error::InvalidInput(format!(
+            "„{raw}“ ist keine Mailadresse."
+        )));
+    }
+    Ok(Person {
+        name,
+        email: address,
+        status: "NEEDS-ACTION".into(),
+    })
+}
+
+/// Speichert den Entwurf. `me`: wer einlädt, falls der Termin Teilnehmer bekommt und noch niemand einlädt.
+pub(crate) fn save_as(store: &Store, draft: &EventDraft, me: Option<&Person>) -> Result<i64> {
     let title = draft.title.trim();
     if title.is_empty() {
         return Err(Mail42Error::InvalidInput(
@@ -1900,6 +1976,44 @@ pub(crate) fn save(store: &Store, draft: &EventDraft) -> Result<i64> {
     ev.location = draft.location.trim().to_string();
     ev.notes = draft.notes.replace("\r\n", "\n").trim().to_string();
     ev.reminder = (draft.reminder_minutes >= 0).then_some(draft.reminder_minutes as i64);
+    // Teilnehmer: nur wenn man selbst einlädt. Wer schon geantwortet hat, behält seine Antwort.
+    let own = store.own_addresses()?;
+    if is_own(&ev, &own) {
+        let mut list: Vec<Person> = Vec::new();
+        for a in &draft.attendees {
+            let mut p = typed_person(&a.name, &a.email)?;
+            if own.contains(&p.email) || list.iter().any(|x| x.email == p.email) {
+                continue;
+            }
+            if let Some(old) = ev
+                .attendees
+                .iter()
+                .find(|x| x.email.eq_ignore_ascii_case(&p.email))
+            {
+                p.status = if old.status.is_empty() {
+                    "NEEDS-ACTION".into()
+                } else {
+                    old.status.clone()
+                };
+                if p.name.is_empty() {
+                    p.name = old.name.clone();
+                }
+            }
+            list.push(p);
+        }
+        ev.attendees = list;
+        if ev.attendees.is_empty() {
+            ev.organizer = Person::default();
+        } else if ev.organizer.email.is_empty() {
+            if let Some(me) = me {
+                ev.organizer = Person {
+                    name: me.name.clone(),
+                    email: me.email.to_lowercase(),
+                    status: String::new(),
+                };
+            }
+        }
+    }
     ev.rrule = rrule_of(draft.repeat, &ev.rrule);
     if ev.rrule.is_empty() {
         ev.exdates.clear();
@@ -1930,6 +2044,66 @@ pub(crate) fn save(store: &Store, draft: &EventDraft) -> Result<i64> {
 }
 
 // ---------- Einladungen ----------
+
+/// Trägt die Antwort eines Teilnehmers in den eigenen Termin ein. Gibt true zurück, wenn sich etwas geändert hat.
+pub(crate) fn apply_reply(store: &Store, reply: &Ev) -> Result<bool> {
+    let Some(who) = reply.attendees.first() else {
+        return Ok(false);
+    };
+    let Some(mut st) = find_uid(store, &reply.uid)? else {
+        return Ok(false);
+    };
+    if !is_own(&st.ev, &store.own_addresses()?) {
+        return Ok(false);
+    }
+    let Some(entry) = st
+        .ev
+        .attendees
+        .iter_mut()
+        .find(|a| a.email.eq_ignore_ascii_case(&who.email))
+    else {
+        return Ok(false);
+    };
+    if who.status.is_empty() || entry.status == who.status {
+        return Ok(false);
+    }
+    entry.status = who.status.clone();
+    if entry.name.is_empty() {
+        entry.name = who.name.clone();
+    }
+    let remote = is_remote(store, st.calendar_id);
+    put(
+        store,
+        st.calendar_id,
+        &st.ev,
+        "",
+        &st.href,
+        &st.etag,
+        remote,
+    )?;
+    Ok(true)
+}
+
+/// Der Text der Einladungsmail, für Programme ohne Kalender.
+pub(crate) fn invitation_text(ev: &Ev, opening: &str) -> String {
+    let (start, end) = local_span(ev);
+    let mut text = format!(
+        "{opening}\n\n{}\n{}\n",
+        ev.title,
+        when_label(start, end, ev.all_day)
+    );
+    let repeat = repeat_label(&ev.rrule);
+    if !repeat.is_empty() {
+        text.push_str(&format!("{repeat}\n"));
+    }
+    if !ev.location.is_empty() {
+        text.push_str(&format!("Ort: {}\n", ev.location));
+    }
+    if !ev.notes.is_empty() {
+        text.push_str(&format!("\n{}\n", ev.notes));
+    }
+    text
+}
 
 /// Der Kalenderteil einer Mail, wenn sie einen hat.
 pub(crate) fn invite_text(raw: &[u8]) -> Option<String> {
@@ -2228,6 +2402,9 @@ pub(crate) fn draft_from_mail(
         notes,
         repeat: RepeatRule::None,
         reminder_minutes: if all_day { -1 } else { DEFAULT_REMINDER },
+        attendees: Vec::new(),
+        can_invite: true,
+        organizer: String::new(),
     })
 }
 
@@ -2548,7 +2725,10 @@ BEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-P1D\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:
         assert_eq!(draft.reminder_minutes, 15);
         draft.title = "Baubesprechung".into();
         let id = save(&store, &draft).unwrap();
-        assert_eq!(draft_of(&get(&store, id).unwrap()).reminder_minutes, 15);
+        assert_eq!(
+            draft_of(&get(&store, id).unwrap(), &Default::default()).reminder_minutes,
+            15
+        );
         let mut quiet = draft.clone();
         quiet.title = "Ohne Erinnerung".into();
         quiet.reminder_minutes = -1;
@@ -2750,7 +2930,7 @@ BEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-P1D\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:
         draft.title = " Zahnarzt ".into();
         draft.repeat = RepeatRule::Yearly;
         let id = save(&store, &draft).unwrap();
-        let back = draft_of(&get(&store, id).unwrap());
+        let back = draft_of(&get(&store, id).unwrap(), &Default::default());
         assert_eq!(back.title, "Zahnarzt");
         assert_eq!((back.start, back.end), (draft.start, draft.end));
         assert_eq!(back.repeat, RepeatRule::Yearly);
@@ -2762,7 +2942,7 @@ BEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-P1D\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:
         let st = get(&store, id).unwrap();
         assert_eq!(st.ev.end - st.ev.start, 2 * 86_400);
         assert_eq!(st.ev.sequence, 1);
-        let again = draft_of(&st);
+        let again = draft_of(&st, &Default::default());
         assert_eq!(
             local_naive(again.end).date() - local_naive(again.start).date(),
             Duration::days(1)

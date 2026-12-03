@@ -1391,7 +1391,7 @@ END:VCALENDAR]]></cal:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status
             assert_eq!(people[0].company, "Müller & Söhne");
             assert_eq!(people[0].address, "Hauptstraße 1\n61118 Bad Vilbel");
             // Dort ändern.
-            let mut draft = calendar::draft_of(&st);
+            let mut draft = calendar::draft_of(&st, &Default::default());
             draft.title = format!("Geändert {stamp}");
             draft.reminder_minutes = 120;
             calendar::save(&s, &draft).unwrap();

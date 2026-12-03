@@ -793,6 +793,23 @@ pub struct EventDraft {
     pub repeat: RepeatRule,
     /// Erinnerung so viele Minuten vor Beginn; -1 = keine.
     pub reminder_minutes: i32,
+    /// Wer eingeladen ist. Neue Einträge brauchen nur die Mailadresse.
+    pub attendees: Vec<Attendee>,
+    /// false, wenn jemand anderes eingeladen hat: Dann ist die Liste nur zum Ansehen.
+    pub can_invite: bool,
+    /// Wer eingeladen hat, wenn man es nicht selbst war. Sonst leer.
+    pub organizer: String,
+}
+
+/// Jemand, der zu einem Termin eingeladen ist.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Attendee {
+    pub name: String,
+    pub email: String,
+    /// `accepted`, `tentative`, `declined` oder leer (noch keine Antwort).
+    pub status: String,
+    /// „Zugesagt“, „Vielleicht“, „Abgesagt“, „Noch keine Antwort“
+    pub status_label: String,
 }
 
 /// Ein Eintrag der Auswahl „Erinnerung“ im Termin.

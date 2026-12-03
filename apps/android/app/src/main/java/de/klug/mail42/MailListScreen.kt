@@ -6,7 +6,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.unit.Dp
 import de.klug.mail42.core.Account
-import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -148,7 +147,7 @@ fun MailListScreen(model: AppModel) {
         gesturesEnabled = !model.selecting,
         drawerContent = {
             ModalDrawerSheet(drawerContainerColor = p.list, modifier = Modifier.width(300.dp)) {
-                Sidebar(model) { key ->
+                Sidebar(model, open = drawer.targetValue == DrawerValue.Open) { key ->
                     scope.launch { drawer.close() }
                     when (key) {
                         "home" -> { while (model.stack.size > 1) model.back(); if (model.screen !is Screen.Home) model.go(Screen.Home) }
@@ -302,35 +301,17 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit) {
     val secondary = if (provider.isEmpty() || provider == primary) "" else provider
     Column(Modifier.fillMaxWidth().background(Color.Black)) {
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(start = 12.dp, end = 4.dp),
+            Modifier.fillMaxWidth().statusBarsPadding().height(50.dp).padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                Modifier.weight(1f).padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Ruhiger Kopf: nur das Logo. Antippen blendet den Kontonamen ein oder aus (wird gemerkt).
-                Box(Modifier.clip(CircleShape).clickable { model.toggleAccountName() }.padding(4.dp)) { ProviderMark(account) }
-                if (model.showAccountName) Row(
-                    Modifier.weight(1f, fill = false).clip(RoundedCornerShape(10.dp)).clickable(onClick = onMenu).padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                // Lange Namen werden gekürzt, der Pfeil zum Wechseln bleibt immer sichtbar.
-                T(primary, size = 15f, color = Color.White, weight = FontWeight.SemiBold, spacing = 2.5.sp, maxLines = 1, modifier = Modifier.padding(start = 12.dp).weight(1f, fill = false))
-                if (secondary.isNotEmpty() && primary.length + secondary.length <= 16) {
-                    T(secondary, size = 12.5f, color = Color.White.copy(alpha = 0.62f), spacing = 1.5.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
-                }
-                Icon(Icons.Outlined.ExpandMore, "Konto oder Ordner wechseln", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(start = 4.dp).size(20.dp))
-                } else {
-                    Icon(
-                        Icons.Outlined.ExpandMore, "Konto oder Ordner wechseln", tint = Color.White.copy(alpha = 0.7f),
-                        modifier = Modifier.clip(CircleShape).clickable(onClick = onMenu).padding(6.dp).size(20.dp),
-                    )
-                }
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                // Ruhiger Kopf: nur das Logo. Antippen öffnet die Ordner, dort gleitet der Kontoname ein.
+                Box(Modifier.clip(CircleShape).clickable(onClick = onMenu).padding(4.dp)) { ProviderMark(account) }
             }
             // Die 42: zeigt, wenn Deep Thought arbeitet, und führt zum Spiel.
             FunModeToggle(model, compact = true, onBlack = true)
-            OrbitLogo(model.syncing, 30.dp, color = Color.White) { model.openGame() }
+            Spacer(Modifier.width(14.dp))
+            OrbitLogo(model.syncing, 28.dp, color = Color.White) { model.openGame() }
             Row(
                 Modifier.padding(start = 6.dp).clip(RoundedCornerShape(10.dp))
                     .clickable { while (model.stack.size > 1) model.back(); if (model.screen !is Screen.Home) model.go(Screen.Home) }
@@ -342,7 +323,7 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit) {
         }
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(p.list)
-                .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 6.dp),
+                .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 4.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val unread = model.rows.count { it.unread }
@@ -351,11 +332,11 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit) {
                     else -> model.mailboxTitle + " · " + (if (unread > 0) "$unread ungelesen" else "${model.rows.size} Mails")
                 }
                 T(line, size = 13.5f, color = p.text2, maxLines = 1, modifier = Modifier.weight(1f))
-                T("Ordner", size = 14f, color = p.text2, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onMenu).padding(horizontal = 8.dp, vertical = 8.dp))
-                T("Auswählen", size = 14f, color = p.text2, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { model.marking = true }.padding(horizontal = 8.dp, vertical = 8.dp))
+                T("Ordner", size = 14f, color = p.text2, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onMenu).padding(horizontal = 8.dp, vertical = 6.dp))
+                T("Auswählen", size = 14f, color = p.text2, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { model.marking = true }.padding(horizontal = 8.dp, vertical = 6.dp))
             }
             Row(
-                Modifier.padding(top = 6.dp, end = 8.dp).fillMaxWidth().height(44.dp)
+                Modifier.padding(top = 4.dp, end = 8.dp).fillMaxWidth().height(40.dp)
                     .border(1.dp, p.separator, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -596,12 +577,29 @@ private fun MessageRowView(model: AppModel, row: MessageRow) {
 
 /** Ordner, Konten und Kategorien: das, was am Rechner links in der Seitenleiste steht. */
 @Composable
-fun Sidebar(model: AppModel, onPick: (String) -> Unit) {
+fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
     val p = P
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(vertical = 12.dp)) {
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OrbitLogo(model.syncing, 30.dp) { model.openGame() }
-            T("MAIL42", size = 14f, family = Fonts.wordmark, weight = FontWeight.Medium, spacing = 2.5.sp, modifier = Modifier.padding(start = 10.dp))
+    val account = currentAccount(model)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(bottom = 12.dp)) {
+        // Oben dasselbe Logo wie im Kopf; der Kontoname gleitet beim Öffnen sanft daneben ein.
+        Row(Modifier.height(50.dp).padding(start = 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            ProviderMark(account)
+            val shown = remember { androidx.compose.animation.core.MutableTransitionState(false) }
+            shown.targetState = open
+            val playful = LocalPlayful.current
+            androidx.compose.animation.AnimatedVisibility(
+                visibleState = shown,
+                enter = if (playful) androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(420, delayMillis = 140)) +
+                    androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(460, delayMillis = 140, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -it / 3 }
+                else androidx.compose.animation.EnterTransition.None,
+                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)),
+            ) {
+                Column(Modifier.padding(start = 12.dp)) {
+                    T((account?.label ?: "Alle Konten").uppercase(), size = 14f, weight = FontWeight.SemiBold, spacing = 2.2.sp, maxLines = 1)
+                    val mail = account?.email ?: ""
+                    if (mail.isNotEmpty()) T(mail, size = 11.5f, color = p.text3, maxLines = 1)
+                }
+            }
         }
         val expanded = remember { mutableStateOf(setOf<String>()) }
         // Der Kalender steht nicht zwischen den Ordnern, sondern unten unter den Postfächern (mit Vorschau).

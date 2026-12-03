@@ -260,38 +260,48 @@ private fun EventHintCard(model: AppModel, id: Long, h: de.klug.mail42.core.Even
     val p = P
     val scope = rememberCoroutineScope()
     var busy by remember(h) { mutableStateOf(false) }
-    Column(
-        Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(14.dp)).background(p.surface).padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+    // Die KI fragt gleich beim Öffnen, ob der gefundene Termin in den Kalender soll; die Frage gleitet sanft ein.
+    val shown = remember(id) { androidx.compose.animation.core.MutableTransitionState(false) }
+    shown.targetState = true
+    androidx.compose.animation.AnimatedVisibility(
+        visibleState = shown,
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(380, delayMillis = 250)) +
+            androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(380, delayMillis = 250)),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(
+        Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(14.dp))
+            .background(if (h.entered) p.surface else p.aiBackground)
+            .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+    ) {
+        if (!h.entered) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.AutoAwesome, null, tint = p.brand, modifier = Modifier.size(18.dp))
+                T("Termin gefunden. Soll ich ihn in deinen Kalender eintragen?", size = 13.5f, color = p.text, weight = FontWeight.Medium,
+                    modifier = Modifier.padding(start = 10.dp).weight(1f))
+            }
+        }
+        Row(Modifier.padding(top = if (h.entered) 0.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 if (h.entered) Icons.Outlined.EventAvailable else Icons.Outlined.CalendarMonth, null,
-                tint = if (h.entered) p.text2 else p.brand, modifier = Modifier.size(20.dp),
+                tint = if (h.entered) p.text2 else p.text2, modifier = Modifier.size(18.dp),
             )
             Column(Modifier.padding(start = 10.dp).weight(1f)) {
                 T(if (h.entered) h.headline else h.whenLabel, size = 14.5f, weight = FontWeight.SemiBold, maxLines = 2)
                 T(if (h.entered) h.whenLabel else h.headline, size = 12.5f, color = p.text2, maxLines = 1)
-            }
-            if (!h.entered) {
-                IconButton(onClick = {
-                    if (busy) return@IconButton
-                    busy = true
-                    scope.launch { Core.call { it.dismissEventHint(id) }; onChange(null) }
-                }) { Icon(Icons.Outlined.Close, "Nicht eintragen", tint = p.text3, modifier = Modifier.size(18.dp)) }
             }
         }
         if (!h.entered) {
             val busyDay = h.conflict.isNotEmpty()
             val note = if (busyDay) h.conflict else if (h.quote.isNotEmpty()) "„${h.quote}“" else ""
             if (note.isNotEmpty()) {
-                T(note, size = 12.5f, color = if (busyDay) p.danger else p.text3, maxLines = 2, modifier = Modifier.padding(start = 30.dp, top = 2.dp, end = 8.dp))
+                T(note, size = 12.5f, color = if (busyDay) p.danger else p.text3, maxLines = 2, modifier = Modifier.padding(start = 28.dp, top = 2.dp))
             }
         }
-        Row(Modifier.padding(start = 30.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(start = 28.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (h.entered) {
                 Pill("Öffnen") { model.editEvent(h.eventId) }
             } else {
-                Pill("Eintragen", filled = true) {
+                Pill("Ja, eintragen", filled = true) {
                     if (busy) return@Pill
                     busy = true // kein doppelter Termin durch Doppeltippen
                     scope.launch {
@@ -301,8 +311,14 @@ private fun EventHintCard(model: AppModel, id: Long, h: de.klug.mail42.core.Even
                     }
                 }
                 Pill("Anpassen") { model.go(Screen.Event(h.draft, hintMessage = id)) }
+                Pill("Nein") {
+                    if (busy) return@Pill
+                    busy = true
+                    scope.launch { Core.call { it.dismissEventHint(id) }; onChange(null) }
+                }
             }
         }
+    }
     }
 }
 

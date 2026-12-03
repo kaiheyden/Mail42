@@ -2,7 +2,6 @@ package de.klug.mail42
 
 import android.Manifest
 import android.content.Intent
-import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -99,11 +98,6 @@ class MainActivity : ComponentActivity() {
         model.flush()
     }
 
-    /** Das Spiel läuft quer, alles andere so, wie das Telefon gehalten wird. */
-    fun landscape(on: Boolean) {
-        requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-    }
 }
 
 @Composable
@@ -125,7 +119,6 @@ private fun Root(model: AppModel, activity: MainActivity) {
     val screenDark = dark || (screen is Screen.Home && s?.homeDark == true) || screen is Screen.Intro || screen is Screen.Game
     val palette = if (screenDark) palettes.second else palettes.first
 
-    LaunchedEffect(screen is Screen.Game) { activity.landscape(screen is Screen.Game) }
     SideEffect {
         val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
         // Die Mailliste hat oben einen schwarzen Kopf: dann helle Symbole in der Statusleiste.

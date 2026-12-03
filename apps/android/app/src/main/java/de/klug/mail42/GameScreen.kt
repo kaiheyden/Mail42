@@ -76,7 +76,7 @@ import kotlin.random.Random
  * Zeichnung wie unter Windows und auf dem Mac. Fürs Telefon: quer, und gesteuert wird mit dem Finger –
  * wo der Finger liegt, fliegt das Schiff hin, und solange er liegt, wird gefeuert.
  */
-class GameModel(val spec: GameSpec, private val audio: GameAudio) {
+class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Boolean = false) {
     enum class Mode { READY, PLAYING, OVER }
 
     class Foe(val kind: GameEnemy, val col: Int, val row: Int) {
@@ -103,13 +103,14 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio) {
     class Star(var x: Double, var y: Double, val speed: Double, val near: Boolean)
 
     companion object {
-        const val PLAYER_Y = 548.0
         const val SHIP_W = 48.0
         const val SHIP_H = 34.0
     }
 
-    val width = spec.fieldWidth.toDouble()
-    val height = spec.fieldHeight.toDouble()
+    // Hochkant am Handy: schmaleres, höheres Feld, damit nichts winzig wird.
+    val width = if (portrait) 660.0 else spec.fieldWidth.toDouble()
+    val height = if (portrait) 1040.0 else spec.fieldHeight.toDouble()
+    val playerY = height - 52
 
     var mode = Mode.READY
 
@@ -252,7 +253,7 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio) {
         if (fire && cooldown <= 0 && shots.size < 3) {
             fireQueued = false
             cooldown = 0.28
-            shots.add(Shot(px, PLAYER_Y - 26))
+            shots.add(Shot(px, playerY - 26))
             audio.play("shoot")
         }
 
@@ -326,7 +327,7 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio) {
                     if (dist <= stepLen) f.state = 0 else { f.x += dx / dist * stepLen; f.y += dy / dist * stepLen }
                 }
             }
-            if (f.state == 1 && invulnerable <= 0 && overlap(f.x, f.y, f.w, f.h, px, PLAYER_Y, SHIP_W, SHIP_H)) {
+            if (f.state == 1 && invulnerable <= 0 && overlap(f.x, f.y, f.w, f.h, px, playerY, SHIP_W, SHIP_H)) {
                 f.y = -30.0; f.state = 2
                 hit()
                 if (mode != Mode.PLAYING) return
@@ -345,7 +346,7 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio) {
             d.t += dt
             d.y += d.vy * dt
             d.x = d.baseX + sin(d.t * 5) * d.wiggle
-            val caught = invulnerable <= 0 && overlap(d.x, d.y, d.w, d.h, px, PLAYER_Y, SHIP_W, SHIP_H)
+            val caught = invulnerable <= 0 && overlap(d.x, d.y, d.w, d.h, px, playerY, SHIP_W, SHIP_H)
             if (caught || d.y > height + 20) di.remove()
             if (caught) {
                 hit()
@@ -368,7 +369,7 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio) {
             tw.t += dt
             tw.y += tw.vy * dt
             tw.x = tw.baseX + sin(tw.t * 2.4) * tw.wiggle
-            val caught = overlap(tw.x, tw.y, tw.w, tw.h, px, PLAYER_Y, SHIP_W, SHIP_H)
+            val caught = overlap(tw.x, tw.y, tw.w, tw.h, px, playerY, SHIP_W, SHIP_H)
             if (caught) {
                 if (lives < spec.maxLives.toInt()) lives++ else addScore(4, tw.x, tw.y)
                 showMessage(spec.towelMessage, 2.2)
@@ -439,13 +440,14 @@ private val darkColor = Color(0xFF141A2C)
 fun GameScreen(onClose: () -> Unit) {
     val spec = remember { Core.e.game() }
     val audio = remember { GameAudio(spec.sounds) }
-    val model = remember { GameModel(spec, audio) }
+    val portrait = androidx.compose.ui.platform.LocalConfiguration.current.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val model = remember(portrait) { GameModel(spec, audio, portrait) }
     var frame by remember { mutableLongStateOf(0L) }
     val measurer = rememberTextMeasurer()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val soundOn = remember { androidx.compose.runtime.mutableStateOf(true) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(model) {
         val stored = withContext(Dispatchers.IO) {
             runCatching { Core.e.uiState("game_highscore") to Core.e.uiState("game_sound") }.getOrDefault("" to "")
         }
@@ -585,7 +587,7 @@ private fun DrawScope.drawField(m: GameModel, measurer: TextMeasurer) {
     for (s in m.shots) text(measurer, "@", Offset(s.x.toFloat(), s.y.toFloat()), 16f, accentColor, FontWeight.SemiBold)
     if (m.mode == GameModel.Mode.PLAYING) {
         val blink = m.invulnerable > 0 && (m.time * 10).toInt() % 2 == 0
-        ship(Offset((m.px - GameModel.SHIP_W / 2).toFloat(), (GameModel.PLAYER_Y - GameModel.SHIP_H / 2).toFloat()), if (blink) 0.35f else 1f)
+        ship(Offset((m.px - GameModel.SHIP_W / 2).toFloat(), (m.playerY - GameModel.SHIP_H / 2).toFloat()), if (blink) 0.35f else 1f)
     }
     for (f in m.floaters) text(measurer, f.text, Offset(f.x.toFloat(), f.y.toFloat()), 13f, weight = FontWeight.SemiBold, alpha = (f.life / 0.7).toFloat().coerceIn(0f, 1f))
 

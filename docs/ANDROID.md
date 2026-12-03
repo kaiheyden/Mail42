@@ -50,4 +50,4 @@ Startoptionen für Tests: `adb shell am start -n de.klug.mail42/.MainActivity --
   (nach längerer Pause), muss die App einmal deinstalliert und neu installiert werden. Dauerhaft lösen:
   Schlüssel als Repo-Geheimnis MAIL42_ANDROID_KEYSTORE hinterlegen (siehe android.yml).
 - Anmeldung bei Microsoft und Google (OAuth) ist im Kern vorbereitet, auf Android noch nicht eingebaut.
-- Kalender, Kontakte und Anhang-Übersicht gibt es auf Android noch nicht.
+- Kontakte und Anhang-Übersicht gibt es auf Android noch nicht. Der Kalender ist da (Monat, Agenda, Termine anlegen und ändern, Termin aus Mail).

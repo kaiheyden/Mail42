@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Refresh
@@ -117,7 +118,7 @@ fun HomeScreen(model: AppModel) {
             ) {
                 DustLink("Mails", Icons.Outlined.Email, strong = true) { model.openMailbox("all-inboxes") }
                 DustLink("Neue Mail", Icons.Outlined.Edit) { model.newMail() }
-                DustLink("Einstellungen", Icons.Outlined.Settings) { model.go(Screen.Settings) }
+                DustLink("Kalender", Icons.Outlined.CalendarMonth) { model.go(Screen.Calendar) }
             }
 
             // Kacheln: große und mittlere über die ganze Breite, kleine zu zweit nebeneinander.

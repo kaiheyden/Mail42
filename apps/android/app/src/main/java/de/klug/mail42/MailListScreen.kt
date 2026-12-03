@@ -152,6 +152,7 @@ fun MailListScreen(model: AppModel) {
                     when (key) {
                         "home" -> { while (model.stack.size > 1) model.back(); if (model.screen !is Screen.Home) model.go(Screen.Home) }
                         "settings" -> model.go(Screen.Settings)
+                        "calendar" -> model.go(Screen.Calendar)
                         else -> model.openMailbox(key)
                     }
                 }

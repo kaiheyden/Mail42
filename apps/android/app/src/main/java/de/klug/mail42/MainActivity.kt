@@ -126,7 +126,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
     SideEffect {
         val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
         // Die Mailliste hat oben einen schwarzen Kopf: dann helle Symbole in der Statusleiste.
-        val blackTop = screen is Screen.Mail && !model.selecting
+        val blackTop = (screen is Screen.Mail && !model.selecting) || screen is Screen.Calendar
         bars.isAppearanceLightStatusBars = !screenDark && !blackTop
         bars.isAppearanceLightNavigationBars = !screenDark
     }
@@ -169,6 +169,8 @@ private fun Root(model: AppModel, activity: MainActivity) {
                     Screen.Settings -> SettingsScreen(model)
                     Screen.AddAccount -> AddAccountScreen(model)
                     Screen.Game -> GameScreen(onClose = { model.back() })
+                    Screen.Calendar -> CalendarScreen(model)
+                    is Screen.Event -> EventScreen(model, current.draft)
                 }
             }
             SnackbarHost(

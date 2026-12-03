@@ -1,6 +1,7 @@
 package de.klug.mail42
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -10,6 +11,7 @@ import de.klug.mail42.core.WorkState
 import de.klug.mail42.core.Account
 import de.klug.mail42.core.AppSettings
 import de.klug.mail42.core.Draft
+import de.klug.mail42.core.EventDraft
 import de.klug.mail42.core.HomeScreen
 import de.klug.mail42.core.MessageRow
 import de.klug.mail42.core.MoveOutcome
@@ -33,6 +35,8 @@ sealed interface Screen {
     data object Settings : Screen
     data object AddAccount : Screen
     data object Game : Screen
+    data object Calendar : Screen
+    data class Event(val draft: EventDraft) : Screen
 }
 
 /** Kurze Meldung unten am Rand, wahlweise mit „Rückgängig“. */
@@ -177,6 +181,13 @@ class AppModel : ViewModel() {
                 rows.getOrNull(1)?.let { teamDialog = listOf(it.id) }
             }
             "settings" -> stack.add(Screen.Settings)
+            "calendar" -> stack.add(Screen.Calendar)
+            "event" -> {
+                stack.add(Screen.Calendar)
+                Core.call { it.newEvent(0L) }.onSuccess { d ->
+                    stack.add(Screen.Event(d.copy(title = "Termin beim Kunden", location = "Bad Vilbel")))
+                }
+            }
             "game" -> stack.add(Screen.Game)
             "intro" -> stack.add(Screen.Intro)
             "account" -> stack.add(Screen.AddAccount)
@@ -435,6 +446,37 @@ class AppModel : ViewModel() {
     }
 
     // ---------------------------------------------------------------- Schreiben
+
+    // ---------------------------------------------------------------- Kalender
+
+    /** Wird nach jeder Änderung erhöht, damit Monatsansicht und Agenda neu laden. */
+    var calendarVersion by mutableIntStateOf(0)
+        private set
+
+    fun calendarChanged() { calendarVersion++ }
+
+    /** Neuer Termin; start 0 heißt: nächste volle Stunde. */
+    fun newEvent(start: Long) {
+        viewModelScope.launch {
+            Core.call { it.newEvent(start) }.onSuccess { go(Screen.Event(it)) }
+                .onFailure { toast(it.message ?: "Neuer Termin ging nicht") }
+        }
+    }
+
+    fun editEvent(id: Long) {
+        viewModelScope.launch {
+            Core.call { it.editEvent(id) }.onSuccess { go(Screen.Event(it)) }
+                .onFailure { toast(it.message ?: "Termin ließ sich nicht öffnen") }
+        }
+    }
+
+    /** Termin aus einer Mail: Betreff als Titel, erkanntes Datum, Text als Notiz. */
+    fun eventFromMessage(id: Long) {
+        viewModelScope.launch {
+            Core.call { it.eventFromMessage(id) }.onSuccess { go(Screen.Event(it)) }
+                .onFailure { toast(it.message ?: "Termin aus Mail ging nicht") }
+        }
+    }
 
     fun newMail(to: String = "") {
         viewModelScope.launch {

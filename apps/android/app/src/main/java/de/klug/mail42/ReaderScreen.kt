@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.outlined.Forward
 import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.automirrored.outlined.ReplyAll
 import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -118,6 +119,7 @@ fun ReaderScreen(model: AppModel, id: Long) {
                     }
                     MenuItem("Verschieben …", Icons.Outlined.DriveFileMove) { more = false; moving = true }
                     MenuItem("Bearbeitung und Kategorie …", Icons.Outlined.Category) { more = false; team = true }
+                    MenuItem("Als Termin …", Icons.Outlined.CalendarMonth) { more = false; model.eventFromMessage(id) }
                     if (model.settings?.aiEnabled == true) {
                         MenuItem("Kurz gesagt (KI)", Icons.Outlined.AutoAwesome) {
                             more = false

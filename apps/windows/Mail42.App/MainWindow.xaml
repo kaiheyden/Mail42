@@ -207,7 +207,7 @@
                             <FontIcon FontSize="11" Foreground="#8E8E93" Glyph="&#xE711;" />
                         </Button>
                     </Grid>
-                    <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
+                    <ScrollViewer x:Name="AccountScroller" AutomationProperties.AutomationId="AccountPanel" AutomationProperties.Name="Konto wählen" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
                         <StackPanel x:Name="AccountCards" Padding="2,2,2,12" Orientation="Horizontal" Spacing="12" />
                     </ScrollViewer>
                 </StackPanel>

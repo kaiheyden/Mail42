@@ -778,6 +778,20 @@ public sealed partial class MainWindow : Window
         var plus = new FontIcon { Glyph = "\uE710", FontSize = 18, Foreground = Ui.Brush("#8E8E93") };
         AccountCards.Children.Add(AccountCard("AccountPanelAdd", "Konto hinzufügen", "Google, Microsoft, eigener Server", plus, "#8E8E93", 0, false,
             () => _ = AddAccountAsync()));
+        // Bildschirmlesern sagen, dass hier neue Karten stehen; von allein bemerken sie es nicht zuverlässig.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            try
+            {
+                var peer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(AccountScroller);
+                peer?.InvalidatePeer();
+                peer?.RaiseAutomationEvent(Microsoft.UI.Xaml.Automation.Peers.AutomationEvents.StructureChanged);
+            }
+            catch (Exception e)
+            {
+                Log.Write("Konto wählen, Bedienhilfen: " + e.Message);
+            }
+        });
     }
 
     /// <summary>Eine Kontokarte: oben das Zeichen und die Zahl ungelesener Mails, unten Name und Adresse.</summary>

@@ -1813,10 +1813,14 @@ try {
 
     Test "Schmaler Kopf: 'Konto wählen' mit Kontokarten" {
         function Switch-Name { Name-Of (Need (Find-One (ById "AccountLogoToggle") $script:Main) "Im Kopf fehlt das Zeichen des Kontos") }
-        function Cards { @((Find-All (ByType $Type::Button) $script:Main) | Where-Object { $_.Current.AutomationId -like "AccountPick_*" }) }
         function Label-Shown { $l = Find-One (ById "AccountSwitchLabel") $script:Main; if ($l -and $l.Current.BoundingRectangle.Width -gt 10) { $true } else { $false } }
+        function Panel-Open { if (Find-One (ById "AccountPanelAdd") $script:Main) { $true } else { $false } }
         Open-Nav "all-inboxes"
         Need (Wait-For { if ((Switch-Name) -eq "Konto: Alle Konten") { $true } } 8) "Im Eingang aller Konten steht im Kopf: '$(Switch-Name)'" | Out-Null
+        # Die Karte des ersten Kontos trägt dessen Nummer, wie der Eintrag in der Ordnerliste.
+        $entry = Need ((Find-All (ByType $Type::ListItem) $script:Main) | Where-Object { $_.Current.AutomationId -like "Account_*" } | Select-Object -First 1) "In der Ordnerliste steht kein Konto"
+        $cardId = "AccountPick_" + ($entry.Current.AutomationId -replace "^Account_", "")
+        function Card { Find-One (ById $cardId) $script:Main }
         # Der Kopf ist ein schmaler Streifen ohne Pfeil und ohne Panik-Schalter.
         $bar = (Find-One (ById "AccountLogoToggle") $script:Main).Current.BoundingRectangle
         $top = $script:Main.Current.BoundingRectangle.Y
@@ -1824,38 +1828,42 @@ try {
         if (Find-One (ById "AccountSwitch") $script:Main) { throw "Im Kopf steht noch der Pfeil zum Kontowechsel" }
         if (Find-One (ById "ModeSwitch") $script:Main) { throw "Der Panik-Schalter steht noch im Kopf der Mailansicht" }
         if (Label-Shown) { throw "Der Kontoname steht im Kopf, obwohl 'Konto wählen' zu ist" }
-        if ((Cards).Count -gt 0) { throw "'Konto wählen' ist offen, ohne dass es jemand geöffnet hat" }
+        if (Panel-Open) { throw "'Konto wählen' ist offen, ohne dass es jemand geöffnet hat" }
         # Ein Klick auf das Zeichen: 'Konto wählen' fährt herunter, der Name erscheint daneben.
         Click (Find-One (ById "AccountLogoToggle") $script:Main)
-        $pick = Need (Wait-For { (Cards) | Where-Object { $_.Current.AutomationId -ne "AccountPick_all" } | Select-Object -First 1 } 6) "In 'Konto wählen' steht keine Kontokarte"
-        Need (Find-One (ById "AccountPanelAdd") $script:Main) "In 'Konto wählen' fehlt 'Konto hinzufügen'" | Out-Null
+        $pick = Wait-For { Card } 8
+        if (-not $pick) {
+            $seen = @((Find-All (ByType $Type::Button) $script:Main) | ForEach-Object { $_.Current.AutomationId } | Where-Object { $_ }) -join ", "
+            throw "In 'Konto wählen' fehlt die Kontokarte $cardId. Bereich gefunden: $([bool](Find-One (ById 'AccountPanel') $script:Main)), Kreuz gefunden: $([bool](Find-One (ById 'AccountPanelClose') $script:Main)). Knöpfe: $seen"
+        }
+        Need (Wait-For { if (Panel-Open) { $true } } 6) "In 'Konto wählen' fehlt 'Konto hinzufügen'" | Out-Null
         Need (Wait-For { if (Label-Shown) { $true } } 6) "Bei offenem 'Konto wählen' erscheint der Kontoname nicht im Kopf" | Out-Null
         Start-Sleep -Milliseconds 700
         Save-Shot "konto-waehlen.png"
         # Das Kreuz schließt es wieder.
         Click (Need (Find-One (ById "AccountPanelClose") $script:Main) "In 'Konto wählen' fehlt das Kreuz")
-        Need (Wait-For { if ((Cards).Count -eq 0) { $true } } 6) "'Konto wählen' lässt sich nicht schließen" | Out-Null
+        Need (Wait-For { if (-not (Panel-Open)) { $true } } 6) "'Konto wählen' lässt sich nicht schließen" | Out-Null
         if (Label-Shown) { throw "Nach dem Schließen bleibt der Kontoname im Kopf stehen" }
         # Eine Karte wählen: Der Kopf zeigt das Konto, die Liste seine Mails.
         Click (Find-One (ById "AccountLogoToggle") $script:Main)
-        $pick = Need (Wait-For { (Cards) | Where-Object { $_.Current.AutomationId -ne "AccountPick_all" } | Select-Object -First 1 } 6) "Beim zweiten Öffnen steht keine Kontokarte da"
+        $pick = Need (Wait-For { Card } 8) "Beim zweiten Öffnen steht keine Kontokarte da"
         $account = (Name-Of $pick) -replace ", gew.hlt$", ""
         Click $pick
         Need (Wait-For { if ((Switch-Name) -eq "Konto: $account") { $true } } 8) "Nach dem Wechsel steht im Kopf: '$(Switch-Name)' statt '$account'" | Out-Null
-        Need (Wait-For { if ((Cards).Count -eq 0) { $true } } 6) "Nach der Wahl bleibt 'Konto wählen' offen" | Out-Null
+        Need (Wait-For { if (-not (Panel-Open)) { $true } } 6) "Nach der Wahl bleibt 'Konto wählen' offen" | Out-Null
         Need (Wait-For { if ((Get-Rows).Count -ge 3) { $true } } 10) "Nach dem Kontowechsel bleibt die Mailliste leer" | Out-Null
         Start-Sleep -Milliseconds 500
         Save-Shot "kopf-schwarz.png"
         # Die gewählte Karte ist danach als gewählt gekennzeichnet.
         Click (Find-One (ById "AccountLogoToggle") $script:Main)
-        Need (Wait-For { (Cards) | Where-Object { (Name-Of $_) -eq "$account, gewählt" } | Select-Object -First 1 } 6) "Die Karte des gewählten Kontos ist nicht hervorgehoben" | Out-Null
+        Need (Wait-For { $c = Card; if ($c -and (Name-Of $c) -eq "$account, gewählt") { $true } } 8) "Die Karte des gewählten Kontos ist nicht hervorgehoben" | Out-Null
         Start-Sleep -Milliseconds 600
         Save-Shot "konto-waehlen-gewaehlt.png"
         # Zurück zu allen Konten: über die Karte, wenn es mehrere Konten gibt, sonst über die Ordnerliste.
-        $all = (Cards) | Where-Object { $_.Current.AutomationId -eq "AccountPick_all" } | Select-Object -First 1
+        $all = Find-One (ById "AccountPick_all") $script:Main
         if ($all) { Click $all } else { Click (Find-One (ById "AccountPanelClose") $script:Main); Open-Nav "all-inboxes" }
         Need (Wait-For { if ((Switch-Name) -eq "Konto: Alle Konten") { $true } } 8) "Zurück im Eingang aller Konten steht im Kopf: '$(Switch-Name)'" | Out-Null
-        Need (Wait-For { if ((Cards).Count -eq 0) { $true } } 6) "'Konto wählen' bleibt am Ende offen" | Out-Null
+        Need (Wait-For { if (-not (Panel-Open)) { $true } } 6) "'Konto wählen' bleibt am Ende offen" | Out-Null
         # Das Haus führt zur Startseite.
         Click (Need (Find-One (ById "OverviewButton") $script:Main) "Im Kopf fehlt das Haus zur Startseite")
         Need (Wait-For { if ((Home-Positions).Count -gt 0) { $true } } 10) "Das Haus führt nicht zur Startseite" | Out-Null

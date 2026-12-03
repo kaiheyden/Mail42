@@ -33,9 +33,13 @@ struct SettingsView: View {
         ScrollViewReader { scroller in
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Einstellungen")
-                    .font(Fonts.ui(CGFloat(app.lightTheme.typography.display), .semibold))
-                    .foregroundColor(p.textPrimary)
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text("Einstellungen")
+                        .font(Fonts.ui(CGFloat(app.lightTheme.typography.display), .semibold))
+                        .foregroundColor(p.textPrimary)
+                    // Immer sichtbar, damit sich schnell prüfen lässt, welcher Stand installiert ist.
+                    Text("Version \(appVersion)").font(Fonts.ui(12)).foregroundColor(p.textTertiary)
+                }
 
                 HStack(spacing: 16) {
                     VStack(alignment: .leading, spacing: 2) {

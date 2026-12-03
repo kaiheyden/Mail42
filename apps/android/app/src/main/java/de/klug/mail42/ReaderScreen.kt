@@ -5,6 +5,8 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -158,10 +160,12 @@ fun ReaderScreen(model: AppModel, id: Long) {
             }
         }
 
+        // Inhalt blendet weich ein, sobald er da ist, statt hart aufzuspringen.
+        val shown by androidx.compose.animation.core.animateFloatAsState(if (d == null) 0f else 1f, tween(240), label = "inhalt")
         if (d == null) {
             Box(Modifier.weight(1f))
         } else {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Column(Modifier.weight(1f).graphicsLayer { alpha = shown; translationY = (1f - shown) * 24f }.verticalScroll(rememberScrollState())) {
                 Column(Modifier.padding(horizontal = 18.dp)) {
                     T(d.subject.ifEmpty { "(kein Betreff)" }, size = 22f, weight = FontWeight.SemiBold, lineHeight = 28.sp, modifier = Modifier.padding(top = 4.dp))
                     Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -419,6 +423,8 @@ private fun MailBody(html: String, modifier: Modifier) {
         factory = { ctx ->
             WebView(ctx).apply {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                // Erst zeigen, wenn die Seite fertig gezeichnet ist: kein weißes Aufblitzen.
+                alpha = 0f
                 settings.javaScriptEnabled = false
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
@@ -427,6 +433,9 @@ private fun MailBody(html: String, modifier: Modifier) {
                 settings.textZoom = 100
                 isVerticalScrollBarEnabled = false
                 webViewClient = object : WebViewClient() {
+                    override fun onPageCommitVisible(view: WebView, url: String?) {
+                        view.animate().alpha(1f).setDuration(200).start()
+                    }
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                         openLink(view.context, request.url)
                         return true

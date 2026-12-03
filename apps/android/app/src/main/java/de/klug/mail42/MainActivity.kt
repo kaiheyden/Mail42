@@ -15,6 +15,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -151,7 +154,20 @@ private fun Root(model: AppModel, activity: MainActivity) {
         Box(Modifier.fillMaxSize().background(if (screen is Screen.Intro) hex("#04060D") else palette.background)) {
             AnimatedContent(
                 targetState = screen,
-                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
+                transitionSpec = {
+                    // Mail öffnen: das Lesefenster gleitet weich von rechts herein, die Liste weicht leicht zurück.
+                    // Zurück geht es spiegelbildlich. Alles andere blendet ruhig über.
+                    val ease = tween<androidx.compose.ui.unit.IntOffset>(320, easing = FastOutSlowInEasing)
+                    val opening = targetState is Screen.Reader && initialState is Screen.Mail
+                    val closing = targetState is Screen.Mail && initialState is Screen.Reader
+                    when {
+                        opening -> (slideInHorizontally(ease) { it / 3 } + fadeIn(tween(260, easing = FastOutSlowInEasing))) togetherWith
+                            (slideOutHorizontally(ease) { -it / 8 } + fadeOut(tween(260)))
+                        closing -> (slideInHorizontally(ease) { -it / 8 } + fadeIn(tween(260, easing = FastOutSlowInEasing))) togetherWith
+                            (slideOutHorizontally(ease) { it / 3 } + fadeOut(tween(220)))
+                        else -> fadeIn(tween(220)) togetherWith fadeOut(tween(160))
+                    }
+                },
                 contentKey = { it?.let { s -> s::class } },
                 label = "ansicht",
             ) { current ->

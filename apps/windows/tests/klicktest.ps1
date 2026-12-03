@@ -1088,6 +1088,11 @@ try {
         Start-Sleep -Milliseconds 500
         $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -notlike "*Einladung*" } | Select-Object -Skip 1 -First 1 } 10) "Im Eingang stehen keine Mails"
         $name = Name-Of $row
+        # Die Maus kann von einem früheren Test noch über der Liste stehen: erst in den Kopf des Fensters schieben.
+        $window = $script:Main.Current.BoundingRectangle
+        [M42Input]::SetCursorPos([int]($window.X + 420), [int]($window.Y + 20)) | Out-Null
+        [M42Input]::mouse_event(0x0001, 1, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 600
         if (Find-One (ById "QuickDelete") $script:Main) { throw "Die Schnellaktionen sind sichtbar, ohne dass die Maus auf einer Mail steht" }
         Hover $row
         $snooze = Need (Wait-For { Find-One (ById "QuickSnooze") $script:Main } 5) "Beim Überfahren erscheint 'Zurückstellen' nicht"

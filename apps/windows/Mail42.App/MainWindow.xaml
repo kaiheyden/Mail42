@@ -137,6 +137,9 @@
             </StackPanel>
         </Grid>
 
+        <!-- Schwarz hinter der Ordnerliste, damit über ihr kein heller Streifen durchscheint. -->
+        <Border x:Name="PaneBack" Grid.Row="1" HorizontalAlignment="Left" Background="#000000" />
+
         <NavigationView
             x:Name="Nav"
             Grid.Row="1"
@@ -187,7 +190,9 @@
 
         <!-- „Konto wählen“: fährt unter dem schwarzen Kopf herunter. Kontokarten mit Zeichen, Name, Adresse und der Zahl
              ungelesener Mails; die gewählte Karte leuchtet in der Farbe ihres Anbieters. Ein Klick daneben schließt es. -->
-        <Grid x:Name="AccountPanelHost" Grid.Row="1" RequestedTheme="Dark" Visibility="Collapsed">
+        <!-- Bleibt immer Teil des Fensters (nur unsichtbar und nicht anklickbar), damit Bildschirmleser und Klicktests
+             die Karten zuverlässig finden, sobald es aufgeht. -->
+        <Grid x:Name="AccountPanelHost" Grid.Row="1" IsHitTestVisible="False" Opacity="0" RequestedTheme="Dark">
             <Border x:Name="AccountPanelShade" Background="#73000000" Tapped="AccountPanelShade_Tapped" />
             <Border x:Name="AccountPanel" Padding="22,6,22,18" VerticalAlignment="Top" Background="#000000" CornerRadius="0,0,26,26">
                 <Border.RenderTransform>
@@ -198,7 +203,7 @@
                         <TextBlock VerticalAlignment="Center" CharacterSpacing="220" FontSize="11" FontWeight="Medium" Foreground="#8E8E93" Text="KONTO WÄHLEN" />
                         <Button x:Name="AccountPanelClose" Width="30" Height="30" MinHeight="30" Padding="0" HorizontalAlignment="Right"
                                 AutomationProperties.AutomationId="AccountPanelClose" AutomationProperties.Name="Schließen" Background="Transparent"
-                                BorderThickness="0" Click="AccountPanelClose_Click" CornerRadius="15" ToolTipService.ToolTip="Schließen">
+                                BorderThickness="0" Click="AccountPanelClose_Click" CornerRadius="15" IsEnabled="False" IsTabStop="False" ToolTipService.ToolTip="Schließen">
                             <FontIcon FontSize="11" Foreground="#8E8E93" Glyph="&#xE711;" />
                         </Button>
                     </Grid>

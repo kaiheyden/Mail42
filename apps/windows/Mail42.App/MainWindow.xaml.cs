@@ -206,6 +206,7 @@ public sealed partial class MainWindow : Window
         var pane = _sidebarCollapsed ? CollapsedSidebarWidth : width < 1100 ? Math.Min(full, 188) : width < 1300 ? Math.Min(full, 208) : full;
         if (Math.Abs(Nav.OpenPaneLength - pane) > 0.5) Nav.OpenPaneLength = pane;
         ContentCorner.Margin = new Thickness(pane, 0, 0, 0);
+        PaneBack.Width = pane;
         CompanyLabel.MaxWidth = width < 1200 ? 130 : 260;
         StatusText.MaxWidth = width < 1200 ? 130 : 220;
         AccountSwitchLabel.MaxWidth = width < 1200 ? 120 : 220;
@@ -695,14 +696,22 @@ public sealed partial class MainWindow : Window
     {
         if (open == _accountPanelOpen) return;
         _accountPanelOpen = open;
+        void Hide()
+        {
+            if (_accountPanelOpen) return;
+            AccountPanelHost.Opacity = 0;
+            AccountCards.Children.Clear();
+        }
         try
         {
             _accountPanelBoard?.Stop();
             _accountPanelBoard = null;
+            AccountPanelHost.IsHitTestVisible = open;
+            AccountPanelClose.IsEnabled = open;
             if (open)
             {
                 BuildAccountCards();
-                AccountPanelHost.Visibility = Visibility.Visible;
+                AccountPanelHost.Opacity = 1;
             }
             AccountSwitchLabel.Visibility = Ui.Visible(open);
             if (open) Ui.FadeIn(AccountSwitchLabel, 260);
@@ -711,7 +720,7 @@ public sealed partial class MainWindow : Window
             {
                 AccountPanelMove.Y = 0;
                 AccountPanelShade.Opacity = 1;
-                if (!open) AccountPanelHost.Visibility = Visibility.Collapsed;
+                Hide();
                 return;
             }
             const double hidden = -230;
@@ -730,20 +739,15 @@ public sealed partial class MainWindow : Window
             Storyboard.SetTarget(fade, AccountPanelShade);
             Storyboard.SetTargetProperty(fade, "Opacity");
             board.Children.Add(fade);
-            if (!open)
-            {
-                board.Completed += (_, _) =>
-                {
-                    if (!_accountPanelOpen) AccountPanelHost.Visibility = Visibility.Collapsed;
-                };
-            }
+            if (!open) board.Completed += (_, _) => Hide();
             _accountPanelBoard = board;
             board.Begin();
         }
         catch (Exception e)
         {
             Log.Write("Konto wählen: " + e);
-            AccountPanelHost.Visibility = Ui.Visible(open);
+            AccountPanelHost.Opacity = open ? 1 : 0;
+            Hide();
         }
     }
 
@@ -1195,9 +1199,26 @@ public sealed partial class MainWindow : Window
         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(_sidebarCollapsed ? 0 : 2, 0, 0, 0) };
         line.Children.Add(mark);
         line.Children.Add(name);
+        // In der schmalen Leiste steht das Zeichen an der Stelle der Symbole, sonst würde es abgeschnitten.
+        IconElement? icon = null;
+        if (_sidebarCollapsed)
+        {
+            var brand = BrandOf(section.accountId);
+            if (!string.IsNullOrEmpty(section.logo) && File.Exists(section.logo))
+            {
+                icon = new ImageIcon { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(section.logo)) };
+            }
+            else
+            {
+                var letter = brand switch { "google" => "G", "microsoft" => "M", "strato" => "S", "klug" => "K", _ => section.title.Trim().Length > 0 ? section.title.Trim()[..1].ToUpperInvariant() : "?" };
+                icon = new FontIcon { FontFamily = new FontFamily("Segoe UI"), Glyph = letter, FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = Ui.Brush(BrandMark.Color(brand, section.color)) };
+            }
+            line.Visibility = Visibility.Collapsed;
+        }
         var header = new NavigationViewItem
         {
             Content = line,
+            Icon = icon,
             SelectsOnInvoked = false,
             IsTabStop = false,
             Margin = new Thickness(0, 10, 0, 0),

@@ -662,6 +662,20 @@ impl Store {
         Ok(())
     }
 
+    /// Postausgang: Port und Verschlüsselung (wenn Mail42 die passende Kombination selbst gefunden hat).
+    pub fn set_smtp_transport(
+        &self,
+        id: i64,
+        port: u16,
+        security: crate::model::Security,
+    ) -> Result<()> {
+        self.conn.execute(
+            "UPDATE accounts SET smtp_port=?2, smtp_security=?3 WHERE id=?1",
+            params![id, port, security.as_str()],
+        )?;
+        Ok(())
+    }
+
     pub fn set_last_sync(&self, id: i64, ts: i64) -> Result<()> {
         self.conn.execute(
             "UPDATE accounts SET last_sync=?2 WHERE id=?1",

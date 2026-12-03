@@ -190,6 +190,19 @@ final class MailListModel: ObservableObject {
         }
     }
 
+    /// Wie im Kern: „Heute“, „Gestern“, „Diese Woche“, „Früher“.
+    static func dateGroup(_ ts: Int64, now: Date) -> String {
+        let cal = Calendar.current
+        let day = cal.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(ts)))
+        let days = cal.dateComponents([.day], from: day, to: cal.startOfDay(for: now)).day ?? 0
+        switch days {
+        case ...0: return "Heute"
+        case 1: return "Gestern"
+        case 2...6: return "Diese Woche"
+        default: return "Früher"
+        }
+    }
+
     private static func sameRow(_ r: MessageRow, _ i: MailRow) -> Bool {
         r.id == i.id && r.unread == i.unread && r.flagged == i.flagged && r.answered == i.row.answered
             && r.section == i.row.section && r.dateLabel == i.row.dateLabel && r.important == i.row.important && r.bulk == i.row.bulk
@@ -223,6 +236,15 @@ final class MailListModel: ObservableObject {
         default: list = other > 0 ? all.filter { !$0.row.bulk } : all
         }
         var section: (MailRow) -> String = { $0.row.section }
+        // Nur „Fokus“ teilt in „Wichtig“, Datum und „Newsletter und Werbung“. „Alle“, „Ungelesen“ und
+        // „Wichtig“ zeigen jede Mail schlicht nach Datum, damit nichts in einem eigenen Bereich verschwindet.
+        let focusView = filter == "all" && other > 0
+        let coreSections: Set<String> = ["Wichtig", "Newsletter und Werbung", "Braucht dich", "Alles andere"]
+        if !focusView && search == nil && list.contains(where: { coreSections.contains($0.row.section) }) {
+            list.sort { $0.row.timestamp > $1.row.timestamp }
+            let now = Date()
+            section = { Self.dateGroup($0.row.timestamp, now: now) }
+        }
         let collator: (String, String) -> Bool = { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
         switch sort {
         case "oldest":

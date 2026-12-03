@@ -55,6 +55,12 @@ struct MainView: View {
                     .transition(.opacity)
             }
 
+            if let viewer = app.imageViewer {
+                ImageViewer(state: viewer)
+                    .transition(.opacity)
+                    .ignoresSafeArea()
+            }
+
             if app.introShown {
                 IntroView(spec: AppCore.engine.intro()) { app.endIntro() }
                     .transition(.opacity)

@@ -729,6 +729,8 @@ final class ReaderModel: ObservableObject {
     @Published var row: MessageRow?
     /// Ändert sich bei jedem Laden, damit der Lesebereich weich einblendet.
     @Published var shownId: Int64 = 0
+    /// Bilder unter den Anhängen (Index des Anhangs → Bild), für die Vorschau in der Mail.
+    @Published var pictures: [(index: Int, name: String, image: NSImage)] = []
 
     var onAction: ((String) -> Void)?
     private var version = 0
@@ -776,16 +778,45 @@ final class ReaderModel: ObservableObject {
                 try (withImages ? e.messageWithImages(messageId: id, dark: dark) : e.message(messageId: id, dark: dark))
             }
             if v != version { return }
+            let same = detail?.id == d.id
             detail = d
             if shownId != d.id {
                 shownId = d.id
             }
+            if !same { await loadPictures(d, version: v) }
         } catch {
             if v != version { return }
             Log.write("Nachricht: \(error.text)")
             detail = nil
             self.error = "Diese Nachricht konnte nicht geladen werden: \(error.text)"
         }
+    }
+
+    /// Bild-Anhänge im Hintergrund laden (höchstens 12, je bis 20 MB), damit sie in der Mail als Vorschau stehen.
+    private func loadPictures(_ d: MessageDetail, version v: Int) async {
+        pictures = []
+        let id = d.id
+        var found: [(index: Int, name: String, image: NSImage)] = []
+        for (i, a) in d.attachments.enumerated() where Self.isImage(a) {
+            if found.count >= 12 { break }
+            guard let data = try? await AppCore.run({ try $0.attachment(messageId: id, index: UInt32(i)) }),
+                  data.data.count <= 20_000_000, let image = NSImage(data: data.data) else { continue }
+            if v != version { return }
+            found.append((i, a.name, image))
+            pictures = found
+        }
+    }
+
+    static func isImage(_ a: Attachment) -> Bool {
+        let mime = a.mimeType.lowercased()
+        let ext = (a.name as NSString).pathExtension.lowercased()
+        return mime.hasPrefix("image/") && !mime.contains("svg") || ["jpg", "jpeg", "png", "gif", "heic", "webp", "tif", "tiff", "bmp"].contains(ext)
+    }
+
+    /// Alle Anhänge dieser Mail in einen gewählten Ordner sichern.
+    func saveAllAttachments() async {
+        guard let d = detail, !d.attachments.isEmpty else { return }
+        await Self.saveAll(messageId: d.id, names: d.attachments.map(\.name))
     }
 
     func trustImages() async {
@@ -813,6 +844,48 @@ final class ReaderModel: ObservableObject {
     // ---------- Anhänge ----------
 
     /// Dateiarten, die Programme ausführen können. Mail42 öffnet sie nicht direkt.
+    /// Der zuletzt gewählte Ordner zum Sichern: Beim nächsten Mal startet die Auswahl wieder dort.
+    static var lastFolder: URL? {
+        get {
+            if let path = UserDefaults.standard.string(forKey: "attachment_folder"),
+               FileManager.default.fileExists(atPath: path) { return URL(fileURLWithPath: path) }
+            return FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        }
+        set { UserDefaults.standard.set(newValue?.path, forKey: "attachment_folder") }
+    }
+
+    /// Mehrere Anhänge auf einmal: Ordner wählen, dann alle hinein (gleiche Namen bekommen eine Nummer).
+    static func saveAll(messageId id: Int64, names: [String]) async {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Hier sichern"
+        panel.message = names.count == 1 ? "Wohin soll der Anhang?" : "Wohin sollen die \(names.count) Anhänge?"
+        panel.directoryURL = lastFolder
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        lastFolder = folder
+        var saved = 0
+        for (i, original) in names.enumerated() {
+            var name = safeName(original)
+            let base = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
+            var n = 2
+            while FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path) {
+                name = ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)"
+                n += 1
+            }
+            do {
+                let data = try await AppCore.run { try $0.attachment(messageId: id, index: UInt32(i)) }
+                try data.data.write(to: folder.appendingPathComponent(name))
+                saved += 1
+            } catch {
+                Log.write("Anhang sichern: \(error.text)")
+            }
+        }
+        AppModel.shared.showMessage(saved == names.count ? "\(saved) Anhänge gesichert in \(folder.lastPathComponent)"
+                                    : "\(saved) von \(names.count) Anhängen gesichert")
+    }
+
     static let risky: Set<String> = [
         "app", "pkg", "dmg", "command", "sh", "tool", "scpt", "workflow", "jar", "exe", "com", "scr", "bat", "cmd", "ps1",
         "vbs", "js", "jse", "wsf", "hta", "msi", "lnk", "reg", "dll", "iso", "img", "docm", "xlsm", "pptm", "dotm", "xlam",
@@ -956,8 +1029,9 @@ final class ReaderModel: ObservableObject {
         }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = name
-        panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        panel.directoryURL = lastFolder
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        lastFolder = url.deletingLastPathComponent()
         do {
             let data = try await AppCore.run { try $0.attachment(messageId: id, index: UInt32(index)) }
             try data.data.write(to: url)

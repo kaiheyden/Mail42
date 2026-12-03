@@ -335,8 +335,10 @@ struct HomeTile: View {
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(model.editing ? (dropTarget ? p.textSecondary : p.surfaceStrong) : p.separator, lineWidth: 1)
+                .stroke(model.editing ? (dropTarget ? p.accent : p.surfaceStrong) : p.separator, lineWidth: dropTarget ? 2 : 1)
         )
+        // Wohin die gezogene Kachel einrastet, leuchtet auf.
+        .shadow(color: dropTarget ? p.accent.opacity(0.35) : .clear, radius: 12)
 
         if model.editing {
             // Im Anpassen-Modus lässt sich die Kachel mit der Maus an einen anderen Platz ziehen.

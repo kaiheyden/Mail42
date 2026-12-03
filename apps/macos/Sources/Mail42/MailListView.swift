@@ -596,7 +596,8 @@ struct MailRowView: View {
         )
         .overlay(alignment: .bottom) {
             // Haarfeine, dezente Trennlinie zwischen den Mails (Kai: gilt auf allen Plattformen).
-            Rectangle().fill(p.textTertiary).frame(height: 0.5).opacity(0.8).padding(.leading, 30).padding(.trailing, 10)
+            // Kräftiger als vorher (Kai, 03.12.2026): eine ganze Pixelreihe statt einer halben.
+            Rectangle().fill(p.textTertiary).frame(height: 1).opacity(0.55).padding(.leading, 30).padding(.trailing, 10)
         }
         .overlay(alignment: .leading) {
             // Ältere Mails einer Unterhaltung: eingerückt, mit einem feinen Strich davor.

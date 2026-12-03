@@ -89,6 +89,8 @@ final class AppModel: ObservableObject {
     @Published var accountBrands: [Int64: String] = [:]
     /// „Konto wählen“: fährt unter dem schwarzen Kopf herunter (Klick aufs Kontologo).
     @Published var accountPanel = false
+    /// Bilder groß ansehen (Klick auf eine Vorschau in der Mail).
+    @Published var imageViewer: ImageViewerState?
 
     func toggleAccountPanel() {
         withAnimation(animationsEnabled && playful ? .spring(response: 0.36, dampingFraction: 0.86) : nil) { accountPanel.toggle() }

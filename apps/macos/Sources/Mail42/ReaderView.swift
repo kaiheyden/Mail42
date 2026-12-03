@@ -134,10 +134,43 @@ struct ReaderView: View {
                                                open: { Task { await model.openAttachment(i) } },
                                                save: { Task { await model.saveAttachment(i) } })
                             }
+                            if d.attachments.count > 1 {
+                                Button { Task { await model.saveAllAttachments() } } label: {
+                                    Label("Alle speichern", systemImage: "square.and.arrow.down.on.square")
+                                        .font(Fonts.ui(12.5)).foregroundColor(p.textPrimary)
+                                        .padding(.horizontal, 12).frame(height: 32)
+                                        .overlay(Capsule().stroke(p.separator))
+                                        .contentShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                                .help("Alle Anhänge in einen Ordner sichern")
+                            }
                         }
                         .padding(.bottom, 4)
                     }
                     .padding(.horizontal, 48).padding(.bottom, 12)
+                    // Bilder gleich als Vorschau; ein Klick öffnet sie groß.
+                    if !model.pictures.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(Array(model.pictures.enumerated()), id: \.offset) { n, pic in
+                                    Button {
+                                        AppModel.shared.imageViewer = ImageViewerState(messageId: d.id, pictures: model.pictures, current: n)
+                                    } label: {
+                                        Image(nsImage: pic.image).resizable().aspectRatio(contentMode: .fill)
+                                            .frame(width: thumbWidth(pic.image), height: 150).clipped()
+                                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(p.separator))
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help(pic.name)
+                                }
+                            }
+                            .padding(.bottom, 4)
+                        }
+                        .padding(.horizontal, 48).padding(.bottom, 14)
+                    }
                 }
 
                 if let invite = d.invitation {
@@ -413,7 +446,7 @@ struct LinkButton: View {
     }
 }
 
-/// Anhang: Klick öffnet (PDF im eingebauten Betrachter), der Pfeil daneben bietet „Sichern unter“.
+/// Anhang: Klick öffnet (PDF im eingebauten Betrachter), das Symbol daneben speichert.
 struct AttachmentChip: View {
     let attachment: Attachment
     let palette: Palette
@@ -438,16 +471,14 @@ struct AttachmentChip: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(pdf ? "Klick: ansehen. Pfeil: sichern." : "Klick: öffnen. Pfeil: sichern.")
+            .help(pdf ? "Klick: ansehen" : "Klick: öffnen")
             Rectangle().fill(p.separator).frame(width: 1).padding(.vertical, 6)
-            Menu {
-                Button(pdf ? "In Mail42 ansehen" : "Öffnen", action: open)
-                Button("Sichern unter …", action: save)
-            } label: {
-                Image(systemName: "chevron.down").font(.system(size: 10)).foregroundColor(p.textSecondary)
+            Button(action: save) {
+                Image(systemName: "square.and.arrow.down").font(.system(size: 13)).foregroundColor(p.textSecondary)
+                    .frame(width: 36, height: 36).contentShape(Rectangle())
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .frame(width: 34)
+            .buttonStyle(.plain)
+            .help("Speichern …")
         }
         .fixedSize(horizontal: false, vertical: true)
         .background(RoundedRectangle(cornerRadius: 10).fill(hover ? p.surface : p.background))
@@ -550,4 +581,12 @@ struct MailWebView: NSViewRepresentable {
             return nil
         }
     }
+}
+
+
+/// Breite einer Vorschau mit 150 Punkt Höhe, im Seitenverhältnis des Bildes (zwischen 90 und 300).
+func thumbWidth(_ image: NSImage) -> CGFloat {
+    let size = image.size
+    guard size.height > 0 else { return 150 }
+    return min(max(150 * size.width / size.height, 90), 300)
 }

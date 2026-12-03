@@ -112,6 +112,9 @@ final class AppModel: ObservableObject {
 
     // ---------- Sonstiges ----------
     @Published var introShown = false
+    /// Panik-Modus (verspielt: Intro, Pixelstaub, Spiel hinter der 42, kleine Anspielungen) oder seriöser Modus
+    /// (alles davon aus, direkt zu den Mails). Gemeinsamer Wert im Kern unter „fun_mode“: „1“ oder „0“, Standard „1“.
+    @Published var playful = true
     /// Das versteckte Mini-Spiel hinter der 42 (nil, solange es zu ist).
     @Published var game: GameModel?
     @Published var sheet: Sheet?
@@ -154,7 +157,8 @@ final class AppModel: ObservableObject {
         sidebarBlack = engine.uiState(key: "sidebar_black") == "1"
         expanded = Set(engine.uiState(key: "expanded_folders").split(separator: "|").map(String.init))
         let options = LaunchOptions.current
-        introShown = options.view == "intro" || (!options.noIntro && settings.showIntro)
+        playful = engine.uiState(key: "fun_mode") != "0"
+        introShown = options.view == "intro" || (!options.noIntro && settings.showIntro && playful)
 
         // Hell/Dunkel des Systems verfolgen (für „Wie System“).
         themeObserver = DistributedNotificationCenter.default().addObserver(
@@ -429,8 +433,15 @@ final class AppModel: ObservableObject {
 
     // ---------- Mini-Spiel hinter der 42 ----------
 
+    func togglePlayful() {
+        playful.toggle()
+        let value = playful ? "1" : "0"
+        Task { await AppCore.quiet("Modus") { try $0.setUiState(key: "fun_mode", value: value) } }
+        showToast(playful ? "Panik-Modus: alles Verspielte ist an" : "Seriöser Modus: ohne Effekte", seconds: 2.5)
+    }
+
     func openGame(demo: Bool = false) {
-        if introShown { return }
+        if introShown || (!playful && !demo) { return }
         if game != nil { GameWindow.focus(); return }
         let model = GameModel(spec: AppCore.engine.game(), demo: demo)
         model.onClose = { Task { @MainActor in AppModel.shared.closeGame() } }

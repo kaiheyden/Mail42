@@ -186,7 +186,7 @@ final class GripSplitView: NSSplitView {
 struct MailListView: View {
     /// Zahl der markierten Mails. Bei genau 42 gibt es die Antwort gratis dazu.
     static func markedText(_ n: Int) -> String {
-        n == 42 ? "42 markiert · die Antwort" : "\(n) markiert"
+        n == 42 && AppModel.shared.playful ? "42 markiert · die Antwort" : "\(n) markiert"
     }
 
     @ObservedObject var model: MailListModel

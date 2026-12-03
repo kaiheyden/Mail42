@@ -166,6 +166,7 @@ struct TitleBar: View {
                     IconButton(icon: app.isDark ? "sun.max" : "moon", tip: "Hell oder dunkel", palette: p, size: 14) {
                         app.toggleTheme()
                     }
+                    ModeSwitch(palette: p)
                 }
                 .padding(.trailing, 12)
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -545,5 +546,34 @@ struct SoftButtonStyle: ButtonStyle {
             .background(RoundedRectangle(cornerRadius: 6).fill(configuration.isPressed ? palette.surfaceStrong : palette.surface))
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(palette.separator))
             .contentShape(Rectangle())
+    }
+}
+
+/// Ganz rechts oben: Panik-Modus (verspielt) oder seriöser Modus (ohne Effekte). Ein Klick wechselt.
+struct ModeSwitch: View {
+    let palette: Palette
+    @EnvironmentObject var app: AppModel
+    @State private var hover = false
+
+    var body: some View {
+        let p = palette
+        let fun = app.playful
+        Button { app.togglePlayful() } label: {
+            HStack(spacing: 5) {
+                Image(systemName: fun ? "sparkles" : "briefcase").font(.system(size: 11, weight: .medium))
+                Text(fun ? "Panik" : "Seriös").font(Fonts.ui(11.5, .medium))
+            }
+            .foregroundColor(fun ? Color(hex: "#9DBBFF") : p.textSecondary)
+            .padding(.horizontal, 9).frame(height: 24)
+            .background(Capsule().fill(Color.white.opacity(hover ? 0.12 : 0.06)))
+            .overlay(Capsule().stroke(fun ? Color(hex: "#5B8CFF").opacity(0.45) : Color.white.opacity(0.14), lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .padding(.leading, 4)
+        .help(fun ? "Panik-Modus: Intro, Pixelstaub und kleine Spiele sind an. Klick: seriöser Modus ohne Effekte."
+                  : "Seriöser Modus: ohne Intro und Effekte. Klick: Panik-Modus mit allem Verspielten.")
+        .accessibilityLabel(fun ? "Panik-Modus, umschalten auf seriös" : "Seriöser Modus, umschalten auf Panik")
     }
 }

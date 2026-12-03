@@ -583,7 +583,7 @@ struct DustLink: View {
         .onReceive(NotificationCenter.default.publisher(for: Self.testNote)) { _ in if strong { started = Date() } }
         .onTapGesture {
             guard started == nil else { return }
-            if !dust { action(); return }
+            if !dust || !AppModel.shared.playful { action(); return }
             started = Date()
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.duration) {
                 action()

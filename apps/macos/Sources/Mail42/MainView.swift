@@ -348,6 +348,7 @@ struct ReminderCard: View {
             .padding(EdgeInsets(top: 13, leading: 14, bottom: 13, trailing: 14))
         }
         .frame(width: 340)
+        .fixedSize(horizontal: false, vertical: true)
         .background(p.list)
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.separator))

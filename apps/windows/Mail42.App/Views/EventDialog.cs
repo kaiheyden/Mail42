@@ -35,7 +35,10 @@ public static class EventDialog
     {
         var c = ThemeService.For(theme).colors;
         var (calendars, reminders) = await AppCore.Run(en => (en.Calendars(), en.ReminderChoices(draft.reminderMinutes)));
-        var existing = draft.id != 0;
+        // Ein einzelner Termin einer Serie: Wiederholung und Kalender gehören zur Serie.
+        var single = draft.seriesId != 0;
+        var existing = draft.id != 0 || single;
+        var occurrenceStart = draft.start;
         var changed = false;
 
         var title = new TextBox { PlaceholderText = "Titel", FontSize = 18, Text = draft.title };
@@ -242,7 +245,7 @@ public static class EventDialog
         // Ein Hinweis wie „braucht einen Titel“ verschwindet, sobald man weiterschreibt.
         title.TextChanged += (_, _) => status.Visibility = Visibility.Collapsed;
 
-        var options = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
+        var options = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Visibility = Ui.Visible(!single) };
         options.Children.Add(repeat);
         options.Children.Add(calendar);
 
@@ -265,7 +268,7 @@ public static class EventDialog
         {
             XamlRoot = root,
             RequestedTheme = theme,
-            Title = existing ? "Termin" : "Neuer Termin",
+            Title = single ? "Einzelner Termin einer Serie" : existing ? "Termin" : "Neuer Termin",
             Content = panel,
             PrimaryButtonText = "Speichern",
             SecondaryButtonText = existing ? (draft.repeat == RepeatRule.None ? "Löschen" : "Serie löschen") : "",
@@ -334,9 +337,16 @@ public static class EventDialog
             var wait = args.GetDeferral();
             try
             {
-                var outcome = await AppCore.Run(en => en.DeleteEventAndCancel(draft.id));
+                if (single && draft.id == 0)
+                {
+                    // Noch die Serie selbst: Sie lässt nur diesen einen Termin aus.
+                    await AppCore.Run(en => en.DeleteOccurrence(draft.seriesId, occurrenceStart));
+                }
+                else
+                {
+                    Tell(await AppCore.Run(en => en.DeleteEventAndCancel(draft.id)));
+                }
                 changed = true;
-                Tell(outcome);
             }
             catch (Exception e)
             {

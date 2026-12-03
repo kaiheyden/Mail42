@@ -2404,10 +2404,35 @@ impl MailEngine {
     /// Ein bestehender Termin zum Bearbeiten. Bei Serien ist es immer die ganze Serie.
     pub fn edit_event(&self, event_id: i64) -> Result<EventDraft> {
         let s = self.store();
-        Ok(crate::calendar::draft_of(
+        crate::calendar::single_draft(
+            &s,
             &crate::calendar::get(&s, event_id)?,
             &s.own_addresses()?,
-        ))
+        )
+    }
+
+    /// Nur dieser eine Termin einer Serie zum Bearbeiten: `start` ist sein Beginn, wie ihn die Ansicht
+    /// zeigt. Beim Speichern ersetzt er dieses eine Vorkommen, die Serie bleibt.
+    pub fn edit_occurrence(&self, event_id: i64, start: i64) -> Result<EventDraft> {
+        let s = self.store();
+        crate::calendar::occurrence_draft(&s, event_id, start, &s.own_addresses()?)
+    }
+
+    /// Die ganze Serie zum Bearbeiten, auch wenn `event_id` einer ihrer einzeln geänderten Termine ist.
+    pub fn edit_series(&self, event_id: i64) -> Result<EventDraft> {
+        let s = self.store();
+        let st = crate::calendar::get(&s, event_id)?;
+        let draft = crate::calendar::single_draft(&s, &st, &s.own_addresses()?)?;
+        if draft.series_id > 0 {
+            let master = crate::calendar::get(&s, draft.series_id)?;
+            return crate::calendar::single_draft(&s, &master, &s.own_addresses()?);
+        }
+        Ok(draft)
+    }
+
+    /// Löscht nur diesen einen Termin einer Serie.
+    pub fn delete_occurrence(&self, event_id: i64, start: i64) -> Result<()> {
+        crate::calendar::delete_occurrence(&self.store(), event_id, start)
     }
 
     /// Speichert den Termin und gibt seine Nummer zurück. Einladungen gehen dabei nicht raus;
@@ -2427,6 +2452,14 @@ impl MailEngine {
     /// Ohne Teilnehmer ist es dasselbe wie [`MailEngine::save_event`].
     pub fn save_event_and_invite(&self, draft: EventDraft) -> Result<SendOutcome> {
         use crate::calendar as cal;
+        if draft.series_id != 0 {
+            // Ein einzelner Termin einer Serie: Dafür geht (noch) keine Post raus.
+            self.save_event(draft)?;
+            return Ok(SendOutcome {
+                message: "Gespeichert".into(),
+                warning: String::new(),
+            });
+        }
         let before = if draft.id != 0 {
             Some(cal::get(&self.store(), draft.id)?)
         } else {
@@ -2596,6 +2629,7 @@ impl MailEngine {
         };
         if st.ev.attendees.is_empty()
             || st.ev.organizer.email.is_empty()
+            || !st.override_of.is_empty()
             || !cal::is_own(&st.ev, &own)
         {
             return Ok(deleted);

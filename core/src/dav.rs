@@ -760,7 +760,12 @@ fn sync_calendar(http: &Http, store: &Mutex<Store>, calendar_id: i64, url: &str)
             let s = lock(store);
             // Gelöschte sieht `get` nicht, deshalb hier direkt.
             let st = calendar::get(&s, id)?;
-            (calendar::ics_for_server(&st, now), st.ev.uid.clone())
+            let singles = calendar::overrides_of(&s, &st)?;
+            let mine = calendar::is_own(&st.ev, &s.own_addresses()?);
+            (
+                calendar::ics_for_server(&st, &singles, mine, now),
+                st.ev.uid.clone(),
+            )
         };
         match upload(
             http,
@@ -773,9 +778,11 @@ fn sync_calendar(http: &Http, store: &Mutex<Store>, calendar_id: i64, url: &str)
             &body,
         )? {
             Some((new_href, new_etag)) => {
+                // Die Einzeltermine der Serie liegen in derselben Datei.
                 lock(store).conn.execute(
-                    "UPDATE events SET href=?2, etag=?3, dirty=0 WHERE id=?1",
-                    params![id, new_href, new_etag],
+                    "UPDATE events SET href=?2, etag=?3, dirty=0
+                     WHERE id=?1 OR (calendar_id=?4 AND override_of=?5 AND override_of<>'')",
+                    params![id, new_href, new_etag, calendar_id, uid],
                 )?;
                 moved.pushed += 1;
             }
@@ -1413,6 +1420,52 @@ END:VCALENDAR]]></cal:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status
             assert_eq!(back.raw.matches("BEGIN:VALARM").count(), 1);
             let people = contacts::list(&s, Some(&format!("Test{stamp}"))).unwrap();
             assert_eq!(people[0].phones.len(), 2);
+        }
+        // Nur den Termin der nächsten Woche ändern: Das zweite Gerät sieht genau diesen einen anders.
+        let next_week = {
+            let s = lock(&store);
+            let series = calendar::get(&s, event_id).unwrap();
+            let next_week = series.ev.start + 7 * 86_400;
+            let mut one =
+                calendar::occurrence_draft(&s, event_id, next_week, &Default::default()).unwrap();
+            one.title = format!("Einzeln {stamp}");
+            one.start += 3_600;
+            one.end += 3_600;
+            calendar::save(&s, &one).unwrap();
+            next_week
+        };
+        assert_eq!(sync(&store, id).unwrap().pushed, 1);
+        sync(&other, id2).unwrap();
+        let single = {
+            let s = lock(&other);
+            let found: i64 = s
+                .conn
+                .query_row(
+                    "SELECT id FROM events WHERE title=?1",
+                    [format!("Einzeln {stamp}")],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            let st = calendar::get(&s, found).unwrap();
+            assert_eq!(st.ev.start, next_week + 3_600);
+            assert_eq!(calendar::override_at(&st), Some(next_week));
+            // Dort wieder löschen: Die Serie lässt diesen Termin dann aus.
+            calendar::delete(&s, found).unwrap();
+            found
+        };
+        assert_eq!(sync(&other, id2).unwrap().pushed, 1);
+        sync(&store, id).unwrap();
+        {
+            let s = lock(&store);
+            let _ = single;
+            let series = calendar::get(&s, event_id).unwrap();
+            assert!(
+                series.ev.exdates.contains(&next_week),
+                "{:?}",
+                series.ev.exdates
+            );
+            assert!(calendar::overrides_of(&s, &series).unwrap().is_empty());
+            let people = contacts::list(&s, Some(&format!("Test{stamp}"))).unwrap();
             calendar::delete(&s, event_id).unwrap();
             contacts::delete(&s, people[0].id).unwrap();
         }

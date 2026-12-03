@@ -1310,6 +1310,66 @@ try {
         if ($app.HasExited) { throw "Mail42 ist beim Einladen abgestürzt (Exitcode $($app.ExitCode))" }
     }
 
+    Test "Kalender: nur einen Termin einer Serie ändern und löschen" {
+        function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
+        function Agenda-Entries([string]$like) {
+            $list = @()
+            foreach ($b in $script:Main.FindAll($Scope::Descendants, (ByType $Type::Button))) {
+                if ($b.Current.AutomationId -like "AgendaEvent*" -and $b.Current.Name -like $like) { $list += $b }
+            }
+            return , $list
+        }
+        function Named([string]$name) { Find-One (Both (ByType $Type::Button) (ByName $name)) $script:Main }
+        function Title-Value { $f = Find-One (ById "EventTitle") $script:Main; if ($f) { $f.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } else { $null } }
+        Open-Nav "calendar"
+        Need (Wait-For { if ((Agenda-Entries "Team-Runde,*").Count -ge 2) { $true } } 10) "Unter 'Als Nächstes' steht die wöchentliche Team-Runde nicht mehrfach" | Out-Null
+        $before = (Agenda-Entries "Team-Runde,*").Count
+        try {
+            # Die Serie fragt: nur dieser Termin oder alle?
+            Click (Agenda-Entries "Team-Runde,*")[0]
+            $only = Need (Wait-For { Named "Nur diesen Termin" } 8) "Bei einem Termin einer Serie kommt die Frage 'Nur diesen Termin' nicht"
+            Need (Named "Ganze Serie") "In der Frage fehlt 'Ganze Serie'" | Out-Null
+            Start-Sleep -Milliseconds 300
+            Save-Shot "termin-serie-frage.png"
+            Click $only
+            Need (Wait-For { if ((Title-Value) -eq "Team-Runde") { $true } } 8) "Der einzelne Termin der Serie öffnet sich nicht" | Out-Null
+            if (Find-One (ById "EventRepeat") $script:Main) { throw "Ein einzelner Termin einer Serie zeigt die Auswahl 'Wiederholung'" }
+            Set-Value (Find-One (ById "EventTitle") $script:Main) "Team-Runde verlegt"
+            Click (Need (Named "Speichern") "Im Termin-Dialog fehlt 'Speichern'")
+            Need (Wait-For { if ((Agenda-Entries "Team-Runde verlegt,*").Count -eq 1) { $true } } 8) "Der geänderte Einzeltermin steht nicht unter 'Als Nächstes'" | Out-Null
+            if ((Agenda-Entries "Team-Runde,*").Count -ne ($before - 1)) { throw "Nach dem Ändern eines Termins stehen $((Agenda-Entries 'Team-Runde,*').Count) statt $($before - 1) unveränderte Team-Runden da" }
+
+            # Die ganze Serie lässt sich weiter öffnen, mit Wiederholung.
+            Click (Agenda-Entries "Team-Runde,*")[0]
+            Click (Need (Wait-For { Named "Ganze Serie" } 8) "Die Frage nach der Serie kommt nicht")
+            Need (Wait-For { Find-One (ById "EventRepeat") $script:Main } 8) "Die ganze Serie zeigt die Auswahl 'Wiederholung' nicht" | Out-Null
+            Need (Named "Serie löschen") "Bei der ganzen Serie fehlt 'Serie löschen'" | Out-Null
+            Click (Need (Named "Abbrechen") "Im Termin-Dialog fehlt 'Abbrechen'")
+            Need (Wait-For { if ($null -eq (Title-Value)) { $true } } 6) "Der Termin-Dialog schließt sich nicht" | Out-Null
+
+            # Den geänderten Einzeltermin löschen: Nur er verschwindet, die Serie bleibt.
+            Click (Agenda-Entries "Team-Runde verlegt,*")[0]
+            Click (Need (Wait-For { Named "Nur diesen Termin" } 8) "Beim Einzeltermin kommt die Frage nicht")
+            Need (Wait-For { if ((Title-Value) -eq "Team-Runde verlegt") { $true } } 8) "Der Einzeltermin öffnet sich nicht" | Out-Null
+            Click (Need (Named "Löschen") "Am Einzeltermin fehlt 'Löschen'")
+            Need (Wait-For { if ((Agenda-Entries "Team-Runde verlegt,*").Count -eq 0) { $true } } 8) "Der gelöschte Einzeltermin steht noch da" | Out-Null
+            if ((Agenda-Entries "Team-Runde,*").Count -ne ($before - 1)) { throw "Nach dem Löschen des Einzeltermins stimmt die Zahl der Team-Runden nicht" }
+
+            # Einen weiteren Termin der Serie direkt streichen.
+            Click (Agenda-Entries "Team-Runde,*")[0]
+            Click (Need (Wait-For { Named "Nur diesen Termin" } 8) "Die Frage nach der Serie kommt nicht")
+            Need (Wait-For { if ((Title-Value) -eq "Team-Runde") { $true } } 8) "Der einzelne Termin der Serie öffnet sich nicht" | Out-Null
+            Click (Need (Named "Löschen") "Am einzelnen Termin der Serie fehlt 'Löschen'")
+            Need (Wait-For { if ((Agenda-Entries "Team-Runde,*").Count -eq ($before - 2)) { $true } } 8) "Der gestrichene Termin der Serie steht noch da" | Out-Null
+        }
+        finally {
+            foreach ($name in @("Abbrechen")) {
+                $open = Named $name
+                if ($open) { Click $open; Start-Sleep -Milliseconds 600 }
+            }
+        }
+    }
+
     Test "Kalender und Kontakte: Server verbinden zeigt klare Meldungen" {
         function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
         Open-Nav "calendar"

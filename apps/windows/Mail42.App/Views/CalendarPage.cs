@@ -129,7 +129,7 @@ public sealed class CalendarPage : UserControl
             if (_mode == "month") Go(0, 0);
             else GoTo(0);
         };
-        _weekView.OpenEvent += async id => await EditAsync(id, 0);
+        _weekView.OpenEvent += async ev => await OpenAsync(ev);
         _weekView.NewAt += async start => await EditAsync(0, start);
         _weekView.OpenDay += start => SetMode("day", start);
         try
@@ -465,7 +465,7 @@ public sealed class CalendarPage : UserControl
         ToolTipService.SetToolTip(chip, ev.location.Length > 0 ? $"{ev.title}\n{ev.timeLabel} · {ev.location}" : $"{ev.title}\n{ev.timeLabel}");
         AutomationProperties.SetAutomationId(chip, $"CalEvent_{day.dateKey}_{index}");
         AutomationProperties.SetName(chip, $"{ev.title}, {ev.timeLabel}");
-        chip.Click += async (_, _) => await EditAsync(ev.id, 0);
+        chip.Click += async (_, _) => await OpenAsync(ev);
         return chip;
     }
 
@@ -522,8 +522,8 @@ public sealed class CalendarPage : UserControl
                 };
                 AutomationProperties.SetAutomationId(button, "AgendaEvent" + rows);
                 AutomationProperties.SetName(button, $"{ev.title}, {day.title}, {ev.timeLabel}");
-                var id = ev.id;
-                button.Click += async (_, _) => await EditAsync(id, 0);
+                var opened = ev;
+                button.Click += async (_, _) => await OpenAsync(opened);
                 _agenda.Children.Add(button);
                 rows++;
             }
@@ -608,11 +608,40 @@ public sealed class CalendarPage : UserControl
     }
 
     /// <summary>Öffnet den Termin (oder einen neuen ab `start`) und lädt danach neu, wenn sich etwas geändert hat.</summary>
-    private async Task EditAsync(long eventId, long start)
+    private Task EditAsync(long eventId, long start) => ShowAsync(en => eventId != 0 ? en.EditEvent(eventId) : en.NewEvent(start));
+
+    /// <summary>
+    /// Öffnet einen Termin aus einer der Ansichten. Gehört er zu einer Serie, wird erst gefragt:
+    /// nur dieser eine Termin oder die ganze Serie.
+    /// </summary>
+    private async Task OpenAsync(CalendarEvent ev)
+    {
+        if (!ev.series)
+        {
+            await EditAsync(ev.id, 0);
+            return;
+        }
+        var ask = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme,
+            Title = "Termin einer Serie",
+            Content = new TextBlock { Text = $"„{ev.title}“ gehört zu einer Serie. Was möchtest du öffnen?", TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = "Nur diesen Termin",
+            SecondaryButtonText = "Ganze Serie",
+            CloseButtonText = "Abbrechen",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        var choice = await ask.ShowAsync();
+        if (choice == ContentDialogResult.Primary) await ShowAsync(en => en.EditOccurrence(ev.id, ev.start));
+        else if (choice == ContentDialogResult.Secondary) await ShowAsync(en => en.EditSeries(ev.id));
+    }
+
+    private async Task ShowAsync(Func<MailEngine, EventDraft> load)
     {
         try
         {
-            var draft = await AppCore.Run(en => eventId != 0 ? en.EditEvent(eventId) : en.NewEvent(start));
+            var draft = await AppCore.Run(load);
             if (await EventDialog.ShowAsync(XamlRoot, ActualTheme, draft))
             {
                 await LoadAsync();

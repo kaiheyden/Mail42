@@ -7,6 +7,11 @@
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
+            <!-- Schrift wie in Mail42: Inter, sonst die Windows-Schrift. -->
+            <FontFamily x:Key="ContentControlThemeFontFamily">ms-appx:///Assets/Fonts/Inter.ttf#Inter, Segoe UI Variable Text, Segoe UI</FontFamily>
+            <Style TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="{StaticResource ContentControlThemeFontFamily}" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

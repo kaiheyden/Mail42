@@ -63,7 +63,6 @@ public sealed partial class MainWindow : Window
         StyleCaptionButtons();
         PlaceWindow();
 
-        Root.FontFamily = new FontFamily(Inter);
         StartMark.FontFamily = new FontFamily(Grotesk);
         HomeMarkText.FontFamily = new FontFamily(Grotesk);
 
@@ -86,7 +85,7 @@ public sealed partial class MainWindow : Window
         };
     }
 
-    private BrowserTab? Current =>
+    private BrowserTab? ActiveTab =>
         Tabs.SelectedItem is TabViewItem item ? _tabs.FirstOrDefault(t => t.Item == item) : null;
 
     // ---------- Fenster ----------
@@ -272,27 +271,27 @@ public sealed partial class MainWindow : Window
             var title = string.IsNullOrWhiteSpace(core.DocumentTitle) ? core.Source : core.DocumentTitle;
             tab.Item.Header = title;
             ToolTipService.SetToolTip(tab.Item, title);
-            if (tab == Current) Title = title + " – Browse42";
+            if (tab == ActiveTab) Title = title + " – Browse42";
         };
         core.SourceChanged += (_, _) =>
         {
             tab.Url = core.Source;
-            if (tab == Current) UpdateAddress(tab);
+            if (tab == ActiveTab) UpdateAddress(tab);
         };
         core.NavigationStarting += (_, _) =>
         {
             tab.Loading = true;
-            if (tab == Current) UpdateChrome(tab);
+            if (tab == ActiveTab) UpdateChrome(tab);
         };
         core.NavigationCompleted += (_, args) =>
         {
             tab.Loading = false;
             if (!args.IsSuccess) Log.Write($"Seite nicht geladen ({args.WebErrorStatus}): {core.Source}");
-            if (tab == Current) UpdateChrome(tab);
+            if (tab == ActiveTab) UpdateChrome(tab);
         };
         core.HistoryChanged += (_, _) =>
         {
-            if (tab == Current) UpdateChrome(tab);
+            if (tab == ActiveTab) UpdateChrome(tab);
         };
         core.NewWindowRequested += (_, args) =>
         {
@@ -325,7 +324,7 @@ public sealed partial class MainWindow : Window
 
     private void ShowCurrent()
     {
-        var current = Current;
+        var current = ActiveTab;
         foreach (var tab in _tabs)
         {
             if (tab.View is not null)
@@ -354,15 +353,15 @@ public sealed partial class MainWindow : Window
         Loading.Visibility = tab.Loading ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void OnBack(object sender, RoutedEventArgs e) => Current?.View?.CoreWebView2?.GoBack();
+    private void OnBack(object sender, RoutedEventArgs e) => ActiveTab?.View?.CoreWebView2?.GoBack();
 
-    private void OnForward(object sender, RoutedEventArgs e) => Current?.View?.CoreWebView2?.GoForward();
+    private void OnForward(object sender, RoutedEventArgs e) => ActiveTab?.View?.CoreWebView2?.GoForward();
 
     private void OnReload(object sender, RoutedEventArgs e)
     {
-        var core = Current?.View?.CoreWebView2;
+        var core = ActiveTab?.View?.CoreWebView2;
         if (core is null) return;
-        if (Current!.Loading) core.Stop();
+        if (ActiveTab!.Loading) core.Stop();
         else core.Reload();
     }
 
@@ -375,14 +374,14 @@ public sealed partial class MainWindow : Window
         if (e.Key == VirtualKey.Enter)
         {
             e.Handled = true;
-            var tab = Current ?? OpenTab(null);
+            var tab = ActiveTab ?? OpenTab(null);
             Navigate(tab, Address.Text);
         }
         else if (e.Key == VirtualKey.Escape)
         {
             e.Handled = true;
-            Address.Text = Current?.Url ?? "";
-            Current?.View?.Focus(FocusState.Programmatic);
+            Address.Text = ActiveTab?.Url ?? "";
+            ActiveTab?.View?.Focus(FocusState.Programmatic);
         }
     }
 
@@ -391,7 +390,7 @@ public sealed partial class MainWindow : Window
 
     private void OnAddressLostFocus(object sender, RoutedEventArgs e)
     {
-        if (Current is { } tab) Address.Text = tab.Url ?? "";
+        if (ActiveTab is { } tab) Address.Text = tab.Url ?? "";
     }
 
     private void OnStartSearchKeyDown(object sender, KeyRoutedEventArgs e)
@@ -400,7 +399,7 @@ public sealed partial class MainWindow : Window
         e.Handled = true;
         var text = StartSearch.Text;
         StartSearch.Text = "";
-        Navigate(Current ?? OpenTab(null), text);
+        Navigate(ActiveTab ?? OpenTab(null), text);
     }
 
     private void BuildTiles()
@@ -443,7 +442,7 @@ public sealed partial class MainWindow : Window
             };
             button.SetValue(AutomationPropertiesName, name);
             ToolTipService.SetToolTip(button, url);
-            button.Click += (_, _) => Navigate(Current ?? OpenTab(null), url);
+            button.Click += (_, _) => Navigate(ActiveTab ?? OpenTab(null), url);
             TileList.Items.Add(button);
         }
         ApplyTileBrushes();
@@ -545,13 +544,13 @@ public sealed partial class MainWindow : Window
 
         var ctrl = VirtualKeyModifiers.Control;
         Add(VirtualKey.T, ctrl, () => { OpenTab(null); StartSearch.Focus(FocusState.Programmatic); });
-        Add(VirtualKey.W, ctrl, () => { if (Current is { } t) CloseTab(t); });
+        Add(VirtualKey.W, ctrl, () => { if (ActiveTab is { } t) CloseTab(t); });
         Add(VirtualKey.L, ctrl, () => Address.Focus(FocusState.Keyboard));
         Add(VirtualKey.F6, VirtualKeyModifiers.None, () => Address.Focus(FocusState.Keyboard));
-        Add(VirtualKey.F5, VirtualKeyModifiers.None, () => Current?.View?.CoreWebView2?.Reload());
-        Add(VirtualKey.R, ctrl, () => Current?.View?.CoreWebView2?.Reload());
-        Add(VirtualKey.Left, VirtualKeyModifiers.Menu, () => Current?.View?.CoreWebView2?.GoBack());
-        Add(VirtualKey.Right, VirtualKeyModifiers.Menu, () => Current?.View?.CoreWebView2?.GoForward());
+        Add(VirtualKey.F5, VirtualKeyModifiers.None, () => ActiveTab?.View?.CoreWebView2?.Reload());
+        Add(VirtualKey.R, ctrl, () => ActiveTab?.View?.CoreWebView2?.Reload());
+        Add(VirtualKey.Left, VirtualKeyModifiers.Menu, () => ActiveTab?.View?.CoreWebView2?.GoBack());
+        Add(VirtualKey.Right, VirtualKeyModifiers.Menu, () => ActiveTab?.View?.CoreWebView2?.GoForward());
         Add(VirtualKey.Tab, ctrl, () => SelectNeighbour(1));
         Add(VirtualKey.Tab, ctrl | VirtualKeyModifiers.Shift, () => SelectNeighbour(-1));
     }

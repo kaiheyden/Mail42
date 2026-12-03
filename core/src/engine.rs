@@ -4074,8 +4074,14 @@ mod tests {
                     Security::Tls,
                 )
                 .unwrap();
-            secrets::set_password(&s, id, secret).unwrap();
-            id
+            // Eigene hohe Nummern: Unter Windows teilen sich alle Tests einen Schlüsselbund, niedrige
+            // Nummern gehören dort auch den Konten anderer Tests.
+            let high = 990_400 + id;
+            s.conn
+                .execute("UPDATE accounts SET id=?2 WHERE id=?1", [id, high])
+                .unwrap();
+            secrets::set_password(&s, high, secret).unwrap();
+            high
         };
         let google = add(
             "kai@test.example",

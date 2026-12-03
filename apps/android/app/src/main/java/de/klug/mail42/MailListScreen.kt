@@ -60,6 +60,8 @@ import androidx.compose.material.icons.outlined.Drafts
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.Inbox
@@ -174,15 +176,16 @@ fun MailListScreen(model: AppModel) {
             if (model.selecting) {
                 SelectionBar(model, onMove = { moving = model.selection.toList() }, onTeam = { model.teamDialog = model.selection.toList() })
             } else {
-                ListBar(model, onMenu = { accountSheet = true }, onFolders = { scope.launch { drawer.open() } })
+                ListBar(model, onMenu = { accountSheet = true })
             }
-            FilterRow(model)
             Box(Modifier.weight(1f)) {
                 PullToRefreshBox(isRefreshing = model.syncing, onRefresh = { model.sync() }, modifier = Modifier.fillMaxSize()) {
                     val rows = model.rows
                     if (rows.isEmpty() && !model.loadingList) {
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        if (!model.selecting) ListControls(model, onFolders = { scope.launch { drawer.open() } }) else FilterRow(model)
                         Column(
-                            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
+                            Modifier.fillMaxWidth().padding(32.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Spacer(Modifier.height(80.dp))
@@ -192,8 +195,12 @@ fun MailListScreen(model: AppModel) {
                                 size = 14f, color = p.text2, modifier = Modifier.padding(top = 6.dp),
                             )
                         }
+                        }
                     } else {
                         LazyColumn(Modifier.fillMaxSize()) {
+                            item(key = "bedienung") {
+                                if (!model.selecting) ListControls(model, onFolders = { scope.launch { drawer.open() } }) else FilterRow(model)
+                            }
                             var lastSection = ""
                             for (row in rows) {
                                 // Dünner, dezenter Strich zwischen zwei Mails derselben Gruppe, eingerückt bis zum Text.
@@ -338,7 +345,7 @@ private fun BrandLetter(letter: String, color: Color, size: Dp) {
  * mit Anbieter-Zeichen und Kontoname in Großbuchstaben, darunter der helle Bereich mit runder Kante.
  */
 @Composable
-private fun ListBar(model: AppModel, onMenu: () -> Unit, onFolders: () -> Unit) {
+private fun ListBar(model: AppModel, onMenu: () -> Unit) {
     val p = P
     val account = currentAccount(model)
     val primary = (account?.label ?: "Alle Konten").uppercase()
@@ -367,9 +374,21 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit, onFolders: () -> Unit) 
                 Icon(Icons.Outlined.Home, "Übersicht", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
             }
         }
+        // Der helle Bereich beginnt mit runden Ecken direkt unter dem schwarzen Streifen.
+        Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(p.list))
+    }
+}
+
+/**
+ * Bedienleiste über der Liste: Ordner, Auswählen, Suche und Filter. Sie steht als erste Zeile in der Liste
+ * und schiebt sich beim Scrollen mit weg, damit die Mails bis auf den schwarzen Streifen die ganze Fläche haben.
+ */
+@Composable
+private fun ListControls(model: AppModel, onFolders: () -> Unit) {
+    val p = P
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(p.list)
-                .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 4.dp),
+            Modifier.fillMaxWidth().background(p.list)
+                .padding(start = 16.dp, end = 8.dp, top = 0.dp, bottom = 4.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val unread = model.rows.count { it.unread }
@@ -378,7 +397,7 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit, onFolders: () -> Unit) 
                     else -> model.mailboxTitle + " · " + (if (unread > 0) "$unread ungelesen" else "${model.rows.size} Mails")
                 }
                 T(line, size = 13.5f, color = p.text2, maxLines = 1, modifier = Modifier.weight(1f))
-                T("Ordner", size = 14f, color = p.text2, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onFolders).padding(horizontal = 8.dp, vertical = 6.dp))
+                FolderButton(onFolders)
                 T("Auswählen", size = 14f, color = p.text2, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { model.marking = true }.padding(horizontal = 8.dp, vertical = 6.dp))
             }
             Row(
@@ -406,6 +425,40 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit, onFolders: () -> Unit) 
                 }
             }
         }
+    FilterRow(model)
+}
+
+/** Ordner-Symbol statt des Worts: beim Antippen springt der Ordner auf, dann gleitet die Ordnerliste herein. */
+@Composable
+private fun FolderButton(onOpen: () -> Unit) {
+    val p = P
+    val playful = LocalPlayful.current
+    val scope = rememberCoroutineScope()
+    var opening by remember { mutableStateOf(false) }
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        if (opening) 1.3f else 1f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f), label = "ordner",
+    )
+    val tilt by androidx.compose.animation.core.animateFloatAsState(if (opening) -14f else 0f, androidx.compose.animation.core.tween(220), label = "kippen")
+    Box(
+        Modifier.clip(CircleShape).clickable {
+            if (!playful) { onOpen(); return@clickable }
+            if (opening) return@clickable
+            opening = true
+            scope.launch {
+                kotlinx.coroutines.delay(260)
+                onOpen()
+                kotlinx.coroutines.delay(350)
+                opening = false
+            }
+        }.padding(8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            if (opening) Icons.Outlined.FolderOpen else Icons.Outlined.Folder, "Ordner",
+            tint = if (opening) p.brand else p.text2,
+            modifier = Modifier.size(22.dp).graphicsLayer { scaleX = scale; scaleY = scale; rotationZ = tilt },
+        )
     }
 }
 

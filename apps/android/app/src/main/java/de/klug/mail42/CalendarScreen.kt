@@ -492,6 +492,8 @@ fun ReminderCard(model: AppModel, r: Reminder, modifier: Modifier) {
 @Composable
 private fun MonthGrid(m: CalendarMonth, selected: String, onPick: (String) -> Unit) {
     val p = P
+    // Eigene Spalte: sonst liegen die Wochen in einer Box (z. B. beim Blättern) übereinander.
+    Column(Modifier.fillMaxWidth()) {
     Row(Modifier.fillMaxWidth()) {
         m.weekdays.take(7).forEachIndexed { i, name ->
             T(name, size = 11.5f, color = if (i >= 5) p.text3 else p.text2, weight = FontWeight.Medium, align = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f))
@@ -542,6 +544,7 @@ private fun MonthGrid(m: CalendarMonth, selected: String, onPick: (String) -> Un
             }
         }
     }
+}
 }
 
 @Composable

@@ -1039,6 +1039,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1056,6 +1058,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr uniffi_mail42_core_fn_constructor_mailengine_open(RustBuffer @dataDir,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_account_brand(IntPtr @ptr,long @accountId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1879,6 +1885,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_account_brand(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_account_settings(
     );
 
@@ -2488,6 +2498,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_func_core_version();
             if (checksum != 63025) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_func_core_version` checksum `63025`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_account_brand();
+            if (checksum != 27153) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_account_brand` checksum `27153`, library returned `{checksum}`");
             }
         }
         {
@@ -3614,6 +3630,12 @@ class FfiConverterByteArray: FfiConverterRustBuffer<byte[]> {
 
 public interface IMailEngine {
     /// <summary>
+    /// Welches hinterlegte Anbieterzeichen zu einem Konto passt (für alle Oberflächen gleich):
+    /// "google", "microsoft", "strato", "klug" oder leer (dann Anfangsbuchstabe). Ein eigenes Logo geht immer vor.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string AccountBrand(long @accountId);
+    /// <summary>
     /// Die Server-Einstellungen eines Kontos zum Bearbeiten. Das Passwort bleibt leer (es steht im Schlüsselbund).
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -4406,6 +4428,19 @@ public class MailEngine : IMailEngine, IDisposable {
         }
     }
 
+    
+    /// <summary>
+    /// Welches hinterlegte Anbieterzeichen zu einem Konto passt (für alle Oberflächen gleich):
+    /// "google", "microsoft", "strato", "klug" oder leer (dann Anfangsbuchstabe). Ein eigenes Logo geht immer vor.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string AccountBrand(long @accountId) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_account_brand(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), ref _status)
+)));
+    }
+    
     
     /// <summary>
     /// Die Server-Einstellungen eines Kontos zum Bearbeiten. Das Passwort bleibt leer (es steht im Schlüsselbund).

@@ -417,7 +417,8 @@ struct SidebarAccountHeader: View {
         let email = now.map { app.accountEmails[$0.accountId] ?? "" } ?? ""
         HStack(spacing: 10) {
             if let now {
-                AccountMark(title: now.title, color: now.color, logo: now.logo, email: email, size: 22)
+                AccountMark(title: now.title, color: now.color, logo: now.logo, email: email,
+                            brand: app.accountBrands[now.accountId] ?? "", size: 22)
             } else {
                 Image(systemName: "tray.2").font(.system(size: 14)).foregroundColor(p.textSecondary).frame(width: 22)
             }

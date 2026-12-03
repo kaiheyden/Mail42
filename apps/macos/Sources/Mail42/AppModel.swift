@@ -85,6 +85,8 @@ final class AppModel: ObservableObject {
     @Published var sections: [SidebarSection] = []
     /// Adresse je Konto: daraus liest der Kopf den Anbieter für das farbige Zeichen.
     @Published var accountEmails: [Int64: String] = [:]
+    /// Hinterlegtes Anbieterzeichen je Konto aus dem Kern: "google", "microsoft", "strato", "klug" oder leer.
+    @Published var accountBrands: [Int64: String] = [:]
     @Published var expanded: Set<String> = []
     @Published var sidebarCollapsed = false
     @Published var sidebarBlack = false
@@ -474,6 +476,12 @@ final class AppModel: ObservableObject {
         let accounts = (try? await AppCore.run { try $0.accounts() }) ?? []
         accountEmails = Dictionary(accounts.map { ($0.id, testAccountEmail.isEmpty ? $0.email : testAccountEmail) },
                                    uniquingKeysWith: { a, _ in a })
+        var brands: [Int64: String] = [:]
+        for a in accounts {
+            let id = a.id
+            brands[id] = await AppCore.quiet("Anbieterzeichen") { try $0.accountBrand(accountId: id) } ?? ""
+        }
+        accountBrands = brands
         sections = s
         accountsVersion += 1
     }

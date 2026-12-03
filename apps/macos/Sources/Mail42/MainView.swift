@@ -196,7 +196,7 @@ struct AccountSwitcher: View {
             Group {
                 if let now {
                     AccountMark(title: now.title, color: now.color, logo: now.logo,
-                                email: app.accountEmails[now.accountId] ?? "", size: 20)
+                                email: app.accountEmails[now.accountId] ?? "", brand: app.accountBrands[now.accountId] ?? "", size: 20)
                 } else {
                     Image(systemName: "envelope").font(.system(size: 13)).foregroundColor(p.textSecondary)
                 }
@@ -249,14 +249,25 @@ struct AccountMark: View {
     let color: String
     let logo: String
     var email: String = ""
+    /// Vom Kern: "google", "microsoft", "strato", "klug" oder leer.
+    var brand: String = ""
     var size: CGFloat = 20
 
     private var provider: String {
+        if !brand.isEmpty { return brand }
         let domain = email.split(separator: "@").last.map { $0.lowercased() } ?? ""
         if !email.contains("@") { return "" }
         if domain == "gmail.com" || domain == "googlemail.com" { return "google" }
         if ["outlook.com", "outlook.de", "hotmail.com", "hotmail.de", "live.com", "live.de"].contains(domain) { return "microsoft" }
         return ""
+    }
+
+    /// Ein einzelner Buchstabe als Zeichen, kräftig und in Farbe, ohne Kreis (Kai: Kreise sehen billig aus).
+    private func letter(_ text: String, _ hex: String) -> some View {
+        Text(text)
+            .font(.system(size: size * 0.82, weight: .black, design: .rounded))
+            .foregroundColor(Color(hex: hex))
+            .frame(width: size, height: size)
     }
 
     var body: some View {
@@ -293,14 +304,12 @@ struct AccountMark: View {
             }
             .frame(width: size * 0.8, height: size * 0.8)
             .frame(width: size, height: size)
+        } else if provider == "strato" {
+            letter("S", "#FF8800")
+        } else if provider == "klug" {
+            letter("K", "#E30613")
         } else {
-            let tint = Color(hex: color.isEmpty ? "#8E8E93" : color)
-            Text(String(title.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
-                .font(.system(size: size * 0.58, weight: .semibold, design: .rounded))
-                .foregroundColor(tint)
-                .frame(width: size, height: size)
-                .background(Circle().fill(tint.opacity(0.22)))
-                .overlay(Circle().stroke(tint.opacity(0.55), lineWidth: 1))
+            letter(String(title.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased(), color.isEmpty ? "#8E8E93" : color)
         }
     }
 }

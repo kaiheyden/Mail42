@@ -24,6 +24,9 @@ import java.util.concurrent.TimeUnit
 class Mail42App : Application() {
     override fun onCreate() {
         super.onCreate()
+        app = this
+        Reminders.createChannel(this)
+        Reminders.scheduleSoon(this)
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, "Neue Mails", NotificationManager.IMPORTANCE_DEFAULT).apply {
@@ -34,6 +37,10 @@ class Mail42App : Application() {
 
     companion object {
         const val CHANNEL = "neue-mails"
+
+        /** Für Stellen ohne eigenen Context (z. B. den Wecker neu stellen nach einer Änderung im Kalender). */
+        lateinit var app: Mail42App
+            private set
 
         /** Ist die App gerade sichtbar? Dann meldet der Hintergrundabgleich nichts. */
         @Volatile
@@ -60,6 +67,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             engine.sendDue()
             val report = engine.syncAll()
             engine.pushChanges()
+            Reminders.schedule(ctx) // Termine können sich beim Abgleich geändert haben
             if (report.newMessages > 0u && !Mail42App.visible && engine.settings().notifications) {
                 notifyNew(ctx, report.newMessages.toInt())
             }

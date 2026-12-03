@@ -2379,6 +2379,12 @@ impl MailEngine {
         crate::calendar::due_reminders(&self.store(), Local::now().naive_local())
     }
 
+    /// Zeitpunkt der nächsten Erinnerung (Unix-Sekunden), 0 = keine. Android stellt damit seinen Wecker,
+    /// damit Erinnerungen auch bei geschlossener App kommen.
+    pub fn next_reminder_at(&self) -> Result<i64> {
+        crate::calendar::next_reminder_at(&self.store(), Local::now().naive_local())
+    }
+
     /// Eine Erinnerung ist gesehen. `again_minutes` > 0: in so vielen Minuten noch einmal erinnern.
     pub fn reminder_done(&self, event_id: i64, start: i64, again_minutes: u32) -> Result<()> {
         crate::calendar::reminder_done(

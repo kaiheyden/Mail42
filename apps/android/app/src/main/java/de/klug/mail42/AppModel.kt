@@ -503,7 +503,10 @@ class AppModel : ViewModel() {
     var calendarVersion by mutableIntStateOf(0)
         private set
 
-    fun calendarChanged() { calendarVersion++ }
+    fun calendarChanged() {
+        calendarVersion++
+        Reminders.scheduleSoon(Mail42App.app)
+    }
 
     /** Panik-Modus (Standard) oder Seriöser Modus; gleicher Schlüssel wie auf dem Mac. */
     var playful by mutableStateOf(true)
@@ -560,6 +563,7 @@ class AppModel : ViewModel() {
         if (r.eventId == 0L) return
         viewModelScope.launch {
             Core.call { it.reminderDone(r.eventId, r.start, againMinutes.toUInt()) }
+            Reminders.scheduleSoon(Mail42App.app)
             checkReminders()
         }
     }

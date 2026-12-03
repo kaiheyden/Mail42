@@ -788,7 +788,11 @@ try {
     # selbst auf (siehe Home-Positions), damit die Klicks auch nach einer Änderung der Anordnung treffen.
     Test "Von der Startseite in die Mailansicht und zurück" {
         Show-Home
+        Save-Shot "start-schnellzugriffe.png"
         Click-Home "mails"
+        # Der Knopf löst sich erst in Pixelstaub auf, dann wird gewechselt. Das Foto fällt mitten in den Staub.
+        Start-Sleep -Milliseconds 150
+        Save-Shot "start-pixelstaub.png"
         Need (Wait-For { if (-not (Home-Shown)) { $true } } 8) "Nach dem Klick auf den Knopf zu den Mails bleibt die Startseite stehen" | Out-Null
         if ($app.HasExited) { throw "Mail42 ist beim Klick auf den Knopf zu den Mails abgestürzt (Exitcode $($app.ExitCode))" }
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Nach dem Klick auf den Knopf zu den Mails erscheint die Mailliste nicht" | Out-Null

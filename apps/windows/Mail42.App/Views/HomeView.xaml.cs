@@ -33,6 +33,10 @@ public sealed partial class HomeView : UserControl
     public HomeView()
     {
         InitializeComponent();
+        // Schon vor dem ersten Anzeigen, damit die Knöpfe nie mit Rahmen oder Fläche aufblitzen.
+        var first = ThemeService.For(ActualTheme).colors;
+        Quiet(MailsButton, first, strong: true);
+        foreach (var quiet in new[] { NewMailButton, SettingsButton, EditButton, ResetButton }) Quiet(quiet, first, strong: false);
         if (LaunchOptions.Current.TestHooks)
         {
             var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -235,11 +239,106 @@ public sealed partial class HomeView : UserControl
 
     private void Edit_Click(object sender, RoutedEventArgs e) => SetEditing(!_editing);
 
-    private void Mails_Click(object sender, RoutedEventArgs e) => App.Window?.Navigate("all-inboxes");
+    private void Mails_Click(object sender, RoutedEventArgs e) => _ = DustAsync(MailsButton, () => App.Window?.Navigate("all-inboxes"));
 
-    private void NewMail_Click(object sender, RoutedEventArgs e) => App.Window?.NewMail();
+    private void NewMail_Click(object sender, RoutedEventArgs e) => _ = DustAsync(NewMailButton, () => App.Window?.NewMail());
 
-    private void Settings_Click(object sender, RoutedEventArgs e) => App.Window?.OpenSettings();
+    private void Settings_Click(object sender, RoutedEventArgs e) => _ = DustAsync(SettingsButton, () => App.Window?.OpenSettings());
+
+    // ---------- Pixelstaub ----------
+
+    private bool _dusting;
+    private static readonly Random DustRandom = new();
+
+    /// <summary>
+    /// Der angeklickte Schnellzugriff löst sich in Pixelstaub auf, erst danach geht es weiter: Die Beschriftung
+    /// blendet aus, kleine Körnchen in Textfarbe treiben von links nach rechts versetzt nach rechts oben und
+    /// verblassen. Dauert 0,42 Sekunden, auf allen Plattformen gleich. Sind Animationen in Windows abgeschaltet,
+    /// geht es sofort weiter.
+    /// </summary>
+    private async Task DustAsync(Button button, Action then)
+    {
+        if (_dusting) return;
+        if (!Ui.AnimationsEnabled || button.ActualWidth <= 0 || button.Content is not UIElement label)
+        {
+            then();
+            return;
+        }
+        _dusting = true;
+        try
+        {
+            var colors = ThemeService.For(ActualTheme).colors;
+            var color = Ui.Brush(ReferenceEquals(button, MailsButton) ? colors.textPrimary : colors.textSecondary);
+            var box = label.TransformToVisual(Dust).TransformBounds(new Windows.Foundation.Rect(0, 0, label.ActualSize.X, label.ActualSize.Y));
+            var board = new Storyboard();
+            void Animate(DependencyObject target, string property, double from, double to, double startMs, double lengthMs, bool ease)
+            {
+                var animation = new DoubleAnimation
+                {
+                    From = from,
+                    To = to,
+                    BeginTime = TimeSpan.FromMilliseconds(startMs),
+                    Duration = TimeSpan.FromMilliseconds(lengthMs),
+                    EasingFunction = ease ? new CubicEase { EasingMode = EasingMode.EaseOut } : null,
+                };
+                Storyboard.SetTarget(animation, target);
+                Storyboard.SetTargetProperty(animation, property);
+                board.Children.Add(animation);
+            }
+
+            Animate(label, "Opacity", 1, 0, 0, 160, false);
+            for (var i = 0; i < 70; i++)
+            {
+                var along = DustRandom.NextDouble();
+                var size = 1.4 + DustRandom.NextDouble() * 1.4;
+                var move = new TranslateTransform();
+                var grain = new Rectangle { Width = size, Height = size, Fill = color, Opacity = 0, RenderTransform = move };
+                Canvas.SetLeft(grain, box.Left + along * box.Width);
+                Canvas.SetTop(grain, box.Top + 2 + DustRandom.NextDouble() * Math.Max(1, box.Height - 4));
+                Dust.Children.Add(grain);
+                // Links fängt es an, rechts hört es auf: So sieht es aus, als wehe der Staub durch das Wort.
+                var start = along * 140;
+                var length = 420 - start;
+                Animate(move, "X", 0, 16 + DustRandom.NextDouble() * 30, start, length, true);
+                Animate(move, "Y", 0, -(8 + DustRandom.NextDouble() * 22), start, length, true);
+                Animate(grain, "Opacity", 0.9, 0, start, length, false);
+            }
+            board.Begin();
+            await Task.Delay(420);
+            then();
+            board.Stop();
+            Dust.Children.Clear();
+            label.Opacity = 1;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Pixelstaub: " + ex.Message);
+            Dust.Children.Clear();
+            label.Opacity = 1;
+            then();
+        }
+        finally
+        {
+            _dusting = false;
+        }
+    }
+
+    /// <summary>Ein Schnellzugriff ohne Rahmen und Fläche: Beim Überfahren wird nur die Schrift kräftiger.</summary>
+    private static void Quiet(Button button, ThemeColors colors, bool strong)
+    {
+        var none = new SolidColorBrush(Colors.Transparent);
+        var rest = Ui.Brush(strong ? colors.textPrimary : colors.textSecondary);
+        var over = Ui.Brush(colors.textPrimary);
+        button.Foreground = rest;
+        foreach (var key in new[] { "ButtonBackground", "ButtonBackgroundPointerOver", "ButtonBorderBrush", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed" })
+        {
+            button.Resources[key] = none;
+        }
+        button.Resources["ButtonBackgroundPressed"] = Ui.Brush(colors.surface);
+        button.Resources["ButtonForeground"] = rest;
+        button.Resources["ButtonForegroundPointerOver"] = over;
+        button.Resources["ButtonForegroundPressed"] = over;
+    }
 
     private async void Reset_Click(object sender, RoutedEventArgs e)
     {
@@ -270,7 +369,10 @@ public sealed partial class HomeView : UserControl
     private void Build(bool rise)
     {
         var colors = ThemeService.For(ActualTheme).colors;
-        EditButton.Content = _editing ? "Fertig" : "Anpassen";
+        EditLabel.Text = _editing ? "Fertig" : "Anpassen";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(EditButton, EditLabel.Text);
+        Quiet(MailsButton, colors, strong: true);
+        foreach (var quiet in new[] { NewMailButton, SettingsButton, EditButton, ResetButton }) Quiet(quiet, colors, strong: false);
         ResetButton.Visibility = Ui.Visible(_editing);
         AddButton.Visibility = Ui.Visible(_editing && _available.Count > 0);
         MailsButton.Visibility = NewMailButton.Visibility = SettingsButton.Visibility = Ui.Visible(!_editing);

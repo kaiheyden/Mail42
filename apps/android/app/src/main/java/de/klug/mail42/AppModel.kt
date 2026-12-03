@@ -47,7 +47,11 @@ enum class CalendarMode { MONTH, WEEK, DAY }
 /** Kurze Meldung unten am Rand, wahlweise mit „Rückgängig“. */
 class Toast(val text: String, val action: String? = null, val onAction: (() -> Unit)? = null)
 
-enum class ListFilter(val title: String) { ALL("Alle"), UNREAD("Ungelesen"), IMPORTANT("Wichtig") }
+/**
+ * Filter über der Liste. ALL ist der Fokus-Posteingang (ohne Newsletter und Werbung, sobald es welche gibt),
+ * EVERYTHING zeigt wirklich alles, OTHER nur Newsletter und Werbung (wie auf dem Mac).
+ */
+enum class ListFilter(val title: String) { EVERYTHING("Alle"), ALL("Fokus"), OTHER("Sonstige"), UNREAD("Ungelesen"), IMPORTANT("Wichtig") }
 
 /** Startoptionen für Tests und Bildschirmfotos (siehe .github/workflows/android.yml). */
 data class LaunchOptions(
@@ -90,12 +94,21 @@ class AppModel : ViewModel() {
     /** Zeilen, die gerade gelöscht oder verschoben wurden und bis zur Bestätigung durch den Kern verschwinden. */
     private val hidden = mutableStateListOf<Long>()
 
+    /** Newsletter und Werbung im geöffneten Ordner (für „Sonstige“). */
+    val otherCount: Int get() = allRows.count { it.bulk && it.id !in hidden }
+
     val rows: List<MessageRow>
-        get() = allRows.filter { r ->
-            r.id !in hidden && when (filter) {
-                ListFilter.ALL -> true
+        get() {
+            val other = otherCount
+            val f = if (other == 0 && filter == ListFilter.OTHER) ListFilter.ALL else filter
+            return allRows.filter { r ->
+            r.id !in hidden && when (f) {
+                ListFilter.EVERYTHING -> true
+                ListFilter.ALL -> other == 0 || !r.bulk
+                ListFilter.OTHER -> r.bulk
                 ListFilter.UNREAD -> r.unread
                 ListFilter.IMPORTANT -> r.important
+            }
             }
         }
 

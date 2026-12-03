@@ -419,8 +419,12 @@ private fun FilterRow(model: AppModel) {
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        for (f in ListFilter.entries) {
-            val on = model.filter == f
+        val other = model.otherCount
+        // Ohne Newsletter gibt es nur „Alle“; sonst Alle · Fokus · Sonstige N wie auf dem Mac.
+        val chips = if (other > 0) ListFilter.entries.map { it to if (it == ListFilter.OTHER) "Sonstige $other" else it.title }
+        else listOf(ListFilter.ALL to "Alle", ListFilter.UNREAD to "Ungelesen", ListFilter.IMPORTANT to "Wichtig")
+        for ((f, title) in chips) {
+            val on = model.filter == f || (other == 0 && f == ListFilter.ALL && model.filter in setOf(ListFilter.EVERYTHING, ListFilter.OTHER))
             Box(
                 Modifier.height(32.dp).clip(RoundedCornerShape(50))
                     .background(if (on) p.selection else Color.Transparent)
@@ -428,7 +432,7 @@ private fun FilterRow(model: AppModel) {
                     .clickable { model.filter = f }
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
-            ) { T(f.title, size = 13.5f, weight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) p.text else p.text2) }
+            ) { T(title, size = 13.5f, weight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) p.text else p.text2) }
         }
     }
 }

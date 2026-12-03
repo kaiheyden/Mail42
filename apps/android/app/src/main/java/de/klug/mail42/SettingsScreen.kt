@@ -212,6 +212,7 @@ fun SettingsScreen(model: AppModel) {
                     s.density,
                 ) { model.saveSettings(s.copy(density = it)) }
                 SwitchRow("Startseite immer dunkel", "Wie im Leitstand", s.homeDark) { model.saveSettings(s.copy(homeDark = it)) }
+                SwitchRow("Panik-Modus", "Pixelstaub, Spiel und 42-Witze. Aus = seriös und ruhig", model.playful) { if (it != model.playful) model.togglePlayful() }
             }
             Section("Start") {
                 SwitchRow("Mit der Startseite beginnen", "Sonst geht es direkt zum Eingang", s.startOnHome) { model.saveSettings(s.copy(startOnHome = it)) }
@@ -247,6 +248,7 @@ fun SettingsScreen(model: AppModel) {
                     T("Steht bei „In Arbeit“ und „Erledigt“ an der Mail, damit alle sehen, wer sie übernommen hat. Leer = Name des Kontos.", size = 12.5f, color = p.text3)
                 }
             }
+            Section("KI · Big Thought") { AiSetupRows(model, s) }
             Section("Anmeldung über Microsoft und Google") { OAuthSetupRows(model) }
             Section("Über Mail42") {
                 val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
@@ -460,6 +462,48 @@ private fun OAuthSetupRows(model: AppModel) {
                 }
             }
         }
+    }
+}
+
+/** KI an oder aus, Claude oder eigene KI, und die Schlüssel dafür. Gilt für Big Thought und den KI-Knopf in Mails. */
+@Composable
+private fun AiSetupRows(model: AppModel, s: AppSettings) {
+    val p = P
+    val scope = rememberCoroutineScope()
+    var setup by remember { mutableStateOf<de.klug.mail42.core.AiSetup?>(null) }
+    var claudeKey by remember { mutableStateOf("") }
+    var localUrl by remember { mutableStateOf("") }
+    var localModel by remember { mutableStateOf("") }
+    var localKey by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        Core.call { it.aiSetup() }.onSuccess { setup = it; localUrl = it.localUrl; localModel = it.localModel }
+    }
+    SwitchRow("KI einschalten", "Für Big Thought, Zusammenfassen und Antwortvorschläge", s.aiEnabled) { model.saveSettings(s.copy(aiEnabled = it)) }
+    if (!s.aiEnabled) return
+    Choice(
+        "Welche KI",
+        listOf(de.klug.mail42.core.AiProvider.CLAUDE to "Claude", de.klug.mail42.core.AiProvider.LOCAL to "Eigene KI"),
+        s.aiProvider,
+    ) { model.saveSettings(s.copy(aiProvider = it)) }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        if (s.aiProvider == de.klug.mail42.core.AiProvider.CLAUDE) {
+            Labeled(if (setup?.hasClaudeKey == true) "Claude-Schlüssel (gespeichert, neu eintragen zum Ändern)" else "Claude-Schlüssel (sk-ant-…)", claudeKey, secret = true) { claudeKey = it.trim() }
+            T("Den Schlüssel gibt es auf console.anthropic.com unter „API Keys“. Er bleibt verschlüsselt auf diesem Telefon.", size = 12.5f, color = p.text3)
+        } else {
+            Labeled("Adresse der eigenen KI (z. B. http://server:11434/v1)", localUrl, KeyboardType.Uri) { localUrl = it.trim() }
+            Labeled("Modell", localModel) { localModel = it.trim() }
+            Labeled(if (setup?.hasLocalKey == true) "Schlüssel (gespeichert)" else "Schlüssel (falls nötig)", localKey, secret = true) { localKey = it.trim() }
+        }
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            T("Speichern", size = 15f, color = p.link, weight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                scope.launch {
+                    Core.call { it.setAiSetup(localUrl, localModel, localKey, claudeKey) }
+                        .onSuccess { setup = it; claudeKey = ""; localKey = ""; model.toast(if (it.ready) "KI ist bereit" else it.hint) }
+                        .onFailure { model.toast(it.message ?: "Ließ sich nicht speichern") }
+                }
+            }.padding(vertical = 6.dp))
+        }
+        setup?.let { T(it.hint, size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 6.dp)) }
     }
 }
 

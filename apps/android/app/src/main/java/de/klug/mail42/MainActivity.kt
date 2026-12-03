@@ -116,7 +116,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
     }
     val screen = model.screen
     // Die Startseite ist wie im Leitstand dunkel, wenn so eingestellt.
-    val screenDark = dark || (screen is Screen.Home && s?.homeDark == true) || screen is Screen.Intro || screen is Screen.Game
+    val screenDark = dark || (screen is Screen.Home && s?.homeDark == true) || screen is Screen.Intro || screen is Screen.Game || screen is Screen.BigThought
     val palette = if (screenDark) palettes.second else palettes.first
 
     SideEffect {
@@ -167,6 +167,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
                     Screen.AddAccount -> AddAccountScreen(model)
                     Screen.Game -> GameScreen(onClose = { model.back() })
                     Screen.Calendar -> CalendarScreen(model)
+                    Screen.BigThought -> BigThoughtScreen(model)
                     is Screen.Event -> EventScreen(model, current.draft, current.hintMessage)
                 }
             }

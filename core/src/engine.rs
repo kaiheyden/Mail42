@@ -3284,6 +3284,64 @@ impl MailEngine {
         self.ask_ai(crate::ai::Task::Reply, message_id)
     }
 
+    /// Big Thought: freier Chat mit der eingestellten KI (Claude oder eigene KI).
+    /// `turns` ist das bisherige Gespräch, der letzte Beitrag ist die neue Frage.
+    pub fn ai_chat(&self, turns: Vec<AiChatTurn>) -> Result<AiAnswer> {
+        let settings = self.settings();
+        if !settings.ai_enabled {
+            return Err(Mail42Error::InvalidInput(
+                "Die KI ist ausgeschaltet. Einschalten geht in den Einstellungen unter „KI“."
+                    .into(),
+            ));
+        }
+        // Nur die letzten Beiträge mitschicken, damit lange Gespräche nicht ausufern.
+        let mut turns: Vec<(bool, String)> = turns
+            .into_iter()
+            .filter(|t| !t.text.trim().is_empty())
+            .map(|t| (t.from_me, t.text.chars().take(20_000).collect()))
+            .collect();
+        while turns.first().is_some_and(|t| !t.0) {
+            turns.remove(0);
+        }
+        if turns.len() > 40 {
+            turns.drain(..turns.len() - 40);
+            while turns.first().is_some_and(|t| !t.0) {
+                turns.remove(0);
+            }
+        }
+        if turns.last().map(|t| t.0) != Some(true) {
+            return Err(Mail42Error::InvalidInput(
+                "Es fehlt noch eine Frage.".into(),
+            ));
+        }
+        let (local_url, local_model, local_key, claude_key) = {
+            let s = self.store();
+            (
+                s.setting(crate::ai::LOCAL_URL_SETTING).unwrap_or_default(),
+                s.setting(crate::ai::LOCAL_MODEL_SETTING)
+                    .unwrap_or_default(),
+                secrets::password(&s, crate::ai::LOCAL_SECRET_ID).unwrap_or_default(),
+                secrets::password(&s, crate::ai::CLAUDE_SECRET_ID).unwrap_or_default(),
+            )
+        };
+        let system = crate::ai::BIG_THOUGHT_SYSTEM;
+        let (text, source) = match settings.ai_provider {
+            crate::settings::AiProvider::Local => (
+                crate::ai::ask_local_turns(&local_url, &local_model, &local_key, system, &turns)?,
+                "Eigene KI",
+            ),
+            crate::settings::AiProvider::Claude => (
+                crate::ai::ask_claude_turns(crate::ai::CLAUDE_URL, &claude_key, system, &turns)?,
+                "Claude",
+            ),
+        };
+        Ok(AiAnswer {
+            text,
+            source: source.into(),
+            note: String::new(),
+        })
+    }
+
     /// Übergibt den Auftrag an den Leitstand und gibt einen Satz für die Meldung zurück.
     pub fn send_order(&self, draft: OrderDraft) -> Result<String> {
         let (url, token) = {
@@ -3620,7 +3678,14 @@ pub(crate) fn brand_for(label: &str, email: &str, imap_host: &str) -> &'static s
         "klug"
     } else if any(&["gmail.", "googlemail.", "google."]) {
         "google"
-    } else if any(&["outlook.", "hotmail.", "live.", "msn.", "office365.", "microsoft"]) {
+    } else if any(&[
+        "outlook.",
+        "hotmail.",
+        "live.",
+        "msn.",
+        "office365.",
+        "microsoft",
+    ]) {
         "microsoft"
     } else if any(&["strato."]) || label.contains("strato") {
         "strato"
@@ -4207,10 +4272,16 @@ mod tests {
 
     #[test]
     fn brand_marks_follow_name_address_and_server() {
-        assert_eq!(brand_for("Google", "a@gmail.com", "imap.gmail.com"), "google");
+        assert_eq!(
+            brand_for("Google", "a@gmail.com", "imap.gmail.com"),
+            "google"
+        );
         assert_eq!(brand_for("Firma", "a@firma.de", "imap.strato.de"), "strato");
         assert_eq!(brand_for("Klug", "a@firma.de", "imap.strato.de"), "klug");
-        assert_eq!(brand_for("Outlook", "a@hotmail.com", "outlook.office365.com"), "microsoft");
+        assert_eq!(
+            brand_for("Outlook", "a@hotmail.com", "outlook.office365.com"),
+            "microsoft"
+        );
         assert_eq!(brand_for("Web", "a@web.de", "imap.web.de"), "");
     }
 
@@ -5601,6 +5672,37 @@ mod tests {
         let off = e.set_out_of_office(account, wanted).unwrap();
         assert!(!off.active);
         assert_eq!(off.subject, "Bin im Urlaub");
+    }
+
+    #[test]
+    fn big_thought_chat_needs_the_ai_on_and_a_question() {
+        let (e, _dir) = engine();
+        let ask = |text: &str| {
+            vec![AiChatTurn {
+                from_me: true,
+                text: text.into(),
+            }]
+        };
+        assert!(matches!(
+            e.ai_chat(ask("Hallo")),
+            Err(Mail42Error::InvalidInput(_))
+        ));
+        let mut s = e.settings();
+        s.ai_enabled = true;
+        s.ai_provider = crate::settings::AiProvider::Claude;
+        e.save_settings(s).unwrap();
+        // Ohne Frage am Ende gibt es nichts zu fragen.
+        let only_answer = vec![AiChatTurn {
+            from_me: false,
+            text: "Hallo".into(),
+        }];
+        assert!(matches!(
+            e.ai_chat(only_answer),
+            Err(Mail42Error::InvalidInput(_))
+        ));
+        // Ohne Schlüssel sagt Mail42, was fehlt, statt Claude zu fragen.
+        let err = e.ai_chat(ask("Was ist die Antwort?")).unwrap_err();
+        assert!(err.to_string().contains("Schlüssel"), "{err}");
     }
 
     #[test]

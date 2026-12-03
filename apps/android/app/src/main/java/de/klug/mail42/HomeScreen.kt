@@ -154,7 +154,7 @@ fun HomeScreen(model: AppModel) {
     val home = model.home
     Column(Modifier.fillMaxSize().background(p.background)) {
         BrandBar(model) {
-            FunModeToggle(model)
+            BigThoughtButton(model)
             IconButton(onClick = { model.sync() }) { Icon(Icons.Outlined.Refresh, "Abgleichen", tint = p.text2) }
             IconButton(onClick = { model.go(Screen.Settings) }) { Icon(Icons.Outlined.Settings, "Einstellungen", tint = p.text2) }
         }

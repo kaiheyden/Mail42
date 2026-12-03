@@ -38,6 +38,7 @@ sealed interface Screen {
     data object AddAccount : Screen
     data object Game : Screen
     data object Calendar : Screen
+    data object BigThought : Screen
     /** hintMessage: Der Termin kommt aus der Terminfrage dieser Mail; nach dem Sichern wird sie ausgeblendet. */
     data class Event(val draft: EventDraft, val hintMessage: Long = 0) : Screen
 }
@@ -262,6 +263,7 @@ class AppModel : ViewModel() {
                 }
             }
             "game" -> stack.add(Screen.Game)
+            "bigthought" -> stack.add(Screen.BigThought)
             "intro" -> stack.add(Screen.Intro)
             "account" -> stack.add(Screen.AddAccount)
             "welcome" -> { stack.clear(); stack.add(Screen.Welcome) }
@@ -574,6 +576,53 @@ class AppModel : ViewModel() {
         val v = if (playful) "1" else "0"
         viewModelScope.launch { Core.quiet("Modus") { it.setUiState("fun_mode", v) } }
         toast(if (playful) "Panik-Modus: alles Verspielte ist an" else "Seriöser Modus: ohne Effekte")
+    }
+
+    // ---------- Big Thought: Vollbild-Chat mit der KI ----------
+    val bigThoughtTurns = androidx.compose.runtime.mutableStateListOf<de.klug.mail42.core.AiChatTurn>()
+    var bigThinking by mutableStateOf(false)
+        private set
+    var bigThoughtError by mutableStateOf<String?>(null)
+        private set
+    /** Bild des Bildschirms vor dem Öffnen; zerfällt in Pixel und wird danach gelöscht. */
+    var bigThoughtSnapshot by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    var bigThoughtSource by mutableStateOf("")
+        private set
+
+    fun openBigThought(snapshot: androidx.compose.ui.graphics.ImageBitmap?) {
+        bigThoughtSnapshot = snapshot
+        bigThoughtError = null
+        go(Screen.BigThought)
+        viewModelScope.launch {
+            val st = settings
+            val setup = Core.call { it.aiSetup() }.getOrNull()
+            bigThoughtSource = when {
+                st == null || !st.aiEnabled -> "KI ist aus"
+                setup?.ready != true -> "Noch nicht eingerichtet"
+                st.aiProvider == de.klug.mail42.core.AiProvider.LOCAL -> "Eigene KI"
+                else -> "Claude"
+            }
+        }
+    }
+
+    fun askBigThought(question: String) {
+        if (question.isBlank() || bigThinking) return
+        bigThoughtTurns.add(de.klug.mail42.core.AiChatTurn(true, question))
+        bigThinking = true
+        bigThoughtError = null
+        val all = bigThoughtTurns.toList()
+        viewModelScope.launch {
+            Core.call { it.aiChat(all) }
+                .onSuccess { bigThoughtTurns.add(de.klug.mail42.core.AiChatTurn(false, it.text)); bigThoughtSource = it.source }
+                .onFailure { bigThoughtError = it.message ?: "Big Thought hat gerade keine Antwort." }
+            bigThinking = false
+        }
+    }
+
+    fun clearBigThought() {
+        if (bigThinking) return
+        bigThoughtTurns.clear()
+        bigThoughtError = null
     }
 
     /** Monat, Woche oder Tag: bleibt beim Zurückkommen erhalten. */

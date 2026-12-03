@@ -70,4 +70,5 @@ shot intro-serioes --es view intro --es fun serious
 shot willkommen --es view welcome --es theme light
 shot konto --es view account --es theme light
 WAIT=8 shot spiel --es view game
+WAIT=6 shot bigthought --es view bigthought
 exit $fail

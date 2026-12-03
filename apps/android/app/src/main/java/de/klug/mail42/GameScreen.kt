@@ -513,11 +513,13 @@ fun GameScreen(onClose: () -> Unit) {
             val density = androidx.compose.ui.platform.LocalDensity.current
             val availW = with(density) { maxWidth.toPx() }
             val availH = with(density) { maxHeight.toPx() }
-            val scale = min(availW / model.width, availH / model.height).toFloat()
+            // Unter dem Spielfeld bleibt ein Streifen für Pfeile und Feuerknopf frei.
+            val controlsH = with(density) { 84.dp.toPx() }
+            val scale = min(availW / model.width, (availH - controlsH) / model.height).toFloat()
             val fieldW = (model.width * scale).toFloat()
             val fieldH = (model.height * scale).toFloat()
             val left = (availW - fieldW) / 2
-            val top = (availH - fieldH) / 2
+            val top = (availH - controlsH - fieldH) / 2
             Canvas(
                 Modifier.fillMaxSize().pointerInput(left, top, scale) {
                     // Steuerung wie auf einem Gamepad: Wischen links/rechts bewegt das Schiff, gefeuert wird rechts.
@@ -549,18 +551,17 @@ fun GameScreen(onClose: () -> Unit) {
                     drawRoundRect(accentColor.copy(alpha = 0.24f), size = Size(fieldW, fieldH), cornerRadius = CornerRadius(12 * scale), style = Stroke(1.dp.toPx()))
                 }
             }
-            // Bedienhilfen im Feld: links blaue Pfeile zum Wischen, rechts ein roter Feuerknopf.
+            // Bedienhilfen direkt unter dem Spielfeld: links blaue Pfeile zum Wischen, rechts ein roter Feuerknopf.
             // Beide leuchten und bewegen sich leicht, bis man sie zum ersten Mal benutzt.
             val pulse = rememberInfiniteTransition(label = "hilfe")
             val glow by pulse.animateFloat(0.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "glow")
             val sway by pulse.animateFloat(-1f, 1f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "sway")
             val btn = 58.dp
             val btnPx = with(density) { btn.toPx() }
-            val lift = with(density) { 86.dp.toPx() }
             val edge = with(density) { 18.dp.toPx() }
             val red = Color(0xFFFF3B4E)
             val blue = Color(0xFF5B8CFF)
-            val rowY = (top + fieldH - lift - btnPx).roundToInt()
+            val rowY = (top + fieldH + with(density) { 14.dp.toPx() }).roundToInt()
             // Pfeile links (nur Anzeige, das Wischen nimmt das Feld darunter an)
             Row(
                 Modifier.align(Alignment.TopStart)

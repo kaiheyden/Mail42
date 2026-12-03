@@ -211,6 +211,7 @@ private fun HomeTiles(model: AppModel, home: de.klug.mail42.core.HomeScreen) {
     val bounds = remember { mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>() }
     var dragging by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    var hover by remember { mutableStateOf<String?>(null) }
 
     fun save() = model.saveHomeLayout(order.map { de.klug.mail42.core.HomeLayoutItem(it, sizes[it] ?: HomeSize.SMALL) })
 
@@ -228,45 +229,47 @@ private fun HomeTiles(model: AppModel, home: de.klug.mail42.core.HomeScreen) {
     if (pending.isNotEmpty()) rows.add(pending.toList())
 
     for (row in rows) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Die Reihe mit der gezogenen Kachel liegt oben, damit die Kachel über allen anderen schwebt.
+        Row(Modifier.fillMaxWidth().zIndex(if (dragging in row) 1f else 0f).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (k in row) {
                 val w = byKind[k]!!.copy(size = sizes[k] ?: HomeSize.SMALL)
                 val isDragged = dragging == k
+                androidx.compose.runtime.key(k) {
                 Box(
                     Modifier.weight(1f)
                         .zIndex(if (isDragged) 1f else 0f)
                         .onGloballyPositioned { if (!isDragged) bounds[k] = it.boundsInRoot() }
                         .graphicsLayer {
-                            if (isDragged) { translationX = dragOffset.x; translationY = dragOffset.y; scaleX = 1.04f; scaleY = 1.04f; alpha = 0.92f }
+                            if (isDragged) { translationX = dragOffset.x; translationY = dragOffset.y; scaleX = 1.03f; scaleY = 1.03f; alpha = 0.9f }
                         }
-                        .pointerInput(k, editing) {
-                            val start: (Offset) -> Unit = { dragging = k; dragOffset = Offset.Zero; editing = true }
-                            val drag: (androidx.compose.ui.input.pointer.PointerInputChange, Offset) -> Unit = { change, amount ->
-                                change.consume()
-                                dragOffset += amount
-                                val from = bounds[k]
-                                if (from != null) {
-                                    val point = from.center + dragOffset
-                                    val target = bounds.entries.firstOrNull { it.key != k && it.value.contains(point) }?.key
-                                    if (target != null) {
-                                        val to = bounds[target]!!
+                        // Gedrückt halten, dann ziehen. Die Reihenfolge ändert sich erst beim Loslassen,
+                        // die Kachel rastet dann sauber an ihrem neuen Platz ein; nichts überlappt dauerhaft.
+                        .pointerInput(k) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { dragging = k; dragOffset = Offset.Zero; hover = null; editing = true },
+                                onDragEnd = {
+                                    val target = hover
+                                    if (target != null && target != k) {
                                         order = order.toMutableList().apply {
                                             val ti = indexOf(target)
-                                            removeAt(indexOf(k))
+                                            remove(k)
                                             add(ti.coerceIn(0, size), k)
                                         }
-                                        // Die Kachel springt an den neuen Platz; der Finger bleibt, wo er ist.
-                                        dragOffset -= (to.center - from.center)
-                                        bounds[k] = to
+                                        save()
                                     }
-                                }
+                                    dragging = null; dragOffset = Offset.Zero; hover = null
+                                },
+                                onDragCancel = { dragging = null; dragOffset = Offset.Zero; hover = null },
+                            ) { change, amount ->
+                                change.consume()
+                                dragOffset += amount
+                                val from = bounds[k] ?: return@detectDragGesturesAfterLongPress
+                                val point = from.center + dragOffset
+                                hover = bounds.entries.firstOrNull { it.key != k && it.key in order && it.value.contains(point) }?.key
                             }
-                            val end: () -> Unit = { dragging = null; dragOffset = Offset.Zero; save() }
-                            if (editing) detectDragGestures(onDragStart = start, onDragEnd = end, onDragCancel = end, onDrag = drag)
-                            else detectDragGesturesAfterLongPress(onDragStart = start, onDragEnd = end, onDragCancel = end, onDrag = drag)
                         },
                 ) {
-                    Tile(model, w, Modifier.fillMaxWidth(), editing) {
+                    Tile(model, w, Modifier.fillMaxWidth(), editing, highlight = hover == k) {
                         when {
                             editing -> {}
                             k == "calendar" -> model.go(Screen.Calendar)
@@ -310,6 +313,7 @@ private fun HomeTiles(model: AppModel, home: de.klug.mail42.core.HomeScreen) {
                         }
                     }
                 }
+                }
             }
             if (row.size == 1 && (sizes[row[0]] ?: HomeSize.SMALL) == HomeSize.SMALL) Spacer(Modifier.weight(1f))
         }
@@ -349,7 +353,7 @@ private fun HomeTiles(model: AppModel, home: de.klug.mail42.core.HomeScreen) {
 }
 
 @Composable
-private fun Tile(model: AppModel, w: HomeWidget, modifier: Modifier, editing: Boolean, onClick: () -> Unit) {
+private fun Tile(model: AppModel, w: HomeWidget, modifier: Modifier, editing: Boolean, highlight: Boolean = false, onClick: () -> Unit) {
     val p = P
     val shape = RoundedCornerShape(p.tileRadius)
     val large = w.size == HomeSize.LARGE
@@ -364,7 +368,7 @@ private fun Tile(model: AppModel, w: HomeWidget, modifier: Modifier, editing: Bo
     } else 0f
     Box(
         modifier.height(height).graphicsLayer { rotationZ = wobble }.clip(shape).background(p.card)
-            .border(1.dp, if (editing) p.brand.copy(alpha = 0.45f) else p.separator, shape).clickable(onClick = onClick),
+            .border(if (highlight) 2.dp else 1.dp, if (highlight) p.brand else if (editing) p.brand.copy(alpha = 0.45f) else p.separator, shape).clickable(onClick = onClick),
     ) {
         if (large) {
             // Das rote Leuchten oben rechts, wie im Leitstand

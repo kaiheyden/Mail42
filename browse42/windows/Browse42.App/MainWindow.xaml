@@ -1,0 +1,179 @@
+<Window
+    x:Class="Browse42.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid x:Name="Root" Background="Black">
+        <Grid.Resources>
+            <ResourceDictionary>
+                <ResourceDictionary.ThemeDictionaries>
+                    <ResourceDictionary x:Key="Light">
+                        <SolidColorBrush x:Key="PageBackground" Color="#FFF5F5F7" />
+                        <SolidColorBrush x:Key="PageText" Color="#FF1C1C1E" />
+                        <SolidColorBrush x:Key="PageMuted" Color="#FF8E8E93" />
+                        <SolidColorBrush x:Key="TileBackground" Color="#FFFFFFFF" />
+                        <SolidColorBrush x:Key="TileBorder" Color="#FFE5E5EA" />
+                        <SolidColorBrush x:Key="SearchBackground" Color="#FFFFFFFF" />
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="Dark">
+                        <SolidColorBrush x:Key="PageBackground" Color="#FF111113" />
+                        <SolidColorBrush x:Key="PageText" Color="#FFF2F2F7" />
+                        <SolidColorBrush x:Key="PageMuted" Color="#FF8E8E93" />
+                        <SolidColorBrush x:Key="TileBackground" Color="#FF1C1C1E" />
+                        <SolidColorBrush x:Key="TileBorder" Color="#FF2C2C2E" />
+                        <SolidColorBrush x:Key="SearchBackground" Color="#FF1C1C1E" />
+                    </ResourceDictionary>
+                </ResourceDictionary.ThemeDictionaries>
+
+                <!-- Schlichte Knöpfe im schwarzen Kopf: kein Rahmen, nur ein Hauch beim Darüberfahren. -->
+                <Style x:Key="BarButton" TargetType="Button">
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="BorderThickness" Value="0" />
+                    <Setter Property="Foreground" Value="#FFD1D1D6" />
+                    <Setter Property="Width" Value="36" />
+                    <Setter Property="Height" Value="32" />
+                    <Setter Property="Padding" Value="0" />
+                    <Setter Property="CornerRadius" Value="8" />
+                    <Setter Property="VerticalAlignment" Value="Center" />
+                </Style>
+            </ResourceDictionary>
+        </Grid.Resources>
+
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Kopf, immer OLED-schwarz: Tabs, darunter die Adresszeile. -->
+        <Grid x:Name="Header" Grid.Row="0" Grid.RowSpan="2" RequestedTheme="Dark" Background="Black">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TabView x:Name="Tabs" Grid.Row="0" Height="44" Background="Black"
+                     IsAddTabButtonVisible="True" TabWidthMode="Equal" CanReorderTabs="True" CanDragTabs="False"
+                     AddTabButtonClick="OnAddTab" TabCloseRequested="OnTabClose" SelectionChanged="OnTabSelected">
+                <TabView.Resources>
+                    <ResourceDictionary>
+                        <SolidColorBrush x:Key="TabViewBackground" Color="Black" />
+                        <SolidColorBrush x:Key="TabViewItemHeaderBackground" Color="Transparent" />
+                        <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPointerOver" Color="#FF141416" />
+                        <SolidColorBrush x:Key="TabViewItemHeaderBackgroundPressed" Color="#FF1A1A1C" />
+                        <SolidColorBrush x:Key="TabViewItemHeaderBackgroundSelected" Color="#FF1C1C1F" />
+                        <SolidColorBrush x:Key="TabViewItemHeaderForeground" Color="#FF98989F" />
+                        <SolidColorBrush x:Key="TabViewItemHeaderForegroundPointerOver" Color="#FFE5E5EA" />
+                        <SolidColorBrush x:Key="TabViewItemHeaderForegroundSelected" Color="White" />
+                        <SolidColorBrush x:Key="TabViewItemSeparator" Color="#FF242426" />
+                    </ResourceDictionary>
+                </TabView.Resources>
+                <TabView.TabStripHeader>
+                    <Button x:Name="HomeMark" Style="{StaticResource BarButton}" Width="44" Margin="6,4,2,0"
+                            Click="OnHome" ToolTipService.ToolTip="Startseite"
+                            AutomationProperties.Name="Startseite">
+                        <TextBlock x:Name="HomeMarkText" Text="42" FontSize="15" FontWeight="SemiBold"
+                                   Foreground="#FF5AAAFF" />
+                    </Button>
+                </TabView.TabStripHeader>
+                <TabView.TabStripFooter>
+                    <!-- Freie Fläche rechts: zum Verschieben des Fensters, Platz für die Fensterknöpfe. -->
+                    <Grid x:Name="DragRegion" MinWidth="200" Background="Transparent" />
+                </TabView.TabStripFooter>
+            </TabView>
+
+            <Grid Grid.Row="1" Padding="8,2,10,8" ColumnSpacing="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="BackButton" Grid.Column="0" Style="{StaticResource BarButton}" Click="OnBack"
+                        ToolTipService.ToolTip="Zurück (Alt+Pfeil links)" AutomationProperties.Name="Zurück">
+                    <FontIcon Glyph="&#xE72B;" FontSize="14" />
+                </Button>
+                <Button x:Name="ForwardButton" Grid.Column="1" Style="{StaticResource BarButton}" Click="OnForward"
+                        ToolTipService.ToolTip="Vor (Alt+Pfeil rechts)" AutomationProperties.Name="Vor">
+                    <FontIcon Glyph="&#xE72A;" FontSize="14" />
+                </Button>
+                <Button x:Name="ReloadButton" Grid.Column="2" Style="{StaticResource BarButton}" Click="OnReload"
+                        ToolTipService.ToolTip="Neu laden (F5)" AutomationProperties.Name="Neu laden">
+                    <FontIcon x:Name="ReloadIcon" Glyph="&#xE72C;" FontSize="14" />
+                </Button>
+
+                <TextBox x:Name="Address" Grid.Column="3" Margin="6,0,6,0" Height="34" CornerRadius="17"
+                         Padding="16,6,16,0" FontSize="13.5" Foreground="#FFF2F2F7"
+                         PlaceholderText="Suchen oder Adresse eingeben"
+                         AutomationProperties.Name="Adresse" IsSpellCheckEnabled="False"
+                         KeyDown="OnAddressKeyDown" GotFocus="OnAddressFocus" LostFocus="OnAddressLostFocus">
+                    <TextBox.Resources>
+                        <ResourceDictionary>
+                            <SolidColorBrush x:Key="TextControlBackground" Color="#FF17171A" />
+                            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#FF1C1C20" />
+                            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#FF1C1C20" />
+                            <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#665AAAFF" />
+                            <SolidColorBrush x:Key="TextControlForegroundFocused" Color="White" />
+                            <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#FF8E8E93" />
+                            <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#FF8E8E93" />
+                            <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#FF636366" />
+                            <Thickness x:Key="TextControlBorderThemeThickness">1</Thickness>
+                            <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
+                        </ResourceDictionary>
+                    </TextBox.Resources>
+                </TextBox>
+
+                <Button x:Name="ThemeButton" Grid.Column="4" Style="{StaticResource BarButton}" Click="OnToggleTheme"
+                        ToolTipService.ToolTip="Hell oder dunkel" AutomationProperties.Name="Hell oder dunkel">
+                    <FontIcon x:Name="ThemeIcon" Glyph="&#xE793;" FontSize="14" />
+                </Button>
+                <Button x:Name="ModeButton" Grid.Column="5" Style="{StaticResource BarButton}" Width="Auto"
+                        Padding="10,0" Click="OnToggleMode" AutomationProperties.Name="Modus">
+                    <TextBlock x:Name="ModeText" Text="Panik" FontSize="12" Foreground="#FF98989F" CharacterSpacing="40" />
+                </Button>
+            </Grid>
+        </Grid>
+
+        <!-- Ladeanzeige: ein dünner leuchtender Strich am unteren Rand des Kopfs. -->
+        <ProgressBar x:Name="Loading" Grid.Row="1" VerticalAlignment="Bottom" IsIndeterminate="True"
+                     Height="2" MinHeight="2" Foreground="#FF5AAAFF" Background="Transparent"
+                     Visibility="Collapsed" IsHitTestVisible="False" />
+
+        <!-- Inhalt mit runden oberen Ecken wie in Mail42. -->
+        <Border x:Name="ContentFrame" Grid.Row="2" CornerRadius="14,14,0,0"
+                Background="{ThemeResource PageBackground}">
+            <Grid x:Name="Host">
+                <Grid x:Name="StartPage" Background="{ThemeResource PageBackground}">
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10" Margin="24,0,24,80">
+                        <TextBlock x:Name="StartMark" Text="42" HorizontalAlignment="Center" FontSize="84"
+                                   FontWeight="SemiBold" Foreground="{ThemeResource PageText}" />
+                        <TextBlock Text="BROWSE42" HorizontalAlignment="Center" FontSize="12" CharacterSpacing="420"
+                                   Foreground="{ThemeResource PageMuted}" Margin="0,-6,0,22" />
+                        <TextBox x:Name="StartSearch" Width="560" Height="48" CornerRadius="24" Padding="22,12,22,0"
+                                 FontSize="15" PlaceholderText="Suchen oder Adresse eingeben"
+                                 Background="{ThemeResource SearchBackground}" BorderBrush="{ThemeResource TileBorder}"
+                                 AutomationProperties.Name="Startseite Suche" IsSpellCheckEnabled="False"
+                                 KeyDown="OnStartSearchKeyDown" />
+                        <ItemsControl x:Name="TileList" HorizontalAlignment="Center" Margin="0,28,0,0">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" Spacing="14" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                    </StackPanel>
+                    <TextBlock x:Name="Joke" Text="Keine Panik." VerticalAlignment="Bottom" HorizontalAlignment="Center"
+                               Margin="0,0,0,26" FontSize="12" Foreground="{ThemeResource PageMuted}" Opacity="0.7" />
+                    <TextBlock x:Name="EngineMissing" Visibility="Collapsed" VerticalAlignment="Top"
+                               HorizontalAlignment="Center" Margin="0,24,0,0" TextWrapping="Wrap" MaxWidth="560"
+                               Foreground="{ThemeResource PageText}"
+                               Text="Die Web-Engine (Microsoft Edge WebView2) fehlt auf diesem PC. Sie lässt sich kostenlos bei Microsoft installieren." />
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

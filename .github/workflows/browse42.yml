@@ -1,0 +1,145 @@
+name: Browse42
+
+# Baut den Browser Browse42 für Windows, prüft, dass er startet und sich installieren lässt,
+# macht Bildschirmfotos und legt die Setup-Datei als Testversion ab.
+# Läuft nur, wenn sich etwas am Browser ändert (Mail42 hat seinen eigenen Ablauf).
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - 'browse42/**'
+      - '.github/workflows/browse42.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: browse42-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  windows:
+    name: Browse42 für Windows
+    runs-on: windows-latest
+    permissions:
+      contents: write # für die Testversion als Release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Browser bauen
+        run: >
+          dotnet publish browse42/windows/Browse42.App/Browse42.App.csproj
+          -c Release -r win-x64 -p:Platform=x64 --self-contained
+          -p:Version=0.1.${{ github.run_number }}
+          -o publish\Browse42
+      - name: Prüfen, dass alles drin ist
+        shell: pwsh
+        run: |
+          foreach ($f in @("Browse42.exe", "Assets\Browse42.ico", "Assets\Fonts\Inter.ttf")) {
+            if (-not (Test-Path "publish\Browse42\$f")) { Write-Error "$f fehlt im Paket"; exit 1 }
+          }
+          "Größe: {0:N0} MB" -f ((Get-ChildItem publish\Browse42 -Recurse | Measure-Object Length -Sum).Sum / 1MB)
+      - name: Startet der Browser? (10 Sekunden)
+        shell: pwsh
+        run: |
+          $data = Join-Path $env:RUNNER_TEMP "b42-start"
+          $p = Start-Process -FilePath "publish\Browse42\Browse42.exe" -ArgumentList "--data-dir=$data", "--url=https://example.com" -PassThru
+          Start-Sleep -Seconds 10
+          Get-Content (Join-Path $data "browse42.log") -ErrorAction SilentlyContinue
+          if ($p.HasExited) {
+            Write-Host "Exitcode: $($p.ExitCode)"
+            Get-WinEvent -LogName Application -MaxEvents 15 | Where-Object { $_.LevelDisplayName -eq "Error" } | Format-List TimeCreated, ProviderName, Message
+            Write-Error "Browse42 hat sich sofort beendet"
+            exit 1
+          }
+          Stop-Process -Id $p.Id -Force
+          Write-Host "Browse42 läuft."
+      - name: Installationsprogramm bauen (eine Datei)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          if (-not (Test-Path $iscc)) { Write-Error "Inno Setup fehlt"; exit 1 }
+          & $iscc "/DSourceDir=$PWD\publish\Browse42" "/DAppVersion=0.1.${{ github.run_number }}" "/O$PWD\publish\installer" browse42\windows\installer\Browse42.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "Größe: {0:N0} MB" -f ((Get-Item publish\installer\Browse42-Setup.exe).Length / 1MB)
+      - name: Lässt sich Browse42 damit installieren und starten?
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP "b42-install"
+          $setup = Start-Process -FilePath "publish\installer\Browse42-Setup.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=`"$target`"" -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { Write-Error "Installation meldet Fehler $($setup.ExitCode)"; exit 1 }
+          $p = Start-Process -FilePath (Join-Path $target "Browse42.exe") -ArgumentList "--data-dir=$(Join-Path $env:RUNNER_TEMP 'b42-install-data')" -PassThru
+          Start-Sleep -Seconds 8
+          if ($p.HasExited) { Write-Error "Der installierte Browser hat sich sofort beendet (Exitcode $($p.ExitCode))"; exit 1 }
+          Stop-Process -Id $p.Id -Force
+          Write-Host "Installiert und gestartet."
+      - name: Installationsprogramm als Download ablegen
+        uses: actions/upload-artifact@v4
+        with:
+          name: Browse42-Setup
+          path: publish/installer/Browse42-Setup.exe
+          retention-days: 30
+          compression-level: 0
+      - name: Bildschirmfotos
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host "Auflösung: $_" }
+          New-Item -ItemType Directory -Force screenshots | Out-Null
+          function Shot([string]$name, [string[]]$options, [int]$wait = 10) {
+            $dir = Join-Path $env:RUNNER_TEMP "b42-$name"
+            $all = @("--data-dir=$dir", "--maximized") + $options
+            $p = Start-Process -FilePath "publish\Browse42\Browse42.exe" -ArgumentList $all -PassThru
+            Start-Sleep -Seconds $wait
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save((Join-Path (Resolve-Path screenshots) "$name.png"))
+            $g.Dispose(); $bmp.Dispose()
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+            Start-Sleep -Seconds 1
+            Get-Content (Join-Path $dir "browse42.log") -ErrorAction SilentlyContinue
+          }
+          Shot "start-hell" @("--theme=light")
+          Shot "start-dunkel" @("--theme=dark")
+          Shot "seite-hell" @("--theme=light", "--url=https://de.wikipedia.org/wiki/Per_Anhalter_durch_die_Galaxis") 14
+          Shot "seite-dunkel" @("--theme=dark", "--url=https://example.com") 12
+          foreach ($f in Get-ChildItem screenshots -Filter *.png) {
+            $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName))
+            Write-Host "B42SHOT-BEGIN $($f.Name)"
+            for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Host ("B42SHOT " + $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i))) }
+            Write-Host "B42SHOT-END $($f.Name)"
+          }
+      - name: Bildschirmfotos ablegen
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: Browse42-Bildschirmfotos
+          path: screenshots
+          retention-days: 7
+      - name: Testversion als Release ablegen
+        # Der Link bleibt immer derselbe: .../releases/download/testversion-browse42/Browse42-Setup.exe
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $title = "Browse42 Testversion 0.1.${{ github.run_number }}"
+          $notes = "Automatisch gebaute Testversion des Browsers Browse42 aus $("${{ github.sha }}".Substring(0, 7))."
+          gh release view testversion-browse42 --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create testversion-browse42 --repo "${{ github.repository }}" --target "${{ github.sha }}" --prerelease --title $title --notes $notes
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            gh release edit testversion-browse42 --repo "${{ github.repository }}" --title $title --notes $notes
+          }
+          gh release upload testversion-browse42 publish\installer\Browse42-Setup.exe --repo "${{ github.repository }}" --clobber
+          exit $LASTEXITCODE

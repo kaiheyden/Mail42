@@ -5,7 +5,15 @@ name: Build
 #  2. die Windows-App (WinUI 3) und legt sie als ZIP zum Herunterladen ab.
 on:
   push:
+    # Der Browser Browse42 hat seinen eigenen Ablauf (browse42.yml).
+    paths-ignore:
+      - 'browse42/**'
+      - '.github/workflows/browse42.yml'
   pull_request:
+    # Der Browser Browse42 hat seinen eigenen Ablauf (browse42.yml).
+    paths-ignore:
+      - 'browse42/**'
+      - '.github/workflows/browse42.yml'
   workflow_dispatch:
 
 concurrency:

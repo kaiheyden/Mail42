@@ -10,7 +10,7 @@
         <Style x:Key="Chip" TargetType="Button">
             <Setter Property="Height" Value="26" />
             <Setter Property="MinHeight" Value="26" />
-            <Setter Property="Padding" Value="12,0,12,0" />
+            <Setter Property="Padding" Value="10,0,10,0" />
             <Setter Property="CornerRadius" Value="13" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="BorderThickness" Value="1" />
@@ -79,7 +79,9 @@
                 <TextBox x:Name="ListSearch" Height="30" MinHeight="30" Margin="0,0,6,0" Padding="10,5,6,5" AutomationProperties.AutomationId="ListSearch"
                          Background="{ThemeResource M42Surface}" BorderThickness="0" CornerRadius="7" FontSize="12.5" KeyDown="ListSearch_KeyDown"
                          PlaceholderText="In diesem Ordner suchen" TextChanged="ListSearch_TextChanged" />
-                <StackPanel Orientation="Horizontal" Spacing="6">
+                <!-- Passen nicht alle Filter in eine schmale Liste, lässt sich die Reihe seitlich schieben. -->
+                <ScrollViewer HorizontalScrollBarVisibility="Hidden" HorizontalScrollMode="Enabled" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
+                <StackPanel Orientation="Horizontal" Spacing="5">
                     <!-- Mit Fokus-Posteingang: „Alle“ zeigt wirklich alles, auch Newsletter und Werbung. -->
                     <Button x:Name="ChipEverything" AutomationProperties.AutomationId="ChipEverything" Click="Chip_Click" Content="Alle"
                             Style="{StaticResource Chip}" Tag="everything" ToolTipService.ToolTip="Alle Mails, auch Newsletter und Werbung"
@@ -91,6 +93,7 @@
                     <Button x:Name="ChipUnread" Click="Chip_Click" Content="Ungelesen" Style="{StaticResource Chip}" Tag="unread" />
                     <Button x:Name="ChipImportant" Click="Chip_Click" Content="Wichtig" Style="{StaticResource Chip}" Tag="important" />
                 </StackPanel>
+                </ScrollViewer>
                 <!-- Suche eingrenzen: nur in der Trefferliste sichtbar. -->
                 <StackPanel x:Name="SearchFilters" Orientation="Horizontal" Spacing="6" Visibility="Collapsed">
                     <Button x:Name="FilterAttachment" Click="FilterAttachment_Click" Content="Mit Anhang" Style="{StaticResource Chip}" />

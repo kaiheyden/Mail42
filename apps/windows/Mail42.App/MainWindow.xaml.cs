@@ -970,7 +970,7 @@ public sealed partial class MainWindow : Window
                 {
                     var line = new Grid { ColumnSpacing = 7 };
                     line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                    line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(52) });
+                    line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(58) });
                     line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                     line.Children.Add(new Ellipse { Width = 6, Height = 6, Fill = Ui.Brush(ev.color), VerticalAlignment = VerticalAlignment.Center });
                     var time = new TextBlock { Text = ev.allDay ? "ganztägig" : ev.timeLabel.Split('–')[0], FontSize = 11.5, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center };

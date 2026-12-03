@@ -1978,6 +1978,8 @@ try {
             if ($cancel) { Click $cancel; Start-Sleep -Milliseconds 600 }
         }
         Need (Wait-For { if (-not (Find-One (ById "ServerSmtpHost") $script:Main)) { $true } } 6) "Der Dialog 'Server-Einstellungen' schließt sich nicht" | Out-Null
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 10) "Nach den Einstellungen erscheint die Mailliste nicht" | Out-Null
     }
 
     Test "Klick auf die 42 öffnet das Mini-Spiel" {
@@ -2075,7 +2077,7 @@ try {
         # Erst steht kurz 'Keine Panik' auf dem Knopf, dann zerfällt er in Pixelstaub, dann kommen die Mails.
         Start-Sleep -Milliseconds 250
         Save-Shot "intro-keine-panik.png"
-        Start-Sleep -Milliseconds 350
+        Start-Sleep -Milliseconds 500
         Save-Shot "intro-pixelstaub.png"
         Need (Wait-For { if (-not (Find-One (ById "IntroStart") $script:Main)) { $true } } 8) "Der Start-Knopf beendet das Intro nicht" | Out-Null
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 20) "Nach dem Start-Knopf erscheint die Mailliste nicht" | Out-Null

@@ -601,8 +601,60 @@ pub(crate) fn calendar_mail(
 }
 
 /// Verschickt die Mail über den Postausgangsserver des Kontos.
+///
+/// Antwortet der Server mit der eingetragenen Kombination aus Port und Verschlüsselung gar nicht
+/// (typisch: 587 mit STARTTLS eingetragen, der Server spricht aber nur 465 mit TLS, oder umgekehrt;
+/// dann wartet jede Seite auf die andere, bis die Zeit abläuft), probiert Mail42 die übliche andere
+/// Kombination. Klappt die, kommt sie zurück, damit sie für das Konto gespeichert wird.
 pub(crate) fn send_smtp(
     account: &AccountRow,
+    credential: &crate::oauth::Credential,
+    message: &Message,
+) -> Result<Option<(u16, Security)>> {
+    let first = send_smtp_with(
+        account,
+        account.smtp_port,
+        account.smtp_security,
+        credential,
+        message,
+    );
+    let err = match first {
+        Ok(()) => return Ok(None),
+        Err(e) => e,
+    };
+    if !matches!(err, Mail42Error::Connection(_)) {
+        return Err(err);
+    }
+    for (port, security) in alternatives(account.smtp_port, account.smtp_security) {
+        if send_smtp_with(account, port, security, credential, message).is_ok() {
+            return Ok(Some((port, security)));
+        }
+    }
+    Err(err)
+}
+
+/// Die üblichen anderen Kombinationen, wenn die eingetragene nicht antwortet.
+fn alternatives(port: u16, security: Security) -> Vec<(u16, Security)> {
+    let all = [(465, Security::Tls), (587, Security::StartTls)];
+    let mut list: Vec<(u16, Security)> =
+        all.into_iter().filter(|c| *c != (port, security)).collect();
+    // Port stimmt, Verschlüsselung passt nicht dazu: zuerst nur die Verschlüsselung tauschen.
+    let swapped = match (port, security) {
+        (p, Security::StartTls) if p != 587 => Some((p, Security::Tls)),
+        (p, Security::Tls) if p != 465 => Some((p, Security::StartTls)),
+        _ => None,
+    };
+    if let Some(first) = swapped {
+        list.retain(|c| *c != first);
+        list.insert(0, first);
+    }
+    list
+}
+
+fn send_smtp_with(
+    account: &AccountRow,
+    port: u16,
+    security: Security,
     credential: &crate::oauth::Credential,
     message: &Message,
 ) -> Result<()> {
@@ -617,9 +669,9 @@ pub(crate) fn send_smtp(
             .map_err(|e| Mail42Error::Connection(format!("Verschlüsselung zu {host}: {e}")))
     };
     let mut builder = SmtpTransport::builder_dangerous(host)
-        .port(account.smtp_port)
-        .timeout(Some(Duration::from_secs(40)));
-    builder = match account.smtp_security {
+        .port(port)
+        .timeout(Some(Duration::from_secs(20)));
+    builder = match security {
         Security::Tls => builder.tls(Tls::Wrapper(tls()?)),
         Security::StartTls => builder.tls(Tls::Required(tls()?)),
         Security::None => builder.tls(Tls::None),
@@ -643,7 +695,12 @@ pub(crate) fn send_smtp(
         } else if e.is_permanent() {
             Mail42Error::InvalidInput(format!("Der Server hat die Mail abgelehnt: {text}"))
         } else {
-            Mail42Error::Connection(format!("Senden über {host} hat nicht geklappt: {text}"))
+            let hint = if e.is_timeout() || text.contains("os error 35") || text.contains("timed out") {
+                " (keine Antwort vom Server: Port oder Verschlüsselung in den Server-Einstellungen prüfen, üblich sind 465 mit TLS oder 587 mit STARTTLS)"
+            } else {
+                ""
+            };
+            Mail42Error::Connection(format!("Senden über {host} (Port {port}) hat nicht geklappt: {text}{hint}"))
         }
     })
 }
@@ -667,6 +724,26 @@ pub(crate) fn sent_message(recipients: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn other_smtp_settings_are_tried() {
+        assert_eq!(
+            alternatives(587, Security::StartTls),
+            vec![(465, Security::Tls)]
+        );
+        assert_eq!(
+            alternatives(465, Security::Tls),
+            vec![(587, Security::StartTls)]
+        );
+        assert_eq!(
+            alternatives(465, Security::StartTls),
+            vec![(465, Security::Tls), (587, Security::StartTls)]
+        );
+        assert_eq!(
+            alternatives(25, Security::None),
+            vec![(465, Security::Tls), (587, Security::StartTls)]
+        );
+    }
 
     #[test]
     fn subjects_get_one_prefix() {

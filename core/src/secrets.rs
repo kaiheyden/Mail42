@@ -92,7 +92,8 @@ fn vault_entry() -> Option<keyring::Entry> {
 
 /// Lädt den Tresor beim ersten Zugriff in den Speicher. Danach wird nur noch geschrieben.
 #[cfg(target_os = "macos")]
-fn vault() -> std::sync::MutexGuard<'static, Option<std::collections::HashMap<String, Option<String>>>> {
+fn vault(
+) -> std::sync::MutexGuard<'static, Option<std::collections::HashMap<String, Option<String>>>> {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
     static VAULT_CACHE: OnceLock<Mutex<Option<HashMap<String, Option<String>>>>> = OnceLock::new();
@@ -125,9 +126,9 @@ fn vault_save(map: &std::collections::HashMap<String, Option<String>>) -> Result
 #[cfg(target_os = "macos")]
 fn raw_set(_store: &Store, key: &str, value: Option<&str>) -> Result<()> {
     let mut guard = vault();
-    let map = guard
-        .as_mut()
-        .ok_or_else(|| Mail42Error::Credentials("Der Schlüsselbund hat den Zugriff abgelehnt".into()))?;
+    let map = guard.as_mut().ok_or_else(|| {
+        Mail42Error::Credentials("Der Schlüsselbund hat den Zugriff abgelehnt".into())
+    })?;
     let before = map.insert(key.to_string(), value.map(str::to_string));
     let saved = vault_save(map);
     if saved.is_err() {

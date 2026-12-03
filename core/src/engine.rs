@@ -31,6 +31,20 @@ pub struct MailEngine {
 }
 
 impl MailEngine {
+    /// Senden über den Postausgang. Hat Mail42 dabei eine andere Kombination aus Port und
+    /// Verschlüsselung gefunden, die funktioniert, wird sie für das Konto gespeichert.
+    fn send_over_smtp(
+        &self,
+        account: &crate::store::AccountRow,
+        credential: &oauth::Credential,
+        message: &lettre::Message,
+    ) -> Result<()> {
+        if let Some((port, security)) = compose::send_smtp(account, credential, message)? {
+            let _ = self.store().set_smtp_transport(account.id, port, security);
+        }
+        Ok(())
+    }
+
     fn store(&self) -> std::sync::MutexGuard<'_, Store> {
         self.store.lock().unwrap_or_else(|p| p.into_inner())
     }
@@ -2262,7 +2276,7 @@ impl MailEngine {
             let scope = self.store().scope();
             oauth::credential(&self.store, &scope, account.id, &oauth::endpoints)?
         };
-        compose::send_smtp(&account, &credential, &built.message)?;
+        self.send_over_smtp(&account, &credential, &built.message)?;
 
         // Ab hier ist die Mail draußen. Was jetzt noch schiefgeht, ist nur ein Hinweis.
         if replied {
@@ -2904,7 +2918,7 @@ impl MailEngine {
             let scope = self.store().scope();
             oauth::credential(&self.store, &scope, account.id, &oauth::endpoints)?
         };
-        if let Err(e) = compose::send_smtp(&account, &credential, &message) {
+        if let Err(e) = self.send_over_smtp(&account, &credential, &message) {
             return Ok(SendOutcome {
                 message: placed.into(),
                 warning: format!("Die Antwort an {organizer} ging nicht raus: {e}"),
@@ -3417,7 +3431,7 @@ impl MailEngine {
             let scope = self.store().scope();
             oauth::credential(&self.store, &scope, account.id, &oauth::endpoints)?
         };
-        compose::send_smtp(account, &credential, message)?;
+        self.send_over_smtp(account, &credential, message)?;
         let free = self.sync_lock.try_lock();
         let _ = imap_sync::file_sent(&self.store, account, &bytes, None, free.is_ok());
         Ok(true)

@@ -173,6 +173,9 @@ final class AppModel: ObservableObject {
         statusTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.showIdleStatus() }
         }
+        reminderTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            Task { @MainActor in await self?.checkReminders() }
+        }
         Task { await startAsync() }
     }
 
@@ -368,6 +371,20 @@ final class AppModel: ObservableObject {
         case "calendar":
             _ = try? await AppCore.run { try $0.setUiState(key: "calendar_mode", value: "month") }
             navigate("calendar")
+        case "reminder":
+            navigate("calendar")
+            reminders = [Reminder(eventId: 1, start: 0, title: "Baubesprechung Neubau Kita", whenLabel: "Heute, 10:00 – 11:00",
+                                  location: "Baustelle Lindenweg", color: "#E8833A", distance: "In 15 Minuten")]
+        case "attendees":
+            navigate("calendar")
+            if var draft = try? await AppCore.run({ try $0.newEvent(start: 0) }) {
+                draft.title = "Abnahme Videoanlage"
+                draft.attendees = [
+                    Attendee(name: "Anna Schmidt", email: "anna.schmidt@bau-schmidt.example", status: "accepted", statusLabel: "Zugesagt"),
+                    Attendee(name: "", email: "m.becker@becker-logistik.example", status: "", statusLabel: "Offen"),
+                ]
+                sheet = .event(draft)
+            }
         case "week", "day":
             let which = view
             _ = try? await AppCore.run { try $0.setUiState(key: "calendar_mode", value: which) }
@@ -688,6 +705,32 @@ final class AppModel: ObservableObject {
 
     /// Kurze Meldung unten rechts, z. B. wenn etwas nicht geklappt hat.
     func showMessage(_ text: String) { showToast(text, seconds: 4.5) }
+
+    /// Nach dem Speichern oder Löschen eines Termins: sagt, ob Einladungen hinausgingen oder was hakte.
+    func showOutcome(_ outcome: SendOutcome) {
+        let text = [outcome.message, outcome.warning].filter { !$0.isEmpty }.joined(separator: " ")
+        if !text.isEmpty { showMessage(text) }
+    }
+
+    // ---------- Erinnerungen an Termine ----------
+
+    /// Fällige Erinnerungen, die älteste zuerst. Die Karte unten rechts zeigt die erste.
+    @Published var reminders: [Reminder] = []
+    private var reminderTimer: Timer?
+
+    func checkReminders() async {
+        let due = (try? await AppCore.run { try $0.dueReminders() }) ?? []
+        if due.map(\.eventId) != reminders.map(\.eventId) || due.map(\.distance) != reminders.map(\.distance) {
+            withAnimation(.easeOut(duration: 0.2)) { reminders = due }
+        }
+    }
+
+    /// „OK“ (0) oder „In 5 Minuten“ (5).
+    func answerReminder(_ reminder: Reminder, again: UInt32) async {
+        let id = reminder.eventId, start = reminder.start
+        await AppCore.quiet("Erinnerung") { try $0.reminderDone(eventId: id, start: start, againMinutes: again) }
+        await checkReminders()
+    }
 
     // ---------- Löschen, Verschieben, Rückgängig ----------
 

@@ -38,6 +38,14 @@ struct MainView: View {
                     .transition(.opacity)
             }
 
+            // Erinnerung an einen Termin: Karte unten rechts, über der kurzen Meldung.
+            if let reminder = app.reminders.first {
+                ReminderCard(reminder: reminder, palette: p)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(.trailing, 24).padding(.bottom, app.toast == nil ? 24 : 84)
+                    .transition(.opacity)
+            }
+
             if app.introShown {
                 IntroView(spec: AppCore.engine.intro()) { app.endIntro() }
                     .transition(.opacity)
@@ -302,6 +310,50 @@ struct AccountMark: View {
                 .background(Circle().fill(tint.opacity(0.22)))
                 .overlay(Circle().stroke(tint.opacity(0.55), lineWidth: 1))
         }
+    }
+}
+
+/// Erinnerung an einen Termin, wie unter Windows: Abstand in Großbuchstaben, Titel, Zeit und Ort, zwei Knöpfe.
+struct ReminderCard: View {
+    let reminder: Reminder
+    let palette: Palette
+    @EnvironmentObject var app: AppModel
+
+    var body: some View {
+        let p = palette
+        HStack(spacing: 0) {
+            Rectangle().fill(Color(hex: reminder.color.isEmpty ? "#8E8E93" : reminder.color)).frame(width: 3)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(reminder.distance.uppercased()).font(Fonts.ui(10.5, .semibold)).tracking(0.6).foregroundColor(p.textSecondary)
+                Text(reminder.title).font(Fonts.ui(14, .semibold)).foregroundColor(p.textPrimary).lineLimit(2)
+                Text(reminder.location.isEmpty ? reminder.whenLabel : "\(reminder.whenLabel) · \(reminder.location)")
+                    .font(Fonts.ui(12)).foregroundColor(p.textSecondary).lineLimit(2)
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    Button { Task { await app.answerReminder(reminder, again: 5) } } label: {
+                        Text("In 5 Minuten").font(Fonts.ui(12.5)).foregroundColor(p.textPrimary)
+                            .padding(.horizontal, 12).frame(height: 28)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(p.surface))
+                    }
+                    .buttonStyle(.plain)
+                    Button { Task { await app.answerReminder(reminder, again: 0) } } label: {
+                        Text("OK").font(Fonts.ui(12.5, .semibold)).foregroundColor(p.list)
+                            .padding(.horizontal, 16).frame(height: 28)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(p.textPrimary))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.top, 8)
+            }
+            .padding(EdgeInsets(top: 13, leading: 14, bottom: 13, trailing: 14))
+        }
+        .frame(width: 340)
+        .background(p.list)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(p.separator))
+        .shadow(color: .black.opacity(0.18), radius: 18, y: 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Erinnerung: \(reminder.title), \(reminder.distance)")
     }
 }
 

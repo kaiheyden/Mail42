@@ -442,6 +442,12 @@ struct EventSheet: View {
     @State private var moving = false
     @State private var error: String?
     @State private var ready = false
+    @State private var reminder: Int32 = -1
+    @State private var reminderChoices: [ReminderChoice] = []
+    @State private var attendees: [Attendee] = []
+    @State private var newAttendee = ""
+    @State private var suggestions: [String] = []
+    @State private var suggestRound = 0
     @FocusState private var titleFocused: Bool
 
     private static let repeats: [(RepeatRule, String)] = [
@@ -454,7 +460,9 @@ struct EventSheet: View {
 
     var body: some View {
         let p = app.modePalette
-        DialogFrame(title: existing ? "Termin" : "Neuer Termin", width: 560, primary: "Speichern",
+        // Mit Teilnehmern geht beim Speichern die Einladung (oder die Änderung) per Mail hinaus.
+        let invites = draft.canInvite && !attendees.isEmpty
+        DialogFrame(title: existing ? "Termin" : "Neuer Termin", width: 560, primary: invites ? "Speichern und senden" : "Speichern",
                     extra: existing ? (draft.repeat == .none ? "Löschen" : "Serie löschen") : nil,
                     onExtra: { Task { await delete() } },
                     onPrimary: { Task { await save() } }, onCancel: { app.sheet = nil }) {
@@ -467,7 +475,15 @@ struct EventSheet: View {
                     .focused($titleFocused)
                 timeRow("Beginn", $start, p)
                 timeRow("Ende", $end, p)
-                Toggle("Ganztägig", isOn: $allDay).toggleStyle(.switch).controlSize(.small)
+                HStack(spacing: 18) {
+                    Toggle("Ganztägig", isOn: $allDay).toggleStyle(.switch).controlSize(.small)
+                    Spacer(minLength: 0)
+                    Text("Erinnerung").foregroundColor(p.textSecondary)
+                    Picker("", selection: $reminder) {
+                        ForEach(reminderChoices, id: \.minutes) { c in Text(c.label).tag(c.minutes) }
+                    }
+                    .labelsHidden().frame(width: 190)
+                }
                 labeled("Ort") { TextField("Wo findet es statt?", text: $location).textFieldStyle(.roundedBorder) }
                 HStack(alignment: .top, spacing: 16) {
                     labeled("Wiederholung") {
@@ -486,6 +502,7 @@ struct EventSheet: View {
                         .labelsHidden().frame(width: 230)
                     }
                 }
+                attendeeSection(p)
                 labeled("Notizen") {
                     TextEditor(text: $notes)
                         .font(Fonts.ui(13))
@@ -516,6 +533,94 @@ struct EventSheet: View {
         }
     }
 
+    // ---------- Teilnehmer ----------
+
+    @ViewBuilder
+    private func attendeeSection(_ p: Palette) -> some View {
+        if draft.canInvite || !attendees.isEmpty {
+            labeled("Teilnehmer") {
+                VStack(alignment: .leading, spacing: 4) {
+                    if !draft.organizer.isEmpty {
+                        Text("Eingeladen von \(draft.organizer)").font(Fonts.ui(12)).foregroundColor(p.textSecondary)
+                    }
+                    ForEach(attendees, id: \.email) { person in
+                        HStack(spacing: 8) {
+                            (Text(person.name.isEmpty ? person.email : person.name).foregroundColor(p.textPrimary)
+                             + Text(person.name.isEmpty ? "" : "  \(person.email)").foregroundColor(p.textSecondary))
+                                .font(Fonts.ui(13)).lineLimit(1)
+                            Spacer(minLength: 0)
+                            if !person.statusLabel.isEmpty {
+                                Text(person.statusLabel).font(Fonts.ui(11.5))
+                                    .foregroundColor(person.status == "accepted" ? Color(hex: "#22A06B") : person.status == "declined" ? p.danger : p.textSecondary)
+                            }
+                            if draft.canInvite {
+                                Button { attendees.removeAll { $0.email == person.email } } label: {
+                                    Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)).foregroundColor(p.textSecondary)
+                                        .frame(width: 20, height: 20).contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .help("Entfernen")
+                                .accessibilityLabel("\(person.email) entfernen")
+                            }
+                        }
+                        .padding(.horizontal, 8).frame(height: 26)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(p.surface))
+                    }
+                    if draft.canInvite {
+                        TextField("Name oder Mailadresse, dann Eingabetaste", text: $newAttendee)
+                            .textFieldStyle(.roundedBorder)
+                            .onChange(of: newAttendee) { suggest($0) }
+                            .onSubmit { addAttendee(suggestions.first ?? newAttendee) }
+                        if !suggestions.isEmpty {
+                            VStack(alignment: .leading, spacing: 0) {
+                                ForEach(suggestions.prefix(5), id: \.self) { entry in
+                                    Button { addAttendee(entry) } label: {
+                                        Text(entry).font(Fonts.ui(12.5)).foregroundColor(p.textPrimary).lineLimit(1)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .padding(.horizontal, 8).frame(height: 24).contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .background(RoundedRectangle(cornerRadius: 6).fill(p.surface))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func suggest(_ text: String) {
+        let query = text.trimmingCharacters(in: .whitespaces)
+        suggestRound += 1
+        let round = suggestRound
+        guard !query.isEmpty else { suggestions = []; return }
+        Task {
+            let found = (try? await AppCore.run { $0.suggestContacts(query: query) }) ?? []
+            if round == suggestRound { suggestions = found }
+        }
+    }
+
+    /// Nimmt „Name <adresse>“ oder nur eine Adresse an.
+    private func addAttendee(_ entry: String) {
+        var name = ""
+        var email = entry.trimmingCharacters(in: .whitespaces)
+        if let open = email.lastIndex(of: "<"), email.hasSuffix(">") {
+            name = String(email[..<open]).trimmingCharacters(in: CharacterSet(charactersIn: " \""))
+            email = String(email[email.index(after: open)..<email.index(before: email.endIndex)])
+        }
+        guard email.contains("@"), !email.contains(" ") else {
+            error = "Bitte eine Mailadresse eingeben."
+            return
+        }
+        error = nil
+        if !attendees.contains(where: { $0.email.lowercased() == email.lowercased() }) {
+            attendees.append(Attendee(name: name, email: email, status: "", statusLabel: ""))
+        }
+        newAttendee = ""
+        suggestions = []
+    }
+
     private func timeRow(_ label: String, _ date: Binding<Date>, _ p: Palette) -> some View {
         HStack(spacing: 10) {
             Text(label).foregroundColor(p.textSecondary).frame(width: 56, alignment: .leading)
@@ -539,6 +644,9 @@ struct EventSheet: View {
         notes = draft.notes
         rule = draft.repeat
         calendarId = draft.calendarId
+        reminder = draft.reminderMinutes
+        reminderChoices = AppCore.engine.reminderChoices(current: draft.reminderMinutes)
+        attendees = draft.attendees
         calendars = (try? AppCore.engine.calendars()) ?? []
         if !calendars.contains(where: { $0.id == calendarId }), let first = calendars.first { calendarId = first.id }
         if !existing { titleFocused = true }
@@ -561,11 +669,16 @@ struct EventSheet: View {
         filled.notes = notes
         filled.repeat = rule
         filled.calendarId = calendarId
+        filled.reminderMinutes = reminder
+        // Wer eine Adresse getippt, aber nicht bestätigt hat, meint sie trotzdem.
+        if draft.canInvite && newAttendee.contains("@") { addAttendee(newAttendee) }
+        filled.attendees = attendees
         let toSave = filled
         do {
-            _ = try await AppCore.run { try $0.saveEvent(draft: toSave) }
+            let outcome = try await AppCore.run { try $0.saveEventAndInvite(draft: toSave) }
             app.sheet = nil
             app.calendarVersion += 1
+            app.showOutcome(outcome)
         } catch {
             self.error = error.text
         }
@@ -574,9 +687,10 @@ struct EventSheet: View {
     private func delete() async {
         let id = draft.id
         do {
-            try await AppCore.run { try $0.deleteEvent(eventId: id) }
+            let outcome = try await AppCore.run { try $0.deleteEventAndCancel(eventId: id) }
             app.sheet = nil
             app.calendarVersion += 1
+            app.showOutcome(outcome)
         } catch {
             self.error = error.text
         }

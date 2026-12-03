@@ -613,7 +613,12 @@ public sealed class CalendarPage : UserControl
         try
         {
             var draft = await AppCore.Run(en => eventId != 0 ? en.EditEvent(eventId) : en.NewEvent(start));
-            if (await EventDialog.ShowAsync(XamlRoot, ActualTheme, draft)) await LoadAsync();
+            if (await EventDialog.ShowAsync(XamlRoot, ActualTheme, draft))
+            {
+                await LoadAsync();
+                // Ein Termin, der gleich anfängt, erinnert sofort.
+                App.Window?.CheckReminders();
+            }
         }
         catch (Exception e)
         {

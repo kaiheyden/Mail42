@@ -1384,14 +1384,16 @@ END:VCALENDAR]]></cal:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status
             let st = calendar::get(&s, found).unwrap();
             assert_eq!(st.ev.location, "Werkstatt");
             assert_eq!(st.ev.rrule, "FREQ=WEEKLY");
+            assert_eq!(st.ev.reminder, Some(15), "die Erinnerung kommt mit");
             assert!(!st.raw.is_empty() && !st.etag.is_empty());
             let people = contacts::list(&s, Some(&format!("Test{stamp}"))).unwrap();
             assert_eq!(people.len(), 1);
             assert_eq!(people[0].company, "Müller & Söhne");
             assert_eq!(people[0].address, "Hauptstraße 1\n61118 Bad Vilbel");
             // Dort ändern.
-            let mut draft = calendar::draft_of(&st);
+            let mut draft = calendar::draft_of(&st, &Default::default());
             draft.title = format!("Geändert {stamp}");
+            draft.reminder_minutes = 120;
             calendar::save(&s, &draft).unwrap();
             let mut person = people[0].clone();
             person.phones.push("+49 171 2".into());
@@ -1405,10 +1407,10 @@ END:VCALENDAR]]></cal:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status
         assert_eq!(moved.pulled, 2, "{moved:?}");
         {
             let s = lock(&store);
-            assert_eq!(
-                calendar::get(&s, event_id).unwrap().ev.title,
-                format!("Geändert {stamp}")
-            );
+            let back = calendar::get(&s, event_id).unwrap();
+            assert_eq!(back.ev.title, format!("Geändert {stamp}"));
+            assert_eq!(back.ev.reminder, Some(120), "die geänderte Erinnerung auch");
+            assert_eq!(back.raw.matches("BEGIN:VALARM").count(), 1);
             let people = contacts::list(&s, Some(&format!("Test{stamp}"))).unwrap();
             assert_eq!(people[0].phones.len(), 2);
             calendar::delete(&s, event_id).unwrap();

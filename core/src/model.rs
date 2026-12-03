@@ -791,6 +791,49 @@ pub struct EventDraft {
     pub location: String,
     pub notes: String,
     pub repeat: RepeatRule,
+    /// Erinnerung so viele Minuten vor Beginn; -1 = keine.
+    pub reminder_minutes: i32,
+    /// Wer eingeladen ist. Neue Einträge brauchen nur die Mailadresse.
+    pub attendees: Vec<Attendee>,
+    /// false, wenn jemand anderes eingeladen hat: Dann ist die Liste nur zum Ansehen.
+    pub can_invite: bool,
+    /// Wer eingeladen hat, wenn man es nicht selbst war. Sonst leer.
+    pub organizer: String,
+}
+
+/// Jemand, der zu einem Termin eingeladen ist.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Attendee {
+    pub name: String,
+    pub email: String,
+    /// `accepted`, `tentative`, `declined` oder leer (noch keine Antwort).
+    pub status: String,
+    /// „Zugesagt“, „Vielleicht“, „Abgesagt“, „Noch keine Antwort“
+    pub status_label: String,
+}
+
+/// Ein Eintrag der Auswahl „Erinnerung“ im Termin.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ReminderChoice {
+    pub minutes: i32,
+    /// „Keine“, „Zum Beginn“, „15 Minuten vorher“
+    pub label: String,
+}
+
+/// Eine fällige Erinnerung an einen Termin.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Reminder {
+    pub event_id: i64,
+    /// Beginn dieses Vorkommens; zusammen mit `event_id` die Kennung der Erinnerung.
+    pub start: i64,
+    pub title: String,
+    /// „Donnerstag, 3. Dezember 2026, 09:00–10:30“
+    pub when_label: String,
+    pub location: String,
+    /// Farbe des Kalenders als `#RRGGBB`.
+    pub color: String,
+    /// „in 15 Minuten“, „jetzt“, „seit 10 Minuten“
+    pub distance: String,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]

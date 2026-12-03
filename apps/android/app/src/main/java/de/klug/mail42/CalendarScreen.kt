@@ -154,7 +154,7 @@ fun CalendarScreen(model: AppModel) {
     val day = m?.days?.firstOrNull { it.dateKey == selected }
     // Kopf: immer Monat und Jahr, in der Woche nach ihrem ersten Tag.
     val headTitle = if (w != null && w.days.isNotEmpty()) {
-        toLocal(w.days.first().start).format(DateTimeFormatter.ofPattern("LLLL yyyy", Locale.GERMANY))
+        toLocal((w.days.firstOrNull { it.today } ?: w.days[w.days.size / 2]).start).format(DateTimeFormatter.ofPattern("LLLL yyyy", Locale.GERMANY))
     } else m?.title ?: "Kalender"
 
     fun page(forward: Boolean) {
@@ -450,8 +450,8 @@ private fun TimedBlock(
     ) {
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.width(3.dp).fillMaxHeight().background(c))
-            Column(Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
-                T(ev.title.ifEmpty { "(Ohne Titel)" }, size = if (cols > 1) 10.5f else 13f, weight = FontWeight.Medium, maxLines = if (cols > 1) 3 else 1, lineHeight = if (cols > 1) 12.sp else 16.sp)
+            Column(Modifier.padding(horizontal = if (cols > 1) 3.dp else 4.dp, vertical = 2.dp)) {
+                T(ev.title.ifEmpty { "(Ohne Titel)" }, size = if (cols > 1) 10f else 13f, weight = FontWeight.Medium, maxLines = if (cols > 1) 3 else 1, lineHeight = if (cols > 1) 12.sp else 16.sp)
                 if (cols == 1 && height > 34.dp) {
                     val extra = listOf(ev.timeLabel, ev.location).filter { it.isNotEmpty() }.joinToString(" · ")
                     T(extra, size = 12f, color = p.text2, maxLines = 1)

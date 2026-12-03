@@ -151,11 +151,11 @@ struct IntroView: View {
         digits = spec.answer
     }
 
-    /// Über den Start-Knopf geht es direkt zu den Mails; Enter, Leertaste und Esc schließen nur das Intro.
+    /// Nach dem Startbild geht es immer erst auf die Startseite mit den Kacheln (Kai, 03.12.2026), nie direkt ins Postfach.
     private func close(toMail: Bool = false) {
         if closing { return }
         closing = true
-        if toMail { AppModel.shared.navigate("all-inboxes") }
+        if toMail && AppModel.shared.accountsCount > 0 { AppModel.shared.navigate("home") }
         finished()
     }
 }

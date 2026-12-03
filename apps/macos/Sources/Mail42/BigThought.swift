@@ -107,16 +107,18 @@ struct BigThoughtMark: View {
 
 /// Oben rechts auf der Startseite, wo früher der Panik-Schalter saß.
 struct BigThoughtButton: View {
+    /// Groß links im Kopf der Startseite.
+    var large = false
     @EnvironmentObject var app: AppModel
     @State private var hover = false
 
     var body: some View {
         Button { app.openBigThought() } label: {
-            HStack(spacing: 6) {
-                BigThoughtMark(size: 18)
-                Text("Big Thought").font(Fonts.ui(11.5, .medium)).foregroundColor(emberLight)
+            HStack(spacing: large ? 8 : 6) {
+                BigThoughtMark(size: large ? 26 : 18)
+                Text("Big Thought").font(Fonts.ui(large ? 14 : 11.5, .semibold)).foregroundColor(emberLight)
             }
-            .padding(.leading, 5).padding(.trailing, 10).frame(height: 26)
+            .padding(.leading, large ? 4 : 5).padding(.trailing, large ? 13 : 10).frame(height: large ? 32 : 26)
             .background(Capsule().fill(ember.opacity(hover ? 0.16 : 0.08)))
             .overlay(Capsule().stroke(ember.opacity(hover ? 0.7 : 0.42), lineWidth: 1))
             .shadow(color: ember.opacity(hover ? 0.45 : 0.2), radius: hover ? 10 : 6)

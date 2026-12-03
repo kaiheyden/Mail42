@@ -125,6 +125,12 @@ struct TitleBar: View {
         ZStack {
             WindowDragArea()
             HStack(spacing: 0) {
+                if app.page == .home {
+                    // Startseite (Kai, 03.12.2026): links statt 42 und „Mail42“ nur Big Thought, etwas größer.
+                    HStack { BigThoughtButton(large: true) }
+                        .padding(.leading, 80)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
                 HStack(spacing: 12) {
                     // Wer auf die 42 klickt, findet ein kleines Spiel. Absichtlich ohne Hinweis.
                     // Als echter Knopf: Ein bloßer Tipp in der Titelleiste wird vom Mac sonst als Fenster-Ziehen gedeutet.
@@ -155,6 +161,7 @@ struct TitleBar: View {
                 }
                 .padding(.leading, 80) // Platz für die Ampelknöpfe
                 .frame(maxWidth: .infinity, alignment: .leading)
+                }
 
                 // Suche in allen Konten
                 ZStack(alignment: .leading) {
@@ -189,8 +196,6 @@ struct TitleBar: View {
                     IconButton(icon: app.isDark ? "sun.max" : "moon", tip: "Hell oder dunkel", palette: p, size: 14) {
                         app.toggleTheme()
                     }
-                    // Big Thought statt Panik-Schalter (Kai, 03.12.2026); Panik-Modus steht jetzt in den Einstellungen.
-                    if app.page == .home { BigThoughtButton() }
                 }
                 .padding(.trailing, 12)
                 .frame(maxWidth: .infinity, alignment: .trailing)

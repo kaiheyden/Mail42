@@ -237,7 +237,8 @@ final class AppModel: ObservableObject {
                 await showTestView(view)
                 return
             }
-            navigate(settings.startOnHome ? "home" : "all-inboxes")
+            // Wer das Startbild sieht, landet danach immer auf der Startseite (Kai, 03.12.2026).
+            navigate(settings.startOnHome || introShown ? "home" : "all-inboxes")
             syncTimer = Timer.scheduledTimer(withTimeInterval: 180, repeats: true) { [weak self] _ in
                 Task { @MainActor in await self?.sync() }
             }

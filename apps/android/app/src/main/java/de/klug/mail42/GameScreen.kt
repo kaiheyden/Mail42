@@ -70,6 +70,21 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.LocalFireDepartment
 
 /**
  * „Keine Panik“: das versteckte Mini-Spiel hinter der 42. Ein Postschiff verteidigt den Posteingang gegen
@@ -457,6 +472,8 @@ fun GameScreen(onClose: () -> Unit) {
     val measurer = rememberTextMeasurer()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val soundOn = remember { androidx.compose.runtime.mutableStateOf(true) }
+    var steered by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var fired by remember { androidx.compose.runtime.mutableStateOf(false) }
 
     LaunchedEffect(model) {
         val stored = withContext(Dispatchers.IO) {
@@ -514,7 +531,7 @@ fun GameScreen(onClose: () -> Unit) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
                             val dx = change.position.x - last.x
-                            if (dx != 0f) model.nudge(dx / scale * 1.35)
+                            if (dx != 0f) { model.nudge(dx / scale * 1.35); steered = true }
                             last = change.position
                             change.consume()
                         } while (change.pressed)
@@ -532,28 +549,61 @@ fun GameScreen(onClose: () -> Unit) {
                     drawRoundRect(accentColor.copy(alpha = 0.24f), size = Size(fieldW, fieldH), cornerRadius = CornerRadius(12 * scale), style = Stroke(1.dp.toPx()))
                 }
             }
-        }
-        // Feuerknopf rechts unten für den rechten Daumen; gedrückt halten schießt weiter.
-        var pressed by remember { androidx.compose.runtime.mutableStateOf(false) }
-        Box(
-            Modifier.align(Alignment.BottomEnd).padding(end = 22.dp, bottom = 70.dp).size(84.dp)
-                .clip(androidx.compose.foundation.shape.CircleShape)
-                .background(accentColor.copy(alpha = if (pressed) 0.42f else 0.18f))
-                .border(1.5.dp, accentColor.copy(alpha = 0.75f), androidx.compose.foundation.shape.CircleShape)
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        awaitFirstDown().consume()
-                        if (model.mode != GameModel.Mode.PLAYING) model.touchDown(model.px)
-                        pressed = true
-                        model.fireHeld = true
-                        waitForUpOrCancellation()
-                        model.fireHeld = false
-                        pressed = false
+            // Bedienhilfen im Feld: links blaue Pfeile zum Wischen, rechts ein roter Feuerknopf.
+            // Beide leuchten und bewegen sich leicht, bis man sie zum ersten Mal benutzt.
+            val pulse = rememberInfiniteTransition(label = "hilfe")
+            val glow by pulse.animateFloat(0.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "glow")
+            val sway by pulse.animateFloat(-1f, 1f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "sway")
+            val btn = 58.dp
+            val btnPx = with(density) { btn.toPx() }
+            val lift = with(density) { 86.dp.toPx() }
+            val edge = with(density) { 18.dp.toPx() }
+            val red = Color(0xFFFF3B4E)
+            val blue = Color(0xFF5B8CFF)
+            val rowY = (top + fieldH - lift - btnPx).roundToInt()
+            // Pfeile links (nur Anzeige, das Wischen nimmt das Feld darunter an)
+            Row(
+                Modifier.align(Alignment.TopStart)
+                    .offset { IntOffset((left + edge + if (steered) 0f else sway * 10f * density.density).roundToInt(), rowY + ((btnPx - 40f * density.density) / 2).roundToInt()) }
+                    .drawBehind {
+                        val a = if (steered) 0.12f else 0.35f * glow
+                        drawCircle(Brush.radialGradient(listOf(blue.copy(alpha = a), Color.Transparent), center = center, radius = size.width * 0.75f), radius = size.width * 0.75f, center = center)
                     }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("FEUER", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    .alpha(if (steered) 0.35f else 0.6f + 0.4f * glow),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.ChevronLeft, null, tint = blue, modifier = Modifier.size(40.dp))
+                Icon(Icons.Outlined.ChevronRight, null, tint = blue, modifier = Modifier.size(40.dp))
+            }
+            // Feuerknopf rechts, gedrückt halten schießt weiter
+            var pressed by remember { androidx.compose.runtime.mutableStateOf(false) }
+            Box(
+                Modifier.align(Alignment.TopStart)
+                    .offset { IntOffset((left + fieldW - edge - btnPx).roundToInt(), rowY) }
+                    .size(btn)
+                    .drawBehind {
+                        val a = when { pressed -> 0.7f; fired -> 0.22f; else -> 0.55f * glow }
+                        drawCircle(Brush.radialGradient(listOf(red.copy(alpha = a), Color.Transparent), center = center, radius = size.width), radius = size.width, center = center)
+                    }
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(red.copy(alpha = if (pressed) 0.55f else 0.22f))
+                    .border(1.5.dp, red.copy(alpha = if (fired) 0.7f else 0.5f + 0.5f * glow), androidx.compose.foundation.shape.CircleShape)
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown().consume()
+                            if (model.mode != GameModel.Mode.PLAYING) model.touchDown(model.px)
+                            pressed = true
+                            fired = true
+                            model.fireHeld = true
+                            waitForUpOrCancellation()
+                            model.fireHeld = false
+                            pressed = false
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.LocalFireDepartment, "Feuer", tint = Color.White, modifier = Modifier.size(26.dp))
+            }
         }
         Row(
             Modifier.align(Alignment.BottomCenter).height(48.dp),

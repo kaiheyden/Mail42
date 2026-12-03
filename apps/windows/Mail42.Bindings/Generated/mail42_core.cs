@@ -1035,6 +1035,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1296,6 +1298,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_new_event(IntPtr @ptr,long @start,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern long uniffi_mail42_core_fn_method_mailengine_next_reminder_at(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2111,6 +2117,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_next_reminder_at(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_oauth_begin(
     );
 
@@ -2834,6 +2844,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_new_event();
             if (checksum != 29320) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_new_event` checksum `29320`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_next_reminder_at();
+            if (checksum != 46713) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_next_reminder_at` checksum `46713`, library returned `{checksum}`");
             }
         }
         {
@@ -3877,6 +3893,12 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     EventDraft NewEvent(long @start);
+    /// <summary>
+    /// Zeitpunkt der nächsten Erinnerung (Unix-Sekunden), 0 = keine. Android stellt damit seinen Wecker,
+    /// damit Erinnerungen auch bei geschlossener App kommen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    long NextReminderAt();
     /// <summary>
     /// Bereitet die Anmeldung vor. Liefert die Adresse, die die App im Browser öffnet.
     /// </summary>
@@ -5088,6 +5110,19 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeEventDraft.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_new_event(thisPtr, FfiConverterInt64.INSTANCE.Lower(@start), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Zeitpunkt der nächsten Erinnerung (Unix-Sekunden), 0 = keine. Android stellt damit seinen Wecker,
+    /// damit Erinnerungen auch bei geschlossener App kommen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public long NextReminderAt() {
+        return CallWithPointer(thisPtr => FfiConverterInt64.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_next_reminder_at(thisPtr,  ref _status)
 )));
     }
     

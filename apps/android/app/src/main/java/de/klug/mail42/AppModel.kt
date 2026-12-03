@@ -279,8 +279,10 @@ class AppModel : ViewModel() {
         return true
     }
 
+    /** Nach dem Start-Knopf direkt zu den Mails (ohne Konto bleibt es beim Willkommen). */
     fun finishIntro() {
         if (screen is Screen.Intro) stack.removeAt(stack.lastIndex)
+        if (screen is Screen.Home && accounts.isNotEmpty()) openMailbox("all-inboxes")
     }
 
     fun openMailbox(key: String) {

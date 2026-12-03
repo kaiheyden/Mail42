@@ -1,6 +1,13 @@
 package de.klug.mail42
 
 import androidx.compose.foundation.Canvas
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -248,9 +255,9 @@ fun IntroScreen(onStart: () -> Unit, onGame: () -> Unit) {
         ) {
             Box(
                 Modifier.size(320.dp, 120.dp).offset(y = (-31).dp).alpha(halo)
-                    .background(Brush.radialGradient(listOf(accent.copy(alpha = 0.59f), accent.copy(alpha = 0.2f), Color.Transparent))),
+                    .background(Brush.radialGradient(listOf(ringBlue.copy(alpha = 0.22f), ringBlue.copy(alpha = 0.07f), Color.Transparent))),
             )
-            StartButton(spec.startLabel, accent) {
+            StartButton("Mail42 starten", ringBlue) {
                 if (ready && !closing) {
                     closing = true
                     onStart()
@@ -274,28 +281,57 @@ private fun Below(top: Float, width: Float, content: @Composable () -> Unit) {
     }
 }
 
-/** Der Start-Knopf: Verlauf in der Akzentfarbe, feiner Lichtrand, rechts ein weißer Kreis mit Pfeil. */
+/**
+ * Der Start-Knopf: dunkel und schlicht, feiner blauer Rand mit leichtem Schein. Beim Antippen zerfällt
+ * erst „Keine Panik“ da, dann zerfällt er von links nach rechts zu Pixelstaub, danach geht es zu den Mails.
+ */
 @Composable
-private fun StartButton(label: String, accent: Color, onClick: () -> Unit) {
-    val warm = Color(
-        red = min(1f, accent.red + 25f / 255),
-        green = min(1f, accent.green + 105f / 255),
-        blue = min(1f, accent.blue + 50f / 255),
-    )
+private fun StartButton(label: String, glow: Color, onClick: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val progress = remember { Animatable(0f) }
+    var busy by remember { mutableStateOf(false) }
+    var panic by remember { mutableStateOf(false) }
+    val grains = remember { List(220) { FloatArray(4) { Random.nextFloat() } } }
     val shape = RoundedCornerShape(50)
-    Row(
+    Box(
         Modifier
-            .height(58.dp)
+            .drawWithContent {
+                val t = progress.value
+                if (t <= 0f) {
+                    drawContent()
+                    return@drawWithContent
+                }
+                val front = size.width * (t / 0.7f)
+                clipRect(left = front.coerceAtMost(size.width)) { this@drawWithContent.drawContent() }
+                for (g in grains) {
+                    val born = g[0] * 0.7f
+                    val life = (t - born) / 0.3f
+                    if (life <= 0f || life >= 1f) continue
+                    val drift = Offset((8 + g[2] * 34).dp.toPx() * life, -(6 + g[3] * 30).dp.toPx() * life)
+                    val c = if (g[1] > 0.55f) Color.White else glow
+                    drawCircle(
+                        c.copy(alpha = (1f - life) * 0.9f),
+                        radius = (0.8f + g[3] * 1.3f).dp.toPx(),
+                        center = Offset(g[0] * size.width, size.height * (0.15f + g[1] * 0.7f)) + drift,
+                    )
+                }
+            }
+            .height(54.dp)
             .clip(shape)
-            .background(Brush.linearGradient(listOf(accent, warm)))
-            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.08f))), shape)
-            .clickable(onClick = onClick)
-            .padding(start = 30.dp, end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.07f), Color.White.copy(alpha = 0.02f))))
+            .border(1.dp, Brush.horizontalGradient(listOf(glow.copy(alpha = 0.35f), glow.copy(alpha = 0.75f), glow.copy(alpha = 0.35f))), shape)
+            .clickable(enabled = !busy) {
+                busy = true
+                scope.launch {
+                    panic = true
+                    delay(650)
+                    progress.animateTo(1f, tween(700, easing = LinearEasing))
+                    onClick()
+                }
+            }
+            .padding(horizontal = 34.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = Color.White, fontFamily = Fonts.grotesk, fontWeight = FontWeight.Bold, fontSize = 17.sp, letterSpacing = 4.sp)
-        Box(Modifier.padding(start = 18.dp).size(42.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = accent, modifier = Modifier.wrapContentSize().size(20.dp))
-        }
+        Text((if (panic) "Keine Panik" else label).uppercase(), color = Color.White.copy(alpha = 0.92f), fontFamily = Fonts.grotesk, fontWeight = FontWeight.Medium, fontSize = 15.sp, letterSpacing = 3.5.sp)
     }
 }

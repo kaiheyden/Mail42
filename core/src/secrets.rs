@@ -16,10 +16,9 @@ fn key(account_id: i64) -> String {
     format!("account-{account_id}")
 }
 
-/// Was schon einmal aus dem Schlüsselbund gelesen wurde, bleibt bis zum Beenden im Speicher.
-/// Sonst fragt der Mac bei jedem Abruf für jedes Konto neu nach dem Schlüsselbund, und jeder
-/// Abruf kostet einen Gang zum Betriebssystem. `None` heißt: nachgesehen, es gibt keinen Eintrag.
-#[cfg(any(windows, target_os = "macos"))]
+/// Was schon einmal aus der Anmeldeinformationsverwaltung gelesen wurde, bleibt bis zum Beenden im Speicher.
+/// Jeder Abruf kostet sonst einen Gang zum Betriebssystem. `None` heißt: nachgesehen, es gibt keinen Eintrag.
+#[cfg(windows)]
 fn cache() -> std::sync::MutexGuard<'static, std::collections::HashMap<String, Option<String>>> {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
@@ -30,7 +29,7 @@ fn cache() -> std::sync::MutexGuard<'static, std::collections::HashMap<String, O
         .unwrap_or_else(|e| e.into_inner())
 }
 
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(windows)]
 fn raw_set(_store: &Store, key: &str, value: Option<&str>) -> Result<()> {
     let entry =
         keyring::Entry::new(SERVICE, key).map_err(|e| Mail42Error::Credentials(e.to_string()))?;
@@ -54,7 +53,7 @@ fn raw_set(_store: &Store, key: &str, value: Option<&str>) -> Result<()> {
     }
 }
 
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(windows)]
 fn raw_get(_store: &Store, key: &str) -> Option<String> {
     if let Some(known) = cache().get(key) {
         return known.clone();
@@ -69,6 +68,97 @@ fn raw_get(_store: &Store, key: &str) -> Option<String> {
             None
         }
         // Abgelehnt oder Schlüsselbund gesperrt: nicht merken, später noch einmal fragen.
+        Err(_) => None,
+    }
+}
+
+/// Mac: alle Geheimnisse in **einem** Schlüsselbund-Eintrag („Mail42 Tresor“).
+///
+/// Der Mac fragt für jeden Eintrag einzeln, ob Mail42 ihn lesen darf. Mit einem Eintrag pro Konto,
+/// pro Teil eines langen Anmelde-Schlüssels, pro PGP-Schlüssel und pro Kalender kamen so viele Fragen
+/// zusammen. Der Tresor kommt mit einer einzigen Frage aus, und weil Mail42 ihn selbst anlegt und
+/// immer gleich signiert ist, fragt der Mac danach gar nicht mehr, auch nicht nach Updates.
+///
+/// Alte einzelne Einträge werden beim ersten Lesen in den Tresor übernommen (dafür fragt der Mac
+/// ein letztes Mal je Eintrag) und danach nicht mehr angefasst. Gelöschtes bleibt im Tresor als
+/// „gelöscht“ vermerkt, damit kein alter Eintrag wieder auflebt.
+#[cfg(target_os = "macos")]
+const VAULT: &str = "tresor";
+
+#[cfg(target_os = "macos")]
+fn vault_entry() -> Option<keyring::Entry> {
+    keyring::Entry::new(SERVICE, VAULT).ok()
+}
+
+/// Lädt den Tresor beim ersten Zugriff in den Speicher. Danach wird nur noch geschrieben.
+#[cfg(target_os = "macos")]
+fn vault() -> std::sync::MutexGuard<'static, Option<std::collections::HashMap<String, Option<String>>>> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static VAULT_CACHE: OnceLock<Mutex<Option<HashMap<String, Option<String>>>>> = OnceLock::new();
+    let mut guard = VAULT_CACHE
+        .get_or_init(|| Mutex::new(None))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if guard.is_none() {
+        match vault_entry().map(|e| e.get_password()) {
+            Some(Ok(text)) => {
+                *guard = Some(serde_json::from_str(&text).unwrap_or_default());
+            }
+            Some(Err(keyring::Error::NoEntry)) => *guard = Some(HashMap::new()),
+            // Abgelehnt oder gesperrt: nichts merken, beim nächsten Zugriff noch einmal versuchen.
+            _ => {}
+        }
+    }
+    guard
+}
+
+#[cfg(target_os = "macos")]
+fn vault_save(map: &std::collections::HashMap<String, Option<String>>) -> Result<()> {
+    let text = serde_json::to_string(map).map_err(|e| Mail42Error::Credentials(e.to_string()))?;
+    vault_entry()
+        .ok_or_else(|| Mail42Error::Credentials("Schlüsselbund nicht erreichbar".into()))?
+        .set_password(&text)
+        .map_err(|e| Mail42Error::Credentials(e.to_string()))
+}
+
+#[cfg(target_os = "macos")]
+fn raw_set(_store: &Store, key: &str, value: Option<&str>) -> Result<()> {
+    let mut guard = vault();
+    let map = guard
+        .as_mut()
+        .ok_or_else(|| Mail42Error::Credentials("Der Schlüsselbund hat den Zugriff abgelehnt".into()))?;
+    let before = map.insert(key.to_string(), value.map(str::to_string));
+    let saved = vault_save(map);
+    if saved.is_err() {
+        // Nicht gespeichert: den alten Stand wiederherstellen.
+        match before {
+            Some(old) => map.insert(key.to_string(), old),
+            None => map.remove(key),
+        };
+    }
+    saved
+}
+
+#[cfg(target_os = "macos")]
+fn raw_get(_store: &Store, key: &str) -> Option<String> {
+    let mut guard = vault();
+    let map = guard.as_mut()?;
+    if let Some(known) = map.get(key) {
+        return known.clone();
+    }
+    // Noch nicht im Tresor: einen alten einzelnen Eintrag übernehmen, falls es ihn gibt.
+    match keyring::Entry::new(SERVICE, key).and_then(|e| e.get_password()) {
+        Ok(v) => {
+            map.insert(key.to_string(), Some(v.clone()));
+            let _ = vault_save(map);
+            Some(v)
+        }
+        Err(keyring::Error::NoEntry) => {
+            map.insert(key.to_string(), None);
+            let _ = vault_save(map);
+            None
+        }
         Err(_) => None,
     }
 }

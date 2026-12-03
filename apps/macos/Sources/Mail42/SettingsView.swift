@@ -1,0 +1,524 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Einstellungen wie unter Windows: Darstellung, Startseite und Firma, Schreiben, KI, Konten,
+/// Anmeldung über Microsoft und Google, Updates, Über Mail42. Jede Änderung gilt sofort.
+struct SettingsView: View {
+    @EnvironmentObject var app: AppModel
+    @State private var accounts: [Account] = []
+    @State private var oauth: [OAuthSetup] = []
+    @State private var undoSeconds: UInt32 = 10
+    @State private var updateSetup: UpdateSetup?
+    @State private var updateUrl = ""
+    @State private var updateStatus = ""
+    @State private var updateOffered = false
+    @State private var updateBusy = false
+    @FocusState private var updateUrlFocused: Bool
+    /// Pro-Einstellungen: aus zeigt nur das Wichtigste, ein zeigt alles (wie unter Windows).
+    @State private var teamName = AppCore.engine.teamName()
+    @FocusState private var teamNameFocused: Bool
+    @State private var aiSetup: AiSetup?
+    @State private var aiLocalUrl = ""
+    @State private var aiLocalModel = ""
+    @State private var aiLocalKey = ""
+    @State private var aiClaudeKey = ""
+    @State private var aiHint = ""
+    @State private var pro = AppCore.engine.uiState(key: "settings_pro") == "1"
+
+    static let fonts = ["Inter (Standard)", "SF Pro (System)", "Helvetica Neue", "Avenir Next", "Arial", "Verdana", "Georgia", "Palatino"]
+
+    var body: some View {
+        let p = app.palette
+        ScrollViewReader { scroller in
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text("Einstellungen")
+                        .font(Fonts.ui(CGFloat(app.lightTheme.typography.display), .semibold))
+                        .foregroundColor(p.textPrimary)
+                    // Immer sichtbar, damit sich schnell prüfen lässt, welcher Stand installiert ist.
+                    Text("Version \(appVersion)").font(Fonts.ui(12)).foregroundColor(p.textTertiary)
+                }
+
+                HStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Pro-Einstellungen").font(Fonts.ui(13, .semibold)).foregroundColor(p.textPrimary)
+                        note(pro ? "Du siehst alle Einstellungen, auch die für Technik und Feinheiten."
+                                 : "Du siehst nur das Wichtigste. Einschalten zeigt alles: Schrift, Startseite, KI, Anmeldung und Update-Server.", p)
+                    }
+                    Spacer()
+                    Toggle("", isOn: Binding(get: { pro }, set: { on in
+                        withAnimation(.easeOut(duration: 0.15)) { pro = on }
+                        Task { await AppCore.quiet("Pro-Einstellungen") { try $0.setUiState(key: "settings_pro", value: on ? "1" : "0") } }
+                    }))
+                    .toggleStyle(.switch).labelsHidden()
+                }
+                .padding(EdgeInsets(top: 16, leading: 20, bottom: 16, trailing: 20))
+                .background(RoundedRectangle(cornerRadius: 12).fill(p.surface))
+                .padding(.top, 16)
+
+                section("Darstellung", p) {
+                    field("Modus", p) {
+                        Picker("", selection: bind(\.themeMode)) {
+                            Text("Wie System").tag(ThemeMode.system)
+                            Text("Hell").tag(ThemeMode.light)
+                            Text("Dunkel").tag(ThemeMode.dark)
+                        }
+                        .pickerStyle(.segmented).labelsHidden().frame(width: 300)
+                    }
+                    if pro {
+                    field("Schrift", p) {
+                        Picker("", selection: fontBinding) {
+                            ForEach(Self.fonts, id: \.self) { Text($0).tag($0) }
+                        }
+                        .labelsHidden().frame(width: 260)
+                    }
+                    }
+                    field("Schriftgröße", p) {
+                        Picker("", selection: bind(\.fontScale)) {
+                            Text("Klein").tag(FontScale.small)
+                            Text("Mittel").tag(FontScale.medium)
+                            Text("Groß").tag(FontScale.large)
+                        }
+                        .labelsHidden().frame(width: 260)
+                    }
+                    field("Abstand in der Mailliste", p) {
+                        Picker("", selection: bind(\.density)) {
+                            Text("Luftig").tag(Density.comfortable)
+                            Text("Mittel").tag(Density.medium)
+                            Text("Kompakt").tag(Density.compact)
+                        }
+                        .labelsHidden().frame(width: 260)
+                    }
+                    toggle("Seitenleiste in Schwarz (ruhiger, ideal für OLED-Bildschirme)", Binding(
+                        get: { app.sidebarBlack }, set: { app.setSidebarBlack($0) }
+                    ), p)
+                    if pro {
+                    toggle("Nach dem Start die Startseite zeigen", bind(\.startOnHome), p)
+                    toggle("Beim Start das kurze 42-Intro zeigen", bind(\.showIntro), p)
+                    field("Bedenkzeit nach „Senden“ (so lange lässt sich das Senden zurücknehmen)", p) {
+                        Picker("", selection: Binding(
+                            get: { undoSeconds },
+                            set: { value in
+                                undoSeconds = value
+                                Task { await AppCore.quiet("Bedenkzeit") { try $0.setUndoSendSeconds(seconds: value) } }
+                            }
+                        )) {
+                            Text("Keine, sofort senden").tag(UInt32(0))
+                            Text("5 Sekunden").tag(UInt32(5))
+                            Text("10 Sekunden").tag(UInt32(10))
+                            Text("20 Sekunden").tag(UInt32(20))
+                            Text("30 Sekunden").tag(UInt32(30))
+                        }
+                        .labelsHidden().frame(width: 260)
+                    }
+                    }
+                    toggle("Bei neuer Mail benachrichtigen (wenn Mail42 nicht im Vordergrund ist)", bind(\.notifications), p)
+                }
+
+                if pro {
+                section("Startseite und Firma", p) {
+                    toggle("Startseite immer dunkel zeigen", bind(\.homeDark), p)
+                    field("Firmenname (steht oben neben MAIL42)", p) {
+                        TextField("Zum Beispiel Sicherheitstechnik Klug", text: bind(\.companyName))
+                            .textFieldStyle(.roundedBorder).frame(width: 360)
+                    }
+                    field("Firmenlogo auf der Startseite", p) {
+                        HStack(spacing: 8) {
+                            Button("Logo wählen …") { chooseCompanyLogo() }
+                            Button("Logo entfernen") { update { $0.companyLogo = "" } }
+                                .disabled(app.settings.companyLogo.isEmpty)
+                            Text(app.settings.companyLogo.isEmpty ? "Kein Logo gewählt." : (app.settings.companyLogo as NSString).lastPathComponent)
+                                .font(Fonts.ui(12)).foregroundColor(p.textSecondary).lineLimit(1)
+                        }
+                    }
+                    note("Die Kacheln der Startseite stellst du direkt dort über „Anpassen“ zusammen: hinzufügen, entfernen, verschieben und in der Größe ändern.", p)
+                }
+                }
+
+                section("Schreiben", p) {
+                    field("Allgemeine Signatur", p) {
+                        TextEditor(text: bind(\.signature))
+                            .font(Fonts.ui(13))
+                            .scrollContentBackground(.hidden)
+                            .padding(6)
+                            .frame(height: 110)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(p.background))
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.separator))
+                    }
+                    note("Gilt für Konten ohne eigene Signatur. Eine eigene Signatur pro Konto erstellst du unten bei den Konten über „Signatur“: ein paar Fragen, und Mail42 baut sie für dich.", p)
+                    HStack(spacing: 16) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Textbausteine").font(Fonts.ui(13)).foregroundColor(p.textPrimary)
+                            note("Häufige Antworten einmal schreiben und beim Verfassen über „Textbaustein“ einfügen.", p)
+                        }
+                        Spacer()
+                        Button("Bearbeiten …") { SnippetsWindow.show() }
+                    }
+                }
+
+                if pro {
+                section("KI", p) {
+                    toggle("KI-Funktionen", bind(\.aiEnabled), p)
+                    field("Anbieter", p) {
+                        Picker("", selection: bind(\.aiProvider)) {
+                            Text("Claude").tag(AiProvider.claude)
+                            Text("Eigene KI im Firmennetz").tag(AiProvider.local)
+                        }
+                        .labelsHidden().frame(width: 260)
+                    }
+                    if app.settings.aiProvider == .local {
+                        field("Adresse der eigenen KI", p) {
+                            TextField("http://server:11434/v1", text: $aiLocalUrl).textFieldStyle(.roundedBorder).frame(width: 460)
+                        }
+                        HStack(spacing: 12) {
+                            field("Modell", p) { TextField("z. B. llama3.1", text: $aiLocalModel).textFieldStyle(.roundedBorder).frame(width: 224) }
+                            field("Schlüssel (nur falls nötig)", p) {
+                                SecureField(aiSetup?.hasLocalKey == true ? "Hinterlegt (leer lassen = unverändert)" : "", text: $aiLocalKey)
+                                    .textFieldStyle(.roundedBorder).frame(width: 224)
+                            }
+                        }
+                    } else {
+                        field("Schlüssel für Claude (von console.anthropic.com)", p) {
+                            SecureField(aiSetup?.hasClaudeKey == true ? "Hinterlegt (leer lassen = unverändert)" : "sk-ant-…", text: $aiClaudeKey)
+                                .textFieldStyle(.roundedBorder).frame(width: 460)
+                        }
+                    }
+                    HStack(spacing: 12) {
+                        Button("KI-Verbindung speichern") { Task { await saveAiSetup() } }.buttonStyle(SoftButtonStyle(palette: p))
+                        Text(aiHint).font(Fonts.ui(12)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    note("Oben rechts unter „KI“ fasst Mail42 die offene Mail zusammen oder schlägt eine Antwort vor. Nur diese eine Mail geht dafür an die gewählte KI, und nur, wenn du es anstößt. Mit der eigenen KI bleibt alles im Haus. Den Eingang sortiert Mail42 nach festen Regeln auf diesem Gerät. Ist die KI aus, verlässt keine Mail das Gerät.", p)
+                }
+                }
+
+                section("Konten", p) {
+                    if accounts.isEmpty {
+                        Text("Noch kein Konto eingerichtet.").font(Fonts.ui(13)).foregroundColor(p.textSecondary)
+                    }
+                    ForEach(accounts, id: \.id) { a in accountRow(a, p) }
+                    HStack(spacing: 8) {
+                        Button("Konto hinzufügen") { app.sheet = .addAccount }.buttonStyle(AccentButtonStyle(palette: p))
+                        if pro && !accounts.contains(where: { $0.kind == .demo }) {
+                            Button("Demo-Postfach hinzufügen") {
+                                Task {
+                                    await AppCore.quiet("Demo") { try $0.addDemoAccount() }
+                                    await app.refreshSidebar()
+                                }
+                            }
+                            .buttonStyle(SoftButtonStyle(palette: p))
+                        }
+                    }
+                    .padding(.top, 4)
+                }
+
+                if pro {
+                section("Gemeinsame Postfächer", p) {
+                    field("Dein Name im Team", p) {
+                        TextField("z. B. Simone", text: $teamName)
+                            .textFieldStyle(.roundedBorder).frame(width: 360)
+                            .focused($teamNameFocused)
+                            .onSubmit { saveTeamName() }
+                            .onChange(of: teamNameFocused) { focused in if !focused { saveTeamName() } }
+                    }
+                    note("In einem Postfach wie info@, das mehrere nutzen, zeigt Mail42 an jeder Mail, wer sie bearbeitet oder erledigt hat (Rechtsklick, „Bearbeitung“). Der Stand liegt auf dem Mailserver, alle sehen dasselbe. Ohne Namen steht dort der Name des Kontos.", p)
+                }
+                }
+
+                if pro {
+                section("Anmeldung über Microsoft und Google", p) {
+                    note("Für Postfächer bei Microsoft 365 oder Google meldet man sich im Browser an statt mit einem Passwort in Mail42. Dafür trägt die Firma Mail42 einmalig beim Anbieter ein und bekommt eine Kennung, die hier hineingehört. Für den eigenen Mailserver ist das nicht nötig. Solange ein Feld leer ist, bietet Mail42 diesen Weg nicht an.", p)
+                    ForEach(oauth.indices, id: \.self) { i in
+                        field(oauth[i].provider == .microsoft ? "Microsoft: Anwendungs-ID (Client-ID)" : "Google: Client-ID", p) {
+                            TextField("noch nicht eingerichtet", text: oauthBinding(i, secret: false))
+                                .textFieldStyle(.roundedBorder).frame(width: 460)
+                        }
+                        if oauth[i].needsSecret {
+                            field("Google: Clientschlüssel", p) {
+                                TextField("", text: oauthBinding(i, secret: true))
+                                    .textFieldStyle(.roundedBorder).frame(width: 460)
+                            }
+                        }
+                    }
+                }
+                }
+
+                section("Updates", p) {
+                    if pro {
+                    note("Mail42 holt neue Versionen vom eigenen Server der Firma. Jede Version ist unterschrieben und wird vor dem Einspielen geprüft. Ist der Server nicht erreichbar, läuft Mail42 normal weiter.", p)
+                    field("Adresse des Update-Ordners", p) {
+                        TextField("https://…", text: $updateUrl)
+                            .textFieldStyle(.roundedBorder).frame(width: 460)
+                            .focused($updateUrlFocused)
+                            .onSubmit { saveUpdateSetup() }
+                            .onChange(of: updateUrlFocused) { focused in if !focused { saveUpdateSetup() } }
+                    }
+                    field("Dieser Mac bekommt", p) {
+                        Picker("", selection: Binding(
+                            get: { updateSetup?.channel == "test" ? "test" : "stabil" },
+                            set: { saveUpdateSetup(channel: $0) }
+                        )) {
+                            Text("Freigegebene Versionen").tag("stabil")
+                            Text("Testversionen zuerst (Testrechner)").tag("test")
+                        }
+                        .labelsHidden().frame(width: 300)
+                    }
+                    }
+                    HStack(spacing: 8) {
+                        Button("Jetzt nach Updates suchen") { Task { await checkForUpdate() } }
+                            .buttonStyle(SoftButtonStyle(palette: p))
+                            .disabled(updateBusy || !(updateSetup.map(Updater.ready) ?? false))
+                        if updateOffered {
+                            Button("Installieren und neu starten") { Task { await installUpdate() } }
+                                .buttonStyle(AccentButtonStyle(palette: p))
+                                .disabled(updateBusy)
+                        }
+                    }
+                    if !updateStatus.isEmpty {
+                        Text(updateStatus).font(Fonts.ui(13)).foregroundColor(p.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .id("updates")
+
+                section("Über Mail42", p) {
+                    Text("Mail42 \(appVersion) · Kern \(coreVersion())").font(Fonts.ui(13)).foregroundColor(p.textPrimary)
+                    if pro {
+                    HStack(spacing: 8) {
+                        Text("Daten liegen lokal in " + AppCore.dataDir)
+                            .font(Fonts.ui(12)).foregroundColor(p.textSecondary).lineLimit(2).textSelection(.enabled)
+                        Button("Im Finder zeigen") { Shell.open(AppCore.dataDir) }.buttonStyle(.link)
+                    }
+                    }
+                }
+            }
+            .frame(maxWidth: 760, alignment: .leading)
+            .padding(EdgeInsets(top: 24, leading: 48, bottom: 48, trailing: 48))
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(p.background)
+        .task(id: app.accountsVersion) {
+            accounts = (try? await AppCore.run { try $0.accounts() }) ?? []
+        }
+        .onAppear {
+            showAiSetup(AppCore.engine.aiSetup())
+            oauth = AppCore.engine.oauthSetups()
+            let s = AppCore.engine.undoSendSeconds()
+            undoSeconds = s == 0 ? 0 : s <= 5 ? 5 : s <= 10 ? 10 : s <= 20 ? 20 : 30
+            showUpdateSetup(AppCore.engine.updateSetup())
+            if LaunchOptions.current.view == "updates" || LaunchOptions.current.view == "settings-pro" { pro = true }
+            if LaunchOptions.current.view == "updates" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { scroller.scrollTo("updates", anchor: .top) }
+            }
+        }
+        }
+    }
+
+    private func saveTeamName() {
+        let name = String(teamName.prefix(30))
+        do { try AppCore.engine.setTeamName(name: name) } catch { app.showMessage(error.text) }
+    }
+
+    // ---------- KI-Verbindung ----------
+
+    private func showAiSetup(_ setup: AiSetup) {
+        aiSetup = setup
+        aiLocalUrl = setup.localUrl
+        aiLocalModel = setup.localModel
+        aiLocalKey = ""
+        aiClaudeKey = ""
+        aiHint = setup.hint
+    }
+
+    private func saveAiSetup() async {
+        let url = aiLocalUrl, model = aiLocalModel, localKey = aiLocalKey, claudeKey = aiClaudeKey
+        do {
+            showAiSetup(try await AppCore.run { try $0.setAiSetup(localUrl: url, localModel: model, localKey: localKey, claudeKey: claudeKey) })
+        } catch {
+            aiHint = error.text
+        }
+    }
+
+    // ---------- Updates ----------
+
+    private func showUpdateSetup(_ setup: UpdateSetup) {
+        updateSetup = setup
+        updateUrl = setup.url
+        if !setup.available {
+            updateStatus = "Diese Ausgabe von Mail42 enthält noch nicht den Schlüssel der Firma. Updates sind deshalb abgeschaltet."
+        } else if setup.url.isEmpty {
+            updateStatus = "Es ist noch keine Adresse eingetragen."
+        } else if updateStatus.hasPrefix("Diese Ausgabe") || updateStatus.hasPrefix("Es ist noch") {
+            updateStatus = ""
+        }
+    }
+
+    private func saveUpdateSetup(channel: String? = nil) {
+        guard let before = updateSetup else { return }
+        let url = updateUrl.trimmingCharacters(in: .whitespaces)
+        let trimmed = url.hasSuffix("/") ? String(url.dropLast()) : url
+        let newChannel = channel ?? before.channel
+        if before.url == trimmed && before.channel == newChannel { return }
+        do {
+            try AppCore.engine.setUpdateSetup(url: url, channel: newChannel)
+            updateOffered = false
+            updateStatus = ""
+            showUpdateSetup(AppCore.engine.updateSetup())
+        } catch {
+            updateStatus = error.text
+        }
+    }
+
+    private func checkForUpdate() async {
+        saveUpdateSetup()
+        updateBusy = true
+        updateOffered = false
+        updateStatus = "Suche nach Updates …"
+        do {
+            let info = try await Updater.check()
+            updateStatus = info.install && !info.notes.isEmpty ? info.message + " " + info.notes : info.message
+            updateOffered = info.install
+        } catch {
+            updateStatus = error.text
+        }
+        updateBusy = false
+    }
+
+    private func installUpdate() async {
+        updateBusy = true
+        updateStatus = "Die neue Version wird geladen und geprüft …"
+        do {
+            try await Updater.install()
+        } catch {
+            Log.write("Update: \(error.text)")
+            updateStatus = error.text
+            updateBusy = false
+        }
+    }
+
+    private var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
+    }
+
+    // ---------- Bausteine ----------
+
+    private func section<Content: View>(_ title: String, _ p: Palette, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(Fonts.ui(15, .semibold)).foregroundColor(p.textPrimary)
+                .padding(.top, 28)
+            VStack(alignment: .leading, spacing: 16) { content() }
+                .padding(EdgeInsets(top: 16, leading: 20, bottom: 16, trailing: 20))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 12).fill(p.surface))
+        }
+    }
+
+    private func field<Content: View>(_ header: String, _ p: Palette, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(header).font(Fonts.ui(13)).foregroundColor(p.textPrimary)
+            content()
+        }
+    }
+
+    private func toggle(_ header: String, _ value: Binding<Bool>, _ p: Palette) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(header).font(Fonts.ui(13)).foregroundColor(p.textPrimary)
+            HStack(spacing: 10) {
+                Toggle("", isOn: value).toggleStyle(.switch).labelsHidden()
+                Text(value.wrappedValue ? "Ein" : "Aus").font(Fonts.ui(13)).foregroundColor(p.textSecondary)
+            }
+        }
+    }
+
+    private func note(_ text: String, _ p: Palette) -> some View {
+        Text(text).font(Fonts.ui(12)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func accountRow(_ a: Account, _ p: Palette) -> some View {
+        HStack(spacing: 12) {
+            if !a.logo.isEmpty, let image = NSImage(contentsOfFile: a.logo) {
+                Image(nsImage: image).resizable().aspectRatio(contentMode: .fit).frame(width: 28, height: 28)
+            } else {
+                Circle().fill(Color(hex: a.color.isEmpty ? "#8E8E93" : a.color)).frame(width: 10, height: 10).padding(.horizontal, 9)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(a.label).font(Fonts.ui(13, .semibold)).foregroundColor(p.textPrimary)
+                Text(detail(a)).font(Fonts.ui(12)).foregroundColor(p.textSecondary).lineLimit(1).truncationMode(.tail)
+            }
+            Spacer(minLength: 8)
+            Button("Name und Logo") { app.sheet = .accountLook(id: a.id, title: a.label, logo: a.logo) }
+            Button("Signatur") { app.sheet = .signature(a) }
+            Button("Abwesenheit") { app.sheet = .outOfOffice(a) }
+                .help("Abwesenheitsnotiz: automatisch antworten, solange du nicht da bist")
+            Button("Entfernen") { remove(a) }
+        }
+    }
+
+    private func detail(_ a: Account) -> String {
+        var text = a.kind == .demo ? "Beispielmails zum Ausprobieren" : "\(a.name) · \(a.email)"
+        if !a.lastSyncLabel.isEmpty { text += " · aktualisiert " + a.lastSyncLabel }
+        return text
+    }
+
+    // ---------- Speichern ----------
+
+    private func update(_ change: (inout AppSettings) -> Void) {
+        var s = app.settings
+        change(&s)
+        app.save(s)
+    }
+
+    private func bind<T>(_ path: WritableKeyPath<AppSettings, T>) -> Binding<T> {
+        Binding(get: { app.settings[keyPath: path] }, set: { value in update { $0[keyPath: path] = value } })
+    }
+
+    private var fontBinding: Binding<String> {
+        Binding(
+            get: {
+                let f = app.settings.fontFamily
+                return f.isEmpty || !Self.fonts.contains(f) ? Self.fonts[0] : f
+            },
+            set: { value in update { $0.fontFamily = value == Self.fonts[0] ? "" : value } }
+        )
+    }
+
+    private func oauthBinding(_ i: Int, secret: Bool) -> Binding<String> {
+        Binding(
+            get: { i < oauth.count ? (secret ? oauth[i].clientSecret : oauth[i].clientId) : "" },
+            set: { value in
+                guard i < oauth.count else { return }
+                if secret { oauth[i].clientSecret = value } else { oauth[i].clientId = value }
+                let s = oauth[i]
+                let id = s.clientId.trimmingCharacters(in: .whitespaces)
+                let key = s.clientSecret.trimmingCharacters(in: .whitespaces)
+                Task { await AppCore.quiet("Anmeldung einrichten") { try $0.setOauthSetup(provider: s.provider, clientId: id, clientSecret: key) } }
+            }
+        )
+    }
+
+    private func chooseCompanyLogo() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.png, .jpeg, .gif, .bmp, .ico, .tiff, .heic]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        update { $0.companyLogo = url.path }
+    }
+
+    private func remove(_ a: Account) {
+        let alert = NSAlert()
+        alert.messageText = "„\(a.label)“ entfernen?"
+        alert.informativeText = "Die Mails werden nur auf diesem Mac gelöscht. Auf dem Server bleibt alles erhalten."
+        alert.addButton(withTitle: "Abbrechen")
+        alert.addButton(withTitle: "Entfernen")
+        guard alert.runModal() == .alertSecondButtonReturn else { return }
+        let id = a.id
+        Task {
+            await AppCore.quiet("Konto entfernen") { try $0.removeAccount(accountId: id) }
+            let left = (try? await AppCore.run { try $0.accounts() }) ?? []
+            app.accountsCount = left.count
+            await app.refreshSidebar()
+            if left.isEmpty { await app.reloadAll() }
+        }
+    }
+}

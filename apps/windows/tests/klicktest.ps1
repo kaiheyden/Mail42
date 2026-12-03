@@ -790,9 +790,6 @@ try {
         Show-Home
         Save-Shot "start-schnellzugriffe.png"
         Click-Home "mails"
-        # Der Knopf löst sich erst in Pixelstaub auf, dann wird gewechselt. Das Foto fällt mitten in den Staub.
-        Start-Sleep -Milliseconds 150
-        Save-Shot "start-pixelstaub.png"
         Need (Wait-For { if (-not (Home-Shown)) { $true } } 8) "Nach dem Klick auf den Knopf zu den Mails bleibt die Startseite stehen" | Out-Null
         if ($app.HasExited) { throw "Mail42 ist beim Klick auf den Knopf zu den Mails abgestürzt (Exitcode $($app.ExitCode))" }
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Nach dem Klick auf den Knopf zu den Mails erscheint die Mailliste nicht" | Out-Null
@@ -1533,6 +1530,15 @@ try {
         Need (Wait-For { if (-not (Find-One (ById "IntroStart") $script:Main)) { $true } } 8) "Der Start-Knopf beendet das Intro nicht" | Out-Null
         Need (Wait-For { if (Home-Shown) { $true } } 20) "Nach dem Intro erscheint die Startseite nicht" | Out-Null
         if ($withIntro.HasExited) { throw "Mail42 hat sich nach dem Intro beendet" }
+        # Mit Animationen löst sich der angeklickte Schnellzugriff erst in Pixelstaub auf, dann wird gewechselt.
+        # Das Foto fällt mitten in den Staub.
+        Start-Sleep -Seconds 2
+        Click-Home "mails"
+        Start-Sleep -Milliseconds 150
+        Save-Shot "start-pixelstaub.png"
+        Need (Wait-For { if (-not (Home-Shown)) { $true } } 8) "Nach dem Pixelstaub bleibt die Startseite stehen" | Out-Null
+        if ($withIntro.HasExited) { throw "Mail42 ist beim Auflösen in Pixelstaub abgestürzt (Exitcode $($withIntro.ExitCode))" }
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Nach dem Pixelstaub erscheint die Mailliste nicht" | Out-Null
         # So wie ein Mensch: nach dem Intro, mit Animationen, ein echter Mausklick auf die 42.
         Start-Sleep -Seconds 2
         $gameState = Join-Path $data "game-state.txt"

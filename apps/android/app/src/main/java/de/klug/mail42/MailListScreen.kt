@@ -268,12 +268,16 @@ fun ProviderMark(account: Account?, size: Dp = 26.dp) {
         }.getOrNull()
     }
     if (logo != null) {
-        androidx.compose.foundation.Image(logo, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(size).clip(CircleShape))
+        // Eigenes Logo ohne Kreis drumherum, nur leicht gerundet.
+        androidx.compose.foundation.Image(logo, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.18f)))
         return
     }
-    val provider = account?.let { providerName(it.email) } ?: ""
-    when (provider) {
-        "GMAIL" -> Canvas(Modifier.size(size)) {
+    // Nur das Zeichen selbst in seiner Farbe, kein Kreis und kein Hintergrund (Kai: Kreise wirken billig).
+    val brand = account?.let { BrandMarks.map[it.id] } ?: account?.let {
+        when (providerName(it.email)) { "GMAIL" -> "google"; "OUTLOOK" -> "microsoft"; else -> "" }
+    } ?: ""
+    when (brand) {
+        "google" -> Canvas(Modifier.size(size)) {
             val w = this.size.minDimension
             val stroke = w * 0.2f
             val inset = stroke / 2
@@ -287,7 +291,7 @@ fun ProviderMark(account: Account?, size: Dp = 26.dp) {
             // Querbalken des G
             drawRect(Color(0xFF4285F4), Offset(w / 2, w / 2 - stroke / 2), Size(w / 2, stroke))
         }
-        "OUTLOOK" -> Canvas(Modifier.size(size)) {
+        "microsoft" -> Canvas(Modifier.size(size)) {
             val w = this.size.minDimension
             val g = w * 0.08f
             val q = (w - g) / 2
@@ -296,12 +300,24 @@ fun ProviderMark(account: Account?, size: Dp = 26.dp) {
             drawRect(Color(0xFF00A4EF), Offset(0f, q + g), Size(q, q))
             drawRect(Color(0xFFFFB900), Offset(q + g, q + g), Size(q, q))
         }
-        else -> {
-            val color = account?.let { hex(it.color) } ?: Color(0xFFE30613)
-            Box(Modifier.size(size).clip(CircleShape).background(color.copy(alpha = 0.9f)), contentAlignment = Alignment.Center) {
-                T((account?.label ?: "M").take(1).uppercase(), size = size.value * 0.5f, color = Color.White, weight = FontWeight.Bold, maxLines = 1)
-            }
-        }
+        "strato" -> BrandLetter("S", Color(0xFFFF8800), size)
+        "klug" -> BrandLetter("K", Color(0xFFE30613), size)
+        else -> BrandLetter((account?.label ?: "M").take(1).uppercase(), account?.let { hex(it.color) } ?: Color(0xFFE30613), size)
+    }
+}
+
+/** Ein einzelner kräftiger Buchstabe als Zeichen, ohne Kreis. */
+@Composable
+private fun BrandLetter(letter: String, color: Color, size: Dp) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        androidx.compose.material3.Text(
+            letter,
+            color = color,
+            fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (size * 0.92f).toSp() },
+            fontWeight = FontWeight.Black,
+            maxLines = 1,
+            style = TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false), lineHeight = with(androidx.compose.ui.platform.LocalDensity.current) { (size * 0.92f).toSp() }),
+        )
     }
 }
 

@@ -364,7 +364,10 @@ class AppModel : ViewModel() {
     }
 
     suspend fun refreshNow() {
-        Core.call { it.accounts() }.onSuccess { accounts = it }
+        Core.call { it.accounts() }.onSuccess { list ->
+            accounts = list
+            for (a in list) Core.call { it.accountBrand(a.id) }.onSuccess { b -> BrandMarks.map[a.id] = b }
+        }
         Core.call { it.sidebar() }.onSuccess { sidebar = it }
         Core.call { it.home(true) }.onSuccess { home = it }
         loadRows()
@@ -736,4 +739,9 @@ class AppModel : ViewModel() {
             }
         }
     }
+}
+
+/** Hinterlegtes Anbieterzeichen je Konto ("google", "microsoft", "strato", "klug" oder leer), aus dem Kern. */
+object BrandMarks {
+    val map = androidx.compose.runtime.mutableStateMapOf<Long, String>()
 }

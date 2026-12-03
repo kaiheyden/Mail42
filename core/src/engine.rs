@@ -225,6 +225,14 @@ impl MailEngine {
             .collect()
     }
 
+    /// Welches hinterlegte Anbieterzeichen zu einem Konto passt (für alle Oberflächen gleich):
+    /// "google", "microsoft", "strato", "klug" oder leer (dann Anfangsbuchstabe). Ein eigenes Logo geht immer vor.
+    pub fn account_brand(&self, account_id: i64) -> Result<String> {
+        let s = self.store();
+        let a = s.account(account_id)?;
+        Ok(brand_for(&account_label(&a), &a.email, &a.imap_host).to_string())
+    }
+
     /// Anzeigename und Logo eines Kontos ändern. Ein leerer Name stellt den Namen des Anbieters wieder her.
     pub fn set_account_look(&self, account_id: i64, label: String, logo: String) -> Result<()> {
         let s = self.store();
@@ -3602,6 +3610,25 @@ impl MailEngine {
     }
 }
 
+/// Zuordnung Konto → hinterlegtes Anbieterzeichen, nach Name, Mailadresse und Posteingangsserver.
+pub(crate) fn brand_for(label: &str, email: &str, imap_host: &str) -> &'static str {
+    let label = label.to_lowercase();
+    let domain = email.rsplit('@').next().unwrap_or("").to_lowercase();
+    let host = imap_host.to_lowercase();
+    let any = |keys: &[&str]| keys.iter().any(|k| domain.contains(k) || host.contains(k));
+    if label.contains("klug") {
+        "klug"
+    } else if any(&["gmail.", "googlemail.", "google."]) {
+        "google"
+    } else if any(&["outlook.", "hotmail.", "live.", "msn.", "office365.", "microsoft"]) {
+        "microsoft"
+    } else if any(&["strato."]) || label.contains("strato") {
+        "strato"
+    } else {
+        ""
+    }
+}
+
 fn account_label(a: &crate::store::AccountRow) -> String {
     if !a.label.trim().is_empty() {
         a.label.trim().to_string()
@@ -4177,6 +4204,15 @@ pub(crate) fn suggest(email: &str) -> ImapAccountSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn brand_marks_follow_name_address_and_server() {
+        assert_eq!(brand_for("Google", "a@gmail.com", "imap.gmail.com"), "google");
+        assert_eq!(brand_for("Firma", "a@firma.de", "imap.strato.de"), "strato");
+        assert_eq!(brand_for("Klug", "a@firma.de", "imap.strato.de"), "klug");
+        assert_eq!(brand_for("Outlook", "a@hotmail.com", "outlook.office365.com"), "microsoft");
+        assert_eq!(brand_for("Web", "a@web.de", "imap.web.de"), "");
+    }
 
     #[test]
     fn updates_come_only_from_the_configured_server_with_the_right_key() {

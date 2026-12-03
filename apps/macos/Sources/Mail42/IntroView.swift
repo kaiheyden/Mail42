@@ -122,7 +122,7 @@ struct IntroView: View {
             let appear = phase(t, 5.7, 0.7)
             // Das Leuchten atmet langsam zwischen 0,4 und 1 (mal 0,8).
             let halo = appear * 0.8 * (t < 6.4 ? 0.4 : 0.4 + 0.6 * (0.5 - 0.5 * cos((t - 6.4) / 1.6 * .pi)))
-            StartButton(label: spec.startLabel, text: text, accent: accent, halo: halo) { close() }
+            StartButton(label: spec.startLabel, text: text, accent: accent, halo: halo) { close(toMail: true) }
                 .opacity(phase(t, 5.7, 0.7, ease: false))
                 .offset(y: 10 * (1 - appear))
                 .allowsHitTesting(t * 1000 >= Double(spec.durationMs))
@@ -149,15 +149,19 @@ struct IntroView: View {
         digits = spec.answer
     }
 
-    private func close() {
+    /// Über den Start-Knopf geht es direkt zu den Mails; Enter, Leertaste und Esc schließen nur das Intro.
+    private func close(toMail: Bool = false) {
         if closing { return }
         closing = true
+        if toMail { AppModel.shared.navigate("all-inboxes") }
         finished()
     }
 }
 
-/// Der Start-Knopf des Intros: kräftiger Verlauf in der Akzentfarbe, oben ein feiner Lichtrand, rechts ein weißer
-/// Kreis mit Pfeil. Dahinter atmet ein weiches Leuchten; beim Überfahren wächst der Knopf ein wenig.
+/// Der Start-Knopf des Intros (Kai, 03.12.2026): dezent statt kräftig. Dunkle, leicht durchscheinende Kapsel,
+/// feiner blauer Rand, „Mail42 starten“, dahinter ein weiches blaues Leuchten, das langsam atmet.
+/// Beim Klick steht kurz „Keine Panik“ darauf, dann zerfällt der Knopf in blauen Pixelstaub,
+/// danach geht es direkt zu den Mails.
 private struct StartButton: View {
     let label: String
     let text: Color
@@ -165,47 +169,93 @@ private struct StartButton: View {
     let halo: Double
     let action: () -> Void
     @State private var hover = false
+    @State private var started: Date?
+    /// Nach dem Klick steht kurz „Keine Panik“ auf dem Knopf, dann zerfällt er.
+    @State private var panic = false
+
+    static let blue = Color(hex: "#5B8CFF")
+    static let duration = 0.55
 
     var body: some View {
-        let warm = Self.warm(accent)
-        Button(action: action) {
-            HStack(spacing: 20) {
-                Text(label)
-                    .font(Fonts.grotesk(17, .bold)).tracking(4)
-                    .foregroundColor(.white)
-                ZStack {
-                    Circle().fill(Color.white)
-                    Image(systemName: "arrow.right").font(.system(size: 16, weight: .bold)).foregroundColor(accent)
-                }
-                .frame(width: 42, height: 42)
+        let glow = Self.blue
+        HStack(spacing: 12) {
+            Text(panic ? "Keine Panik" : "Mail42 starten")
+                .font(Fonts.grotesk(15, .medium)).tracking(2.2)
+                .foregroundColor(.white.opacity(hover || panic ? 1 : 0.92))
+                .id(panic)
+                .transition(.opacity)
+            if !panic {
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Color(hex: "#9DBBFF"))
+                    .offset(x: hover ? 3 : 0)
+                    .transition(.opacity)
             }
-            .padding(.leading, 32).padding(.trailing, 8)
-            .frame(height: 58)
-            .background(Capsule().fill(LinearGradient(colors: [accent, warm], startPoint: .topLeading, endPoint: .bottomTrailing)))
-            .overlay(Capsule().stroke(LinearGradient(colors: [Color.white.opacity(0.55), Color.white.opacity(0.08)],
-                                                     startPoint: .top, endPoint: .bottom), lineWidth: 1))
-            .contentShape(Capsule())
-            .scaleEffect(hover ? 1.05 : 1)
-            .animation(.easeOut(duration: 0.15), value: hover)
         }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
+        .padding(.horizontal, 26)
+        .frame(height: 46)
+        .background(Capsule().fill(Color(hex: "#0B1430").opacity(0.72)))
+        .overlay(Capsule().stroke(LinearGradient(colors: [glow.opacity(hover ? 0.95 : 0.7), glow.opacity(0.25)],
+                                                 startPoint: .top, endPoint: .bottom), lineWidth: 1))
+        .shadow(color: glow.opacity((hover ? 0.55 : 0.35) * max(halo, 0.3)), radius: hover ? 18 : 12)
+        .contentShape(Capsule())
+        .opacity(started == nil ? 1 : 0)
+        .animation(.easeOut(duration: 0.18), value: hover)
+        .animation(.easeOut(duration: 0.18), value: started == nil)
         .background(
             Ellipse()
-                .fill(RadialGradient(colors: [accent.opacity(0.59), accent.opacity(0.2), accent.opacity(0)],
-                                     center: .center, startRadius: 0, endRadius: 190))
-                .frame(width: 440, height: 150)
-                .opacity(halo)
+                .fill(RadialGradient(colors: [glow.opacity(0.32), glow.opacity(0.08), glow.opacity(0)],
+                                     center: .center, startRadius: 0, endRadius: 150))
+                .frame(width: 320, height: 110)
+                .opacity(started == nil ? halo : 0)
                 .allowsHitTesting(false)
         )
-        .accessibilityLabel(label)
+        .overlay { if let started { dust(from: started) } }
+        .onHover { hover = $0 }
+        .onTapGesture {
+            guard !panic else { return }
+            withAnimation(.easeOut(duration: 0.2)) { panic = true }
+            // „Keine Panik“ kurz lesen lassen, dann zu Staub, dann zu den Mails.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) {
+                started = Date()
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.duration) { action() }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("Mail42 starten")
     }
 
-    /// Das warme Ende des Verlaufs, wie unter Windows aus der Akzentfarbe abgeleitet.
-    private static func warm(_ color: Color) -> Color {
-        let c = NSColor(color).usingColorSpace(.sRGB) ?? .systemRed
-        return Color(.sRGB, red: min(1, c.redComponent + 25 / 255), green: min(1, c.greenComponent + 105 / 255),
-                     blue: min(1, c.blueComponent + 50 / 255), opacity: 1)
+    /// Der Knopf zerfällt von links nach rechts in kleine blaue und weiße Körner, die nach oben rechts wehen.
+    private func dust(from started: Date) -> some View {
+        GeometryReader { geo in
+            TimelineView(.animation) { time in
+                Canvas { context, _ in
+                    let t = min(max(time.date.timeIntervalSince(started) / Self.duration, 0), 1)
+                    var seed: UInt64 = 42
+                    func next() -> Double {
+                        seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                        return Double((seed >> 33) % 10_000) / 10_000
+                    }
+                    let w = Double(geo.size.width), h = Double(geo.size.height)
+                    for i in 0..<160 {
+                        let x0: Double = 40.0 + next() * w
+                        let y0: Double = 40.0 + next() * h
+                        let dx: Double = 20.0 + next() * 60.0
+                        let dy: Double = -(6.0 + next() * 40.0)
+                        let delay: Double = ((x0 - 40.0) / w) * 0.4
+                        let local: Double = min(max((t - delay) / (1.0 - delay), 0.0), 1.0)
+                        let side: Double = 1.5 + next() * 1.6
+                        let rect = CGRect(x: x0 + dx * local, y: y0 + dy * local * local, width: side, height: side)
+                        let color: Color = i % 4 == 0 ? .white : Self.blue
+                        context.fill(Path(rect), with: .color(color.opacity((1 - local) * 0.95)))
+                    }
+                }
+            }
+            .frame(width: geo.size.width + 120, height: geo.size.height + 80)
+            .offset(x: -40, y: -40)
+        }
+        .allowsHitTesting(false)
     }
 }
 

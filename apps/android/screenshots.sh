@@ -46,6 +46,7 @@ shot home --ez noIntro true --es theme dark
 shot home-hell --ez noIntro true --es theme light
 shot liste --es view list --es theme light
 shot abholen --es view syncing --es theme light
+shot kopf-offen --es view kopf-offen --es theme light
 shot liste-dunkel --es view list --es theme dark
 shot auswahl --es view selection --es theme light
 shot liste-mittel --es view list --es theme light --es density medium

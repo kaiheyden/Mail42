@@ -118,6 +118,30 @@ fun SettingsScreen(model: AppModel) {
     var undoSeconds by remember { mutableIntStateOf(10) }
     var signature by remember { mutableStateOf(s.signature) }
     var removing by remember { mutableStateOf<Account?>(null) }
+    // Eigenes Logo je Konto (z. B. das Firmenlogo): Bild aussuchen, in den App-Ordner kopieren, im Kern merken.
+    var logoFor by remember { mutableStateOf<Account?>(null) }
+    val logoPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        val a = logoFor ?: return@rememberLauncherForActivityResult
+        logoFor = null
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val path = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val dir = java.io.File(Mail42App.app.filesDir, "logos").apply { mkdirs() }
+                    val file = java.io.File(dir, "konto-${a.id}-${System.currentTimeMillis()}.img")
+                    Mail42App.app.contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+                    dir.listFiles()?.filter { it.name.startsWith("konto-${a.id}-") && it != file }?.forEach { it.delete() }
+                    file.absolutePath
+                }.getOrNull()
+            }
+            if (path == null) { model.toast("Das Bild ließ sich nicht laden"); return@launch }
+            Core.call { it.setAccountLook(a.id, a.label, path) }
+                .onSuccess { model.refreshAll(); model.toast("Logo gesetzt") }
+                .onFailure { e -> model.toast(e.message ?: "Logo ging nicht") }
+        }
+    }
     var teamName by remember { mutableStateOf("") }
     var teamLoaded by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
@@ -147,10 +171,22 @@ fun SettingsScreen(model: AppModel) {
             Section("Konten") {
                 for (a in model.accounts) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(a.label.take(1).uppercase(), a.color, 34.dp)
+                        Box(Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable {
+                            logoFor = a
+                            logoPicker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }) { ProviderMark(a, 34.dp) }
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             T(a.label, size = 15.5f, weight = FontWeight.Medium)
                             T(a.email, size = 12.5f, color = p.text3)
+                            Row {
+                                T(if (a.logo.isEmpty()) "Logo wählen" else "Logo ändern", size = 12.5f, color = p.link, modifier = Modifier.clickable {
+                                    logoFor = a
+                                    logoPicker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                }.padding(top = 4.dp, end = 12.dp))
+                                if (a.logo.isNotEmpty()) T("Logo entfernen", size = 12.5f, color = p.text3, modifier = Modifier.clickable {
+                                    scope.launch { Core.call { it.setAccountLook(a.id, a.label, "") }.onSuccess { model.refreshAll() } }
+                                }.padding(top = 4.dp))
+                            }
                         }
                         T("Entfernen", size = 13.5f, color = p.danger, modifier = Modifier.clickable { removing = a }.padding(8.dp))
                     }

@@ -226,6 +226,7 @@ class AppModel : ViewModel() {
             "calendar" -> stack.add(Screen.Calendar)
             "syncing" -> { stack.add(Screen.Mail); syncing = true } // Bildschirmfoto: die 42 glüht beim Abholen
             "drawer" -> stack.add(Screen.Mail) // die Liste öffnet dann die Seitenleiste
+            "kopf-offen" -> stack.add(Screen.Mail) // die Liste zeigt dann den aufgeklappten Streifen
             "hint" -> {
                 // Eine Mail, in der Mail42 einen Termin erkannt hat.
                 stack.add(Screen.Mail)

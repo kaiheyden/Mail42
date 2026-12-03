@@ -102,6 +102,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
@@ -254,6 +255,22 @@ private fun providerName(email: String): String {
  */
 @Composable
 fun ProviderMark(account: Account?, size: Dp = 26.dp) {
+    // Eigenes Logo (in den Einstellungen gewählt) hat Vorrang vor dem Anbieterzeichen.
+    val logoPath = account?.logo ?: ""
+    val logo = remember(logoPath) {
+        if (logoPath.isEmpty()) null
+        else runCatching {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(logoPath, bounds)
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 192) sample *= 2
+            android.graphics.BitmapFactory.decodeFile(logoPath, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+        }.getOrNull()
+    }
+    if (logo != null) {
+        androidx.compose.foundation.Image(logo, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(size).clip(CircleShape))
+        return
+    }
     val provider = account?.let { providerName(it.email) } ?: ""
     when (provider) {
         "GMAIL" -> Canvas(Modifier.size(size)) {
@@ -299,26 +316,53 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit) {
     val primary = (account?.label ?: "Alle Konten").uppercase()
     val provider = account?.let { providerName(it.email) } ?: ""
     val secondary = if (provider.isEmpty() || provider == primary) "" else provider
+    // Am Handy nur ein schmaler schwarzer Streifen mit dezenten Zeichen, damit viel Platz für Mails bleibt.
+    // Antippen des Streifens klappt ihn auf und zeigt Konto, Adresse und letzten Abruf; das Logo öffnet die Ordner.
+    var open by remember { mutableStateOf(model.options.view == "kopf-offen") }
+    val playful = LocalPlayful.current
+    val stripHeight by androidx.compose.animation.core.animateDpAsState(
+        if (open) 58.dp else 32.dp,
+        if (playful) androidx.compose.animation.core.tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing) else androidx.compose.animation.core.snap(),
+        label = "streifen",
+    )
+    val logoSize by androidx.compose.animation.core.animateDpAsState(if (open) 30.dp else 20.dp, if (playful) androidx.compose.animation.core.tween(320) else androidx.compose.animation.core.snap(), label = "logo")
     Column(Modifier.fillMaxWidth().background(Color.Black)) {
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().height(50.dp).padding(start = 12.dp, end = 4.dp),
+            Modifier.fillMaxWidth().statusBarsPadding().height(stripHeight)
+                .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { open = !open }
+                .padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                // Ruhiger Kopf: nur das Logo. Antippen öffnet die Ordner, dort gleitet der Kontoname ein.
-                Box(Modifier.clip(CircleShape).clickable(onClick = onMenu).padding(4.dp)) { ProviderMark(account) }
+            Box(Modifier.clip(CircleShape).clickable(onClick = onMenu).padding(4.dp)) { ProviderMark(account, logoSize) }
+            Box(Modifier.weight(1f)) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = open,
+                    enter = if (playful) androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300, delayMillis = 120)) +
+                        androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(340, delayMillis = 120)) { -it / 4 }
+                    else androidx.compose.animation.EnterTransition.None,
+                    exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
+                ) {
+                    Column(Modifier.padding(start = 10.dp)) {
+                        T(primary, size = 13.5f, color = Color.White, weight = FontWeight.SemiBold, spacing = 2.2.sp, maxLines = 1)
+                        val unread = model.rows.count { it.unread }
+                        val info = listOfNotNull(
+                            account?.email?.takeIf { it.isNotEmpty() },
+                            if (model.syncing) "holt Mails ab …" else account?.lastSyncLabel?.takeIf { it.isNotEmpty() },
+                            if (unread > 0) "$unread ungelesen" else null,
+                        ).joinToString(" · ")
+                        if (info.isNotEmpty()) T(info, size = 11.5f, color = Color.White.copy(alpha = 0.55f), maxLines = 1)
+                    }
+                }
             }
-            // Die 42: zeigt, wenn Deep Thought arbeitet, und führt zum Spiel.
-            FunModeToggle(model, compact = true, onBlack = true)
+            FunModeToggle(model, compact = true, onBlack = true, height = if (open) 26.dp else 22.dp)
             Spacer(Modifier.width(14.dp))
-            OrbitLogo(model.syncing, 28.dp, color = Color.White) { model.openGame() }
-            Row(
+            OrbitLogo(model.syncing, if (open) 28.dp else 22.dp, color = Color.White) { model.openGame() }
+            Box(
                 Modifier.padding(start = 6.dp).clip(RoundedCornerShape(10.dp))
                     .clickable { while (model.stack.size > 1) model.back(); if (model.screen !is Screen.Home) model.go(Screen.Home) }
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
-                Icon(Icons.Outlined.Home, "Übersicht", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(21.dp))
+                Icon(Icons.Outlined.Home, "Übersicht", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(if (open) 21.dp else 18.dp))
             }
         }
         Column(

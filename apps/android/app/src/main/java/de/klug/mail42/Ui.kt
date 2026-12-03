@@ -273,14 +273,14 @@ fun Avatar(initials: String, color: String, size: Dp = 40.dp) {
  * gespeicherter Wert wie auf dem Mac (UiState „fun_mode“). compact = nur das Symbol, für enge Kopfzeilen.
  */
 @Composable
-fun FunModeToggle(model: AppModel, compact: Boolean = false, onBlack: Boolean = false) {
+fun FunModeToggle(model: AppModel, compact: Boolean = false, onBlack: Boolean = false, height: Dp = 26.dp) {
     val p = P
     val on = model.playful
     val blue = hex("#9DBBFF")
     val grey = if (onBlack) Color.White.copy(alpha = 0.6f) else p.text2
     val shape = RoundedCornerShape(50)
     Row(
-        Modifier.padding(horizontal = 4.dp).height(26.dp).clip(shape)
+        Modifier.padding(horizontal = 4.dp).height(height).clip(shape)
             .border(1.dp, if (on) hex("#5B8CFF").copy(alpha = 0.45f) else grey.copy(alpha = 0.35f), shape)
             .clickable { model.togglePlayful() }
             .padding(horizontal = if (compact) 7.dp else 10.dp),

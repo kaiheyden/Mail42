@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -170,6 +171,16 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
         target = null
     }
 
+    /** Feuerknopf rechts gedrückt halten: schießt, so schnell es geht. */
+    var fireHeld = false
+
+    /** Linker Daumen: wischen verschiebt das Schiff um die Strecke, die der Finger fährt. */
+    fun nudge(dx: Double) {
+        if (mode != Mode.PLAYING) return
+        target = null
+        px = (px + dx).coerceIn(30.0, width - 30)
+    }
+
     fun start() {
         foes.clear(); shots.clear(); drops.clear(); towels.clear(); floaters.clear()
         mode = Mode.PLAYING
@@ -249,7 +260,7 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
         invulnerable -= dt
 
         cooldown -= dt
-        val fire = target != null || fireQueued
+        val fire = target != null || fireQueued || fireHeld
         if (fire && cooldown <= 0 && shots.size < 3) {
             fireQueued = false
             cooldown = 0.28
@@ -492,16 +503,21 @@ fun GameScreen(onClose: () -> Unit) {
             val top = (availH - fieldH) / 2
             Canvas(
                 Modifier.fillMaxSize().pointerInput(left, top, scale) {
+                    // Steuerung wie auf einem Gamepad: Wischen links/rechts bewegt das Schiff, gefeuert wird rechts.
                     awaitEachGesture {
                         val down = awaitFirstDown()
-                        model.touchDown(((down.position.x - left) / scale).toDouble())
+                        if (model.mode != GameModel.Mode.PLAYING) {
+                            model.touchDown(((down.position.x - left) / scale).toDouble())
+                        }
+                        var last = down.position
                         do {
                             val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull() ?: break
-                            if (change.positionChange() != Offset.Zero) model.touchMove(((change.position.x - left) / scale).toDouble())
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            val dx = change.position.x - last.x
+                            if (dx != 0f) model.nudge(dx / scale * 1.35)
+                            last = change.position
                             change.consume()
-                        } while (event.changes.any { it.pressed })
-                        model.touchUp()
+                        } while (change.pressed)
                     }
                 },
             ) {
@@ -516,6 +532,28 @@ fun GameScreen(onClose: () -> Unit) {
                     drawRoundRect(accentColor.copy(alpha = 0.24f), size = Size(fieldW, fieldH), cornerRadius = CornerRadius(12 * scale), style = Stroke(1.dp.toPx()))
                 }
             }
+        }
+        // Feuerknopf rechts unten für den rechten Daumen; gedrückt halten schießt weiter.
+        var pressed by remember { androidx.compose.runtime.mutableStateOf(false) }
+        Box(
+            Modifier.align(Alignment.BottomEnd).padding(end = 22.dp, bottom = 70.dp).size(84.dp)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(accentColor.copy(alpha = if (pressed) 0.42f else 0.18f))
+                .border(1.5.dp, accentColor.copy(alpha = 0.75f), androidx.compose.foundation.shape.CircleShape)
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown().consume()
+                        if (model.mode != GameModel.Mode.PLAYING) model.touchDown(model.px)
+                        pressed = true
+                        model.fireHeld = true
+                        waitForUpOrCancellation()
+                        model.fireHeld = false
+                        pressed = false
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("FEUER", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
         }
         Row(
             Modifier.align(Alignment.BottomCenter).height(48.dp),

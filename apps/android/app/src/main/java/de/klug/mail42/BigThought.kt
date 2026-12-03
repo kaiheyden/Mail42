@@ -116,7 +116,15 @@ fun BigThoughtMark(modifier: Modifier, spin: Float, breathe: Float) {
             ),
             haloR, c,
         )
-        drawCircle(Amber.copy(alpha = 0.55f * breathe), r * 1.08f, c, style = Stroke(1.1.dp.toPx()))
+        // Leichter orangener Nebel im Halo: drei weiche Schwaden, die langsam um das Zeichen ziehen.
+        for (i in 0 until 3) {
+            val ang = Math.toRadians((spin * 0.35f + i * 120f).toDouble())
+            val pos = c + Offset((cos(ang) * r * 0.75f).toFloat(), (sin(ang) * r * 0.5f).toFloat())
+            val rr = r * (0.95f + 0.15f * i)
+            val col = if (i == 1) Amber else Ember
+            drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.22f * breathe), Color.Transparent), pos, rr), rr, pos)
+        }
+        drawCircle(Amber.copy(alpha = 0.22f * breathe), r * 1.08f, c, style = Stroke(1.dp.toPx()))
         drawCircle(Brush.radialGradient(listOf(Ember.copy(alpha = 0.55f * breathe), Color.Transparent), c, r), r, c)
         drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE0B0), Ember, DeepRed), c, r * 0.42f * breathe), r * 0.42f * breathe, c)
         val tilt = Math.toRadians(-28.0)

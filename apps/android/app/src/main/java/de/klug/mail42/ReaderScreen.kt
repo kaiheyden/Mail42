@@ -5,6 +5,12 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -87,6 +93,21 @@ fun ReaderScreen(model: AppModel, id: Long) {
     var moving by remember { mutableStateOf(false) }
     var team by remember { mutableStateOf(false) }
     var summary by remember { mutableStateOf<String?>(null) }
+    // Anhänge speichern: erst den Zielordner wählen lassen, dann die gemerkten Anhänge dort ablegen.
+    var toSave by remember { mutableStateOf<List<Int>>(emptyList()) }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        val wanted = toSave
+        toSave = emptyList()
+        val list = detail?.attachments ?: return@rememberLauncherForActivityResult
+        if (tree != null && wanted.isNotEmpty()) {
+            lastSaveFolder = tree
+            scope.launch { saveAttachments(context, model, id, wanted, list, tree) }
+        }
+    }
+    fun save(indexes: List<Int>) {
+        toSave = indexes
+        try { folderPicker.launch(lastSaveFolder) } catch (_: ActivityNotFoundException) { model.toast("Keine Ordnerauswahl auf diesem Gerät") }
+    }
 
     LaunchedEffect(id, images, p.dark) {
         val isDraft = Core.call { it.isDraft(id) }.getOrDefault(false)
@@ -184,17 +205,33 @@ fun ReaderScreen(model: AppModel, id: Long) {
                 MailBody(d.htmlDocument, Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 200.dp))
                 if (d.attachments.isNotEmpty()) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Caps("Anhänge")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Caps("Anhänge")
+                            Spacer(Modifier.weight(1f))
+                            if (d.attachments.size > 1) {
+                                Row(
+                                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { save(d.attachments.indices.toList()) }.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.Outlined.Download, null, tint = p.accent, modifier = Modifier.size(17.dp))
+                                    T("Alle speichern", size = 13f, color = p.accent, modifier = Modifier.padding(start = 4.dp))
+                                }
+                            }
+                        }
                         d.attachments.forEachIndexed { i, a ->
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, p.separator, RoundedCornerShape(12.dp))
                                     .clickable { scope.launch { openAttachment(context, model, id, i, a.mimeType) } }
-                                    .padding(12.dp),
+                                    .padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(Icons.Outlined.AttachFile, null, tint = p.text2)
                                 T(a.name, size = 14.5f, maxLines = 1, modifier = Modifier.padding(start = 10.dp).weight(1f))
                                 T(a.sizeLabel, size = 12.5f, color = p.text3)
+                                Spacer(Modifier.width(2.dp))
+                                IconButton(onClick = { save(listOf(i)) }) {
+                                    Icon(Icons.Outlined.Download, "„${a.name}“ speichern", tint = p.accent, modifier = Modifier.size(21.dp))
+                                }
                             }
                         }
                     }
@@ -402,6 +439,37 @@ private fun openLink(context: Context, uri: Uri) {
     } catch (_: ActivityNotFoundException) {
         // Kein Programm dafür da: dann passiert eben nichts.
     }
+}
+
+/** Zuletzt gewählter Ordner zum Speichern von Anhängen; die Ordnerauswahl startet beim nächsten Mal dort. */
+private var lastSaveFolder: Uri? = null
+
+/** Anhänge in den gewählten Ordner schreiben. Gleiche Namen bekommen vom System eine Nummer angehängt. */
+private suspend fun saveAttachments(context: Context, model: AppModel, id: Long, indexes: List<Int>, list: List<de.klug.mail42.core.Attachment>, tree: Uri) {
+    val (saved, failed) = withContext(Dispatchers.IO) {
+        var ok = 0
+        var bad = 0
+        val folder = runCatching { DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)) }.getOrNull()
+        for (i in indexes) {
+            val done = runCatching {
+                val a = Core.e.attachment(id, i.toUInt())
+                val mime = list.getOrNull(i)?.mimeType?.ifEmpty { null } ?: "application/octet-stream"
+                val safe = a.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifEmpty { "anhang" }
+                val doc = DocumentsContract.createDocument(context.contentResolver, folder!!, mime, safe)!!
+                context.contentResolver.openOutputStream(doc)!!.use { it.write(a.data) }
+            }.isSuccess
+            if (done) ok++ else bad++
+        }
+        ok to bad
+    }
+    model.toast(
+        when {
+            failed == 0 && saved == 1 -> "Anhang gespeichert"
+            failed == 0 -> "$saved Anhänge gespeichert"
+            saved == 0 -> "Speichern hat nicht geklappt"
+            else -> "$saved gespeichert, $failed nicht"
+        },
+    )
 }
 
 /** Anhang in den Zwischenspeicher legen und mit der passenden App öffnen. */

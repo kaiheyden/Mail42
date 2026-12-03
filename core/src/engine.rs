@@ -109,6 +109,32 @@ fn category_color(name: &str, palette: &[String]) -> String {
     palette[idx % palette.len()].clone()
 }
 
+/// So viele Adressen schlägt Mail42 beim Schreiben höchstens vor. Die Liste lässt sich rollen.
+const SUGGESTIONS: usize = 20;
+
+/// Unter dieser Nummer liegt der geheime OpenPGP-Schlüssel eines Kontos im Schlüsselbund.
+fn pgp_secret_id(account_id: i64) -> i64 {
+    -2_000_000_000 - account_id
+}
+
+fn pgp_key(row: &crate::store::PgpKeyRow) -> PgpKey {
+    let pretty = row
+        .fingerprint
+        .as_bytes()
+        .chunks(4)
+        .map(|c| String::from_utf8_lossy(c).to_string())
+        .collect::<Vec<_>>()
+        .join(" ");
+    PgpKey {
+        fingerprint: row.fingerprint.clone(),
+        fingerprint_pretty: pretty,
+        user_id: row.user_id.clone(),
+        emails: row.emails.clone(),
+        own: row.account_id.is_some(),
+        account_id: row.account_id.unwrap_or(0),
+    }
+}
+
 #[uniffi::export]
 impl MailEngine {
     /// Öffnet (oder erstellt) den lokalen Speicher im angegebenen Ordner.
@@ -541,6 +567,12 @@ impl MailEngine {
         let s = self.store();
         oauth::forget(&s.scope(), account_id);
         secrets::delete_password(&s, account_id);
+        secrets::delete_password(&s, pgp_secret_id(account_id));
+        for key in s.pgp_keys()? {
+            if key.account_id == Some(account_id) {
+                s.delete_pgp_key(&key.fingerprint)?;
+            }
+        }
         s.delete_account(account_id)
     }
 
@@ -911,7 +943,13 @@ impl MailEngine {
     }
 
     fn message_detail(&self, message_id: i64, dark: bool, images: bool) -> Result<MessageDetail> {
-        let (row, _account, raw) = self.loaded(message_id)?;
+        let (row, account, raw) = self.loaded(message_id)?;
+        // Erst holen, dann öffnen: Das Öffnen braucht die Datenbank selbst noch einmal.
+        let stored = self.store().raw(message_id)?;
+        let protection = match stored {
+            Some(stored) => self.unlocked(account.id, stored).1,
+            None => Protection::default(),
+        };
         let theme = self.theme(dark);
         let (sender_trusted, own_names, own_addresses) = {
             let s = self.store();
@@ -991,6 +1029,7 @@ impl MailEngine {
             flagged: row.flagged,
             unsubscribe,
             invitation: self.invitation_of(&row, &raw),
+            protection,
         })
     }
 
@@ -1216,10 +1255,7 @@ impl MailEngine {
 
     /// Inhalt des n-ten Anhangs einer Nachricht (Reihenfolge wie in `MessageDetail.attachments`).
     pub fn attachment(&self, message_id: i64, index: u32) -> Result<AttachmentData> {
-        let raw = self
-            .store()
-            .raw(message_id)?
-            .ok_or_else(|| Mail42Error::NotFound("Nachricht nicht geladen".into()))?;
+        let (_row, _account, raw) = self.loaded(message_id)?;
         let (name, data) = mime::attachment(&raw, index as usize)
             .ok_or_else(|| Mail42Error::NotFound(format!("Anhang {index}")))?;
         // Keine Pfadbestandteile aus fremden Mails übernehmen.
@@ -1380,40 +1416,7 @@ impl MailEngine {
     /// Bearbeitungsstand setzen. „In Arbeit“ und „Erledigt“ tragen den eigenen Namen ein,
     /// „Offen“ nimmt Stand und Namen wieder weg. Gibt einen Satz für die Meldung zurück.
     pub fn set_work_state(&self, message_ids: Vec<i64>, state: WorkState) -> Result<String> {
-        let own = self.team_name();
-        let s = self.store();
-        let count = message_ids.len();
-        for id in message_ids {
-            let row = s.message(id)?;
-            let account = s.account(row.account_id)?;
-            let me = if own.is_empty() {
-                account.name.clone()
-            } else {
-                own.clone()
-            };
-            let old = crate::team::internal(&row.keywords);
-            let mut new: Vec<String> = vec![];
-            if let Some(atom) = crate::team::state_atom(state) {
-                new.push(atom.to_string());
-                new.push(crate::team::who_atom(&me));
-            }
-            let mut keywords: Vec<String> = row
-                .keywords
-                .split('\n')
-                .filter(|k| !k.is_empty() && !crate::team::is_internal(k))
-                .map(str::to_string)
-                .collect();
-            keywords.extend(new.iter().cloned());
-            s.set_keywords(id, &keywords)?;
-            if account.kind == AccountKind::Imap {
-                for gone in old.iter().filter(|k| !new.contains(k)) {
-                    s.queue_keyword(id, gone, false)?;
-                }
-                for atom in &new {
-                    s.queue_keyword(id, atom, true)?;
-                }
-            }
-        }
+        let count = self.write_work_state(message_ids, state, None)?;
         let what = match state {
             WorkState::Open => "wieder offen",
             WorkState::InProgress => "in Arbeit",
@@ -1423,6 +1426,68 @@ impl MailEngine {
             format!("Mail ist {what}")
         } else {
             format!("{count} Mails sind {what}")
+        })
+    }
+
+    /// Kolleginnen und Kollegen, denen man eine Mail zuweisen kann: alle Namen, die schon an
+    /// einer Mail stehen, und alle, denen von diesem Rechner aus schon etwas zugewiesen wurde.
+    /// Der eigene Name ist nicht dabei.
+    pub fn team_members(&self) -> Result<Vec<String>> {
+        let own = self.team_name();
+        let s = self.store();
+        let mut names: Vec<String> = s
+            .setting("team_members")
+            .unwrap_or_default()
+            .split('\n')
+            .map(str::to_string)
+            .collect();
+        names.extend(s.handlers()?);
+        let mine: Vec<String> = if own.is_empty() {
+            s.accounts()?.into_iter().map(|a| a.name).collect()
+        } else {
+            vec![own]
+        };
+        let mut out: Vec<String> = vec![];
+        for n in names {
+            let n = n.trim().to_string();
+            if n.is_empty()
+                || mine.iter().any(|m| m.eq_ignore_ascii_case(&n))
+                || out.iter().any(|o| o.eq_ignore_ascii_case(&n))
+            {
+                continue;
+            }
+            out.push(n);
+        }
+        out.sort_by_key(|n| n.to_lowercase());
+        Ok(out)
+    }
+
+    /// Weist Mails einer Kollegin oder einem Kollegen zu: Die Mail ist dann „in Arbeit“ und
+    /// trägt deren Namen. Der Name wird für das nächste Mal gemerkt.
+    pub fn assign_messages(&self, message_ids: Vec<i64>, name: String) -> Result<String> {
+        let name = name.trim().to_string();
+        if name.is_empty() || name.chars().count() > 30 || name.contains(['\n', '\r']) {
+            return Err(Mail42Error::InvalidInput(
+                "Bitte einen Namen mit höchstens 30 Zeichen angeben.".into(),
+            ));
+        }
+        let count = self.write_work_state(message_ids, WorkState::InProgress, Some(&name))?;
+        {
+            let s = self.store();
+            let saved = s.setting("team_members").unwrap_or_default();
+            if !saved.split('\n').any(|n| n.eq_ignore_ascii_case(&name)) {
+                let all = if saved.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{saved}\n{name}")
+                };
+                s.set_setting("team_members", &all)?;
+            }
+        }
+        Ok(if count == 1 {
+            format!("Mail ist {name} zugewiesen")
+        } else {
+            format!("{count} Mails sind {name} zugewiesen")
         })
     }
 
@@ -1445,6 +1510,199 @@ impl MailEngine {
             WorkState::InProgress => format!("{who} bearbeitet diese Mail gerade."),
             WorkState::Done => format!("{who} hat diese Mail schon erledigt."),
         })
+    }
+
+    // ---------- Verschlüsselung (OpenPGP) ----------
+
+    /// Alle bekannten Schlüssel, die eigenen zuerst.
+    pub fn pgp_keys(&self) -> Result<Vec<PgpKey>> {
+        Ok(self.store().pgp_keys()?.iter().map(pgp_key).collect())
+    }
+
+    /// Der eigene Schlüssel eines Kontos, falls eingerichtet.
+    pub fn pgp_own_key(&self, account_id: i64) -> Result<Option<PgpKey>> {
+        Ok(self
+            .store()
+            .pgp_keys()?
+            .iter()
+            .find(|k| k.account_id == Some(account_id))
+            .map(pgp_key))
+    }
+
+    /// Erzeugt ein Schlüsselpaar für das Konto. Der geheime Teil geht in den Schlüsselbund.
+    pub fn pgp_create_key(&self, account_id: i64) -> Result<PgpKey> {
+        if self.pgp_own_key(account_id)?.is_some() {
+            return Err(Mail42Error::InvalidInput(
+                "Für dieses Konto gibt es schon einen Schlüssel.".into(),
+            ));
+        }
+        let s = self.store();
+        let account = s.account(account_id)?;
+        let new = crate::pgp::generate(&account.name, &account.email)?;
+        let info = crate::pgp::read_public(&new.public)?;
+        secrets::set_password(&s, pgp_secret_id(account_id), &new.secret)?;
+        s.put_pgp_key(&info, Some(account_id), Local::now().timestamp())?;
+        drop(s);
+        self.pgp_own_key(account_id)?
+            .ok_or_else(|| Mail42Error::InvalidInput("Schlüssel wurde nicht gespeichert.".into()))
+    }
+
+    /// Öffentlicher Schlüssel als Text, zum Weitergeben an andere.
+    pub fn pgp_public_text(&self, fingerprint: String) -> Result<String> {
+        self.store()
+            .pgp_keys()?
+            .into_iter()
+            .find(|k| k.fingerprint == fingerprint)
+            .map(|k| k.armored)
+            .ok_or_else(|| Mail42Error::InvalidInput("Diesen Schlüssel gibt es nicht.".into()))
+    }
+
+    /// Geheimer Schlüssel eines Kontos als Text, für die Sicherung oder den Umzug auf ein anderes
+    /// Gerät. Wer diesen Text hat, kann alle Mails lesen.
+    pub fn pgp_secret_text(&self, account_id: i64) -> Result<String> {
+        secrets::password(&self.store(), pgp_secret_id(account_id)).map_err(|_| {
+            Mail42Error::InvalidInput("Für dieses Konto ist kein Schlüssel eingerichtet.".into())
+        })
+    }
+
+    /// Nimmt den öffentlichen Schlüssel eines Kontakts auf (Text mit „BEGIN PGP PUBLIC KEY“).
+    pub fn pgp_import_public(&self, text: String) -> Result<PgpKey> {
+        if text.contains("PRIVATE KEY BLOCK") {
+            return Err(Mail42Error::InvalidInput(
+                "Das ist ein geheimer Schlüssel. Den liest du beim eigenen Konto ein.".into(),
+            ));
+        }
+        let info = crate::pgp::read_public(&text)?;
+        if info.emails.is_empty() {
+            return Err(Mail42Error::InvalidInput(
+                "In dem Schlüssel steht keine Mailadresse.".into(),
+            ));
+        }
+        let s = self.store();
+        s.put_pgp_key(&info, None, Local::now().timestamp())?;
+        let row = s
+            .pgp_keys()?
+            .into_iter()
+            .find(|k| k.fingerprint == info.fingerprint)
+            .ok_or_else(|| {
+                Mail42Error::InvalidInput("Schlüssel wurde nicht gespeichert.".into())
+            })?;
+        Ok(pgp_key(&row))
+    }
+
+    /// Liest einen gesicherten geheimen Schlüssel für ein Konto ein (Umzug von einem anderen
+    /// Gerät oder Programm). Ein schon vorhandener Schlüssel des Kontos wird ersetzt.
+    pub fn pgp_import_secret(&self, account_id: i64, text: String) -> Result<PgpKey> {
+        let info = crate::pgp::public_of_secret(&text)?;
+        let s = self.store();
+        let account = s.account(account_id)?;
+        if !info.emails.contains(&account.email.to_lowercase()) {
+            return Err(Mail42Error::InvalidInput(format!(
+                "Der Schlüssel gehört nicht zu {}.",
+                account.email
+            )));
+        }
+        for old in s.pgp_keys()? {
+            if old.account_id == Some(account_id) && old.fingerprint != info.fingerprint {
+                s.delete_pgp_key(&old.fingerprint)?;
+            }
+        }
+        secrets::set_password(&s, pgp_secret_id(account_id), text.trim())?;
+        s.put_pgp_key(&info, Some(account_id), Local::now().timestamp())?;
+        drop(s);
+        self.pgp_own_key(account_id)?
+            .ok_or_else(|| Mail42Error::InvalidInput("Schlüssel wurde nicht gespeichert.".into()))
+    }
+
+    /// Entfernt einen Schlüssel. Beim eigenen Schlüssel verschwindet auch der geheime Teil:
+    /// Damit verschlüsselte Mails sind danach ohne Sicherung nicht mehr lesbar.
+    pub fn pgp_remove_key(&self, fingerprint: String) -> Result<()> {
+        let s = self.store();
+        if let Some(key) = s.pgp_keys()?.iter().find(|k| k.fingerprint == fingerprint) {
+            if let Some(account_id) = key.account_id {
+                secrets::delete_password(&s, pgp_secret_id(account_id));
+            }
+        }
+        s.delete_pgp_key(&fingerprint)
+    }
+
+    /// Legt eine verschlüsselte, unterschriebene Beispiel-Mail ins Demo-Postfach, damit man das
+    /// Schloss einmal sieht, ohne dass jemand mitmachen muss. Legt dafür bei Bedarf den eigenen
+    /// Schlüssel an. Gibt die Nummer der neuen Mail zurück.
+    pub fn pgp_example_mail(&self, account_id: i64) -> Result<i64> {
+        let account = self.store().account(account_id)?;
+        if account.kind != AccountKind::Demo {
+            return Err(Mail42Error::InvalidInput(
+                "Die Beispiel-Mail gibt es nur im Demo-Postfach.".into(),
+            ));
+        }
+        let own = match self.pgp_own_key(account_id)? {
+            Some(key) => key,
+            None => self.pgp_create_key(account_id)?,
+        };
+        let own_public = self.pgp_public_text(own.fingerprint)?;
+        let sender = crate::pgp::generate("Mail42 Beispiel", "beispiel@mail42.example")?;
+        let s = self.store();
+        // Frühere Beispiel-Schlüssel räumen, sonst sammeln sie sich an.
+        for old in s.pgp_keys()? {
+            if old.account_id.is_none() && old.emails == ["beispiel@mail42.example"] {
+                s.delete_pgp_key(&old.fingerprint)?;
+            }
+        }
+        let now = Local::now();
+        s.put_pgp_key(
+            &crate::pgp::read_public(&sender.public)?,
+            None,
+            now.timestamp(),
+        )?;
+        let inner = "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\nHallo,\r\n\r\ndiese Mail kam verschlüsselt und unterschrieben an. Unterwegs und auf dem Mailserver war sie nicht lesbar, und auch auf diesem Gerät liegt sie verschlüsselt. Geöffnet hat sie der Schlüssel deines Kontos.\r\n\r\nDas Schloss über der Mail zeigt dir das an.\r\n\r\nViele Grüße\r\nMail42\r\n";
+        let sealed = crate::pgp::seal(&[own_public], Some(&sender.secret), inner.as_bytes())?;
+        let raw = format!(
+            "From: Mail42 Beispiel <beispiel@mail42.example>\r\nTo: {}\r\nSubject: Verschlüsselte Beispiel-Mail\r\nDate: {}\r\nMessage-ID: <pgp-beispiel-{}@mail42.example>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/encrypted; protocol=\"application/pgp-encrypted\"; boundary=\"m42enc\"\r\n\r\n--m42enc\r\nContent-Type: application/pgp-encrypted\r\n\r\nVersion: 1\r\n--m42enc\r\nContent-Type: application/octet-stream; name=\"encrypted.asc\"\r\n\r\n{sealed}\r\n--m42enc--\r\n",
+            account.email,
+            now.to_rfc2822(),
+            now.timestamp_millis()
+        );
+        let folder = s
+            .folders(account_id)?
+            .into_iter()
+            .find(|f| f.role == FolderRole::Inbox)
+            .ok_or_else(|| Mail42Error::NotFound("Posteingang".into()))?;
+        let parsed = mime::summarize(raw.as_bytes(), now.timestamp());
+        s.insert_message(
+            account_id,
+            folder.id,
+            &crate::store::NewMessage {
+                uid: s.next_local_uid(folder.id)?,
+                parsed: &parsed,
+                seen: false,
+                flagged: false,
+                answered: false,
+                keywords: &[],
+                raw: Some(raw.as_bytes()),
+            },
+        )?;
+        s.find_by_message_id(folder.id, &parsed.message_id)?
+            .ok_or_else(|| Mail42Error::NotFound("Beispiel-Mail".into()))
+    }
+
+    /// Welche der Empfänger noch keinen Schlüssel haben. Leer heißt: Die Mail kann an alle
+    /// verschlüsselt werden.
+    pub fn pgp_missing_keys(&self, recipients: Vec<String>) -> Result<Vec<String>> {
+        let known: Vec<String> = self
+            .store()
+            .pgp_keys()?
+            .into_iter()
+            .flat_map(|k| k.emails)
+            .collect();
+        let mut missing: Vec<String> = vec![];
+        for r in recipients {
+            let r = r.trim().to_lowercase();
+            if !r.is_empty() && !known.contains(&r) && !missing.contains(&r) {
+                missing.push(r);
+            }
+        }
+        Ok(missing)
     }
 
     // ---------- Zurückstellen ----------
@@ -1910,7 +2168,7 @@ impl MailEngine {
     pub fn suggest_contacts(&self, query: String) -> Vec<String> {
         let s = self.store();
         // Zuerst das Adressbuch, dann Leute aus dem bisherigen Mailverkehr.
-        let mut out = crate::contacts::suggest(&s, &query, 8).unwrap_or_default();
+        let mut out = crate::contacts::suggest(&s, &query, SUGGESTIONS).unwrap_or_default();
         let address = |entry: &str| {
             entry
                 .rsplit('<')
@@ -1919,12 +2177,12 @@ impl MailEngine {
                 .trim_end_matches('>')
                 .to_lowercase()
         };
-        for extra in s.contacts(&query, 8).unwrap_or_default() {
+        for extra in s.contacts(&query, SUGGESTIONS).unwrap_or_default() {
             if !out.iter().any(|have| address(have) == address(&extra)) {
                 out.push(extra);
             }
         }
-        out.truncate(8);
+        out.truncate(SUGGESTIONS);
         out
     }
 
@@ -2816,7 +3074,57 @@ impl MailEngine {
                 r
             }
         };
+        let (raw, _) = self.unlocked(account.id, raw);
         Ok((row, account, raw))
+    }
+
+    /// Öffnet eine verschlüsselte Mail mit dem Schlüssel des Kontos. Auf der Platte bleibt sie
+    /// verschlüsselt. Gewöhnliche Mails kommen unverändert zurück.
+    fn unlocked(&self, account_id: i64, raw: Vec<u8>) -> (Vec<u8>, Protection) {
+        // Der schnelle Blick spart bei gewöhnlichen Mails das Zerlegen.
+        let has = |needle: &[u8]| {
+            raw.windows(needle.len())
+                .any(|w| w.eq_ignore_ascii_case(needle))
+        };
+        if !has(b"-----BEGIN PGP MESSAGE-----") && !has(b"application/pgp-encrypted") {
+            return (raw, Protection::default());
+        }
+        let (secret, keys) = {
+            let s = self.store();
+            (
+                secrets::password(&s, pgp_secret_id(account_id)).ok(),
+                s.pgp_keys().unwrap_or_default(),
+            )
+        };
+        let known: Vec<String> = keys.iter().map(|k| k.armored.clone()).collect();
+        let Some((plain, p)) = crate::pgp::unwrap_mail(&raw, secret.as_deref(), &known) else {
+            return (raw, Protection::default());
+        };
+        let signer = p
+            .signed_by
+            .as_ref()
+            .and_then(|f| keys.iter().find(|k| &k.fingerprint == f))
+            .map(|k| k.user_id.clone())
+            .unwrap_or_default();
+        let note = if !p.problem.is_empty() {
+            p.problem.clone()
+        } else if !p.signed {
+            "Diese Mail kam verschlüsselt an.".to_string()
+        } else if signer.is_empty() {
+            "Diese Mail kam verschlüsselt an. Die Unterschrift lässt sich nicht prüfen, weil der Schlüssel des Absenders fehlt.".to_string()
+        } else {
+            format!("Diese Mail kam verschlüsselt an. Die Unterschrift von {signer} ist gültig.")
+        };
+        (
+            plain,
+            Protection {
+                encrypted: true,
+                readable: p.problem.is_empty(),
+                signed: p.signed,
+                signer,
+                note,
+            },
+        )
     }
 
     fn derived(&self, message_id: i64, kind: DraftKind) -> Result<Draft> {
@@ -3013,6 +3321,49 @@ impl MailEngine {
 
 /// „Morgen um 08:00“ mitten im Satz: „… bis morgen um 08:00“.
 impl MailEngine {
+    fn write_work_state(
+        &self,
+        message_ids: Vec<i64>,
+        state: WorkState,
+        who: Option<&str>,
+    ) -> Result<usize> {
+        let own = self.team_name();
+        let s = self.store();
+        let count = message_ids.len();
+        for id in message_ids {
+            let row = s.message(id)?;
+            let account = s.account(row.account_id)?;
+            let me = match who {
+                Some(name) => name.to_string(),
+                None if own.is_empty() => account.name.clone(),
+                None => own.clone(),
+            };
+            let old = crate::team::internal(&row.keywords);
+            let mut new: Vec<String> = vec![];
+            if let Some(atom) = crate::team::state_atom(state) {
+                new.push(atom.to_string());
+                new.push(crate::team::who_atom(&me));
+            }
+            let mut keywords: Vec<String> = row
+                .keywords
+                .split('\n')
+                .filter(|k| !k.is_empty() && !crate::team::is_internal(k))
+                .map(str::to_string)
+                .collect();
+            keywords.extend(new.iter().cloned());
+            s.set_keywords(id, &keywords)?;
+            if account.kind == AccountKind::Imap {
+                for gone in old.iter().filter(|k| !new.contains(k)) {
+                    s.queue_keyword(id, gone, false)?;
+                }
+                for atom in &new {
+                    s.queue_keyword(id, atom, true)?;
+                }
+            }
+        }
+        Ok(count)
+    }
+
     fn ask_ai(&self, task: crate::ai::Task, message_id: i64) -> Result<AiAnswer> {
         use crate::ai::Task;
         let settings = self.settings();
@@ -3281,6 +3632,152 @@ mod tests {
             MailEngine::open(dir.path().to_string_lossy().into_owned()).unwrap(),
             dir,
         )
+    }
+
+    #[test]
+    fn pgp_keys_are_created_exported_and_imported() {
+        let (e, _d) = engine();
+        e.add_demo_account().unwrap();
+        let account = e.accounts().unwrap()[0].clone();
+        assert_eq!(e.pgp_own_key(account.id).unwrap(), None);
+        assert!(e.pgp_secret_text(account.id).is_err());
+
+        let own = e.pgp_create_key(account.id).unwrap();
+        assert!(own.own);
+        assert_eq!(own.account_id, account.id);
+        assert_eq!(own.emails, vec![account.email.to_lowercase()]);
+        assert_eq!(own.fingerprint.len(), 40);
+        assert_eq!(own.fingerprint_pretty.split(' ').count(), 10);
+        assert!(
+            e.pgp_create_key(account.id).is_err(),
+            "kein zweiter Schlüssel"
+        );
+        let public = e.pgp_public_text(own.fingerprint.clone()).unwrap();
+        assert!(public.contains("PUBLIC KEY BLOCK"));
+        let secret = e.pgp_secret_text(account.id).unwrap();
+        assert!(secret.contains("PRIVATE KEY BLOCK"));
+
+        // Schlüssel einer Kundin aufnehmen.
+        let anna =
+            crate::pgp::generate("Anna Schmidt", "Anna.Schmidt@bau-schmidt.example").unwrap();
+        assert!(e.pgp_import_public(anna.secret.clone()).is_err());
+        assert!(e.pgp_import_public("Unsinn".into()).is_err());
+        let key = e.pgp_import_public(anna.public.clone()).unwrap();
+        assert!(!key.own);
+        assert_eq!(
+            key.user_id,
+            "Anna Schmidt <Anna.Schmidt@bau-schmidt.example>"
+        );
+        e.pgp_import_public(anna.public.clone()).unwrap();
+        let all = e.pgp_keys().unwrap();
+        assert_eq!(all.len(), 2);
+        assert!(all[0].own, "der eigene Schlüssel steht oben");
+        assert_eq!(
+            e.pgp_missing_keys(vec![
+                "anna.schmidt@BAU-schmidt.example".into(),
+                " neu@fremd.example ".into(),
+                account.email.clone()
+            ])
+            .unwrap(),
+            vec!["neu@fremd.example"]
+        );
+
+        // Entfernen und aus der Sicherung zurückholen.
+        e.pgp_remove_key(own.fingerprint.clone()).unwrap();
+        assert_eq!(e.pgp_own_key(account.id).unwrap(), None);
+        assert!(e.pgp_secret_text(account.id).is_err());
+        assert!(
+            e.pgp_import_secret(account.id, anna.secret).is_err(),
+            "fremder Schlüssel"
+        );
+        let back = e.pgp_import_secret(account.id, secret).unwrap();
+        assert_eq!(back.fingerprint, own.fingerprint);
+        assert!(back.own);
+        e.pgp_remove_key(key.fingerprint).unwrap();
+        assert_eq!(e.pgp_keys().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn encrypted_mail_opens_with_the_account_key() {
+        let (e, _d) = engine();
+        e.add_demo_account().unwrap();
+        let account = e.accounts().unwrap()[0].clone();
+        let mail = e.messages("all-inboxes".into(), None).unwrap()[0].clone();
+        assert_eq!(
+            e.message(mail.id, false).unwrap().protection,
+            Protection::default()
+        );
+
+        let own = e.pgp_create_key(account.id).unwrap();
+        let anna = crate::pgp::generate("Anna Schmidt", "anna@bau-schmidt.example").unwrap();
+        let inner = "Content-Type: multipart/mixed; boundary=\"x\"\r\n\r\n--x\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nStreng vertraulich: Tor 3\r\n--x\r\nContent-Type: application/pdf; name=\"plan.pdf\"\r\nContent-Disposition: attachment; filename=\"plan.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0=\r\n--x--\r\n";
+        let sealed = crate::pgp::seal(
+            &[e.pgp_public_text(own.fingerprint).unwrap()],
+            Some(&anna.secret),
+            inner.as_bytes(),
+        )
+        .unwrap();
+        let raw = format!(
+            "From: Anna <anna@bau-schmidt.example>\r\nTo: {}\r\nSubject: Zugang\r\nMIME-Version: 1.0\r\nContent-Type: multipart/encrypted; protocol=\"application/pgp-encrypted\"; boundary=\"enc\"\r\n\r\n--enc\r\nContent-Type: application/pgp-encrypted\r\n\r\nVersion: 1\r\n--enc\r\nContent-Type: application/octet-stream\r\n\r\n{sealed}\r\n--enc--\r\n",
+            account.email
+        );
+        e.store().set_raw(mail.id, raw.as_bytes()).unwrap();
+
+        // Der Schlüssel der Absenderin fehlt noch: lesbar, Unterschrift offen.
+        let detail = e.message(mail.id, false).unwrap();
+        assert!(detail.plain_text.contains("Streng vertraulich: Tor 3"));
+        assert_eq!(detail.attachments.len(), 1);
+        assert!(
+            detail.protection.encrypted && detail.protection.readable && detail.protection.signed
+        );
+        assert_eq!(detail.protection.signer, "");
+        assert!(detail
+            .protection
+            .note
+            .contains("Schlüssel des Absenders fehlt"));
+        assert_eq!(e.attachment(mail.id, 0).unwrap().name, "plan.pdf");
+        // Auf der Platte bleibt die Mail verschlüsselt.
+        let stored = e.store().raw(mail.id).unwrap().unwrap();
+        assert!(!String::from_utf8_lossy(&stored).contains("Tor 3"));
+
+        e.pgp_import_public(anna.public).unwrap();
+        let detail = e.message(mail.id, false).unwrap();
+        assert_eq!(
+            detail.protection.signer,
+            "Anna Schmidt <anna@bau-schmidt.example>"
+        );
+        assert!(detail.protection.note.contains("ist gültig"));
+
+        // Die Beispiel-Mail fürs Demo-Postfach: verschlüsselt, unterschrieben, sofort lesbar.
+        let example = e.pgp_example_mail(account.id).unwrap();
+        let detail = e.message(example, false).unwrap();
+        assert!(detail
+            .plain_text
+            .contains("verschlüsselt und unterschrieben"));
+        assert_eq!(
+            detail.protection.signer,
+            "Mail42 Beispiel <beispiel@mail42.example>"
+        );
+        let row = e
+            .messages("all-inboxes".into(), None)
+            .unwrap()
+            .into_iter()
+            .find(|m| m.id == example)
+            .unwrap();
+        assert_eq!(row.preview, "Verschlüsselte Mail");
+        e.pgp_example_mail(account.id).unwrap();
+        assert_eq!(
+            e.pgp_keys().unwrap().len(),
+            3,
+            "eigener, Anna, ein Beispiel"
+        );
+
+        // Ohne eigenen Schlüssel sagt Mail42 klar, woran es liegt.
+        let own = e.pgp_own_key(account.id).unwrap().unwrap();
+        e.pgp_remove_key(own.fingerprint).unwrap();
+        let detail = e.message(mail.id, false).unwrap();
+        assert!(detail.protection.encrypted && !detail.protection.readable);
+        assert!(detail.protection.note.contains("kein eigener Schlüssel"));
     }
 
     #[test]
@@ -4232,6 +4729,24 @@ mod tests {
             (row.work_state, row.handler.as_str()),
             (WorkState::Open, "")
         );
+
+        // Zuweisen: Die Mail trägt den Namen der Kollegin, der Name wird gemerkt.
+        e.set_team_name("Kai".into()).unwrap();
+        assert!(e.team_members().unwrap().is_empty());
+        assert_eq!(
+            e.assign_messages(vec![mail.id], " Simone Müller ".into())
+                .unwrap(),
+            "Mail ist Simone Müller zugewiesen"
+        );
+        let row = find(&e);
+        assert_eq!(
+            (row.work_state, row.handler.as_str(), row.handled_by_me),
+            (WorkState::InProgress, "Simone Müller", false)
+        );
+        assert_eq!(e.team_members().unwrap(), vec!["Simone Müller"]);
+        e.set_work_state(vec![mail.id], WorkState::Open).unwrap();
+        assert_eq!(e.team_members().unwrap(), vec!["Simone Müller"]);
+        assert!(e.assign_messages(vec![mail.id], "  ".into()).is_err());
     }
 
     #[test]

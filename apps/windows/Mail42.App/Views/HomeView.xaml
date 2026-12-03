@@ -5,16 +5,17 @@
     xmlns:local="using:Mail42.Views">
 
     <UserControl.Resources>
-        <!-- Ruhige runde Knöpfe oben rechts. -->
+        <!-- Schnellzugriffe oben rechts: nur Symbol und Wort, ohne Rahmen und ohne Fläche. Die Farben beim
+             Überfahren setzt HomeView.xaml.cs (Quiet), passend zum Farbschema. -->
         <Style x:Key="HomeAction" BasedOn="{StaticResource DefaultButtonStyle}" TargetType="Button">
             <Setter Property="Height" Value="30" />
             <Setter Property="MinHeight" Value="30" />
-            <Setter Property="Padding" Value="12,0,12,0" />
-            <Setter Property="CornerRadius" Value="15" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Padding" Value="9,0,9,0" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="{ThemeResource M42Separator}" />
-            <Setter Property="Foreground" Value="{ThemeResource M42TextSecondary}" />
+            <Setter Property="BorderThickness" Value="0" />
         </Style>
     </UserControl.Resources>
 
@@ -43,16 +44,38 @@
                         <DropDownButton x:Name="AddButton" Height="30" MinHeight="30" Padding="12,0,10,0" Content="Kachel hinzufügen" CornerRadius="15"
                                         FontSize="12" Visibility="Collapsed" />
                         <Button x:Name="ResetButton" Click="Reset_Click" Content="Zurücksetzen" Style="{StaticResource HomeAction}" Visibility="Collapsed" />
-                        <Button x:Name="MailsButton" AutomationProperties.AutomationId="HomeMails" Click="Mails_Click" Style="{StaticResource AccentButtonStyle}"
-                                Height="30" MinHeight="30" Padding="14,0,14,0" CornerRadius="15" FontSize="13" FontWeight="SemiBold"
-                                Content="Zu den Mails" ToolTipService.ToolTip="Ordner, Mailliste und Lesebereich öffnen" />
-                        <Button x:Name="NewMailButton" Click="NewMail_Click" Content="Neue Mail" Style="{StaticResource HomeAction}"
-                                ToolTipService.ToolTip="Neue Mail schreiben (Strg+N)" />
-                        <Button x:Name="SettingsButton" AutomationProperties.AutomationId="HomeSettings" Click="Settings_Click" Content="Einstellungen" Style="{StaticResource HomeAction}" />
-                        <Button x:Name="EditButton" Click="Edit_Click" Content="Anpassen" Style="{StaticResource HomeAction}"
-                                ToolTipService.ToolTip="Kacheln hinzufügen, entfernen, verschieben und in der Größe ändern" />
+                        <Button x:Name="MailsButton" AutomationProperties.AutomationId="HomeMails" AutomationProperties.Name="Mails" Click="Mails_Click"
+                                Style="{StaticResource HomeAction}" FontWeight="SemiBold" ToolTipService.ToolTip="Ordner, Mailliste und Lesebereich öffnen">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon FontSize="13" Glyph="&#xE715;" />
+                                <TextBlock VerticalAlignment="Center" Text="Mails" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="NewMailButton" AutomationProperties.Name="Neue Mail" Click="NewMail_Click" Style="{StaticResource HomeAction}"
+                                ToolTipService.ToolTip="Neue Mail schreiben (Strg+N)">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon FontSize="13" Glyph="&#xE70F;" />
+                                <TextBlock VerticalAlignment="Center" Text="Neue Mail" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="SettingsButton" AutomationProperties.AutomationId="HomeSettings" AutomationProperties.Name="Einstellungen"
+                                Click="Settings_Click" Style="{StaticResource HomeAction}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon FontSize="13" Glyph="&#xE713;" />
+                                <TextBlock VerticalAlignment="Center" Text="Einstellungen" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="EditButton" AutomationProperties.Name="Anpassen" Click="Edit_Click" Style="{StaticResource HomeAction}"
+                                ToolTipService.ToolTip="Kacheln hinzufügen, entfernen, verschieben und in der Größe ändern">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon FontSize="13" Glyph="&#xE9E9;" />
+                                <TextBlock x:Name="EditLabel" VerticalAlignment="Center" Text="Anpassen" />
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
                 </StackPanel>
+                <!-- Hier treibt der Pixelstaub, wenn ein Schnellzugriff angeklickt wird (HomeView.xaml.cs, DustAsync). -->
+                <Canvas x:Name="Dust" Grid.ColumnSpan="2" IsHitTestVisible="False" />
             </Grid>
 
             <!-- Vier Spalten. Groß belegt 2×2, mittel 2×1, klein 1×1. Die Plätze verteilt HomeView.xaml.cs. -->

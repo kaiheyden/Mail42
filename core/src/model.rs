@@ -333,6 +333,23 @@ pub struct MessageDetail {
     pub unsubscribe: UnsubscribeWay,
     /// Die Termineinladung in dieser Mail, wenn sie eine enthält.
     pub invitation: Option<Invitation>,
+    /// Verschlüsselung und Unterschrift dieser Mail.
+    pub protection: Protection,
+}
+
+/// Schutz einer Mail, für das Schloss-Symbol.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct Protection {
+    /// Die Mail kam verschlüsselt an.
+    pub encrypted: bool,
+    /// false, wenn sie sich nicht öffnen ließ (dann steht der Grund in `note`).
+    pub readable: bool,
+    /// Die Mail ist unterschrieben.
+    pub signed: bool,
+    /// „Name <adresse>“ aus dem Schlüssel, wenn die Unterschrift geprüft und gültig ist. Sonst leer.
+    pub signer: String,
+    /// Ein Satz für die Anzeige. Leer bei gewöhnlichen Mails.
+    pub note: String,
 }
 
 /// Wie sich ein Newsletter abbestellen lässt (aus seinen Kopfzeilen).
@@ -902,4 +919,20 @@ pub struct AiAnswer {
     pub source: String,
     /// Ein Hinweis, z. B. dass die Mail zu lang war und gekürzt wurde. Leer = keiner.
     pub note: String,
+}
+
+/// Ein OpenPGP-Schlüssel, wie ihn die Einstellungen zeigen.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PgpKey {
+    /// 40 Zeichen, eindeutig für den Schlüssel.
+    pub fingerprint: String,
+    /// Fingerabdruck in Viererblöcken zum Vorlesen und Vergleichen.
+    pub fingerprint_pretty: String,
+    /// „Name <adresse>“ aus dem Schlüssel.
+    pub user_id: String,
+    pub emails: Vec<String>,
+    /// Eigener Schlüssel eines Kontos (mit geheimem Teil im Schlüsselbund).
+    pub own: bool,
+    /// Konto des eigenen Schlüssels, sonst 0.
+    pub account_id: i64,
 }

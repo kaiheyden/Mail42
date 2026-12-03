@@ -11,14 +11,16 @@
         </Grid.RowDefinitions>
 
         <!-- Eigene Titelleiste: links „Deep Thought“ (zeigt, ob Mail42 arbeitet), Mitte Suche, rechts KI und Hell/Dunkel. -->
-        <Grid x:Name="AppTitleBar" Height="48">
+        <!-- Der Kopf ist immer tiefschwarz (wie in der Klug Zentrale), auch in der hellen Ansicht. Darum gilt
+             hier fest die dunkle Farbpalette. Der helle Bereich darunter setzt mit runden Ecken an. -->
+        <Grid x:Name="AppTitleBar" Height="48" RequestedTheme="Dark">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="TitleSidebarColumn" Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition x:Name="CaptionColumn" Width="140" />
             </Grid.ColumnDefinitions>
-            <Border Grid.ColumnSpan="4" Background="{ThemeResource M42Page}" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,0,0,1" />
+            <Border Grid.ColumnSpan="4" Background="#000000" />
 
             <!-- Wie im Leitstand: Deep Thought, Wortmarke, Firmenname, dann was Mail42 gerade tut. -->
             <StackPanel Margin="8,0,8,0" VerticalAlignment="Center" Orientation="Horizontal" Spacing="12">
@@ -37,7 +39,7 @@
                         Click="Orbit_Click" CornerRadius="14" IsTabStop="False">
                     <views:OrbitLogo x:Name="Orbit" />
                 </Button>
-                <Grid VerticalAlignment="Center">
+                <Grid x:Name="WordmarkHost" VerticalAlignment="Center">
                     <Canvas x:Name="WordmarkGlow" />
                     <TextBlock x:Name="Wordmark" CharacterSpacing="80" FontFamily="{StaticResource M42Wordmark}" FontSize="14"
                                Foreground="{ThemeResource M42TextPrimary}" Text="MAIL42" />
@@ -45,6 +47,40 @@
                 <Border x:Name="CompanyDivider" Width="1" Height="16" Background="{ThemeResource M42Separator}" Visibility="Collapsed" />
                 <TextBlock x:Name="CompanyLabel" MaxWidth="260" VerticalAlignment="Center" CharacterSpacing="80" FontSize="11" FontWeight="Medium"
                            Foreground="{ThemeResource M42TextSecondary}" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
+                <!-- Welches Konto gerade zu sehen ist: Logo oder Farbpunkt, Name in gesperrten Großbuchstaben, Pfeil zum Wechseln. -->
+                <Button x:Name="AccountSwitch" Height="30" MinHeight="30" Padding="8,0,8,0" AutomationProperties.AutomationId="AccountSwitch"
+                        Background="Transparent" BorderThickness="0" CornerRadius="8" ToolTipService.ToolTip="Konto wechseln">
+                    <Button.Flyout>
+                        <MenuFlyout x:Name="AccountMenu" Opening="AccountMenu_Opening" Placement="BottomEdgeAlignedLeft" />
+                    </Button.Flyout>
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                        <Grid Width="20" Height="20" VerticalAlignment="Center">
+                            <!-- Ohne eigenes Logo: Anfangsbuchstabe in der Kontofarbe auf einem zart getönten Kreis. -->
+                            <Border x:Name="AccountDot" Width="20" Height="20" CornerRadius="10">
+                                <TextBlock x:Name="AccountInitial" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" />
+                            </Border>
+                            <FontIcon x:Name="AccountAllIcon" FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE715;" Visibility="Collapsed" />
+                            <!-- Dezentes farbiges Zeichen des Anbieters, damit man das Konto auf einen Blick erkennt (wie unter Android). -->
+                            <Canvas x:Name="AccountGoogle" Width="20" Height="20" AutomationProperties.AutomationId="AccountMarkGoogle" Visibility="Collapsed">
+                                <Path Data="M18,10 A8,8 0 0 1 15.657,15.657" Stroke="#4285F4" StrokeThickness="4" />
+                                <Path Data="M15.657,15.657 A8,8 0 0 1 4.343,15.657" Stroke="#34A853" StrokeThickness="4" />
+                                <Path Data="M4.343,15.657 A8,8 0 0 1 2.750,6.619" Stroke="#FBBC05" StrokeThickness="4" />
+                                <Path Data="M2.750,6.619 A8,8 0 0 1 16.128,4.858" Stroke="#EA4335" StrokeThickness="4" />
+                                <Rectangle Canvas.Left="10" Canvas.Top="8" Width="10" Height="4" Fill="#4285F4" />
+                            </Canvas>
+                            <Canvas x:Name="AccountMicrosoft" Width="20" Height="20" AutomationProperties.AutomationId="AccountMarkMicrosoft" Visibility="Collapsed">
+                                <Rectangle Width="9.2" Height="9.2" Fill="#F25022" />
+                                <Rectangle Canvas.Left="10.8" Width="9.2" Height="9.2" Fill="#7FBA00" />
+                                <Rectangle Canvas.Top="10.8" Width="9.2" Height="9.2" Fill="#00A4EF" />
+                                <Rectangle Canvas.Left="10.8" Canvas.Top="10.8" Width="9.2" Height="9.2" Fill="#FFB900" />
+                            </Canvas>
+                            <Image x:Name="AccountLogo" Width="20" Height="20" Visibility="Collapsed" />
+                        </Grid>
+                        <TextBlock x:Name="AccountSwitchLabel" MaxWidth="220" VerticalAlignment="Center" CharacterSpacing="200" FontSize="12" FontWeight="Medium"
+                                   Foreground="{ThemeResource M42TextPrimary}" TextTrimming="CharacterEllipsis" />
+                        <FontIcon VerticalAlignment="Center" FontSize="8" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE70D;" />
+                    </StackPanel>
+                </Button>
                 <TextBlock x:Name="StatusText" MaxWidth="220" VerticalAlignment="Center" FontSize="12"
                            Foreground="{ThemeResource M42TextSecondary}" Text="" TextTrimming="CharacterEllipsis" />
             </StackPanel>
@@ -86,6 +122,13 @@
                         <FontIcon x:Name="AiIcon" FontSize="11" Glyph="&#xE734;" />
                         <TextBlock x:Name="AiLabel" FontSize="12" FontWeight="SemiBold" Text="KI" />
                         <FontIcon x:Name="AiChevron" FontSize="8" Glyph="&#xE70D;" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="OverviewButton" Height="28" MinHeight="28" Padding="10,0,10,0" AutomationProperties.AutomationId="OverviewButton"
+                        Background="Transparent" BorderThickness="0" Click="Overview_Click" ToolTipService.ToolTip="Zur Startseite">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <FontIcon FontSize="13" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE80F;" />
+                        <TextBlock FontSize="12" Foreground="{ThemeResource M42TextSecondary}" Text="Übersicht" />
                     </StackPanel>
                 </Button>
                 <Button x:Name="ThemeButton" Width="32" Height="28" MinHeight="28" Padding="0" Background="Transparent" BorderThickness="0"
@@ -134,6 +177,10 @@
              Sie ist von Anfang an Teil des Fensters und wird nur sichtbar geschaltet, damit auch
              Bildschirmleser und die automatischen Klicktests ihre Knöpfe zuverlässig finden. -->
         <views:HomeView x:Name="HomeHost" Grid.Row="1" Visibility="Collapsed" />
+
+        <!-- Runde Ecken, mit denen der helle Bereich unter dem schwarzen Kopf ansetzt. -->
+        <Path Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Top" Data="M0,0 L14,0 A14,14 0 0 0 0,14 Z" Fill="#000000" IsHitTestVisible="False" />
+        <Path Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Top" Data="M0,0 L14,0 L14,14 A14,14 0 0 0 0,0 Z" Fill="#000000" IsHitTestVisible="False" />
 
         <!-- Kurze Meldung unten rechts, z. B. „Keine Panik. 3 neue Mails.“ oder „2 Mails gelöscht · Rückgängig“ -->
         <Border x:Name="Toast" Grid.Row="1" MinHeight="40" Margin="0,0,24,24" Padding="16,4,8,4" HorizontalAlignment="Right"

@@ -54,6 +54,7 @@ public sealed partial class MailView : UserControl
         ThreadsToggle.IsChecked = _threads;
         FocusToggle.IsChecked = AppCore.Engine.UiState("focus") != "0";
         MessageItem.Compact = ThemeService.Settings.density == Density.Compact;
+        MessageItem.Medium = ThemeService.Settings.density == Density.Medium;
         MessageItem.PreviewLineCount = int.TryParse(AppCore.Engine.UiState("preview_lines"), out var lines) && lines is >= 0 and <= 3 ? lines : 2;
         (MessageItem.PreviewLineCount switch { 0 => Preview0, 1 => Preview1, 3 => Preview3, _ => Preview2 }).IsChecked = true;
         // Auch dann mithören, wenn die Zeile den Druck schon selbst verarbeitet hat.
@@ -962,6 +963,10 @@ public sealed partial class MailView : UserControl
             Work("Ich übernehme (in Arbeit)", WorkState.InProgress);
             Work("Erledigt", WorkState.Done);
             Work("Wieder offen", WorkState.Open);
+            work.Items.Add(new MenuFlyoutSeparator());
+            var assign = new MenuFlyoutItem { Text = "Zuweisen an …" };
+            assign.Click += (_, _) => _ = AssignAsync(ids);
+            work.Items.Add(assign);
             menu.Items.Add(work);
             menu.Items.Add(new MenuFlyoutSeparator());
             Add(items.Count == 1 ? "Löschen" : $"{items.Count} Mails löschen", "\uE74D", "delete");
@@ -986,6 +991,58 @@ public sealed partial class MailView : UserControl
         catch (Exception ex)
         {
             Log.Write("Kategorie oder Bearbeitung: " + ex);
+            App.Window?.ShowMessage(ex.Message);
+        }
+    }
+
+    /// <summary>Mail einer Kollegin oder einem Kollegen zuweisen: bekannte Namen zum Anklicken, neue zum Eintippen.</summary>
+    private async Task AssignAsync(List<long> ids)
+    {
+        try
+        {
+            var known = await AppCore.Run(en => en.TeamMembers());
+            var box = new TextBox { PlaceholderText = "Name, z. B. Simone", MaxLength = 30, Width = 320 };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(box, "AssignName");
+            var panel = new StackPanel { Spacing = 10 };
+            panel.Children.Add(new TextBlock
+            {
+                Text = "Die Mail steht dann bei allen im Team als „In Arbeit“ mit diesem Namen.",
+                TextWrapping = TextWrapping.Wrap,
+                Width = 320,
+                Opacity = 0.7,
+            });
+            panel.Children.Add(box);
+            if (known.Count > 0)
+            {
+                var names = new StackPanel { Spacing = 6 };
+                foreach (var name in known.Take(6))
+                {
+                    var pick = new Button { Content = name, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left };
+                    pick.Click += (_, _) => { box.Text = name; box.SelectionStart = name.Length; };
+                    names.Children.Add(pick);
+                }
+                panel.Children.Add(names);
+            }
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                RequestedTheme = ActualTheme,
+                Title = ids.Count == 1 ? "Mail zuweisen" : $"{ids.Count} Mails zuweisen",
+                Content = panel,
+                PrimaryButtonText = "Zuweisen",
+                CloseButtonText = "Abbrechen",
+                DefaultButton = ContentDialogButton.Primary,
+                IsPrimaryButtonEnabled = false,
+            };
+            box.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = box.Text.Trim().Length > 0;
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            var who = box.Text.Trim();
+            if (who.Length == 0) return;
+            await TeamAsync(en => en.AssignMessages(ids, who));
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Zuweisen: " + ex);
             App.Window?.ShowMessage(ex.Message);
         }
     }

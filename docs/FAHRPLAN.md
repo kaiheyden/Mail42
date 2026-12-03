@@ -95,3 +95,13 @@ Offen: Noch gegen keine echte KI gelaufen (dafür braucht es die Adresse der eig
 Eingebaut (Kern, Windows): Rechtsklick auf eine Mail bietet „Kategorie“ (setzen, wegnehmen, neue anlegen) und „Bearbeitung“ (Ich übernehme, Erledigt, Wieder offen). An der Mail steht dann „In Arbeit · Simone“ oder „Erledigt · Kai“. Wer auf eine Mail antwortet, die jemand anderes bearbeitet, bekommt einen Hinweis. Alles liegt als Schlüsselwort am Server (`m42.stand.…`, `m42.von.…`), der eigene Name steht in den Einstellungen (Pro, „Gemeinsame Postfächer“).
 
 Offen: gegen einen echten Mailserver mit zwei Rechnern erproben; manche Server erlauben keine eigenen Schlüsselwörter. Die Live-Anzeige „hat die Mail gerade offen“ und das Zuweisen an andere fehlen noch.
+- Zuweisen (02.12.2026): Rechtsklick, „Bearbeitung“, „Zuweisen an …“. Die Mail steht dann bei allen als „In Arbeit“ mit dem Namen der Kollegin oder des Kollegen. Schon benutzte Namen werden vorgeschlagen.
+
+## Verschlüsselung, erster Schritt (02.12.2026)
+
+- Der Kern kann OpenPGP: Schlüsselpaar erzeugen, öffentliche Schlüssel lesen und prüfen, Mails verschlüsseln und unterschreiben, verschlüsselte Mails öffnen und Unterschriften prüfen (`core/src/pgp.rs`, Bibliothek rPGP, reines Rust).
+- Erprobt in beide Richtungen gegen GnuPG 2.4 (Probe von Hand: `cargo test -p mail42-core --lib gnupg -- --ignored`).
+- Schlüssel je Konto: anlegen, öffentlichen Teil weitergeben, Sicherung einlesen. Der geheime Teil liegt im Schlüsselbund. Schlüssel von Kontakten aufnehmen und entfernen.
+- Lesen: Verschlüsselte Mails (PGP/MIME und PGP-Text im Mailtext) öffnet Mail42 von selbst, prüft die Unterschrift und zeigt ein Schloss. Auf der Platte bleiben sie verschlüsselt.
+- Windows: Einstellungen (Pro), Abschnitt „Verschlüsselung“, mit Beispiel-Mail fürs Demo-Postfach.
+- Es fehlen: verschlüsselt und unterschrieben senden, Schlüssel aus eingehenden Mails automatisch übernehmen, nur unterschriebene Mails prüfen (PGP/MIME), Sicherung des geheimen Schlüssels in der Oberfläche, S/MIME, Regel für die KI.

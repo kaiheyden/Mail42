@@ -105,3 +105,16 @@ Offen: gegen einen echten Mailserver mit zwei Rechnern erproben; manche Server e
 - Lesen: Verschlüsselte Mails (PGP/MIME und PGP-Text im Mailtext) öffnet Mail42 von selbst, prüft die Unterschrift und zeigt ein Schloss. Auf der Platte bleiben sie verschlüsselt.
 - Windows: Einstellungen (Pro), Abschnitt „Verschlüsselung“, mit Beispiel-Mail fürs Demo-Postfach.
 - Es fehlen: verschlüsselt und unterschrieben senden, Schlüssel aus eingehenden Mails automatisch übernehmen, nur unterschriebene Mails prüfen (PGP/MIME), Sicherung des geheimen Schlüssels in der Oberfläche, S/MIME, Regel für die KI.
+
+## Kalender, Ausbau (03.12.2026)
+
+Der Kalender hat Vorrang (Kai, 03.12.2026), auf allen Plattformen. Die Logik liegt im gemeinsamen Kern, die Oberflächen zeichnen nur.
+
+- Wochen- und Tagesansicht mit Stundenraster: `calendar_week(start, days)` liefert die Tage fertig gelegt (Minuten ab Mitternacht, Spalten bei Überschneidung, ganztägige Termine getrennt).
+- Erinnerungen: je Termin Minuten vor Beginn (neue Termine 15), als VALARM im Termin, damit sie auf allen Geräten gelten. `due_reminders`, `reminder_done` (auch „in 5 Minuten noch einmal“). Fremde Erinnerungen vom Server bleiben erhalten, solange man sie nicht ändert.
+- Teilnehmer einladen: `save_event_and_invite` verschickt Einladung, Aktualisierung und Absage als Kalendermail (iMIP), `delete_event_and_cancel` sagt beim Löschen ab. Antworten der Teilnehmer landen im eigenen Termin (beim Öffnen der Antwortmail).
+- Einzelne Termine einer Serie: `edit_occurrence`, `delete_occurrence`, `edit_series`. Ein geänderter Einzeltermin ersetzt sein Vorkommen (RECURRENCE-ID), ein gelöschter wird ausgelassen (EXDATE).
+- Suche: `search_events` in Titel, Ort, Notizen und Teilnehmern; Bevorstehendes zuerst, Serien einmal.
+- Erprobt gegen einen echten CalDAV-Server (Radicale, Probe von Hand, siehe `core/src/dav.rs`): Erinnerung, Einzeltermin einer Serie und Auslassung kommen auf einem zweiten Gerät an.
+
+Es fehlen: Google- und Microsoft-365-Kalender (eigene Anmeldung, echtes Konto zum Testen nötig), Einladungen und Absagen für einzelne Termine einer Serie, Termine mit der Maus verschieben, Frei/Gebucht-Abfrage, Antworten schon beim Eintreffen der Mail eintragen (bisher beim Öffnen). Einladungen sind bisher nur mit dem Demo-Postfach gelaufen, noch nicht über einen echten Mailserver an Outlook oder Thunderbird.

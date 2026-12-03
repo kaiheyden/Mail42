@@ -178,7 +178,12 @@ fun MailListScreen(model: AppModel) {
             } else {
                 ListBar(model, onMenu = { accountSheet = true })
             }
-            Box(Modifier.weight(1f)) {
+            // Die Liste verschwindet sauber an der runden weißen Kante unter dem schwarzen Streifen.
+            Box(
+                Modifier.weight(1f).background(if (model.selecting) p.list else Color.Black)
+                    .clip(RoundedCornerShape(topStart = if (model.selecting) 0.dp else 22.dp, topEnd = if (model.selecting) 0.dp else 22.dp))
+                    .background(p.list),
+            ) {
                 PullToRefreshBox(isRefreshing = model.syncing, onRefresh = { model.sync() }, modifier = Modifier.fillMaxSize()) {
                     val rows = model.rows
                     if (rows.isEmpty() && !model.loadingList) {
@@ -223,6 +228,11 @@ fun MailListScreen(model: AppModel) {
                         }
                     }
                 }
+                // Sanftes Ausblenden oben, damit keine halb abgeschnittene Zeile an der Kante steht.
+                Box(
+                    Modifier.align(Alignment.TopCenter).fillMaxWidth().height(18.dp)
+                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(p.list, p.list.copy(alpha = 0f)))),
+                )
                 if (!model.selecting) {
                     ExtendedFloatingActionButton(
                         onClick = { model.newMail() },
@@ -372,8 +382,6 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit) {
                 Icon(Icons.Outlined.Home, "Übersicht", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
             }
         }
-        // Der helle Bereich beginnt mit runden Ecken direkt unter dem schwarzen Streifen.
-        Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(p.list))
     }
 }
 
@@ -386,7 +394,7 @@ private fun ListControls(model: AppModel, onFolders: () -> Unit) {
     val p = P
         Column(
             Modifier.fillMaxWidth().background(p.list)
-                .padding(start = 16.dp, end = 8.dp, top = 0.dp, bottom = 4.dp),
+                .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val unread = model.rows.count { it.unread }

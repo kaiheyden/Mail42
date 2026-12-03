@@ -116,9 +116,12 @@ struct TitleBar: View {
                     .buttonStyle(.plain)
                     .padding(.horizontal, -4)
                     if app.page == .home || app.sections.allSatisfy({ $0.accountId == 0 }) {
-                        Wordmark(palette: p)
                         let company = app.settings.companyName.trimmingCharacters(in: .whitespaces)
-                        if !company.isEmpty {
+                        // Der Schriftzug ist das Logo: ein Klick blendet den Firmennamen ein oder aus.
+                        Button { if !company.isEmpty { app.toggleHeaderName() } } label: { Wordmark(palette: p) }
+                            .buttonStyle(.plain)
+                            .help(company.isEmpty ? "" : (app.headerName ? "Firmennamen ausblenden" : "Firmennamen einblenden"))
+                        if !company.isEmpty && app.headerName {
                             Rectangle().fill(p.separator).frame(width: 1, height: 16)
                             Text(company.uppercased()).font(Fonts.ui(11, .medium)).tracking(0.9)
                                 .foregroundColor(p.textSecondary).lineLimit(1).frame(maxWidth: 220, alignment: .leading)
@@ -156,12 +159,9 @@ struct TitleBar: View {
                     AiButton(palette: p)
                     if app.page != .home {
                         Button { app.navigate("home") } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "house").font(.system(size: 12))
-                                Text("Übersicht").font(Fonts.ui(12.5))
-                            }
-                            .foregroundColor(p.textSecondary)
-                            .padding(.horizontal, 10).frame(height: 28).contentShape(Rectangle())
+                            Image(systemName: "house").font(.system(size: 13))
+                                .foregroundColor(p.textSecondary)
+                                .frame(width: 28, height: 28).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .help("Zur Startseite")
@@ -197,26 +197,40 @@ struct AccountSwitcher: View {
         let now = current
         // Eigener Knopf mit eigenem Menü: Das Menü des Systems zeigt als Beschriftung nur Text und
         // einfache Symbole, das farbige Zeichen des Anbieters ginge dort verloren.
-        Button { showMenu() } label: {
-            HStack(spacing: 9) {
-                if let now {
-                    AccountMark(title: now.title, color: now.color, logo: now.logo,
-                                email: app.accountEmails[now.accountId] ?? "", size: 20)
-                } else {
-                    Image(systemName: "envelope").font(.system(size: 13)).foregroundColor(p.textSecondary)
+        // Standard: nur das Logo. Ein Klick aufs Logo blendet den Namen ein oder aus, der Pfeil wechselt das Konto.
+        HStack(spacing: 6) {
+            Button { app.toggleHeaderName() } label: {
+                Group {
+                    if let now {
+                        AccountMark(title: now.title, color: now.color, logo: now.logo,
+                                    email: app.accountEmails[now.accountId] ?? "", size: 20)
+                    } else {
+                        Image(systemName: "envelope").font(.system(size: 13)).foregroundColor(p.textSecondary)
+                    }
                 }
-                Text((now?.title ?? "Alle Konten").uppercased())
-                    .font(Fonts.ui(12, .medium)).tracking(2.4)
-                    .foregroundColor(p.textPrimary).lineLimit(1)
-                    .frame(maxWidth: 220, alignment: .leading).fixedSize()
-                Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundColor(p.textSecondary)
+                .frame(height: 30).contentShape(Rectangle())
             }
-            .frame(height: 30)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .help(app.headerName ? "Namen ausblenden" : "Namen einblenden")
+            Button { showMenu() } label: {
+                HStack(spacing: 8) {
+                    if app.headerName {
+                        Text((now?.title ?? "Alle Konten").uppercased())
+                            .font(Fonts.ui(12, .medium)).tracking(2.4)
+                            .foregroundColor(p.textPrimary).lineLimit(1)
+                            .frame(maxWidth: 220, alignment: .leading).fixedSize()
+                            .transition(.opacity)
+                    }
+                    Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundColor(p.textSecondary)
+                }
+                .frame(height: 30)
+                .padding(.horizontal, 3)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Konto wechseln")
+            .accessibilityLabel("Konto wechseln")
         }
-        .buttonStyle(.plain)
-        .help("Konto wechseln")
-        .accessibilityLabel("Konto wechseln")
     }
 
     private func showMenu() {
@@ -470,33 +484,46 @@ struct ToastView: View {
     }
 }
 
-/// „Deep Thought“: Ring mit 42 in der Mitte; ein Punkt kreist, solange gearbeitet wird.
+/// „Deep Thought“: Ring mit 42 in der Mitte. Beim Mailabruf dreht sich der Ring samt Punkt und glüht leicht rot.
 struct OrbitLogo: View {
     let state: OrbitState
     let palette: Palette
 
+    private static let glow = Color(red: 1.0, green: 0.27, blue: 0.23)
+
     var body: some View {
+        let busy = state == .busy
         ZStack {
-            Circle().stroke(state == .error ? palette.flag : palette.surfaceStrong, lineWidth: 1.5)
-            Text("42").font(.system(size: 8.5, weight: .bold)).foregroundColor(palette.textPrimary)
-            if state == .busy && animationsEnabled {
+            if busy && animationsEnabled {
                 TimelineView(.animation) { context in
-                    let angle = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6 * 360
-                    dot.rotationEffect(.degrees(angle))
+                    let t = context.date.timeIntervalSinceReferenceDate
+                    let angle = t.truncatingRemainder(dividingBy: 1.6) / 1.6 * 360
+                    let pulse = 0.55 + 0.25 * sin(t * 2 * .pi / 1.6)
+                    ring.rotationEffect(.degrees(angle))
+                        .shadow(color: Self.glow.opacity(pulse), radius: 5)
                 }
             } else {
-                dot
+                ring.shadow(color: busy ? Self.glow.opacity(0.6) : .clear, radius: 5)
             }
+            Text("42").font(.system(size: 8.5, weight: .bold)).foregroundColor(palette.textPrimary)
         }
         .frame(width: 20, height: 20)
     }
 
-    private var dot: some View {
-        Circle()
-            .fill(state == .busy ? palette.brand : state == .error ? palette.flag : palette.textTertiary)
-            .frame(width: 5, height: 5)
-            .offset(y: -10 + 0.75)
-            .frame(width: 20, height: 20)
+    /// Ring mit kleinem Punkt; dreht sich als Ganzes.
+    private var ring: some View {
+        let busy = state == .busy
+        let color: Color = busy ? Self.glow : state == .error ? palette.flag : palette.surfaceStrong
+        return ZStack {
+            Circle().trim(from: busy ? 0.08 : 0, to: 1)
+                .stroke(color.opacity(busy ? 0.9 : 1), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Circle()
+                .fill(busy ? Self.glow : state == .error ? palette.flag : palette.textTertiary)
+                .frame(width: 5, height: 5)
+                .offset(y: -10 + 0.75)
+        }
+        .frame(width: 20, height: 20)
     }
 }
 

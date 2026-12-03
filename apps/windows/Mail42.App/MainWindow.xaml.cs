@@ -699,19 +699,19 @@ public sealed partial class MainWindow : Window
         void Hide()
         {
             if (_accountPanelOpen) return;
-            AccountPanelHost.Opacity = 0;
+            AccountPanelHost.Visibility = Visibility.Collapsed;
             AccountCards.Children.Clear();
+            AccountPanelHost.Announce();
         }
         try
         {
             _accountPanelBoard?.Stop();
             _accountPanelBoard = null;
-            AccountPanelHost.IsHitTestVisible = open;
-            AccountPanelClose.IsEnabled = open;
             if (open)
             {
                 BuildAccountCards();
-                AccountPanelHost.Opacity = 1;
+                AccountPanelHost.Visibility = Visibility.Visible;
+                AccountPanelHost.Announce();
             }
             AccountSwitchLabel.Visibility = Ui.Visible(open);
             if (open) Ui.FadeIn(AccountSwitchLabel, 260);
@@ -746,7 +746,7 @@ public sealed partial class MainWindow : Window
         catch (Exception e)
         {
             Log.Write("Konto wählen: " + e);
-            AccountPanelHost.Opacity = open ? 1 : 0;
+            AccountPanelHost.Visibility = Ui.Visible(open);
             Hide();
         }
     }
@@ -778,20 +778,6 @@ public sealed partial class MainWindow : Window
         var plus = new FontIcon { Glyph = "\uE710", FontSize = 18, Foreground = Ui.Brush("#8E8E93") };
         AccountCards.Children.Add(AccountCard("AccountPanelAdd", "Konto hinzufügen", "Google, Microsoft, eigener Server", plus, "#8E8E93", 0, false,
             () => _ = AddAccountAsync()));
-        // Bildschirmlesern sagen, dass hier neue Karten stehen; von allein bemerken sie es nicht zuverlässig.
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            try
-            {
-                var peer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(AccountScroller);
-                peer?.InvalidatePeer();
-                peer?.RaiseAutomationEvent(Microsoft.UI.Xaml.Automation.Peers.AutomationEvents.StructureChanged);
-            }
-            catch (Exception e)
-            {
-                Log.Write("Konto wählen, Bedienhilfen: " + e.Message);
-            }
-        });
     }
 
     /// <summary>Eine Kontokarte: oben das Zeichen und die Zahl ungelesener Mails, unten Name und Adresse.</summary>

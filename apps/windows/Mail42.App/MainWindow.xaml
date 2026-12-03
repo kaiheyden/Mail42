@@ -190,9 +190,10 @@
 
         <!-- „Konto wählen“: fährt unter dem schwarzen Kopf herunter. Kontokarten mit Zeichen, Name, Adresse und der Zahl
              ungelesener Mails; die gewählte Karte leuchtet in der Farbe ihres Anbieters. Ein Klick daneben schließt es. -->
-        <!-- Bleibt immer Teil des Fensters (nur unsichtbar und nicht anklickbar), damit Bildschirmleser und Klicktests
-             die Karten zuverlässig finden, sobald es aufgeht. -->
-        <Grid x:Name="AccountPanelHost" Grid.Row="1" IsHitTestVisible="False" Opacity="0" RequestedTheme="Dark">
+        <!-- Eigener Bereich für die Bedienhilfen (PeerHost), damit Bildschirmleser und Klicktests die Karten finden. -->
+        <views:PeerHost x:Name="AccountPanelHost" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                        PeerName="Konto wählen" RequestedTheme="Dark" Visibility="Collapsed">
+          <Grid>
             <Border x:Name="AccountPanelShade" Background="#73000000" Tapped="AccountPanelShade_Tapped" />
             <Border x:Name="AccountPanel" Padding="22,6,22,18" VerticalAlignment="Top" Background="#000000" CornerRadius="0,0,26,26">
                 <Border.RenderTransform>
@@ -203,7 +204,7 @@
                         <TextBlock VerticalAlignment="Center" CharacterSpacing="220" FontSize="11" FontWeight="Medium" Foreground="#8E8E93" Text="KONTO WÄHLEN" />
                         <Button x:Name="AccountPanelClose" Width="30" Height="30" MinHeight="30" Padding="0" HorizontalAlignment="Right"
                                 AutomationProperties.AutomationId="AccountPanelClose" AutomationProperties.Name="Schließen" Background="Transparent"
-                                BorderThickness="0" Click="AccountPanelClose_Click" CornerRadius="15" IsEnabled="False" IsTabStop="False" ToolTipService.ToolTip="Schließen">
+                                BorderThickness="0" Click="AccountPanelClose_Click" CornerRadius="15" IsTabStop="False" ToolTipService.ToolTip="Schließen">
                             <FontIcon FontSize="11" Foreground="#8E8E93" Glyph="&#xE711;" />
                         </Button>
                     </Grid>
@@ -212,7 +213,8 @@
                     </ScrollViewer>
                 </StackPanel>
             </Border>
-        </Grid>
+          </Grid>
+        </views:PeerHost>
 
         <!-- Erinnerungen an Termine: Karten unten rechts über der kurzen Meldung (MainWindow.Reminders.cs). -->
         <StackPanel x:Name="Reminders" Grid.Row="1" Width="340" Margin="0,0,24,76" HorizontalAlignment="Right" VerticalAlignment="Bottom"

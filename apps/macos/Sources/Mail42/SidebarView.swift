@@ -36,6 +36,7 @@ struct SidebarView: View {
         let p = app.sidebarBlack ? Palette(app.darkTheme) : app.palette
         let collapsed = app.sidebarCollapsed
         VStack(alignment: .leading, spacing: 0) {
+            if !collapsed { SidebarAccountHeader(palette: p) }
             Button { Task { await app.compose("new") } } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "square.and.pencil").font(.system(size: 13, weight: .medium))
@@ -399,5 +400,48 @@ struct FolderDrop: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+
+/// Oben in der Seitenleiste: Logo, Kontoname und Adresse. Der Name gleitet beim Aufklappen weich von links herein
+/// (im seriösen Modus steht er sofort da).
+struct SidebarAccountHeader: View {
+    let palette: Palette
+    @EnvironmentObject var app: AppModel
+    @State private var shown = false
+
+    var body: some View {
+        let p = palette
+        let now = AccountSwitcher.current(app)
+        let email = now.map { app.accountEmails[$0.accountId] ?? "" } ?? ""
+        HStack(spacing: 10) {
+            if let now {
+                AccountMark(title: now.title, color: now.color, logo: now.logo, email: email, size: 22)
+            } else {
+                Image(systemName: "tray.2").font(.system(size: 14)).foregroundColor(p.textSecondary).frame(width: 22)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text((now?.title ?? "Alle Konten").uppercased())
+                    .font(Fonts.ui(11.5, .semibold)).tracking(2.2)
+                    .foregroundColor(p.textPrimary).lineLimit(1)
+                if !email.isEmpty {
+                    Text(email).font(Fonts.ui(11)).foregroundColor(p.textSecondary).lineLimit(1).truncationMode(.middle)
+                }
+            }
+            .opacity(shown ? 1 : 0)
+            .offset(x: shown ? 0 : -14)
+            Spacer(minLength: 0)
+        }
+        .padding(EdgeInsets(top: 12, leading: 14, bottom: 4, trailing: 12))
+        .onAppear {
+            if animationsEnabled && app.playful {
+                shown = false
+                withAnimation(.easeOut(duration: 0.45).delay(0.14)) { shown = true }
+            } else {
+                shown = true
+            }
+        }
+        .onDisappear { shown = false }
     }
 }

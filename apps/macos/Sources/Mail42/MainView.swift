@@ -101,11 +101,6 @@ struct TitleBar: View {
             WindowDragArea()
             HStack(spacing: 0) {
                 HStack(spacing: 12) {
-                    if app.page != .home {
-                        IconButton(icon: "sidebar.left", tip: "Seitenleiste ein- oder ausklappen (⌘⇧S)", palette: p, size: 14) {
-                            app.toggleSidebar()
-                        }
-                    }
                     // Wer auf die 42 klickt, findet ein kleines Spiel. Absichtlich ohne Hinweis.
                     // Als echter Knopf: Ein bloßer Tipp in der Titelleiste wird vom Mac sonst als Fenster-Ziehen gedeutet.
                     Button { app.openGame() } label: {
@@ -175,7 +170,7 @@ struct TitleBar: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
-        .frame(height: 48)
+        .frame(height: 42)
         .background(Color.black)
         .environment(\.colorScheme, .dark)
     }
@@ -195,61 +190,40 @@ struct AccountSwitcher: View {
     var body: some View {
         let p = palette
         let now = current
-        // Eigener Knopf mit eigenem Menü: Das Menü des Systems zeigt als Beschriftung nur Text und
-        // einfache Symbole, das farbige Zeichen des Anbieters ginge dort verloren.
-        // Standard: nur das Logo. Ein Klick aufs Logo blendet den Namen ein oder aus, der Pfeil wechselt das Konto.
-        HStack(spacing: 6) {
-            Button { app.toggleHeaderName() } label: {
-                Group {
-                    if let now {
-                        AccountMark(title: now.title, color: now.color, logo: now.logo,
-                                    email: app.accountEmails[now.accountId] ?? "", size: 20)
-                    } else {
-                        Image(systemName: "envelope").font(.system(size: 13)).foregroundColor(p.textSecondary)
-                    }
+        // Nur das Logo (Kai, 03.12.2026): Ein Klick öffnet oder schließt die Ordner. Der Kontoname steht dann
+        // oben in der Seitenleiste und gleitet dort herein. Rechtsklick wechselt das Konto.
+        Button { app.toggleSidebar() } label: {
+            Group {
+                if let now {
+                    AccountMark(title: now.title, color: now.color, logo: now.logo,
+                                email: app.accountEmails[now.accountId] ?? "", size: 20)
+                } else {
+                    Image(systemName: "envelope").font(.system(size: 13)).foregroundColor(p.textSecondary)
                 }
-                .frame(height: 30).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .help(app.headerName ? "Namen ausblenden" : "Namen einblenden")
-            Button { showMenu() } label: {
-                HStack(spacing: 8) {
-                    if app.headerName {
-                        Text((now?.title ?? "Alle Konten").uppercased())
-                            .font(Fonts.ui(12, .medium)).tracking(2.4)
-                            .foregroundColor(p.textPrimary).lineLimit(1)
-                            .frame(maxWidth: 220, alignment: .leading).fixedSize()
-                            .transition(.opacity)
-                    }
-                    Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundColor(p.textSecondary)
-                }
-                .frame(height: 30)
-                .padding(.horizontal, 3)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Konto wechseln")
-            .accessibilityLabel("Konto wechseln")
+            .frame(width: 30, height: 30).contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .help(app.sidebarCollapsed ? "Ordner zeigen (Rechtsklick: Konto wechseln)" : "Ordner ausblenden (Rechtsklick: Konto wechseln)")
+        .contextMenu {
+            Button("Alle Konten") { app.navigate("all-inboxes") }
+            Divider()
+            ForEach(accounts, id: \.accountId) { section in
+                Button((current?.accountId == section.accountId ? "✓ " : "") + section.title) {
+                    if let inbox = section.items.first { app.navigate(inbox.key) }
+                }
+            }
+            Divider()
+            Button("Konto hinzufügen …") { app.sheet = .addAccount }
+        }
+        .accessibilityLabel("Ordner zeigen oder ausblenden")
     }
 
-    private func showMenu() {
-        let menu = NSMenu()
-        menu.addItem(ActionItem("Alle Konten") { app.navigate("all-inboxes") })
-        menu.addItem(.separator())
-        for section in accounts {
-            let item = ActionItem(section.title) {
-                if let inbox = section.items.first { app.navigate(inbox.key) }
-            }
-            if current?.accountId == section.accountId { item.state = .on }
-            menu.addItem(item)
-        }
-        menu.addItem(.separator())
-        menu.addItem(ActionItem("Konto hinzufügen …") { app.sheet = .addAccount })
-        guard let window = NSApp.keyWindow, let view = window.contentView else { return }
-        let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        menu.popUp(positioning: nil, at: NSPoint(x: point.x - 20, y: point.y - 12), in: view)
+    /// Das Konto, in dem gerade ein Ordner offen ist (nil: alle Konten).
+    static func current(_ app: AppModel) -> SidebarSection? {
+        app.sections.filter { $0.accountId != 0 }.first { section in section.items.contains { $0.key == app.currentKey } }
     }
+
 }
 
 /// Menüeintrag, der beim Wählen einfach einen Block ausführt.

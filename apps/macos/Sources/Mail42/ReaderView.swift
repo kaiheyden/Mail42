@@ -298,17 +298,23 @@ struct EventHintBar: View {
     var body: some View {
         let p = palette
         HStack(spacing: 11) {
-            Image(systemName: hint.entered ? "checkmark" : "calendar.badge.plus")
+            // Die KI fragt direkt (Kai, 03.12.2026): „Termin gefunden. Soll ich ihn eintragen?“
+            Image(systemName: hint.entered ? "checkmark" : "sparkles")
                 .font(.system(size: 14))
                 .foregroundColor(hint.entered ? p.textSecondary : p.accent)
-            VStack(alignment: .leading, spacing: 1) {
-                (Text(hint.entered ? hint.headline : hint.whenLabel).font(Fonts.ui(13, .semibold)).foregroundColor(p.textPrimary)
-                 + Text("  ·  " + (hint.entered ? hint.whenLabel : hint.headline)).font(Fonts.ui(13)).foregroundColor(p.textSecondary))
-                    .lineLimit(1).truncationMode(.tail)
-                if !hint.entered {
+            VStack(alignment: .leading, spacing: 2) {
+                if hint.entered {
+                    (Text(hint.headline).font(Fonts.ui(13, .semibold)).foregroundColor(p.textPrimary)
+                     + Text("  ·  " + hint.whenLabel).font(Fonts.ui(13)).foregroundColor(p.textSecondary))
+                        .lineLimit(1).truncationMode(.tail)
+                } else {
+                    Text("Termin gefunden. Soll ich ihn in deinen Kalender eintragen?")
+                        .font(Fonts.ui(13, .semibold)).foregroundColor(p.textPrimary)
+                        .lineLimit(1).truncationMode(.tail)
                     let conflict = !hint.conflict.isEmpty
-                    Text(conflict ? hint.conflict : "„\(hint.quote)“")
-                        .font(Fonts.ui(12)).foregroundColor(conflict ? p.danger : p.textTertiary)
+                    (Text(hint.whenLabel).foregroundColor(p.textSecondary)
+                     + Text("  ·  " + (conflict ? hint.conflict : hint.headline)).foregroundColor(conflict ? p.danger : p.textTertiary))
+                        .font(Fonts.ui(12))
                         .lineLimit(1).truncationMode(.tail)
                         .help(hint.quote.isEmpty ? "" : "„\(hint.quote)“")
                 }
@@ -317,17 +323,11 @@ struct EventHintBar: View {
             if hint.entered {
                 pill("Öffnen", strong: false) { await open() }
             } else {
-                pill("Eintragen", strong: true) { await enter() }
+                pill("Ja, eintragen", strong: true) { await enter() }
                 pill("Anpassen", strong: false) { await adjust() }
                     .help("Vor dem Eintragen Zeit, Titel oder Ort ändern")
-                Button { run { await dismiss() } } label: {
-                    Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundColor(p.textSecondary)
-                        .frame(width: 28, height: 28).contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .disabled(busy)
-                .help("Nicht eintragen und bei dieser Mail nicht mehr fragen")
-                .accessibilityLabel("Nicht eintragen")
+                pill("Nein", strong: false) { await dismiss() }
+                    .help("Nicht eintragen und bei dieser Mail nicht mehr fragen")
             }
         }
         .padding(EdgeInsets(top: 9, leading: 14, bottom: 9, trailing: 8))

@@ -17,23 +17,31 @@ struct MailView: View {
             HStack(spacing: 0) {
                 MailListView(model: model)
                     .frame(width: width)
-                // Trennlinie zum Ziehen: Breite der Liste anpassen, Doppelklick stellt den Standard wieder her.
+                // Feine Linie; der Griff zum Ziehen liegt als breitere Fläche darüber.
+                Rectangle().fill(p.separator).frame(width: 1)
+                ReaderView(model: model.reader, palette: p, inWindow: false, moveTargets: moveTargetsForSelection)
+            }
+            .overlay(alignment: .topLeading) {
+                // Griff: 14 Punkt breite Trefferfläche, sichtbare Griffmarke, Doppelpfeil als Mauszeiger.
+                // Gezogen wird im Fensterraster, damit die Linie der Maus ohne Ruckeln folgt.
+                let active = splitterHover || dragStart != nil
                 ZStack {
-                    Rectangle().fill(splitterHover || dragStart != nil ? p.accent : p.separator)
-                        .frame(width: splitterHover || dragStart != nil ? 2 : 1)
+                    ResizeCursorArea()
+                    Rectangle().fill(active ? p.accent : Color.clear).frame(width: 2)
+                    Capsule()
+                        .fill(active ? p.accent : p.textTertiary.opacity(0.55))
+                        .frame(width: 4, height: 34)
+                        .overlay(Capsule().stroke(p.background, lineWidth: 1))
                 }
-                .frame(width: 9)
-                .padding(.horizontal, -4)
+                .frame(width: 14, height: geo.size.height)
                 .contentShape(Rectangle())
-                .zIndex(1)
-                .onHover { inside in
-                    splitterHover = inside
-                    if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
-                }
+                .offset(x: width - 6.5)
+                .onHover { splitterHover = $0 }
                 .gesture(
-                    DragGesture(minimumDistance: 1)
+                    DragGesture(minimumDistance: 0, coordinateSpace: .global)
                         .onChanged { value in
                             if dragStart == nil { dragStart = width }
+                            NSCursor.resizeLeftRight.set()
                             model.listWidth = min(max((dragStart ?? width) + value.translation.width, MailListModel.minListWidth), maxList)
                         }
                         .onEnded { _ in
@@ -45,8 +53,7 @@ struct MailView: View {
                     model.listWidth = app.lightTheme.metrics.listWidth
                     model.saveListWidth()
                 })
-                .help("Ziehen, um die Breite zu ändern")
-                ReaderView(model: model.reader, palette: p, inWindow: false, moveTargets: moveTargetsForSelection)
+                .help("Ziehen, um die Breite zu ändern. Doppelklick stellt die Standardbreite wieder her.")
             }
         }
     }
@@ -55,6 +62,20 @@ struct MailView: View {
         guard let first = model.selectedRows.first else { return [] }
         return model.moveTargets[first.row.accountId] ?? []
     }
+}
+
+/// Legt über die ganze Fläche den Doppelpfeil als Mauszeiger, ohne selbst Klicks abzufangen.
+private struct ResizeCursorArea: NSViewRepresentable {
+    final class Area: NSView {
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func setFrameSize(_ newSize: NSSize) {
+            super.setFrameSize(newSize)
+            window?.invalidateCursorRects(for: self)
+        }
+    }
+    func makeNSView(context: Context) -> Area { Area() }
+    func updateNSView(_ view: Area, context: Context) { view.window?.invalidateCursorRects(for: view) }
 }
 
 struct MailListView: View {

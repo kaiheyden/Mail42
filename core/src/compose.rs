@@ -552,6 +552,54 @@ pub(crate) fn invitation_reply(
         .map_err(|e| invalid(format!("Die Antwort lässt sich so nicht bauen: {e}")))
 }
 
+/// Eine Einladung, ihre Aktualisierung oder Absage an die Teilnehmer: Text für alle, dazu der Termin
+/// als Kalenderteil, den Outlook, Thunderbird und andere als Einladung erkennen.
+pub(crate) fn calendar_mail(
+    account: &AccountRow,
+    to: &[(String, String)],
+    subject: &str,
+    text: &str,
+    calendar: &str,
+    method: &str,
+) -> Result<Message> {
+    let from_address: lettre::Address = account.email.parse().map_err(|_| {
+        invalid(format!(
+            "Die Adresse des Kontos stimmt nicht: {}",
+            account.email
+        ))
+    })?;
+    let from_name = if account.name.trim().is_empty() || account.name.contains('@') {
+        None
+    } else {
+        Some(account.name.trim().to_string())
+    };
+    let calendar_type =
+        ContentType::parse(&format!("text/calendar; method={method}; charset=UTF-8"))
+            .map_err(|e| invalid(format!("Kalenderteil: {e}")))?;
+    let mut builder = Message::builder()
+        .from(Mailbox::new(from_name, from_address))
+        .message_id(None)
+        .subject(subject);
+    for (name, email) in to {
+        let address: lettre::Address = email
+            .parse()
+            .map_err(|_| invalid(format!("„{email}“ ist keine Mailadresse.")))?;
+        let name = Some(name.trim().to_string()).filter(|n| !n.is_empty());
+        builder = builder.to(Mailbox::new(name, address));
+    }
+    builder
+        .multipart(
+            MultiPart::alternative()
+                .singlepart(SinglePart::plain(text.to_string()))
+                .singlepart(
+                    SinglePart::builder()
+                        .header(calendar_type)
+                        .body(calendar.to_string()),
+                ),
+        )
+        .map_err(|e| invalid(format!("Die Einladung lässt sich so nicht bauen: {e}")))
+}
+
 /// Verschickt die Mail über den Postausgangsserver des Kontos.
 pub(crate) fn send_smtp(
     account: &AccountRow,

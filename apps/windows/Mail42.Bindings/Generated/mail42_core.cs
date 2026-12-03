@@ -1003,6 +1003,38 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1083,6 +1115,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_calendar_accounts(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_calendar_agenda(IntPtr @ptr,uint @days,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1092,6 +1128,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_calendar_today(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_calendar_week(IntPtr @ptr,long @start,uint @days,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1108,6 +1148,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_check_update(IntPtr @ptr,RustBuffer @currentVersion,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_connect_account_calendar(IntPtr @ptr,long @accountId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1135,7 +1179,19 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_delete_event_and_cancel(IntPtr @ptr,long @eventId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_delete_messages(IntPtr @ptr,RustBuffer @messageIds,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_delete_occurrence(IntPtr @ptr,long @eventId,long @start,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_delete_occurrence_and_cancel(IntPtr @ptr,long @eventId,long @start,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1143,7 +1199,15 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_dismiss_event_hint(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_download_update(IntPtr @ptr,RustBuffer @currentVersion,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_due_reminders(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1152,6 +1216,18 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_edit_event(IntPtr @ptr,long @eventId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_edit_occurrence(IntPtr @ptr,long @eventId,long @start,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_edit_series(IntPtr @ptr,long @eventId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_enter_event_hint(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1200,6 +1276,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_messages(IntPtr @ptr,RustBuffer @mailboxKey,RustBuffer @search,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_move_event(IntPtr @ptr,long @eventId,long @start,long @newStart,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1307,6 +1387,14 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_reminder_choices(IntPtr @ptr,int @current,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_reminder_done(IntPtr @ptr,long @eventId,long @start,uint @againMinutes,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_remove_account(IntPtr @ptr,long @accountId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1343,11 +1431,19 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_save_event_and_invite(IntPtr @ptr,RustBuffer @draft,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_save_settings(IntPtr @ptr,RustBuffer @settings,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_save_snippet(IntPtr @ptr,RustBuffer @snippet,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_search_events(IntPtr @ptr,RustBuffer @query,uint @limit,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1831,6 +1927,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_calendar_accounts(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_calendar_agenda(
     );
 
@@ -1840,6 +1940,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_calendar_today(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_calendar_week(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1856,6 +1960,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_check_update(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_connect_account_calendar(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1883,7 +1991,19 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_delete_event_and_cancel(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_delete_messages(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_delete_occurrence(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_delete_occurrence_and_cancel(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1891,7 +2011,15 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_dismiss_event_hint(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_download_update(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_due_reminders(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1900,6 +2028,18 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_edit_event(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_edit_occurrence(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_edit_series(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_enter_event_hint(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1948,6 +2088,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_messages(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_move_event(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2055,6 +2199,14 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_reminder_choices(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_reminder_done(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_remove_account(
     );
 
@@ -2091,11 +2243,19 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_save_event_and_invite(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_save_settings(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_save_snippet(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_search_events(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2401,6 +2561,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_calendar_accounts();
+            if (checksum != 62477) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_calendar_accounts` checksum `62477`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_calendar_agenda();
             if (checksum != 19384) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_calendar_agenda` checksum `19384`, library returned `{checksum}`");
@@ -2416,6 +2582,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_calendar_today();
             if (checksum != 3744) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_calendar_today` checksum `3744`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_calendar_week();
+            if (checksum != 28007) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_calendar_week` checksum `28007`, library returned `{checksum}`");
             }
         }
         {
@@ -2440,6 +2612,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_check_update();
             if (checksum != 29959) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_check_update` checksum `29959`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_connect_account_calendar();
+            if (checksum != 59543) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_connect_account_calendar` checksum `59543`, library returned `{checksum}`");
             }
         }
         {
@@ -2479,9 +2657,27 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_delete_event_and_cancel();
+            if (checksum != 30535) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_delete_event_and_cancel` checksum `30535`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_delete_messages();
             if (checksum != 57994) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_delete_messages` checksum `57994`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_delete_occurrence();
+            if (checksum != 61312) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_delete_occurrence` checksum `61312`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_delete_occurrence_and_cancel();
+            if (checksum != 46535) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_delete_occurrence_and_cancel` checksum `46535`, library returned `{checksum}`");
             }
         }
         {
@@ -2491,9 +2687,21 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_dismiss_event_hint();
+            if (checksum != 28246) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_dismiss_event_hint` checksum `28246`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_download_update();
             if (checksum != 9959) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_download_update` checksum `9959`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_due_reminders();
+            if (checksum != 47540) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_due_reminders` checksum `47540`, library returned `{checksum}`");
             }
         }
         {
@@ -2506,6 +2714,24 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_edit_event();
             if (checksum != 34960) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_edit_event` checksum `34960`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_edit_occurrence();
+            if (checksum != 33813) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_edit_occurrence` checksum `33813`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_edit_series();
+            if (checksum != 51792) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_edit_series` checksum `51792`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_enter_event_hint();
+            if (checksum != 13077) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_enter_event_hint` checksum `13077`, library returned `{checksum}`");
             }
         }
         {
@@ -2578,6 +2804,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_messages();
             if (checksum != 802) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_messages` checksum `802`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_move_event();
+            if (checksum != 19134) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_move_event` checksum `19134`, library returned `{checksum}`");
             }
         }
         {
@@ -2737,6 +2969,18 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_reminder_choices();
+            if (checksum != 19372) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_reminder_choices` checksum `19372`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_reminder_done();
+            if (checksum != 45280) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_reminder_done` checksum `45280`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_remove_account();
             if (checksum != 2895) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_remove_account` checksum `2895`, library returned `{checksum}`");
@@ -2786,8 +3030,14 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_save_event();
-            if (checksum != 34989) {
-                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_save_event` checksum `34989`, library returned `{checksum}`");
+            if (checksum != 61450) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_save_event` checksum `61450`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_save_event_and_invite();
+            if (checksum != 8819) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_save_event_and_invite` checksum `8819`, library returned `{checksum}`");
             }
         }
         {
@@ -2800,6 +3050,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_save_snippet();
             if (checksum != 9622) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_save_snippet` checksum `9622`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_search_events();
+            if (checksum != 29292) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_search_events` checksum `29292`, library returned `{checksum}`");
             }
         }
         {
@@ -3399,6 +3655,12 @@ public interface IMailEngine {
     /// </summary>
     string BuildSignature(SignatureAnswers @answers);
     /// <summary>
+    /// Mailkonten, deren Kalender und Kontakte sich mit einem Klick verbinden lassen, weil der Anbieter
+    /// sie über dieselbe Anmeldung herausgibt (zurzeit Google) und sie noch nicht verbunden sind.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<Account> CalendarAccounts();
+    /// <summary>
     /// Die nächsten `days` Tage, nur Tage mit Terminen.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -3413,6 +3675,12 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     CalendarMonth CalendarToday();
+    /// <summary>
+    /// Die Wochen- oder Tagesansicht mit Stundenraster. `start` ist ein Zeitpunkt am gewünschten Tag
+    /// (0 = heute). `days` = 1 zeigt genau diesen Tag, 5 die Arbeitswoche und 7 die ganze Woche ab Montag.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    CalendarWeek CalendarWeek(long @start, uint @days);
     /// <exception cref="Mail42Exception"></exception>
     List<CalendarInfo> Calendars();
     /// <summary>
@@ -3430,6 +3698,11 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     UpdateInfo CheckUpdate(string @currentVersion);
+    /// <summary>
+    /// Verbindet Kalender und Kontakte eines Mailkontos über dessen Anmeldung und holt alles einmal.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    DavConnection ConnectAccountCalendar(long @accountId);
     /// <summary>
     /// Der Absender dieser Mail als Kontakt: der vorhandene Eintrag, sonst ein Vorschlag zum Speichern (`id` 0).
     /// </summary>
@@ -3454,20 +3727,49 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     void DeleteEvent(long @eventId);
     /// <summary>
+    /// Löscht den Termin. Hat man selbst dazu eingeladen, bekommen die Teilnehmer eine Absage.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    SendOutcome DeleteEventAndCancel(long @eventId);
+    /// <summary>
     /// In den Papierkorb legen. Was schon im Papierkorb liegt, wird endgültig gelöscht.
     /// Lokal sofort sichtbar; der Server folgt nach wenigen Sekunden, bis dahin
     /// nimmt [`MailEngine::undo_move`] alles zurück.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     MoveOutcome DeleteMessages(List<long> @messageIds);
+    /// <summary>
+    /// Löscht nur diesen einen Termin einer Serie.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void DeleteOccurrence(long @eventId, long @start);
+    /// <summary>
+    /// Löscht einen einzelnen Termin einer Serie; die Serie selbst bleibt. Hat man selbst dazu eingeladen,
+    /// bekommen die Teilnehmer eine Absage nur für diesen einen Termin.
+    /// `event_id` ist die Serie (oder ein schon einzeln geänderter Termin), `start` der Beginn des Termins.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    SendOutcome DeleteOccurrenceAndCancel(long @eventId, long @start);
     /// <exception cref="Mail42Exception"></exception>
     void DeleteSnippet(string @id);
+    /// <summary>
+    /// Die Frage zu dieser Mail nicht mehr zeigen: weil sie nicht passt, oder weil der Termin nach dem
+    /// Anpassen von Hand gespeichert wurde.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void DismissEventHint(long @messageId);
     /// <summary>
     /// Lädt die freigegebene Version, prüft sie gegen die Unterschrift und liefert den Pfad der
     /// Installationsdatei. Die App startet sie und beendet sich.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     string DownloadUpdate(string @currentVersion);
+    /// <summary>
+    /// Erinnerungen an Termine, die jetzt fällig sind. Die Oberfläche fragt das etwa jede halbe Minute ab,
+    /// zeigt sie und meldet jede mit `reminder_done` als gesehen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<Reminder> DueReminders();
     /// <summary>
     /// Öffnet einen gespeicherten Entwurf zum Weiterschreiben.
     /// </summary>
@@ -3478,6 +3780,23 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     EventDraft EditEvent(long @eventId);
+    /// <summary>
+    /// Nur dieser eine Termin einer Serie zum Bearbeiten: `start` ist sein Beginn, wie ihn die Ansicht
+    /// zeigt. Beim Speichern ersetzt er dieses eine Vorkommen, die Serie bleibt.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    EventDraft EditOccurrence(long @eventId, long @start);
+    /// <summary>
+    /// Die ganze Serie zum Bearbeiten, auch wenn `event_id` einer ihrer einzeln geänderten Termine ist.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    EventDraft EditSeries(long @eventId);
+    /// <summary>
+    /// Trägt den Termin, nach dem die Mail fragt, so in den Kalender ein, wie Mail42 ihn erkannt hat.
+    /// Gibt die Frage in ihrem neuen Zustand zurück („Im Kalender eingetragen“).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    EventHint EnterEventHint(long @messageId);
     /// <summary>
     /// Macht aus einer Mail einen Terminvorschlag: Betreff als Titel und das Datum, das im Text steht.
     /// Gespeichert wird erst mit [`MailEngine::save_event`].
@@ -3531,6 +3850,12 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     List<MessageRow> Messages(string @mailboxKey, string? @search);
+    /// <summary>
+    /// Verschiebt einen Termin auf einen neuen Beginn, die Dauer bleibt (Ziehen mit der Maus oder dem Finger).
+    /// Bei einer Serie wandert nur der eine Termin, der bei `start` beginnt. Teilnehmer bekommen die Änderung.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    SendOutcome MoveEvent(long @eventId, long @start, long @newStart);
     /// <summary>
     /// In einen bestimmten Ordner verschieben (`folder:<id>` aus der Seitenleiste).
     /// </summary>
@@ -3664,6 +3989,15 @@ public interface IMailEngine {
     /// Verschobenes und Gelöschtes folgt erst nach der Bedenkzeit für „Rückgängig“.
     /// </summary>
     SyncReport PushChanges();
+    /// <summary>
+    /// Die Auswahl „Erinnerung“ für einen Termin, der gerade `current` Minuten eingestellt hat.
+    /// </summary>
+    List<ReminderChoice> ReminderChoices(int @current);
+    /// <summary>
+    /// Eine Erinnerung ist gesehen. `again_minutes` > 0: in so vielen Minuten noch einmal erinnern.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void ReminderDone(long @eventId, long @start, uint @againMinutes);
     /// <exception cref="Mail42Exception"></exception>
     void RemoveAccount(long @accountId);
     /// <summary>
@@ -3703,10 +4037,18 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     Draft SaveDraft(Draft @draft);
     /// <summary>
-    /// Speichert den Termin und gibt seine Nummer zurück.
+    /// Speichert den Termin und gibt seine Nummer zurück. Einladungen gehen dabei nicht raus;
+    /// dafür ist [`MailEngine::save_event_and_invite`] da.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     long SaveEvent(EventDraft @draft);
+    /// <summary>
+    /// Speichert den Termin und schreibt den Teilnehmern: neue bekommen die Einladung, bei geänderter
+    /// Zeit, geändertem Ort oder Titel alle die Aktualisierung, Ausgeladene eine Absage.
+    /// Ohne Teilnehmer ist es dasselbe wie [`MailEngine::save_event`].
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    SendOutcome SaveEventAndInvite(EventDraft @draft);
     /// <exception cref="Mail42Exception"></exception>
     void SaveSettings(AppSettings @settings);
     /// <summary>
@@ -3714,6 +4056,12 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     TextSnippet SaveSnippet(TextSnippet @snippet);
+    /// <summary>
+    /// Sucht Termine nach Titel, Ort, Notizen und Teilnehmern. Bevorstehendes zuerst, dann Vergangenes;
+    /// eine Serie steht einmal da, mit ihrem nächsten Termin.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<CalendarEvent> SearchEvents(string @query, uint @limit);
     /// <summary>
     /// Verschickt den Entwurf. Die Kopie landet in „Gesendet“, die Ursprungsmail gilt als beantwortet.
     /// </summary>
@@ -4195,6 +4543,19 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Mailkonten, deren Kalender und Kontakte sich mit einem Klick verbinden lassen, weil der Anbieter
+    /// sie über dieselbe Anmeldung herausgibt (zurzeit Google) und sie noch nicht verbunden sind.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<Account> CalendarAccounts() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeAccount.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_calendar_accounts(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Die nächsten `days` Tage, nur Tage mit Terminen.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -4226,6 +4587,19 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeCalendarMonth.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_calendar_today(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Die Wochen- oder Tagesansicht mit Stundenraster. `start` ist ein Zeitpunkt am gewünschten Tag
+    /// (0 = heute). `days` = 1 zeigt genau diesen Tag, 5 die Arbeitswoche und 7 die ganze Woche ab Montag.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public CalendarWeek CalendarWeek(long @start, uint @days) {
+        return CallWithPointer(thisPtr => FfiConverterTypeCalendarWeek.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_calendar_week(thisPtr, FfiConverterInt64.INSTANCE.Lower(@start), FfiConverterUInt32.INSTANCE.Lower(@days), ref _status)
 )));
     }
     
@@ -4271,6 +4645,18 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeUpdateInfo.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_check_update(thisPtr, FfiConverterString.INSTANCE.Lower(@currentVersion), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Verbindet Kalender und Kontakte eines Mailkontos über dessen Anmeldung und holt alles einmal.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public DavConnection ConnectAccountCalendar(long @accountId) {
+        return CallWithPointer(thisPtr => FfiConverterTypeDavConnection.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_connect_account_calendar(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), ref _status)
 )));
     }
     
@@ -4343,6 +4729,18 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Löscht den Termin. Hat man selbst dazu eingeladen, bekommen die Teilnehmer eine Absage.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public SendOutcome DeleteEventAndCancel(long @eventId) {
+        return CallWithPointer(thisPtr => FfiConverterTypeSendOutcome.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_delete_event_and_cancel(thisPtr, FfiConverterInt64.INSTANCE.Lower(@eventId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// In den Papierkorb legen. Was schon im Papierkorb liegt, wird endgültig gelöscht.
     /// Lokal sofort sichtbar; der Server folgt nach wenigen Sekunden, bis dahin
     /// nimmt [`MailEngine::undo_move`] alles zurück.
@@ -4352,6 +4750,33 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeMoveOutcome.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_delete_messages(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@messageIds), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Löscht nur diesen einen Termin einer Serie.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void DeleteOccurrence(long @eventId, long @start) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_delete_occurrence(thisPtr, FfiConverterInt64.INSTANCE.Lower(@eventId), FfiConverterInt64.INSTANCE.Lower(@start), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Löscht einen einzelnen Termin einer Serie; die Serie selbst bleibt. Hat man selbst dazu eingeladen,
+    /// bekommen die Teilnehmer eine Absage nur für diesen einen Termin.
+    /// `event_id` ist die Serie (oder ein schon einzeln geänderter Termin), `start` der Beginn des Termins.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public SendOutcome DeleteOccurrenceAndCancel(long @eventId, long @start) {
+        return CallWithPointer(thisPtr => FfiConverterTypeSendOutcome.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_delete_occurrence_and_cancel(thisPtr, FfiConverterInt64.INSTANCE.Lower(@eventId), FfiConverterInt64.INSTANCE.Lower(@start), ref _status)
 )));
     }
     
@@ -4367,6 +4792,20 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Die Frage zu dieser Mail nicht mehr zeigen: weil sie nicht passt, oder weil der Termin nach dem
+    /// Anpassen von Hand gespeichert wurde.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void DismissEventHint(long @messageId) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_dismiss_event_hint(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
     /// Lädt die freigegebene Version, prüft sie gegen die Unterschrift und liefert den Pfad der
     /// Installationsdatei. Die App startet sie und beendet sich.
     /// </summary>
@@ -4375,6 +4814,19 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_download_update(thisPtr, FfiConverterString.INSTANCE.Lower(@currentVersion), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Erinnerungen an Termine, die jetzt fällig sind. Die Oberfläche fragt das etwa jede halbe Minute ab,
+    /// zeigt sie und meldet jede mit `reminder_done` als gesehen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<Reminder> DueReminders() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeReminder.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_due_reminders(thisPtr,  ref _status)
 )));
     }
     
@@ -4399,6 +4851,44 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeEventDraft.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_edit_event(thisPtr, FfiConverterInt64.INSTANCE.Lower(@eventId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Nur dieser eine Termin einer Serie zum Bearbeiten: `start` ist sein Beginn, wie ihn die Ansicht
+    /// zeigt. Beim Speichern ersetzt er dieses eine Vorkommen, die Serie bleibt.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public EventDraft EditOccurrence(long @eventId, long @start) {
+        return CallWithPointer(thisPtr => FfiConverterTypeEventDraft.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_edit_occurrence(thisPtr, FfiConverterInt64.INSTANCE.Lower(@eventId), FfiConverterInt64.INSTANCE.Lower(@start), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Die ganze Serie zum Bearbeiten, auch wenn `event_id` einer ihrer einzeln geänderten Termine ist.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public EventDraft EditSeries(long @eventId) {
+        return CallWithPointer(thisPtr => FfiConverterTypeEventDraft.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_edit_series(thisPtr, FfiConverterInt64.INSTANCE.Lower(@eventId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Trägt den Termin, nach dem die Mail fragt, so in den Kalender ein, wie Mail42 ihn erkannt hat.
+    /// Gibt die Frage in ihrem neuen Zustand zurück („Im Kalender eingetragen“).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public EventHint EnterEventHint(long @messageId) {
+        return CallWithPointer(thisPtr => FfiConverterTypeEventHint.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_enter_event_hint(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
 )));
     }
     
@@ -4536,6 +5026,19 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterSequenceTypeMessageRow.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_messages(thisPtr, FfiConverterString.INSTANCE.Lower(@mailboxKey), FfiConverterOptionalString.INSTANCE.Lower(@search), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Verschiebt einen Termin auf einen neuen Beginn, die Dauer bleibt (Ziehen mit der Maus oder dem Finger).
+    /// Bei einer Serie wandert nur der eine Termin, der bei `start` beginnt. Teilnehmer bekommen die Änderung.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public SendOutcome MoveEvent(long @eventId, long @start, long @newStart) {
+        return CallWithPointer(thisPtr => FfiConverterTypeSendOutcome.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_move_event(thisPtr, FfiConverterInt64.INSTANCE.Lower(@eventId), FfiConverterInt64.INSTANCE.Lower(@start), FfiConverterInt64.INSTANCE.Lower(@newStart), ref _status)
 )));
     }
     
@@ -4857,6 +5360,30 @@ public class MailEngine : IMailEngine, IDisposable {
     }
     
     
+    /// <summary>
+    /// Die Auswahl „Erinnerung“ für einen Termin, der gerade `current` Minuten eingestellt hat.
+    /// </summary>
+    public List<ReminderChoice> ReminderChoices(int @current) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeReminderChoice.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_reminder_choices(thisPtr, FfiConverterInt32.INSTANCE.Lower(@current), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Eine Erinnerung ist gesehen. `again_minutes` > 0: in so vielen Minuten noch einmal erinnern.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void ReminderDone(long @eventId, long @start, uint @againMinutes) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_reminder_done(thisPtr, FfiConverterInt64.INSTANCE.Lower(@eventId), FfiConverterInt64.INSTANCE.Lower(@start), FfiConverterUInt32.INSTANCE.Lower(@againMinutes), ref _status)
+));
+    }
+    
+    
+    
     /// <exception cref="Mail42Exception"></exception>
     public void RemoveAccount(long @accountId) {
         CallWithPointer(thisPtr =>
@@ -4956,13 +5483,28 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
-    /// Speichert den Termin und gibt seine Nummer zurück.
+    /// Speichert den Termin und gibt seine Nummer zurück. Einladungen gehen dabei nicht raus;
+    /// dafür ist [`MailEngine::save_event_and_invite`] da.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     public long SaveEvent(EventDraft @draft) {
         return CallWithPointer(thisPtr => FfiConverterInt64.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_save_event(thisPtr, FfiConverterTypeEventDraft.INSTANCE.Lower(@draft), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Speichert den Termin und schreibt den Teilnehmern: neue bekommen die Einladung, bei geänderter
+    /// Zeit, geändertem Ort oder Titel alle die Aktualisierung, Ausgeladene eine Absage.
+    /// Ohne Teilnehmer ist es dasselbe wie [`MailEngine::save_event`].
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public SendOutcome SaveEventAndInvite(EventDraft @draft) {
+        return CallWithPointer(thisPtr => FfiConverterTypeSendOutcome.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_save_event_and_invite(thisPtr, FfiConverterTypeEventDraft.INSTANCE.Lower(@draft), ref _status)
 )));
     }
     
@@ -4985,6 +5527,19 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeTextSnippet.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_save_snippet(thisPtr, FfiConverterTypeTextSnippet.INSTANCE.Lower(@snippet), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Sucht Termine nach Titel, Ort, Notizen und Teilnehmern. Bevorstehendes zuerst, dann Vergangenes;
+    /// eine Serie steht einmal da, mit ihrem nächsten Termin.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<CalendarEvent> SearchEvents(string @query, uint @limit) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeCalendarEvent.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_search_events(thisPtr, FfiConverterString.INSTANCE.Lower(@query), FfiConverterUInt32.INSTANCE.Lower(@limit), ref _status)
 )));
     }
     
@@ -6167,6 +6722,59 @@ class FfiConverterTypeAttachmentEntry: FfiConverterRustBuffer<AttachmentEntry> {
 
 
 /// <summary>
+/// Jemand, der zu einem Termin eingeladen ist.
+/// </summary>
+/// <param name="status">
+/// `accepted`, `tentative`, `declined` oder leer (noch keine Antwort).
+/// </param>
+/// <param name="status_label">
+/// „Zugesagt“, „Vielleicht“, „Abgesagt“, „Noch keine Antwort“
+/// </param>
+public record Attendee (
+    string @name, 
+    string @email, 
+    /// <summary>
+    /// `accepted`, `tentative`, `declined` oder leer (noch keine Antwort).
+    /// </summary>
+    string @status, 
+    /// <summary>
+    /// „Zugesagt“, „Vielleicht“, „Abgesagt“, „Noch keine Antwort“
+    /// </summary>
+    string @statusLabel
+) {
+}
+
+class FfiConverterTypeAttendee: FfiConverterRustBuffer<Attendee> {
+    public static FfiConverterTypeAttendee INSTANCE = new FfiConverterTypeAttendee();
+
+    public override Attendee Read(BigEndianStream stream) {
+        return new Attendee(
+            @name: FfiConverterString.INSTANCE.Read(stream),
+            @email: FfiConverterString.INSTANCE.Read(stream),
+            @status: FfiConverterString.INSTANCE.Read(stream),
+            @statusLabel: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(Attendee value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@name)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@email)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@status)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@statusLabel);
+    }
+
+    public override void Write(Attendee value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@name, stream);
+            FfiConverterString.INSTANCE.Write(value.@email, stream);
+            FfiConverterString.INSTANCE.Write(value.@status, stream);
+            FfiConverterString.INSTANCE.Write(value.@statusLabel, stream);
+    }
+}
+
+
+
+/// <summary>
 /// Ein Kästchen der Monatsansicht.
 /// </summary>
 /// <param name="date_key">
@@ -6271,6 +6879,9 @@ class FfiConverterTypeCalendarDay: FfiConverterRustBuffer<CalendarDay> {
 /// <param name="my_status">
 /// `accepted`, `tentative`, `declined` oder leer.
 /// </param>
+/// <param name="series">
+/// Gehört zu einer Serie: Beim Öffnen fragen, ob nur dieser Termin oder die ganze Serie gemeint ist.
+/// </param>
 public record CalendarEvent (
     long @id, 
     long @calendarId, 
@@ -6309,7 +6920,11 @@ public record CalendarEvent (
     /// <summary>
     /// `accepted`, `tentative`, `declined` oder leer.
     /// </summary>
-    string @myStatus
+    string @myStatus, 
+    /// <summary>
+    /// Gehört zu einer Serie: Beim Öffnen fragen, ob nur dieser Termin oder die ganze Serie gemeint ist.
+    /// </summary>
+    bool @series
 ) {
 }
 
@@ -6334,7 +6949,8 @@ class FfiConverterTypeCalendarEvent: FfiConverterRustBuffer<CalendarEvent> {
             @repeatLabel: FfiConverterString.INSTANCE.Read(stream),
             @organizer: FfiConverterString.INSTANCE.Read(stream),
             @attendees: FfiConverterSequenceString.INSTANCE.Read(stream),
-            @myStatus: FfiConverterString.INSTANCE.Read(stream)
+            @myStatus: FfiConverterString.INSTANCE.Read(stream),
+            @series: FfiConverterBoolean.INSTANCE.Read(stream)
         );
     }
 
@@ -6356,7 +6972,8 @@ class FfiConverterTypeCalendarEvent: FfiConverterRustBuffer<CalendarEvent> {
             + FfiConverterString.INSTANCE.AllocationSize(value.@repeatLabel)
             + FfiConverterString.INSTANCE.AllocationSize(value.@organizer)
             + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@attendees)
-            + FfiConverterString.INSTANCE.AllocationSize(value.@myStatus);
+            + FfiConverterString.INSTANCE.AllocationSize(value.@myStatus)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@series);
     }
 
     public override void Write(CalendarEvent value, BigEndianStream stream) {
@@ -6377,6 +6994,7 @@ class FfiConverterTypeCalendarEvent: FfiConverterRustBuffer<CalendarEvent> {
             FfiConverterString.INSTANCE.Write(value.@organizer, stream);
             FfiConverterSequenceString.INSTANCE.Write(value.@attendees, stream);
             FfiConverterString.INSTANCE.Write(value.@myStatus, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@series, stream);
     }
 }
 
@@ -6539,6 +7157,95 @@ class FfiConverterTypeCalendarMonth: FfiConverterRustBuffer<CalendarMonth> {
 
 
 
+/// <summary>
+/// Die Wochen- oder Tagesansicht: ein bis sieben Tage mit Stundenraster.
+/// </summary>
+/// <param name="title">
+/// „30. Nov. – 6. Dez. 2026“, bei einem Tag „Donnerstag, 3. Dezember 2026“.
+/// </param>
+/// <param name="week">
+/// Kalenderwoche des ersten Tages.
+/// </param>
+/// <param name="prev_start">
+/// Zum Blättern: Mitternacht des ersten Tages davor und danach.
+/// </param>
+/// <param name="first_minute">
+/// Das Raster zeigt immer alle 24 Stunden. Dies ist der Bereich, der beim Öffnen ohne Rollen zu sehen
+/// sein soll: 7 bis 19 Uhr, erweitert um frühere und spätere Termine.
+/// </param>
+/// <param name="now_minute">
+/// Die Uhrzeit jetzt in Minuten ab Mitternacht, für die Linie am heutigen Tag.
+/// </param>
+public record CalendarWeek (
+    /// <summary>
+    /// „30. Nov. – 6. Dez. 2026“, bei einem Tag „Donnerstag, 3. Dezember 2026“.
+    /// </summary>
+    string @title, 
+    /// <summary>
+    /// Kalenderwoche des ersten Tages.
+    /// </summary>
+    uint @week, 
+    /// <summary>
+    /// Zum Blättern: Mitternacht des ersten Tages davor und danach.
+    /// </summary>
+    long @prevStart, 
+    long @nextStart, 
+    List<WeekDay> @days, 
+    /// <summary>
+    /// Das Raster zeigt immer alle 24 Stunden. Dies ist der Bereich, der beim Öffnen ohne Rollen zu sehen
+    /// sein soll: 7 bis 19 Uhr, erweitert um frühere und spätere Termine.
+    /// </summary>
+    uint @firstMinute, 
+    uint @lastMinute, 
+    /// <summary>
+    /// Die Uhrzeit jetzt in Minuten ab Mitternacht, für die Linie am heutigen Tag.
+    /// </summary>
+    uint @nowMinute
+) {
+}
+
+class FfiConverterTypeCalendarWeek: FfiConverterRustBuffer<CalendarWeek> {
+    public static FfiConverterTypeCalendarWeek INSTANCE = new FfiConverterTypeCalendarWeek();
+
+    public override CalendarWeek Read(BigEndianStream stream) {
+        return new CalendarWeek(
+            @title: FfiConverterString.INSTANCE.Read(stream),
+            @week: FfiConverterUInt32.INSTANCE.Read(stream),
+            @prevStart: FfiConverterInt64.INSTANCE.Read(stream),
+            @nextStart: FfiConverterInt64.INSTANCE.Read(stream),
+            @days: FfiConverterSequenceTypeWeekDay.INSTANCE.Read(stream),
+            @firstMinute: FfiConverterUInt32.INSTANCE.Read(stream),
+            @lastMinute: FfiConverterUInt32.INSTANCE.Read(stream),
+            @nowMinute: FfiConverterUInt32.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(CalendarWeek value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@title)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@week)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@prevStart)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@nextStart)
+            + FfiConverterSequenceTypeWeekDay.INSTANCE.AllocationSize(value.@days)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@firstMinute)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@lastMinute)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@nowMinute);
+    }
+
+    public override void Write(CalendarWeek value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@title, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@week, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@prevStart, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@nextStart, stream);
+            FfiConverterSequenceTypeWeekDay.INSTANCE.Write(value.@days, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@firstMinute, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@lastMinute, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@nowMinute, stream);
+    }
+}
+
+
+
 public record Category (
     string @name, 
     string @color
@@ -6696,6 +7403,9 @@ class FfiConverterTypeContact: FfiConverterRustBuffer<Contact> {
 /// <param name="name">
 /// Name des Servers.
 /// </param>
+/// <param name="account_id">
+/// Mailkonto, über dessen Anmeldung die Verbindung läuft (Google). 0 = eigener Server mit Passwort.
+/// </param>
 /// <param name="last_sync_label">
 /// „Abgeglichen vor 3 Minuten“ oder „Noch nicht abgeglichen“.
 /// </param>
@@ -6710,6 +7420,10 @@ public record DavConnection (
     string @name, 
     string @url, 
     string @username, 
+    /// <summary>
+    /// Mailkonto, über dessen Anmeldung die Verbindung läuft (Google). 0 = eigener Server mit Passwort.
+    /// </summary>
+    long @accountId, 
     uint @calendars, 
     uint @addressBooks, 
     /// <summary>
@@ -6732,6 +7446,7 @@ class FfiConverterTypeDavConnection: FfiConverterRustBuffer<DavConnection> {
             @name: FfiConverterString.INSTANCE.Read(stream),
             @url: FfiConverterString.INSTANCE.Read(stream),
             @username: FfiConverterString.INSTANCE.Read(stream),
+            @accountId: FfiConverterInt64.INSTANCE.Read(stream),
             @calendars: FfiConverterUInt32.INSTANCE.Read(stream),
             @addressBooks: FfiConverterUInt32.INSTANCE.Read(stream),
             @lastSyncLabel: FfiConverterString.INSTANCE.Read(stream),
@@ -6745,6 +7460,7 @@ class FfiConverterTypeDavConnection: FfiConverterRustBuffer<DavConnection> {
             + FfiConverterString.INSTANCE.AllocationSize(value.@name)
             + FfiConverterString.INSTANCE.AllocationSize(value.@url)
             + FfiConverterString.INSTANCE.AllocationSize(value.@username)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@accountId)
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.@calendars)
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.@addressBooks)
             + FfiConverterString.INSTANCE.AllocationSize(value.@lastSyncLabel)
@@ -6756,6 +7472,7 @@ class FfiConverterTypeDavConnection: FfiConverterRustBuffer<DavConnection> {
             FfiConverterString.INSTANCE.Write(value.@name, stream);
             FfiConverterString.INSTANCE.Write(value.@url, stream);
             FfiConverterString.INSTANCE.Write(value.@username, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@accountId, stream);
             FfiConverterUInt32.INSTANCE.Write(value.@calendars, stream);
             FfiConverterUInt32.INSTANCE.Write(value.@addressBooks, stream);
             FfiConverterString.INSTANCE.Write(value.@lastSyncLabel, stream);
@@ -6945,6 +7662,25 @@ class FfiConverterTypeDraftAttachment: FfiConverterRustBuffer<DraftAttachment> {
 /// <param name="start">
 /// Unix-Zeit. Ganztägig: irgendein Zeitpunkt am ersten und am letzten Tag.
 /// </param>
+/// <param name="reminder_minutes">
+/// Erinnerung so viele Minuten vor Beginn; -1 = keine.
+/// </param>
+/// <param name="attendees">
+/// Wer eingeladen ist. Neue Einträge brauchen nur die Mailadresse.
+/// </param>
+/// <param name="can_invite">
+/// false, wenn jemand anderes eingeladen hat: Dann ist die Liste nur zum Ansehen.
+/// </param>
+/// <param name="organizer">
+/// Wer eingeladen hat, wenn man es nicht selbst war. Sonst leer.
+/// </param>
+/// <param name="series_id">
+/// Ungleich 0: Das ist ein einzelner Termin einer Serie (ihre Nummer; -1, wenn sie fehlt). Wiederholung
+/// und Kalender lassen sich dann nur an der Serie ändern.
+/// </param>
+/// <param name="occurrence">
+/// Bei einem einzelnen Termin einer Serie: das Vorkommen, das er ersetzt.
+/// </param>
 public record EventDraft (
     /// <summary>
     /// 0 = neuer Termin.
@@ -6960,7 +7696,32 @@ public record EventDraft (
     bool @allDay, 
     string @location, 
     string @notes, 
-    RepeatRule @repeat
+    RepeatRule @repeat, 
+    /// <summary>
+    /// Erinnerung so viele Minuten vor Beginn; -1 = keine.
+    /// </summary>
+    int @reminderMinutes, 
+    /// <summary>
+    /// Wer eingeladen ist. Neue Einträge brauchen nur die Mailadresse.
+    /// </summary>
+    List<Attendee> @attendees, 
+    /// <summary>
+    /// false, wenn jemand anderes eingeladen hat: Dann ist die Liste nur zum Ansehen.
+    /// </summary>
+    bool @canInvite, 
+    /// <summary>
+    /// Wer eingeladen hat, wenn man es nicht selbst war. Sonst leer.
+    /// </summary>
+    string @organizer, 
+    /// <summary>
+    /// Ungleich 0: Das ist ein einzelner Termin einer Serie (ihre Nummer; -1, wenn sie fehlt). Wiederholung
+    /// und Kalender lassen sich dann nur an der Serie ändern.
+    /// </summary>
+    long @seriesId, 
+    /// <summary>
+    /// Bei einem einzelnen Termin einer Serie: das Vorkommen, das er ersetzt.
+    /// </summary>
+    long @occurrence
 ) {
 }
 
@@ -6977,7 +7738,13 @@ class FfiConverterTypeEventDraft: FfiConverterRustBuffer<EventDraft> {
             @allDay: FfiConverterBoolean.INSTANCE.Read(stream),
             @location: FfiConverterString.INSTANCE.Read(stream),
             @notes: FfiConverterString.INSTANCE.Read(stream),
-            @repeat: FfiConverterTypeRepeatRule.INSTANCE.Read(stream)
+            @repeat: FfiConverterTypeRepeatRule.INSTANCE.Read(stream),
+            @reminderMinutes: FfiConverterInt32.INSTANCE.Read(stream),
+            @attendees: FfiConverterSequenceTypeAttendee.INSTANCE.Read(stream),
+            @canInvite: FfiConverterBoolean.INSTANCE.Read(stream),
+            @organizer: FfiConverterString.INSTANCE.Read(stream),
+            @seriesId: FfiConverterInt64.INSTANCE.Read(stream),
+            @occurrence: FfiConverterInt64.INSTANCE.Read(stream)
         );
     }
 
@@ -6991,7 +7758,13 @@ class FfiConverterTypeEventDraft: FfiConverterRustBuffer<EventDraft> {
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@allDay)
             + FfiConverterString.INSTANCE.AllocationSize(value.@location)
             + FfiConverterString.INSTANCE.AllocationSize(value.@notes)
-            + FfiConverterTypeRepeatRule.INSTANCE.AllocationSize(value.@repeat);
+            + FfiConverterTypeRepeatRule.INSTANCE.AllocationSize(value.@repeat)
+            + FfiConverterInt32.INSTANCE.AllocationSize(value.@reminderMinutes)
+            + FfiConverterSequenceTypeAttendee.INSTANCE.AllocationSize(value.@attendees)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@canInvite)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@organizer)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@seriesId)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@occurrence);
     }
 
     public override void Write(EventDraft value, BigEndianStream stream) {
@@ -7004,6 +7777,107 @@ class FfiConverterTypeEventDraft: FfiConverterRustBuffer<EventDraft> {
             FfiConverterString.INSTANCE.Write(value.@location, stream);
             FfiConverterString.INSTANCE.Write(value.@notes, stream);
             FfiConverterTypeRepeatRule.INSTANCE.Write(value.@repeat, stream);
+            FfiConverterInt32.INSTANCE.Write(value.@reminderMinutes, stream);
+            FfiConverterSequenceTypeAttendee.INSTANCE.Write(value.@attendees, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@canInvite, stream);
+            FfiConverterString.INSTANCE.Write(value.@organizer, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@seriesId, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@occurrence, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Die Frage über einer Mail, die von einem Termin handelt: „Soll das in den Kalender?“
+/// </summary>
+/// <param name="headline">
+/// „Terminanfrage“, „Termin“ oder, wenn schon erledigt, „Im Kalender eingetragen“.
+/// </param>
+/// <param name="when_label">
+/// „Dienstag, 8. Dezember 2026, 10:00–11:00“.
+/// </param>
+/// <param name="quote">
+/// Der Satz aus der Mail, in dem der Termin steht.
+/// </param>
+/// <param name="conflict">
+/// „Überschneidet sich mit Team-Runde (09:00–09:30)“. Leer, wenn da noch nichts im Kalender steht.
+/// </param>
+/// <param name="entered">
+/// Der Termin steht schon im Kalender: Dann gibt es nur noch „Öffnen“.
+/// </param>
+/// <param name="event_id">
+/// Der eingetragene Termin (sonst 0).
+/// </param>
+/// <param name="draft">
+/// Der Vorschlag, fertig zum Speichern oder zum Anpassen im Termin-Dialog.
+/// </param>
+public record EventHint (
+    /// <summary>
+    /// „Terminanfrage“, „Termin“ oder, wenn schon erledigt, „Im Kalender eingetragen“.
+    /// </summary>
+    string @headline, 
+    /// <summary>
+    /// „Dienstag, 8. Dezember 2026, 10:00–11:00“.
+    /// </summary>
+    string @whenLabel, 
+    /// <summary>
+    /// Der Satz aus der Mail, in dem der Termin steht.
+    /// </summary>
+    string @quote, 
+    /// <summary>
+    /// „Überschneidet sich mit Team-Runde (09:00–09:30)“. Leer, wenn da noch nichts im Kalender steht.
+    /// </summary>
+    string @conflict, 
+    /// <summary>
+    /// Der Termin steht schon im Kalender: Dann gibt es nur noch „Öffnen“.
+    /// </summary>
+    bool @entered, 
+    /// <summary>
+    /// Der eingetragene Termin (sonst 0).
+    /// </summary>
+    long @eventId, 
+    /// <summary>
+    /// Der Vorschlag, fertig zum Speichern oder zum Anpassen im Termin-Dialog.
+    /// </summary>
+    EventDraft @draft
+) {
+}
+
+class FfiConverterTypeEventHint: FfiConverterRustBuffer<EventHint> {
+    public static FfiConverterTypeEventHint INSTANCE = new FfiConverterTypeEventHint();
+
+    public override EventHint Read(BigEndianStream stream) {
+        return new EventHint(
+            @headline: FfiConverterString.INSTANCE.Read(stream),
+            @whenLabel: FfiConverterString.INSTANCE.Read(stream),
+            @quote: FfiConverterString.INSTANCE.Read(stream),
+            @conflict: FfiConverterString.INSTANCE.Read(stream),
+            @entered: FfiConverterBoolean.INSTANCE.Read(stream),
+            @eventId: FfiConverterInt64.INSTANCE.Read(stream),
+            @draft: FfiConverterTypeEventDraft.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(EventHint value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@headline)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@whenLabel)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@quote)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@conflict)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@entered)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@eventId)
+            + FfiConverterTypeEventDraft.INSTANCE.AllocationSize(value.@draft);
+    }
+
+    public override void Write(EventHint value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@headline, stream);
+            FfiConverterString.INSTANCE.Write(value.@whenLabel, stream);
+            FfiConverterString.INSTANCE.Write(value.@quote, stream);
+            FfiConverterString.INSTANCE.Write(value.@conflict, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@entered, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@eventId, stream);
+            FfiConverterTypeEventDraft.INSTANCE.Write(value.@draft, stream);
     }
 }
 
@@ -8112,6 +8986,9 @@ class FfiConverterTypeLaterOption: FfiConverterRustBuffer<LaterOption> {
 /// <param name="invitation">
 /// Die Termineinladung in dieser Mail, wenn sie eine enthält.
 /// </param>
+/// <param name="event_hint">
+/// Die Mail handelt von einem Termin: die Frage, ob er in den Kalender soll. Sonst `None`.
+/// </param>
 /// <param name="protection">
 /// Verschlüsselung und Unterschrift dieser Mail.
 /// </param>
@@ -8159,6 +9036,10 @@ public record MessageDetail (
     /// </summary>
     Invitation? @invitation, 
     /// <summary>
+    /// Die Mail handelt von einem Termin: die Frage, ob er in den Kalender soll. Sonst `None`.
+    /// </summary>
+    EventHint? @eventHint, 
+    /// <summary>
     /// Verschlüsselung und Unterschrift dieser Mail.
     /// </summary>
     Protection @protection
@@ -8190,6 +9071,7 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
             @flagged: FfiConverterBoolean.INSTANCE.Read(stream),
             @unsubscribe: FfiConverterTypeUnsubscribeWay.INSTANCE.Read(stream),
             @invitation: FfiConverterOptionalTypeInvitation.INSTANCE.Read(stream),
+            @eventHint: FfiConverterOptionalTypeEventHint.INSTANCE.Read(stream),
             @protection: FfiConverterTypeProtection.INSTANCE.Read(stream)
         );
     }
@@ -8216,6 +9098,7 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@flagged)
             + FfiConverterTypeUnsubscribeWay.INSTANCE.AllocationSize(value.@unsubscribe)
             + FfiConverterOptionalTypeInvitation.INSTANCE.AllocationSize(value.@invitation)
+            + FfiConverterOptionalTypeEventHint.INSTANCE.AllocationSize(value.@eventHint)
             + FfiConverterTypeProtection.INSTANCE.AllocationSize(value.@protection);
     }
 
@@ -8240,6 +9123,7 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
             FfiConverterBoolean.INSTANCE.Write(value.@flagged, stream);
             FfiConverterTypeUnsubscribeWay.INSTANCE.Write(value.@unsubscribe, stream);
             FfiConverterOptionalTypeInvitation.INSTANCE.Write(value.@invitation, stream);
+            FfiConverterOptionalTypeEventHint.INSTANCE.Write(value.@eventHint, stream);
             FfiConverterTypeProtection.INSTANCE.Write(value.@protection, stream);
     }
 }
@@ -9058,6 +9942,122 @@ class FfiConverterTypeProtection: FfiConverterRustBuffer<Protection> {
 
 
 /// <summary>
+/// Eine fällige Erinnerung an einen Termin.
+/// </summary>
+/// <param name="start">
+/// Beginn dieses Vorkommens; zusammen mit `event_id` die Kennung der Erinnerung.
+/// </param>
+/// <param name="when_label">
+/// „Donnerstag, 3. Dezember 2026, 09:00–10:30“
+/// </param>
+/// <param name="color">
+/// Farbe des Kalenders als `#RRGGBB`.
+/// </param>
+/// <param name="distance">
+/// „in 15 Minuten“, „jetzt“, „seit 10 Minuten“
+/// </param>
+public record Reminder (
+    long @eventId, 
+    /// <summary>
+    /// Beginn dieses Vorkommens; zusammen mit `event_id` die Kennung der Erinnerung.
+    /// </summary>
+    long @start, 
+    string @title, 
+    /// <summary>
+    /// „Donnerstag, 3. Dezember 2026, 09:00–10:30“
+    /// </summary>
+    string @whenLabel, 
+    string @location, 
+    /// <summary>
+    /// Farbe des Kalenders als `#RRGGBB`.
+    /// </summary>
+    string @color, 
+    /// <summary>
+    /// „in 15 Minuten“, „jetzt“, „seit 10 Minuten“
+    /// </summary>
+    string @distance
+) {
+}
+
+class FfiConverterTypeReminder: FfiConverterRustBuffer<Reminder> {
+    public static FfiConverterTypeReminder INSTANCE = new FfiConverterTypeReminder();
+
+    public override Reminder Read(BigEndianStream stream) {
+        return new Reminder(
+            @eventId: FfiConverterInt64.INSTANCE.Read(stream),
+            @start: FfiConverterInt64.INSTANCE.Read(stream),
+            @title: FfiConverterString.INSTANCE.Read(stream),
+            @whenLabel: FfiConverterString.INSTANCE.Read(stream),
+            @location: FfiConverterString.INSTANCE.Read(stream),
+            @color: FfiConverterString.INSTANCE.Read(stream),
+            @distance: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(Reminder value) {
+        return 0
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@eventId)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@start)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@title)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@whenLabel)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@location)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@color)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@distance);
+    }
+
+    public override void Write(Reminder value, BigEndianStream stream) {
+            FfiConverterInt64.INSTANCE.Write(value.@eventId, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@start, stream);
+            FfiConverterString.INSTANCE.Write(value.@title, stream);
+            FfiConverterString.INSTANCE.Write(value.@whenLabel, stream);
+            FfiConverterString.INSTANCE.Write(value.@location, stream);
+            FfiConverterString.INSTANCE.Write(value.@color, stream);
+            FfiConverterString.INSTANCE.Write(value.@distance, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Ein Eintrag der Auswahl „Erinnerung“ im Termin.
+/// </summary>
+/// <param name="label">
+/// „Keine“, „Zum Beginn“, „15 Minuten vorher“
+/// </param>
+public record ReminderChoice (
+    int @minutes, 
+    /// <summary>
+    /// „Keine“, „Zum Beginn“, „15 Minuten vorher“
+    /// </summary>
+    string @label
+) {
+}
+
+class FfiConverterTypeReminderChoice: FfiConverterRustBuffer<ReminderChoice> {
+    public static FfiConverterTypeReminderChoice INSTANCE = new FfiConverterTypeReminderChoice();
+
+    public override ReminderChoice Read(BigEndianStream stream) {
+        return new ReminderChoice(
+            @minutes: FfiConverterInt32.INSTANCE.Read(stream),
+            @label: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(ReminderChoice value) {
+        return 0
+            + FfiConverterInt32.INSTANCE.AllocationSize(value.@minutes)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@label);
+    }
+
+    public override void Write(ReminderChoice value, BigEndianStream stream) {
+            FfiConverterInt32.INSTANCE.Write(value.@minutes, stream);
+            FfiConverterString.INSTANCE.Write(value.@label, stream);
+    }
+}
+
+
+
+/// <summary>
 /// Ergebnis des Sendens.
 /// </summary>
 /// <param name="message">
@@ -9803,6 +10803,69 @@ class FfiConverterTypeThemeTypography: FfiConverterRustBuffer<ThemeTypography> {
 
 
 /// <summary>
+/// Ein Termin mit Uhrzeit in der Wochen- oder Tagesansicht, fertig auf seinen Platz gelegt.
+/// </summary>
+/// <param name="start_minute">
+/// Minuten ab Mitternacht dieses Tages (0 bis 1440). Reicht der Termin über den Tag hinaus, ist er hier beschnitten.
+/// </param>
+/// <param name="end_minute">
+/// Immer mindestens 15 Minuten nach `start_minute`, damit auch kurze Termine zu sehen sind.
+/// </param>
+/// <param name="lane">
+/// Überschneiden sich Termine, stehen sie nebeneinander: Spalte (ab 0) und Zahl der Spalten.
+/// </param>
+public record TimedEvent (
+    CalendarEvent @event, 
+    /// <summary>
+    /// Minuten ab Mitternacht dieses Tages (0 bis 1440). Reicht der Termin über den Tag hinaus, ist er hier beschnitten.
+    /// </summary>
+    uint @startMinute, 
+    /// <summary>
+    /// Immer mindestens 15 Minuten nach `start_minute`, damit auch kurze Termine zu sehen sind.
+    /// </summary>
+    uint @endMinute, 
+    /// <summary>
+    /// Überschneiden sich Termine, stehen sie nebeneinander: Spalte (ab 0) und Zahl der Spalten.
+    /// </summary>
+    uint @lane, 
+    uint @lanes
+) {
+}
+
+class FfiConverterTypeTimedEvent: FfiConverterRustBuffer<TimedEvent> {
+    public static FfiConverterTypeTimedEvent INSTANCE = new FfiConverterTypeTimedEvent();
+
+    public override TimedEvent Read(BigEndianStream stream) {
+        return new TimedEvent(
+            @event: FfiConverterTypeCalendarEvent.INSTANCE.Read(stream),
+            @startMinute: FfiConverterUInt32.INSTANCE.Read(stream),
+            @endMinute: FfiConverterUInt32.INSTANCE.Read(stream),
+            @lane: FfiConverterUInt32.INSTANCE.Read(stream),
+            @lanes: FfiConverterUInt32.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(TimedEvent value) {
+        return 0
+            + FfiConverterTypeCalendarEvent.INSTANCE.AllocationSize(value.@event)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@startMinute)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@endMinute)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@lane)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@lanes);
+    }
+
+    public override void Write(TimedEvent value, BigEndianStream stream) {
+            FfiConverterTypeCalendarEvent.INSTANCE.Write(value.@event, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@startMinute, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@endMinute, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@lane, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@lanes, stream);
+    }
+}
+
+
+
+/// <summary>
 /// Ergebnis von [`crate::MailEngine::unsubscribe`].
 /// </summary>
 /// <param name="message">
@@ -9956,6 +11019,103 @@ class FfiConverterTypeUpdateSetup: FfiConverterRustBuffer<UpdateSetup> {
             FfiConverterString.INSTANCE.Write(value.@url, stream);
             FfiConverterString.INSTANCE.Write(value.@channel, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@available, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Ein Tag der Wochen- oder Tagesansicht.
+/// </summary>
+/// <param name="date_key">
+/// `2026-12-02`
+/// </param>
+/// <param name="weekday">
+/// „Mo“ bis „So“
+/// </param>
+/// <param name="label">
+/// „Mittwoch, 2. Dezember 2026“
+/// </param>
+/// <param name="start">
+/// Mitternacht dieses Tages (Ortszeit).
+/// </param>
+/// <param name="all_day">
+/// Ganztägige und mehrtägige Termine, für die Zeile über dem Stundenraster.
+/// </param>
+/// <param name="timed">
+/// Termine mit Uhrzeit, nach Beginn sortiert.
+/// </param>
+public record WeekDay (
+    /// <summary>
+    /// `2026-12-02`
+    /// </summary>
+    string @dateKey, 
+    uint @day, 
+    /// <summary>
+    /// „Mo“ bis „So“
+    /// </summary>
+    string @weekday, 
+    /// <summary>
+    /// „Mittwoch, 2. Dezember 2026“
+    /// </summary>
+    string @label, 
+    bool @today, 
+    bool @weekend, 
+    /// <summary>
+    /// Mitternacht dieses Tages (Ortszeit).
+    /// </summary>
+    long @start, 
+    /// <summary>
+    /// Ganztägige und mehrtägige Termine, für die Zeile über dem Stundenraster.
+    /// </summary>
+    List<CalendarEvent> @allDay, 
+    /// <summary>
+    /// Termine mit Uhrzeit, nach Beginn sortiert.
+    /// </summary>
+    List<TimedEvent> @timed
+) {
+}
+
+class FfiConverterTypeWeekDay: FfiConverterRustBuffer<WeekDay> {
+    public static FfiConverterTypeWeekDay INSTANCE = new FfiConverterTypeWeekDay();
+
+    public override WeekDay Read(BigEndianStream stream) {
+        return new WeekDay(
+            @dateKey: FfiConverterString.INSTANCE.Read(stream),
+            @day: FfiConverterUInt32.INSTANCE.Read(stream),
+            @weekday: FfiConverterString.INSTANCE.Read(stream),
+            @label: FfiConverterString.INSTANCE.Read(stream),
+            @today: FfiConverterBoolean.INSTANCE.Read(stream),
+            @weekend: FfiConverterBoolean.INSTANCE.Read(stream),
+            @start: FfiConverterInt64.INSTANCE.Read(stream),
+            @allDay: FfiConverterSequenceTypeCalendarEvent.INSTANCE.Read(stream),
+            @timed: FfiConverterSequenceTypeTimedEvent.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(WeekDay value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@dateKey)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@day)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@weekday)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@label)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@today)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@weekend)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@start)
+            + FfiConverterSequenceTypeCalendarEvent.INSTANCE.AllocationSize(value.@allDay)
+            + FfiConverterSequenceTypeTimedEvent.INSTANCE.AllocationSize(value.@timed);
+    }
+
+    public override void Write(WeekDay value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@dateKey, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@day, stream);
+            FfiConverterString.INSTANCE.Write(value.@weekday, stream);
+            FfiConverterString.INSTANCE.Write(value.@label, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@today, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@weekend, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@start, stream);
+            FfiConverterSequenceTypeCalendarEvent.INSTANCE.Write(value.@allDay, stream);
+            FfiConverterSequenceTypeTimedEvent.INSTANCE.Write(value.@timed, stream);
     }
 }
 
@@ -10757,6 +11917,37 @@ class FfiConverterOptionalString: FfiConverterRustBuffer<string?> {
 
 
 
+class FfiConverterOptionalTypeEventHint: FfiConverterRustBuffer<EventHint?> {
+    public static FfiConverterOptionalTypeEventHint INSTANCE = new FfiConverterOptionalTypeEventHint();
+
+    public override EventHint? Read(BigEndianStream stream) {
+        if (stream.ReadByte() == 0) {
+            return null;
+        }
+        return FfiConverterTypeEventHint.INSTANCE.Read(stream);
+    }
+
+    public override int AllocationSize(EventHint? value) {
+        if (value == null) {
+            return 1;
+        } else {
+            return 1 + FfiConverterTypeEventHint.INSTANCE.AllocationSize((EventHint)value);
+        }
+    }
+
+    public override void Write(EventHint? value, BigEndianStream stream) {
+        if (value == null) {
+            stream.WriteByte(0);
+        } else {
+            stream.WriteByte(1);
+            FfiConverterTypeEventHint.INSTANCE.Write((EventHint)value, stream);
+        }
+    }
+}
+
+
+
+
 class FfiConverterOptionalTypeInvitation: FfiConverterRustBuffer<Invitation?> {
     public static FfiConverterOptionalTypeInvitation INSTANCE = new FfiConverterOptionalTypeInvitation();
 
@@ -11137,6 +12328,48 @@ class FfiConverterSequenceTypeAttachmentEntry: FfiConverterRustBuffer<List<Attac
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeAttachmentEntry.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeAttendee: FfiConverterRustBuffer<List<Attendee>> {
+    public static FfiConverterSequenceTypeAttendee INSTANCE = new FfiConverterSequenceTypeAttendee();
+
+    public override List<Attendee> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<Attendee>(length);
+        var readFn = FfiConverterTypeAttendee.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<Attendee> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeAttendee.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<Attendee> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeAttendee.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }
@@ -12026,6 +13259,90 @@ class FfiConverterSequenceTypePgpKey: FfiConverterRustBuffer<List<PgpKey>> {
 
 
 
+class FfiConverterSequenceTypeReminder: FfiConverterRustBuffer<List<Reminder>> {
+    public static FfiConverterSequenceTypeReminder INSTANCE = new FfiConverterSequenceTypeReminder();
+
+    public override List<Reminder> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<Reminder>(length);
+        var readFn = FfiConverterTypeReminder.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<Reminder> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeReminder.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<Reminder> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeReminder.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeReminderChoice: FfiConverterRustBuffer<List<ReminderChoice>> {
+    public static FfiConverterSequenceTypeReminderChoice INSTANCE = new FfiConverterSequenceTypeReminderChoice();
+
+    public override List<ReminderChoice> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<ReminderChoice>(length);
+        var readFn = FfiConverterTypeReminderChoice.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<ReminderChoice> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeReminderChoice.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<ReminderChoice> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeReminderChoice.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
 class FfiConverterSequenceTypeSidebarItem: FfiConverterRustBuffer<List<SidebarItem>> {
     public static FfiConverterSequenceTypeSidebarItem INSTANCE = new FfiConverterSequenceTypeSidebarItem();
 
@@ -12145,6 +13462,90 @@ class FfiConverterSequenceTypeTextSnippet: FfiConverterRustBuffer<List<TextSnipp
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeTextSnippet.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeTimedEvent: FfiConverterRustBuffer<List<TimedEvent>> {
+    public static FfiConverterSequenceTypeTimedEvent INSTANCE = new FfiConverterSequenceTypeTimedEvent();
+
+    public override List<TimedEvent> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<TimedEvent>(length);
+        var readFn = FfiConverterTypeTimedEvent.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<TimedEvent> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeTimedEvent.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<TimedEvent> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeTimedEvent.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeWeekDay: FfiConverterRustBuffer<List<WeekDay>> {
+    public static FfiConverterSequenceTypeWeekDay INSTANCE = new FfiConverterSequenceTypeWeekDay();
+
+    public override List<WeekDay> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<WeekDay>(length);
+        var readFn = FfiConverterTypeWeekDay.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<WeekDay> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeWeekDay.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<WeekDay> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeWeekDay.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

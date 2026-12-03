@@ -333,6 +333,8 @@ pub struct MessageDetail {
     pub unsubscribe: UnsubscribeWay,
     /// Die Termineinladung in dieser Mail, wenn sie eine enthält.
     pub invitation: Option<Invitation>,
+    /// Die Mail handelt von einem Termin: die Frage, ob er in den Kalender soll. Sonst `None`.
+    pub event_hint: Option<EventHint>,
     /// Verschlüsselung und Unterschrift dieser Mail.
     pub protection: Protection,
 }
@@ -678,6 +680,8 @@ pub struct CalendarEvent {
     pub attendees: Vec<String>,
     /// `accepted`, `tentative`, `declined` oder leer.
     pub my_status: String,
+    /// Gehört zu einer Serie: Beim Öffnen fragen, ob nur dieser Termin oder die ganze Serie gemeint ist.
+    pub series: bool,
 }
 
 /// Ein Kästchen der Monatsansicht.
@@ -716,6 +720,58 @@ pub struct CalendarMonth {
     pub days: Vec<CalendarDay>,
 }
 
+/// Ein Termin mit Uhrzeit in der Wochen- oder Tagesansicht, fertig auf seinen Platz gelegt.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct TimedEvent {
+    pub event: CalendarEvent,
+    /// Minuten ab Mitternacht dieses Tages (0 bis 1440). Reicht der Termin über den Tag hinaus, ist er hier beschnitten.
+    pub start_minute: u32,
+    /// Immer mindestens 15 Minuten nach `start_minute`, damit auch kurze Termine zu sehen sind.
+    pub end_minute: u32,
+    /// Überschneiden sich Termine, stehen sie nebeneinander: Spalte (ab 0) und Zahl der Spalten.
+    pub lane: u32,
+    pub lanes: u32,
+}
+
+/// Ein Tag der Wochen- oder Tagesansicht.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct WeekDay {
+    /// `2026-12-02`
+    pub date_key: String,
+    pub day: u32,
+    /// „Mo“ bis „So“
+    pub weekday: String,
+    /// „Mittwoch, 2. Dezember 2026“
+    pub label: String,
+    pub today: bool,
+    pub weekend: bool,
+    /// Mitternacht dieses Tages (Ortszeit).
+    pub start: i64,
+    /// Ganztägige und mehrtägige Termine, für die Zeile über dem Stundenraster.
+    pub all_day: Vec<CalendarEvent>,
+    /// Termine mit Uhrzeit, nach Beginn sortiert.
+    pub timed: Vec<TimedEvent>,
+}
+
+/// Die Wochen- oder Tagesansicht: ein bis sieben Tage mit Stundenraster.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct CalendarWeek {
+    /// „30. Nov. – 6. Dez. 2026“, bei einem Tag „Donnerstag, 3. Dezember 2026“.
+    pub title: String,
+    /// Kalenderwoche des ersten Tages.
+    pub week: u32,
+    /// Zum Blättern: Mitternacht des ersten Tages davor und danach.
+    pub prev_start: i64,
+    pub next_start: i64,
+    pub days: Vec<WeekDay>,
+    /// Das Raster zeigt immer alle 24 Stunden. Dies ist der Bereich, der beim Öffnen ohne Rollen zu sehen
+    /// sein soll: 7 bis 19 Uhr, erweitert um frühere und spätere Termine.
+    pub first_minute: u32,
+    pub last_minute: u32,
+    /// Die Uhrzeit jetzt in Minuten ab Mitternacht, für die Linie am heutigen Tag.
+    pub now_minute: u32,
+}
+
 /// Ein Tag in der Liste „Als Nächstes“.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct AgendaDay {
@@ -723,6 +779,25 @@ pub struct AgendaDay {
     pub title: String,
     pub date_key: String,
     pub events: Vec<CalendarEvent>,
+}
+
+/// Die Frage über einer Mail, die von einem Termin handelt: „Soll das in den Kalender?“
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct EventHint {
+    /// „Terminanfrage“, „Termin“ oder, wenn schon erledigt, „Im Kalender eingetragen“.
+    pub headline: String,
+    /// „Dienstag, 8. Dezember 2026, 10:00–11:00“.
+    pub when_label: String,
+    /// Der Satz aus der Mail, in dem der Termin steht.
+    pub quote: String,
+    /// „Überschneidet sich mit Team-Runde (09:00–09:30)“. Leer, wenn da noch nichts im Kalender steht.
+    pub conflict: String,
+    /// Der Termin steht schon im Kalender: Dann gibt es nur noch „Öffnen“.
+    pub entered: bool,
+    /// Der eingetragene Termin (sonst 0).
+    pub event_id: i64,
+    /// Der Vorschlag, fertig zum Speichern oder zum Anpassen im Termin-Dialog.
+    pub draft: EventDraft,
 }
 
 /// Ein Termin beim Anlegen oder Bearbeiten.
@@ -739,6 +814,54 @@ pub struct EventDraft {
     pub location: String,
     pub notes: String,
     pub repeat: RepeatRule,
+    /// Erinnerung so viele Minuten vor Beginn; -1 = keine.
+    pub reminder_minutes: i32,
+    /// Wer eingeladen ist. Neue Einträge brauchen nur die Mailadresse.
+    pub attendees: Vec<Attendee>,
+    /// false, wenn jemand anderes eingeladen hat: Dann ist die Liste nur zum Ansehen.
+    pub can_invite: bool,
+    /// Wer eingeladen hat, wenn man es nicht selbst war. Sonst leer.
+    pub organizer: String,
+    /// Ungleich 0: Das ist ein einzelner Termin einer Serie (ihre Nummer; -1, wenn sie fehlt). Wiederholung
+    /// und Kalender lassen sich dann nur an der Serie ändern.
+    pub series_id: i64,
+    /// Bei einem einzelnen Termin einer Serie: das Vorkommen, das er ersetzt.
+    pub occurrence: i64,
+}
+
+/// Jemand, der zu einem Termin eingeladen ist.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Attendee {
+    pub name: String,
+    pub email: String,
+    /// `accepted`, `tentative`, `declined` oder leer (noch keine Antwort).
+    pub status: String,
+    /// „Zugesagt“, „Vielleicht“, „Abgesagt“, „Noch keine Antwort“
+    pub status_label: String,
+}
+
+/// Ein Eintrag der Auswahl „Erinnerung“ im Termin.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ReminderChoice {
+    pub minutes: i32,
+    /// „Keine“, „Zum Beginn“, „15 Minuten vorher“
+    pub label: String,
+}
+
+/// Eine fällige Erinnerung an einen Termin.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Reminder {
+    pub event_id: i64,
+    /// Beginn dieses Vorkommens; zusammen mit `event_id` die Kennung der Erinnerung.
+    pub start: i64,
+    pub title: String,
+    /// „Donnerstag, 3. Dezember 2026, 09:00–10:30“
+    pub when_label: String,
+    pub location: String,
+    /// Farbe des Kalenders als `#RRGGBB`.
+    pub color: String,
+    /// „in 15 Minuten“, „jetzt“, „seit 10 Minuten“
+    pub distance: String,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -839,6 +962,8 @@ pub struct DavConnection {
     pub name: String,
     pub url: String,
     pub username: String,
+    /// Mailkonto, über dessen Anmeldung die Verbindung läuft (Google). 0 = eigener Server mit Passwort.
+    pub account_id: i64,
     pub calendars: u32,
     pub address_books: u32,
     /// „Abgeglichen vor 3 Minuten“ oder „Noch nicht abgeglichen“.

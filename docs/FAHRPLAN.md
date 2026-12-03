@@ -105,3 +105,21 @@ Offen: gegen einen echten Mailserver mit zwei Rechnern erproben; manche Server e
 - Lesen: Verschlüsselte Mails (PGP/MIME und PGP-Text im Mailtext) öffnet Mail42 von selbst, prüft die Unterschrift und zeigt ein Schloss. Auf der Platte bleiben sie verschlüsselt.
 - Windows: Einstellungen (Pro), Abschnitt „Verschlüsselung“, mit Beispiel-Mail fürs Demo-Postfach.
 - Es fehlen: verschlüsselt und unterschrieben senden, Schlüssel aus eingehenden Mails automatisch übernehmen, nur unterschriebene Mails prüfen (PGP/MIME), Sicherung des geheimen Schlüssels in der Oberfläche, S/MIME, Regel für die KI.
+
+## Kalender, Ausbau (03.12.2026)
+
+Der Kalender hat Vorrang (Kai, 03.12.2026), auf allen Plattformen. Die Logik liegt im gemeinsamen Kern, die Oberflächen zeichnen nur.
+
+- Wochen- und Tagesansicht mit Stundenraster: `calendar_week(start, days)` liefert die Tage fertig gelegt (Minuten ab Mitternacht, Spalten bei Überschneidung, ganztägige Termine getrennt).
+- Erinnerungen: je Termin Minuten vor Beginn (neue Termine 15), als VALARM im Termin, damit sie auf allen Geräten gelten. `due_reminders`, `reminder_done` (auch „in 5 Minuten noch einmal“). Fremde Erinnerungen vom Server bleiben erhalten, solange man sie nicht ändert.
+- Teilnehmer einladen: `save_event_and_invite` verschickt Einladung, Aktualisierung und Absage als Kalendermail (iMIP), `delete_event_and_cancel` sagt beim Löschen ab. Antworten der Teilnehmer landen im eigenen Termin (beim Öffnen der Antwortmail).
+- Einzelne Termine einer Serie: `edit_occurrence`, `delete_occurrence`, `edit_series`. Ein geänderter Einzeltermin ersetzt sein Vorkommen (RECURRENCE-ID), ein gelöschter wird ausgelassen (EXDATE).
+- Suche: `search_events` in Titel, Ort, Notizen und Teilnehmern; Bevorstehendes zuerst, Serien einmal.
+- Erprobt gegen einen echten CalDAV-Server (Radicale, Probe von Hand, siehe `core/src/dav.rs`): Erinnerung, Einzeltermin einer Serie und Auslassung kommen auf einem zweiten Gerät an.
+
+- Einzelne Termine einer Serie mit Teilnehmern: Eine Änderung geht als Aktualisierung nur für dieses Vorkommen raus (RECURRENCE-ID), ein gelöschter Einzeltermin als Absage nur dafür (`delete_occurrence_and_cancel`). Die Teilnehmerliste selbst lässt sich nur an der ganzen Serie ändern.
+- Verschieben: `move_event(event_id, start, new_start)` versetzt einen Termin bei gleicher Dauer, bei einer Serie nur das eine Vorkommen; Teilnehmer bekommen die Änderung. Windows: in Woche und Tag mit der Maus ziehen (Viertelstunden, tageweise zur Seite).
+- Terminfrage in der Mail (Kai, 03.12.2026): Handelt eine Mail von einem Termin („Haben Sie am 10.12. um 14 Uhr Zeit?“, „nächsten Dienstag um 10“), steht über dem Text eine schmale Leiste mit Tag und Uhrzeit, dem Satz aus der Mail oder einem Hinweis auf eine Überschneidung, und „Eintragen“, „Anpassen“, Kreuz. Der Kern erkennt das ohne KI (`MessageDetail.event_hint`, `enter_event_hint`, `dismiss_event_hint`); Rechnungen, Lieferungen, Newsletter, Rückblicke, Zitate und eigene Mails fragen nicht. Abschalten: UiState `event_hints` = 0 (noch ohne Schalter in den Einstellungen).
+- Google: Kalender und Kontakte kommen über die Anmeldung des Mailkontos (`calendar_accounts`, `connect_account_calendar`), als CalDAV und CardDAV mit dem kurzlebigen Schlüssel statt Passwort. Geprüft mit einem nachgebauten Server, noch nicht mit einem echten Google-Konto.
+
+Es fehlen: Microsoft-365-Kalender (dort gibt es kein CalDAV, es braucht Microsoft Graph und ein echtes Konto zum Testen), Frei/Gebucht-Abfrage, Antworten schon beim Eintreffen der Mail eintragen (bisher beim Öffnen). Einladungen sind bisher nur mit dem Demo-Postfach gelaufen, noch nicht über einen echten Mailserver an Outlook oder Thunderbird.

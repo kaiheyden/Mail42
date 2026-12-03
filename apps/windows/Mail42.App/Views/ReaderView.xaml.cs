@@ -271,6 +271,7 @@ public sealed partial class ReaderView : UserControl
         }
         ProtectionNote.Visibility = Ui.Visible(protection.encrypted);
         ShowInvitation(detail);
+        ShowEventHint(detail.id, detail.eventHint);
 
         // Bilder: gesperrt (mit Angebot zum Laden) oder geladen, weil dem Absender vertraut wird.
         var blocked = detail.remoteContentBlocked;
@@ -388,6 +389,162 @@ public sealed partial class ReaderView : UserControl
         Grid.SetColumn(text, 1);
         grid.Children.Add(text);
         InviteCard.Child = grid;
+    }
+
+    /// <summary>
+    /// Die Mail handelt von einem Termin: eine schmale Leiste fragt, ob er in den Kalender soll.
+    /// Links, wann er wäre und ob da schon etwas steht; rechts „Eintragen“, „Anpassen“ und ein Kreuz.
+    /// Ist er eingetragen, bleibt nur ein ruhiger Hinweis mit „Öffnen“.
+    /// </summary>
+    private void ShowEventHint(long messageId, EventHint? hint)
+    {
+        EventHintBar.Visibility = Ui.Visible(hint != null);
+        if (hint == null)
+        {
+            EventHintBar.Child = null;
+            return;
+        }
+        var c = ThemeService.For(ActualTheme).colors;
+        EventHintBar.Background = Ui.Brush(c.surface);
+        var grid = new Grid { ColumnSpacing = 11 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.Children.Add(new FontIcon
+        {
+            Glyph = hint.entered ? "\uE73E" : "\uE787",
+            FontSize = 15,
+            Foreground = Ui.Brush(hint.entered ? c.textSecondary : c.accent),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+
+        var text = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+        var first = new TextBlock { FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.Brush(c.textPrimary) };
+        first.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = hint.entered ? hint.headline : hint.whenLabel, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        first.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "  ·  " + (hint.entered ? hint.whenLabel : hint.headline), Foreground = Ui.Brush(c.textSecondary) });
+        AutomationProperties.SetAutomationId(first, "EventHintWhen");
+        AutomationProperties.SetName(first, hint.entered ? $"{hint.headline}: {hint.whenLabel}" : $"{hint.headline}: {hint.whenLabel}");
+        text.Children.Add(first);
+        if (!hint.entered)
+        {
+            var busy = hint.conflict.Length > 0;
+            var second = new TextBlock
+            {
+                Text = busy ? hint.conflict : $"„{hint.quote}“",
+                FontSize = 12,
+                Foreground = Ui.Brush(busy ? c.danger : c.textTertiary),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            };
+            AutomationProperties.SetAutomationId(second, "EventHintNote");
+            if (hint.quote.Length > 0) ToolTipService.SetToolTip(second, $"„{hint.quote}“");
+            text.Children.Add(second);
+        }
+        Grid.SetColumn(text, 1);
+        grid.Children.Add(text);
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        Button Pill(string label, string id, bool strong)
+        {
+            var button = new Button
+            {
+                Content = label,
+                Height = 28,
+                MinHeight = 28,
+                Padding = new Thickness(13, 0, 13, 0),
+                CornerRadius = new CornerRadius(14),
+                FontSize = 12.5,
+                BorderThickness = new Thickness(strong ? 0 : 1),
+                BorderBrush = Ui.Brush(c.separator),
+                Background = Ui.Brush(strong ? c.textPrimary : c.list),
+                Foreground = Ui.Brush(strong ? c.list : c.textPrimary),
+            };
+            AutomationProperties.SetAutomationId(button, id);
+            return button;
+        }
+        void Busy(bool on)
+        {
+            foreach (var b in buttons.Children.OfType<Button>()) b.IsEnabled = !on;
+        }
+        async Task Do(Func<Task> work, string what)
+        {
+            Busy(true); // kein doppelter Termin durch Doppelklick
+            try
+            {
+                await work();
+            }
+            catch (Exception ex)
+            {
+                Log.Write(what + ": " + ex);
+                Tell(ex.Message);
+                Busy(false);
+            }
+        }
+        if (hint.entered)
+        {
+            var open = Pill("Öffnen", "EventHintOpen", false);
+            open.Click += async (_, _) => await Do(async () =>
+            {
+                var draft = await AppCore.Run(en => en.EditEvent(hint.eventId));
+                await EventDialog.ShowAsync(XamlRoot, ActualTheme, draft);
+                // Der Termin kann jetzt anders liegen oder gelöscht sein: neu nachsehen.
+                var dark = ActualTheme == ElementTheme.Dark;
+                var detail = await AppCore.Run(en => en.Message(messageId, dark));
+                if (_detail?.id == messageId) ShowEventHint(messageId, detail.eventHint);
+            }, "Termin öffnen");
+            buttons.Children.Add(open);
+        }
+        else
+        {
+            var enter = Pill("Eintragen", "EventHintEnter", true);
+            enter.Click += async (_, _) => await Do(async () =>
+            {
+                var done = await AppCore.Run(en => en.EnterEventHint(messageId));
+                if (_detail?.id == messageId) ShowEventHint(messageId, done);
+                App.Window?.CheckReminders();
+            }, "Termin eintragen");
+            var adjust = Pill("Anpassen", "EventHintAdjust", false);
+            ToolTipService.SetToolTip(adjust, "Vor dem Eintragen Zeit, Titel oder Ort ändern");
+            adjust.Click += async (_, _) => await Do(async () =>
+            {
+                if (await EventDialog.ShowAsync(XamlRoot, ActualTheme, hint.draft))
+                {
+                    await AppCore.Run(en => en.DismissEventHint(messageId));
+                    if (_detail?.id == messageId) ShowEventHint(messageId, null);
+                    Tell("Termin im Kalender eingetragen");
+                    App.Window?.CheckReminders();
+                }
+                else
+                {
+                    Busy(false);
+                }
+            }, "Termin anpassen");
+            var dismiss = new Button
+            {
+                Content = new FontIcon { Glyph = "\uE711", FontSize = 10, Foreground = Ui.Brush(c.textSecondary) },
+                Width = 28,
+                Height = 28,
+                MinHeight = 28,
+                MinWidth = 28,
+                Padding = new Thickness(0),
+                CornerRadius = new CornerRadius(14),
+                BorderThickness = new Thickness(0),
+                Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            };
+            AutomationProperties.SetAutomationId(dismiss, "EventHintDismiss");
+            AutomationProperties.SetName(dismiss, "Nicht eintragen");
+            ToolTipService.SetToolTip(dismiss, "Nicht eintragen und bei dieser Mail nicht mehr fragen");
+            dismiss.Click += async (_, _) => await Do(async () =>
+            {
+                await AppCore.Run(en => en.DismissEventHint(messageId));
+                if (_detail?.id == messageId) ShowEventHint(messageId, null);
+            }, "Terminfrage ausblenden");
+            buttons.Children.Add(enter);
+            buttons.Children.Add(adjust);
+            buttons.Children.Add(dismiss);
+        }
+        Grid.SetColumn(buttons, 2);
+        grid.Children.Add(buttons);
+        EventHintBar.Child = grid;
     }
 
     private async Task AnswerInvitationAsync(InviteAnswer answer, Panel buttons)

@@ -132,6 +132,7 @@ public sealed partial class MainWindow : Window
         // Beim Schließen noch kurz versuchen, Verschobenes zum Server zu bringen.
         // Klappt das nicht, holt es der nächste Start nach, verloren geht nichts.
         Activated += (_, args) => _active = args.WindowActivationState != WindowActivationState.Deactivated;
+        if (string.IsNullOrEmpty(LaunchOptions.Current.View) || LaunchOptions.Current.TestHooks) StartReminders();
         if (string.IsNullOrEmpty(LaunchOptions.Current.View))
         {
             Notifier.Start();

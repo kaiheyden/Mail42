@@ -182,6 +182,10 @@
         <Path Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Top" Data="M0,0 L14,0 A14,14 0 0 0 0,14 Z" Fill="#000000" IsHitTestVisible="False" />
         <Path Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Top" Data="M0,0 L14,0 L14,14 A14,14 0 0 0 0,0 Z" Fill="#000000" IsHitTestVisible="False" />
 
+        <!-- Erinnerungen an Termine: Karten unten rechts über der kurzen Meldung (MainWindow.Reminders.cs). -->
+        <StackPanel x:Name="Reminders" Grid.Row="1" Width="340" Margin="0,0,24,76" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                    Spacing="8" />
+
         <!-- Kurze Meldung unten rechts, z. B. „Keine Panik. 3 neue Mails.“ oder „2 Mails gelöscht · Rückgängig“ -->
         <Border x:Name="Toast" Grid.Row="1" MinHeight="40" Margin="0,0,24,24" Padding="16,4,8,4" HorizontalAlignment="Right"
                 VerticalAlignment="Bottom" Background="{ThemeResource M42TextPrimary}" CornerRadius="10" IsHitTestVisible="False"

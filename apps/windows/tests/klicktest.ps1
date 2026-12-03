@@ -43,6 +43,28 @@ public static class M42Input {
         Thread.Sleep(40);
         mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
     }
+    [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
+    // Bewegt die Maus als echte Eingabe genau auf einen Bildschirmpunkt (0x8000 = absolute Angabe).
+    public static void MoveTo(int x, int y) {
+        int w = Math.Max(2, GetSystemMetrics(0)), h = Math.Max(2, GetSystemMetrics(1));
+        mouse_event(0x8001, (uint)(x * 65535 / (w - 1)), (uint)(y * 65535 / (h - 1)), 0, UIntPtr.Zero);
+    }
+    // Ziehen mit gedrückter Maustaste, in kleinen Schritten wie von Hand.
+    public static void Drag(int x, int y, int dx, int dy) {
+        SetCursorPos(x, y);
+        Thread.Sleep(600);
+        mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+        // Echte Bewegungen an genaue Stellen: Den Zeiger nur zu versetzen, kommt bei gedrückter Taste nicht
+        // als Bewegung an, und Schritte relativ zur alten Stelle verfälscht die Mausbeschleunigung.
+        for (int i = 1; i <= 12; i++) {
+            Thread.Sleep(30);
+            MoveTo(x + dx * i / 12, y + dy * i / 12);
+        }
+        Thread.Sleep(60);
+        MoveTo(x + dx, y + dy);
+        Thread.Sleep(250);
+        mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+    }
     public static void DoubleClick(int x, int y) {
         SetCursorPos(x, y);
         Thread.Sleep(200);
@@ -954,23 +976,23 @@ try {
         Need (Wait-For { if ((Hits) -ge $all) { $true } } 8) "Ohne 'Mit Anhang' kommen nicht wieder alle Treffer" | Out-Null
 
         # Zeitraum: heute.
-        Click (Need (Find-One (ById "FilterPeriod") $script:Main) "Der Filter 'Zeitraum' fehlt")
+        Click (Need (Wait-For { Find-One (ById "FilterPeriod") $script:Main } 6) "Der Filter 'Zeitraum' fehlt")
         Activate (Need (Menu-Entry "Heute") "Im Menü 'Zeitraum' fehlt 'Heute'")
         Need (Wait-For { $n = Hits; if ($n -gt 0 -and $n -lt $all) { $true } } 8) "'Heute' grenzt die Treffer nicht ein" | Out-Null
-        Click (Need (Find-One (ById "FilterPeriod") $script:Main) "Der Filter 'Zeitraum' fehlt")
+        Click (Need (Wait-For { Find-One (ById "FilterPeriod") $script:Main } 6) "Der Filter 'Zeitraum' fehlt")
         Activate (Need (Menu-Entry "Jederzeit") "Im Menü 'Zeitraum' fehlt 'Jederzeit'")
         Need (Wait-For { if ((Hits) -eq $all) { $true } } 8) "'Jederzeit' bringt nicht wieder alle Treffer" | Out-Null
 
         # Absender: einer aus den Treffern.
-        Click (Need (Find-One (ById "FilterSender") $script:Main) "Der Filter 'Absender' fehlt")
+        Click (Need (Wait-For { Find-One (ById "FilterSender") $script:Main } 6) "Der Filter 'Absender' fehlt")
         Click (Need (Menu-Entry "Anna Schmidt") "Im Menü 'Absender' fehlt Anna Schmidt")
         Need (Wait-For { $r = @(Get-Rows); if ($r.Count -gt 0 -and $r.Count -lt $all -and -not ($r | Where-Object { (Name-Of $_) -notlike "Anna Schmidt*" })) { $true } } 8) "Der Filter 'Absender' zeigt nicht nur Mails von Anna Schmidt" | Out-Null
-        Click (Need (Find-One (ById "FilterSender") $script:Main) "Der Filter 'Absender' fehlt")
+        Click (Need (Wait-For { Find-One (ById "FilterSender") $script:Main } 6) "Der Filter 'Absender' fehlt")
         Click (Need (Menu-Entry "Alle Absender") "Im Menü 'Absender' fehlt 'Alle Absender'")
         Need (Wait-For { if ((Hits) -eq $all) { $true } } 8) "'Alle Absender' bringt nicht wieder alle Treffer" | Out-Null
 
         # Konto: Das Menü nennt das Demo-Konto.
-        Click (Need (Find-One (ById "FilterAccount") $script:Main) "Der Filter 'Konto' fehlt")
+        Click (Need (Wait-For { Find-One (ById "FilterAccount") $script:Main } 6) "Der Filter 'Konto' fehlt")
         Need (Menu-Entry "Alle Konten") "Im Menü 'Konto' fehlt 'Alle Konten'" | Out-Null
         try { [System.Windows.Forms.SendKeys]::SendWait("{ESC}") } catch { }
 
@@ -1128,6 +1150,326 @@ try {
         Need (Wait-For { $n = @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "CalEvent_*" }).Count; if ($n -ge $chips.Count) { $true } } 6) "Nach dem Einblenden von 'Team' fehlen Termine" | Out-Null
     }
 
+    Test "Kalender: Woche und Tag mit Stundenraster" {
+        function Week-Events { return , @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "WeekEvent_*" }) }
+        function Week-Days { return , @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "WeekDay_*" }) }
+        function Cal-Title { $t = Find-One (ById "CalendarTitle") $script:Main; if ($t) { Name-Of $t } else { "" } }
+        Open-Nav "calendar"
+        Need (Wait-For { if ((Cal-Title) -ne "") { $true } } 10) "Der Kalender zeigt keinen Monat" | Out-Null
+        $month = Cal-Title
+        try {
+            # Woche: sieben Tage, der Beispieltermin von heute steht im Raster.
+            Click (Need (Find-One (ById "CalendarModeWeek") $script:Main) "Im Kalender fehlt 'Woche'")
+            Need (Wait-For { if ((Week-Days).Count -eq 7) { $true } } 8) "Die Wochenansicht zeigt keine sieben Tage" | Out-Null
+            $week = Cal-Title
+            if ($week -eq $month -or $week -notlike "*–*") { throw "Die Wochenansicht hat keinen Wochentitel: '$week'" }
+            $lunch = Need (Wait-For { (Week-Events) | Where-Object { $_.Current.Name -like "Mittag mit Thomas*" } | Select-Object -First 1 } 8) "In der Woche fehlt der Beispieltermin von heute"
+            Start-Sleep -Milliseconds 600
+            Save-Shot "kalender-woche.png"
+            # Ein Klick auf den Termin öffnet ihn.
+            Click $lunch
+            Need (Wait-For { $f = Find-One (ById "EventTitle") $script:Main; if ($f -and $f.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -eq "Mittag mit Thomas") { $f } } 8) "Der Termin lässt sich aus der Woche nicht öffnen" | Out-Null
+            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main) "Im Termin-Dialog fehlt 'Abbrechen'")
+            Need (Wait-For { if (-not (Find-One (ById "EventTitle") $script:Main)) { $true } } 6) "Der Termin-Dialog schließt sich nicht" | Out-Null
+            # Blättern und zurück zu heute.
+            Click (Need (Find-One (ById "CalendarNext") $script:Main) "Im Kalender fehlt 'Nächste Woche'")
+            Need (Wait-For { $t = Cal-Title; if ($t -ne "" -and $t -ne $week) { $true } } 6) "Die Woche blättert nicht weiter" | Out-Null
+            Click (Need (Find-One (ById "CalendarToday") $script:Main) "Im Kalender fehlt 'Heute'")
+            Need (Wait-For { if ((Cal-Title) -eq $week) { $true } } 6) "'Heute' führt nicht zur aktuellen Woche zurück" | Out-Null
+
+            # Tag: ein einzelner Tag, wieder mit dem Termin von heute.
+            Click (Need (Find-One (ById "CalendarModeDay") $script:Main) "Im Kalender fehlt 'Tag'")
+            Need (Wait-For { if ((Week-Days).Count -eq 1) { $true } } 8) "Die Tagesansicht zeigt nicht genau einen Tag" | Out-Null
+            Need (Wait-For { (Week-Events) | Where-Object { $_.Current.Name -like "Mittag mit Thomas*" } | Select-Object -First 1 } 8) "Am Tag fehlt der Beispieltermin von heute" | Out-Null
+            $day = Cal-Title
+            Start-Sleep -Milliseconds 600
+            Save-Shot "kalender-tag.png"
+            Click (Need (Find-One (ById "CalendarNext") $script:Main) "Im Kalender fehlt 'Nächster Tag'")
+            Need (Wait-For { $t = Cal-Title; if ($t -ne "" -and $t -ne $day) { $true } } 6) "Der Tag blättert nicht weiter" | Out-Null
+
+            # Aus der Woche führt die Zahl über einem Tag in genau diesen Tag.
+            Click (Need (Find-One (ById "CalendarModeWeek") $script:Main) "Im Kalender fehlt 'Woche'")
+            Need (Wait-For { if ((Week-Days).Count -eq 7) { $true } } 8) "Zurück in die Woche geht es nicht" | Out-Null
+            $first = (Week-Days)[0]
+            $label = $first.Current.Name
+            Click $first
+            Need (Wait-For { if ((Week-Days).Count -eq 1 -and (Cal-Title) -eq $label) { $true } } 8) "Der Klick auf die Zahl eines Tages zeigt nicht diesen Tag ('$label')" | Out-Null
+        }
+        finally {
+            # Ein noch offener Termin würde alle späteren Tests blockieren.
+            if (Find-One (ById "EventTitle") $script:Main) {
+                $cancel = Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main
+                if ($cancel) { Click $cancel; Start-Sleep -Milliseconds 600 }
+            }
+            # Die späteren Tests erwarten den Monat.
+            $back = Find-One (ById "CalendarModeMonth") $script:Main
+            if ($back) { Click $back }
+        }
+        Need (Wait-For { if (@($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "CalDay_*" }).Count -eq 42) { $true } } 8) "Zurück in den Monat geht es nicht" | Out-Null
+        Click (Need (Find-One (ById "CalendarToday") $script:Main) "Im Kalender fehlt 'Heute'")
+        Need (Wait-For { if ((Cal-Title) -eq $month) { $true } } 6) "Nach Woche und Tag steht der Kalender nicht wieder im aktuellen Monat" | Out-Null
+    }
+
+    Test "Kalender: Erinnerung an einen Termin, später und OK" {
+        function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
+        function Agenda-Entry([string]$like) {
+            foreach ($b in $script:Main.FindAll($Scope::Descendants, (ByType $Type::Button))) {
+                if ($b.Current.AutomationId -like "AgendaEvent*" -and $b.Current.Name -like $like) { return $b }
+            }
+            return $null
+        }
+        function Card([string]$title) {
+            # Die Karte selbst sehen die Bedienhilfen nicht, wohl aber ihren Knopf 'OK: <Titel>'.
+            foreach ($i in 0..3) {
+                $c = Find-One (ById "ReminderOk$i") $script:Main
+                if ($c -and (Name-Of $c) -like "*$title*") { return "$i" }
+            }
+            return $null
+        }
+        # Ein Termin zur nächsten vollen Stunde, Erinnerung zwei Stunden vorher: Sie ist sofort fällig.
+        function New-Reminded([string]$title) {
+            Click (Need (Find-One (ById "CalendarAdd") $script:Main) "Im Kalender fehlt 'Neuer Termin'")
+            $field = Need (Wait-For { Find-One (ById "EventTitle") $script:Main } 8) "Der Dialog für den neuen Termin geht nicht auf"
+            Set-Value $field $title
+            $choice = Need (Find-One (ById "EventReminder") $script:Main) "Im Termin-Dialog fehlt die Auswahl 'Erinnerung'"
+            $choice.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+            $item = Need (Wait-For { (Find-All (ByType $Type::ListItem)) | Where-Object { (Name-Of $_) -eq "2 Stunden vorher" } | Select-Object -First 1 } 6) "In der Auswahl 'Erinnerung' fehlt '2 Stunden vorher'"
+            $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+            Start-Sleep -Milliseconds 200
+            try { $choice.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse() } catch { }
+            Start-Sleep -Milliseconds 300
+            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Speichern")) $script:Main) "Im Termin-Dialog fehlt 'Speichern'")
+            Need (Wait-For { Agenda-Entry "$title*" } 8) "Der neue Termin '$title' steht nicht unter 'Als Nächstes'" | Out-Null
+        }
+        function Remove-Event([string]$title) {
+            $entry = Agenda-Entry "$title*"
+            if (-not $entry) { return }
+            Click $entry
+            Need (Wait-For { Find-One (ById "EventTitle") $script:Main } 8) "Der Termin '$title' lässt sich nicht öffnen" | Out-Null
+            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Löschen")) $script:Main) "Im Termin-Dialog fehlt 'Löschen'")
+            Need (Wait-For { if (-not (Agenda-Entry "$title*")) { $true } } 8) "Der gelöschte Termin '$title' steht noch im Kalender" | Out-Null
+        }
+        Open-Nav "calendar"
+        Need (Wait-For { Find-One (ById "CalendarAdd") $script:Main } 10) "Der Kalender erscheint nicht" | Out-Null
+        try {
+            New-Reminded "Erinnerung Eins"
+            $n = Need (Wait-For { Card "Erinnerung Eins" } 10) "Für den Termin, der gleich anfängt, kommt keine Erinnerung"
+            Start-Sleep -Milliseconds 500
+            Save-Shot "kalender-erinnerung.png"
+            # Später: Die Karte verschwindet (und käme in fünf Minuten wieder).
+            Click (Need (Find-One (ById "ReminderLater$n") $script:Main) "Auf der Erinnerung fehlt 'In 5 Minuten'")
+            Need (Wait-For { if ($null -eq (Card "Erinnerung Eins")) { $true } } 8) "Nach 'In 5 Minuten' bleibt die Erinnerung stehen" | Out-Null
+            # OK: erledigt.
+            New-Reminded "Erinnerung Zwei"
+            $n = Need (Wait-For { Card "Erinnerung Zwei" } 10) "Für den zweiten Termin kommt keine Erinnerung"
+            if ($null -ne (Card "Erinnerung Eins")) { throw "Die auf später geschobene Erinnerung ist sofort wieder da" }
+            Click (Need (Find-One (ById "ReminderOk$n") $script:Main) "Auf der Erinnerung fehlt 'OK'")
+            Need (Wait-For { if ($null -eq (Card "Erinnerung Zwei")) { $true } } 8) "Nach 'OK' bleibt die Erinnerung stehen" | Out-Null
+        }
+        finally {
+            if (Find-One (ById "EventTitle") $script:Main) {
+                $cancel = Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main
+                if ($cancel) { Click $cancel; Start-Sleep -Milliseconds 600 }
+            }
+            Remove-Event "Erinnerung Eins"
+            Remove-Event "Erinnerung Zwei"
+        }
+    }
+
+    Test "Kalender: Teilnehmer einladen, Stand sehen, absagen" {
+        function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
+        function Agenda-Entry([string]$like) {
+            foreach ($b in $script:Main.FindAll($Scope::Descendants, (ByType $Type::Button))) {
+                if ($b.Current.AutomationId -like "AgendaEvent*" -and $b.Current.Name -like $like) { return $b }
+            }
+            return $null
+        }
+        function Primary([string]$name) { Find-One (Both (ByType $Type::Button) (ByName $name)) $script:Main }
+        Open-Nav "calendar"
+        Click (Need (Wait-For { Find-One (ById "CalendarAdd") $script:Main } 10) "Im Kalender fehlt 'Neuer Termin'")
+        $field = Need (Wait-For { Find-One (ById "EventTitle") $script:Main } 8) "Der Dialog für den neuen Termin geht nicht auf"
+        try {
+            Set-Value $field "Abnahme Klicktest"
+            # Das Feld für Teilnehmer: Was beim Speichern noch drinsteht, wird eingeladen.
+            $add = Need (Find-One (ById "EventAttendeeAdd") $script:Main) "Im Termin-Dialog fehlt das Feld für Teilnehmer"
+            $edit = $add.FindFirst($Scope::Descendants, (ByType $Type::Edit))
+            if (-not $edit) { $edit = $add }
+            Set-Value $edit "Anna Schmidt <anna.schmidt@bau-schmidt.example>, t.weber@example.org"
+            Start-Sleep -Milliseconds 300
+            Click (Need (Primary "Speichern") "Im Termin-Dialog fehlt 'Speichern'")
+            $entry = Need (Wait-For { Agenda-Entry "Abnahme Klicktest*" } 10) "Der Termin mit Teilnehmern steht nicht unter 'Als Nächstes'"
+
+            # Wieder öffnen: Beide stehen drin, noch ohne Antwort, und der Knopf sagt, dass Post rausgeht.
+            Click $entry
+            Need (Wait-For { Find-One (ById "EventTitle") $script:Main } 8) "Der Termin lässt sich nicht öffnen" | Out-Null
+            $state = Need (Wait-For { Find-One (ById "EventAttendeeState1") $script:Main } 6) "Im Termin stehen nicht beide Teilnehmer"
+            if ((Name-Of $state) -ne "Noch keine Antwort") { throw "Der Stand des Teilnehmers heißt '$(Name-Of $state)' statt 'Noch keine Antwort'" }
+            Need (Primary "Speichern und senden") "Mit Teilnehmern heißt der Knopf nicht 'Speichern und senden'" | Out-Null
+            Start-Sleep -Milliseconds 300
+            Save-Shot "termin-teilnehmer.png"
+            # Einen entfernen, dann den anderen: Ohne Teilnehmer heißt der Knopf wieder 'Speichern'.
+            Click (Need (Find-One (ById "EventAttendeeRemove1") $script:Main) "Am Teilnehmer fehlt 'Entfernen'")
+            Need (Wait-For { if (-not (Find-One (ById "EventAttendeeState1") $script:Main)) { $true } } 6) "Der entfernte Teilnehmer steht noch in der Liste" | Out-Null
+            Click (Need (Find-One (ById "EventAttendeeRemove0") $script:Main) "Am Teilnehmer fehlt 'Entfernen'")
+            Need (Wait-For { Primary "Speichern" } 6) "Ohne Teilnehmer heißt der Knopf nicht wieder 'Speichern'" | Out-Null
+            # Nicht speichern: Die Einladung bleibt, wie sie war.
+            Click (Need (Primary "Abbrechen") "Im Termin-Dialog fehlt 'Abbrechen'")
+            Need (Wait-For { if (-not (Find-One (ById "EventTitle") $script:Main)) { $true } } 6) "Der Termin-Dialog schließt sich nicht" | Out-Null
+
+            # Löschen sagt den Teilnehmern ab.
+            Click (Need (Agenda-Entry "Abnahme Klicktest*") "Der Termin ist verschwunden")
+            Need (Wait-For { Find-One (ById "EventAttendeeState1") $script:Main } 8) "Nach dem Abbrechen fehlen die Teilnehmer" | Out-Null
+            Click (Need (Primary "Löschen") "Im Termin-Dialog fehlt 'Löschen'")
+            Need (Wait-For { if (-not (Agenda-Entry "Abnahme Klicktest*")) { $true } } 8) "Der gelöschte Termin steht noch im Kalender" | Out-Null
+        }
+        finally {
+            if (Find-One (ById "EventTitle") $script:Main) {
+                $cancel = Primary "Abbrechen"
+                if ($cancel) { Click $cancel; Start-Sleep -Milliseconds 600 }
+            }
+        }
+        # Die Einladung und die Absage liegen unter 'Gesendet' (das Demo-Postfach verschickt nicht wirklich).
+        if ($app.HasExited) { throw "Mail42 ist beim Einladen abgestürzt (Exitcode $($app.ExitCode))" }
+    }
+
+    Test "Kalender: nur einen Termin einer Serie ändern und löschen" {
+        function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
+        function Agenda-Entries([string]$like) {
+            $list = @()
+            foreach ($b in $script:Main.FindAll($Scope::Descendants, (ByType $Type::Button))) {
+                if ($b.Current.AutomationId -like "AgendaEvent*" -and $b.Current.Name -like $like) { $list += $b }
+            }
+            return , $list
+        }
+        function Named([string]$name) { Find-One (Both (ByType $Type::Button) (ByName $name)) $script:Main }
+        function Title-Value { $f = Find-One (ById "EventTitle") $script:Main; if ($f) { $f.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } else { $null } }
+        Open-Nav "calendar"
+        Need (Wait-For { if ((Agenda-Entries "Team-Runde,*").Count -ge 2) { $true } } 10) "Unter 'Als Nächstes' steht die wöchentliche Team-Runde nicht mehrfach" | Out-Null
+        $before = (Agenda-Entries "Team-Runde,*").Count
+        try {
+            # Die Serie fragt: nur dieser Termin oder alle?
+            Click (Agenda-Entries "Team-Runde,*")[0]
+            $only = Need (Wait-For { Named "Nur diesen Termin" } 8) "Bei einem Termin einer Serie kommt die Frage 'Nur diesen Termin' nicht"
+            Need (Named "Ganze Serie") "In der Frage fehlt 'Ganze Serie'" | Out-Null
+            Start-Sleep -Milliseconds 300
+            Save-Shot "termin-serie-frage.png"
+            Click $only
+            Need (Wait-For { if ((Title-Value) -eq "Team-Runde") { $true } } 8) "Der einzelne Termin der Serie öffnet sich nicht" | Out-Null
+            if (Find-One (ById "EventRepeat") $script:Main) { throw "Ein einzelner Termin einer Serie zeigt die Auswahl 'Wiederholung'" }
+            Set-Value (Find-One (ById "EventTitle") $script:Main) "Team-Runde verlegt"
+            Click (Need (Named "Speichern") "Im Termin-Dialog fehlt 'Speichern'")
+            Need (Wait-For { if ((Agenda-Entries "Team-Runde verlegt,*").Count -eq 1) { $true } } 8) "Der geänderte Einzeltermin steht nicht unter 'Als Nächstes'" | Out-Null
+            if ((Agenda-Entries "Team-Runde,*").Count -ne ($before - 1)) { throw "Nach dem Ändern eines Termins stehen $((Agenda-Entries 'Team-Runde,*').Count) statt $($before - 1) unveränderte Team-Runden da" }
+
+            # Die ganze Serie lässt sich weiter öffnen, mit Wiederholung.
+            Click (Agenda-Entries "Team-Runde,*")[0]
+            Click (Need (Wait-For { Named "Ganze Serie" } 8) "Die Frage nach der Serie kommt nicht")
+            Need (Wait-For { Find-One (ById "EventRepeat") $script:Main } 8) "Die ganze Serie zeigt die Auswahl 'Wiederholung' nicht" | Out-Null
+            Need (Named "Serie löschen") "Bei der ganzen Serie fehlt 'Serie löschen'" | Out-Null
+            Click (Need (Named "Abbrechen") "Im Termin-Dialog fehlt 'Abbrechen'")
+            Need (Wait-For { if ($null -eq (Title-Value)) { $true } } 6) "Der Termin-Dialog schließt sich nicht" | Out-Null
+
+            # Den geänderten Einzeltermin löschen: Nur er verschwindet, die Serie bleibt.
+            Click (Agenda-Entries "Team-Runde verlegt,*")[0]
+            Click (Need (Wait-For { Named "Nur diesen Termin" } 8) "Beim Einzeltermin kommt die Frage nicht")
+            Need (Wait-For { if ((Title-Value) -eq "Team-Runde verlegt") { $true } } 8) "Der Einzeltermin öffnet sich nicht" | Out-Null
+            Click (Need (Named "Löschen") "Am Einzeltermin fehlt 'Löschen'")
+            Need (Wait-For { if ((Agenda-Entries "Team-Runde verlegt,*").Count -eq 0) { $true } } 8) "Der gelöschte Einzeltermin steht noch da" | Out-Null
+            if ((Agenda-Entries "Team-Runde,*").Count -ne ($before - 1)) { throw "Nach dem Löschen des Einzeltermins stimmt die Zahl der Team-Runden nicht" }
+
+            # Einen weiteren Termin der Serie direkt streichen.
+            Click (Agenda-Entries "Team-Runde,*")[0]
+            Click (Need (Wait-For { Named "Nur diesen Termin" } 8) "Die Frage nach der Serie kommt nicht")
+            Need (Wait-For { if ((Title-Value) -eq "Team-Runde") { $true } } 8) "Der einzelne Termin der Serie öffnet sich nicht" | Out-Null
+            Click (Need (Named "Löschen") "Am einzelnen Termin der Serie fehlt 'Löschen'")
+            Need (Wait-For { if ((Agenda-Entries "Team-Runde,*").Count -eq ($before - 2)) { $true } } 8) "Der gestrichene Termin der Serie steht noch da" | Out-Null
+        }
+        finally {
+            foreach ($name in @("Abbrechen")) {
+                $open = Named $name
+                if ($open) { Click $open; Start-Sleep -Milliseconds 600 }
+            }
+        }
+    }
+
+    Test "Kalender: Termine suchen" {
+        function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
+        function Hits { return , @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "SearchEvent*" }) }
+        function Agenda-Count { return @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "AgendaEvent*" }).Count }
+        Open-Nav "calendar"
+        $box = Need (Wait-For { Find-One (ById "CalendarSearch") $script:Main } 10) "Im Kalender fehlt das Suchfeld"
+        Need (Wait-For { if ((Agenda-Count) -ge 1) { $true } } 8) "Unter 'Als Nächstes' steht nichts" | Out-Null
+        try {
+            # Der Ort zählt mit: Die Wartung findet im Rathaus statt.
+            Set-Value $box "rathaus"
+            Need (Wait-For { (Hits) | Where-Object { $_.Current.Name -like "Wartung Brandmeldeanlage*" } | Select-Object -First 1 } 8) "Die Suche nach dem Ort findet die Wartung nicht" | Out-Null
+            if ((Agenda-Count) -ne 0) { throw "Während der Suche steht 'Als Nächstes' noch da" }
+            Start-Sleep -Milliseconds 300
+            Save-Shot "kalender-suche.png"
+            # Ein Treffer öffnet den Termin.
+            Click ((Hits) | Where-Object { $_.Current.Name -like "Wartung Brandmeldeanlage*" } | Select-Object -First 1)
+            Need (Wait-For { $f = Find-One (ById "EventTitle") $script:Main; if ($f -and $f.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -eq "Wartung Brandmeldeanlage") { $f } } 8) "Der Treffer öffnet den Termin nicht" | Out-Null
+            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main) "Im Termin-Dialog fehlt 'Abbrechen'")
+            Need (Wait-For { if (-not (Find-One (ById "EventTitle") $script:Main)) { $true } } 6) "Der Termin-Dialog schließt sich nicht" | Out-Null
+            # Nichts gefunden: klare Auskunft.
+            Set-Value $box "gibtesnichtxyz"
+            Need (Wait-For { $t = Find-One (ById "CalendarSearchCount") $script:Main; if ($t -and (Name-Of $t) -eq "Keine Treffer") { $t } } 8) "Ohne Treffer steht nicht 'Keine Treffer' da" | Out-Null
+        }
+        finally {
+            if (Find-One (ById "EventTitle") $script:Main) {
+                $cancel = Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main
+                if ($cancel) { Click $cancel; Start-Sleep -Milliseconds 600 }
+            }
+            # Feld leeren: 'Als Nächstes' ist wieder da.
+            Set-Value $box ""
+        }
+        Need (Wait-For { if ((Agenda-Count) -ge 1 -and (Hits).Count -eq 0) { $true } } 8) "Nach dem Leeren des Suchfelds kommt 'Als Nächstes' nicht zurück" | Out-Null
+    }
+
+    Test "Kalender: Termin mit der Maus verschieben" {
+        function Lunch { @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "WeekEvent_*" -and $_.Current.Name -like "Mittag mit Thomas*" }) | Select-Object -First 1 }
+        function Drag-By($element, [int]$dy) {
+            $r = $element.Current.BoundingRectangle
+            [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null
+            Start-Sleep -Milliseconds 200
+            Write-Host "       Ziehen ab $([int]($r.Left + $r.Width / 2)),$([int]($r.Top + $r.Height / 2)) um $dy (Rechteck $([int]$r.Left),$([int]$r.Top) $([int]$r.Width)x$([int]$r.Height))"
+            [M42Input]::Drag([int]($r.Left + $r.Width / 2), [int]($r.Top + $r.Height / 2), 0, $dy)
+        }
+        Open-Nav "calendar"
+        try {
+            Click (Need (Wait-For { Find-One (ById "CalendarModeWeek") $script:Main } 10) "Im Kalender fehlt 'Woche'")
+            $lunch = Need (Wait-For { Lunch } 8) "In der Woche fehlt der Beispieltermin von heute"
+            $before = $lunch.Current.Name
+            if ($before -notlike "*12:30*") { throw "Der Beispieltermin steht nicht um 12:30: '$before'" }
+            Start-Sleep -Milliseconds 700
+            # Eine Stunde nach unten ziehen (46 Pixel je Stunde).
+            Drag-By $lunch 46
+            $later = Wait-For { $l = Lunch; if ($l -and $l.Current.Name -like "*13:30*14:30*") { $l } } 8
+            if (-not $later) {
+                Save-Shot "kalender-verschieben-fehler.png"
+                $trace = ""
+                try { $trace = (Get-Content (Join-Path $data "mail42.log") | Where-Object { $_ -like "*Termin*" } | Select-Object -Last 8) -join " | " } catch { }
+                throw "Der Termin ist nach dem Ziehen nicht eine Stunde später (vorher '$before', jetzt '$((Lunch).Current.Name)'). Protokoll: $trace"
+            }
+            # Das Ziehen darf den Termin nicht auch noch öffnen.
+            Start-Sleep -Milliseconds 700
+            if (Find-One (ById "EventTitle") $script:Main) { throw "Nach dem Ziehen hat sich der Termin geöffnet" }
+            Save-Shot "kalender-verschoben.png"
+            # Und zurück, damit die späteren Tests ihn wieder um 12:30 finden.
+            Drag-By (Lunch) -46
+            Need (Wait-For { $l = Lunch; if ($l -and $l.Current.Name -eq $before) { $l } } 8) "Der Termin lässt sich nicht zurückziehen (jetzt '$((Lunch).Current.Name)')" | Out-Null
+        }
+        finally {
+            if (Find-One (ById "EventTitle") $script:Main) {
+                $cancel = Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main
+                if ($cancel) { Click $cancel; Start-Sleep -Milliseconds 600 }
+            }
+            $back = Find-One (ById "CalendarModeMonth") $script:Main
+            if ($back) { Click $back }
+        }
+        Need (Wait-For { if (@($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "CalDay_*" }).Count -eq 42) { $true } } 8) "Zurück in den Monat geht es nicht" | Out-Null
+    }
+
     Test "Kalender und Kontakte: Server verbinden zeigt klare Meldungen" {
         function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
         Open-Nav "calendar"
@@ -1150,6 +1492,51 @@ try {
         Need (Wait-For { Find-One (ById "ServerConnect") $script:Main } 8) "Der Dialog für Server öffnet sich aus den Kontakten nicht" | Out-Null
         Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Fertig")) $script:Main) "Im Server-Dialog fehlt 'Fertig'")
         Need (Wait-For { if (-not (Find-One (ById "ServerConnect") $script:Main)) { $true } } 6) "Der Server-Dialog schließt sich nicht" | Out-Null
+    }
+
+    Test "Mail mit Terminfrage: direkt in den Kalender eintragen" {
+        function Hint-Text { $t = Find-One (ById "EventHintWhen") $script:Main; if ($t) { Name-Of $t } else { "" } }
+        Open-Nav "all-inboxes"
+        try {
+            # Eine Mail ohne Termin zeigt keine Frage.
+            $plain = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "*Angebot Video*berwachung Lagerhalle*" } | Select-Object -First 1 } 15) "Die Beispielmail zum Angebot steht nicht in der Liste"
+            Open-Row $plain | Out-Null
+            Start-Sleep -Milliseconds 800
+            if (Find-One (ById "EventHintEnter") $script:Main) { throw "Eine Mail ohne Termin fragt nach dem Kalender" }
+            # Die Mail zum Wartungstermin fragt: Dienstag um 7.
+            $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "*Wartungstermin Alarmanlage*" } | Select-Object -First 1 } 15) "Die Beispielmail zum Wartungstermin steht nicht in der Liste"
+            Open-Row $row | Out-Null
+            $enter = Need (Wait-For { Find-One (ById "EventHintEnter") $script:Main } 10) "An der Mail mit dem Terminvorschlag fehlt 'Eintragen'"
+            $asked = Hint-Text
+            if ($asked -notlike "Terminanfrage: Dienstag, *07:00*08:00") { throw "Die Terminfrage zeigt '$asked'" }
+            Need (Find-One (ById "EventHintAdjust") $script:Main) "An der Terminfrage fehlt 'Anpassen'" | Out-Null
+            Need (Find-One (ById "EventHintDismiss") $script:Main) "An der Terminfrage fehlt das Kreuz" | Out-Null
+            Start-Sleep -Milliseconds 400
+            Save-Shot "terminfrage.png"
+            # Anpassen öffnet den Termin mit Titel aus dem Betreff; abbrechen ändert nichts.
+            Click (Find-One (ById "EventHintAdjust") $script:Main)
+            Need (Wait-For { $f = Find-One (ById "EventTitle") $script:Main; if ($f -and $f.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -eq "Wartungstermin Alarmanlage") { $f } } 8) "'Anpassen' öffnet den Termin nicht mit dem Betreff als Titel" | Out-Null
+            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main) "Im Termin-Dialog fehlt 'Abbrechen'")
+            Need (Wait-For { if (-not (Find-One (ById "EventTitle") $script:Main)) { $true } } 6) "Der Termin-Dialog schließt sich nicht" | Out-Null
+            # Eintragen: Die Leiste meldet es und bietet 'Öffnen' an.
+            Click (Need (Wait-For { $b = Find-One (ById "EventHintEnter") $script:Main; if ($b -and $b.Current.IsEnabled) { $b } } 6) "'Eintragen' ist nach dem Abbrechen nicht wieder benutzbar")
+            $open = Need (Wait-For { Find-One (ById "EventHintOpen") $script:Main } 8) "Nach 'Eintragen' fehlt 'Öffnen'"
+            $done = Hint-Text
+            if ($done -notlike "Im Kalender eingetragen: Dienstag, *07:00*08:00") { throw "Nach dem Eintragen zeigt die Leiste '$done'" }
+            Start-Sleep -Milliseconds 400
+            Save-Shot "terminfrage-eingetragen.png"
+            # Öffnen zeigt den Termin; dort gelöscht, verschwindet auch die Leiste.
+            Click $open
+            Need (Wait-For { $f = Find-One (ById "EventTitle") $script:Main; if ($f -and $f.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -eq "Wartungstermin Alarmanlage") { $f } } 8) "'Öffnen' zeigt den eingetragenen Termin nicht" | Out-Null
+            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Löschen")) $script:Main) "Im Termin-Dialog fehlt 'Löschen'")
+            Need (Wait-For { if (-not (Find-One (ById "EventTitle") $script:Main) -and -not (Find-One (ById "EventHintOpen") $script:Main)) { $true } } 8) "Nach dem Löschen des Termins bleibt die Leiste stehen" | Out-Null
+        }
+        finally {
+            if (Find-One (ById "EventTitle") $script:Main) {
+                $cancel = Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main
+                if ($cancel) { Click $cancel; Start-Sleep -Milliseconds 600 }
+            }
+        }
     }
 
     Test "Einladung zusagen und Termin aus einer Mail machen" {

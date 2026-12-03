@@ -178,6 +178,8 @@
                 <StackPanel x:Name="Warnings" Spacing="6" Visibility="Collapsed" />
                 <!-- Termineinladung: Karte mit Zusagen, Vielleicht, Absagen (wird im Code gefüllt). -->
                 <Border x:Name="InviteCard" Padding="16,14,16,14" AutomationProperties.AutomationId="InviteCard" CornerRadius="12" Visibility="Collapsed" />
+                <!-- Die Mail handelt von einem Termin: schmale Leiste mit der Frage, ob er in den Kalender soll (wird im Code gefüllt). -->
+                <Border x:Name="EventHintBar" Padding="14,9,8,9" AutomationProperties.AutomationId="EventHintBar" CornerRadius="10" Visibility="Collapsed" />
                 <StackPanel x:Name="RemoteNote" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
                     <FontIcon VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource M42TextTertiary}" Glyph="&#xE72E;" />
                     <TextBlock x:Name="RemoteText" VerticalAlignment="Center" FontSize="{StaticResource M42Caption}"

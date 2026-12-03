@@ -117,4 +117,6 @@ Der Kalender hat Vorrang (Kai, 03.12.2026), auf allen Plattformen. Die Logik lie
 - Suche: `search_events` in Titel, Ort, Notizen und Teilnehmern; Bevorstehendes zuerst, Serien einmal.
 - Erprobt gegen einen echten CalDAV-Server (Radicale, Probe von Hand, siehe `core/src/dav.rs`): Erinnerung, Einzeltermin einer Serie und Auslassung kommen auf einem zweiten Gerät an.
 
-Es fehlen: Google- und Microsoft-365-Kalender (eigene Anmeldung, echtes Konto zum Testen nötig), Einladungen und Absagen für einzelne Termine einer Serie, Termine mit der Maus verschieben, Frei/Gebucht-Abfrage, Antworten schon beim Eintreffen der Mail eintragen (bisher beim Öffnen). Einladungen sind bisher nur mit dem Demo-Postfach gelaufen, noch nicht über einen echten Mailserver an Outlook oder Thunderbird.
+- Google: Kalender und Kontakte kommen über die Anmeldung des Mailkontos (`calendar_accounts`, `connect_account_calendar`), als CalDAV und CardDAV mit dem kurzlebigen Schlüssel statt Passwort. Geprüft mit einem nachgebauten Server, noch nicht mit einem echten Google-Konto.
+
+Es fehlen: Microsoft-365-Kalender (dort gibt es kein CalDAV, es braucht Microsoft Graph und ein echtes Konto zum Testen), Einladungen und Absagen für einzelne Termine einer Serie, Termine mit der Maus verschieben, Frei/Gebucht-Abfrage, Antworten schon beim Eintreffen der Mail eintragen (bisher beim Öffnen). Einladungen sind bisher nur mit dem Demo-Postfach gelaufen, noch nicht über einen echten Mailserver an Outlook oder Thunderbird.

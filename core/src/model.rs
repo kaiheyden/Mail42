@@ -941,6 +941,8 @@ pub struct DavConnection {
     pub name: String,
     pub url: String,
     pub username: String,
+    /// Mailkonto, über dessen Anmeldung die Verbindung läuft (Google). 0 = eigener Server mit Passwort.
+    pub account_id: i64,
     pub calendars: u32,
     pub address_books: u32,
     /// „Abgeglichen vor 3 Minuten“ oder „Noch nicht abgeglichen“.

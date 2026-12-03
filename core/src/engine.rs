@@ -565,6 +565,10 @@ impl MailEngine {
 impl MailEngine {
     pub fn remove_account(&self, account_id: i64) -> Result<()> {
         let s = self.store();
+        // Kalender und Kontakte, die über die Anmeldung dieses Kontos kamen, gehen mit.
+        if let Some(connection) = crate::dav::of_account(&s, account_id)? {
+            crate::dav::remove(&s, connection)?;
+        }
         oauth::forget(&s.scope(), account_id);
         secrets::delete_password(&s, account_id);
         secrets::delete_password(&s, pgp_secret_id(account_id));
@@ -2868,6 +2872,59 @@ impl MailEngine {
             .ok_or_else(|| Mail42Error::NotFound("Die Verbindung wurde nicht gespeichert.".into()))
     }
 
+    /// Mailkonten, deren Kalender und Kontakte sich mit einem Klick verbinden lassen, weil der Anbieter
+    /// sie über dieselbe Anmeldung herausgibt (zurzeit Google) und sie noch nicht verbunden sind.
+    pub fn calendar_accounts(&self) -> Result<Vec<Account>> {
+        let open: Vec<i64> = {
+            let s = self.store();
+            let mut ids = vec![];
+            for a in s.accounts()? {
+                if Self::signed_in_with(&s, a.id) == Some(OAuthProvider::Google)
+                    && crate::dav::of_account(&s, a.id)?.is_none()
+                {
+                    ids.push(a.id);
+                }
+            }
+            ids
+        };
+        Ok(self
+            .accounts()?
+            .into_iter()
+            .filter(|a| open.contains(&a.id))
+            .collect())
+    }
+
+    /// Verbindet Kalender und Kontakte eines Mailkontos über dessen Anmeldung und holt alles einmal.
+    pub fn connect_account_calendar(&self, account_id: i64) -> Result<DavConnection> {
+        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
+        let (account, provider) = {
+            let s = self.store();
+            (s.account(account_id)?, Self::signed_in_with(&s, account_id))
+        };
+        let urls = match provider {
+            Some(OAuthProvider::Google) => crate::dav::google_roots(&account.email).to_vec(),
+            Some(OAuthProvider::Microsoft) => {
+                return Err(Mail42Error::InvalidInput(
+                    "Kalender und Kontakte von Microsoft 365 kann Mail42 noch nicht abgleichen."
+                        .into(),
+                ))
+            }
+            None => {
+                return Err(Mail42Error::InvalidInput(
+                    "Für dieses Konto bitte den Server mit Adresse, Benutzername und Passwort verbinden."
+                        .into(),
+                ))
+            }
+        };
+        let name = format!("Google ({})", account.email);
+        let id =
+            crate::dav::add_for_account(&self.store, account_id, &name, &account.email, &urls)?;
+        crate::dav::connections(&self.store())?
+            .into_iter()
+            .find(|c| c.id == id)
+            .ok_or_else(|| Mail42Error::NotFound("Die Verbindung wurde nicht gespeichert.".into()))
+    }
+
     /// Trennt die Verbindung. Ihre Kalender und Adressbücher verschwinden aus Mail42, auf dem Server bleibt alles.
     pub fn remove_dav_connection(&self, connection_id: i64) -> Result<()> {
         let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
@@ -3219,6 +3276,12 @@ fn invite_key(uid: &str) -> String {
 }
 
 impl MailEngine {
+    /// Mit welchem Anbieter das Konto modern angemeldet ist. `None` bei Konten mit Passwort.
+    fn signed_in_with(s: &Store, account_id: i64) -> Option<OAuthProvider> {
+        let secret = secrets::password(s, account_id).ok()?;
+        oauth::unpack_secret(&secret).map(|(provider, _)| provider)
+    }
+
     /// Das Konto, das Einladungen verschickt: das mit der Adresse des Einladenden, sonst das erste.
     fn inviter(s: &Store, organizer: &str) -> Result<Option<crate::store::AccountRow>> {
         let accounts = s.accounts()?;
@@ -3989,6 +4052,73 @@ mod tests {
             e.find_update("0.2.0", Some(&public)).unwrap().1,
             crate::update::Found::UpToDate(_)
         ));
+    }
+
+    #[test]
+    fn google_accounts_are_offered_for_calendar_and_contacts() {
+        let (e, _dir) = engine();
+        let add = |email: &str, secret: &str| {
+            let s = e.store();
+            let id = s
+                .insert_account(
+                    AccountKind::Imap,
+                    email,
+                    email,
+                    "#888888",
+                    "imap.test.example",
+                    993,
+                    Security::Tls,
+                    email,
+                    "smtp.test.example",
+                    465,
+                    Security::Tls,
+                )
+                .unwrap();
+            secrets::set_password(&s, id, secret).unwrap();
+            id
+        };
+        let google = add(
+            "kai@test.example",
+            &oauth::pack_secret(OAuthProvider::Google, "dauer"),
+        );
+        let microsoft = add(
+            "buero@test.example",
+            &oauth::pack_secret(OAuthProvider::Microsoft, "dauer"),
+        );
+        let plain = add("info@test.example", "geheim");
+
+        let offered: Vec<i64> = e
+            .calendar_accounts()
+            .unwrap()
+            .iter()
+            .map(|a| a.id)
+            .collect();
+        assert_eq!(offered, vec![google]);
+        // Andere Konten sagen ehrlich, warum es nicht geht, und legen nichts an.
+        let error = e
+            .connect_account_calendar(microsoft)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("Microsoft 365"), "{error}");
+        let error = e.connect_account_calendar(plain).unwrap_err().to_string();
+        assert!(error.contains("Benutzername und Passwort"), "{error}");
+        assert!(e.dav_connections().unwrap().is_empty());
+
+        // Eine Verbindung über das Konto verschwindet aus dem Angebot und geht mit dem Konto.
+        e.store()
+            .conn
+            .execute(
+                "INSERT INTO dav_sources (name, url, username, account_id) VALUES ('Google', 'http://127.0.0.1:9/', 'kai', ?1)",
+                [google],
+            )
+            .unwrap();
+        assert!(e.calendar_accounts().unwrap().is_empty());
+        assert_eq!(e.dav_connections().unwrap()[0].account_id, google);
+        e.remove_account(google).unwrap();
+        assert!(e.dav_connections().unwrap().is_empty());
+        for id in [microsoft, plain] {
+            e.remove_account(id).unwrap();
+        }
     }
 
     fn engine() -> (Arc<MailEngine>, tempfile::TempDir) {

@@ -46,7 +46,7 @@ pub(crate) fn endpoints(provider: OAuthProvider) -> Endpoints {
         OAuthProvider::Google => Endpoints {
             authorize: "https://accounts.google.com/o/oauth2/v2/auth".into(),
             token: "https://oauth2.googleapis.com/token".into(),
-            scope: "https://mail.google.com/",
+            scope: "https://mail.google.com/ https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/carddav",
             redirect_host: "http://127.0.0.1",
             imap: ("imap.gmail.com", 993, Security::Tls),
             smtp: ("smtp.gmail.com", 465, Security::Tls),

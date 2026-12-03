@@ -13,7 +13,7 @@ struct IntroView: View {
     @State private var digits = "00"
     @State private var closing = false
     /// Im seriösen Modus steht das Bild still: kein Zahlenrattern, kein Funkeln, der Knopf ist sofort da.
-    private let moving = animationsEnabled && AppModel.shared.playful
+    private var moving: Bool { animationsEnabled && AppModel.shared.playful }
 
     var body: some View {
         let text = Color(hex: spec.text)

@@ -530,6 +530,7 @@ struct DustLink: View {
     static let duration = 0.42
     /// Nur für Testbilder: hält den Staub des ersten Wegweisers auf halbem Weg an.
     static var freeze: Double?
+    static let testNote = Notification.Name("mail42.test.dust")
 
     var body: some View {
         let p = palette
@@ -579,7 +580,7 @@ struct DustLink: View {
             }
         }
         .onHover { hover = $0 }
-        .onAppear { if Self.freeze != nil && strong { started = Date() } }
+        .onReceive(NotificationCenter.default.publisher(for: Self.testNote)) { _ in if strong { started = Date() } }
         .onTapGesture {
             guard started == nil else { return }
             if !dust { action(); return }

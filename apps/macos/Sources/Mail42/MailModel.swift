@@ -183,10 +183,24 @@ final class MailListModel: ObservableObject {
             }
             all = rows.map(MailRow.init)
             await loadMoveTargets()
+            await loadMenuNames()
             showItems(keep: keep)
         } catch {
             Log.write("Liste: \(error.text)")
             countLabel = error.text
+        }
+    }
+
+    /// Wie im Kern: „Heute“, „Gestern“, „Diese Woche“, „Früher“.
+    static func dateGroup(_ ts: Int64, now: Date) -> String {
+        let cal = Calendar.current
+        let day = cal.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(ts)))
+        let days = cal.dateComponents([.day], from: day, to: cal.startOfDay(for: now)).day ?? 0
+        switch days {
+        case ...0: return "Heute"
+        case 1: return "Gestern"
+        case 2...6: return "Diese Woche"
+        default: return "Früher"
         }
     }
 
@@ -223,6 +237,15 @@ final class MailListModel: ObservableObject {
         default: list = other > 0 ? all.filter { !$0.row.bulk } : all
         }
         var section: (MailRow) -> String = { $0.row.section }
+        // Nur „Fokus“ teilt in „Wichtig“, Datum und „Newsletter und Werbung“. „Alle“, „Ungelesen“ und
+        // „Wichtig“ zeigen jede Mail schlicht nach Datum, damit nichts in einem eigenen Bereich verschwindet.
+        let focusView = filter == "all" && other > 0
+        let coreSections: Set<String> = ["Wichtig", "Newsletter und Werbung", "Braucht dich", "Alles andere"]
+        if !focusView && search == nil && list.contains(where: { coreSections.contains($0.row.section) }) {
+            list.sort { $0.row.timestamp > $1.row.timestamp }
+            let now = Date()
+            section = { Self.dateGroup($0.row.timestamp, now: now) }
+        }
         let collator: (String, String) -> Bool = { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
         switch sort {
         case "oldest":
@@ -529,10 +552,16 @@ final class MailListModel: ObservableObject {
         }
     }
 
-    /// Alle Kategorien (für das Menü „Kategorie“).
-    var categoryNames: [String] { (try? AppCore.engine.categoryNames()) ?? [] }
+    /// Alle Kategorien (für das Menü „Kategorie“). Im Hintergrund geholt, nie beim Zeichnen einer Zeile:
+    /// Das Kontextmenü wird für jede sichtbare Zeile mit aufgebaut.
+    private(set) var categoryNames: [String] = ["Wichtig", "Kunde", "Rechnung", "Intern", "Privat"]
     /// Kolleginnen und Kollegen, denen schon etwas zugewiesen wurde oder deren Name an einer Mail steht.
-    var teamMembers: [String] { (try? AppCore.engine.teamMembers()) ?? [] }
+    private(set) var teamMembers: [String] = []
+
+    private func loadMenuNames() async {
+        if let names = await AppCore.quiet("Kategorien", { try $0.categoryNames() }) { categoryNames = names }
+        if let names = await AppCore.quiet("Team", { try $0.teamMembers() }) { teamMembers = names }
+    }
 
     func assign(_ rows: [MailRow], to name: String) async {
         let ids = rows.map(\.id)

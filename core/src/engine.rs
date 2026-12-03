@@ -5047,6 +5047,8 @@ mod tests {
                  ALTER TABLE accounts DROP COLUMN label;
                  ALTER TABLE accounts DROP COLUMN logo;
                  ALTER TABLE messages DROP COLUMN refs;
+                 UPDATE messages SET raw=(SELECT raw FROM bodies WHERE message_id=messages.id);
+                 DROP TABLE bodies;
                  PRAGMA user_version = 0;",
             )
             .unwrap();
@@ -5070,6 +5072,16 @@ mod tests {
             )
             .unwrap();
         assert_eq!(refs, "wartung-1@mail42.example");
+        // Der Inhalt liegt danach in einer eigenen Tabelle, nicht mehr mitten in jeder Zeile.
+        let (left, moved): (i64, i64) = conn
+            .query_row(
+                "SELECT (SELECT COUNT(*) FROM messages WHERE raw IS NOT NULL), (SELECT COUNT(*) FROM bodies)",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(left, 0);
+        assert!(moved >= 10, "{moved}");
     }
 
     #[test]

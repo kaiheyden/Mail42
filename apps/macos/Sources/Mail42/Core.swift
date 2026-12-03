@@ -51,7 +51,10 @@ enum AppCore {
 
     static func initialize() throws {
         try FileManager.default.createDirectory(atPath: dataDir, withIntermediateDirectories: true)
+        let opened = Date()
         engine = try MailEngine.open(dataDir: dataDir)
+        let seconds = Date().timeIntervalSince(opened)
+        if seconds > 1 { Log.write(String(format: "Datenbank geöffnet und aufgeräumt in %.1f s", seconds)) }
         let options = LaunchOptions.current
         if options.demo { _ = try? engine.addDemoAccount() }
         if options.theme == "light" || options.theme == "dark" {

@@ -1421,6 +1421,9 @@ try {
         function Lunch { @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "WeekEvent_*" -and $_.Current.Name -like "Mittag mit Thomas*" }) | Select-Object -First 1 }
         function Drag-By($element, [int]$dy) {
             $r = $element.Current.BoundingRectangle
+            [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null
+            Start-Sleep -Milliseconds 200
+            Write-Host "       Ziehen ab $([int]($r.Left + $r.Width / 2)),$([int]($r.Top + $r.Height / 2)) um $dy (Rechteck $([int]$r.Left),$([int]$r.Top) $([int]$r.Width)x$([int]$r.Height))"
             [M42Input]::Drag([int]($r.Left + $r.Width / 2), [int]($r.Top + $r.Height / 2), 0, $dy)
         }
         Open-Nav "calendar"
@@ -1432,7 +1435,13 @@ try {
             Start-Sleep -Milliseconds 700
             # Eine Stunde nach unten ziehen (46 Pixel je Stunde).
             Drag-By $lunch 46
-            Need (Wait-For { $l = Lunch; if ($l -and $l.Current.Name -like "*13:30*14:30*") { $l } } 8) "Der Termin ist nach dem Ziehen nicht eine Stunde später (vorher '$before', jetzt '$((Lunch).Current.Name)')" | Out-Null
+            $later = Wait-For { $l = Lunch; if ($l -and $l.Current.Name -like "*13:30*14:30*") { $l } } 8
+            if (-not $later) {
+                Save-Shot "kalender-verschieben-fehler.png"
+                $trace = ""
+                try { $trace = (Get-Content (Join-Path $data "mail42.log") | Where-Object { $_ -like "*Termin*" } | Select-Object -Last 8) -join " | " } catch { }
+                throw "Der Termin ist nach dem Ziehen nicht eine Stunde später (vorher '$before', jetzt '$((Lunch).Current.Name)'). Protokoll: $trace"
+            }
             # Das Ziehen darf den Termin nicht auch noch öffnen.
             Start-Sleep -Milliseconds 700
             if (Find-One (ById "EventTitle") $script:Main) { throw "Nach dem Ziehen hat sich der Termin geöffnet" }

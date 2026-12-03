@@ -2347,6 +2347,18 @@ impl MailEngine {
         crate::calendar::month(&self.store(), today.year(), today.month(), today)
     }
 
+    /// Die Wochen- oder Tagesansicht mit Stundenraster. `start` ist ein Zeitpunkt am gewünschten Tag
+    /// (0 = heute). `days` = 1 zeigt genau diesen Tag, 5 die Arbeitswoche und 7 die ganze Woche ab Montag.
+    pub fn calendar_week(&self, start: i64, days: u32) -> Result<CalendarWeek> {
+        let now = Local::now().naive_local();
+        let day = if start > 0 {
+            crate::calendar::local_day(start)
+        } else {
+            now.date()
+        };
+        crate::calendar::week(&self.store(), day, days, now)
+    }
+
     /// Die nächsten `days` Tage, nur Tage mit Terminen.
     pub fn calendar_agenda(&self, days: u32) -> Result<Vec<AgendaDay>> {
         crate::calendar::agenda(&self.store(), days, Local::now().date_naive())

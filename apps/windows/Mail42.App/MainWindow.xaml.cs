@@ -89,6 +89,7 @@ public sealed partial class MainWindow : Window
             ApplySidebarLook();
         };
         AppTitleBar.SizeChanged += (_, _) => UpdateTitleBarLayout();
+        AccountSwitch.SizeChanged += (_, _) => UpdateTitleBarLayout();
         UpdateCaptionButtons();
         UpdateAiButton();
 
@@ -200,6 +201,7 @@ public sealed partial class MainWindow : Window
         if (Math.Abs(Nav.OpenPaneLength - pane) > 0.5) Nav.OpenPaneLength = pane;
         CompanyLabel.MaxWidth = width < 1200 ? 130 : 260;
         StatusText.MaxWidth = width < 1200 ? 130 : 220;
+        AccountSwitchLabel.MaxWidth = width < 1200 ? 120 : 220;
     }
 
     /// <summary>
@@ -585,9 +587,106 @@ public sealed partial class MainWindow : Window
 
     // ---------- Seitenleiste ----------
 
+    /// <summary>Die Abschnitte der Seitenleiste, wie der Kern sie zuletzt geliefert hat (für den Kontowechsel im Kopf).</summary>
+    private IReadOnlyList<SidebarSection> _sections = Array.Empty<SidebarSection>();
+
+    private Dictionary<long, string> _accountEmails = new();
+
+    /// <summary>Anbieter eines Kontos aus der Adresse, für das farbige Zeichen im Kopf: "google", "microsoft" oder leer.</summary>
+    private static string Provider(string email)
+    {
+        var at = email.LastIndexOf('@');
+        var domain = at < 0 ? string.Empty : email[(at + 1)..].Trim().ToLowerInvariant();
+        return domain switch
+        {
+            "gmail.com" or "googlemail.com" => "google",
+            "outlook.com" or "outlook.de" or "hotmail.com" or "hotmail.de" or "live.com" or "live.de" => "microsoft",
+            _ => string.Empty,
+        };
+    }
+
+    /// <summary>Der Posteingang eines Kontos: dorthin führt der Kontowechsel im Kopf.</summary>
+    private static string? InboxKey(SidebarSection section) =>
+        (section.items.FirstOrDefault(i => i.icon == SidebarIcon.Inbox) ?? section.items.FirstOrDefault())?.key;
+
+    /// <summary>Zeigt im schwarzen Kopf, welches Konto gerade zu sehen ist.</summary>
+    private void UpdateAccountSwitch()
+    {
+        try
+        {
+            var accounts = _sections.Where(s => s.accountId != 0).ToList();
+            // Auf der Startseite und ohne Konto steht dort die Wortmarke, sonst das Konto (wie auf dem Mac).
+            var show = accounts.Count > 0 && _currentKey is not ("home" or "welcome");
+            AccountSwitch.Visibility = Ui.Visible(show);
+            WordmarkHost.Visibility = Ui.Visible(!show);
+            var current = accounts.FirstOrDefault(s => s.items.Any(i => i.key == _currentKey));
+            var title = current?.title ?? "Alle Konten";
+            AccountSwitchLabel.Text = title.ToUpperInvariant();
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(AccountSwitch, "Konto: " + title);
+            var logo = false;
+            if (current != null && !string.IsNullOrEmpty(current.logo) && File.Exists(current.logo))
+            {
+                AccountLogo.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(current.logo));
+                logo = true;
+            }
+            // Reihenfolge: eigenes Logo, sonst das Zeichen des Anbieters, sonst der Anfangsbuchstabe.
+            var provider = current != null && !logo && _accountEmails.TryGetValue(current.accountId, out var email) ? Provider(email) : string.Empty;
+            AccountLogo.Visibility = Ui.Visible(logo);
+            AccountGoogle.Visibility = Ui.Visible(provider == "google");
+            AccountMicrosoft.Visibility = Ui.Visible(provider == "microsoft");
+            AccountDot.Visibility = Ui.Visible(current != null && !logo && provider.Length == 0);
+            AccountAllIcon.Visibility = Ui.Visible(current == null);
+            if (current != null)
+            {
+                var color = string.IsNullOrEmpty(current.color) ? "#8E8E93" : current.color;
+                AccountDot.Background = Ui.Brush(color, 56);
+                AccountInitial.Foreground = Ui.Brush(color);
+                AccountInitial.Text = current.title.Trim().Length > 0 ? current.title.Trim()[..1].ToUpperInvariant() : "?";
+            }
+        }
+        catch (Exception e)
+        {
+            Log.Write("Konto im Kopf: " + e.Message);
+        }
+    }
+
+    private void AccountMenu_Opening(object? sender, object e)
+    {
+        AccountMenu.Items.Clear();
+        var all = new MenuFlyoutItem { Text = "Alle Konten", Icon = new FontIcon { Glyph = "\uE715" } };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(all, "AccountPick_all");
+        all.Click += (_, _) => Navigate("all-inboxes");
+        AccountMenu.Items.Add(all);
+        AccountMenu.Items.Add(new MenuFlyoutSeparator());
+        foreach (var section in _sections.Where(s => s.accountId != 0))
+        {
+            var key = InboxKey(section);
+            if (key == null) continue;
+            var item = new MenuFlyoutItem { Text = section.title };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(item, "AccountPick_" + section.accountId);
+            item.Click += (_, _) => Navigate(key);
+            AccountMenu.Items.Add(item);
+        }
+        AccountMenu.Items.Add(new MenuFlyoutSeparator());
+        var add = new MenuFlyoutItem { Text = "Konto hinzufügen …", Icon = new FontIcon { Glyph = "\uE710" } };
+        add.Click += async (_, _) => await AddAccountAsync();
+        AccountMenu.Items.Add(add);
+    }
+
+    private void Overview_Click(object sender, RoutedEventArgs e) => Navigate("home");
+
     public async Task RefreshSidebarAsync()
     {
         var sections = await AppCore.Run(e => e.Sidebar());
+        _sections = sections;
+        try
+        {
+            _accountEmails = (await AppCore.Run(e => e.Accounts())).ToDictionary(a => a.id, a => a.email);
+        }
+        catch (Exception e)
+        {
+            Log.Write("Konten für den Kopf: " + e.Message);
+        }
         _suppressSelection = true;
         _buildingSidebar = true;
         Nav.MenuItems.Clear();
@@ -641,6 +740,7 @@ public sealed partial class MainWindow : Window
         _buildingSidebar = false;
         SelectKey(_currentKey);
         _suppressSelection = false;
+        UpdateAccountSwitch();
     }
 
     private void SetExpanded(NavigationViewItemBase? container, bool expanded)
@@ -927,6 +1027,7 @@ public sealed partial class MainWindow : Window
     private void Show(string key, long selectMessage)
     {
         _currentKey = key;
+        UpdateAccountSwitch();
         if (key == "home")
         {
             // Die Startseite steht für sich und deckt die Mailansicht ab. Kacheln und der Knopf
@@ -1216,7 +1317,8 @@ public sealed partial class MainWindow : Window
     private void UpdateAiButton()
     {
         var on = ThemeService.Settings.aiEnabled;
-        var colors = ThemeService.For(Root.ActualTheme).colors;
+        // Der Knopf sitzt im schwarzen Kopf, also gelten die Farben der dunklen Ansicht.
+        var colors = ThemeService.For(ElementTheme.Dark).colors;
         AiLabel.Text = on ? "KI" : "KI aus";
         AiButton.Background = on ? Ui.Brush(colors.aiBackground) : new SolidColorBrush(Colors.Transparent);
         var foreground = Ui.Brush(on ? colors.accent : colors.textSecondary);
@@ -1737,25 +1839,15 @@ public sealed partial class MainWindow : Window
 
     private void UpdateCaptionButtons()
     {
-        var theme = ThemeService.For(Root.ActualTheme);
+        // Der Kopf ist immer schwarz, darum bleiben die Fensterknöpfe in jeder Ansicht hell.
         var bar = AppWindow.TitleBar;
         bar.ButtonBackgroundColor = Colors.Transparent;
         bar.ButtonInactiveBackgroundColor = Colors.Transparent;
-        if (_intro != null)
-        {
-            // Über dem dunklen Intro und dem Spiel bleiben die Fensterknöpfe hell.
-            bar.ButtonForegroundColor = Colors.White;
-            bar.ButtonInactiveForegroundColor = Colors.Gray;
-            bar.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(40, 255, 255, 255);
-            bar.ButtonHoverForegroundColor = Colors.White;
-            bar.ButtonPressedBackgroundColor = Windows.UI.Color.FromArgb(70, 255, 255, 255);
-            return;
-        }
-        bar.ButtonForegroundColor = Ui.ParseColor(theme.colors.textPrimary);
-        bar.ButtonInactiveForegroundColor = Ui.ParseColor(theme.colors.textTertiary);
-        bar.ButtonHoverBackgroundColor = Ui.ParseColor(theme.colors.hover);
-        bar.ButtonHoverForegroundColor = Ui.ParseColor(theme.colors.textPrimary);
-        bar.ButtonPressedBackgroundColor = Ui.ParseColor(theme.colors.selection);
+        bar.ButtonForegroundColor = Colors.White;
+        bar.ButtonInactiveForegroundColor = Colors.Gray;
+        bar.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(40, 255, 255, 255);
+        bar.ButtonHoverForegroundColor = Colors.White;
+        bar.ButtonPressedBackgroundColor = Windows.UI.Color.FromArgb(70, 255, 255, 255);
     }
 
     /// <summary>
@@ -1771,7 +1863,7 @@ public sealed partial class MainWindow : Window
             if (inset > 0) CaptionColumn.Width = new GridLength(inset);
 
             var rects = new List<RectInt32>();
-            foreach (var element in new FrameworkElement[] { SidebarButton, OrbitButton, SearchBox, AiButton, ThemeButton })
+            foreach (var element in new FrameworkElement[] { SidebarButton, OrbitButton, AccountSwitch, SearchBox, AiButton, OverviewButton, ThemeButton })
             {
                 if (element.ActualWidth <= 0) continue;
                 var bounds = element.TransformToVisual(null)

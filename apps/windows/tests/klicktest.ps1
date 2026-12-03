@@ -788,6 +788,7 @@ try {
     # selbst auf (siehe Home-Positions), damit die Klicks auch nach einer Änderung der Anordnung treffen.
     Test "Von der Startseite in die Mailansicht und zurück" {
         Show-Home
+        Save-Shot "start-schnellzugriffe.png"
         Click-Home "mails"
         Need (Wait-For { if (-not (Home-Shown)) { $true } } 8) "Nach dem Klick auf den Knopf zu den Mails bleibt die Startseite stehen" | Out-Null
         if ($app.HasExited) { throw "Mail42 ist beim Klick auf den Knopf zu den Mails abgestürzt (Exitcode $($app.ExitCode))" }
@@ -1127,6 +1128,61 @@ try {
         Need (Wait-For { $n = @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "CalEvent_*" }).Count; if ($n -ge $chips.Count) { $true } } 6) "Nach dem Einblenden von 'Team' fehlen Termine" | Out-Null
     }
 
+    Test "Kalender: Woche und Tag mit Stundenraster" {
+        function Week-Events { return , @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "WeekEvent_*" }) }
+        function Week-Days { return , @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "WeekDay_*" }) }
+        function Cal-Title { $t = Find-One (ById "CalendarTitle") $script:Main; if ($t) { Name-Of $t } else { "" } }
+        Open-Nav "calendar"
+        Need (Wait-For { if ((Cal-Title) -ne "") { $true } } 10) "Der Kalender zeigt keinen Monat" | Out-Null
+        $month = Cal-Title
+        try {
+            # Woche: sieben Tage, der Beispieltermin von heute steht im Raster.
+            Click (Need (Find-One (ById "CalendarModeWeek") $script:Main) "Im Kalender fehlt 'Woche'")
+            Need (Wait-For { if ((Week-Days).Count -eq 7) { $true } } 8) "Die Wochenansicht zeigt keine sieben Tage" | Out-Null
+            $week = Cal-Title
+            if ($week -eq $month -or $week -notlike "*–*") { throw "Die Wochenansicht hat keinen Wochentitel: '$week'" }
+            $lunch = Need (Wait-For { Week-Events | Where-Object { $_.Current.Name -like "Mittag mit Thomas*" } | Select-Object -First 1 } 8) "In der Woche fehlt der Beispieltermin von heute"
+            Start-Sleep -Milliseconds 600
+            Save-Shot "kalender-woche.png"
+            # Ein Klick auf den Termin öffnet ihn.
+            Click $lunch
+            Need (Wait-For { $f = Find-One (ById "EventTitle") $script:Main; if ($f -and $f.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -eq "Mittag mit Thomas") { $f } } 8) "Der Termin lässt sich aus der Woche nicht öffnen" | Out-Null
+            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main) "Im Termin-Dialog fehlt 'Abbrechen'")
+            Need (Wait-For { if (-not (Find-One (ById "EventTitle") $script:Main)) { $true } } 6) "Der Termin-Dialog schließt sich nicht" | Out-Null
+            # Blättern und zurück zu heute.
+            Click (Need (Find-One (ById "CalendarNext") $script:Main) "Im Kalender fehlt 'Nächste Woche'")
+            Need (Wait-For { $t = Cal-Title; if ($t -ne "" -and $t -ne $week) { $true } } 6) "Die Woche blättert nicht weiter" | Out-Null
+            Click (Need (Find-One (ById "CalendarToday") $script:Main) "Im Kalender fehlt 'Heute'")
+            Need (Wait-For { if ((Cal-Title) -eq $week) { $true } } 6) "'Heute' führt nicht zur aktuellen Woche zurück" | Out-Null
+
+            # Tag: ein einzelner Tag, wieder mit dem Termin von heute.
+            Click (Need (Find-One (ById "CalendarModeDay") $script:Main) "Im Kalender fehlt 'Tag'")
+            Need (Wait-For { if ((Week-Days).Count -eq 1) { $true } } 8) "Die Tagesansicht zeigt nicht genau einen Tag" | Out-Null
+            Need (Wait-For { Week-Events | Where-Object { $_.Current.Name -like "Mittag mit Thomas*" } | Select-Object -First 1 } 8) "Am Tag fehlt der Beispieltermin von heute" | Out-Null
+            $day = Cal-Title
+            Start-Sleep -Milliseconds 600
+            Save-Shot "kalender-tag.png"
+            Click (Need (Find-One (ById "CalendarNext") $script:Main) "Im Kalender fehlt 'Nächster Tag'")
+            Need (Wait-For { $t = Cal-Title; if ($t -ne "" -and $t -ne $day) { $true } } 6) "Der Tag blättert nicht weiter" | Out-Null
+
+            # Aus der Woche führt die Zahl über einem Tag in genau diesen Tag.
+            Click (Need (Find-One (ById "CalendarModeWeek") $script:Main) "Im Kalender fehlt 'Woche'")
+            Need (Wait-For { if ((Week-Days).Count -eq 7) { $true } } 8) "Zurück in die Woche geht es nicht" | Out-Null
+            $first = (Week-Days)[0]
+            $label = $first.Current.Name
+            Click $first
+            Need (Wait-For { if ((Week-Days).Count -eq 1 -and (Cal-Title) -eq $label) { $true } } 8) "Der Klick auf die Zahl eines Tages zeigt nicht diesen Tag ('$label')" | Out-Null
+        }
+        finally {
+            # Die späteren Tests erwarten den Monat.
+            $back = Find-One (ById "CalendarModeMonth") $script:Main
+            if ($back) { Click $back }
+        }
+        Need (Wait-For { if (@($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "CalDay_*" }).Count -eq 42) { $true } } 8) "Zurück in den Monat geht es nicht" | Out-Null
+        Click (Need (Find-One (ById "CalendarToday") $script:Main) "Im Kalender fehlt 'Heute'")
+        Need (Wait-For { if ((Cal-Title) -eq $month) { $true } } 6) "Nach Woche und Tag steht der Kalender nicht wieder im aktuellen Monat" | Out-Null
+    }
+
     Test "Kalender und Kontakte: Server verbinden zeigt klare Meldungen" {
         function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
         Open-Nav "calendar"
@@ -1358,6 +1414,32 @@ try {
         Need (Wait-For { if (-not (Chip "In Arbeit*")) { $true } } 8) "Nach 'Wieder offen' steht der Stand noch an der Mail" | Out-Null
     }
 
+    Test "Schwarzer Kopf: Konto wechseln und zur Übersicht" {
+        function Switch-Name { Name-Of (Need (Find-One (ById "AccountSwitch") $script:Main) "Im Kopf fehlt der Kontowechsel") }
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Switch-Name) -eq "Konto: Alle Konten") { $true } } 8) "Im Eingang aller Konten steht im Kopf: '$(Switch-Name)'" | Out-Null
+        # Ein Konto wählen: Der Kopf zeigt seinen Namen, die Liste seine Mails.
+        Click (Find-One (ById "AccountSwitch") $script:Main)
+        $pick = Need (Wait-For { (Find-All (ByType $Type::MenuItem)) | Where-Object { $_.Current.AutomationId -like "AccountPick_*" -and $_.Current.AutomationId -ne "AccountPick_all" } | Select-Object -First 1 } 6) "Im Kontowechsel steht kein Konto"
+        $account = Name-Of $pick
+        Activate $pick
+        Need (Wait-For { if ((Switch-Name) -eq "Konto: $account") { $true } } 8) "Nach dem Wechsel steht im Kopf: '$(Switch-Name)' statt '$account'" | Out-Null
+        Need (Wait-For { if ((Get-Rows).Count -ge 3) { $true } } 10) "Nach dem Kontowechsel bleibt die Mailliste leer" | Out-Null
+        Start-Sleep -Milliseconds 500
+        Save-Shot "kopf-schwarz.png"
+        # Zurück zu allen Konten.
+        Click (Find-One (ById "AccountSwitch") $script:Main)
+        Activate (Need (Wait-For { (Find-All (ByType $Type::MenuItem)) | Where-Object { $_.Current.AutomationId -eq "AccountPick_all" } | Select-Object -First 1 } 6) "Im Kontowechsel fehlt 'Alle Konten'")
+        Need (Wait-For { if ((Switch-Name) -eq "Konto: Alle Konten") { $true } } 8) "Nach 'Alle Konten' steht im Kopf: '$(Switch-Name)'" | Out-Null
+        # 'Übersicht' führt zur Startseite.
+        Click (Need (Find-One (ById "OverviewButton") $script:Main) "Im Kopf fehlt 'Übersicht'")
+        Need (Wait-For { if ((Home-Positions).Count -gt 0) { $true } } 10) "'Übersicht' führt nicht zur Startseite" | Out-Null
+        Start-Sleep -Milliseconds 600
+        Save-Shot "kopf-schwarz-start.png"
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 3) { $true } } 10) "Von der Startseite zurück bleibt die Mailliste leer" | Out-Null
+    }
+
     Test "Verschlüsselung: Schlüssel anlegen, Beispiel-Mail zeigt das Schloss" {
         Open-Nav "settings"
         $pro = Need (Wait-For { Find-One (ById "SettingsProToggle") $script:Main } 10) "In den Einstellungen fehlt der Schalter 'Pro-Einstellungen'"
@@ -1503,6 +1585,15 @@ try {
         Need (Wait-For { if (-not (Find-One (ById "IntroStart") $script:Main)) { $true } } 8) "Der Start-Knopf beendet das Intro nicht" | Out-Null
         Need (Wait-For { if (Home-Shown) { $true } } 20) "Nach dem Intro erscheint die Startseite nicht" | Out-Null
         if ($withIntro.HasExited) { throw "Mail42 hat sich nach dem Intro beendet" }
+        # Mit Animationen löst sich der angeklickte Schnellzugriff erst in Pixelstaub auf, dann wird gewechselt.
+        # Das Foto fällt mitten in den Staub.
+        Start-Sleep -Seconds 2
+        Click-Home "mails"
+        Start-Sleep -Milliseconds 150
+        Save-Shot "start-pixelstaub.png"
+        Need (Wait-For { if (-not (Home-Shown)) { $true } } 8) "Nach dem Pixelstaub bleibt die Startseite stehen" | Out-Null
+        if ($withIntro.HasExited) { throw "Mail42 ist beim Auflösen in Pixelstaub abgestürzt (Exitcode $($withIntro.ExitCode))" }
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Nach dem Pixelstaub erscheint die Mailliste nicht" | Out-Null
         # So wie ein Mensch: nach dem Intro, mit Animationen, ein echter Mausklick auf die 42.
         Start-Sleep -Seconds 2
         $gameState = Join-Path $data "game-state.txt"

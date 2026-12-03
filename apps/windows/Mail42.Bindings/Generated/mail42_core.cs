@@ -1003,6 +1003,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1092,6 +1094,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_calendar_today(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_calendar_week(IntPtr @ptr,long @start,uint @days,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1843,6 +1849,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_calendar_week(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_calendars(
     );
 
@@ -2416,6 +2426,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_calendar_today();
             if (checksum != 3744) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_calendar_today` checksum `3744`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_calendar_week();
+            if (checksum != 28007) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_calendar_week` checksum `28007`, library returned `{checksum}`");
             }
         }
         {
@@ -3413,6 +3429,12 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     CalendarMonth CalendarToday();
+    /// <summary>
+    /// Die Wochen- oder Tagesansicht mit Stundenraster. `start` ist ein Zeitpunkt am gewünschten Tag
+    /// (0 = heute). `days` = 1 zeigt genau diesen Tag, 5 die Arbeitswoche und 7 die ganze Woche ab Montag.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    CalendarWeek CalendarWeek(long @start, uint @days);
     /// <exception cref="Mail42Exception"></exception>
     List<CalendarInfo> Calendars();
     /// <summary>
@@ -4226,6 +4248,19 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeCalendarMonth.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_calendar_today(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Die Wochen- oder Tagesansicht mit Stundenraster. `start` ist ein Zeitpunkt am gewünschten Tag
+    /// (0 = heute). `days` = 1 zeigt genau diesen Tag, 5 die Arbeitswoche und 7 die ganze Woche ab Montag.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public CalendarWeek CalendarWeek(long @start, uint @days) {
+        return CallWithPointer(thisPtr => FfiConverterTypeCalendarWeek.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_calendar_week(thisPtr, FfiConverterInt64.INSTANCE.Lower(@start), FfiConverterUInt32.INSTANCE.Lower(@days), ref _status)
 )));
     }
     
@@ -6534,6 +6569,95 @@ class FfiConverterTypeCalendarMonth: FfiConverterRustBuffer<CalendarMonth> {
             FfiConverterSequenceString.INSTANCE.Write(value.@weekdays, stream);
             FfiConverterSequenceUInt32.INSTANCE.Write(value.@weeks, stream);
             FfiConverterSequenceTypeCalendarDay.INSTANCE.Write(value.@days, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Die Wochen- oder Tagesansicht: ein bis sieben Tage mit Stundenraster.
+/// </summary>
+/// <param name="title">
+/// „30. Nov. – 6. Dez. 2026“, bei einem Tag „Donnerstag, 3. Dezember 2026“.
+/// </param>
+/// <param name="week">
+/// Kalenderwoche des ersten Tages.
+/// </param>
+/// <param name="prev_start">
+/// Zum Blättern: Mitternacht des ersten Tages davor und danach.
+/// </param>
+/// <param name="first_minute">
+/// Das Raster zeigt immer alle 24 Stunden. Dies ist der Bereich, der beim Öffnen ohne Rollen zu sehen
+/// sein soll: 7 bis 19 Uhr, erweitert um frühere und spätere Termine.
+/// </param>
+/// <param name="now_minute">
+/// Die Uhrzeit jetzt in Minuten ab Mitternacht, für die Linie am heutigen Tag.
+/// </param>
+public record CalendarWeek (
+    /// <summary>
+    /// „30. Nov. – 6. Dez. 2026“, bei einem Tag „Donnerstag, 3. Dezember 2026“.
+    /// </summary>
+    string @title, 
+    /// <summary>
+    /// Kalenderwoche des ersten Tages.
+    /// </summary>
+    uint @week, 
+    /// <summary>
+    /// Zum Blättern: Mitternacht des ersten Tages davor und danach.
+    /// </summary>
+    long @prevStart, 
+    long @nextStart, 
+    List<WeekDay> @days, 
+    /// <summary>
+    /// Das Raster zeigt immer alle 24 Stunden. Dies ist der Bereich, der beim Öffnen ohne Rollen zu sehen
+    /// sein soll: 7 bis 19 Uhr, erweitert um frühere und spätere Termine.
+    /// </summary>
+    uint @firstMinute, 
+    uint @lastMinute, 
+    /// <summary>
+    /// Die Uhrzeit jetzt in Minuten ab Mitternacht, für die Linie am heutigen Tag.
+    /// </summary>
+    uint @nowMinute
+) {
+}
+
+class FfiConverterTypeCalendarWeek: FfiConverterRustBuffer<CalendarWeek> {
+    public static FfiConverterTypeCalendarWeek INSTANCE = new FfiConverterTypeCalendarWeek();
+
+    public override CalendarWeek Read(BigEndianStream stream) {
+        return new CalendarWeek(
+            @title: FfiConverterString.INSTANCE.Read(stream),
+            @week: FfiConverterUInt32.INSTANCE.Read(stream),
+            @prevStart: FfiConverterInt64.INSTANCE.Read(stream),
+            @nextStart: FfiConverterInt64.INSTANCE.Read(stream),
+            @days: FfiConverterSequenceTypeWeekDay.INSTANCE.Read(stream),
+            @firstMinute: FfiConverterUInt32.INSTANCE.Read(stream),
+            @lastMinute: FfiConverterUInt32.INSTANCE.Read(stream),
+            @nowMinute: FfiConverterUInt32.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(CalendarWeek value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@title)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@week)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@prevStart)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@nextStart)
+            + FfiConverterSequenceTypeWeekDay.INSTANCE.AllocationSize(value.@days)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@firstMinute)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@lastMinute)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@nowMinute);
+    }
+
+    public override void Write(CalendarWeek value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@title, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@week, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@prevStart, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@nextStart, stream);
+            FfiConverterSequenceTypeWeekDay.INSTANCE.Write(value.@days, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@firstMinute, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@lastMinute, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@nowMinute, stream);
     }
 }
 
@@ -9803,6 +9927,69 @@ class FfiConverterTypeThemeTypography: FfiConverterRustBuffer<ThemeTypography> {
 
 
 /// <summary>
+/// Ein Termin mit Uhrzeit in der Wochen- oder Tagesansicht, fertig auf seinen Platz gelegt.
+/// </summary>
+/// <param name="start_minute">
+/// Minuten ab Mitternacht dieses Tages (0 bis 1440). Reicht der Termin über den Tag hinaus, ist er hier beschnitten.
+/// </param>
+/// <param name="end_minute">
+/// Immer mindestens 15 Minuten nach `start_minute`, damit auch kurze Termine zu sehen sind.
+/// </param>
+/// <param name="lane">
+/// Überschneiden sich Termine, stehen sie nebeneinander: Spalte (ab 0) und Zahl der Spalten.
+/// </param>
+public record TimedEvent (
+    CalendarEvent @event, 
+    /// <summary>
+    /// Minuten ab Mitternacht dieses Tages (0 bis 1440). Reicht der Termin über den Tag hinaus, ist er hier beschnitten.
+    /// </summary>
+    uint @startMinute, 
+    /// <summary>
+    /// Immer mindestens 15 Minuten nach `start_minute`, damit auch kurze Termine zu sehen sind.
+    /// </summary>
+    uint @endMinute, 
+    /// <summary>
+    /// Überschneiden sich Termine, stehen sie nebeneinander: Spalte (ab 0) und Zahl der Spalten.
+    /// </summary>
+    uint @lane, 
+    uint @lanes
+) {
+}
+
+class FfiConverterTypeTimedEvent: FfiConverterRustBuffer<TimedEvent> {
+    public static FfiConverterTypeTimedEvent INSTANCE = new FfiConverterTypeTimedEvent();
+
+    public override TimedEvent Read(BigEndianStream stream) {
+        return new TimedEvent(
+            @event: FfiConverterTypeCalendarEvent.INSTANCE.Read(stream),
+            @startMinute: FfiConverterUInt32.INSTANCE.Read(stream),
+            @endMinute: FfiConverterUInt32.INSTANCE.Read(stream),
+            @lane: FfiConverterUInt32.INSTANCE.Read(stream),
+            @lanes: FfiConverterUInt32.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(TimedEvent value) {
+        return 0
+            + FfiConverterTypeCalendarEvent.INSTANCE.AllocationSize(value.@event)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@startMinute)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@endMinute)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@lane)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@lanes);
+    }
+
+    public override void Write(TimedEvent value, BigEndianStream stream) {
+            FfiConverterTypeCalendarEvent.INSTANCE.Write(value.@event, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@startMinute, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@endMinute, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@lane, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@lanes, stream);
+    }
+}
+
+
+
+/// <summary>
 /// Ergebnis von [`crate::MailEngine::unsubscribe`].
 /// </summary>
 /// <param name="message">
@@ -9956,6 +10143,103 @@ class FfiConverterTypeUpdateSetup: FfiConverterRustBuffer<UpdateSetup> {
             FfiConverterString.INSTANCE.Write(value.@url, stream);
             FfiConverterString.INSTANCE.Write(value.@channel, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@available, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Ein Tag der Wochen- oder Tagesansicht.
+/// </summary>
+/// <param name="date_key">
+/// `2026-12-02`
+/// </param>
+/// <param name="weekday">
+/// „Mo“ bis „So“
+/// </param>
+/// <param name="label">
+/// „Mittwoch, 2. Dezember 2026“
+/// </param>
+/// <param name="start">
+/// Mitternacht dieses Tages (Ortszeit).
+/// </param>
+/// <param name="all_day">
+/// Ganztägige und mehrtägige Termine, für die Zeile über dem Stundenraster.
+/// </param>
+/// <param name="timed">
+/// Termine mit Uhrzeit, nach Beginn sortiert.
+/// </param>
+public record WeekDay (
+    /// <summary>
+    /// `2026-12-02`
+    /// </summary>
+    string @dateKey, 
+    uint @day, 
+    /// <summary>
+    /// „Mo“ bis „So“
+    /// </summary>
+    string @weekday, 
+    /// <summary>
+    /// „Mittwoch, 2. Dezember 2026“
+    /// </summary>
+    string @label, 
+    bool @today, 
+    bool @weekend, 
+    /// <summary>
+    /// Mitternacht dieses Tages (Ortszeit).
+    /// </summary>
+    long @start, 
+    /// <summary>
+    /// Ganztägige und mehrtägige Termine, für die Zeile über dem Stundenraster.
+    /// </summary>
+    List<CalendarEvent> @allDay, 
+    /// <summary>
+    /// Termine mit Uhrzeit, nach Beginn sortiert.
+    /// </summary>
+    List<TimedEvent> @timed
+) {
+}
+
+class FfiConverterTypeWeekDay: FfiConverterRustBuffer<WeekDay> {
+    public static FfiConverterTypeWeekDay INSTANCE = new FfiConverterTypeWeekDay();
+
+    public override WeekDay Read(BigEndianStream stream) {
+        return new WeekDay(
+            @dateKey: FfiConverterString.INSTANCE.Read(stream),
+            @day: FfiConverterUInt32.INSTANCE.Read(stream),
+            @weekday: FfiConverterString.INSTANCE.Read(stream),
+            @label: FfiConverterString.INSTANCE.Read(stream),
+            @today: FfiConverterBoolean.INSTANCE.Read(stream),
+            @weekend: FfiConverterBoolean.INSTANCE.Read(stream),
+            @start: FfiConverterInt64.INSTANCE.Read(stream),
+            @allDay: FfiConverterSequenceTypeCalendarEvent.INSTANCE.Read(stream),
+            @timed: FfiConverterSequenceTypeTimedEvent.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(WeekDay value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@dateKey)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@day)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@weekday)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@label)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@today)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@weekend)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@start)
+            + FfiConverterSequenceTypeCalendarEvent.INSTANCE.AllocationSize(value.@allDay)
+            + FfiConverterSequenceTypeTimedEvent.INSTANCE.AllocationSize(value.@timed);
+    }
+
+    public override void Write(WeekDay value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@dateKey, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@day, stream);
+            FfiConverterString.INSTANCE.Write(value.@weekday, stream);
+            FfiConverterString.INSTANCE.Write(value.@label, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@today, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@weekend, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@start, stream);
+            FfiConverterSequenceTypeCalendarEvent.INSTANCE.Write(value.@allDay, stream);
+            FfiConverterSequenceTypeTimedEvent.INSTANCE.Write(value.@timed, stream);
     }
 }
 
@@ -12145,6 +12429,90 @@ class FfiConverterSequenceTypeTextSnippet: FfiConverterRustBuffer<List<TextSnipp
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeTextSnippet.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeTimedEvent: FfiConverterRustBuffer<List<TimedEvent>> {
+    public static FfiConverterSequenceTypeTimedEvent INSTANCE = new FfiConverterSequenceTypeTimedEvent();
+
+    public override List<TimedEvent> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<TimedEvent>(length);
+        var readFn = FfiConverterTypeTimedEvent.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<TimedEvent> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeTimedEvent.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<TimedEvent> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeTimedEvent.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeWeekDay: FfiConverterRustBuffer<List<WeekDay>> {
+    public static FfiConverterSequenceTypeWeekDay INSTANCE = new FfiConverterSequenceTypeWeekDay();
+
+    public override List<WeekDay> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<WeekDay>(length);
+        var readFn = FfiConverterTypeWeekDay.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<WeekDay> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeWeekDay.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<WeekDay> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeWeekDay.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

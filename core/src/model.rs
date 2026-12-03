@@ -716,6 +716,58 @@ pub struct CalendarMonth {
     pub days: Vec<CalendarDay>,
 }
 
+/// Ein Termin mit Uhrzeit in der Wochen- oder Tagesansicht, fertig auf seinen Platz gelegt.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct TimedEvent {
+    pub event: CalendarEvent,
+    /// Minuten ab Mitternacht dieses Tages (0 bis 1440). Reicht der Termin über den Tag hinaus, ist er hier beschnitten.
+    pub start_minute: u32,
+    /// Immer mindestens 15 Minuten nach `start_minute`, damit auch kurze Termine zu sehen sind.
+    pub end_minute: u32,
+    /// Überschneiden sich Termine, stehen sie nebeneinander: Spalte (ab 0) und Zahl der Spalten.
+    pub lane: u32,
+    pub lanes: u32,
+}
+
+/// Ein Tag der Wochen- oder Tagesansicht.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct WeekDay {
+    /// `2026-12-02`
+    pub date_key: String,
+    pub day: u32,
+    /// „Mo“ bis „So“
+    pub weekday: String,
+    /// „Mittwoch, 2. Dezember 2026“
+    pub label: String,
+    pub today: bool,
+    pub weekend: bool,
+    /// Mitternacht dieses Tages (Ortszeit).
+    pub start: i64,
+    /// Ganztägige und mehrtägige Termine, für die Zeile über dem Stundenraster.
+    pub all_day: Vec<CalendarEvent>,
+    /// Termine mit Uhrzeit, nach Beginn sortiert.
+    pub timed: Vec<TimedEvent>,
+}
+
+/// Die Wochen- oder Tagesansicht: ein bis sieben Tage mit Stundenraster.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct CalendarWeek {
+    /// „30. Nov. – 6. Dez. 2026“, bei einem Tag „Donnerstag, 3. Dezember 2026“.
+    pub title: String,
+    /// Kalenderwoche des ersten Tages.
+    pub week: u32,
+    /// Zum Blättern: Mitternacht des ersten Tages davor und danach.
+    pub prev_start: i64,
+    pub next_start: i64,
+    pub days: Vec<WeekDay>,
+    /// Das Raster zeigt immer alle 24 Stunden. Dies ist der Bereich, der beim Öffnen ohne Rollen zu sehen
+    /// sein soll: 7 bis 19 Uhr, erweitert um frühere und spätere Termine.
+    pub first_minute: u32,
+    pub last_minute: u32,
+    /// Die Uhrzeit jetzt in Minuten ab Mitternacht, für die Linie am heutigen Tag.
+    pub now_minute: u32,
+}
+
 /// Ein Tag in der Liste „Als Nächstes“.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct AgendaDay {

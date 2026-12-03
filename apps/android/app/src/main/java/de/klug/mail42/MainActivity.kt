@@ -186,6 +186,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
                 )
             }
+            SeriesQuestion(model)
             model.reminders.firstOrNull()?.let { r ->
                 ReminderCard(model, r, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(12.dp))
             }

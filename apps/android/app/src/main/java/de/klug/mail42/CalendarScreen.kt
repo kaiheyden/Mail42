@@ -261,7 +261,12 @@ fun CalendarScreen(model: AppModel) {
             )
         }
     }
+}
 
+/** Ein Termin einer Serie wurde angetippt: nur diesen oder die ganze Serie? (überall, wo Termine stehen) */
+@Composable
+fun SeriesQuestion(model: AppModel) {
+    val p = P
     model.seriesQuestion?.let { ev ->
         AlertDialog(
             onDismissRequest = { model.seriesQuestion = null },

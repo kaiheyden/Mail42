@@ -61,6 +61,7 @@ shot woche --es view week --es theme light
 shot tag --es view day --es theme light
 shot erinnerung --es view reminder --es theme light
 shot terminfrage --es view hint --es theme light
+shot seitenleiste --es view drawer --es theme light
 shot willkommen --es view welcome --es theme light
 shot konto --es view account --es theme light
 WAIT=8 shot spiel --es view game

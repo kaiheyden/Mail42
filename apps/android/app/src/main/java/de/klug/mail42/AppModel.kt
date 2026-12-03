@@ -187,6 +187,7 @@ class AppModel : ViewModel() {
             }
             "settings" -> stack.add(Screen.Settings)
             "calendar" -> stack.add(Screen.Calendar)
+            "drawer" -> stack.add(Screen.Mail) // die Liste öffnet dann die Seitenleiste
             "hint" -> {
                 // Eine Mail, in der Mail42 einen Termin erkannt hat.
                 stack.add(Screen.Mail)

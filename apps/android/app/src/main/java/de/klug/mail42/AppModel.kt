@@ -101,7 +101,7 @@ class AppModel : ViewModel() {
         get() {
             val other = otherCount
             val f = if (other == 0 && filter == ListFilter.OTHER) ListFilter.ALL else filter
-            return allRows.filter { r ->
+            val list = allRows.filter { r ->
             r.id !in hidden && when (f) {
                 ListFilter.EVERYTHING -> true
                 ListFilter.ALL -> other == 0 || !r.bulk
@@ -110,7 +110,26 @@ class AppModel : ViewModel() {
                 ListFilter.IMPORTANT -> r.important
             }
             }
+            // Nur „Fokus“ teilt in Wichtig / Datum / Newsletter. „Alle“, „Ungelesen“ und „Wichtig“
+            // zeigen jede Mail schlicht nach Datum (Heute, Gestern, Diese Woche, Früher), wie auf dem Mac.
+            if (f == ListFilter.ALL || f == ListFilter.OTHER || list.none { it.section in focusSections }) return list
+            return list.sortedByDescending { it.timestamp }.map { it.copy(section = dateGroup(it.timestamp)) }
         }
+
+    private val focusSections = setOf("Wichtig", "Newsletter und Werbung", "Braucht dich", "Alles andere")
+
+    /** Wie format::date_group im Kern. */
+    private fun dateGroup(ts: Long): String {
+        val zone = java.time.ZoneId.systemDefault()
+        val day = java.time.Instant.ofEpochSecond(ts).atZone(zone).toLocalDate()
+        val days = java.time.temporal.ChronoUnit.DAYS.between(day, java.time.LocalDate.now(zone))
+        return when {
+            days <= 0 -> "Heute"
+            days == 1L -> "Gestern"
+            days <= 6 -> "Diese Woche"
+            else -> "Früher"
+        }
+    }
 
     /** Mehrfachauswahl: leer = keine Auswahl. */
     val selection = mutableStateListOf<Long>()

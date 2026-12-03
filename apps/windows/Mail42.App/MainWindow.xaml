@@ -87,7 +87,7 @@
                             <MenuFlyout x:Name="AccountMenu" Opening="AccountMenu_Opening" Placement="BottomEdgeAlignedLeft" />
                         </Button.Flyout>
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock x:Name="AccountSwitchLabel" MaxWidth="220" VerticalAlignment="Center" CharacterSpacing="200" FontSize="12" FontWeight="Medium"
+                        <TextBlock x:Name="AccountSwitchLabel" MaxWidth="220" AutomationProperties.AutomationId="AccountSwitchLabel" VerticalAlignment="Center" CharacterSpacing="200" FontSize="12" FontWeight="Medium"
                                    Foreground="{ThemeResource M42TextPrimary}" TextTrimming="CharacterEllipsis" />
                         <FontIcon VerticalAlignment="Center" FontSize="8" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE70D;" />
                         </StackPanel>

@@ -71,15 +71,64 @@ public sealed partial class MailView : UserControl
         {
             _filter = "all";
             UpdateChips();
+            _listSearchDelay?.Stop();
+            _settingListSearch = true;
+            ListSearch.Text = string.Empty;
+            _settingListSearch = false;
         }
         _key = key;
         _search = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
+        // Steht im Suchfeld der Liste noch etwas, gilt es weiter (z. B. nach einem Abgleich).
+        if (_search == null && ListSearch.Text.Trim().Length > 0) _search = ListSearch.Text.Trim();
         if (_search == null) ClearSearchFilters();
         SearchFilters.Visibility = Ui.Visible(_search != null);
         UpdateSearchFilters();
-        MailboxTitle.Text = await AppCore.Run(e => e.MailboxTitle(key));
+        // In den Treffern der Suche über alle Konten gibt es kein zweites Suchfeld.
+        ListSearch.Visibility = Ui.Visible(key != "everything");
+        var title = await AppCore.Run(e => e.MailboxTitle(key));
+        MailboxTitle.Text = title;
+        ListSearch.PlaceholderText = string.IsNullOrWhiteSpace(title) ? "In diesem Ordner suchen" : $"In {title} suchen";
         // Anderes Postfach: Auswahl nicht mitnehmen und die Liste auf jeden Fall neu aufbauen.
         await RefreshAsync(selectMessage, replaceSelection: other, rebuild: other);
+    }
+
+    // ---------- Suchfeld über der Liste ----------
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _listSearchDelay;
+    private bool _settingListSearch;
+
+    /// <summary>Text im Suchfeld der Liste hat sich geändert: kurz warten (Tippen), dann in diesem Ordner suchen.</summary>
+    private void ListSearch_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_settingListSearch) return;
+        if (_listSearchDelay == null)
+        {
+            _listSearchDelay = DispatcherQueue.CreateTimer();
+            _listSearchDelay.Interval = TimeSpan.FromMilliseconds(250);
+            _listSearchDelay.IsRepeating = false;
+            _listSearchDelay.Tick += async (_, _) => await ApplyListSearchAsync();
+        }
+        _listSearchDelay.Stop();
+        _listSearchDelay.Start();
+    }
+
+    private async Task ApplyListSearchAsync()
+    {
+        if (_key == "everything") return;
+        var text = ListSearch.Text.Trim();
+        _search = text.Length == 0 ? null : text;
+        if (_search == null) ClearSearchFilters();
+        SearchFilters.Visibility = Ui.Visible(_search != null);
+        UpdateSearchFilters();
+        await RefreshAsync(replaceSelection: true, rebuild: true);
+    }
+
+    /// <summary>Esc leert das Suchfeld der Liste.</summary>
+    private void ListSearch_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Escape || ListSearch.Text.Length == 0) return;
+        ListSearch.Text = string.Empty;
+        e.Handled = true;
     }
 
     /// <summary>Die ausgewählten Mails in der Reihenfolge der Liste.</summary>
@@ -138,7 +187,8 @@ public sealed partial class MailView : UserControl
     {
         // Fokus-Posteingang: Der Kern kennzeichnet Newsletter und Werbung, sie liegen unter „Sonstige“.
         var other = _all.Count(i => i.Row.bulk);
-        if (_filter == "other" && other == 0) _filter = "all";
+        if (_filter is "other" or "everything" && other == 0) _filter = "all";
+        ChipEverything.Visibility = Ui.Visible(other > 0);
         ChipOther.Visibility = Ui.Visible(other > 0);
         ChipOther.Content = other > 0 ? $"Sonstige {other}" : "Sonstige";
         ChipAll.Content = other > 0 ? "Fokus" : "Alle";
@@ -148,6 +198,7 @@ public sealed partial class MailView : UserControl
             "unread" => _all.Where(i => i.Unread).ToList(),
             "important" => _all.Where(i => i.Row.important).ToList(),
             "other" => _all.Where(i => i.Row.bulk).ToList(),
+            "everything" => _all,
             _ => other > 0 ? _all.Where(i => !i.Row.bulk).ToList() : _all,
         };
         // Der Kern liefert die Zeilen nach Gruppen und neueste zuerst. Andere Reihenfolgen entstehen hier.
@@ -563,7 +614,7 @@ public sealed partial class MailView : UserControl
     private void UpdateChips()
     {
         var colors = ThemeService.For(ActualTheme).colors;
-        foreach (var chip in new[] { ChipAll, ChipOther, ChipUnread, ChipImportant })
+        foreach (var chip in new[] { ChipEverything, ChipAll, ChipOther, ChipUnread, ChipImportant })
         {
             var active = (string)chip.Tag == _filter;
             chip.Background = Ui.Brush(active ? colors.surfaceStrong : colors.list);
@@ -1148,20 +1199,37 @@ public sealed partial class MailView : UserControl
         _dragging = Splitter.CapturePointer(e.Pointer);
         _dragStartX = e.GetCurrentPoint(this).Position.X;
         _dragStartWidth = ListColumn.Width.Value;
+        _dragWidth = null;
+        if (_dragging) Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += Splitter_Frame;
         e.Handled = true;
     }
+
+    /// <summary>Die Breite, die beim nächsten Bild gilt. Eine schnelle Maus meldet sich viel öfter, als gezeichnet wird.</summary>
+    private double? _dragWidth;
 
     private void Splitter_PointerMoved(object sender, PointerRoutedEventArgs e)
     {
         if (!_dragging) return;
-        SetListWidth(_dragStartWidth + e.GetCurrentPoint(this).Position.X - _dragStartX);
+        // Nur merken: Jede Meldung sofort umzusetzen hieße, Liste und Mail mehrmals pro Bild neu anzuordnen, und das ruckelt.
+        _dragWidth = _dragStartWidth + e.GetCurrentPoint(this).Position.X - _dragStartX;
         e.Handled = true;
+    }
+
+    /// <summary>Einmal pro Bild: die zuletzt gemeldete Breite übernehmen.</summary>
+    private void Splitter_Frame(object? sender, object e)
+    {
+        if (_dragWidth is not { } width) return;
+        _dragWidth = null;
+        SetListWidth(width);
     }
 
     private void Splitter_PointerReleased(object sender, PointerRoutedEventArgs e)
     {
         if (!_dragging) return;
         _dragging = false;
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= Splitter_Frame;
+        if (_dragWidth is { } last) SetListWidth(last);
+        _dragWidth = null;
         Splitter.ReleasePointerCapture(e.Pointer);
         SetSplitterHighlight(false);
         SaveListWidth();
@@ -1185,7 +1253,9 @@ public sealed partial class MailView : UserControl
         var theme = ThemeService.For(ActualTheme);
         SplitterLine.Fill = Ui.Brush(on ? theme.colors.accent : theme.colors.separator);
         SplitterLine.Width = on ? 2 : 1;
-        SplitterGrip.Fill = Ui.Brush(on ? theme.colors.accent : theme.colors.textTertiary, on ? (byte)255 : (byte)150);
+        SplitterGrip.Background = Ui.Brush(on ? theme.colors.accent : theme.colors.textTertiary, on ? (byte)255 : (byte)150);
+        var dots = Ui.Brush(theme.colors.background);
+        SplitterDot1.Fill = SplitterDot2.Fill = SplitterDot3.Fill = dots;
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs e)

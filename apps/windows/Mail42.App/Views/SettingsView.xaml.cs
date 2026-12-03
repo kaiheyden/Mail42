@@ -71,6 +71,7 @@ public sealed partial class SettingsView : UserControl
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             FrameworkElement mark = new Ellipse { Width = 10, Height = 10, Margin = new Thickness(9, 0, 9, 0), Fill = Ui.Brush(a.color), VerticalAlignment = VerticalAlignment.Center };
             try
             {
@@ -115,9 +116,36 @@ public sealed partial class SettingsView : UserControl
             };
             Grid.SetColumn(away, 4);
             row.Children.Add(away);
+            // Das Beispielkonto hat keinen Server; nur die Klicktests öffnen den Dialog auch dort.
+            if (a.kind == AccountKind.Imap || LaunchOptions.Current.TestHooks)
+            {
+                var server = new Button { Content = "Server", Tag = a };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(server, "AccountServer");
+                ToolTipService.SetToolTip(server, "Posteingang, Postausgang, Benutzer und Passwort ändern");
+                server.Click += async (_, _) =>
+                {
+                    try
+                    {
+                        if (!await AccountServerDialog.ShowAsync(XamlRoot, ActualTheme, a)) return;
+                        await LoadAccountsAsync();
+                        if (App.Window != null)
+                        {
+                            await App.Window.RefreshSidebarAsync();
+                            App.Window.ShowMessage("Server-Einstellungen gespeichert");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Write("Server-Einstellungen: " + ex);
+                        App.Window?.ShowMessage(ex.Message);
+                    }
+                };
+                Grid.SetColumn(server, 5);
+                row.Children.Add(server);
+            }
             var remove = new Button { Content = "Entfernen", Tag = a };
             remove.Click += Remove_Click;
-            Grid.SetColumn(remove, 5);
+            Grid.SetColumn(remove, 6);
             row.Children.Add(remove);
             AccountList.Children.Add(row);
         }

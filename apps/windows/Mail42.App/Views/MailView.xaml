@@ -75,8 +75,16 @@
                         <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE72C;" />
                     </Button>
                 </Grid>
+                <!-- Suchfeld über der Liste: sucht nur im geöffneten Ordner, schon beim Tippen. -->
+                <TextBox x:Name="ListSearch" Height="30" MinHeight="30" Margin="0,0,6,0" Padding="10,5,6,5" AutomationProperties.AutomationId="ListSearch"
+                         Background="{ThemeResource M42Surface}" BorderThickness="0" CornerRadius="7" FontSize="12.5" KeyDown="ListSearch_KeyDown"
+                         PlaceholderText="In diesem Ordner suchen" TextChanged="ListSearch_TextChanged" />
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Button x:Name="ChipAll" Click="Chip_Click" Content="Alle" Style="{StaticResource Chip}" Tag="all" />
+                    <!-- Mit Fokus-Posteingang: „Alle“ zeigt wirklich alles, auch Newsletter und Werbung. -->
+                    <Button x:Name="ChipEverything" AutomationProperties.AutomationId="ChipEverything" Click="Chip_Click" Content="Alle"
+                            Style="{StaticResource Chip}" Tag="everything" ToolTipService.ToolTip="Alle Mails, auch Newsletter und Werbung"
+                            Visibility="Collapsed" />
+                    <Button x:Name="ChipAll" AutomationProperties.AutomationId="ChipAll" Click="Chip_Click" Content="Alle" Style="{StaticResource Chip}" Tag="all" />
                     <!-- Fokus-Posteingang: Newsletter und Werbung liegen hier, nicht zwischen der Post. -->
                     <Button x:Name="ChipOther" Click="Chip_Click" Content="Sonstige" Style="{StaticResource Chip}" Tag="other"
                             ToolTipService.ToolTip="Newsletter und Werbung" Visibility="Collapsed" />
@@ -311,7 +319,8 @@
                        Foreground="{ThemeResource M42TextTertiary}" Text="Keine Nachrichten" Visibility="Collapsed" />
         </Grid>
 
-        <!-- Trennlinie zum Ziehen: Breite der Liste anpassen, Doppelklick stellt den Standard wieder her. -->
+        <!-- Trennlinie zum Ziehen, über die ganze Höhe greifbar: Breite der Liste anpassen, Doppelklick stellt den Standard
+             wieder her. Der Doppelpfeil erscheint nur direkt über der Linie. -->
         <local:SplitterBar x:Name="Splitter" Grid.Column="1" Width="14" Margin="-7,0,-6,0" Background="Transparent"
                            Canvas.ZIndex="1" DoubleTapped="Splitter_DoubleTapped" PointerCanceled="Splitter_PointerReleased"
                            PointerCaptureLost="Splitter_PointerReleased" PointerEntered="Splitter_PointerEntered"
@@ -319,9 +328,15 @@
                            PointerPressed="Splitter_PointerPressed" PointerReleased="Splitter_PointerReleased"
                            ToolTipService.ToolTip="Ziehen, um die Breite zu ändern">
             <Rectangle x:Name="SplitterLine" Width="1" HorizontalAlignment="Center" Fill="{ThemeResource M42Separator}" />
-            <!-- Kleine Griffmarke in der Mitte: zeigt, dass sich hier ziehen lässt. -->
-            <Rectangle x:Name="SplitterGrip" Width="4" Height="34" RadiusX="2" RadiusY="2" HorizontalAlignment="Center"
-                       VerticalAlignment="Center" Fill="{ThemeResource M42Separator}" IsHitTestVisible="False" />
+            <!-- Kleine Griffmarke in der Mitte (Kapsel mit drei Punkten): zeigt, dass sich hier ziehen lässt. -->
+            <Border x:Name="SplitterGrip" Width="6" Height="30" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Background="{ThemeResource M42Separator}" CornerRadius="3" IsHitTestVisible="False">
+                <StackPanel VerticalAlignment="Center" Spacing="3">
+                    <Ellipse x:Name="SplitterDot1" Width="2" Height="2" Fill="{ThemeResource M42Background}" />
+                    <Ellipse x:Name="SplitterDot2" Width="2" Height="2" Fill="{ThemeResource M42Background}" />
+                    <Ellipse x:Name="SplitterDot3" Width="2" Height="2" Fill="{ThemeResource M42Background}" />
+                </StackPanel>
+            </Border>
         </local:SplitterBar>
 
         <local:ReaderView x:Name="Reader" Grid.Column="2" />

@@ -29,6 +29,11 @@ public sealed partial class IntroView : UserControl
     /// <summary>Das Intro ist vorbei: Der Start-Knopf wurde gedrückt.</summary>
     public event Action? Finished;
 
+    /// <summary>Über den Start-Knopf geht es direkt zu den Mails; Enter, Leertaste und Esc schließen nur das Intro.</summary>
+    public bool ToMail { get; private set; }
+
+    private bool _starting;
+
     public IntroView(IntroSpec spec)
     {
         _spec = spec;
@@ -44,20 +49,12 @@ public sealed partial class IntroView : UserControl
         Bar.Fill = accent;
         Tagline.Text = spec.tagline;
         Footer.Text = spec.footer;
-        StartLabel.Text = spec.startLabel;
         StartHint.Text = spec.startHint;
-        // Der Knopf: kräftiger Verlauf in der Akzentfarbe, dahinter ein weiches Leuchten.
-        var color = Ui.ParseColor(spec.accent);
-        var warm = Windows.UI.Color.FromArgb(255, (byte)Math.Min(255, color.R + 25), (byte)Math.Min(255, color.G + 105), (byte)Math.Min(255, color.B + 50));
-        var fill = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 1) };
-        fill.GradientStops.Add(new GradientStop { Offset = 0, Color = color });
-        fill.GradientStops.Add(new GradientStop { Offset = 1, Color = warm });
-        StartFill.Background = fill;
-        StartArrow.Foreground = accent;
+        // Der Knopf: dunkle Kapsel mit feinem blauem Rand, dahinter ein weiches blaues Leuchten.
         var halo = new RadialGradientBrush();
-        halo.GradientStops.Add(new GradientStop { Offset = 0, Color = Windows.UI.Color.FromArgb(150, color.R, color.G, color.B) });
-        halo.GradientStops.Add(new GradientStop { Offset = 0.5, Color = Windows.UI.Color.FromArgb(50, color.R, color.G, color.B) });
-        halo.GradientStops.Add(new GradientStop { Offset = 1, Color = Windows.UI.Color.FromArgb(0, color.R, color.G, color.B) });
+        halo.GradientStops.Add(new GradientStop { Offset = 0, Color = Windows.UI.Color.FromArgb(82, 0x5B, 0x8C, 0xFF) });
+        halo.GradientStops.Add(new GradientStop { Offset = 0.5, Color = Windows.UI.Color.FromArgb(20, 0x5B, 0x8C, 0xFF) });
+        halo.GradientStops.Add(new GradientStop { Offset = 1, Color = Windows.UI.Color.FromArgb(0, 0x5B, 0x8C, 0xFF) });
         StartHalo.Fill = halo;
         var none = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         foreach (var key in new[] { "ButtonBackground", "ButtonBackgroundPointerOver", "ButtonBackgroundPressed", "ButtonBorderBrush", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed" })
@@ -103,12 +100,86 @@ public sealed partial class IntroView : UserControl
         };
     }
 
-    private void Start_Click(object sender, RoutedEventArgs e) => Close();
+    /// <summary>
+    /// Start-Knopf: kurz „Keine Panik“ lesen lassen, dann zerfällt der Knopf in blauen Pixelstaub, dann geht es
+    /// zu den Mails. Im seriösen Modus und ohne Animationen geht es ohne Umweg weiter.
+    /// </summary>
+    private async void Start_Click(object sender, RoutedEventArgs e)
+    {
+        if (_starting || _closing) return;
+        _starting = true;
+        ToMail = true;
+        if (!Ui.Playful || !Ui.AnimationsEnabled)
+        {
+            Close();
+            return;
+        }
+        try
+        {
+            StartLabel.Text = "Keine Panik";
+            StartArrow.Visibility = Visibility.Collapsed;
+            await Task.Delay(750);
+            if (_closing) return;
+            DustStart();
+            await Task.Delay(550);
+        }
+        catch (Exception ex)
+        {
+            // Reine Zierde: Klappt sie nicht, geht es trotzdem weiter.
+            Log.Write("Intro, Pixelstaub: " + ex.Message);
+        }
+        Close();
+    }
+
+    /// <summary>Der Knopf zerfällt von links nach rechts in kleine blaue und weiße Körner, die nach oben rechts wehen.</summary>
+    private void DustStart()
+    {
+        var box = StartBody.TransformToVisual(StartDust)
+            .TransformBounds(new Windows.Foundation.Rect(0, 0, StartBody.ActualWidth, StartBody.ActualHeight));
+        var blue = Ui.Brush("#5B8CFF");
+        var white = new SolidColorBrush(Microsoft.UI.Colors.White);
+        var board = new Storyboard();
+        void Animate(DependencyObject target, string property, double from, double to, double startMs, double lengthMs, bool ease)
+        {
+            var animation = new DoubleAnimation
+            {
+                From = from,
+                To = to,
+                BeginTime = TimeSpan.FromMilliseconds(startMs),
+                Duration = TimeSpan.FromMilliseconds(lengthMs),
+                EasingFunction = ease ? new CubicEase { EasingMode = EasingMode.EaseOut } : null,
+            };
+            Storyboard.SetTarget(animation, target);
+            Storyboard.SetTargetProperty(animation, property);
+            board.Children.Add(animation);
+        }
+
+        Animate(StartButton, "Opacity", 1, 0, 0, 180, false);
+        for (var i = 0; i < 160; i++)
+        {
+            var along = _random.NextDouble();
+            var size = 1.5 + _random.NextDouble() * 1.6;
+            var move = new TranslateTransform();
+            var grain = new Rectangle { Width = size, Height = size, Fill = i % 4 == 0 ? white : blue, Opacity = 0, RenderTransform = move };
+            Canvas.SetLeft(grain, box.Left + along * box.Width);
+            Canvas.SetTop(grain, box.Top + _random.NextDouble() * box.Height);
+            StartDust.Children.Add(grain);
+            var start = along * 220;
+            var length = 550 - start;
+            Animate(move, "X", 0, 20 + _random.NextDouble() * 60, start, length, true);
+            Animate(move, "Y", 0, -(6 + _random.NextDouble() * 40), start, length, true);
+            Animate(grain, "Opacity", 0.95, 0, start, length, false);
+        }
+        // Das Leuchten atmet in einer eigenen Animation; es verschwindet darum auf einen Schlag.
+        StartHalo.Visibility = Visibility.Collapsed;
+        board.Begin();
+    }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         Focus(FocusState.Programmatic);
-        var animate = Ui.AnimationsEnabled;
+        // Im seriösen Modus steht das Bild still: kein Zahlenrattern, kein Funkeln, der Knopf ist sofort da.
+        var animate = Ui.AnimationsEnabled && Ui.Playful;
         try
         {
             AddStars(animate);
@@ -338,8 +409,8 @@ public sealed partial class IntroView : UserControl
         flight.Begin();
     }
 
-    /// <summary>Der Start-Knopf wächst ein wenig, wenn die Maus darüber steht.</summary>
-    private void Start_PointerEntered(object sender, PointerRoutedEventArgs e) => StartScale.ScaleX = StartScale.ScaleY = 1.05;
+    /// <summary>Der Rand des Start-Knopfs leuchtet etwas kräftiger, wenn die Maus darüber steht.</summary>
+    private void Start_PointerEntered(object sender, PointerRoutedEventArgs e) => StartEdge.Opacity = 1;
 
-    private void Start_PointerExited(object sender, PointerRoutedEventArgs e) => StartScale.ScaleX = StartScale.ScaleY = 1;
+    private void Start_PointerExited(object sender, PointerRoutedEventArgs e) => StartEdge.Opacity = 0.75;
 }

@@ -259,7 +259,7 @@ public sealed partial class HomeView : UserControl
     private async Task DustAsync(Button button, Action then)
     {
         if (_dusting) return;
-        if (!Ui.AnimationsEnabled || button.ActualWidth <= 0 || button.Content is not UIElement label)
+        if (!Ui.AnimationsEnabled || !Ui.Playful || button.ActualWidth <= 0 || button.Content is not UIElement label)
         {
             then();
             return;

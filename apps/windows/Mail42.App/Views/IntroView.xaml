@@ -158,36 +158,34 @@
                         <TranslateTransform x:Name="StartMove" />
                     </Grid.RenderTransform>
                     <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <!-- Weiches Leuchten hinter dem Knopf, es atmet langsam. -->
-                        <Ellipse x:Name="StartHalo" Height="150" Margin="-70,-40,-70,-40" IsHitTestVisible="False" Opacity="0" />
+                        <!-- Weiches blaues Leuchten hinter dem Knopf, es atmet langsam. -->
+                        <Ellipse x:Name="StartHalo" Height="110" Margin="-60,-32,-60,-32" IsHitTestVisible="False" Opacity="0" />
+                        <!-- Dezent statt kräftig: dunkle, leicht durchscheinende Kapsel mit feinem blauem Rand. Beim Klick steht
+                             kurz „Keine Panik“ darauf, dann zerfällt der Knopf in blauen Pixelstaub (wie auf dem Mac). -->
                         <Button x:Name="StartButton" Padding="8" AllowFocusOnInteraction="False" AutomationProperties.AutomationId="IntroStart"
-                                Background="Transparent" BorderThickness="0" Click="Start_Click" CornerRadius="40" IsTabStop="False"
-                                PointerCanceled="Start_PointerExited" PointerEntered="Start_PointerEntered" PointerExited="Start_PointerExited">
-                            <Grid Height="58" RenderTransformOrigin="0.5,0.5">
-                                <Grid.RenderTransform>
-                                    <ScaleTransform x:Name="StartScale" />
-                                </Grid.RenderTransform>
-                                <!-- Kräftiger Verlauf, oben ein feiner Lichtrand, rechts ein weißer Kreis mit Pfeil. -->
-                                <Border x:Name="StartFill" CornerRadius="29" />
-                                <Border BorderThickness="1" CornerRadius="29">
+                                AutomationProperties.Name="Mail42 starten" Background="Transparent" BorderThickness="0" Click="Start_Click"
+                                CornerRadius="31" IsTabStop="False" PointerCanceled="Start_PointerExited" PointerEntered="Start_PointerEntered"
+                                PointerExited="Start_PointerExited">
+                            <Grid x:Name="StartBody" Height="46">
+                                <Border Background="#B80B1430" CornerRadius="23" />
+                                <Border x:Name="StartEdge" BorderThickness="1" CornerRadius="23" Opacity="0.75">
                                     <Border.BorderBrush>
                                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                            <GradientStop Offset="0" Color="#8CFFFFFF" />
-                                            <GradientStop Offset="1" Color="#14FFFFFF" />
+                                            <GradientStop Offset="0" Color="#F25B8CFF" />
+                                            <GradientStop Offset="1" Color="#405B8CFF" />
                                         </LinearGradientBrush>
                                     </Border.BorderBrush>
                                 </Border>
-                                <StackPanel Margin="32,0,8,0" Orientation="Horizontal" Spacing="20">
-                                    <TextBlock x:Name="StartLabel" VerticalAlignment="Center" CharacterSpacing="240"
-                                               FontFamily="ms-appx:///Assets/Fonts/SpaceGrotesk.ttf#Space Grotesk" FontSize="17" FontWeight="Bold"
-                                               Foreground="White" />
-                                    <Grid Width="42" Height="42" VerticalAlignment="Center">
-                                        <Ellipse Fill="White" />
-                                        <FontIcon x:Name="StartArrow" FontSize="16" FontWeight="Bold" Glyph="&#xE72A;" />
-                                    </Grid>
+                                <StackPanel Margin="26,0,26,0" Orientation="Horizontal" Spacing="12">
+                                    <TextBlock x:Name="StartLabel" VerticalAlignment="Center" CharacterSpacing="145"
+                                               FontFamily="ms-appx:///Assets/Fonts/SpaceGrotesk.ttf#Space Grotesk" FontSize="15" FontWeight="Medium"
+                                               Foreground="White" Text="Mail42 starten" />
+                                    <FontIcon x:Name="StartArrow" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="#9DBBFF"
+                                              Glyph="&#xE72A;" />
                                 </StackPanel>
                             </Grid>
                         </Button>
+                        <Canvas x:Name="StartDust" IsHitTestVisible="False" />
                     </Grid>
                 </Grid>
 

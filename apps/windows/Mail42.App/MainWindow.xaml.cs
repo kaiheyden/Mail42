@@ -90,6 +90,11 @@ public sealed partial class MainWindow : Window
         };
         AppTitleBar.SizeChanged += (_, _) => UpdateTitleBarLayout();
         AccountSwitch.SizeChanged += (_, _) => UpdateTitleBarLayout();
+        ModeButton.SizeChanged += (_, _) => UpdateTitleBarLayout();
+        CompanyLabel.SizeChanged += (_, _) => UpdateTitleBarLayout();
+        _headerName = AppCore.Engine.UiState("header_name") == "1";
+        Ui.Playful = AppCore.Engine.UiState("fun_mode") != "0";
+        UpdateModeButton();
         UpdateCaptionButtons();
         UpdateAiButton();
 
@@ -352,7 +357,8 @@ public sealed partial class MainWindow : Window
                 await ShowTestViewAsync(view);
                 return;
             }
-            Navigate(ThemeService.Settings.startOnHome ? "home" : "all-inboxes");
+            Navigate(ThemeService.Settings.startOnHome && !_introToMail ? "home" : "all-inboxes");
+            _started = true;
             _syncTimer.Start();
             _outboxTimer.Start(); // holt nach, was beim letzten Mal noch wartete
             _ = OfferUpdateAsync();
@@ -511,12 +517,21 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>Der Start-Knopf des Intros führt direkt zu den Mails (auch wenn die App darunter noch lädt).</summary>
+    private bool _introToMail;
+
+    private bool _started;
+
     private void EndIntro()
     {
         if (_intro == null) return;
+        var toMail = _intro.ToMail && LaunchOptions.Current.View == null;
         Root.Children.Remove(_intro);
         _intro = null;
         UpdateCaptionButtons();
+        if (!toMail) return;
+        _introToMail = true;
+        if (_started && _currentKey == "home") Navigate("all-inboxes");
     }
 
     // ---------- Mini-Spiel hinter der 42 ----------
@@ -528,7 +543,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Das Spiel läuft in einem eigenen, handlichen Fenster neben den Mails.</summary>
     private void OpenGame(bool demo = false)
     {
-        if (_intro != null) return;
+        if (_intro != null || (!Ui.Playful && !demo)) return;
         if (_gameWindow != null)
         {
             _gameWindow.Activate();
@@ -618,8 +633,11 @@ public sealed partial class MainWindow : Window
             var accounts = _sections.Where(s => s.accountId != 0).ToList();
             // Auf der Startseite und ohne Konto steht dort die Wortmarke, sonst das Konto (wie auf dem Mac).
             var show = accounts.Count > 0 && _currentKey is not ("home" or "welcome");
-            AccountSwitch.Visibility = Ui.Visible(show);
+            AccountHost.Visibility = Ui.Visible(show);
             WordmarkHost.Visibility = Ui.Visible(!show);
+            AccountSwitchLabel.Visibility = Ui.Visible(_headerName);
+            ToolTipService.SetToolTip(AccountLogoButton, _headerName ? "Namen ausblenden" : "Namen einblenden");
+            ShowCompany();
             var current = accounts.FirstOrDefault(s => s.items.Any(i => i.key == _currentKey));
             var title = current?.title ?? "Alle Konten";
             AccountSwitchLabel.Text = title.ToUpperInvariant();
@@ -675,6 +693,75 @@ public sealed partial class MainWindow : Window
     }
 
     private void Overview_Click(object sender, RoutedEventArgs e) => Navigate("home");
+
+    /// <summary>
+    /// Name des Kontos (bzw. der Firma neben dem Schriftzug) im Kopf: Standard aus, nur das Logo. Ein Klick aufs Logo
+    /// blendet ihn ein oder aus. Gemeinsamer Wert im Kern unter „header_name“, wie auf dem Mac und unter Android.
+    /// </summary>
+    private bool _headerName;
+
+    private void HeaderName_Click(object sender, RoutedEventArgs e)
+    {
+        _headerName = !_headerName;
+        var value = _headerName ? "1" : "0";
+        _ = AppCore.Run(x => x.SetUiState("header_name", value));
+        UpdateAccountSwitch();
+        TitleBarChangedSoon();
+    }
+
+    /// <summary>Der Firmenname steht nur neben dem Schriftzug, und nur wenn der Name eingeblendet ist.</summary>
+    private void ShowCompany()
+    {
+        var company = ThemeService.Settings.companyName.Trim();
+        var show = _headerName && company.Length > 0 && WordmarkHost.Visibility == Visibility.Visible;
+        CompanyLabel.Visibility = CompanyDivider.Visibility = Ui.Visible(show);
+        ToolTipService.SetToolTip(WordmarkHost, company.Length == 0 ? null : _headerName ? "Firmennamen ausblenden" : "Firmennamen einblenden");
+    }
+
+    /// <summary>Nach dem nächsten Layout neu melden, welche Stellen der Titelleiste bedienbar sind.</summary>
+    private void TitleBarChangedSoon() =>
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, UpdateTitleBarLayout);
+
+    // ---------- Panik-Modus oder seriöser Modus ----------
+
+    private void Mode_Click(object sender, RoutedEventArgs e)
+    {
+        Ui.Playful = !Ui.Playful;
+        var value = Ui.Playful ? "1" : "0";
+        _ = AppCore.Run(x => x.SetUiState("fun_mode", value));
+        UpdateModeButton();
+        if (!Ui.Playful) CloseGame();
+        ShowIdleStatus();
+        ShowToast(Ui.Playful ? "Panik-Modus: alles Verspielte ist an" : "Seriöser Modus: ohne Effekte", 2500);
+        TitleBarChangedSoon();
+    }
+
+    private void UpdateModeButton()
+    {
+        var fun = Ui.Playful;
+        ModeLabel.Text = fun ? "Panik" : "Seriös";
+        ModeIcon.Glyph = fun ? "\uE945" : "\uE821";
+        var text = fun ? Ui.Brush("#9DBBFF") : Ui.Brush("#A0A0A6");
+        ModeLabel.Foreground = text;
+        ModeIcon.Foreground = text;
+        var fill = new SolidColorBrush(Windows.UI.Color.FromArgb(15, 255, 255, 255));
+        var over = new SolidColorBrush(Windows.UI.Color.FromArgb(31, 255, 255, 255));
+        var edge = fun ? Ui.Brush("#5B8CFF", 115) : new SolidColorBrush(Windows.UI.Color.FromArgb(36, 255, 255, 255));
+        ModeButton.Background = fill;
+        ModeButton.BorderBrush = edge;
+        ModeButton.Resources["ButtonBackground"] = fill;
+        ModeButton.Resources["ButtonBackgroundPointerOver"] = over;
+        ModeButton.Resources["ButtonBackgroundPressed"] = over;
+        ModeButton.Resources["ButtonBorderBrush"] = edge;
+        ModeButton.Resources["ButtonBorderBrushPointerOver"] = edge;
+        ModeButton.Resources["ButtonBorderBrushPressed"] = edge;
+        ModeButton.Resources["ButtonForegroundPointerOver"] = text;
+        ModeButton.Resources["ButtonForegroundPressed"] = text;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ModeButton, fun ? "Panik-Modus, umschalten auf seriös" : "Seriöser Modus, umschalten auf Panik");
+        ToolTipService.SetToolTip(ModeButton, fun
+            ? "Panik-Modus: Intro, Pixelstaub und kleine Spiele sind an. Klick: seriöser Modus ohne Effekte."
+            : "Seriöser Modus: schlichtes Startbild, keine Effekte. Klick: Panik-Modus mit allem Verspielten.");
+    }
 
     public async Task RefreshSidebarAsync()
     {
@@ -987,7 +1074,7 @@ public sealed partial class MainWindow : Window
     {
         var company = ThemeService.Settings.companyName.Trim();
         CompanyLabel.Text = company.ToUpperInvariant();
-        CompanyLabel.Visibility = CompanyDivider.Visibility = Ui.Visible(company.Length > 0);
+        ShowCompany();
         try
         {
             var colors = ThemeService.For(Root.ActualTheme).colors;
@@ -1337,7 +1424,7 @@ public sealed partial class MainWindow : Window
         if (_syncing) return;
         _syncing = true;
         _retryTimer.Stop();
-        SetStatus(OrbitState.Busy, "Deep Thought holt Mails ab …");
+        SetStatus(OrbitState.Busy, Ui.Playful ? "Deep Thought holt Mails ab …" : "Mails werden abgeholt …");
         _mailView?.SetBusy(true);
         try
         {
@@ -1345,7 +1432,7 @@ public sealed partial class MainWindow : Window
             _syncFailed = report.errors.Count > 0;
             if (_syncFailed)
             {
-                SetStatus(OrbitState.Error, "Deep Thought kommt nicht durch. Neuer Versuch in 30 s.", string.Join("\n", report.errors));
+                SetStatus(OrbitState.Error, SyncFailedText, string.Join("\n", report.errors));
                 _retryTimer.Start();
             }
             else
@@ -1368,7 +1455,7 @@ public sealed partial class MainWindow : Window
         {
             Log.Write("Abgleich: " + ex);
             _syncFailed = true;
-            SetStatus(OrbitState.Error, "Deep Thought kommt nicht durch. Neuer Versuch in 30 s.", ex.Message);
+            SetStatus(OrbitState.Error, SyncFailedText, ex.Message);
             _retryTimer.Start();
         }
         finally
@@ -1377,6 +1464,9 @@ public sealed partial class MainWindow : Window
             _mailView?.SetBusy(false);
         }
     }
+
+    private static string SyncFailedText =>
+        Ui.Playful ? "Deep Thought kommt nicht durch. Neuer Versuch in 30 s." : "Keine Verbindung. Neuer Versuch in 30 s.";
 
     private void SetStatus(OrbitState state, string text, string? detail = null)
     {
@@ -1427,7 +1517,7 @@ public sealed partial class MainWindow : Window
         _ = NotifyNewMailsAsync(count);
         Orbit.State = OrbitState.Idle;
         ToolTipService.SetToolTip(StatusText, null);
-        if (Ui.AnimationsEnabled)
+        if (Ui.AnimationsEnabled && Ui.Playful)
         {
             var random = new Random();
             for (var i = 0; i < 11; i++)
@@ -1438,12 +1528,13 @@ public sealed partial class MainWindow : Window
         }
         StatusText.Text = count switch
         {
-            42 => "42 neue Mails. Die Antwort. Natürlich.",
+            42 when Ui.Playful => "42 neue Mails. Die Antwort. Natürlich.",
             1 => "1 neue Mail",
             _ => $"{count} neue Mails",
         };
         _statusHoldUntil = DateTime.Now.AddSeconds(8);
-        ShowToast(count == 1 ? "Keine Panik. 1 neue Mail." : $"Keine Panik. {count} neue Mails.");
+        var calm = Ui.Playful ? "Keine Panik. " : string.Empty;
+        ShowToast(count == 1 ? calm + "1 neue Mail." : $"{calm}{count} neue Mails.");
     }
 
     private Storyboard? _toastStoryboard;
@@ -1864,7 +1955,7 @@ public sealed partial class MainWindow : Window
             if (inset > 0) CaptionColumn.Width = new GridLength(inset);
 
             var rects = new List<RectInt32>();
-            foreach (var element in new FrameworkElement[] { SidebarButton, OrbitButton, AccountSwitch, SearchBox, AiButton, OverviewButton, ThemeButton })
+            foreach (var element in new FrameworkElement[] { SidebarButton, OrbitButton, WordmarkHost, AccountLogoButton, AccountSwitch, SearchBox, AiButton, OverviewButton, ThemeButton, ModeButton })
             {
                 if (element.ActualWidth <= 0) continue;
                 var bounds = element.TransformToVisual(null)

@@ -14,6 +14,10 @@ struct ServerSheet: View {
     @State private var statusIsError = false
     @State private var connecting = false
     @State private var changed = false
+    /// Google-Konten, deren Kalender und Kontakte noch nicht verbunden sind.
+    @State private var offers: [Account] = []
+    @State private var offerBusy: Int64 = 0
+    @State private var offerStatus = ""
 
     private static func plural(_ n: UInt32, _ one: String, _ many: String) -> String { n == 1 ? "1 \(one)" : "\(n) \(many)" }
 
@@ -23,6 +27,24 @@ struct ServerSheet: View {
                     onPrimary: {}, onCancel: close) {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 12) {
+                    // Bei Google reicht die Anmeldung des Mailkontos: ein Klick, kein Passwort.
+                    ForEach(offers, id: \.id) { account in
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Kalender und Kontakte von \(account.label)").font(Fonts.ui(14, .semibold)).foregroundColor(p.textPrimary)
+                                Text(account.email).font(Fonts.ui(12.5)).foregroundColor(p.textSecondary).lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                            if offerBusy == account.id { ProgressView().controlSize(.small) }
+                            Button("Verbinden") { Task { await connectAccount(account) } }
+                                .buttonStyle(AccentButtonStyle(palette: p)).disabled(offerBusy != 0)
+                        }
+                        .padding(EdgeInsets(top: 10, leading: 14, bottom: 11, trailing: 12))
+                        .background(RoundedRectangle(cornerRadius: 10).fill(p.surface))
+                    }
+                    if !offerStatus.isEmpty {
+                        Text(offerStatus).font(Fonts.ui(12.5)).foregroundColor(p.danger).fixedSize(horizontal: false, vertical: true)
+                    }
                     if connections.isEmpty {
                         Text("Noch kein Server verbunden. Termine und Kontakte liegen im Moment nur auf diesem Gerät.")
                             .font(Fonts.ui(13)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
@@ -83,9 +105,24 @@ struct ServerSheet: View {
     private func load() async {
         do {
             connections = try await AppCore.run { try $0.davConnections() }
+            offers = (try? await AppCore.run { try $0.calendarAccounts() }) ?? []
         } catch {
             syncStatus = error.text
         }
+    }
+
+    private func connectAccount(_ account: Account) async {
+        let id = account.id
+        offerBusy = id
+        offerStatus = ""
+        do {
+            _ = try await AppCore.run { try $0.connectAccountCalendar(accountId: id) }
+            changed = true
+        } catch {
+            offerStatus = error.text
+        }
+        offerBusy = 0
+        await load()
     }
 
     private func sync() async {

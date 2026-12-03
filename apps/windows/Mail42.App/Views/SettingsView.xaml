@@ -67,6 +67,9 @@
                         <ComboBoxItem Content="30 Sekunden" Tag="30" />
                     </ComboBox>
                     <ToggleSwitch x:Name="NotifyToggle" Header="Bei neuer Mail benachrichtigen (wenn Mail42 nicht im Vordergrund ist)" OffContent="Aus" OnContent="Ein" Toggled="Toggle_Changed" />
+                    <ToggleSwitch x:Name="EventHintToggle" Tag="pro" AutomationProperties.AutomationId="EventHintToggle"
+                                  Header="Bei Mails mit einem Termin fragen, ob er in den Kalender soll" OffContent="Aus" OnContent="Ein"
+                                  Toggled="EventHint_Toggled" />
                 </StackPanel>
             </Border>
 

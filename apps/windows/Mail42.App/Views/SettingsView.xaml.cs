@@ -40,6 +40,7 @@ public sealed partial class SettingsView : UserControl
         NotifyToggle.IsOn = s.notifications;
         HomeDarkToggle.IsOn = s.homeDark;
         SidebarBlackToggle.IsOn = AppCore.Engine.UiState("sidebar_black") == "1";
+        EventHintToggle.IsOn = AppCore.Engine.UiState("event_hints") != "0";
         ProToggle.IsOn = AppCore.Engine.UiState("settings_pro") == "1";
         ShowPro(ProToggle.IsOn);
         CompanyBox.Text = s.companyName;
@@ -661,6 +662,13 @@ public sealed partial class SettingsView : UserControl
         var pro = ProToggle.IsOn;
         ShowPro(pro);
         await AppCore.Run(en => en.SetUiState("settings_pro", pro ? "1" : "0"));
+    }
+
+    private async void EventHint_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        var value = EventHintToggle.IsOn ? "1" : "0";
+        await AppCore.Run(en => en.SetUiState("event_hints", value));
     }
 
     private async void SidebarBlack_Toggled(object sender, RoutedEventArgs e)

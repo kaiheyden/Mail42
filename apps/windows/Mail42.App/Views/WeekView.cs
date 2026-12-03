@@ -258,6 +258,7 @@ public sealed class WeekView
             dragging = false;
             (dayShift, minuteShift) = (0, 0);
             origin = point.Position;
+            Log.Write($"Termin ziehen: gedrückt bei {origin.X:0},{origin.Y:0}");
         }), true);
         block.AddHandler(UIElement.PointerMovedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) =>
         {
@@ -284,6 +285,7 @@ public sealed class WeekView
         {
             if (!pressed) return;
             var (wasDragging, days, minutes) = (dragging, dayShift, minuteShift);
+            Log.Write($"Termin ziehen: losgelassen, gezogen={wasDragging}, Tage={days}, Minuten={minutes}");
             pressed = false;
             _dragging = false;
             if (!wasDragging) return;
@@ -304,6 +306,7 @@ public sealed class WeekView
             // Deshalb erst danach aufräumen: Nur wenn dann noch gezogen wird, ging die Maus wirklich verloren.
             block.DispatcherQueue.TryEnqueue(() =>
             {
+                if (pressed) Log.Write("Termin ziehen: Maus verloren");
                 if (pressed) Reset();
             });
         };

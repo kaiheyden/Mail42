@@ -306,16 +306,27 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClick = onMenu).padding(horizontal = 6.dp, vertical = 8.dp),
+                Modifier.weight(1f).padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ProviderMark(account)
+                // Ruhiger Kopf: nur das Logo. Antippen blendet den Kontonamen ein oder aus (wird gemerkt).
+                Box(Modifier.clip(CircleShape).clickable { model.toggleAccountName() }.padding(4.dp)) { ProviderMark(account) }
+                if (model.showAccountName) Row(
+                    Modifier.weight(1f, fill = false).clip(RoundedCornerShape(10.dp)).clickable(onClick = onMenu).padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                 // Lange Namen werden gekürzt, der Pfeil zum Wechseln bleibt immer sichtbar.
                 T(primary, size = 15f, color = Color.White, weight = FontWeight.SemiBold, spacing = 2.5.sp, maxLines = 1, modifier = Modifier.padding(start = 12.dp).weight(1f, fill = false))
                 if (secondary.isNotEmpty() && primary.length + secondary.length <= 16) {
                     T(secondary, size = 12.5f, color = Color.White.copy(alpha = 0.62f), spacing = 1.5.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
                 }
                 Icon(Icons.Outlined.ExpandMore, "Konto oder Ordner wechseln", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(start = 4.dp).size(20.dp))
+                } else {
+                    Icon(
+                        Icons.Outlined.ExpandMore, "Konto oder Ordner wechseln", tint = Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.clip(CircleShape).clickable(onClick = onMenu).padding(6.dp).size(20.dp),
+                    )
+                }
             }
             // Die 42: zeigt, wenn Deep Thought arbeitet, und führt zum Spiel.
             FunModeToggle(model, compact = true, onBlack = true)
@@ -326,8 +337,7 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit) {
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Outlined.Home, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(19.dp))
-                T("Übersicht", size = 14.5f, color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+                Icon(Icons.Outlined.Home, "Übersicht", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(21.dp))
             }
         }
         Column(

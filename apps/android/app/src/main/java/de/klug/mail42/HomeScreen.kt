@@ -1,5 +1,10 @@
 package de.klug.mail42
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -60,13 +65,43 @@ import kotlin.math.sin
 @Composable
 fun OrbitLogo(active: Boolean, size: Dp = 30.dp, color: Color = P.text, onClick: () -> Unit) {
     val p = P
-    val turn by rememberInfiniteTransition(label = "bahn").animateFloat(
-        0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart), label = "punkt",
+    val motion = rememberInfiniteTransition(label = "bahn")
+    val turn by motion.animateFloat(
+        0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Restart), label = "punkt",
     )
-    Box(Modifier.size(size).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    val breathe by motion.animateFloat(
+        0.55f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "glut",
+    )
+    // Holt Mail42 gerade Mails, dreht sich der Kreis und glüht leicht rot (wie Deep Thought beim Rechnen).
+    val glow by animateFloatAsState(if (active) 1f else 0f, tween(400), label = "an")
+    Box(
+        Modifier.size(size).drawBehind {
+            if (glow > 0f) {
+                drawCircle(
+                    Brush.radialGradient(
+                        listOf(p.brand.copy(alpha = 0.42f * glow * breathe), p.brand.copy(alpha = 0.12f * glow * breathe), Color.Transparent),
+                        center = center, radius = this.size.minDimension * 0.95f,
+                    ),
+                    radius = this.size.minDimension * 0.95f,
+                )
+            }
+        }.clip(CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
         Canvas(Modifier.fillMaxSize()) {
             val r = this.size.minDimension / 2 - 2.dp.toPx()
-            drawCircle(color.copy(alpha = 0.28f), radius = r, style = Stroke(1.dp.toPx()))
+            drawCircle(color.copy(alpha = 0.28f * (1f - glow) + 0.12f * glow), radius = r, style = Stroke(1.dp.toPx()))
+            if (glow > 0f) {
+                // Ein roter Bogen, der ausläuft und mitdreht.
+                rotate(turn * 360f) {
+                    drawArc(
+                        Brush.sweepGradient(listOf(Color.Transparent, p.brand.copy(alpha = glow), Color.Transparent, Color.Transparent)),
+                        startAngle = 0f, sweepAngle = 300f, useCenter = false,
+                        topLeft = Offset(center.x - r, center.y - r), size = Size(r * 2, r * 2),
+                        style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round),
+                    )
+                }
+            }
             val a = (if (active) turn else 0.12f) * 2 * PI.toFloat() - PI.toFloat() / 2
             val dot = Offset(center.x + cos(a) * r, center.y + sin(a) * r)
             drawCircle(p.brand, radius = 2.6.dp.toPx(), center = dot)

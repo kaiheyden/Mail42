@@ -151,6 +151,7 @@ class AppModel : ViewModel() {
                 if (options.demo && e.accounts().isEmpty()) e.addDemoAccount()
                 if (options.funMode == "serious") e.setUiState("fun_mode", "0")
                 playful = runCatching { e.uiState("fun_mode") }.getOrDefault("") != "0"
+                showAccountName = runCatching { e.uiState("header_account_name") }.getOrDefault("") == "1"
                 when (options.density) {
                     "compact" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.COMPACT))
                     "medium" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.MEDIUM))
@@ -204,6 +205,7 @@ class AppModel : ViewModel() {
             }
             "settings" -> stack.add(Screen.Settings)
             "calendar" -> stack.add(Screen.Calendar)
+            "syncing" -> { stack.add(Screen.Mail); syncing = true } // Bildschirmfoto: die 42 glüht beim Abholen
             "drawer" -> stack.add(Screen.Mail) // die Liste öffnet dann die Seitenleiste
             "hint" -> {
                 // Eine Mail, in der Mail42 einen Termin erkannt hat.
@@ -519,6 +521,16 @@ class AppModel : ViewModel() {
     fun calendarChanged() {
         calendarVersion++
         Reminders.scheduleSoon(Mail42App.app)
+    }
+
+    /** Kontoname im schwarzen Kopf der Mailliste: aus (nur Logo), Antippen des Logos blendet ihn ein. */
+    var showAccountName by mutableStateOf(false)
+        private set
+
+    fun toggleAccountName() {
+        showAccountName = !showAccountName
+        val v = if (showAccountName) "1" else "0"
+        viewModelScope.launch { Core.quiet("Kopf") { it.setUiState("header_account_name", v) } }
     }
 
     /** Panik-Modus (Standard) oder Seriöser Modus; gleicher Schlüssel wie auf dem Mac. */

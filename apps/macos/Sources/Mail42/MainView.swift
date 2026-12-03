@@ -573,7 +573,7 @@ struct ModeSwitch: View {
         .onHover { hover = $0 }
         .padding(.leading, 4)
         .help(fun ? "Panik-Modus: Intro, Pixelstaub und kleine Spiele sind an. Klick: seriöser Modus ohne Effekte."
-                  : "Seriöser Modus: ohne Intro und Effekte. Klick: Panik-Modus mit allem Verspielten.")
+                  : "Seriöser Modus: schlichtes Startbild, keine Effekte. Klick: Panik-Modus mit allem Verspielten.")
         .accessibilityLabel(fun ? "Panik-Modus, umschalten auf seriös" : "Seriöser Modus, umschalten auf Panik")
     }
 }

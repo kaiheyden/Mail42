@@ -12,6 +12,8 @@ struct IntroView: View {
     @State private var start = Date()
     @State private var digits = "00"
     @State private var closing = false
+    /// Im seriösen Modus steht das Bild still: kein Zahlenrattern, kein Funkeln, der Knopf ist sofort da.
+    private let moving = animationsEnabled && AppModel.shared.playful
 
     var body: some View {
         let text = Color(hex: spec.text)
@@ -21,8 +23,8 @@ struct IntroView: View {
             GeometryReader { geo in
                 // Alles auf einer festen Zeichenfläche (1440 × 900), die sich an die Fenstergröße anpasst.
                 let scale = min(geo.size.width / 1440, geo.size.height / 900)
-                TimelineView(.animation(paused: !animationsEnabled)) { context in
-                    let t = animationsEnabled ? context.date.timeIntervalSince(start) : 10
+                TimelineView(.animation(paused: !moving)) { context in
+                    let t = moving ? context.date.timeIntervalSince(start) : 10
                     ZStack(alignment: .topLeading) {
                         Stars(time: t, scale: scale, size: geo.size)
                         stage(t: t, text: text, accent: accent)
@@ -32,8 +34,8 @@ struct IntroView: View {
                     }
                 }
             }
-            TimelineView(.animation(paused: !animationsEnabled)) { context in
-                let t = animationsEnabled ? context.date.timeIntervalSince(start) : 10
+            TimelineView(.animation(paused: !moving)) { context in
+                let t = moving ? context.date.timeIntervalSince(start) : 10
                 Text(spec.startHint)
                     .font(Fonts.ui(12)).foregroundColor(Color(hex: "#8E9BC4"))
                     .opacity(phase(t, 5.7, 0.7, ease: false))
@@ -138,7 +140,7 @@ struct IntroView: View {
 
     private func run() async {
         start = Date()
-        if animationsEnabled {
+        if moving {
             // Gut anderthalb Sekunden rattern zufällige Zahlen, dann steht die Antwort.
             try? await Task.sleep(nanoseconds: 380_000_000)
             for _ in 0..<34 {
@@ -214,6 +216,8 @@ private struct StartButton: View {
         .onHover { hover = $0 }
         .onTapGesture {
             guard !panic else { return }
+            // Seriöser Modus: ohne „Keine Panik“ und ohne Staub direkt weiter.
+            if !AppModel.shared.playful { panic = true; action(); return }
             withAnimation(.easeOut(duration: 0.2)) { panic = true }
             // „Keine Panik“ kurz lesen lassen, dann zu Staub, dann zu den Mails.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) {

@@ -158,7 +158,7 @@ final class AppModel: ObservableObject {
         expanded = Set(engine.uiState(key: "expanded_folders").split(separator: "|").map(String.init))
         let options = LaunchOptions.current
         playful = engine.uiState(key: "fun_mode") != "0"
-        introShown = options.view == "intro" || (!options.noIntro && settings.showIntro && playful)
+        introShown = options.view == "intro" || (!options.noIntro && settings.showIntro)
 
         // Hell/Dunkel des Systems verfolgen (für „Wie System“).
         themeObserver = DistributedNotificationCenter.default().addObserver(

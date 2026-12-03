@@ -183,6 +183,7 @@ final class MailListModel: ObservableObject {
             }
             all = rows.map(MailRow.init)
             await loadMoveTargets()
+            await loadMenuNames()
             showItems(keep: keep)
         } catch {
             Log.write("Liste: \(error.text)")
@@ -551,10 +552,16 @@ final class MailListModel: ObservableObject {
         }
     }
 
-    /// Alle Kategorien (für das Menü „Kategorie“).
-    var categoryNames: [String] { (try? AppCore.engine.categoryNames()) ?? [] }
+    /// Alle Kategorien (für das Menü „Kategorie“). Im Hintergrund geholt, nie beim Zeichnen einer Zeile:
+    /// Das Kontextmenü wird für jede sichtbare Zeile mit aufgebaut.
+    private(set) var categoryNames: [String] = ["Wichtig", "Kunde", "Rechnung", "Intern", "Privat"]
     /// Kolleginnen und Kollegen, denen schon etwas zugewiesen wurde oder deren Name an einer Mail steht.
-    var teamMembers: [String] { (try? AppCore.engine.teamMembers()) ?? [] }
+    private(set) var teamMembers: [String] = []
+
+    private func loadMenuNames() async {
+        if let names = await AppCore.quiet("Kategorien", { try $0.categoryNames() }) { categoryNames = names }
+        if let names = await AppCore.quiet("Team", { try $0.teamMembers() }) { teamMembers = names }
+    }
 
     func assign(_ rows: [MailRow], to name: String) async {
         let ids = rows.map(\.id)

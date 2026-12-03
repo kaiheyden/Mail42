@@ -664,7 +664,10 @@ final class AppModel: ObservableObject {
             syncing = false
             mail.busy = false
         }
+        let began = Date()
         guard let report = try? await AppCore.run({ $0.syncAll() }) else { return }
+        Log.write(String(format: "Abgleich: %d neue Mails in %.1f s%@", Int(report.newMessages), Date().timeIntervalSince(began),
+                         report.errors.isEmpty ? "" : ", Fehler: " + report.errors.joined(separator: " | ")))
         syncFailed = !report.errors.isEmpty
         if syncFailed {
             setStatus(.error, "Deep Thought kommt nicht durch. Neuer Versuch in 30 s.", report.errors.joined(separator: "\n"))

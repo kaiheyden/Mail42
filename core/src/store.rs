@@ -517,6 +517,21 @@ impl Store {
                  COMMIT;",
             )?;
         }
+        if version < 11 {
+            // Der Inhalt der Mails (oft Megabytes) wandert in eine eigene Tabelle. Er stand mitten in jeder
+            // Zeile, und jede Liste musste sich durch ihn hindurchlesen: bei großen Postfächern minutenlang.
+            conn.execute_batch(
+                "BEGIN;
+                 CREATE TABLE IF NOT EXISTS bodies (
+                     message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+                     raw BLOB NOT NULL
+                 );
+                 INSERT OR REPLACE INTO bodies(message_id, raw) SELECT id, raw FROM messages WHERE raw IS NOT NULL;
+                 UPDATE messages SET raw=NULL WHERE raw IS NOT NULL;
+                 PRAGMA user_version = 11;
+                 COMMIT;",
+            )?;
+        }
         Ok(())
     }
 
@@ -842,10 +857,10 @@ impl Store {
         m: &NewMessage<'_>,
     ) -> Result<i64> {
         let p = m.parsed;
-        self.conn.execute(
+        let inserted = self.conn.execute(
             "INSERT INTO messages(account_id,folder_id,uid,message_id,subject,from_name,from_email,to_list,date,preview,
-                                  seen,flagged,answered,has_attachments,is_newsletter,has_invite,is_invoice,keywords,raw,refs)
-             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)
+                                  seen,flagged,answered,has_attachments,is_newsletter,has_invite,is_invoice,keywords,refs)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
              ON CONFLICT(folder_id,uid) DO NOTHING",
             params![
                 account_id,
@@ -866,11 +881,16 @@ impl Store {
                 p.has_invite,
                 p.is_invoice,
                 m.keywords.join("\n"),
-                m.raw,
                 p.refs.join(" ")
             ],
         )?;
-        Ok(self.conn.last_insert_rowid())
+        let id = self.conn.last_insert_rowid();
+        if inserted == 1 {
+            if let Some(raw) = m.raw {
+                self.set_raw(id, raw)?;
+            }
+        }
+        Ok(id)
     }
 
     pub fn update_flags(
@@ -1111,14 +1131,18 @@ impl Store {
     }
 
     pub fn raw(&self, id: i64) -> Result<Option<Vec<u8>>> {
-        Ok(self
-            .conn
-            .query_row("SELECT raw FROM messages WHERE id=?1", [id], |r| r.get(0))?)
+        Ok(self.conn.query_row(
+            "SELECT b.raw FROM messages m LEFT JOIN bodies b ON b.message_id=m.id WHERE m.id=?1",
+            [id],
+            |r| r.get(0),
+        )?)
     }
 
     pub fn set_raw(&self, id: i64, raw: &[u8]) -> Result<()> {
-        self.conn
-            .execute("UPDATE messages SET raw=?2 WHERE id=?1", params![id, raw])?;
+        self.conn.execute(
+            "INSERT OR REPLACE INTO bodies(message_id, raw) VALUES(?1, ?2)",
+            params![id, raw],
+        )?;
         Ok(())
     }
 

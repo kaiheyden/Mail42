@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -170,7 +171,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
                     Screen.AddAccount -> AddAccountScreen(model)
                     Screen.Game -> GameScreen(onClose = { model.back() })
                     Screen.Calendar -> CalendarScreen(model)
-                    is Screen.Event -> EventScreen(model, current.draft)
+                    is Screen.Event -> EventScreen(model, current.draft, current.hintMessage)
                 }
             }
             SnackbarHost(
@@ -184,6 +185,9 @@ private fun Root(model: AppModel, activity: MainActivity) {
                     actionColor = if (palette.dark) palette.brand else hex("#FF8FA0"),
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
                 )
+            }
+            model.reminders.firstOrNull()?.let { r ->
+                ReminderCard(model, r, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(12.dp))
             }
         }
     }

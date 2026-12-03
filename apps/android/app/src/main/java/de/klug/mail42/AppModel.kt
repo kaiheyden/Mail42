@@ -11,7 +11,9 @@ import de.klug.mail42.core.WorkState
 import de.klug.mail42.core.Account
 import de.klug.mail42.core.AppSettings
 import de.klug.mail42.core.Draft
+import de.klug.mail42.core.CalendarEvent
 import de.klug.mail42.core.EventDraft
+import de.klug.mail42.core.Reminder
 import de.klug.mail42.core.HomeScreen
 import de.klug.mail42.core.MessageRow
 import de.klug.mail42.core.MoveOutcome
@@ -36,8 +38,11 @@ sealed interface Screen {
     data object AddAccount : Screen
     data object Game : Screen
     data object Calendar : Screen
-    data class Event(val draft: EventDraft) : Screen
+    /** hintMessage: Der Termin kommt aus der Terminfrage dieser Mail; nach dem Sichern wird sie ausgeblendet. */
+    data class Event(val draft: EventDraft, val hintMessage: Long = 0) : Screen
 }
+
+enum class CalendarMode { MONTH, WEEK, DAY }
 
 /** Kurze Meldung unten am Rand, wahlweise mit „Rückgängig“. */
 class Toast(val text: String, val action: String? = null, val onAction: (() -> Unit)? = null)
@@ -182,10 +187,37 @@ class AppModel : ViewModel() {
             }
             "settings" -> stack.add(Screen.Settings)
             "calendar" -> stack.add(Screen.Calendar)
+            "hint" -> {
+                // Eine Mail, in der Mail42 einen Termin erkannt hat.
+                stack.add(Screen.Mail)
+                val hit = rows.firstOrNull { r -> Core.call { it.messageDetail(r.id, false, false) }.getOrNull()?.eventHint != null }
+                hit?.let { stack.add(Screen.Reader(it.id)) }
+            }
+            "week", "day" -> { calendarMode = if (view == "week") CalendarMode.WEEK else CalendarMode.DAY; stack.add(Screen.Calendar) }
+            "reminder" -> {
+                stack.add(Screen.Calendar)
+                reminders = listOf(
+                    Reminder(
+                        eventId = 0, start = 0, title = "Wartung Brandmeldeanlage",
+                        whenLabel = "Freitag, 4. Dezember 2026, 08:00–10:00", location = "Rathaus, Technikraum",
+                        color = "#3B82F6", distance = "in 15 Minuten",
+                    ),
+                )
+            }
             "event" -> {
                 stack.add(Screen.Calendar)
                 Core.call { it.newEvent(0L) }.onSuccess { d ->
-                    stack.add(Screen.Event(d.copy(title = "Termin beim Kunden", location = "Bad Vilbel")))
+                    stack.add(
+                        Screen.Event(
+                            d.copy(
+                                title = "Termin beim Kunden", location = "Bad Vilbel",
+                                attendees = listOf(
+                                    de.klug.mail42.core.Attendee("Anna Schmidt", "anna@example.com", "accepted", "Zugesagt"),
+                                    de.klug.mail42.core.Attendee("", "technik@example.com", "", ""),
+                                ),
+                            ),
+                        ),
+                    )
                 }
             }
             "game" -> stack.add(Screen.Game)
@@ -203,6 +235,12 @@ class AppModel : ViewModel() {
                 while (isActive) {
                     delay(2000)
                     if (accounts.isNotEmpty()) sendDue()
+                }
+            }
+            launch {
+                while (isActive) {
+                    checkReminders()
+                    delay(30_000)
                 }
             }
             // Holt regelmäßig neue Mails, solange die App offen ist.
@@ -454,6 +492,54 @@ class AppModel : ViewModel() {
         private set
 
     fun calendarChanged() { calendarVersion++ }
+
+    /** Monat, Woche oder Tag: bleibt beim Zurückkommen erhalten. */
+    var calendarMode by mutableStateOf(CalendarMode.MONTH)
+
+    /** Ein Termin einer Serie wurde angetippt: erst fragen, ob nur dieser oder die ganze Serie gemeint ist. */
+    var seriesQuestion by mutableStateOf<CalendarEvent?>(null)
+
+    fun openEvent(ev: CalendarEvent) {
+        if (ev.series) seriesQuestion = ev else editEvent(ev.id)
+    }
+
+    fun openOccurrence(ev: CalendarEvent, whole: Boolean) {
+        seriesQuestion = null
+        viewModelScope.launch {
+            Core.call { if (whole) it.editSeries(ev.id) else it.editOccurrence(ev.id, ev.start) }
+                .onSuccess { go(Screen.Event(it)) }
+                .onFailure { toast(it.message ?: "Termin ließ sich nicht öffnen") }
+        }
+    }
+
+    /** Termin im Raster verschoben (lange drücken und ziehen). Bei einer Serie wandert nur dieser eine. */
+    fun moveEvent(ev: CalendarEvent, newStart: Long) {
+        viewModelScope.launch {
+            Core.call { it.moveEvent(ev.id, ev.start, newStart) }
+                .onSuccess { o -> if (o.message != "Gespeichert" || o.warning.isNotEmpty()) toast(listOf(o.message, o.warning).filter { it.isNotEmpty() }.joinToString(". ")) }
+                .onFailure { toast(it.message ?: "Verschieben ging nicht") }
+            calendarChanged()
+            checkReminders()
+        }
+    }
+
+    // Erinnerungen: solange die App offen ist, etwa jede halbe Minute nachsehen (wie unter Windows).
+    var reminders by mutableStateOf<List<Reminder>>(emptyList())
+        private set
+
+    fun checkReminders() {
+        if (options.view.isNotEmpty()) return // Bildschirmfotos: keine echten Erinnerungen dazwischen
+        viewModelScope.launch { Core.call { it.dueReminders() }.onSuccess { reminders = it } }
+    }
+
+    fun reminderDone(r: Reminder, againMinutes: Int) {
+        reminders = reminders.filterNot { it.eventId == r.eventId && it.start == r.start }
+        if (r.eventId == 0L) return
+        viewModelScope.launch {
+            Core.call { it.reminderDone(r.eventId, r.start, againMinutes.toUInt()) }
+            checkReminders()
+        }
+    }
 
     /** Neuer Termin; start 0 heißt: nächste volle Stunde. */
     fun newEvent(start: Long) {

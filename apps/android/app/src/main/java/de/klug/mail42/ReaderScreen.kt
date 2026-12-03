@@ -33,6 +33,8 @@ import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.automirrored.outlined.ReplyAll
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -166,6 +168,7 @@ fun ReaderScreen(model: AppModel, id: Long) {
                     for (w in d.warnings) Banner(Icons.Outlined.WarningAmber, w, p.danger)
                     summary?.let { Banner(Icons.Outlined.AutoAwesome, it, p.text, background = p.aiBackground) }
                     d.invitation?.let { inv -> InvitationCard(model, id, inv.title, inv.whenLabel, inv.location, inv.statusText, inv.conflicts, inv.canAnswer) }
+                    d.eventHint?.let { h -> EventHintCard(model, id, h) { detail = detail?.copy(eventHint = it) } }
                     if (d.remoteContentBlocked && !d.remoteContentLoaded) {
                         Banner(Icons.Outlined.Image, "Bilder aus dem Internet wurden zum Schutz nicht geladen.", p.text2, action = "Laden") { images = true }
                     }
@@ -245,6 +248,61 @@ private fun Banner(
         Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
         T(text, size = 13.5f, color = P.text, modifier = Modifier.padding(start = 10.dp).weight(1f), lineHeight = 18.sp)
         if (action != null) Pill(action, modifier = Modifier.padding(start = 8.dp), onClick = onAction)
+    }
+}
+
+/**
+ * Die Mail handelt von einem Termin: kleine Karte mit „Eintragen“, „Anpassen“ und ×.
+ * Der Kern erkennt Datum und Uhrzeit (gleich wie unter Windows und auf dem Mac).
+ */
+@Composable
+private fun EventHintCard(model: AppModel, id: Long, h: de.klug.mail42.core.EventHint, onChange: (de.klug.mail42.core.EventHint?) -> Unit) {
+    val p = P
+    val scope = rememberCoroutineScope()
+    var busy by remember(h) { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(14.dp)).background(p.surface).padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                if (h.entered) Icons.Outlined.EventAvailable else Icons.Outlined.CalendarMonth, null,
+                tint = if (h.entered) p.text2 else p.brand, modifier = Modifier.size(20.dp),
+            )
+            Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                T(if (h.entered) h.headline else h.whenLabel, size = 14.5f, weight = FontWeight.SemiBold, maxLines = 2)
+                T(if (h.entered) h.whenLabel else h.headline, size = 12.5f, color = p.text2, maxLines = 1)
+            }
+            if (!h.entered) {
+                IconButton(onClick = {
+                    if (busy) return@IconButton
+                    busy = true
+                    scope.launch { Core.call { it.dismissEventHint(id) }; onChange(null) }
+                }) { Icon(Icons.Outlined.Close, "Nicht eintragen", tint = p.text3, modifier = Modifier.size(18.dp)) }
+            }
+        }
+        if (!h.entered) {
+            val busyDay = h.conflict.isNotEmpty()
+            val note = if (busyDay) h.conflict else if (h.quote.isNotEmpty()) "„${h.quote}“" else ""
+            if (note.isNotEmpty()) {
+                T(note, size = 12.5f, color = if (busyDay) p.danger else p.text3, maxLines = 2, modifier = Modifier.padding(start = 30.dp, top = 2.dp, end = 8.dp))
+            }
+        }
+        Row(Modifier.padding(start = 30.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (h.entered) {
+                Pill("Öffnen") { model.editEvent(h.eventId) }
+            } else {
+                Pill("Eintragen", filled = true) {
+                    if (busy) return@Pill
+                    busy = true // kein doppelter Termin durch Doppeltippen
+                    scope.launch {
+                        Core.call { it.enterEventHint(id) }
+                            .onSuccess { done -> onChange(done); model.calendarChanged(); model.checkReminders() }
+                            .onFailure { e -> busy = false; model.toast(e.message ?: "Eintragen ging nicht") }
+                    }
+                }
+                Pill("Anpassen") { model.go(Screen.Event(h.draft, hintMessage = id)) }
+            }
+        }
     }
 }
 

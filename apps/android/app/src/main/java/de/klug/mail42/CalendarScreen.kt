@@ -2,6 +2,37 @@ package de.klug.mail42
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.zIndex
+import de.klug.mail42.core.Attendee
+import de.klug.mail42.core.CalendarWeek
+import de.klug.mail42.core.Reminder
+import de.klug.mail42.core.ReminderChoice
+import de.klug.mail42.core.SendOutcome
+import de.klug.mail42.core.TimedEvent
+import de.klug.mail42.core.WeekDay
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -77,22 +108,28 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Kalender fürs Handy: oben der Monat als ruhiges Raster mit farbigen Punkten für Termine, darunter die
- * Termine des gewählten Tages und „Als Nächstes“. Was wo steht, rechnet der Kern aus (wie bei Windows und Mac).
+ * Kalender fürs Handy: oben schwarz mit Monat und Blättern, darunter Monat, Woche oder Tag.
+ * Was wo steht, rechnet der Kern aus (wie bei Windows und Mac).
  */
 @Composable
 fun CalendarScreen(model: AppModel) {
     val p = P
+    val mode = model.calendarMode
     var target by remember { mutableStateOf(0 to 0u) } // 0/0 = heutiger Monat
+    var weekStart by remember { mutableLongStateOf(0L) } // 0 = heute
     var month by remember { mutableStateOf<CalendarMonth?>(null) }
+    var week by remember { mutableStateOf<CalendarWeek?>(null) }
     var agenda by remember { mutableStateOf<List<AgendaDay>>(emptyList()) }
     var selected by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var found by remember { mutableStateOf<List<CalendarEvent>>(emptyList()) }
 
     LaunchedEffect(target, model.calendarVersion) {
         val (y, m) = target
         Core.call { e ->
-            Triple(if (y == 0) e.calendarToday() else e.calendarMonth(y, m), e.calendarAgenda(14u), Unit)
-        }.onSuccess { (data, days, _) ->
+            Pair(if (y == 0) e.calendarToday() else e.calendarMonth(y, m), e.calendarAgenda(14u))
+        }.onSuccess { (data, days) ->
             month = data
             agenda = days
             if (selected.isEmpty() || data.days.none { it.dateKey == selected && it.inMonth }) {
@@ -100,9 +137,34 @@ fun CalendarScreen(model: AppModel) {
             }
         }.onFailure { model.toast(it.message ?: "Der Kalender ließ sich nicht laden") }
     }
+    LaunchedEffect(mode, weekStart, model.calendarVersion) {
+        if (mode == CalendarMode.MONTH) return@LaunchedEffect
+        Core.call { it.calendarWeek(weekStart, if (mode == CalendarMode.WEEK) 7u else 1u) }
+            .onSuccess { week = it }
+            .onFailure { model.toast(it.message ?: "Der Kalender ließ sich nicht laden") }
+    }
+    LaunchedEffect(query, model.calendarVersion) {
+        if (query.trim().length < 2) { found = emptyList(); return@LaunchedEffect }
+        delay(150)
+        found = Core.call { it.searchEvents(query.trim(), 50u) }.getOrDefault(emptyList())
+    }
 
     val m = month
+    val w = week?.takeIf { mode != CalendarMode.MONTH }
     val day = m?.days?.firstOrNull { it.dateKey == selected }
+    // Kopf: immer Monat und Jahr, in der Woche nach ihrem ersten Tag.
+    val headTitle = if (w != null && w.days.isNotEmpty()) {
+        toLocal(w.days.first().start).format(DateTimeFormatter.ofPattern("LLLL yyyy", Locale.GERMANY))
+    } else m?.title ?: "Kalender"
+
+    fun page(forward: Boolean) {
+        if (mode == CalendarMode.MONTH) {
+            m?.let { target = if (forward) it.nextYear to it.nextMonth else it.prevYear to it.prevMonth }
+        } else {
+            w?.let { weekStart = if (forward) it.nextStart else it.prevStart }
+        }
+    }
+
     Box(Modifier.fillMaxSize().background(p.list)) {
         Column(Modifier.fillMaxSize()) {
             Row(
@@ -111,56 +173,314 @@ fun CalendarScreen(model: AppModel) {
             ) {
                 IconButton(onClick = { model.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück", tint = Color.White) }
                 T(
-                    (m?.title ?: "Kalender").uppercase(), size = 15f, color = Color.White, weight = FontWeight.SemiBold,
+                    headTitle.uppercase(), size = 15f, color = Color.White, weight = FontWeight.SemiBold,
                     spacing = 2.5.sp, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 4.dp),
                 )
-                IconButton(onClick = { m?.let { target = it.prevYear to it.prevMonth } }) {
-                    Icon(Icons.Outlined.ChevronLeft, "Vorheriger Monat", tint = Color.White.copy(alpha = 0.85f))
+                IconButton(onClick = { page(false) }) {
+                    Icon(Icons.Outlined.ChevronLeft, "Zurückblättern", tint = Color.White.copy(alpha = 0.85f))
                 }
-                IconButton(onClick = { m?.let { target = it.nextYear to it.nextMonth } }) {
-                    Icon(Icons.Outlined.ChevronRight, "Nächster Monat", tint = Color.White.copy(alpha = 0.85f))
+                IconButton(onClick = { page(true) }) {
+                    Icon(Icons.Outlined.ChevronRight, "Weiterblättern", tint = Color.White.copy(alpha = 0.85f))
                 }
                 T(
                     "Heute", size = 14f, color = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { target = 0 to 0u; selected = "" }.padding(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { target = 0 to 0u; weekStart = 0L; selected = "" }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                 )
             }
-            Box(Modifier.fillMaxWidth().background(Color.Black)) {
+            Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black)) {
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(p.list)
-                        .padding(horizontal = 10.dp, vertical = 12.dp),
+                    Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(p.list),
                 ) {
-                    if (m != null) MonthGrid(m, selected) { selected = it }
-                }
-            }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 96.dp).navigationBarsPadding()) {
-                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(p.separator))
-                if (day != null) {
-                    Caps(day.label, modifier = Modifier.padding(start = 18.dp, top = 16.dp, bottom = 6.dp), color = if (day.today) p.brand else p.text3)
-                    if (day.events.isEmpty()) {
-                        T("Keine Termine. Tippe auf „Neuer Termin“, um einen anzulegen.", size = 14f, color = p.text3, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+                    // Monat · Woche · Tag, rechts die Suche
+                    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (searching) {
+                            OutlinedTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                placeholder = { T("Termine suchen", size = 15f, color = p.text3) },
+                                leadingIcon = { Icon(Icons.Outlined.Search, null, tint = p.text3) },
+                                singleLine = true,
+                                textStyle = TextStyle(fontFamily = Fonts.ui, fontSize = (15 * p.scale).sp, color = p.text),
+                                colors = fieldColors(),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            )
+                            TextButton(onClick = { searching = false; query = "" }) { T("Fertig", size = 14.5f, color = p.text) }
+                        } else {
+                            Segments(mode) { model.calendarMode = it }
+                            Spacer(Modifier.weight(1f))
+                            IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, "Termine suchen", tint = p.text2) }
+                        }
                     }
-                    for (ev in day.events) EventRow(ev) { model.editEvent(ev.id) }
-                }
-                Caps("Als Nächstes", modifier = Modifier.padding(start = 18.dp, top = 24.dp, bottom = 2.dp))
-                if (agenda.isEmpty()) {
-                    T("In den nächsten zwei Wochen steht nichts an.", size = 14f, color = p.text3, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
-                }
-                for (a in agenda) {
-                    T(a.title, size = 13f, color = if (a.title == "Heute") p.brand else p.text2, weight = FontWeight.Medium, modifier = Modifier.padding(start = 18.dp, top = 12.dp, bottom = 2.dp))
-                    for (ev in a.events) EventRow(ev) { model.editEvent(ev.id) }
+                    when {
+                        searching -> SearchResults(model, query, found)
+                        w != null -> {
+                            T(w.title, size = 13f, color = p.text2, weight = FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(start = 18.dp, top = 8.dp, bottom = 4.dp))
+                            WeekGrid(model, w) { d -> model.calendarMode = CalendarMode.DAY; weekStart = d.start }
+                        }
+                        mode != CalendarMode.MONTH -> Box(Modifier.weight(1f))
+                        else -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 96.dp).navigationBarsPadding()) {
+                            Box(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) { if (m != null) MonthGrid(m, selected) { selected = it } }
+                            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(p.separator))
+                            if (day != null) {
+                                Caps(day.label, modifier = Modifier.padding(start = 18.dp, top = 16.dp, bottom = 6.dp), color = if (day.today) p.brand else p.text3)
+                                if (day.events.isEmpty()) {
+                                    T("Keine Termine. Tippe auf „Neuer Termin“, um einen anzulegen.", size = 14f, color = p.text3, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+                                }
+                                for (ev in day.events) EventRow(ev) { model.openEvent(ev) }
+                            }
+                            Caps("Als Nächstes", modifier = Modifier.padding(start = 18.dp, top = 24.dp, bottom = 2.dp))
+                            if (agenda.isEmpty()) {
+                                T("In den nächsten zwei Wochen steht nichts an.", size = 14f, color = p.text3, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+                            }
+                            for (a in agenda) {
+                                T(a.title, size = 13f, color = if (a.title == "Heute") p.brand else p.text2, weight = FontWeight.Medium, modifier = Modifier.padding(start = 18.dp, top = 12.dp, bottom = 2.dp))
+                                for (ev in a.events) EventRow(ev) { model.openEvent(ev) }
+                            }
+                        }
+                    }
                 }
             }
         }
-        ExtendedFloatingActionButton(
-            onClick = { model.newEvent(day?.start ?: 0L) },
-            containerColor = p.accent,
-            contentColor = p.onAccent,
-            shape = RoundedCornerShape(18.dp),
-            icon = { Icon(Icons.Outlined.Add, null) },
-            text = { Text("Neuer Termin", fontFamily = Fonts.ui, fontWeight = FontWeight.SemiBold) },
-            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
+        if (!searching) {
+            ExtendedFloatingActionButton(
+                onClick = {
+                    val start = when {
+                        w != null -> w.days.firstOrNull { it.today }?.let { 0L } ?: (w.days.first().start)
+                        else -> day?.start ?: 0L
+                    }
+                    model.newEvent(start)
+                },
+                containerColor = p.accent,
+                contentColor = p.onAccent,
+                shape = RoundedCornerShape(18.dp),
+                icon = { Icon(Icons.Outlined.Add, null) },
+                text = { Text("Neuer Termin", fontFamily = Fonts.ui, fontWeight = FontWeight.SemiBold) },
+                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
+            )
+        }
+    }
+
+    model.seriesQuestion?.let { ev ->
+        AlertDialog(
+            onDismissRequest = { model.seriesQuestion = null },
+            containerColor = p.card,
+            title = { T("Wiederkehrender Termin", size = 19f, weight = FontWeight.SemiBold) },
+            text = { T("„${ev.title}“ gehört zu einer Serie. Nur diesen einen Termin öffnen oder die ganze Serie?", size = 14.5f, color = p.text2) },
+            confirmButton = { TextButton(onClick = { model.openOccurrence(ev, whole = false) }) { T("Nur diesen", size = 14f, color = p.text, weight = FontWeight.SemiBold) } },
+            dismissButton = { TextButton(onClick = { model.openOccurrence(ev, whole = true) }) { T("Ganze Serie", size = 14f, color = p.text) } },
         )
+    }
+}
+
+/** Monat · Woche · Tag als schmale Umschaltung. */
+@Composable
+private fun Segments(mode: CalendarMode, onPick: (CalendarMode) -> Unit) {
+    val p = P
+    Row(Modifier.clip(RoundedCornerShape(10.dp)).background(p.surface).padding(3.dp)) {
+        for ((m, label) in listOf(CalendarMode.MONTH to "Monat", CalendarMode.WEEK to "Woche", CalendarMode.DAY to "Tag")) {
+            val on = m == mode
+            T(
+                label, size = 13.5f, weight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) p.text else p.text2,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) p.card else Color.Transparent)
+                    .clickable { onPick(m) }.padding(horizontal = 14.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchResults(model: AppModel, query: String, found: List<CalendarEvent>) {
+    val p = P
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 24.dp).navigationBarsPadding()) {
+        when {
+            query.trim().length < 2 -> T("Titel, Ort, Notizen oder Teilnehmer eingeben.", size = 14f, color = p.text3, modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
+            found.isEmpty() -> T("Nichts gefunden.", size = 14f, color = p.text3, modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
+        }
+        for (ev in found) EventRow(ev, withDate = true) { model.openEvent(ev) }
+    }
+}
+
+/**
+ * Woche oder Tag mit Stundenraster. Antippen einer freien Stelle legt dort einen Termin an,
+ * lange drücken und ziehen verschiebt einen Termin (auf Viertelstunden, in der Woche auch auf andere Tage).
+ */
+@Composable
+private fun WeekGrid(model: AppModel, w: CalendarWeek, onDay: (WeekDay) -> Unit) {
+    val p = P
+    val hourH = 54.dp
+    val gutter = 46.dp
+    val density = LocalDensity.current
+    val hourPx = with(density) { hourH.toPx() }
+    val scroll = rememberScrollState()
+    val cols = w.days.size.coerceAtLeast(1)
+    LaunchedEffect(w.days.firstOrNull()?.start, cols) {
+        scroll.scrollTo(((w.firstMinute.toInt() / 60f) * hourPx).toInt())
+    }
+    Column(Modifier.fillMaxSize()) {
+        if (cols > 1) {
+            Row(Modifier.fillMaxWidth().padding(start = gutter, end = 4.dp, bottom = 4.dp)) {
+                for (d in w.days) {
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { onDay(d) }.padding(vertical = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        T(d.weekday, size = 11f, color = if (d.weekend) p.text3 else p.text2, weight = FontWeight.Medium)
+                        Box(
+                            Modifier.padding(top = 2.dp).size(26.dp).clip(CircleShape).background(if (d.today) p.brand else Color.Transparent),
+                            contentAlignment = Alignment.Center,
+                        ) { T("${d.day}", size = 13.5f, color = if (d.today) Color.White else p.text, weight = if (d.today) FontWeight.SemiBold else FontWeight.Normal) }
+                    }
+                }
+            }
+        }
+        if (w.days.any { it.allDay.isNotEmpty() }) {
+            Row(Modifier.fillMaxWidth().padding(start = gutter, end = 4.dp, bottom = 4.dp)) {
+                for (d in w.days) {
+                    Column(Modifier.weight(1f).padding(horizontal = 1.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        for (ev in d.allDay.take(3)) {
+                            val c = hex(ev.color)
+                            T(
+                                ev.title.ifEmpty { "(Ohne Titel)" }, size = if (cols > 1) 10.5f else 13f, maxLines = 1, color = p.text,
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(c.copy(alpha = 0.2f))
+                                    .clickable { model.openEvent(ev) }.padding(horizontal = 4.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(0.6.dp).background(p.separator))
+        Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
+            Row(Modifier.fillMaxWidth().height(hourH * 24).padding(end = 4.dp)) {
+                Box(Modifier.width(gutter).fillMaxHeight()) {
+                    for (h in 1 until 24) {
+                        T(
+                            "%02d:00".format(h), size = 10.5f, color = p.text3,
+                            modifier = Modifier.offset(y = hourH * h - 7.dp).padding(start = 6.dp),
+                        )
+                    }
+                }
+                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                    val colW = maxWidth / cols
+                    val colPx = with(density) { colW.toPx() }
+                    val line = p.separator
+                    Canvas(Modifier.matchParentSize()) {
+                        for (h in 0..24) drawLine(line, Offset(0f, h * hourPx), Offset(size.width, h * hourPx), strokeWidth = 1f)
+                        for (c in 0..cols) drawLine(line, Offset(c * colPx, 0f), Offset(c * colPx, size.height), strokeWidth = 1f)
+                    }
+                    // Freie Stellen: Antippen legt einen Termin zur nächsten halben Stunde an.
+                    w.days.forEachIndexed { i, d ->
+                        Box(
+                            Modifier.offset(x = colW * i).width(colW).fillMaxHeight()
+                                .background(if (d.weekend && cols > 1) p.surface.copy(alpha = 0.35f) else Color.Transparent)
+                                .pointerInput(d.start) {
+                                    detectTapGestures { o ->
+                                        val minute = ((o.y / hourPx) * 60f).toInt() / 30 * 30
+                                        model.newEvent(d.start + minute * 60L + if (minute == 0) 1 else 0)
+                                    }
+                                },
+                        )
+                    }
+                    w.days.forEachIndexed { i, d ->
+                        for (te in d.timed) {
+                            TimedBlock(te, x = colW * i, colW = colW, hourH = hourH, hourPx = hourPx, colPx = colPx, cols = cols, model = model)
+                        }
+                        if (d.today) {
+                            val y = hourH * (w.nowMinute.toInt() / 60f)
+                            Box(Modifier.offset(x = colW * i, y = y - 1.dp).width(colW).height(2.dp).background(p.brand))
+                            Box(Modifier.offset(x = colW * i - 4.dp, y = y - 4.dp).size(8.dp).clip(CircleShape).background(p.brand))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimedBlock(
+    te: TimedEvent, x: Dp, colW: Dp, hourH: Dp, hourPx: Float, colPx: Float, cols: Int, model: AppModel,
+) {
+    val p = P
+    val ev = te.event
+    val lanes = te.lanes.toInt().coerceAtLeast(1)
+    val laneW = colW / lanes
+    val top = hourH * (te.startMinute.toInt() / 60f)
+    val height = hourH * ((te.endMinute.toInt() - te.startMinute.toInt()) / 60f)
+    val c = hex(ev.color)
+    var drag by remember(ev.id, ev.start) { mutableStateOf(Offset.Zero) }
+    var dragging by remember(ev.id, ev.start) { mutableStateOf(false) }
+    // Beim Ziehen auf Viertelstunden (und in der Woche auf ganze Tage) einrasten.
+    val snapMin = ((drag.y / hourPx) * 60f / 15f).roundToInt() * 15
+    val snapDays = if (cols > 1) (drag.x / colPx).roundToInt() else 0
+    Column(
+        Modifier.offset(x = x + laneW * te.lane.toInt(), y = top)
+            .width(laneW).height(height)
+            .zIndex(if (dragging) 1f else 0f)
+            .graphicsLayer {
+                translationX = snapDays * colPx
+                translationY = snapMin / 60f * hourPx
+                shadowElevation = if (dragging) 12f else 0f
+                shape = RoundedCornerShape(6.dp)
+                clip = true
+            }
+            .padding(1.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (dragging) c.copy(alpha = 0.35f).compositeOver(p.list) else c.copy(alpha = 0.18f).compositeOver(p.list))
+            .pointerInput(ev.id, ev.start) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { dragging = true },
+                    onDragEnd = {
+                        val mins = ((drag.y / hourPx) * 60f / 15f).roundToInt() * 15
+                        val days = if (cols > 1) (drag.x / colPx).roundToInt() else 0
+                        dragging = false
+                        drag = Offset.Zero
+                        if (mins != 0 || days != 0) model.moveEvent(ev, ev.start + days * 86_400L + mins * 60L)
+                    },
+                    onDragCancel = { dragging = false; drag = Offset.Zero },
+                ) { change, amount ->
+                    change.consume()
+                    drag += amount
+                }
+            }
+            .clickable { model.openEvent(ev) }
+            .padding(start = 0.dp),
+    ) {
+        Row(Modifier.fillMaxSize()) {
+            Box(Modifier.width(3.dp).fillMaxHeight().background(c))
+            Column(Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
+                T(ev.title.ifEmpty { "(Ohne Titel)" }, size = if (cols > 1) 10.5f else 13f, weight = FontWeight.Medium, maxLines = if (cols > 1) 3 else 1, lineHeight = if (cols > 1) 12.sp else 16.sp)
+                if (cols == 1 && height > 34.dp) {
+                    val extra = listOf(ev.timeLabel, ev.location).filter { it.isNotEmpty() }.joinToString(" · ")
+                    T(extra, size = 12f, color = p.text2, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** Fällige Erinnerung, oben über allem: „In 5 Minuten“ oder „OK“. */
+@Composable
+fun ReminderCard(model: AppModel, r: Reminder, modifier: Modifier) {
+    val p = P
+    Row(
+        modifier.fillMaxWidth().shadow(10.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(p.card)
+            .clickable { /* Antippen schließt nicht versehentlich */ }
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(4.dp).height(52.dp).clip(RoundedCornerShape(2.dp)).background(hex(r.color)))
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Caps(r.distance, color = p.brand)
+            T(r.title, size = 15.5f, weight = FontWeight.SemiBold, maxLines = 1)
+            T(listOf(r.whenLabel, r.location).filter { it.isNotEmpty() }.joinToString(" · "), size = 12.5f, color = p.text2, maxLines = 2)
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill("In 5 Minuten") { model.reminderDone(r, 5) }
+                Pill("OK", filled = true) { model.reminderDone(r, 0) }
+            }
+        }
     }
 }
 
@@ -220,7 +540,7 @@ private fun MonthGrid(m: CalendarMonth, selected: String, onPick: (String) -> Un
 }
 
 @Composable
-private fun EventRow(ev: CalendarEvent, onClick: () -> Unit) {
+private fun EventRow(ev: CalendarEvent, withDate: Boolean = false, onClick: () -> Unit) {
     val p = P
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 9.dp),
@@ -229,7 +549,7 @@ private fun EventRow(ev: CalendarEvent, onClick: () -> Unit) {
         Box(Modifier.width(4.dp).height(38.dp).clip(RoundedCornerShape(2.dp)).background(hex(ev.color)))
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
             T(ev.title.ifEmpty { "(Ohne Titel)" }, size = 15f, weight = FontWeight.Medium, maxLines = 1)
-            val extra = listOf(ev.timeLabel, ev.location).filter { it.isNotEmpty() }.joinToString(" · ")
+            val extra = listOf(if (withDate) ev.whenLabel else ev.timeLabel, ev.location).filter { it.isNotEmpty() }.joinToString(" · ")
             T(extra, size = 13f, color = p.text2, maxLines = 1)
         }
         if (ev.repeatLabel.isNotEmpty()) Icon(Icons.Outlined.Repeat, ev.repeatLabel, tint = p.text3, modifier = Modifier.size(16.dp))
@@ -253,9 +573,12 @@ private val repeatChoices = listOf(
     RepeatRule.YEARLY to "Jedes Jahr",
 )
 
-/** Termin anlegen oder ändern. Bei Serien gilt die Änderung für die ganze Serie. */
+/**
+ * Termin anlegen oder ändern, mit Erinnerung und Teilnehmern. Ein einzelner Termin einer Serie
+ * (seriesId ≠ 0) ändert nur sich selbst; Wiederholung und Kalender gehören dann zur Serie.
+ */
 @Composable
-fun EventScreen(model: AppModel, start: EventDraft) {
+fun EventScreen(model: AppModel, start: EventDraft, hintMessage: Long = 0) {
     val p = P
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -265,7 +588,37 @@ fun EventScreen(model: AppModel, start: EventDraft) {
     var calendarMenu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var saving by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { calendars = Core.call { it.calendars() }.getOrDefault(emptyList()) }
+    var reminders by remember { mutableStateOf<List<ReminderChoice>>(emptyList()) }
+    var reminderMenu by remember { mutableStateOf(false) }
+    var person by remember { mutableStateOf("") }
+    var personSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+    val single = start.seriesId != 0L
+    val occurrenceStart = start.start
+    LaunchedEffect(Unit) {
+        Core.call { e -> e.calendars() to e.reminderChoices(start.reminderMinutes) }.onSuccess { (c, r) ->
+            calendars = c
+            reminders = r
+        }
+    }
+    LaunchedEffect(person) {
+        val q = person.substringAfterLast(',').trim()
+        if (q.length < 2) { personSuggestions = emptyList(); return@LaunchedEffect }
+        delay(120)
+        personSuggestions = Core.call { it.suggestContacts(q) }.getOrDefault(emptyList())
+            .filter { s -> d.attendees.none { s.contains(it.email, ignoreCase = true) } }.take(5)
+    }
+    // Nimmt Adressen auf: „Name <mail>“ oder nur die Adresse, mehrere mit Komma oder Semikolon.
+    fun addPeople(text: String) {
+        val added = text.split(',', ';').map { it.trim() }.filter { it.contains('@') }.mapNotNull { part ->
+            val email = part.substringAfterLast('<').substringBefore('>').trim()
+            val name = if (part.contains('<')) part.substringBefore('<').trim().trim('"') else ""
+            if (d.attendees.any { it.email.equals(email, ignoreCase = true) }) null
+            else Attendee(name = name, email = email, status = "", statusLabel = "")
+        }
+        if (added.isNotEmpty()) d = d.copy(attendees = d.attendees + added)
+        person = ""
+    }
+    fun tell(o: SendOutcome) = model.toast(listOf(o.message, o.warning).filter { it.isNotEmpty() }.joinToString(". "))
 
     val from = toLocal(d.start)
     val to = toLocal(d.end)
@@ -290,20 +643,25 @@ fun EventScreen(model: AppModel, start: EventDraft) {
         if (saving > 0) return
         saving = 1
         scope.launch {
+            if (d.canInvite && person.isNotBlank()) addPeople(person) // was noch im Feld steht, zählt mit
             val draft = d.copy(title = d.title.trim())
-            Core.call { it.saveEvent(draft) }.onSuccess {
+            Core.call { it.saveEventAndInvite(draft) }.onSuccess { o ->
+                if (hintMessage != 0L) Core.call { it.dismissEventHint(hintMessage) }
                 model.calendarChanged()
+                model.checkReminders()
                 model.back()
-                model.toast("Termin gespeichert")
+                tell(o)
             }.onFailure { model.toast(it.message ?: "Speichern ging nicht") }
             saving = 0
         }
     }
 
     Column(Modifier.fillMaxSize().background(p.background).imePadding()) {
-        ScreenBar(if (d.id == 0L) "Neuer Termin" else "Termin", onBack = { model.back() }) {
-            if (d.id != 0L) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, "Löschen", tint = p.text2) }
-            TextButton(onClick = { save() }) { T("Sichern", size = 15f, color = p.brand, weight = FontWeight.SemiBold) }
+        val existing = d.id != 0L || single
+        ScreenBar(if (!existing) "Neuer Termin" else if (single) "Einzeltermin" else "Termin", onBack = { model.back() }) {
+            if (existing) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, "Löschen", tint = p.text2) }
+            val sends = d.canInvite && d.attendees.isNotEmpty()
+            TextButton(onClick = { save() }) { T(if (sends) "Senden" else "Sichern", size = 15f, color = p.brand, weight = FontWeight.SemiBold) }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding()) {
             OutlinedTextField(
@@ -335,7 +693,9 @@ fun EventScreen(model: AppModel, start: EventDraft) {
                 }
             }
             Card {
-                Box {
+                if (single) {
+                    T("Gilt nur für diesen einen Termin der Serie.", size = 13.5f, color = p.text2, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                } else Box {
                     ChoiceRow("Wiederholen", repeatChoices.firstOrNull { it.first == d.repeat }?.second ?: "Eigene Regel") { repeatMenu = true }
                     DropdownMenu(expanded = repeatMenu, onDismissRequest = { repeatMenu = false }, containerColor = p.card) {
                         for ((rule, label) in repeatChoices) {
@@ -343,7 +703,7 @@ fun EventScreen(model: AppModel, start: EventDraft) {
                         }
                     }
                 }
-                if (calendars.size > 1) {
+                if (calendars.size > 1 && !single) {
                     Line()
                     Box {
                         val current = calendars.firstOrNull { it.id == d.calendarId }
@@ -357,6 +717,71 @@ fun EventScreen(model: AppModel, start: EventDraft) {
                                 )
                             }
                         }
+                    }
+                }
+                if (reminders.isNotEmpty()) {
+                    Line()
+                    Box {
+                        ChoiceRow("Erinnerung", reminders.firstOrNull { it.minutes == d.reminderMinutes }?.label ?: "") { reminderMenu = true }
+                        DropdownMenu(expanded = reminderMenu, onDismissRequest = { reminderMenu = false }, containerColor = p.card) {
+                            for (r in reminders) {
+                                DropdownMenuItem(text = { T(r.label, size = 15f) }, onClick = { reminderMenu = false; d = d.copy(reminderMinutes = r.minutes) })
+                            }
+                        }
+                    }
+                }
+            }
+            if (d.canInvite || d.attendees.isNotEmpty()) {
+                Card {
+                    val head = when {
+                        d.canInvite -> "Teilnehmer"
+                        d.organizer.isEmpty() -> "Teilnehmer der Serie"
+                        else -> "Teilnehmer · eingeladen von ${d.organizer}"
+                    }
+                    T(head, size = 15.5f, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp))
+                    for (a in d.attendees) {
+                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                T(a.name.ifEmpty { a.email }, size = 14.5f, maxLines = 1)
+                                if (a.name.isNotEmpty()) T(a.email, size = 12f, color = p.text3, maxLines = 1)
+                            }
+                            T(
+                                a.statusLabel.ifEmpty { "Wird eingeladen" }, size = 12f, maxLines = 1,
+                                color = when (a.status) { "accepted" -> p.success; "declined" -> p.danger; else -> p.text2 },
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                            )
+                            if (d.canInvite) {
+                                IconButton(onClick = { d = d.copy(attendees = d.attendees - a) }) {
+                                    Icon(Icons.Outlined.Close, "${a.email} entfernen", tint = p.text3, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                    if (d.canInvite) {
+                        OutlinedTextField(
+                            value = person,
+                            onValueChange = { v -> if (v.endsWith(",") || v.endsWith(";")) addPeople(v) else person = v },
+                            placeholder = { T("Name oder Mailadresse", size = 14.5f, color = p.text3) },
+                            leadingIcon = { Icon(Icons.Outlined.PersonAdd, null, tint = p.text3) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { addPeople(person) }),
+                            textStyle = TextStyle(fontFamily = Fonts.ui, fontSize = (15 * p.scale).sp, color = p.text),
+                            colors = fieldColors(),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                        )
+                        for (s in personSuggestions) {
+                            T(
+                                s, size = 14f, maxLines = 1,
+                                modifier = Modifier.fillMaxWidth().clickable { addPeople(s) }.padding(horizontal = 18.dp, vertical = 10.dp),
+                            )
+                        }
+                        if (d.attendees.isNotEmpty()) {
+                            T("Beim Senden bekommen sie eine Einladung per Mail.", size = 12f, color = p.text3, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
+                        }
+                    } else {
+                        Spacer(Modifier.height(8.dp))
                     }
                 }
             }
@@ -388,15 +813,25 @@ fun EventScreen(model: AppModel, start: EventDraft) {
             onDismissRequest = { confirmDelete = false },
             containerColor = p.card,
             title = { T("Termin löschen?", size = 19f, weight = FontWeight.SemiBold) },
-            text = { T(if (d.repeat != RepeatRule.NONE) "Das löscht die ganze Serie." else "„${d.title}“ verschwindet aus dem Kalender.", size = 14.5f, color = p.text2) },
+            text = {
+                val what = when {
+                    single -> "Nur dieser eine Termin der Serie wird gelöscht."
+                    d.repeat != RepeatRule.NONE -> "Das löscht die ganze Serie."
+                    else -> "„${d.title}“ verschwindet aus dem Kalender."
+                }
+                val mail = if (d.canInvite && d.attendees.isNotEmpty()) " Die Teilnehmer bekommen eine Absage." else ""
+                T(what + mail, size = 14.5f, color = p.text2)
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
                     scope.launch {
-                        Core.call { it.deleteEvent(d.id) }.onSuccess {
+                        Core.call {
+                            if (single && d.id == 0L) it.deleteOccurrenceAndCancel(d.seriesId, occurrenceStart) else it.deleteEventAndCancel(d.id)
+                        }.onSuccess { o ->
                             model.calendarChanged()
                             model.back()
-                            model.toast("Termin gelöscht")
+                            tell(o)
                         }.onFailure { model.toast(it.message ?: "Löschen ging nicht") }
                     }
                 }) { T("Löschen", size = 14f, color = p.danger, weight = FontWeight.SemiBold) }

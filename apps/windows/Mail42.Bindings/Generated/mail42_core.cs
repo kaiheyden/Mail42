@@ -1021,6 +1021,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1402,6 +1404,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_save_snippet(IntPtr @ptr,RustBuffer @snippet,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_search_events(IntPtr @ptr,RustBuffer @query,uint @limit,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2189,6 +2195,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_search_events(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_send(
     );
 
@@ -2944,6 +2954,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_save_snippet();
             if (checksum != 9622) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_save_snippet` checksum `9622`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_search_events();
+            if (checksum != 29292) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_search_events` checksum `29292`, library returned `{checksum}`");
             }
         }
         {
@@ -3908,6 +3924,12 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     TextSnippet SaveSnippet(TextSnippet @snippet);
+    /// <summary>
+    /// Sucht Termine nach Titel, Ort, Notizen und Teilnehmern. Bevorstehendes zuerst, dann Vergangenes;
+    /// eine Serie steht einmal da, mit ihrem nächsten Termin.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<CalendarEvent> SearchEvents(string @query, uint @limit);
     /// <summary>
     /// Verschickt den Entwurf. Die Kopie landet in „Gesendet“, die Ursprungsmail gilt als beantwortet.
     /// </summary>
@@ -5294,6 +5316,19 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeTextSnippet.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_save_snippet(thisPtr, FfiConverterTypeTextSnippet.INSTANCE.Lower(@snippet), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Sucht Termine nach Titel, Ort, Notizen und Teilnehmern. Bevorstehendes zuerst, dann Vergangenes;
+    /// eine Serie steht einmal da, mit ihrem nächsten Termin.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<CalendarEvent> SearchEvents(string @query, uint @limit) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeCalendarEvent.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_search_events(thisPtr, FfiConverterString.INSTANCE.Lower(@query), FfiConverterUInt32.INSTANCE.Lower(@limit), ref _status)
 )));
     }
     

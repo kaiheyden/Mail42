@@ -22,6 +22,10 @@ public sealed class CalendarPage : UserControl
     private readonly Grid _grid = new();
     private readonly StackPanel _agenda = new() { Spacing = 4 };
     private readonly StackPanel _calendars = new() { Spacing = 2 };
+    // Suche: Solange etwas im Feld steht, zeigt die Seitenspalte die Treffer statt „Als Nächstes“.
+    private readonly TextBox _search = new() { PlaceholderText = "Termine suchen", FontSize = 13, CornerRadius = new CornerRadius(8) };
+    private readonly StackPanel _results = new() { Spacing = 4, Visibility = Visibility.Collapsed };
+    private int _searchVersion;
     private readonly Border _monthFrame = new() { CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1) };
     private readonly Border _side = new() { CornerRadius = new CornerRadius(12), Padding = new Thickness(18, 16, 14, 16) };
     private readonly Button _previous;
@@ -104,7 +108,12 @@ public sealed class CalendarPage : UserControl
         _root.Children.Add(_monthFrame);
 
         var sideContent = new StackPanel { Spacing = 18 };
+        sideContent.Children.Add(_search);
+        sideContent.Children.Add(_results);
         sideContent.Children.Add(_agenda);
+        AutomationProperties.SetAutomationId(_search, "CalendarSearch");
+        AutomationProperties.SetName(_search, "Termine suchen");
+        _search.TextChanged += (_, _) => _ = SearchAsync();
         sideContent.Children.Add(_calendars);
         _side.Child = new ScrollViewer { Content = sideContent, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 8, 0) };
         Grid.SetRow(_side, 1);
@@ -317,6 +326,7 @@ public sealed class CalendarPage : UserControl
                 _weekView.Show(week, Colors);
                 DrawAgenda(soon);
                 DrawCalendars(list);
+                if (_search.Text.Trim().Length > 0) _ = SearchAsync();
                 return;
             }
             var (data, agenda, calendars) = await AppCore.Run(en => (
@@ -330,6 +340,7 @@ public sealed class CalendarPage : UserControl
             Draw();
             DrawAgenda(agenda);
             DrawCalendars(calendars);
+            if (_search.Text.Trim().Length > 0) _ = SearchAsync();
         }
         catch (Exception e)
         {
@@ -467,6 +478,82 @@ public sealed class CalendarPage : UserControl
         AutomationProperties.SetName(chip, $"{ev.title}, {ev.timeLabel}");
         chip.Click += async (_, _) => await OpenAsync(ev);
         return chip;
+    }
+
+    /// <summary>Sucht, was im Feld steht, und zeigt die Treffer: Bevorstehendes zuerst, dann Vergangenes.</summary>
+    private async Task SearchAsync()
+    {
+        var version = ++_searchVersion;
+        var query = _search.Text.Trim();
+        if (query.Length == 0)
+        {
+            _results.Visibility = Visibility.Collapsed;
+            _agenda.Visibility = Visibility.Visible;
+            return;
+        }
+        try
+        {
+            var found = await AppCore.Run(en => en.SearchEvents(query, 30));
+            if (version != _searchVersion) return;
+            var c = Colors;
+            _results.Children.Clear();
+            _results.Children.Add(new TextBlock
+            {
+                Text = found.Count == 0 ? "Keine Treffer" : found.Count == 1 ? "1 Treffer" : $"{found.Count} Treffer",
+                FontSize = 15,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Ui.Brush(c.textPrimary),
+                Margin = new Thickness(0, 0, 0, 4),
+            });
+            AutomationProperties.SetAutomationId(_results.Children[0], "CalendarSearchCount");
+            var now = DateTimeOffset.Now.ToUnixTimeSeconds();
+            for (var i = 0; i < found.Count; i++)
+            {
+                var ev = found[i];
+                var row = new Grid { ColumnSpacing = 10 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.Children.Add(new Border { Width = 3, CornerRadius = new CornerRadius(1.5), Background = Ui.Brush(ev.color), Margin = new Thickness(0, 3, 0, 3) });
+                var text = new StackPanel();
+                text.Children.Add(new TextBlock { Text = ev.title, FontSize = 13.5, FontWeight = FontWeights.SemiBold, Foreground = Ui.Brush(c.textPrimary), TextTrimming = TextTrimming.CharacterEllipsis });
+                text.Children.Add(new TextBlock
+                {
+                    Text = ev.repeatLabel.Length > 0 ? $"{ev.whenLabel} · {ev.repeatLabel}" : ev.whenLabel,
+                    FontSize = 12,
+                    Foreground = Ui.Brush(c.textSecondary),
+                    TextWrapping = TextWrapping.Wrap,
+                });
+                if (ev.location.Length > 0)
+                {
+                    text.Children.Add(new TextBlock { Text = ev.location, FontSize = 12, Foreground = Ui.Brush(c.textSecondary), TextTrimming = TextTrimming.CharacterEllipsis });
+                }
+                Grid.SetColumn(text, 1);
+                row.Children.Add(text);
+                var button = new Button
+                {
+                    Content = row,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    Padding = new Thickness(6, 6, 6, 7),
+                    Margin = new Thickness(-6, 0, 0, 0),
+                    CornerRadius = new CornerRadius(8),
+                    BorderThickness = new Thickness(0),
+                    Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                    // Vergangenes tritt zurück.
+                    Opacity = ev.end < now ? 0.6 : 1,
+                };
+                AutomationProperties.SetAutomationId(button, "SearchEvent" + i);
+                AutomationProperties.SetName(button, $"{ev.title}, {ev.whenLabel}");
+                button.Click += async (_, _) => await OpenAsync(ev);
+                _results.Children.Add(button);
+            }
+            _agenda.Visibility = Visibility.Collapsed;
+            _results.Visibility = Visibility.Visible;
+        }
+        catch (Exception e)
+        {
+            Log.Write("Termine suchen: " + e.Message);
+        }
     }
 
     private void DrawAgenda(List<AgendaDay> days)

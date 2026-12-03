@@ -1370,6 +1370,40 @@ try {
         }
     }
 
+    Test "Kalender: Termine suchen" {
+        function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
+        function Hits { return , @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "SearchEvent*" }) }
+        function Agenda-Count { return @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "AgendaEvent*" }).Count }
+        Open-Nav "calendar"
+        $box = Need (Wait-For { Find-One (ById "CalendarSearch") $script:Main } 10) "Im Kalender fehlt das Suchfeld"
+        Need (Wait-For { if ((Agenda-Count) -ge 1) { $true } } 8) "Unter 'Als Nächstes' steht nichts" | Out-Null
+        try {
+            # Der Ort zählt mit: Die Wartung findet im Rathaus statt.
+            Set-Value $box "rathaus"
+            Need (Wait-For { (Hits) | Where-Object { $_.Current.Name -like "Wartung Brandmeldeanlage*" } | Select-Object -First 1 } 8) "Die Suche nach dem Ort findet die Wartung nicht" | Out-Null
+            if ((Agenda-Count) -ne 0) { throw "Während der Suche steht 'Als Nächstes' noch da" }
+            Start-Sleep -Milliseconds 300
+            Save-Shot "kalender-suche.png"
+            # Ein Treffer öffnet den Termin.
+            Click ((Hits) | Where-Object { $_.Current.Name -like "Wartung Brandmeldeanlage*" } | Select-Object -First 1)
+            Need (Wait-For { $f = Find-One (ById "EventTitle") $script:Main; if ($f -and $f.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -eq "Wartung Brandmeldeanlage") { $f } } 8) "Der Treffer öffnet den Termin nicht" | Out-Null
+            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main) "Im Termin-Dialog fehlt 'Abbrechen'")
+            Need (Wait-For { if (-not (Find-One (ById "EventTitle") $script:Main)) { $true } } 6) "Der Termin-Dialog schließt sich nicht" | Out-Null
+            # Nichts gefunden: klare Auskunft.
+            Set-Value $box "gibtesnichtxyz"
+            Need (Wait-For { $t = Find-One (ById "CalendarSearchCount") $script:Main; if ($t -and (Name-Of $t) -eq "Keine Treffer") { $t } } 8) "Ohne Treffer steht nicht 'Keine Treffer' da" | Out-Null
+        }
+        finally {
+            if (Find-One (ById "EventTitle") $script:Main) {
+                $cancel = Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main
+                if ($cancel) { Click $cancel; Start-Sleep -Milliseconds 600 }
+            }
+            # Feld leeren: 'Als Nächstes' ist wieder da.
+            Set-Value $box ""
+        }
+        Need (Wait-For { if ((Agenda-Count) -ge 1 -and (Hits).Count -eq 0) { $true } } 8) "Nach dem Leeren des Suchfelds kommt 'Als Nächstes' nicht zurück" | Out-Null
+    }
+
     Test "Kalender und Kontakte: Server verbinden zeigt klare Meldungen" {
         function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
         Open-Nav "calendar"

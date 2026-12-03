@@ -1902,6 +1902,88 @@ pub(crate) fn week(
     })
 }
 
+// ---------- Suche ----------
+
+/// Sucht in Titel, Ort, Notizen und Teilnehmern aller sichtbaren Kalender. Alle Wörter müssen vorkommen,
+/// Groß- und Kleinschreibung ist egal. Erst kommt, was noch bevorsteht (das Nächste zuerst), dann
+/// Vergangenes (das Jüngste zuerst). Eine Serie steht einmal da: mit ihrem nächsten Termin.
+pub(crate) fn search(
+    store: &Store,
+    query: &str,
+    limit: u32,
+    now: NaiveDateTime,
+) -> Result<Vec<CalendarEvent>> {
+    let words: Vec<String> = query.split_whitespace().map(|w| w.to_lowercase()).collect();
+    if words.is_empty() {
+        return Ok(vec![]);
+    }
+    let all: Vec<Stored> = {
+        let mut st = store.conn.prepare(&format!(
+            "SELECT {EVENT_COLUMNS} FROM events e JOIN calendars c ON c.id=e.calendar_id
+             WHERE e.deleted=0 AND c.visible=1"
+        ))?;
+        let rows = st.query_map([], stored)?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
+    let replaced = replaced(store)?;
+    let today = now.date();
+    let (mut coming, mut past) = (vec![], vec![]);
+    for mut st in all {
+        let people: Vec<String> = st
+            .ev
+            .attendees
+            .iter()
+            .chain(std::iter::once(&st.ev.organizer))
+            .map(|p| format!("{} {}", p.name, p.email))
+            .collect();
+        let hay = format!(
+            "{}\n{}\n{}\n{}",
+            st.ev.title,
+            st.ev.location,
+            st.ev.notes,
+            people.join("\n")
+        )
+        .to_lowercase();
+        if !words.iter().all(|w| hay.contains(w)) {
+            continue;
+        }
+        if let Some(times) = replaced.get(&(st.calendar_id, st.ev.uid.clone())) {
+            st.ev.exdates.extend(times);
+        }
+        let (begin, finish) = if st.ev.rrule.is_empty() {
+            local_span(&st.ev)
+        } else {
+            // Der nächste Termin der Serie, sonst ihr letzter.
+            let next = occurrences(&st.ev, today, today + Duration::days(800))
+                .into_iter()
+                .find(|(_, finish)| *finish > now);
+            match next.or_else(|| {
+                occurrences(
+                    &st.ev,
+                    today - Duration::days(800),
+                    today + Duration::days(1),
+                )
+                .into_iter()
+                .next_back()
+            }) {
+                Some(span) => span,
+                None => continue,
+            }
+        };
+        let view = event_view(&st, begin, finish);
+        if finish > now {
+            coming.push(view);
+        } else {
+            past.push(view);
+        }
+    }
+    coming.sort_by(|a, b| (a.start, a.title.as_str()).cmp(&(b.start, b.title.as_str())));
+    past.sort_by(|a, b| (b.start, a.title.as_str()).cmp(&(a.start, b.title.as_str())));
+    coming.extend(past);
+    coming.truncate(limit.clamp(1, 500) as usize);
+    Ok(coming)
+}
+
 // ---------- Erinnerungen ----------
 
 /// Neue Termine mit Uhrzeit erinnern eine Viertelstunde vorher.
@@ -3194,6 +3276,53 @@ BEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-P1D\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:
         delete(&store, id).unwrap();
         assert!(get(&store, other_id).is_err());
         assert!(on(8).is_empty() && on(9).is_empty());
+    }
+
+    #[test]
+    fn search_finds_upcoming_first_and_series_once() {
+        let store = Store::open_in_memory().unwrap();
+        let cal = local_calendar(&store).unwrap();
+        let add = |uid: &str, title: &str, day: u32, place: &str, rrule: &str| {
+            let mut e = ev(d(2026, 12, day).and_hms_opt(10, 0, 0).unwrap(), 60, rrule);
+            e.uid = uid.into();
+            e.title = title.into();
+            e.location = place.into();
+            put(&store, cal, &e, "", "", "", false).unwrap();
+        };
+        add("a", "Wartung Brandmeldeanlage", 1, "Rathaus", "");
+        add("b", "Wartung Videoanlage", 10, "Autohaus Berger", "");
+        add("c", "Team-Runde", 1, "Besprechungsraum", "FREQ=WEEKLY");
+        add("d", "Abnahme", 20, "RATHAUS, Technikraum", "");
+        let now = d(2026, 12, 3).and_hms_opt(8, 0, 0).unwrap();
+        let find = |q: &str| -> Vec<(String, String)> {
+            search(&store, q, 50, now)
+                .unwrap()
+                .into_iter()
+                .map(|e| (e.title, date_key(local_naive(e.start).date())))
+                .collect()
+        };
+        // Bevorstehendes zuerst, Vergangenes danach.
+        assert_eq!(
+            find("wartung"),
+            vec![
+                ("Wartung Videoanlage".to_string(), "2026-12-10".to_string()),
+                (
+                    "Wartung Brandmeldeanlage".to_string(),
+                    "2026-12-01".to_string()
+                ),
+            ]
+        );
+        // Ort zählt mit, Groß- und Kleinschreibung nicht; alle Wörter müssen passen.
+        assert_eq!(find("rathaus").len(), 2);
+        assert_eq!(find("rathaus technik")[0].0, "Abnahme");
+        assert!(find("rathaus berger").is_empty());
+        // Die Serie steht einmal da, mit ihrem nächsten Termin (Dienstag, 8. Dezember).
+        assert_eq!(
+            find("team"),
+            vec![("Team-Runde".to_string(), "2026-12-08".to_string())]
+        );
+        assert!(find("  ").is_empty());
+        assert_eq!(search(&store, "a", 2, now).unwrap().len(), 2);
     }
 
     #[test]

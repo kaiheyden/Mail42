@@ -2381,6 +2381,12 @@ impl MailEngine {
         )
     }
 
+    /// Sucht Termine nach Titel, Ort, Notizen und Teilnehmern. Bevorstehendes zuerst, dann Vergangenes;
+    /// eine Serie steht einmal da, mit ihrem nächsten Termin.
+    pub fn search_events(&self, query: String, limit: u32) -> Result<Vec<CalendarEvent>> {
+        crate::calendar::search(&self.store(), &query, limit, Local::now().naive_local())
+    }
+
     /// Die nächsten `days` Tage, nur Tage mit Terminen.
     pub fn calendar_agenda(&self, days: u32) -> Result<Vec<AgendaDay>> {
         crate::calendar::agenda(&self.store(), days, Local::now().date_naive())

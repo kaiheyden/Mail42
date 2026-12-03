@@ -33,7 +33,7 @@ public static class EventDialog
     public static async Task<bool> ShowAsync(XamlRoot root, ElementTheme theme, EventDraft draft)
     {
         var c = ThemeService.For(theme).colors;
-        var calendars = await AppCore.Run(en => en.Calendars());
+        var (calendars, reminders) = await AppCore.Run(en => (en.Calendars(), en.ReminderChoices(draft.reminderMinutes)));
         var existing = draft.id != 0;
         var changed = false;
 
@@ -65,6 +65,9 @@ public static class EventDialog
         var calendar = new ComboBox { Header = "Kalender", MinWidth = 230 };
         foreach (var info in calendars) calendar.Items.Add(info.remote ? $"{info.name} ({info.source})" : info.name);
         calendar.SelectedIndex = Math.Max(0, calendars.FindIndex(k => k.id == draft.calendarId));
+        var reminder = new ComboBox { Header = "Erinnerung", MinWidth = 230 };
+        foreach (var choice in reminders) reminder.Items.Add(choice.label);
+        reminder.SelectedIndex = Math.Max(0, reminders.FindIndex(r => r.minutes == draft.reminderMinutes));
         var notes = new TextBox { Header = "Notizen", Text = draft.notes.Replace("\n", "\r"), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 96 };
         ScrollViewer.SetVerticalScrollBarVisibility(notes, ScrollBarVisibility.Auto);
         var status = new TextBlock { FontSize = 12.5, Foreground = Ui.Brush(c.danger), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
@@ -79,6 +82,7 @@ public static class EventDialog
         AutomationProperties.SetAutomationId(location, "EventLocation");
         AutomationProperties.SetAutomationId(repeat, "EventRepeat");
         AutomationProperties.SetAutomationId(calendar, "EventCalendar");
+        AutomationProperties.SetAutomationId(reminder, "EventReminder");
         AutomationProperties.SetAutomationId(notes, "EventNotes");
         AutomationProperties.SetAutomationId(status, "EventStatus");
 
@@ -138,6 +142,7 @@ public static class EventDialog
         panel.Children.Add(allDay);
         panel.Children.Add(location);
         panel.Children.Add(options);
+        panel.Children.Add(reminder);
         panel.Children.Add(notes);
         panel.Children.Add(status);
 
@@ -181,6 +186,7 @@ public static class EventDialog
                     location = location.Text,
                     notes = notes.Text.Replace("\r\n", "\n").Replace("\r", "\n"),
                     repeat = rule,
+                    reminderMinutes = reminder.SelectedIndex >= 0 && reminder.SelectedIndex < reminders.Count ? reminders[reminder.SelectedIndex].minutes : draft.reminderMinutes,
                     calendarId = calendar.SelectedIndex >= 0 && calendar.SelectedIndex < calendars.Count ? calendars[calendar.SelectedIndex].id : draft.calendarId,
                 };
                 await AppCore.Run(en => en.SaveEvent(filled));

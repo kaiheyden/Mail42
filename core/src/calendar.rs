@@ -15,7 +15,7 @@ use rusqlite::{params, OptionalExtension};
 use crate::error::{Mail42Error, Result};
 use crate::model::{
     AgendaDay, CalendarDay, CalendarEvent, CalendarInfo, CalendarMonth, CalendarWeek, EventDraft,
-    RepeatRule, TimedEvent, WeekDay,
+    Reminder, ReminderChoice, RepeatRule, TimedEvent, WeekDay,
 };
 use crate::store::Store;
 
@@ -86,6 +86,8 @@ pub(crate) struct Ev {
     pub cancelled: bool,
     /// Bei einer Ausnahme innerhalb einer Serie: der ursprüngliche Zeitpunkt dieses einen Vorkommens.
     pub recurrence_id: Option<i64>,
+    /// Erinnerung: so viele Minuten vor Beginn. `None` = keine.
+    pub reminder: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -287,6 +289,29 @@ fn parse_time(value: &str) -> Option<(i64, bool)> {
     })
 }
 
+/// Der Abstand einer Erinnerung, `-PT15M` oder `-P1D`, in Minuten vor Beginn. Erinnerungen nach Beginn zählen als „zum Beginn“.
+fn parse_trigger(value: &str) -> Option<i64> {
+    let v = value.trim();
+    let (before, rest) = match v.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, v),
+    };
+    let seconds = parse_duration(rest)?;
+    Some(if before { seconds / 60 } else { 0 })
+}
+
+/// So steht eine Erinnerung im Termin.
+fn trigger(minutes: i64) -> String {
+    let m = minutes.max(0);
+    if m > 0 && m % 1440 == 0 {
+        format!("-P{}D", m / 1440)
+    } else if m > 0 && m % 60 == 0 {
+        format!("-PT{}H", m / 60)
+    } else {
+        format!("-PT{m}M")
+    }
+}
+
 /// `PT1H30M`, `P1D`, `P1W` in Sekunden.
 fn parse_duration(value: &str) -> Option<i64> {
     let v = value.trim().trim_start_matches('+');
@@ -335,7 +360,8 @@ pub(crate) fn parse_ics(text: &str) -> Ics {
     let mut current: Option<Ev> = None;
     let mut duration: Option<i64> = None;
     let mut has_end = false;
-    let mut depth = 0; // VALARM und Ähnliches innerhalb eines Termins überspringen
+    let mut depth = 0; // VALARM und Ähnliches innerhalb eines Termins: nur die Erinnerung zählt
+    let mut alarm = false;
     for line in lines(text) {
         match (line.name.as_str(), line.value.to_ascii_uppercase().as_str()) {
             ("BEGIN", "VEVENT") => {
@@ -363,12 +389,14 @@ pub(crate) fn parse_ics(text: &str) -> Ics {
                 }
                 continue;
             }
-            ("BEGIN", _) if current.is_some() => {
+            ("BEGIN", kind) if current.is_some() => {
                 depth += 1;
+                alarm = depth == 1 && kind == "VALARM";
                 continue;
             }
             ("END", _) if current.is_some() => {
                 depth -= 1;
+                alarm = false;
                 continue;
             }
             ("METHOD", m) if current.is_none() => {
@@ -379,6 +407,19 @@ pub(crate) fn parse_ics(text: &str) -> Ics {
         }
         let Some(ev) = current.as_mut() else { continue };
         if depth > 0 {
+            // Die erste Erinnerung mit Abstand zum Beginn zählt; feste Zeitpunkte und Abstände zum Ende nicht.
+            if alarm
+                && line.name == "TRIGGER"
+                && ev.reminder.is_none()
+                && !line
+                    .param("VALUE")
+                    .is_some_and(|v| v.eq_ignore_ascii_case("DATE-TIME"))
+                && !line
+                    .param("RELATED")
+                    .is_some_and(|v| v.eq_ignore_ascii_case("END"))
+            {
+                ev.reminder = parse_trigger(&line.value);
+            }
             continue;
         }
         match line.name.as_str() {
@@ -497,6 +538,14 @@ pub(crate) fn write_ics(ev: &Ev, method: Option<&str>, now: i64) -> String {
     put(format!("SEQUENCE:{}", ev.sequence));
     if ev.cancelled {
         put("STATUS:CANCELLED".into());
+    }
+    // Die eigene Erinnerung geht niemanden sonst etwas an: nicht in Einladungen und Antworten.
+    if let (Some(minutes), None) = (ev.reminder, method) {
+        put("BEGIN:VALARM".into());
+        put("ACTION:DISPLAY".into());
+        put(format!("DESCRIPTION:{}", escape(&ev.title)));
+        put(format!("TRIGGER:{}", trigger(minutes)));
+        put("END:VALARM".into());
     }
     put("END:VEVENT".into());
     put("END:VCALENDAR".into());
@@ -863,7 +912,7 @@ fn people_from(json: &str) -> Vec<Person> {
 
 const EVENT_COLUMNS: &str = "e.id, e.calendar_id, e.uid, e.title, e.start_ts, e.end_ts, e.all_day, e.location, e.notes,
      e.organizer_name, e.organizer_email, e.attendees, e.rrule, e.exdates, e.sequence, e.my_status, e.href, e.etag,
-     c.name, c.color, e.raw, e.override_of";
+     c.name, c.color, e.raw, e.override_of, e.reminder";
 
 fn stored(r: &rusqlite::Row<'_>) -> rusqlite::Result<Stored> {
     let exdates: String = r.get(13)?;
@@ -889,6 +938,7 @@ fn stored(r: &rusqlite::Row<'_>) -> rusqlite::Result<Stored> {
             sequence: r.get(14)?,
             cancelled: false,
             recurrence_id: None,
+            reminder: Some(r.get::<_, i64>(22)?).filter(|m| *m >= 0),
         },
         raw: r.get(20)?,
         override_of: r.get(21)?,
@@ -1019,8 +1069,9 @@ pub(crate) fn put(
     let exdates: Vec<String> = ev.exdates.iter().map(|t| t.to_string()).collect();
     store.conn.execute(
         "INSERT INTO events (calendar_id, uid, title, start_ts, end_ts, all_day, location, notes, organizer_name,
-                             organizer_email, attendees, rrule, exdates, sequence, my_status, href, etag, dirty, deleted)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, 0)
+                             organizer_email, attendees, rrule, exdates, sequence, my_status, href, etag, dirty, deleted,
+                             reminder)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, 0, ?19)
          ON CONFLICT(calendar_id, uid) DO UPDATE SET
             title=excluded.title, start_ts=excluded.start_ts, end_ts=excluded.end_ts, all_day=excluded.all_day,
             location=excluded.location, notes=excluded.notes, organizer_name=excluded.organizer_name,
@@ -1028,7 +1079,7 @@ pub(crate) fn put(
             exdates=excluded.exdates, sequence=excluded.sequence,
             my_status=CASE WHEN excluded.my_status='' THEN events.my_status ELSE excluded.my_status END,
             href=CASE WHEN excluded.href='' THEN events.href ELSE excluded.href END,
-            etag=excluded.etag, dirty=excluded.dirty, deleted=0",
+            etag=excluded.etag, dirty=excluded.dirty, deleted=0, reminder=excluded.reminder",
         params![
             calendar_id,
             ev.uid,
@@ -1047,7 +1098,8 @@ pub(crate) fn put(
             my_status,
             href,
             etag,
-            dirty
+            dirty,
+            ev.reminder.unwrap_or(-1)
         ],
     )?;
     Ok(store.conn.query_row(
@@ -1171,10 +1223,19 @@ pub(crate) fn ics_for_server(st: &Stored, now: i64) -> String {
     if st.raw.is_empty() {
         return fresh;
     }
+    // Wurde die Erinnerung nicht angefasst, bleiben die Erinnerungen des Servers wörtlich stehen (auch
+    // mehrere oder solche per Mail). Sonst ersetzt die eigene sie alle.
+    let own_alarm = parse_ics(&st.raw)
+        .events
+        .iter()
+        .find(|e| e.recurrence_id.is_none())
+        .is_some_and(|e| e.reminder != st.ev.reminder);
     // Die neuen Zeilen des Termins, ohne Teilnehmer (die bleiben, wie sie waren).
     let mut ours: Vec<&str> = vec![];
+    let mut alarm: Vec<&str> = vec![];
     let mut inside = false;
     let mut keep = false;
+    let mut nested = false;
     for line in fresh.split("\r\n") {
         if line == "BEGIN:VEVENT" {
             inside = true;
@@ -1184,6 +1245,16 @@ pub(crate) fn ics_for_server(st: &Stored, now: i64) -> String {
             break;
         }
         if !inside {
+            continue;
+        }
+        if line == "BEGIN:VALARM" {
+            nested = true;
+        }
+        if nested {
+            alarm.push(line);
+            if line == "END:VALARM" {
+                nested = false;
+            }
             continue;
         }
         if !line.starts_with(' ') {
@@ -1230,6 +1301,7 @@ pub(crate) fn ics_for_server(st: &Stored, now: i64) -> String {
             }
             let mut depth = 0;
             let mut keep = false;
+            let mut dropping = false;
             for l in block {
                 if l.starts_with(' ') || l.starts_with('\t') {
                     if keep {
@@ -1241,14 +1313,28 @@ pub(crate) fn ics_for_server(st: &Stored, now: i64) -> String {
                 let name = line_name(l);
                 if name == "BEGIN" {
                     depth += 1;
+                    if depth == 1 && own_alarm && l.trim().eq_ignore_ascii_case("BEGIN:VALARM") {
+                        dropping = true;
+                    }
                 }
-                keep = !l.is_empty() && (depth > 0 || !OWN_EVENT.contains(&name.as_str()));
+                keep = !l.is_empty()
+                    && !dropping
+                    && (depth > 0 || !OWN_EVENT.contains(&name.as_str()));
                 if keep {
                     out.push_str(l);
                     out.push_str("\r\n");
                 }
                 if name == "END" {
                     depth -= 1;
+                    if depth == 0 {
+                        dropping = false;
+                    }
+                }
+            }
+            if own_alarm {
+                for l in &alarm {
+                    out.push_str(l);
+                    out.push_str("\r\n");
                 }
             }
             out.push_str("END:VEVENT\r\n");
@@ -1581,6 +1667,143 @@ pub(crate) fn week(
     })
 }
 
+// ---------- Erinnerungen ----------
+
+/// Neue Termine mit Uhrzeit erinnern eine Viertelstunde vorher.
+pub(crate) const DEFAULT_REMINDER: i32 = 15;
+
+/// Eine Erinnerung in Worten: „15 Minuten vorher“.
+pub(crate) fn reminder_label(minutes: i32) -> String {
+    let unit = |n: i32, one: &str, many: &str| {
+        if n == 1 {
+            format!("1 {one} vorher")
+        } else {
+            format!("{n} {many} vorher")
+        }
+    };
+    match minutes {
+        m if m < 0 => "Keine".into(),
+        0 => "Zum Beginn".into(),
+        m if m % 10_080 == 0 => unit(m / 10_080, "Woche", "Wochen"),
+        m if m % 1_440 == 0 => unit(m / 1_440, "Tag", "Tage"),
+        m if m % 60 == 0 => unit(m / 60, "Stunde", "Stunden"),
+        m => unit(m, "Minute", "Minuten"),
+    }
+}
+
+/// Die Auswahl im Termin. Hat der Termin einen anderen Wert (vom Server), steht er mit in der Liste.
+pub(crate) fn reminder_choices(current: i32) -> Vec<ReminderChoice> {
+    let mut list = vec![-1, 0, 5, 10, 15, 30, 60, 120, 1_440, 2_880, 10_080];
+    let current = current.max(-1);
+    if !list.contains(&current) {
+        list.push(current);
+        list[1..].sort_unstable();
+    }
+    list.into_iter()
+        .map(|minutes| ReminderChoice {
+            minutes,
+            label: reminder_label(minutes),
+        })
+        .collect()
+}
+
+/// „in 15 Minuten“, „jetzt“, „seit 10 Minuten“.
+fn distance(minutes: i64) -> String {
+    let words = |n: i64| match n {
+        1 => "1 Minute".to_string(),
+        n if n < 60 => format!("{n} Minuten"),
+        n if n < 120 => "1 Stunde".to_string(),
+        n if n < 2_880 => format!("{} Stunden", n / 60),
+        n => format!("{} Tagen", n / 1_440),
+    };
+    match minutes {
+        0 => "jetzt".into(),
+        m if m > 0 => format!("in {}", words(m)),
+        m => format!("seit {}", words(-m)),
+    }
+}
+
+/// Erinnerungen, die jetzt fällig sind: Der Zeitpunkt der Erinnerung ist erreicht, der Termin läuft noch
+/// oder hat vor höchstens einer Viertelstunde angefangen, und sie wurde noch nicht weggeklickt.
+pub(crate) fn due_reminders(store: &Store, now: NaiveDateTime) -> Result<Vec<Reminder>> {
+    let today = now.date();
+    let now_ts = local_ts(now);
+    let mut out = Vec::new();
+    // Weiter als vier Wochen im Voraus erinnert niemand.
+    for st in candidates(store, today - Duration::days(1), today + Duration::days(29))? {
+        let Some(minutes) = st.ev.reminder else {
+            continue;
+        };
+        if st.my_status == "declined" {
+            continue;
+        }
+        for (begin, finish) in occurrences(
+            &st.ev,
+            today - Duration::days(1),
+            today + Duration::days(29),
+        ) {
+            let fire = begin - Duration::minutes(minutes);
+            let until = finish.max(begin + Duration::minutes(15));
+            if fire > now || now >= until {
+                continue;
+            }
+            let start = local_ts(begin);
+            let again: Option<i64> = store
+                .conn
+                .query_row(
+                    "SELECT again_at FROM reminders_done WHERE event_id=?1 AND start_ts=?2",
+                    params![st.id, start],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            // 0 = erledigt, sonst der Zeitpunkt, ab dem noch einmal erinnert wird.
+            if again.is_some_and(|at| at == 0 || at > now_ts) {
+                continue;
+            }
+            let view = event_view(&st, begin, finish);
+            let left = (begin - now).num_seconds().div_euclid(60)
+                + i64::from((begin - now).num_seconds().rem_euclid(60) > 0);
+            out.push(Reminder {
+                event_id: st.id,
+                start,
+                title: view.title.clone(),
+                when_label: view.when_label.clone(),
+                location: view.location.clone(),
+                color: view.color.clone(),
+                distance: distance(left),
+            });
+        }
+    }
+    out.sort_by(|a, b| (a.start, a.title.as_str()).cmp(&(b.start, b.title.as_str())));
+    Ok(out)
+}
+
+/// Eine Erinnerung ist gesehen. `again_minutes` > 0: in so vielen Minuten noch einmal erinnern.
+pub(crate) fn reminder_done(
+    store: &Store,
+    event_id: i64,
+    start: i64,
+    again_minutes: u32,
+    now: i64,
+) -> Result<()> {
+    let again_at = if again_minutes > 0 {
+        now + i64::from(again_minutes) * 60
+    } else {
+        0
+    };
+    store.conn.execute(
+        "INSERT INTO reminders_done (event_id, start_ts, again_at) VALUES (?1, ?2, ?3)
+         ON CONFLICT(event_id, start_ts) DO UPDATE SET again_at=excluded.again_at",
+        params![event_id, start, again_at],
+    )?;
+    // Alte Einträge braucht niemand mehr.
+    store.conn.execute(
+        "DELETE FROM reminders_done WHERE start_ts < ?1",
+        params![now - 60 * 86_400],
+    )?;
+    Ok(())
+}
+
 // ---------- Bearbeiten ----------
 
 /// Ein leerer Termin: eine Stunde ab `start`, oder ab der nächsten vollen Stunde.
@@ -1607,6 +1830,7 @@ pub(crate) fn new_draft(store: &Store, start: i64, now: DateTime<Local>) -> Resu
         location: String::new(),
         notes: String::new(),
         repeat: RepeatRule::None,
+        reminder_minutes: DEFAULT_REMINDER,
     })
 }
 
@@ -1627,6 +1851,10 @@ pub(crate) fn draft_of(st: &Stored) -> EventDraft {
         location: st.ev.location.clone(),
         notes: st.ev.notes.clone(),
         repeat: repeat_of(&st.ev.rrule),
+        reminder_minutes: st
+            .ev
+            .reminder
+            .map_or(-1, |m| m.clamp(0, i32::MAX as i64) as i32),
     }
 }
 
@@ -1671,6 +1899,7 @@ pub(crate) fn save(store: &Store, draft: &EventDraft) -> Result<i64> {
     ev.all_day = draft.all_day;
     ev.location = draft.location.trim().to_string();
     ev.notes = draft.notes.replace("\r\n", "\n").trim().to_string();
+    ev.reminder = (draft.reminder_minutes >= 0).then_some(draft.reminder_minutes as i64);
     ev.rrule = rrule_of(draft.repeat, &ev.rrule);
     if ev.rrule.is_empty() {
         ev.exdates.clear();
@@ -1998,6 +2227,7 @@ pub(crate) fn draft_from_mail(
         location: String::new(),
         notes,
         repeat: RepeatRule::None,
+        reminder_minutes: if all_day { -1 } else { DEFAULT_REMINDER },
     })
 }
 
@@ -2251,6 +2481,136 @@ BEGIN:VEVENT\nUID:3\nDTSTART;VALUE=DATE:20261231\nEND:VEVENT\n",
             "FREQ=DAILY",
         );
         assert_eq!(occurrences(&old, d(2026, 12, 1), d(2026, 12, 8)).len(), 7);
+    }
+
+    #[test]
+    fn reminders_are_read_written_and_kept() {
+        // Lesen: die Viertelstunde aus der Einladung.
+        let ev = parse_ics(INVITE).events.remove(0);
+        assert_eq!(ev.reminder, Some(15));
+        assert_eq!(parse_trigger("-P1D"), Some(1440));
+        assert_eq!(parse_trigger("-PT2H"), Some(120));
+        assert_eq!(parse_trigger("PT10M"), Some(0));
+        assert_eq!(
+            (trigger(1440), trigger(120), trigger(45), trigger(0)),
+            (
+                "-P1D".into(),
+                "-PT2H".into(),
+                "-PT45M".into(),
+                "-PT0M".into()
+            )
+        );
+        // Schreiben und wieder lesen; in einer Antwort an andere steht die eigene Erinnerung nicht.
+        let mut own = ev.clone();
+        own.reminder = Some(120);
+        let text = write_ics(&own, None, 0);
+        assert!(text.contains("BEGIN:VALARM\r\nACTION:DISPLAY\r\n"));
+        assert_eq!(parse_ics(&text).events[0].reminder, Some(120));
+        assert!(!write_ics(&own, Some("REPLY"), 0).contains("VALARM"));
+
+        // Ein Termin vom Server mit zwei Erinnerungen, eine davon per Mail.
+        let raw = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:s1\r\nDTSTART:20261202T090000Z\r\nDTEND:20261202T100000Z\r\n\
+SUMMARY:Alt\r\nX-FREMD:bleibt\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT30M\r\nEND:VALARM\r\n\
+BEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-P1D\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let mut st = Stored {
+            ev: parse_ics(raw).events.remove(0),
+            raw: raw.into(),
+            ..Stored::default()
+        };
+        assert_eq!(st.ev.reminder, Some(30));
+        // Nur der Titel ändert sich: beide Erinnerungen bleiben wörtlich.
+        st.ev.title = "Neu".into();
+        let kept = ics_for_server(&st, 0);
+        assert!(kept.contains("SUMMARY:Neu") && kept.contains("X-FREMD:bleibt"));
+        assert!(kept.contains("TRIGGER:-PT30M") && kept.contains("ACTION:EMAIL"));
+        assert_eq!(kept.matches("BEGIN:VALARM").count(), 2);
+        // Die Erinnerung wird geändert: Nur noch die eigene steht drin.
+        st.ev.reminder = Some(60);
+        let changed = ics_for_server(&st, 0);
+        assert_eq!(changed.matches("BEGIN:VALARM").count(), 1);
+        assert!(changed.contains("TRIGGER:-PT1H") && !changed.contains("ACTION:EMAIL"));
+        assert!(changed.contains("X-FREMD:bleibt"));
+        assert_eq!(parse_ics(&changed).events[0].reminder, Some(60));
+        // Abgeschaltet: keine mehr.
+        st.ev.reminder = None;
+        assert!(!ics_for_server(&st, 0).contains("VALARM"));
+    }
+
+    #[test]
+    fn due_reminders_show_once_and_can_come_again() {
+        let store = Store::open_in_memory().unwrap();
+        let mut draft = new_draft(
+            &store,
+            local_ts(d(2026, 12, 3).and_hms_opt(10, 0, 0).unwrap()),
+            Local::now(),
+        )
+        .unwrap();
+        assert_eq!(draft.reminder_minutes, 15);
+        draft.title = "Baubesprechung".into();
+        let id = save(&store, &draft).unwrap();
+        assert_eq!(draft_of(&get(&store, id).unwrap()).reminder_minutes, 15);
+        let mut quiet = draft.clone();
+        quiet.title = "Ohne Erinnerung".into();
+        quiet.reminder_minutes = -1;
+        save(&store, &quiet).unwrap();
+        // Jeden Tag um 8, eine Stunde vorher erinnern.
+        let mut daily = new_draft(
+            &store,
+            local_ts(d(2026, 12, 1).and_hms_opt(8, 0, 0).unwrap()),
+            Local::now(),
+        )
+        .unwrap();
+        daily.title = "Morgenrunde".into();
+        daily.repeat = RepeatRule::Daily;
+        daily.reminder_minutes = 60;
+        let daily_id = save(&store, &daily).unwrap();
+
+        let at = |h, m| d(2026, 12, 3).and_hms_opt(h, m, 0).unwrap();
+        let titles = |now| -> Vec<(String, String)> {
+            due_reminders(&store, now)
+                .unwrap()
+                .into_iter()
+                .map(|r| (r.title, r.distance))
+                .collect()
+        };
+        assert!(titles(at(6, 59)).is_empty());
+        assert_eq!(
+            titles(at(7, 0)),
+            vec![("Morgenrunde".to_string(), "in 1 Stunde".to_string())]
+        );
+        assert!(
+            titles(at(9, 44)).is_empty(),
+            "die Morgenrunde ist vorbei, die Besprechung noch nicht dran"
+        );
+        assert_eq!(
+            titles(at(9, 45)),
+            vec![("Baubesprechung".to_string(), "in 15 Minuten".to_string())]
+        );
+        assert_eq!(titles(at(10, 0))[0].1, "jetzt");
+        assert_eq!(titles(at(10, 10))[0].1, "seit 10 Minuten");
+        assert!(titles(at(11, 0)).is_empty());
+
+        // Später noch einmal, dann erledigt.
+        let r = due_reminders(&store, at(9, 45)).unwrap().remove(0);
+        assert_eq!(r.event_id, id);
+        reminder_done(&store, r.event_id, r.start, 5, local_ts(at(9, 45))).unwrap();
+        assert!(titles(at(9, 49)).is_empty());
+        assert_eq!(titles(at(9, 50)).len(), 1);
+        reminder_done(&store, r.event_id, r.start, 0, local_ts(at(9, 50))).unwrap();
+        assert!(titles(at(9, 55)).is_empty());
+        // Bei einer Serie zählt jedes Vorkommen für sich.
+        let today = due_reminders(&store, at(7, 30)).unwrap().remove(0);
+        reminder_done(&store, daily_id, today.start, 0, local_ts(at(7, 30))).unwrap();
+        assert!(titles(at(7, 40)).is_empty());
+        let tomorrow = d(2026, 12, 4).and_hms_opt(7, 30, 0).unwrap();
+        assert_eq!(due_reminders(&store, tomorrow).unwrap().len(), 1);
+
+        let labels: Vec<String> = reminder_choices(45).into_iter().map(|c| c.label).collect();
+        assert_eq!(labels[..3], ["Keine", "Zum Beginn", "5 Minuten vorher"]);
+        assert!(labels.contains(&"45 Minuten vorher".to_string()));
+        assert_eq!(reminder_label(60), "1 Stunde vorher");
+        assert_eq!(reminder_label(10_080), "1 Woche vorher");
+        assert_eq!(reminder_choices(15).len(), 11);
     }
 
     #[test]

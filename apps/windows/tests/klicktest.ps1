@@ -1183,6 +1183,68 @@ try {
         Need (Wait-For { if ((Cal-Title) -eq $month) { $true } } 6) "Nach Woche und Tag steht der Kalender nicht wieder im aktuellen Monat" | Out-Null
     }
 
+    Test "Kalender: Erinnerung an einen Termin, später und OK" {
+        function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
+        function Agenda-Entry([string]$like) {
+            foreach ($b in $script:Main.FindAll($Scope::Descendants, (ByType $Type::Button))) {
+                if ($b.Current.AutomationId -like "AgendaEvent*" -and $b.Current.Name -like $like) { return $b }
+            }
+            return $null
+        }
+        function Card([string]$title) {
+            # Die Karte selbst sehen die Bedienhilfen nicht, wohl aber ihren Knopf 'OK: <Titel>'.
+            foreach ($i in 0..3) {
+                $c = Find-One (ById "ReminderOk$i") $script:Main
+                if ($c -and (Name-Of $c) -like "*$title*") { return "$i" }
+            }
+            return $null
+        }
+        # Ein Termin zur nächsten vollen Stunde, Erinnerung zwei Stunden vorher: Sie ist sofort fällig.
+        function New-Reminded([string]$title) {
+            Click (Need (Find-One (ById "CalendarAdd") $script:Main) "Im Kalender fehlt 'Neuer Termin'")
+            $field = Need (Wait-For { Find-One (ById "EventTitle") $script:Main } 8) "Der Dialog für den neuen Termin geht nicht auf"
+            Set-Value $field $title
+            $choice = Need (Find-One (ById "EventReminder") $script:Main) "Im Termin-Dialog fehlt die Auswahl 'Erinnerung'"
+            $choice.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+            $item = Need (Wait-For { (Find-All (ByType $Type::ListItem)) | Where-Object { (Name-Of $_) -eq "2 Stunden vorher" } | Select-Object -First 1 } 6) "In der Auswahl 'Erinnerung' fehlt '2 Stunden vorher'"
+            $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+            Start-Sleep -Milliseconds 200
+            try { $choice.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse() } catch { }
+            Start-Sleep -Milliseconds 300
+            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Speichern")) $script:Main) "Im Termin-Dialog fehlt 'Speichern'")
+            Need (Wait-For { Agenda-Entry "$title*" } 8) "Der neue Termin '$title' steht nicht unter 'Als Nächstes'" | Out-Null
+        }
+        function Remove-Event([string]$title) {
+            $entry = Agenda-Entry "$title*"
+            if (-not $entry) { return }
+            Click $entry
+            Need (Wait-For { Find-One (ById "EventTitle") $script:Main } 8) "Der Termin '$title' lässt sich nicht öffnen" | Out-Null
+            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Löschen")) $script:Main) "Im Termin-Dialog fehlt 'Löschen'")
+            Need (Wait-For { if (-not (Agenda-Entry "$title*")) { $true } } 8) "Der gelöschte Termin '$title' steht noch im Kalender" | Out-Null
+        }
+        Open-Nav "calendar"
+        Need (Wait-For { Find-One (ById "CalendarAdd") $script:Main } 10) "Der Kalender erscheint nicht" | Out-Null
+        try {
+            New-Reminded "Erinnerung Eins"
+            $n = Need (Wait-For { Card "Erinnerung Eins" } 10) "Für den Termin, der gleich anfängt, kommt keine Erinnerung"
+            Start-Sleep -Milliseconds 500
+            Save-Shot "kalender-erinnerung.png"
+            # Später: Die Karte verschwindet (und käme in fünf Minuten wieder).
+            Click (Need (Find-One (ById "ReminderLater$n") $script:Main) "Auf der Erinnerung fehlt 'In 5 Minuten'")
+            Need (Wait-For { if ($null -eq (Card "Erinnerung Eins")) { $true } } 8) "Nach 'In 5 Minuten' bleibt die Erinnerung stehen" | Out-Null
+            # OK: erledigt.
+            New-Reminded "Erinnerung Zwei"
+            $n = Need (Wait-For { Card "Erinnerung Zwei" } 10) "Für den zweiten Termin kommt keine Erinnerung"
+            if ($null -ne (Card "Erinnerung Eins")) { throw "Die auf später geschobene Erinnerung ist sofort wieder da" }
+            Click (Need (Find-One (ById "ReminderOk$n") $script:Main) "Auf der Erinnerung fehlt 'OK'")
+            Need (Wait-For { if ($null -eq (Card "Erinnerung Zwei")) { $true } } 8) "Nach 'OK' bleibt die Erinnerung stehen" | Out-Null
+        }
+        finally {
+            Remove-Event "Erinnerung Eins"
+            Remove-Event "Erinnerung Zwei"
+        }
+    }
+
     Test "Kalender und Kontakte: Server verbinden zeigt klare Meldungen" {
         function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
         Open-Nav "calendar"

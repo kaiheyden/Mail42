@@ -791,6 +791,32 @@ pub struct EventDraft {
     pub location: String,
     pub notes: String,
     pub repeat: RepeatRule,
+    /// Erinnerung so viele Minuten vor Beginn; -1 = keine.
+    pub reminder_minutes: i32,
+}
+
+/// Ein Eintrag der Auswahl „Erinnerung“ im Termin.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ReminderChoice {
+    pub minutes: i32,
+    /// „Keine“, „Zum Beginn“, „15 Minuten vorher“
+    pub label: String,
+}
+
+/// Eine fällige Erinnerung an einen Termin.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Reminder {
+    pub event_id: i64,
+    /// Beginn dieses Vorkommens; zusammen mit `event_id` die Kennung der Erinnerung.
+    pub start: i64,
+    pub title: String,
+    /// „Donnerstag, 3. Dezember 2026, 09:00–10:30“
+    pub when_label: String,
+    pub location: String,
+    /// Farbe des Kalenders als `#RRGGBB`.
+    pub color: String,
+    /// „in 15 Minuten“, „jetzt“, „seit 10 Minuten“
+    pub distance: String,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]

@@ -458,6 +458,52 @@ impl Store {
                  COMMIT;",
             )?;
         }
+        if version < 9 {
+            // Erinnerungen an Termine: Minuten vor Beginn (-1 = keine) und welche schon gesehen wurden.
+            // Die Tabelle der Termine wird in Schritt 5 nur angelegt, wenn sie fehlt: Die Spalte kann es
+            // also schon geben, wenn die Versionsnummer einmal zurückgesetzt wurde.
+            let has: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('events') WHERE name='reminder'",
+                [],
+                |r| r.get(0),
+            )?;
+            if has == 0 {
+                conn.execute_batch(
+                    "ALTER TABLE events ADD COLUMN reminder INTEGER NOT NULL DEFAULT -1;",
+                )?;
+            }
+            conn.execute_batch(
+                "BEGIN;
+                 CREATE TABLE IF NOT EXISTS reminders_done (
+                     event_id INTEGER NOT NULL,
+                     start_ts INTEGER NOT NULL,
+                     again_at INTEGER NOT NULL DEFAULT 0,
+                     PRIMARY KEY (event_id, start_ts)
+                 );
+                 PRAGMA user_version = 9;
+                 COMMIT;",
+            )?;
+            // Termine vom Server bringen ihre Erinnerung schon mit.
+            let known: Vec<(i64, String)> = {
+                let mut st =
+                    conn.prepare("SELECT id, raw FROM events WHERE raw LIKE '%VALARM%'")?;
+                let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+                rows.collect::<rusqlite::Result<_>>()?
+            };
+            for (id, raw) in known {
+                let found = crate::calendar::parse_ics(&raw)
+                    .events
+                    .iter()
+                    .find(|e| e.recurrence_id.is_none())
+                    .and_then(|e| e.reminder);
+                if let Some(minutes) = found {
+                    conn.execute(
+                        "UPDATE events SET reminder=?2 WHERE id=?1",
+                        rusqlite::params![id, minutes],
+                    )?;
+                }
+            }
+        }
         Ok(())
     }
 

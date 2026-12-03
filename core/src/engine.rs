@@ -2359,6 +2359,28 @@ impl MailEngine {
         crate::calendar::week(&self.store(), day, days, now)
     }
 
+    /// Die Auswahl „Erinnerung“ für einen Termin, der gerade `current` Minuten eingestellt hat.
+    pub fn reminder_choices(&self, current: i32) -> Vec<ReminderChoice> {
+        crate::calendar::reminder_choices(current)
+    }
+
+    /// Erinnerungen an Termine, die jetzt fällig sind. Die Oberfläche fragt das etwa jede halbe Minute ab,
+    /// zeigt sie und meldet jede mit `reminder_done` als gesehen.
+    pub fn due_reminders(&self) -> Result<Vec<Reminder>> {
+        crate::calendar::due_reminders(&self.store(), Local::now().naive_local())
+    }
+
+    /// Eine Erinnerung ist gesehen. `again_minutes` > 0: in so vielen Minuten noch einmal erinnern.
+    pub fn reminder_done(&self, event_id: i64, start: i64, again_minutes: u32) -> Result<()> {
+        crate::calendar::reminder_done(
+            &self.store(),
+            event_id,
+            start,
+            again_minutes,
+            Local::now().timestamp(),
+        )
+    }
+
     /// Die nächsten `days` Tage, nur Tage mit Terminen.
     pub fn calendar_agenda(&self, days: u32) -> Result<Vec<AgendaDay>> {
         crate::calendar::agenda(&self.store(), days, Local::now().date_naive())

@@ -1005,6 +1005,12 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1150,6 +1156,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_download_update(IntPtr @ptr,RustBuffer @currentVersion,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_due_reminders(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1310,6 +1320,14 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_push_changes(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_reminder_choices(IntPtr @ptr,int @current,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_reminder_done(IntPtr @ptr,long @eventId,long @start,uint @againMinutes,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1905,6 +1923,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_due_reminders(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_edit_draft(
     );
 
@@ -2062,6 +2084,14 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_push_changes(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_reminder_choices(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_reminder_done(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2513,6 +2543,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_due_reminders();
+            if (checksum != 47540) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_due_reminders` checksum `47540`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_edit_draft();
             if (checksum != 32794) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_edit_draft` checksum `32794`, library returned `{checksum}`");
@@ -2750,6 +2786,18 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_push_changes();
             if (checksum != 60252) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_push_changes` checksum `60252`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_reminder_choices();
+            if (checksum != 19372) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_reminder_choices` checksum `19372`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_reminder_done();
+            if (checksum != 45280) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_reminder_done` checksum `45280`, library returned `{checksum}`");
             }
         }
         {
@@ -3491,6 +3539,12 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     string DownloadUpdate(string @currentVersion);
     /// <summary>
+    /// Erinnerungen an Termine, die jetzt fällig sind. Die Oberfläche fragt das etwa jede halbe Minute ab,
+    /// zeigt sie und meldet jede mit `reminder_done` als gesehen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<Reminder> DueReminders();
+    /// <summary>
     /// Öffnet einen gespeicherten Entwurf zum Weiterschreiben.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -3686,6 +3740,15 @@ public interface IMailEngine {
     /// Verschobenes und Gelöschtes folgt erst nach der Bedenkzeit für „Rückgängig“.
     /// </summary>
     SyncReport PushChanges();
+    /// <summary>
+    /// Die Auswahl „Erinnerung“ für einen Termin, der gerade `current` Minuten eingestellt hat.
+    /// </summary>
+    List<ReminderChoice> ReminderChoices(int @current);
+    /// <summary>
+    /// Eine Erinnerung ist gesehen. `again_minutes` > 0: in so vielen Minuten noch einmal erinnern.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void ReminderDone(long @eventId, long @start, uint @againMinutes);
     /// <exception cref="Mail42Exception"></exception>
     void RemoveAccount(long @accountId);
     /// <summary>
@@ -4415,6 +4478,19 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Erinnerungen an Termine, die jetzt fällig sind. Die Oberfläche fragt das etwa jede halbe Minute ab,
+    /// zeigt sie und meldet jede mit `reminder_done` als gesehen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<Reminder> DueReminders() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeReminder.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_due_reminders(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Öffnet einen gespeicherten Entwurf zum Weiterschreiben.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -4890,6 +4966,30 @@ public class MailEngine : IMailEngine, IDisposable {
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_push_changes(thisPtr,  ref _status)
 )));
     }
+    
+    
+    /// <summary>
+    /// Die Auswahl „Erinnerung“ für einen Termin, der gerade `current` Minuten eingestellt hat.
+    /// </summary>
+    public List<ReminderChoice> ReminderChoices(int @current) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeReminderChoice.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_reminder_choices(thisPtr, FfiConverterInt32.INSTANCE.Lower(@current), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Eine Erinnerung ist gesehen. `again_minutes` > 0: in so vielen Minuten noch einmal erinnern.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void ReminderDone(long @eventId, long @start, uint @againMinutes) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_reminder_done(thisPtr, FfiConverterInt64.INSTANCE.Lower(@eventId), FfiConverterInt64.INSTANCE.Lower(@start), FfiConverterUInt32.INSTANCE.Lower(@againMinutes), ref _status)
+));
+    }
+    
     
     
     /// <exception cref="Mail42Exception"></exception>
@@ -7069,6 +7169,9 @@ class FfiConverterTypeDraftAttachment: FfiConverterRustBuffer<DraftAttachment> {
 /// <param name="start">
 /// Unix-Zeit. Ganztägig: irgendein Zeitpunkt am ersten und am letzten Tag.
 /// </param>
+/// <param name="reminder_minutes">
+/// Erinnerung so viele Minuten vor Beginn; -1 = keine.
+/// </param>
 public record EventDraft (
     /// <summary>
     /// 0 = neuer Termin.
@@ -7084,7 +7187,11 @@ public record EventDraft (
     bool @allDay, 
     string @location, 
     string @notes, 
-    RepeatRule @repeat
+    RepeatRule @repeat, 
+    /// <summary>
+    /// Erinnerung so viele Minuten vor Beginn; -1 = keine.
+    /// </summary>
+    int @reminderMinutes
 ) {
 }
 
@@ -7101,7 +7208,8 @@ class FfiConverterTypeEventDraft: FfiConverterRustBuffer<EventDraft> {
             @allDay: FfiConverterBoolean.INSTANCE.Read(stream),
             @location: FfiConverterString.INSTANCE.Read(stream),
             @notes: FfiConverterString.INSTANCE.Read(stream),
-            @repeat: FfiConverterTypeRepeatRule.INSTANCE.Read(stream)
+            @repeat: FfiConverterTypeRepeatRule.INSTANCE.Read(stream),
+            @reminderMinutes: FfiConverterInt32.INSTANCE.Read(stream)
         );
     }
 
@@ -7115,7 +7223,8 @@ class FfiConverterTypeEventDraft: FfiConverterRustBuffer<EventDraft> {
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@allDay)
             + FfiConverterString.INSTANCE.AllocationSize(value.@location)
             + FfiConverterString.INSTANCE.AllocationSize(value.@notes)
-            + FfiConverterTypeRepeatRule.INSTANCE.AllocationSize(value.@repeat);
+            + FfiConverterTypeRepeatRule.INSTANCE.AllocationSize(value.@repeat)
+            + FfiConverterInt32.INSTANCE.AllocationSize(value.@reminderMinutes);
     }
 
     public override void Write(EventDraft value, BigEndianStream stream) {
@@ -7128,6 +7237,7 @@ class FfiConverterTypeEventDraft: FfiConverterRustBuffer<EventDraft> {
             FfiConverterString.INSTANCE.Write(value.@location, stream);
             FfiConverterString.INSTANCE.Write(value.@notes, stream);
             FfiConverterTypeRepeatRule.INSTANCE.Write(value.@repeat, stream);
+            FfiConverterInt32.INSTANCE.Write(value.@reminderMinutes, stream);
     }
 }
 
@@ -9176,6 +9286,122 @@ class FfiConverterTypeProtection: FfiConverterRustBuffer<Protection> {
             FfiConverterBoolean.INSTANCE.Write(value.@signed, stream);
             FfiConverterString.INSTANCE.Write(value.@signer, stream);
             FfiConverterString.INSTANCE.Write(value.@note, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Eine fällige Erinnerung an einen Termin.
+/// </summary>
+/// <param name="start">
+/// Beginn dieses Vorkommens; zusammen mit `event_id` die Kennung der Erinnerung.
+/// </param>
+/// <param name="when_label">
+/// „Donnerstag, 3. Dezember 2026, 09:00–10:30“
+/// </param>
+/// <param name="color">
+/// Farbe des Kalenders als `#RRGGBB`.
+/// </param>
+/// <param name="distance">
+/// „in 15 Minuten“, „jetzt“, „seit 10 Minuten“
+/// </param>
+public record Reminder (
+    long @eventId, 
+    /// <summary>
+    /// Beginn dieses Vorkommens; zusammen mit `event_id` die Kennung der Erinnerung.
+    /// </summary>
+    long @start, 
+    string @title, 
+    /// <summary>
+    /// „Donnerstag, 3. Dezember 2026, 09:00–10:30“
+    /// </summary>
+    string @whenLabel, 
+    string @location, 
+    /// <summary>
+    /// Farbe des Kalenders als `#RRGGBB`.
+    /// </summary>
+    string @color, 
+    /// <summary>
+    /// „in 15 Minuten“, „jetzt“, „seit 10 Minuten“
+    /// </summary>
+    string @distance
+) {
+}
+
+class FfiConverterTypeReminder: FfiConverterRustBuffer<Reminder> {
+    public static FfiConverterTypeReminder INSTANCE = new FfiConverterTypeReminder();
+
+    public override Reminder Read(BigEndianStream stream) {
+        return new Reminder(
+            @eventId: FfiConverterInt64.INSTANCE.Read(stream),
+            @start: FfiConverterInt64.INSTANCE.Read(stream),
+            @title: FfiConverterString.INSTANCE.Read(stream),
+            @whenLabel: FfiConverterString.INSTANCE.Read(stream),
+            @location: FfiConverterString.INSTANCE.Read(stream),
+            @color: FfiConverterString.INSTANCE.Read(stream),
+            @distance: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(Reminder value) {
+        return 0
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@eventId)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@start)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@title)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@whenLabel)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@location)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@color)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@distance);
+    }
+
+    public override void Write(Reminder value, BigEndianStream stream) {
+            FfiConverterInt64.INSTANCE.Write(value.@eventId, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@start, stream);
+            FfiConverterString.INSTANCE.Write(value.@title, stream);
+            FfiConverterString.INSTANCE.Write(value.@whenLabel, stream);
+            FfiConverterString.INSTANCE.Write(value.@location, stream);
+            FfiConverterString.INSTANCE.Write(value.@color, stream);
+            FfiConverterString.INSTANCE.Write(value.@distance, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Ein Eintrag der Auswahl „Erinnerung“ im Termin.
+/// </summary>
+/// <param name="label">
+/// „Keine“, „Zum Beginn“, „15 Minuten vorher“
+/// </param>
+public record ReminderChoice (
+    int @minutes, 
+    /// <summary>
+    /// „Keine“, „Zum Beginn“, „15 Minuten vorher“
+    /// </summary>
+    string @label
+) {
+}
+
+class FfiConverterTypeReminderChoice: FfiConverterRustBuffer<ReminderChoice> {
+    public static FfiConverterTypeReminderChoice INSTANCE = new FfiConverterTypeReminderChoice();
+
+    public override ReminderChoice Read(BigEndianStream stream) {
+        return new ReminderChoice(
+            @minutes: FfiConverterInt32.INSTANCE.Read(stream),
+            @label: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(ReminderChoice value) {
+        return 0
+            + FfiConverterInt32.INSTANCE.AllocationSize(value.@minutes)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@label);
+    }
+
+    public override void Write(ReminderChoice value, BigEndianStream stream) {
+            FfiConverterInt32.INSTANCE.Write(value.@minutes, stream);
+            FfiConverterString.INSTANCE.Write(value.@label, stream);
     }
 }
 
@@ -12303,6 +12529,90 @@ class FfiConverterSequenceTypePgpKey: FfiConverterRustBuffer<List<PgpKey>> {
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypePgpKey.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeReminder: FfiConverterRustBuffer<List<Reminder>> {
+    public static FfiConverterSequenceTypeReminder INSTANCE = new FfiConverterSequenceTypeReminder();
+
+    public override List<Reminder> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<Reminder>(length);
+        var readFn = FfiConverterTypeReminder.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<Reminder> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeReminder.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<Reminder> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeReminder.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeReminderChoice: FfiConverterRustBuffer<List<ReminderChoice>> {
+    public static FfiConverterSequenceTypeReminderChoice INSTANCE = new FfiConverterSequenceTypeReminderChoice();
+
+    public override List<ReminderChoice> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<ReminderChoice>(length);
+        var readFn = FfiConverterTypeReminderChoice.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<ReminderChoice> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeReminderChoice.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<ReminderChoice> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeReminderChoice.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

@@ -3,59 +3,27 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Postfachansicht: Liste links, Trennlinie zum Ziehen, Lesebereich rechts.
+/// Die Trennung ist ein echter Mac-Trenner (NSSplitView) wie in Apple Mail: über die ganze Höhe greifbar,
+/// Doppelpfeil als Mauszeiger, beim Ziehen wird nichts neu aufgebaut, deshalb ruckelt nichts.
 struct MailView: View {
     @ObservedObject var model: MailListModel
     @EnvironmentObject var app: AppModel
-    @State private var dragStart: Double?
-    @State private var splitterHover = false
 
     var body: some View {
         let p = app.palette
-        GeometryReader { geo in
-            let maxList = max(MailListModel.minListWidth, geo.size.width - MailListModel.minReaderWidth)
-            let width = min(max(model.listWidth, MailListModel.minListWidth), maxList)
-            HStack(spacing: 0) {
-                MailListView(model: model)
-                    .frame(width: width)
-                // Feine Linie; der Griff zum Ziehen liegt als breitere Fläche darüber.
-                Rectangle().fill(p.separator).frame(width: 1)
-                ReaderView(model: model.reader, palette: p, inWindow: false, moveTargets: moveTargetsForSelection)
-            }
-            .overlay(alignment: .topLeading) {
-                // Griff: 14 Punkt breite Trefferfläche, sichtbare Griffmarke, Doppelpfeil als Mauszeiger.
-                // Gezogen wird im Fensterraster, damit die Linie der Maus ohne Ruckeln folgt.
-                let active = splitterHover || dragStart != nil
-                ZStack {
-                    ResizeCursorArea()
-                    Rectangle().fill(active ? p.accent : Color.clear).frame(width: 2)
-                    Capsule()
-                        .fill(active ? p.accent : p.textTertiary.opacity(0.55))
-                        .frame(width: 4, height: 34)
-                        .overlay(Capsule().stroke(p.background, lineWidth: 1))
-                }
-                .frame(width: 14, height: geo.size.height)
-                .contentShape(Rectangle())
-                .offset(x: width - 6.5)
-                .onHover { splitterHover = $0 }
-                .gesture(
-                    DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                        .onChanged { value in
-                            if dragStart == nil { dragStart = width }
-                            NSCursor.resizeLeftRight.set()
-                            model.listWidth = min(max((dragStart ?? width) + value.translation.width, MailListModel.minListWidth), maxList)
-                        }
-                        .onEnded { _ in
-                            dragStart = nil
-                            model.saveListWidth()
-                        }
-                )
-                .simultaneousGesture(TapGesture(count: 2).onEnded {
-                    model.listWidth = app.lightTheme.metrics.listWidth
-                    model.saveListWidth()
-                })
-                .help("Ziehen, um die Breite zu ändern. Doppelklick stellt die Standardbreite wieder her.")
-            }
-        }
+        let scheme: ColorScheme = app.isDark ? .dark : .light
+        ListSplitView(
+            left: AnyView(MailListView(model: model).environmentObject(app).environment(\.colorScheme, scheme)),
+            right: AnyView(ReaderView(model: model.reader, palette: p, inWindow: false, moveTargets: moveTargetsForSelection)
+                .environmentObject(app).environment(\.colorScheme, scheme)),
+            width: model.listWidth,
+            standard: app.lightTheme.metrics.listWidth,
+            leftColor: NSColor(p.list), rightColor: NSColor(p.background),
+            lineColor: NSColor(p.separator), gripColor: NSColor(p.textTertiary), activeColor: NSColor(p.accent),
+            onResized: { width in
+                model.listWidth = width
+                model.saveListWidth()
+            })
     }
 
     private var moveTargetsForSelection: [SidebarItem] {
@@ -64,18 +32,155 @@ struct MailView: View {
     }
 }
 
-/// Legt über die ganze Fläche den Doppelpfeil als Mauszeiger, ohne selbst Klicks abzufangen.
-private struct ResizeCursorArea: NSViewRepresentable {
-    final class Area: NSView {
-        override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-        override func setFrameSize(_ newSize: NSSize) {
-            super.setFrameSize(newSize)
-            window?.invalidateCursorRects(for: self)
+/// Mac-Trenner zwischen zwei Bereichen. Die Breite links wird erst beim Loslassen gemeldet und gespeichert.
+struct ListSplitView: NSViewRepresentable {
+    let left: AnyView
+    let right: AnyView
+    let width: Double
+    let standard: Double
+    let leftColor, rightColor, lineColor, gripColor, activeColor: NSColor
+    let onResized: (Double) -> Void
+
+    final class Coordinator: NSObject, NSSplitViewDelegate {
+        var left: NSHostingView<AnyView>?
+        var right: NSHostingView<AnyView>?
+        var placed = false
+
+        func splitView(_ splitView: NSSplitView, constrainMinCoordinate proposed: CGFloat, ofSubviewAt index: Int) -> CGFloat {
+            max(proposed, CGFloat(MailListModel.minListWidth))
+        }
+
+        func splitView(_ splitView: NSSplitView, constrainMaxCoordinate proposed: CGFloat, ofSubviewAt index: Int) -> CGFloat {
+            min(proposed, max(CGFloat(MailListModel.minListWidth), splitView.bounds.width - CGFloat(MailListModel.minReaderWidth)))
+        }
+
+        func splitView(_ splitView: NSSplitView, canCollapseSubview subview: NSView) -> Bool { false }
+
+        /// Greifbar über die ganze Höhe und ein gutes Stück links und rechts der Linie.
+        func splitView(_ splitView: NSSplitView, effectiveRect proposed: NSRect, forDrawnRect drawn: NSRect, ofDividerAt index: Int) -> NSRect {
+            NSRect(x: drawn.minX - 5, y: 0, width: drawn.width + 10, height: splitView.bounds.height)
+        }
+
+        /// Beim Größerziehen des Fensters behält die Liste ihre Breite, der Lesebereich wächst.
+        func splitView(_ splitView: NSSplitView, shouldAdjustSizeOfSubview view: NSView) -> Bool { view !== left }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> GripSplitView {
+        let split = GripSplitView()
+        split.isVertical = true
+        split.dividerStyle = .thin
+        split.delegate = context.coordinator
+        let l = NSHostingView(rootView: left)
+        let r = NSHostingView(rootView: right)
+        split.addArrangedSubview(l)
+        split.addArrangedSubview(r)
+        split.setHoldingPriority(NSLayoutConstraint.Priority(260), forSubviewAt: 0)
+        split.setHoldingPriority(NSLayoutConstraint.Priority(250), forSubviewAt: 1)
+        context.coordinator.left = l
+        context.coordinator.right = r
+        update(split, context)
+        return split
+    }
+
+    func updateNSView(_ split: GripSplitView, context: Context) {
+        context.coordinator.left?.rootView = left
+        context.coordinator.right?.rootView = right
+        update(split, context)
+    }
+
+    private func update(_ split: GripSplitView, _ context: Context) {
+        let c = context.coordinator
+        split.colors = (leftColor, rightColor, lineColor, gripColor, activeColor)
+        split.standard = CGFloat(standard)
+        let report = onResized
+        split.onResized = { report(Double($0)) }
+        split.needsDisplay = true
+        // Die gespeicherte Breite nur einmal setzen, sobald das Fenster seine Größe kennt.
+        if !c.placed {
+            let target = CGFloat(width)
+            DispatchQueue.main.async {
+                guard !c.placed, split.bounds.width > 0 else { return }
+                c.placed = true
+                split.setPosition(target, ofDividerAt: 0)
+            }
         }
     }
-    func makeNSView(context: Context) -> Area { Area() }
-    func updateNSView(_ view: Area, context: Context) { view.window?.invalidateCursorRects(for: view) }
+}
+
+/// NSSplitView mit feiner Linie und kleiner Griffmarke. Doppelklick auf den Trenner: Standardbreite.
+final class GripSplitView: NSSplitView {
+    var colors: (left: NSColor, right: NSColor, line: NSColor, grip: NSColor, active: NSColor) =
+        (.clear, .clear, .separatorColor, .tertiaryLabelColor, .controlAccentColor)
+    var standard: CGFloat = 340
+    var onResized: (CGFloat) -> Void = { _ in }
+    private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
+    private var dragging = false { didSet { if dragging != oldValue { needsDisplay = true } } }
+    private var tracking: NSTrackingArea?
+
+    override var dividerThickness: CGFloat { 5 }
+
+    private var listWidth: CGFloat { arrangedSubviews.first?.frame.width ?? 0 }
+
+    private var grabRect: NSRect { NSRect(x: listWidth - 5, y: 0, width: dividerThickness + 10, height: bounds.height) }
+
+    override func drawDivider(in rect: NSRect) {
+        // Links und rechts der Linie die Farbe des jeweiligen Bereichs, damit der Trenner kein Spalt ist.
+        colors.left.setFill()
+        NSRect(x: rect.minX, y: rect.minY, width: 2, height: rect.height).fill()
+        colors.right.setFill()
+        NSRect(x: rect.minX + 2, y: rect.minY, width: rect.width - 2, height: rect.height).fill()
+        let active = hovering || dragging
+        (active ? colors.active : colors.line).setFill()
+        let lineWidth: CGFloat = active ? 2 : 1
+        NSRect(x: rect.midX - lineWidth / 2, y: rect.minY, width: lineWidth, height: rect.height).fill()
+        // Griffmarke: kleine Kapsel mit drei Punkten, mitten auf der Linie.
+        let grip = NSRect(x: rect.midX - 2.5, y: rect.midY - 15, width: 5, height: 30)
+        let capsule = NSBezierPath(roundedRect: grip, xRadius: 2.5, yRadius: 2.5)
+        colors.right.setFill()
+        capsule.fill()
+        (active ? colors.active : colors.grip.withAlphaComponent(0.6)).setStroke()
+        capsule.lineWidth = 1
+        capsule.stroke()
+        (active ? colors.active : colors.grip).setFill()
+        for dy in [-6.0, 0.0, 6.0] {
+            NSBezierPath(ovalIn: NSRect(x: rect.midX - 1, y: rect.midY + CGFloat(dy) - 1, width: 2, height: 2)).fill()
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let t = tracking { removeTrackingArea(t) }
+        let t = NSTrackingArea(rect: grabRect, options: [.mouseEnteredAndExited, .activeInKeyWindow, .cursorUpdate], owner: self)
+        addTrackingArea(t)
+        tracking = t
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+    override func cursorUpdate(with event: NSEvent) { NSCursor.resizeLeftRight.set() }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard grabRect.contains(point) else { return super.mouseDown(with: event) }
+        if event.clickCount == 2 {
+            setPosition(standard, ofDividerAt: 0)
+            onResized(listWidth)
+            return
+        }
+        dragging = true
+        let before = listWidth
+        super.mouseDown(with: event) // NSSplitView zieht selbst, bis die Maus losgelassen wird.
+        dragging = false
+        updateTrackingAreas()
+        if abs(listWidth - before) >= 1 { onResized(listWidth) }
+    }
+
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        super.resizeSubviews(withOldSize: oldSize)
+        updateTrackingAreas()
+    }
 }
 
 struct MailListView: View {

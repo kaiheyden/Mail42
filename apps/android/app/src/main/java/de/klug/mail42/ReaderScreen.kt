@@ -94,6 +94,8 @@ fun ReaderScreen(model: AppModel, id: Long) {
     var team by remember { mutableStateOf(false) }
     var summary by remember { mutableStateOf<String?>(null) }
     // Anhänge speichern: erst den Zielordner wählen lassen, dann die gemerkten Anhänge dort ablegen.
+    val pictures = remember(id) { androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.graphics.ImageBitmap>() }
+    var viewing by remember(id) { mutableStateOf<Int?>(null) }
     var toSave by remember { mutableStateOf<List<Int>>(emptyList()) }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         val wanted = toSave
@@ -218,10 +220,18 @@ fun ReaderScreen(model: AppModel, id: Long) {
                                 }
                             }
                         }
+                        val imageIdx = remember(d) { d.attachments.indices.filter { isPreviewableImage(d.attachments[it].mimeType, d.attachments[it].name) } }
+                        if (imageIdx.isNotEmpty()) {
+                            LoadImages(id, imageIdx, pictures)
+                            ImageStrip(imageIdx, pictures) { viewing = it }
+                            viewing?.let { start ->
+                                ImageViewer(imageIdx, imageIdx.associateWith { d.attachments[it].name }, pictures, start, onSave = { save(listOf(it)) }, onClose = { viewing = null })
+                            }
+                        }
                         d.attachments.forEachIndexed { i, a ->
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, p.separator, RoundedCornerShape(12.dp))
-                                    .clickable { scope.launch { openAttachment(context, model, id, i, a.mimeType) } }
+                                    .clickable { if (pictures.containsKey(i)) viewing = i else scope.launch { openAttachment(context, model, id, i, a.mimeType) } }
                                     .padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {

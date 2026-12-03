@@ -16,6 +16,11 @@ struct CalendarView: View {
     /// Anfang der gezeigten Woche oder des Tages, 0 = heute.
     @State private var weekStart: Int64 = 0
     @State private var week: CalendarWeek?
+    /// Nur für Testbilder: Suchwort, das beim Öffnen schon im Feld steht.
+    static var testQuery = ""
+    @State private var query = CalendarView.testQuery
+    @State private var hits: [CalendarEvent] = []
+    @State private var searchRound = 0
 
     private var monthMode: Bool { mode != "week" && mode != "day" }
 
@@ -74,6 +79,7 @@ struct CalendarView: View {
         .padding(EdgeInsets(top: 22, leading: 28, bottom: 24, trailing: 28))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(p.list)
+        .onAppear { if !query.isEmpty { search(query) } }
         .task(id: "\(target.year)-\(target.month)-\(app.calendarVersion)-\(version)-\(mode)-\(weekStart)") { await load() }
     }
 
@@ -164,6 +170,35 @@ struct CalendarView: View {
     private func side(_ p: Palette) -> some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundColor(p.textSecondary)
+                    TextField("Termine suchen", text: $query)
+                        .textFieldStyle(.plain).font(Fonts.ui(13)).foregroundColor(p.textPrimary)
+                        .onExitCommand { query = "" }
+                    if !query.isEmpty {
+                        Button { query = "" } label: {
+                            Image(systemName: "xmark.circle.fill").font(.system(size: 11)).foregroundColor(p.textTertiary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Suche leeren")
+                    }
+                }
+                .padding(.horizontal, 10).frame(height: 30)
+                .background(RoundedRectangle(cornerRadius: 8).fill(p.list))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.separator))
+                .onChange(of: query) { search($0) }
+                if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                    // Solange gesucht wird, stehen die Treffer anstelle von „Als Nächstes“.
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(hits.isEmpty ? "Keine Treffer" : hits.count == 1 ? "1 Treffer" : "\(hits.count) Treffer")
+                            .font(Fonts.ui(15, .semibold)).foregroundColor(p.textPrimary).padding(.bottom, 4)
+                        let now = Int64(Date().timeIntervalSince1970)
+                        ForEach(Array(hits.enumerated()), id: \.offset) { _, ev in
+                            AgendaRow(event: ev, palette: p, detail: Self.hitDetail(ev)) { Task { await app.openEvent(ev) } }
+                                .opacity(ev.end < now ? 0.6 : 1)
+                        }
+                    }
+                } else {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Als Nächstes").font(Fonts.ui(15, .semibold)).foregroundColor(p.textPrimary).padding(.bottom, 4)
                     if agenda.isEmpty {
@@ -177,9 +212,10 @@ struct CalendarView: View {
                                 .foregroundColor(title == "Heute" ? p.accent : p.textTertiary)
                                 .padding(.top, 10).padding(.bottom, 2)
                         case let .event(ev):
-                            AgendaRow(event: ev, palette: p) { Task { await app.editEvent(ev.id) } }
+                            AgendaRow(event: ev, palette: p) { Task { await app.openEvent(ev) } }
                         }
                     }
+                }
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Kalender").font(Fonts.ui(15, .semibold)).foregroundColor(p.textPrimary).padding(.bottom, 6)
@@ -196,6 +232,22 @@ struct CalendarView: View {
         }
         .background(RoundedRectangle(cornerRadius: 12).fill(p.surface))
         .frame(maxHeight: .infinity)
+    }
+
+    /// Zeile unter dem Titel eines Treffers: wann, wie oft, wo.
+    private static func hitDetail(_ ev: CalendarEvent) -> String {
+        [ev.whenLabel, ev.repeatLabel, ev.location].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    private func search(_ text: String) {
+        let q = text.trimmingCharacters(in: .whitespaces)
+        searchRound += 1
+        let round = searchRound
+        guard !q.isEmpty else { hits = []; return }
+        Task {
+            let found = (try? await AppCore.run { try $0.searchEvents(query: q, limit: 40) }) ?? []
+            if round == searchRound { hits = found }
+        }
     }
 
     private enum AgendaItem {
@@ -285,7 +337,7 @@ struct EventChip: View {
     var body: some View {
         let p = palette
         let solid = event.allDay
-        Button { Task { await AppModel.shared.editEvent(event.id) } } label: {
+        Button { Task { await AppModel.shared.openEvent(event) } } label: {
             HStack(spacing: 5) {
                 if !solid {
                     RoundedRectangle(cornerRadius: 1.5).fill(Color(hex: event.color)).frame(width: 3).padding(.vertical, 2)
@@ -311,6 +363,8 @@ struct EventChip: View {
 private struct AgendaRow: View {
     let event: CalendarEvent
     let palette: Palette
+    /// Eigene zweite Zeile (für Suchtreffer), sonst Uhrzeit und Ort.
+    var detail: String? = nil
     let action: () -> Void
     @State private var hover = false
 
@@ -321,8 +375,8 @@ private struct AgendaRow: View {
                 RoundedRectangle(cornerRadius: 2).fill(Color(hex: event.color)).frame(width: 4).padding(.vertical, 3)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(event.title).font(Fonts.ui(13, .semibold)).foregroundColor(p.textPrimary).lineLimit(1)
-                    Text(event.location.isEmpty ? event.timeLabel : "\(event.timeLabel) · \(event.location)")
-                        .font(Fonts.ui(12)).foregroundColor(p.textSecondary).lineLimit(1)
+                    Text(detail ?? (event.location.isEmpty ? event.timeLabel : "\(event.timeLabel) · \(event.location)"))
+                        .font(Fonts.ui(12)).foregroundColor(p.textSecondary).lineLimit(detail == nil ? 1 : 2)
                 }
                 Spacer(minLength: 0)
             }
@@ -455,15 +509,17 @@ struct EventSheet: View {
         (.everyTwoWeeks, "Alle zwei Wochen"), (.monthly, "Jeden Monat"), (.yearly, "Jedes Jahr"),
     ]
 
-    private var existing: Bool { draft.id != 0 }
+    private var existing: Bool { draft.id != 0 || single }
+    /// Ein einzelner Termin aus einer Serie: ohne Wiederholung und Kalenderwahl, Teilnehmer nur zum Lesen.
+    private var single: Bool { draft.seriesId != 0 }
     private static let german = Locale(identifier: "de_DE")
 
     var body: some View {
         let p = app.modePalette
         // Mit Teilnehmern geht beim Speichern die Einladung (oder die Änderung) per Mail hinaus.
-        let invites = draft.canInvite && !attendees.isEmpty
-        DialogFrame(title: existing ? "Termin" : "Neuer Termin", width: 560, primary: invites ? "Speichern und senden" : "Speichern",
-                    extra: existing ? (draft.repeat == .none ? "Löschen" : "Serie löschen") : nil,
+        let invites = draft.canInvite && !attendees.isEmpty && !single
+        DialogFrame(title: single ? "Einzelner Termin einer Serie" : existing ? "Termin" : "Neuer Termin", width: 560, primary: invites ? "Speichern und senden" : "Speichern",
+                    extra: existing ? (single || draft.repeat == .none ? "Löschen" : "Serie löschen") : nil,
                     onExtra: { Task { await delete() } },
                     onPrimary: { Task { await save() } }, onCancel: { app.sheet = nil }) {
             VStack(alignment: .leading, spacing: 14) {
@@ -485,6 +541,7 @@ struct EventSheet: View {
                     .labelsHidden().frame(width: 190)
                 }
                 labeled("Ort") { TextField("Wo findet es statt?", text: $location).textFieldStyle(.roundedBorder) }
+                if !single {
                 HStack(alignment: .top, spacing: 16) {
                     labeled("Wiederholung") {
                         Picker("", selection: $rule) {
@@ -501,6 +558,7 @@ struct EventSheet: View {
                         }
                         .labelsHidden().frame(width: 230)
                     }
+                }
                 }
                 attendeeSection(p)
                 labeled("Notizen") {
@@ -537,7 +595,8 @@ struct EventSheet: View {
 
     @ViewBuilder
     private func attendeeSection(_ p: Palette) -> some View {
-        if draft.canInvite || !attendees.isEmpty {
+        let canInvite = draft.canInvite && !single
+        if canInvite || !attendees.isEmpty {
             labeled("Teilnehmer") {
                 VStack(alignment: .leading, spacing: 4) {
                     if !draft.organizer.isEmpty {
@@ -553,7 +612,7 @@ struct EventSheet: View {
                                 Text(person.statusLabel).font(Fonts.ui(11.5))
                                     .foregroundColor(person.status == "accepted" ? Color(hex: "#22A06B") : person.status == "declined" ? p.danger : p.textSecondary)
                             }
-                            if draft.canInvite {
+                            if canInvite {
                                 Button { attendees.removeAll { $0.email == person.email } } label: {
                                     Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)).foregroundColor(p.textSecondary)
                                         .frame(width: 20, height: 20).contentShape(Rectangle())
@@ -566,7 +625,7 @@ struct EventSheet: View {
                         .padding(.horizontal, 8).frame(height: 26)
                         .background(RoundedRectangle(cornerRadius: 6).fill(p.surface))
                     }
-                    if draft.canInvite {
+                    if canInvite {
                         TextField("Name oder Mailadresse, dann Eingabetaste", text: $newAttendee)
                             .textFieldStyle(.roundedBorder)
                             .onChange(of: newAttendee) { suggest($0) }
@@ -685,9 +744,16 @@ struct EventSheet: View {
     }
 
     private func delete() async {
-        let id = draft.id
+        let id = draft.id, series = draft.seriesId, original = draft.start
         do {
-            let outcome = try await AppCore.run { try $0.deleteEventAndCancel(eventId: id) }
+            // Ein noch nie geänderter Einzeltermin hat keine eigene Nummer: Er wird aus der Serie gestrichen.
+            let outcome: SendOutcome = try await AppCore.run { e in
+                if id == 0 && series != 0 {
+                    try e.deleteOccurrence(eventId: series, start: original)
+                    return SendOutcome(message: "", warning: "")
+                }
+                return try e.deleteEventAndCancel(eventId: id)
+            }
             app.sheet = nil
             app.calendarVersion += 1
             app.showOutcome(outcome)

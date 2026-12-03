@@ -167,7 +167,7 @@ private struct TimedBlock: View {
     var body: some View {
         let p = palette
         let color = Color(hex: event.color)
-        Button { Task { await AppModel.shared.editEvent(event.id) } } label: {
+        Button { Task { await AppModel.shared.openEvent(event) } } label: {
             HStack(spacing: 0) {
                 Rectangle().fill(color).frame(width: 3)
                 VStack(alignment: .leading, spacing: 1) {

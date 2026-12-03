@@ -371,6 +371,9 @@ final class AppModel: ObservableObject {
         case "calendar":
             _ = try? await AppCore.run { try $0.setUiState(key: "calendar_mode", value: "month") }
             navigate("calendar")
+        case "calsearch":
+            CalendarView.testQuery = "Team"
+            navigate("calendar")
         case "reminder":
             navigate("calendar")
             reminders = [Reminder(eventId: 1, start: 0, title: "Baubesprechung Neubau Kita", whenLabel: "Heute, 10:00 – 11:00",
@@ -861,6 +864,30 @@ final class AppModel: ObservableObject {
     }
 
     /// Termin öffnen (oder einen neuen ab `start`, Unix-Zeit).
+    /// Klick auf einen Termin. Gehört er zu einer Serie, erst fragen: nur dieser oder die ganze Serie.
+    func openEvent(_ event: CalendarEvent) async {
+        guard event.series else {
+            await editEvent(event.id)
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "Termin einer Serie"
+        alert.informativeText = "„\(event.title)“ wiederholt sich. Was möchtest du ändern?"
+        alert.addButton(withTitle: "Nur diesen Termin")
+        alert.addButton(withTitle: "Ganze Serie")
+        alert.addButton(withTitle: "Abbrechen")
+        let answer = alert.runModal()
+        if answer == .alertThirdButtonReturn { return }
+        let id = event.id, start = event.start, single = answer == .alertFirstButtonReturn
+        do {
+            let draft = try await AppCore.run { e in single ? try e.editOccurrence(eventId: id, start: start) : try e.editSeries(eventId: id) }
+            sheet = .event(draft)
+        } catch {
+            Log.write("Serientermin öffnen: \(error.text)")
+            showMessage(error.text)
+        }
+    }
+
     func editEvent(_ eventId: Int64, start: Int64 = 0) async {
         do {
             let draft = try await AppCore.run { e in eventId != 0 ? try e.editEvent(eventId: eventId) : try e.newEvent(start: start) }

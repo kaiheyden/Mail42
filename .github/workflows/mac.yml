@@ -72,6 +72,7 @@ jobs:
           shot kalender-woche --view=week --theme=light --no-intro
           shot kalender-tag --view=day --theme=light --no-intro
           shot erinnerung --view=reminder --theme=light --no-intro
+          shot kalender-suche --view=calsearch --theme=light --no-intro
           shot teilnehmer --view=attendees --theme=light --no-intro
           shot kalender-dunkel --view=calendar --theme=dark --no-intro
           shot kontakte --view=contacts --theme=light --no-intro

@@ -85,7 +85,7 @@ fun snapshotOf(view: View): ImageBitmap? = runCatching {
  * Knopf für Big Thought auf der Startseite: ein kleiner orangener Gedankenkern mit einer Umlaufbahn.
  */
 @Composable
-fun BigThoughtButton(model: AppModel, onBlack: Boolean = false) {
+fun BigThoughtButton(model: AppModel, onBlack: Boolean = false, large: Boolean = false) {
     val view = androidx.compose.ui.platform.LocalView.current
     val t = rememberInfiniteTransition(label = "bt")
     val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(5200, easing = LinearEasing)), label = "spin")
@@ -96,8 +96,8 @@ fun BigThoughtButton(model: AppModel, onBlack: Boolean = false) {
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BigThoughtMark(Modifier.size(24.dp), spin, breathe)
-        T("Big Thought", size = 12.5f, color = if (onBlack) Color.White.copy(alpha = 0.85f) else P.text2, weight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+        BigThoughtMark(Modifier.size(if (large) 36.dp else 24.dp), spin, breathe)
+        T("Big Thought", size = if (large) 16f else 12.5f, color = if (onBlack) Color.White.copy(alpha = 0.85f) else if (large) P.text else P.text2, weight = if (large) FontWeight.SemiBold else FontWeight.Medium, modifier = Modifier.padding(start = if (large) 9.dp else 6.dp), maxLines = 1)
     }
 }
 

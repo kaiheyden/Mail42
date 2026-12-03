@@ -323,8 +323,9 @@ class AppModel : ViewModel() {
 
     /** Nach dem Start-Knopf direkt zu den Mails (ohne Konto bleibt es beim Willkommen). */
     fun finishIntro() {
+        // Nach dem Startbild geht es immer zuerst auf die Startseite mit den Kacheln.
         if (screen is Screen.Intro) stack.removeAt(stack.lastIndex)
-        if (screen is Screen.Home && accounts.isNotEmpty()) openMailbox("all-inboxes")
+        if (screen !is Screen.Home && accounts.isNotEmpty()) { stack.clear(); stack.add(Screen.Home) }
     }
 
     /** Das Spiel hinter der 42 gibt es nur im Panik-Modus. */

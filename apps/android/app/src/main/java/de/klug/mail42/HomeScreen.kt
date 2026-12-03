@@ -131,18 +131,16 @@ fun OrbitLogo(active: Boolean, size: Dp = 30.dp, color: Color = P.text, onClick:
     }
 }
 
-/** Kopfzeile der App: Logo, Schriftzug, Stand des Abgleichs. */
+/** Kopfzeile der Startseite: Big Thought links, Abgleichen und Einstellungen rechts. */
 @Composable
 fun BrandBar(model: AppModel, actions: @Composable () -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OrbitLogo(model.syncing) { model.openGame() }
-        Column(Modifier.padding(start = 10.dp).weight(1f)) {
-            T("MAIL42", size = 13f, family = Fonts.wordmark, weight = FontWeight.Medium, spacing = 2.5.sp, maxLines = 1)
-            T(model.status, size = 11.5f, color = P.text3, maxLines = 1)
-        }
+        // Links sitzt Big Thought, etwas größer; rechts nur Abgleichen und Einstellungen.
+        BigThoughtButton(model, large = true)
+        Spacer(Modifier.weight(1f))
         actions()
     }
 }
@@ -154,7 +152,6 @@ fun HomeScreen(model: AppModel) {
     val home = model.home
     Column(Modifier.fillMaxSize().background(p.background)) {
         BrandBar(model) {
-            BigThoughtButton(model)
             IconButton(onClick = { model.sync() }) { Icon(Icons.Outlined.Refresh, "Abgleichen", tint = p.text2) }
             IconButton(onClick = { model.go(Screen.Settings) }) { Icon(Icons.Outlined.Settings, "Einstellungen", tint = p.text2) }
         }

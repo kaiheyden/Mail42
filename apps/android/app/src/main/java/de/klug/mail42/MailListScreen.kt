@@ -856,7 +856,7 @@ private fun AccountSheet(model: AppModel, open: Boolean, onClose: () -> Unit) {
                     val glow = brandColor(a)
                     val shape = RoundedCornerShape(18.dp)
                     Column(
-                        Modifier.width(168.dp)
+                        Modifier.width(196.dp)
                             .then(if (selected) Modifier.drawBehind {
                                 drawRoundRect(
                                     androidx.compose.ui.graphics.Brush.radialGradient(listOf(glow.copy(alpha = 0.35f), Color.Transparent), center = Offset(size.width * 0.2f, size.height * 0.2f), radius = size.width),
@@ -885,7 +885,7 @@ private fun AccountSheet(model: AppModel, open: Boolean, onClose: () -> Unit) {
                 }
                 val dashed = RoundedCornerShape(18.dp)
                 Column(
-                    Modifier.width(150.dp).clip(dashed).border(1.dp, Color.White.copy(alpha = 0.18f), dashed)
+                    Modifier.width(184.dp).clip(dashed).border(1.dp, Color.White.copy(alpha = 0.18f), dashed)
                         .clickable { onClose(); model.go(Screen.AddAccount) }.padding(16.dp),
                 ) {
                     Icon(Icons.Outlined.Add, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(30.dp))

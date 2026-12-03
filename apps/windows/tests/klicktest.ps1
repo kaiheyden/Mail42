@@ -48,11 +48,20 @@ public static class M42Input {
         SetCursorPos(x, y);
         Thread.Sleep(600);
         mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+        // Echte Bewegungen: Nur den Zeiger zu versetzen, kommt bei gedrückter Taste nicht als Bewegung an.
+        int doneX = 0, doneY = 0;
         for (int i = 1; i <= 12; i++) {
             Thread.Sleep(30);
-            SetCursorPos(x + dx * i / 12, y + dy * i / 12);
-            mouse_event(0x0001, 0, 0, 0, UIntPtr.Zero);
+            int stepX = dx * i / 12 - doneX, stepY = dy * i / 12 - doneY;
+            doneX += stepX; doneY += stepY;
+            mouse_event(0x0001, unchecked((uint)stepX), unchecked((uint)stepY), 0, UIntPtr.Zero);
         }
+        // Genau auf das Ziel setzen und noch einmal leicht wackeln, falls Windows die Schritte beschleunigt hat.
+        Thread.Sleep(60);
+        SetCursorPos(x + dx, y + dy);
+        mouse_event(0x0001, 1, 0, 0, UIntPtr.Zero);
+        Thread.Sleep(40);
+        mouse_event(0x0001, unchecked((uint)-1), 0, 0, UIntPtr.Zero);
         Thread.Sleep(250);
         mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
     }

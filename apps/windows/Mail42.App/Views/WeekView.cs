@@ -300,7 +300,12 @@ public sealed class WeekView
         }), true);
         block.PointerCaptureLost += (_, _) =>
         {
-            if (pressed) Reset();
+            // Der Knopf gibt die Maus beim Loslassen selbst frei, noch bevor das Loslassen hier ankommt.
+            // Deshalb erst danach aufräumen: Nur wenn dann noch gezogen wird, ging die Maus wirklich verloren.
+            block.DispatcherQueue.TryEnqueue(() =>
+            {
+                if (pressed) Reset();
+            });
         };
         block.PointerCanceled += (_, _) => Reset();
     }

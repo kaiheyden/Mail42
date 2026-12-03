@@ -1128,6 +1128,61 @@ try {
         Need (Wait-For { $n = @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "CalEvent_*" }).Count; if ($n -ge $chips.Count) { $true } } 6) "Nach dem Einblenden von 'Team' fehlen Termine" | Out-Null
     }
 
+    Test "Kalender: Woche und Tag mit Stundenraster" {
+        function Week-Events { return , @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "WeekEvent_*" }) }
+        function Week-Days { return , @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "WeekDay_*" }) }
+        function Cal-Title { $t = Find-One (ById "CalendarTitle") $script:Main; if ($t) { Name-Of $t } else { "" } }
+        Open-Nav "calendar"
+        Need (Wait-For { if ((Cal-Title) -ne "") { $true } } 10) "Der Kalender zeigt keinen Monat" | Out-Null
+        $month = Cal-Title
+        try {
+            # Woche: sieben Tage, der Beispieltermin von heute steht im Raster.
+            Click (Need (Find-One (ById "CalendarModeWeek") $script:Main) "Im Kalender fehlt 'Woche'")
+            Need (Wait-For { if ((Week-Days).Count -eq 7) { $true } } 8) "Die Wochenansicht zeigt keine sieben Tage" | Out-Null
+            $week = Cal-Title
+            if ($week -eq $month -or $week -notlike "*–*") { throw "Die Wochenansicht hat keinen Wochentitel: '$week'" }
+            $lunch = Need (Wait-For { Week-Events | Where-Object { $_.Current.Name -like "Mittag mit Thomas*" } | Select-Object -First 1 } 8) "In der Woche fehlt der Beispieltermin von heute"
+            Start-Sleep -Milliseconds 600
+            Save-Shot "kalender-woche.png"
+            # Ein Klick auf den Termin öffnet ihn.
+            Click $lunch
+            Need (Wait-For { $f = Find-One (ById "EventTitle") $script:Main; if ($f -and $f.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -eq "Mittag mit Thomas") { $f } } 8) "Der Termin lässt sich aus der Woche nicht öffnen" | Out-Null
+            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main) "Im Termin-Dialog fehlt 'Abbrechen'")
+            Need (Wait-For { if (-not (Find-One (ById "EventTitle") $script:Main)) { $true } } 6) "Der Termin-Dialog schließt sich nicht" | Out-Null
+            # Blättern und zurück zu heute.
+            Click (Need (Find-One (ById "CalendarNext") $script:Main) "Im Kalender fehlt 'Nächste Woche'")
+            Need (Wait-For { $t = Cal-Title; if ($t -ne "" -and $t -ne $week) { $true } } 6) "Die Woche blättert nicht weiter" | Out-Null
+            Click (Need (Find-One (ById "CalendarToday") $script:Main) "Im Kalender fehlt 'Heute'")
+            Need (Wait-For { if ((Cal-Title) -eq $week) { $true } } 6) "'Heute' führt nicht zur aktuellen Woche zurück" | Out-Null
+
+            # Tag: ein einzelner Tag, wieder mit dem Termin von heute.
+            Click (Need (Find-One (ById "CalendarModeDay") $script:Main) "Im Kalender fehlt 'Tag'")
+            Need (Wait-For { if ((Week-Days).Count -eq 1) { $true } } 8) "Die Tagesansicht zeigt nicht genau einen Tag" | Out-Null
+            Need (Wait-For { Week-Events | Where-Object { $_.Current.Name -like "Mittag mit Thomas*" } | Select-Object -First 1 } 8) "Am Tag fehlt der Beispieltermin von heute" | Out-Null
+            $day = Cal-Title
+            Start-Sleep -Milliseconds 600
+            Save-Shot "kalender-tag.png"
+            Click (Need (Find-One (ById "CalendarNext") $script:Main) "Im Kalender fehlt 'Nächster Tag'")
+            Need (Wait-For { $t = Cal-Title; if ($t -ne "" -and $t -ne $day) { $true } } 6) "Der Tag blättert nicht weiter" | Out-Null
+
+            # Aus der Woche führt die Zahl über einem Tag in genau diesen Tag.
+            Click (Need (Find-One (ById "CalendarModeWeek") $script:Main) "Im Kalender fehlt 'Woche'")
+            Need (Wait-For { if ((Week-Days).Count -eq 7) { $true } } 8) "Zurück in die Woche geht es nicht" | Out-Null
+            $first = (Week-Days)[0]
+            $label = $first.Current.Name
+            Click $first
+            Need (Wait-For { if ((Week-Days).Count -eq 1 -and (Cal-Title) -eq $label) { $true } } 8) "Der Klick auf die Zahl eines Tages zeigt nicht diesen Tag ('$label')" | Out-Null
+        }
+        finally {
+            # Die späteren Tests erwarten den Monat.
+            $back = Find-One (ById "CalendarModeMonth") $script:Main
+            if ($back) { Click $back }
+        }
+        Need (Wait-For { if (@($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "CalDay_*" }).Count -eq 42) { $true } } 8) "Zurück in den Monat geht es nicht" | Out-Null
+        Click (Need (Find-One (ById "CalendarToday") $script:Main) "Im Kalender fehlt 'Heute'")
+        Need (Wait-For { if ((Cal-Title) -eq $month) { $true } } 6) "Nach Woche und Tag steht der Kalender nicht wieder im aktuellen Monat" | Out-Null
+    }
+
     Test "Kalender und Kontakte: Server verbinden zeigt klare Meldungen" {
         function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
         Open-Nav "calendar"

@@ -14,7 +14,8 @@ use rusqlite::{params, OptionalExtension};
 
 use crate::error::{Mail42Error, Result};
 use crate::model::{
-    AgendaDay, CalendarDay, CalendarEvent, CalendarInfo, CalendarMonth, EventDraft, RepeatRule,
+    AgendaDay, CalendarDay, CalendarEvent, CalendarInfo, CalendarMonth, CalendarWeek, EventDraft,
+    RepeatRule, TimedEvent, WeekDay,
 };
 use crate::store::Store;
 
@@ -249,6 +250,11 @@ fn local_naive(ts: i64) -> NaiveDateTime {
         .single()
         .map(|d| d.naive_local())
         .unwrap_or_else(|| utc_naive(ts))
+}
+
+/// Der Tag (Ortszeit), an dem dieser Zeitpunkt liegt.
+pub(crate) fn local_day(ts: i64) -> NaiveDate {
+    local_naive(ts).date()
 }
 
 fn utc_naive(ts: i64) -> NaiveDateTime {
@@ -1391,6 +1397,190 @@ pub(crate) fn agenda(store: &Store, days: u32, today: NaiveDate) -> Result<Vec<A
         .collect())
 }
 
+const MONTHS_SHORT: [&str; 12] = [
+    "Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sep.", "Okt.", "Nov.", "Dez.",
+];
+
+/// Legt die Termine eines Tages nebeneinander, wo sie sich überschneiden. Erwartet sie nach Beginn sortiert.
+fn lay_out(timed: &mut [TimedEvent]) {
+    let mut group_start = 0;
+    let mut group_end = 0u32;
+    // Wann die jeweilige Spalte wieder frei ist.
+    let mut free_at: Vec<u32> = Vec::new();
+    for i in 0..timed.len() {
+        if i > group_start && timed[i].start_minute >= group_end {
+            let lanes = free_at.len() as u32;
+            for t in &mut timed[group_start..i] {
+                t.lanes = lanes;
+            }
+            group_start = i;
+            free_at.clear();
+            group_end = 0;
+        }
+        let start = timed[i].start_minute;
+        let lane = match free_at.iter().position(|end| *end <= start) {
+            Some(lane) => lane,
+            None => {
+                free_at.push(0);
+                free_at.len() - 1
+            }
+        };
+        free_at[lane] = timed[i].end_minute;
+        timed[i].lane = lane as u32;
+        group_end = group_end.max(timed[i].end_minute);
+    }
+    let lanes = free_at.len() as u32;
+    for t in &mut timed[group_start..] {
+        t.lanes = lanes;
+    }
+}
+
+/// Die Wochen- oder Tagesansicht. `days` = 1: genau dieser Tag. Sonst die Woche ab Montag, in der `start`
+/// liegt, mit so vielen Tagen (5 = Arbeitswoche, 7 = ganze Woche).
+pub(crate) fn week(
+    store: &Store,
+    start: NaiveDate,
+    days: u32,
+    now: NaiveDateTime,
+) -> Result<CalendarWeek> {
+    let days = days.clamp(1, 7) as i64;
+    let (first, step) = if days == 1 {
+        (start, 1)
+    } else {
+        (
+            start - Duration::days(start.weekday().num_days_from_monday() as i64),
+            7,
+        )
+    };
+    let end = first + Duration::days(days);
+    let today = now.date();
+    let mut list: Vec<WeekDay> = (0..days)
+        .map(|i| {
+            let d = first + Duration::days(i);
+            WeekDay {
+                date_key: date_key(d),
+                day: d.day(),
+                weekday: WEEKDAYS_SHORT[d.weekday().num_days_from_monday() as usize].into(),
+                label: day_label(d),
+                today: d == today,
+                weekend: d.weekday().num_days_from_monday() >= 5,
+                start: local_ts(midnight(d)),
+                all_day: Vec::new(),
+                timed: Vec::new(),
+            }
+        })
+        .collect();
+    let (mut first_minute, mut last_minute) = (7 * 60, 19 * 60);
+    for st in candidates(store, first, end)? {
+        for (begin, finish) in occurrences(&st.ev, first, end) {
+            let view = event_view(&st, begin, finish);
+            for (i, day) in list.iter_mut().enumerate() {
+                let d = first + Duration::days(i as i64);
+                let (day_start, day_end) = (midnight(d), midnight(d) + Duration::days(1));
+                if st.ev.all_day {
+                    if d >= begin.date() && d <= last_day(begin, finish) {
+                        day.all_day.push(view.clone());
+                    }
+                    continue;
+                }
+                // Ein Termin ohne Dauer zählt an seinem Tag, sonst muss er in den Tag hineinreichen.
+                let touches = if finish > begin {
+                    begin < day_end && finish > day_start
+                } else {
+                    begin >= day_start && begin < day_end
+                };
+                if !touches {
+                    continue;
+                }
+                // Deckt ein Termin den ganzen Tag ab, gehört er in die Zeile oben, nicht als Balken über 24 Stunden.
+                if begin <= day_start && finish >= day_end {
+                    day.all_day.push(view.clone());
+                    continue;
+                }
+                let from = (begin.max(day_start) - day_start)
+                    .num_minutes()
+                    .clamp(0, 1425) as u32;
+                let to = (finish.min(day_end) - day_start)
+                    .num_minutes()
+                    .clamp(0, 1440) as u32;
+                let to = to.max(from + 15).min(1440);
+                // Nur echter Beginn und echtes Ende erweitern den Bereich, nicht der Schnitt um Mitternacht.
+                if begin >= day_start {
+                    first_minute = first_minute.min(from / 60 * 60);
+                }
+                if finish <= day_end {
+                    last_minute = last_minute.max(to.div_ceil(60) * 60);
+                }
+                day.timed.push(TimedEvent {
+                    event: view.clone(),
+                    start_minute: from,
+                    end_minute: to,
+                    lane: 0,
+                    lanes: 1,
+                });
+            }
+        }
+    }
+    for day in &mut list {
+        day.all_day
+            .sort_by(|a, b| (a.start, a.title.as_str()).cmp(&(b.start, b.title.as_str())));
+        day.timed.sort_by(|a, b| {
+            (
+                a.start_minute,
+                std::cmp::Reverse(a.end_minute),
+                a.event.title.as_str(),
+            )
+                .cmp(&(
+                    b.start_minute,
+                    std::cmp::Reverse(b.end_minute),
+                    b.event.title.as_str(),
+                ))
+        });
+        lay_out(&mut day.timed);
+    }
+    let last = end - Duration::days(1);
+    let title = if days == 1 {
+        day_label(first)
+    } else if first.month() == last.month() {
+        format!(
+            "{}. – {}. {} {}",
+            first.day(),
+            last.day(),
+            MONTHS[last.month0() as usize],
+            last.year()
+        )
+    } else if first.year() == last.year() {
+        format!(
+            "{}. {} – {}. {} {}",
+            first.day(),
+            MONTHS_SHORT[first.month0() as usize],
+            last.day(),
+            MONTHS_SHORT[last.month0() as usize],
+            last.year()
+        )
+    } else {
+        format!(
+            "{}. {} {} – {}. {} {}",
+            first.day(),
+            MONTHS_SHORT[first.month0() as usize],
+            first.year(),
+            last.day(),
+            MONTHS_SHORT[last.month0() as usize],
+            last.year()
+        )
+    };
+    Ok(CalendarWeek {
+        title,
+        week: first.iso_week().week(),
+        prev_start: local_ts(midnight(first - Duration::days(step))),
+        next_start: local_ts(midnight(first + Duration::days(step))),
+        days: list,
+        first_minute,
+        last_minute,
+        now_minute: now.hour() * 60 + now.minute(),
+    })
+}
+
 // ---------- Bearbeiten ----------
 
 /// Ein leerer Termin: eine Stunde ab `start`, oder ab der nächsten vollen Stunde.
@@ -2061,6 +2251,90 @@ BEGIN:VEVENT\nUID:3\nDTSTART;VALUE=DATE:20261231\nEND:VEVENT\n",
             "FREQ=DAILY",
         );
         assert_eq!(occurrences(&old, d(2026, 12, 1), d(2026, 12, 8)).len(), 7);
+    }
+
+    #[test]
+    fn week_view_lays_events_side_by_side() {
+        let store = Store::open_in_memory().unwrap();
+        let cal = local_calendar(&store).unwrap();
+        let add = |uid: &str, day: u32, h: u32, m: u32, minutes: i64| {
+            let mut e = ev(d(2026, 12, day).and_hms_opt(h, m, 0).unwrap(), minutes, "");
+            e.uid = uid.into();
+            e.title = uid.into();
+            put(&store, cal, &e, "", "", "", false).unwrap();
+        };
+        add("lang", 3, 9, 0, 120); // 09:00–11:00
+        add("kurz", 3, 9, 30, 30); // 09:30–10:00, neben „lang“
+        add("danach", 3, 10, 0, 60); // 10:00–11:00, wieder in der zweiten Spalte
+        add("allein", 3, 14, 0, 5); // sehr kurz: bekommt 15 Minuten
+        add("nachts", 4, 22, 0, 240); // 22:00 bis 02:00 am Folgetag
+        add("früh", 1, 5, 30, 60);
+        let free = Ev {
+            uid: "frei".into(),
+            title: "Betriebsausflug".into(),
+            start: midnight(d(2026, 12, 2)).and_utc().timestamp(),
+            end: midnight(d(2026, 12, 4)).and_utc().timestamp(),
+            all_day: true,
+            ..Ev::default()
+        };
+        put(&store, cal, &free, "", "", "", false).unwrap();
+
+        let now = d(2026, 12, 3).and_hms_opt(8, 15, 0).unwrap();
+        let w = week(&store, d(2026, 12, 3), 7, now).unwrap();
+        assert_eq!(w.title, "30. Nov. – 6. Dez. 2026");
+        assert_eq!(w.week, 49);
+        assert_eq!(w.days.len(), 7);
+        assert_eq!(w.days[0].date_key, "2026-11-30");
+        assert_eq!(w.now_minute, 8 * 60 + 15);
+        assert_eq!(local_day(w.prev_start), d(2026, 11, 23));
+        assert_eq!(local_day(w.next_start), d(2026, 12, 7));
+        assert_eq!((w.first_minute, w.last_minute), (5 * 60, 19 * 60));
+
+        let thu = &w.days[3];
+        assert!(thu.today);
+        assert_eq!(thu.weekday, "Do");
+        let places: Vec<(&str, u32, u32, u32, u32)> = thu
+            .timed
+            .iter()
+            .map(|t| {
+                (
+                    t.event.title.as_str(),
+                    t.start_minute,
+                    t.end_minute,
+                    t.lane,
+                    t.lanes,
+                )
+            })
+            .collect();
+        assert_eq!(
+            places,
+            vec![
+                ("lang", 540, 660, 0, 2),
+                ("kurz", 570, 600, 1, 2),
+                ("danach", 600, 660, 1, 2),
+                ("allein", 840, 855, 0, 1),
+            ]
+        );
+        // Ganztägig: Mittwoch und Donnerstag, nicht mehr am Freitag.
+        assert_eq!(w.days[2].all_day.len(), 1);
+        assert_eq!(thu.all_day[0].title, "Betriebsausflug");
+        assert!(w.days[4].all_day.is_empty());
+        // Über Mitternacht: am Freitag bis 24 Uhr, am Samstag ab 0 Uhr.
+        let fri = &w.days[4].timed[0];
+        assert_eq!((fri.start_minute, fri.end_minute), (1320, 1440));
+        let sat = &w.days[5].timed[0];
+        assert_eq!((sat.start_minute, sat.end_minute), (0, 120));
+
+        // Tagesansicht und Arbeitswoche.
+        let day = week(&store, d(2026, 12, 3), 1, now).unwrap();
+        assert_eq!(day.title, "Donnerstag, 3. Dezember 2026");
+        assert_eq!(day.days.len(), 1);
+        assert_eq!(day.days[0].timed.len(), 4);
+        assert_eq!(local_day(day.next_start), d(2026, 12, 4));
+        let work = week(&store, d(2026, 12, 12), 5, now).unwrap();
+        assert_eq!(work.title, "7. – 11. Dezember 2026");
+        assert_eq!(work.days.len(), 5);
+        assert_eq!((work.first_minute, work.last_minute), (7 * 60, 19 * 60));
     }
 
     #[test]

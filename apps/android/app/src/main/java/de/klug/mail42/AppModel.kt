@@ -56,6 +56,8 @@ data class LaunchOptions(
     val theme: String = "",
     /** Nur für Bildschirmfotos: Dichte der Liste („compact“, „medium“). */
     val density: String = "",
+    /** Nur für Bildschirmfotos: „serious“ schaltet den Seriösen Modus ein. */
+    val funMode: String = "",
     val noIntro: Boolean = false,
 )
 
@@ -134,6 +136,8 @@ class AppModel : ViewModel() {
         viewModelScope.launch {
             Core.call { e ->
                 if (options.demo && e.accounts().isEmpty()) e.addDemoAccount()
+                if (options.funMode == "serious") e.setUiState("fun_mode", "0")
+                playful = runCatching { e.uiState("fun_mode") }.getOrDefault("") != "0"
                 when (options.density) {
                     "compact" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.COMPACT))
                     "medium" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.MEDIUM))
@@ -283,6 +287,11 @@ class AppModel : ViewModel() {
     fun finishIntro() {
         if (screen is Screen.Intro) stack.removeAt(stack.lastIndex)
         if (screen is Screen.Home && accounts.isNotEmpty()) openMailbox("all-inboxes")
+    }
+
+    /** Das Spiel hinter der 42 gibt es nur im Panik-Modus. */
+    fun openGame() {
+        if (playful) go(Screen.Game)
     }
 
     fun openMailbox(key: String) {
@@ -495,6 +504,17 @@ class AppModel : ViewModel() {
         private set
 
     fun calendarChanged() { calendarVersion++ }
+
+    /** Panik-Modus (Standard) oder Seriöser Modus; gleicher Schlüssel wie auf dem Mac. */
+    var playful by mutableStateOf(true)
+        private set
+
+    fun togglePlayful() {
+        playful = !playful
+        val v = if (playful) "1" else "0"
+        viewModelScope.launch { Core.quiet("Modus") { it.setUiState("fun_mode", v) } }
+        toast(if (playful) "Panik-Modus: alles Verspielte ist an" else "Seriöser Modus: ohne Effekte")
+    }
 
     /** Monat, Woche oder Tag: bleibt beim Zurückkommen erhalten. */
     var calendarMode by mutableStateOf(CalendarMode.MONTH)

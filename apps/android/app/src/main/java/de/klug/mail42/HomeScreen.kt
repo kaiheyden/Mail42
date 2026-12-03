@@ -82,7 +82,7 @@ fun BrandBar(model: AppModel, actions: @Composable () -> Unit = {}) {
         Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OrbitLogo(model.syncing) { model.go(Screen.Game) }
+        OrbitLogo(model.syncing) { model.openGame() }
         Column(Modifier.padding(start = 10.dp).weight(1f)) {
             T("MAIL42", size = 13f, family = Fonts.wordmark, weight = FontWeight.Medium, spacing = 2.5.sp, maxLines = 1)
             T(model.status, size = 11.5f, color = P.text3, maxLines = 1)
@@ -98,6 +98,7 @@ fun HomeScreen(model: AppModel) {
     val home = model.home
     Column(Modifier.fillMaxSize().background(p.background)) {
         BrandBar(model) {
+            FunModeToggle(model)
             IconButton(onClick = { model.sync() }) { Icon(Icons.Outlined.Refresh, "Abgleichen", tint = p.text2) }
             IconButton(onClick = { model.go(Screen.Settings) }) { Icon(Icons.Outlined.Settings, "Einstellungen", tint = p.text2) }
         }
@@ -219,7 +220,7 @@ fun WelcomeScreen(model: AppModel) {
         Modifier.fillMaxSize().background(p.background).statusBarsPadding().navigationBarsPadding().padding(28.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        OrbitLogo(active = true, size = 64.dp) { model.go(Screen.Game) }
+        OrbitLogo(active = true, size = 64.dp) { model.openGame() }
         T("Willkommen bei Mail42", size = 28f, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 20.dp), lineHeight = 34.sp)
         T(
             "Füge dein E-Mail-Konto hinzu. Deine Mails werden direkt vom Server auf dieses Telefon geladen, ohne Umweg über fremde Dienste.",

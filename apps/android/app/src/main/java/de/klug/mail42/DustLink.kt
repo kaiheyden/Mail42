@@ -41,6 +41,7 @@ fun DustLink(text: String, icon: ImageVector, strong: Boolean = false, onClick: 
     // Feste Zufallswerte je Staubkorn: Lage (x, y), Flugweite, Größe.
     val grains = remember(text) { List(140) { FloatArray(4) { Random.nextFloat() } } }
     val color = if (strong) p.text else p.text2
+    val playful = LocalPlayful.current
 
     Row(
         Modifier
@@ -68,6 +69,7 @@ fun DustLink(text: String, icon: ImageVector, strong: Boolean = false, onClick: 
             }
             .clip(RoundedCornerShape(8.dp))
             .clickable(enabled = !busy) {
+                if (!playful) { onClick(); return@clickable }
                 busy = true
                 scope.launch {
                     progress.animateTo(1f, tween(620, easing = LinearEasing))

@@ -31,6 +31,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.core.view.WindowCompat
@@ -65,6 +66,7 @@ class MainActivity : ComponentActivity() {
                 view = intent.getStringExtra("view") ?: "",
                 theme = intent.getStringExtra("theme") ?: "",
                 density = intent.getStringExtra("density") ?: "",
+                funMode = intent.getStringExtra("fun") ?: "",
                 noIntro = intent.getBooleanExtra("noIntro", false),
             )
         )
@@ -152,6 +154,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
     }
 
     M42Theme(palette) {
+        CompositionLocalProvider(LocalPlayful provides model.playful) {
         Box(Modifier.fillMaxSize().background(if (screen is Screen.Intro) hex("#04060D") else palette.background)) {
             AnimatedContent(
                 targetState = screen,
@@ -161,7 +164,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
             ) { current ->
                 when (current) {
                     null -> Box(Modifier.fillMaxSize().background(hex("#04060D")))
-                    Screen.Intro -> IntroScreen(onStart = { model.finishIntro() }, onGame = { model.go(Screen.Game) })
+                    Screen.Intro -> IntroScreen(onStart = { model.finishIntro() }, onGame = { model.openGame() })
                     Screen.Welcome -> WelcomeScreen(model)
                     Screen.Home -> HomeScreen(model)
                     Screen.Mail -> MailListScreen(model)
@@ -190,6 +193,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
             model.reminders.firstOrNull()?.let { r ->
                 ReminderCard(model, r, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(12.dp))
             }
+        }
         }
     }
 }

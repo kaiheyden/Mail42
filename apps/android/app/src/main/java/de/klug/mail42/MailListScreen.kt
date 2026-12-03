@@ -318,7 +318,8 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit) {
                 Icon(Icons.Outlined.ExpandMore, "Konto oder Ordner wechseln", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(start = 4.dp).size(20.dp))
             }
             // Die 42: zeigt, wenn Deep Thought arbeitet, und führt zum Spiel.
-            OrbitLogo(model.syncing, 30.dp, color = Color.White) { model.go(Screen.Game) }
+            FunModeToggle(model, compact = true, onBlack = true)
+            OrbitLogo(model.syncing, 30.dp, color = Color.White) { model.openGame() }
             Row(
                 Modifier.padding(start = 6.dp).clip(RoundedCornerShape(10.dp))
                     .clickable { while (model.stack.size > 1) model.back(); if (model.screen !is Screen.Home) model.go(Screen.Home) }
@@ -382,7 +383,7 @@ private fun SelectionBar(model: AppModel, onMove: () -> Unit, onTeam: () -> Unit
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = { model.endSelection() }) { Icon(Icons.Outlined.Close, "Auswahl beenden", tint = p.text) }
-        T(markedText(ids.size), size = 18f, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        T(markedText(ids.size, LocalPlayful.current), size = 18f, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         IconButton(onClick = { model.archive(ids) }) { Icon(Icons.Outlined.Archive, "Archivieren", tint = p.text) }
         IconButton(onClick = { model.delete(ids) }) { Icon(Icons.Outlined.Delete, "Löschen", tint = p.text) }
         val anyUnread = rows.any { it.unread }
@@ -476,7 +477,7 @@ private fun SwipeRow(model: AppModel, row: MessageRow) {
 }
 
 /** „3 markiert“, bei 42 mit der Antwort auf alles (wie auf dem Mac). */
-fun markedText(n: Int) = if (n == 42) "42 markiert · die Antwort" else "$n markiert"
+fun markedText(n: Int, playful: Boolean = true) = if (n == 42 && playful) "42 markiert · die Antwort" else "$n markiert"
 
 /**
  * Zum Markieren ein kleines Handtuch statt eines großen Kreises (wie auf dem Mac):
@@ -585,7 +586,7 @@ fun Sidebar(model: AppModel, onPick: (String) -> Unit) {
     val p = P
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(vertical = 12.dp)) {
         Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OrbitLogo(model.syncing, 30.dp) { model.go(Screen.Game) }
+            OrbitLogo(model.syncing, 30.dp) { model.openGame() }
             T("MAIL42", size = 14f, family = Fonts.wordmark, weight = FontWeight.Medium, spacing = 2.5.sp, modifier = Modifier.padding(start = 10.dp))
         }
         val expanded = remember { mutableStateOf(setOf<String>()) }
@@ -696,9 +697,9 @@ fun MoveDialog(ids: List<Long>, onDismiss: () -> Unit, onPick: (String) -> Unit)
 @Composable
 private fun SidebarCalendar(model: AppModel, onOpen: () -> Unit) {
     val p = P
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val prefs = remember { context.getSharedPreferences("mail42", android.content.Context.MODE_PRIVATE) }
-    var days by remember { mutableStateOf(prefs.getInt("sidebarAgendaDays", 3)) }
+    // Gleicher gespeicherter Wert wie auf dem Mac: „3“ oder „7“.
+    var days by remember { mutableStateOf(if (runCatching { Core.e.uiState("sidebar_agenda_days") }.getOrDefault("") == "7") 7 else 3) }
+    val scope = rememberCoroutineScope()
     var agenda by remember { mutableStateOf<List<de.klug.mail42.core.AgendaDay>>(emptyList()) }
     LaunchedEffect(days, model.calendarVersion) {
         agenda = Core.call { it.calendarAgenda(days.toUInt()) }.getOrDefault(emptyList())
@@ -711,7 +712,7 @@ private fun SidebarCalendar(model: AppModel, onOpen: () -> Unit) {
                 T(
                     label, size = 11.5f, color = if (on) p.text else p.text3, weight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                     modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (on) p.card else Color.Transparent)
-                        .clickable { days = n; prefs.edit().putInt("sidebarAgendaDays", n).apply() }
+                        .clickable { days = n; scope.launch { Core.quiet("Kalender") { it.setUiState("sidebar_agenda_days", "$n") } } }
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }

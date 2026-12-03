@@ -2,6 +2,9 @@
 
 package de.klug.mail42
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -163,6 +166,9 @@ val LocalPalette = staticCompositionLocalOf<Palette> { error("Keine Farben geset
 /** Kurzform in den Ansichten: `P.text`. */
 val P: Palette @Composable get() = LocalPalette.current
 
+/** Panik-Modus (true, Standard) oder Seriöser Modus (false): ohne Pixelstaub, Spiel und 42-Witze. */
+val LocalPlayful = androidx.compose.runtime.compositionLocalOf { true }
+
 @Composable
 fun M42Theme(palette: Palette, content: @Composable () -> Unit) {
     // Ohne feste Farbe: Material-Bausteine (Knöpfe, Meldungen) setzen ihre eigene Textfarbe.
@@ -258,5 +264,33 @@ fun Avatar(initials: String, color: String, size: Dp = 40.dp) {
         contentAlignment = Alignment.Center,
     ) {
         T(initials, size = (size.value * 0.36f), color = Color.White, weight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+
+/**
+ * Umschalter oben in der Ecke: „Panik“ (Funken, blau) oder „Seriös“ (Aktentasche, grau). Gleicher
+ * gespeicherter Wert wie auf dem Mac (UiState „fun_mode“). compact = nur das Symbol, für enge Kopfzeilen.
+ */
+@Composable
+fun FunModeToggle(model: AppModel, compact: Boolean = false, onBlack: Boolean = false) {
+    val p = P
+    val on = model.playful
+    val blue = hex("#9DBBFF")
+    val grey = if (onBlack) Color.White.copy(alpha = 0.6f) else p.text2
+    val shape = RoundedCornerShape(50)
+    Row(
+        Modifier.padding(horizontal = 4.dp).height(26.dp).clip(shape)
+            .border(1.dp, if (on) hex("#5B8CFF").copy(alpha = 0.45f) else grey.copy(alpha = 0.35f), shape)
+            .clickable { model.togglePlayful() }
+            .padding(horizontal = if (compact) 7.dp else 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (on) Icons.Outlined.AutoAwesome else Icons.Outlined.WorkOutline,
+            if (on) "Panik-Modus, umschalten auf seriös" else "Seriöser Modus, umschalten auf Panik",
+            tint = if (on) blue else grey, modifier = Modifier.size(14.dp),
+        )
+        if (!compact) T(if (on) "Panik" else "Seriös", size = 12f, color = if (on) blue else grey, weight = FontWeight.Medium, modifier = Modifier.padding(start = 5.dp), maxLines = 1)
     }
 }

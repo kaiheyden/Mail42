@@ -110,14 +110,18 @@ fun IntroScreen(onStart: () -> Unit, onGame: () -> Unit) {
     var t by remember { mutableFloatStateOf(0f) }
     var digits by remember { mutableStateOf("00") }
     var closing by remember { mutableStateOf(false) }
+    // Seriöser Modus: dasselbe Bild, aber still – alles steht sofort da, ohne Zahlenrattern.
+    val playful = LocalPlayful.current
 
     LaunchedEffect(Unit) {
+        if (!playful) { t = 9f; digits = spec.answer; return@LaunchedEffect }
         val begin = withFrameNanos { it }
         while (true) {
             withFrameNanos { now -> t = (now - begin) / 1e9f }
         }
     }
     LaunchedEffect(Unit) {
+        if (!playful) return@LaunchedEffect
         delay(380)
         repeat(34) {
             digits = Random.nextInt(10, 100).toString()
@@ -214,7 +218,7 @@ fun IntroScreen(onStart: () -> Unit, onGame: () -> Unit) {
                 .offset { IntOffset(((cx - ring / 2) * density.density).roundToInt(), ((cy - ring * 0.33f) * density.density).roundToInt()) }
                 .scale(digitScale)
                 .alpha(phase(t, 0.38f, 0.9f, false))
-                .clickable(remember { MutableInteractionSource() }, indication = null) { if (t > 2f && !closing) onGame() },
+                .clickable(remember { MutableInteractionSource() }, indication = null) { if (playful && t > 2f && !closing) onGame() },
         )
 
         // Schriftzug und Satz
@@ -257,7 +261,7 @@ fun IntroScreen(onStart: () -> Unit, onGame: () -> Unit) {
                 Modifier.size(320.dp, 120.dp).offset(y = (-31).dp).alpha(halo)
                     .background(Brush.radialGradient(listOf(hex("#5B8CFF").copy(alpha = 0.32f), hex("#5B8CFF").copy(alpha = 0.1f), Color.Transparent))),
             )
-            StartButton("Mail42 starten", hex("#5B8CFF")) {
+            StartButton("Mail42 starten", hex("#5B8CFF"), playful) {
                 if (ready && !closing) {
                     closing = true
                     onStart()
@@ -286,7 +290,7 @@ private fun Below(top: Float, width: Float, content: @Composable () -> Unit) {
  * erst „Keine Panik“ da, dann zerfällt er von links nach rechts zu Pixelstaub, danach geht es zu den Mails.
  */
 @Composable
-private fun StartButton(label: String, glow: Color, onClick: () -> Unit) {
+private fun StartButton(label: String, glow: Color, playful: Boolean, onClick: () -> Unit) {
     val scope = rememberCoroutineScope()
     val progress = remember { Animatable(0f) }
     var busy by remember { mutableStateOf(false) }
@@ -322,6 +326,7 @@ private fun StartButton(label: String, glow: Color, onClick: () -> Unit) {
             .border(1.dp, Brush.verticalGradient(listOf(glow.copy(alpha = 0.7f), glow.copy(alpha = 0.25f))), shape)
             .clickable(enabled = !busy) {
                 busy = true
+                if (!playful) { onClick(); return@clickable }
                 scope.launch {
                     panic = true
                     delay(750)

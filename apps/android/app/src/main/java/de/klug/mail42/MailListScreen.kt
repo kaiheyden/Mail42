@@ -363,8 +363,6 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit) {
             ProviderMark(account, 20.dp)
             T(primary, size = 11f, color = Color.White.copy(alpha = 0.55f), weight = FontWeight.Medium, spacing = 2.sp, maxLines = 1,
                 modifier = Modifier.padding(start = 10.dp).weight(1f))
-            FunModeToggle(model, compact = true, onBlack = true, height = 22.dp)
-            Spacer(Modifier.width(14.dp))
             OrbitLogo(model.syncing, 22.dp, color = Color.White) { model.openGame() }
             Box(
                 Modifier.padding(start = 6.dp).clip(RoundedCornerShape(10.dp))

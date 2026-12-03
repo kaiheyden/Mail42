@@ -57,6 +57,12 @@ struct SidebarView: View {
                     ForEach(nodes) { node in
                         SidebarRow(node: node, depth: 0, palette: p)
                     }
+                    // Kalender unter den Postfächern, mit den anstehenden Terminen (3 Tage oder 1 Woche).
+                    if collapsed {
+                        SidebarRow(node: SidebarNode(id: "calendar", kind: .item, title: "Kalender", icon: "calendar", topMargin: 10), depth: 0, palette: p)
+                    } else {
+                        SidebarAgenda(palette: p).padding(.top, 14)
+                    }
                 }
                 .padding(.horizontal, 4)
             }
@@ -103,7 +109,7 @@ struct SidebarView: View {
             var flat: [String: SidebarNode] = [:]
             var order: [String] = []
             var parentOf: [String: String] = [:]
-            for item in section.items {
+            for item in section.items where item.key != "calendar" {
                 var node = SidebarNode(id: item.key, kind: .item, title: item.title, icon: symbol(item.icon), color: item.color, unread: item.unread)
                 node.droppable = item.key.hasPrefix("folder:")
                 node.kindIcon = item.icon
@@ -130,6 +136,96 @@ struct SidebarView: View {
             if let g = group, !g.children.isEmpty { result.append(g) }
         }
         return result
+    }
+}
+
+/// Kalender in der Seitenleiste: Überschrift zum Öffnen, Umschalter 3 Tage / Woche, darunter die nächsten Termine.
+struct SidebarAgenda: View {
+    let palette: Palette
+    @EnvironmentObject var app: AppModel
+    @State private var days: [AgendaDay] = []
+    @State private var span: UInt32 = 3
+    @State private var hover = false
+
+    var body: some View {
+        let p = palette
+        let selected = app.page == .calendar
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Button { app.navigate("calendar") } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "calendar").font(.system(size: 13)).frame(width: 18)
+                        Text("Kalender").font(Fonts.ui(13.5, selected ? .semibold : .regular))
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundColor(p.textPrimary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Kalender öffnen")
+                HStack(spacing: 0) {
+                    spanButton("3 T", 3, p)
+                    spanButton("Woche", 7, p)
+                }
+                .background(Capsule().fill(p.surface))
+            }
+            .padding(.leading, 12).padding(.trailing, 8)
+            .frame(height: 32)
+            .background(RoundedRectangle(cornerRadius: 6).fill(selected ? p.selection : hover ? p.hover : Color.clear))
+            .onHover { hover = $0 }
+
+            if days.allSatisfy({ $0.events.isEmpty }) {
+                Text(span == 3 ? "Keine Termine in den nächsten 3 Tagen" : "Keine Termine in den nächsten 7 Tagen")
+                    .font(Fonts.ui(12)).foregroundColor(p.textTertiary)
+                    .padding(.leading, 40).padding(.top, 4)
+            }
+            ForEach(days.filter { !$0.events.isEmpty }, id: \.dateKey) { day in
+                Text(day.title).font(Fonts.ui(11, .semibold)).foregroundColor(p.textTertiary)
+                    .padding(.leading, 40).padding(.top, 8).padding(.bottom, 2)
+                ForEach(Array(day.events.enumerated()), id: \.offset) { _, ev in
+                    Button { Task { await app.openEvent(ev) } } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 7) {
+                            Circle().fill(Color(hex: ev.color)).frame(width: 6, height: 6).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+                            Text(ev.allDay ? "ganztägig" : ev.timeLabel.components(separatedBy: "–").first ?? ev.timeLabel)
+                                .font(Fonts.ui(11.5)).foregroundColor(p.textSecondary)
+                                .frame(width: 52, alignment: .leading)
+                            Text(ev.title).font(Fonts.ui(12)).foregroundColor(p.textPrimary).lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.leading, 26).padding(.trailing, 8).frame(height: 21)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(ev.location.isEmpty ? "\(ev.title)\n\(ev.timeLabel)" : "\(ev.title)\n\(ev.timeLabel) · \(ev.location)")
+                }
+            }
+        }
+        .task(id: "\(span)-\(app.calendarVersion)-\(app.accountsVersion)") { await load() }
+        .onAppear {
+            if let saved = UInt32(AppCore.engine.uiState(key: "sidebar_agenda_days")), saved == 3 || saved == 7 { span = saved }
+        }
+    }
+
+    private func spanButton(_ label: String, _ value: UInt32, _ p: Palette) -> some View {
+        let on = span == value
+        return Button {
+            span = value
+            let text = String(value)
+            Task { await AppCore.quiet("Kalender in der Seitenleiste") { try $0.setUiState(key: "sidebar_agenda_days", value: text) } }
+        } label: {
+            Text(label).font(Fonts.ui(10.5, on ? .semibold : .regular))
+                .foregroundColor(on ? p.textPrimary : p.textTertiary)
+                .padding(.horizontal, 7).frame(height: 18)
+                .background(Capsule().fill(on ? p.list : Color.clear))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(value == 3 ? "Termine der nächsten 3 Tage" : "Termine der nächsten Woche")
+    }
+
+    private func load() async {
+        let n = span
+        days = (try? await AppCore.run { try $0.calendarAgenda(days: n) }) ?? []
     }
 }
 

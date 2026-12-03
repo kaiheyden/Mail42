@@ -134,6 +134,12 @@ final class MailListModel: ObservableObject {
 
     var selectedRows: [MailRow] { items.filter { selection.contains($0.id) } }
 
+    /// Ordner für „Verschieben nach“ im Lesebereich: die des Kontos der ersten gewählten Mail.
+    var moveTargetsForSelection: [SidebarItem] {
+        guard let first = items.first(where: { selection.contains($0.id) }) else { return [] }
+        return moveTargets[first.row.accountId] ?? []
+    }
+
     // ---------- Laden ----------
 
     /// Postfach zeigen. `search` kommt aus dem Suchfeld der Titelleiste.

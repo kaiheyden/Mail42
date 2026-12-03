@@ -21,6 +21,16 @@ type Conn = imap::Connection;
 /// Wie viele der neuesten Mails pro Ordner offline gehalten werden.
 fn keep_count(role: FolderRole) -> usize {
     match role {
+        FolderRole::Inbox | FolderRole::Sent => 5000,
+        FolderRole::Trash | FolderRole::Junk => 300,
+        _ => 3000,
+    }
+}
+
+/// Von den neuesten so vielen Mails wird beim Abgleich der ganze Inhalt geholt (für Vorschau und
+/// Suche im Text). Ältere kommen nur mit dem Kopf in die Liste, der Inhalt folgt beim Öffnen.
+fn full_count(role: FolderRole) -> usize {
+    match role {
         FolderRole::Inbox | FolderRole::Sent => 500,
         FolderRole::Trash | FolderRole::Junk => 50,
         _ => 200,
@@ -221,10 +231,28 @@ fn sync_folder(
             .into_iter()
             .collect()
     };
-    let keep: Vec<u32> = server_uids
+    // Die neuesten Mails, dazu immer alles Ungelesene und Markierte, egal wie alt.
+    let mut keep: Vec<u32> = server_uids
         .iter()
         .rev()
         .take(keep_count(role))
+        .copied()
+        .collect();
+    if server_uids.len() > keep.len() {
+        let mut extra: BTreeSet<u32> = BTreeSet::new();
+        for query in ["UNSEEN", "FLAGGED"] {
+            if let Ok(found) = session.uid_search(query) {
+                extra.extend(found);
+            }
+        }
+        let have: HashSet<u32> = keep.iter().copied().collect();
+        keep.extend(extra.into_iter().rev().filter(|u| !have.contains(u)));
+        keep.sort_unstable_by(|a, b| b.cmp(a));
+    }
+    let full_set: HashSet<u32> = server_uids
+        .iter()
+        .rev()
+        .take(full_count(role))
         .copied()
         .collect();
     let keep_set: HashSet<u32> = keep.iter().copied().collect();
@@ -251,6 +279,7 @@ fn sync_folder(
             .uid_fetch(uid_set(chunk), "(UID FLAGS)")
             .map_err(conn_err)?;
         let s = store.lock().unwrap();
+        let tx = s.conn.unchecked_transaction()?;
         for f in fetches.iter() {
             let Some(uid) = f.uid else { continue };
             if let Some(id) = known.get(&uid) {
@@ -258,15 +287,19 @@ fn sync_folder(
                 s.update_flags(*id, fl.seen, fl.flagged, fl.answered, &fl.keywords)?;
             }
         }
+        tx.commit()?;
     }
 
-    // Neue Mails holen (neueste zuerst).
+    // Neue Mails holen (neueste zuerst). Zerlegt wird außerhalb der Datenbanksperre, gespeichert
+    // in einem Rutsch, damit die Liste beim Durchklicken nie auf den Abgleich warten muss.
     let new_uids: Vec<u32> = keep
         .iter()
         .filter(|u| !known.contains_key(u))
         .copied()
         .collect();
-    for chunk in new_uids.chunks(40) {
+    let (recent, older): (Vec<u32>, Vec<u32>) =
+        new_uids.into_iter().partition(|u| full_set.contains(u));
+    for chunk in recent.chunks(40) {
         let sizes = session
             .uid_fetch(uid_set(chunk), "(UID RFC822.SIZE)")
             .map_err(conn_err)?;
@@ -282,66 +315,89 @@ fn sync_folder(
             let fetches = session
                 .uid_fetch(uid_set(&small), "(UID FLAGS INTERNALDATE BODY.PEEK[])")
                 .map_err(conn_err)?;
-            let s = store.lock().unwrap();
-            for f in fetches.iter() {
-                let (Some(uid), Some(body)) = (f.uid, f.body()) else {
-                    continue;
-                };
-                let fl = Flags::from(f.flags());
-                let parsed =
-                    mime::summarize(body, f.internal_date().map(|d| d.timestamp()).unwrap_or(0));
-                s.insert_message(
-                    account.id,
-                    folder_id,
-                    &NewMessage {
+            let parsed: Vec<(u32, Flags, mime::Parsed, &[u8])> = fetches
+                .iter()
+                .filter_map(|f| {
+                    let (uid, body) = (f.uid?, f.body()?);
+                    let date = f.internal_date().map(|d| d.timestamp()).unwrap_or(0);
+                    Some((
                         uid,
-                        parsed: &parsed,
-                        seen: fl.seen,
-                        flagged: fl.flagged,
-                        answered: fl.answered,
-                        keywords: &fl.keywords,
-                        raw: Some(body),
-                    },
-                )?;
-                new_total += 1u32;
-            }
+                        Flags::from(f.flags()),
+                        mime::summarize(body, date),
+                        body,
+                    ))
+                })
+                .collect();
+            new_total += save_new(store, account, folder_id, &parsed, true)?;
         }
         if !large.is_empty() {
-            let fetches = session
-                .uid_fetch(
-                    uid_set(&large),
-                    "(UID FLAGS INTERNALDATE BODY.PEEK[HEADER])",
-                )
-                .map_err(conn_err)?;
-            let s = store.lock().unwrap();
-            for f in fetches.iter() {
-                let (Some(uid), Some(header)) = (f.uid, f.header()) else {
-                    continue;
-                };
-                let fl = Flags::from(f.flags());
-                let mut parsed = mime::summarize(
-                    header,
-                    f.internal_date().map(|d| d.timestamp()).unwrap_or(0),
-                );
-                parsed.has_attachments = true;
-                s.insert_message(
-                    account.id,
-                    folder_id,
-                    &NewMessage {
-                        uid,
-                        parsed: &parsed,
-                        seen: fl.seen,
-                        flagged: fl.flagged,
-                        answered: fl.answered,
-                        keywords: &fl.keywords,
-                        raw: None,
-                    },
-                )?;
-                new_total += 1u32;
-            }
+            new_total += fetch_headers(store, account, session, folder_id, &large, true)?;
         }
     }
+    for chunk in older.chunks(200) {
+        new_total += fetch_headers(store, account, session, folder_id, chunk, false)?;
+    }
     Ok(new_total)
+}
+
+/// Nur den Kopf holen: der Inhalt wird beim Öffnen vom Server nachgeladen.
+/// `large`: die Mail ist zu groß zum Vorladen (dann hat sie sehr wahrscheinlich Anhänge).
+fn fetch_headers(
+    store: &Mutex<Store>,
+    account: &AccountRow,
+    session: &mut Session<Conn>,
+    folder_id: i64,
+    uids: &[u32],
+    large: bool,
+) -> Result<u32> {
+    let fetches = session
+        .uid_fetch(uid_set(uids), "(UID FLAGS INTERNALDATE BODY.PEEK[HEADER])")
+        .map_err(conn_err)?;
+    let parsed: Vec<(u32, Flags, mime::Parsed, &[u8])> = fetches
+        .iter()
+        .filter_map(|f| {
+            let (uid, header) = (f.uid?, f.header()?);
+            let date = f.internal_date().map(|d| d.timestamp()).unwrap_or(0);
+            let mut p = mime::summarize(header, date);
+            if large {
+                p.has_attachments = true;
+            }
+            Some((uid, Flags::from(f.flags()), p, header))
+        })
+        .collect();
+    save_new(store, account, folder_id, &parsed, false)
+}
+
+/// Neue Mails in einem Rutsch speichern.
+fn save_new(
+    store: &Mutex<Store>,
+    account: &AccountRow,
+    folder_id: i64,
+    mails: &[(u32, Flags, mime::Parsed, &[u8])],
+    with_body: bool,
+) -> Result<u32> {
+    if mails.is_empty() {
+        return Ok(0);
+    }
+    let s = store.lock().unwrap();
+    let tx = s.conn.unchecked_transaction()?;
+    for (uid, fl, parsed, raw) in mails {
+        s.insert_message(
+            account.id,
+            folder_id,
+            &NewMessage {
+                uid: *uid,
+                parsed,
+                seen: fl.seen,
+                flagged: fl.flagged,
+                answered: fl.answered,
+                keywords: &fl.keywords,
+                raw: with_body.then_some(*raw),
+            },
+        )?;
+    }
+    tx.commit()?;
+    Ok(mails.len() as u32)
 }
 
 /// Nur lokale Änderungen hochladen, ohne neue Mails zu holen. Ordner, in die

@@ -883,6 +883,8 @@ impl MailEngine {
     /// Nachrichten eines Postfachs, neueste zuerst. `search` filtert nach
     /// Betreff, Absender und Vorschau.
     pub fn messages(&self, mailbox_key: String, search: Option<String>) -> Result<Vec<MessageRow>> {
+        // So viele Mails zeigt eine Liste höchstens; passt zu dem, was der Abgleich je Ordner lokal hält.
+        const LIST_LIMIT: u32 = 5000;
         let ai_sorting = self.settings().ai_enabled; // vor dem Sperren der Datenbank lesen
         self.wake_snoozed();
         // Fokus-Posteingang: an, solange niemand ihn abschaltet.
@@ -890,24 +892,28 @@ impl MailEngine {
         let s = self.store();
         let search = search.as_deref();
         let rows = match mailbox_key.as_str() {
-            "smart:snoozed" => s.list(&MessageFilter::Snoozed, search, 1000)?,
-            "all-inboxes" => s.list(&MessageFilter::AllInboxes, search, 1000)?,
-            "unread" => s.list(&MessageFilter::Unread, search, 1000)?,
-            "flagged" => s.list(&MessageFilter::Flagged, search, 1000)?,
-            "everything" => s.list(&MessageFilter::Everything, search, 1000)?,
+            "smart:snoozed" => s.list(&MessageFilter::Snoozed, search, LIST_LIMIT)?,
+            "all-inboxes" => s.list(&MessageFilter::AllInboxes, search, LIST_LIMIT)?,
+            "unread" => s.list(&MessageFilter::Unread, search, LIST_LIMIT)?,
+            "flagged" => s.list(&MessageFilter::Flagged, search, LIST_LIMIT)?,
+            "everything" => s.list(&MessageFilter::Everything, search, LIST_LIMIT)?,
             "smart:important" => ids_filtered(&s, home::important(&s)?, search)?,
             "smart:reply" => ids_filtered(&s, home::needs_reply(&s)?, search)?,
             "smart:waiting" => ids_filtered(&s, home::awaiting(&s)?, search)?,
             "smart:invites" => ids_filtered(&s, home::invites(&s)?, search)?,
             "smart:invoices" => ids_filtered(&s, home::invoices(&s)?, search)?,
-            "smart:newsletters" => s.list(&MessageFilter::Newsletters, search, 1000)?,
+            "smart:newsletters" => s.list(&MessageFilter::Newsletters, search, LIST_LIMIT)?,
             k => {
                 if let Some(id) = k.strip_prefix("folder:").and_then(|v| v.parse().ok()) {
-                    s.list(&MessageFilter::Folder(id), search, 1000)?
+                    s.list(&MessageFilter::Folder(id), search, LIST_LIMIT)?
                 } else if let Some(id) = k.strip_prefix("account:").and_then(|v| v.parse().ok()) {
-                    s.list(&MessageFilter::AccountInbox(id), search, 1000)?
+                    s.list(&MessageFilter::AccountInbox(id), search, LIST_LIMIT)?
                 } else if let Some(name) = k.strip_prefix("category:") {
-                    s.list(&MessageFilter::Category(name.to_string()), search, 1000)?
+                    s.list(
+                        &MessageFilter::Category(name.to_string()),
+                        search,
+                        LIST_LIMIT,
+                    )?
                 } else {
                     return Err(Mail42Error::InvalidInput(format!(
                         "Unbekanntes Postfach {k}"
@@ -5852,5 +5858,76 @@ mod tests {
         let from_mail = e.contact_from_message(invite.id).unwrap();
         assert!(from_mail.id != 0, "Thomas Weber steht schon im Adressbuch");
         assert_eq!(e.contacts(Some("weber".into())).unwrap().len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod speed_probe {
+    use super::*;
+    /// Ein Ordner mit vielen Mails muss sofort aufgehen (Kai: Durchklicken war zäh).
+    #[test]
+    fn folder_with_many_mails_opens_fast() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = MailEngine::open(dir.path().to_string_lossy().into()).unwrap();
+        e.add_demo_account().unwrap();
+        let inbox = e.messages("all-inboxes".into(), None).unwrap();
+        let (acc, folder) = {
+            let s = e.store();
+            let m = s.message(inbox[0].id).unwrap();
+            (m.account_id, m.folder_id)
+        };
+        {
+            let s = e.store();
+            s.conn.execute_batch("BEGIN").unwrap();
+            for i in 0..6000u32 {
+                let p = crate::mime::Parsed {
+                    message_id: format!("m{i}@x"),
+                    refs: if i % 3 == 0 {
+                        vec![]
+                    } else {
+                        vec![format!("m{}@x", i - 1)]
+                    },
+                    subject: format!(
+                        "{}Betreff {}",
+                        if i % 4 == 0 { "Re: " } else { "" },
+                        i % 300
+                    ),
+                    from_name: format!("Name {}", i % 50),
+                    from_email: format!("a{}@b.de", i % 50),
+                    to_emails: vec![],
+                    date: 1_700_000_000 + i as i64 * 600,
+                    preview: "Vorschau ".repeat(10),
+                    has_attachments: false,
+                    is_newsletter: i % 7 == 0,
+                    has_invite: false,
+                    is_invoice: false,
+                };
+                s.insert_message(
+                    acc,
+                    folder,
+                    &crate::store::NewMessage {
+                        uid: 100000 + i,
+                        parsed: &p,
+                        seen: i % 5 != 0,
+                        flagged: false,
+                        answered: false,
+                        keywords: &[],
+                        raw: None,
+                    },
+                )
+                .unwrap();
+            }
+            s.conn.execute_batch("COMMIT").unwrap();
+        }
+        for key in [format!("folder:{folder}"), "all-inboxes".into()] {
+            let t = std::time::Instant::now();
+            let n = e.messages(key.clone(), None).unwrap().len();
+            assert_eq!(n, 5000, "{key}");
+            assert!(
+                t.elapsed() < std::time::Duration::from_secs(2),
+                "{key}: {:?}",
+                t.elapsed()
+            );
+        }
     }
 }

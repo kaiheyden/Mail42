@@ -84,7 +84,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.filled.LocalFireDepartment
 
 /**
  * „Keine Panik“: das versteckte Mini-Spiel hinter der 42. Ein Postschiff verteidigt den Posteingang gegen
@@ -514,7 +514,7 @@ fun GameScreen(onClose: () -> Unit) {
             val availW = with(density) { maxWidth.toPx() }
             val availH = with(density) { maxHeight.toPx() }
             // Unter dem Spielfeld bleibt ein Streifen für Pfeile und Feuerknopf frei.
-            val controlsH = with(density) { 84.dp.toPx() }
+            val controlsH = with(density) { 104.dp.toPx() }
             val scale = min(availW / model.width, (availH - controlsH) / model.height).toFloat()
             val fieldW = (model.width * scale).toFloat()
             val fieldH = (model.height * scale).toFloat()
@@ -556,7 +556,7 @@ fun GameScreen(onClose: () -> Unit) {
             val pulse = rememberInfiniteTransition(label = "hilfe")
             val glow by pulse.animateFloat(0.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "glow")
             val sway by pulse.animateFloat(-1f, 1f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "sway")
-            val btn = 58.dp
+            val btn = 80.dp
             val btnPx = with(density) { btn.toPx() }
             val edge = with(density) { 18.dp.toPx() }
             val red = Color(0xFFFF3B4E)
@@ -587,8 +587,8 @@ fun GameScreen(onClose: () -> Unit) {
                         drawCircle(Brush.radialGradient(listOf(red.copy(alpha = a), Color.Transparent), center = center, radius = size.width), radius = size.width, center = center)
                     }
                     .clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(red.copy(alpha = if (pressed) 0.55f else 0.22f))
-                    .border(1.5.dp, red.copy(alpha = if (fired) 0.7f else 0.5f + 0.5f * glow), androidx.compose.foundation.shape.CircleShape)
+                    .background(red.copy(alpha = if (pressed) 0.75f else 0.42f))
+                    .border(3.dp, red.copy(alpha = if (fired) 0.9f else 0.65f + 0.35f * glow), androidx.compose.foundation.shape.CircleShape)
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             awaitFirstDown().consume()
@@ -603,7 +603,7 @@ fun GameScreen(onClose: () -> Unit) {
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Outlined.LocalFireDepartment, "Feuer", tint = Color.White, modifier = Modifier.size(26.dp))
+                Icon(Icons.Filled.LocalFireDepartment, "Feuer", tint = Color.White, modifier = Modifier.size(40.dp))
             }
         }
         Row(

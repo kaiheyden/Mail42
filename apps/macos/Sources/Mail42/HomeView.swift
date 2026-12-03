@@ -545,8 +545,11 @@ struct DustLink: View {
         .contentShape(Rectangle())
         .overlay {
             if let started {
+                // Die Fläche für den Staub ist größer als der Wegweiser: rechts 60 und oben 30 Punkt Luft.
+                GeometryReader { geo in
                 TimelineView(.animation) { time in
-                    Canvas { context, size in
+                    Canvas { context, _ in
+                        let size = geo.size
                         let t = Self.freeze ?? min(max(time.date.timeIntervalSince(started) / Self.duration, 0), 1)
                         // Immer derselbe Staub je Wegweiser: die Körner entstehen aus festen Zufallszahlen.
                         var seed = UInt64(truncatingIfNeeded: title.hashValue) | 1
@@ -554,20 +557,24 @@ struct DustLink: View {
                             seed = seed &* 6364136223846793005 &+ 1442695040888963407
                             return Double((seed >> 33) % 10_000) / 10_000
                         }
+                        let w = Double(size.width), h = Double(size.height)
                         for _ in 0..<70 {
-                            let x0 = 9 + next() * (size.width - 18)
-                            let y0 = size.height / 2 - 6 + next() * 12
-                            let dx = 10 + next() * 34
-                            let dy = -(4 + next() * 22) + next() * 8
-                            let delay = (x0 / size.width) * 0.35
-                            let local = min(max((t - delay) / (1 - delay), 0), 1)
-                            let side = 1.4 + next() * 1.4
+                            let x0: Double = 9.0 + next() * (w - 18.0)
+                            let y0: Double = 30.0 + h / 2.0 - 6.0 + next() * 12.0
+                            let dx: Double = 10.0 + next() * 34.0
+                            let rise: Double = 4.0 + next() * 22.0
+                            let dy: Double = next() * 8.0 - rise
+                            let delay: Double = (x0 / w) * 0.35
+                            let local: Double = min(max((t - delay) / (1.0 - delay), 0.0), 1.0)
+                            let side: Double = 1.4 + next() * 1.4
                             let rect = CGRect(x: x0 + dx * local, y: y0 + dy * local * local, width: side, height: side)
                             context.fill(Path(rect), with: .color(color.opacity((1 - local) * 0.9)))
                         }
                     }
                 }
-                .frame(width: 220, height: 80)
+                .frame(width: geo.size.width + 60, height: geo.size.height + 30)
+                .offset(y: -30)
+                }
                 .allowsHitTesting(false)
             }
         }

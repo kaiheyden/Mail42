@@ -364,6 +364,11 @@ final class AppModel: ObservableObject {
             try? await Task.sleep(nanoseconds: 600_000_000)
             sheet = .servers
         case "calendar":
+            _ = try? await AppCore.run { try $0.setUiState(key: "calendar_mode", value: "month") }
+            navigate("calendar")
+        case "week", "day":
+            let which = view
+            _ = try? await AppCore.run { try $0.setUiState(key: "calendar_mode", value: which) }
             navigate("calendar")
         case "contacts":
             navigate("contacts")

@@ -11,20 +11,32 @@ struct CalendarView: View {
     /// 0/0 = der heutige Monat.
     @State private var target = (year: Int32(0), month: UInt32(0))
     @State private var version = 0
+    /// Ansicht: month, week oder day. Wird gemerkt.
+    @State private var mode = AppCore.engine.uiState(key: "calendar_mode")
+    /// Anfang der gezeigten Woche oder des Tages, 0 = heute.
+    @State private var weekStart: Int64 = 0
+    @State private var week: CalendarWeek?
+
+    private var monthMode: Bool { mode != "week" && mode != "day" }
 
     var body: some View {
         let p = app.palette
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 4) {
-                Text(month?.title ?? " ").font(Fonts.ui(22, .semibold)).foregroundColor(p.textPrimary)
+                Text((monthMode ? month?.title : week?.title) ?? " ").font(Fonts.ui(22, .semibold)).foregroundColor(p.textPrimary)
+                    .lineLimit(1)
                     .frame(minWidth: 210, alignment: .leading)
-                RoundIcon(icon: "chevron.left", tip: "Vorheriger Monat", palette: p) {
-                    if let m = month { go(m.prevYear, m.prevMonth) }
+                RoundIcon(icon: "chevron.left", tip: monthMode ? "Vorheriger Monat" : mode == "day" ? "Vorheriger Tag" : "Vorherige Woche", palette: p) {
+                    if monthMode {
+                        if let m = month { go(m.prevYear, m.prevMonth) }
+                    } else if let w = week { weekStart = w.prevStart }
                 }
-                RoundIcon(icon: "chevron.right", tip: "Nächster Monat", palette: p) {
-                    if let m = month { go(m.nextYear, m.nextMonth) }
+                RoundIcon(icon: "chevron.right", tip: monthMode ? "Nächster Monat" : mode == "day" ? "Nächster Tag" : "Nächste Woche", palette: p) {
+                    if monthMode {
+                        if let m = month { go(m.nextYear, m.nextMonth) }
+                    } else if let w = week { weekStart = w.nextStart }
                 }
-                Button { go(0, 0) } label: {
+                Button { go(0, 0); weekStart = 0 } label: {
                     Text("Heute").font(Fonts.ui(13)).foregroundColor(p.textPrimary)
                         .padding(.horizontal, 14).frame(height: 30)
                         .background(Capsule().fill(p.list))
@@ -34,19 +46,53 @@ struct CalendarView: View {
                 .buttonStyle(.plain)
                 .padding(.leading, 8)
                 Spacer()
+                // Tag, Woche, Monat: das Gewählte ist zart hinterlegt.
+                HStack(spacing: 2) {
+                    modeButton("Tag", "day", p)
+                    modeButton("Woche", "week", p)
+                    modeButton("Monat", "month", p)
+                }
+                .padding(.trailing, 10)
                 PillButton(icon: "plus", label: "Neuer Termin", strong: true, palette: p) {
                     Task { await app.editEvent(0) }
                 }
             }
             HStack(alignment: .top, spacing: 20) {
-                monthGrid(p)
+                if monthMode {
+                    monthGrid(p)
+                } else if let week {
+                    WeekView(week: week, palette: p) { start in
+                        weekStart = start
+                        setMode("day")
+                    }
+                } else {
+                    Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
                 side(p).frame(width: 300)
             }
         }
         .padding(EdgeInsets(top: 22, leading: 28, bottom: 24, trailing: 28))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(p.list)
-        .task(id: "\(target.year)-\(target.month)-\(app.calendarVersion)-\(version)") { await load() }
+        .task(id: "\(target.year)-\(target.month)-\(app.calendarVersion)-\(version)-\(mode)-\(weekStart)") { await load() }
+    }
+
+    private func modeButton(_ title: String, _ key: String, _ p: Palette) -> some View {
+        let on = key == "month" ? monthMode : mode == key
+        return Button { setMode(key) } label: {
+            Text(title).font(Fonts.ui(13, on ? .semibold : .regular))
+                .foregroundColor(on ? p.textPrimary : p.textSecondary)
+                .padding(.horizontal, 12).frame(height: 30)
+                .background(RoundedRectangle(cornerRadius: 8).fill(on ? p.surface : Color.clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func setMode(_ key: String) {
+        mode = key
+        Task { await AppCore.quiet("Kalenderansicht merken") { try $0.setUiState(key: "calendar_mode", value: key) } }
     }
 
     private func go(_ year: Int32, _ month: UInt32) {
@@ -55,13 +101,17 @@ struct CalendarView: View {
 
     private func load() async {
         let (year, m) = target
+        let start = weekStart
+        let span: UInt32? = mode == "day" ? 1 : mode == "week" ? 7 : nil
         do {
-            let (data, days, list) = try await AppCore.run { e in
+            let (data, days, list, grid) = try await AppCore.run { e in
                 (year == 0 ? try e.calendarToday() : try e.calendarMonth(year: year, month: m),
                  try e.calendarAgenda(days: 30),
-                 try e.calendars())
+                 try e.calendars(),
+                 try span.map { try e.calendarWeek(start: start, days: $0) })
             }
             if Task.isCancelled { return }
+            week = grid
             month = data
             agenda = days
             calendars = list
@@ -227,7 +277,7 @@ private struct DayCell: View {
 }
 
 /// Ein Termin im Kästchen: ganztägig als volle Fläche, sonst mit Farbstrich und Uhrzeit.
-private struct EventChip: View {
+struct EventChip: View {
     let event: CalendarEvent
     let palette: Palette
     @State private var hover = false

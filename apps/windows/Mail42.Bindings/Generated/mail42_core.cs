@@ -1029,6 +1029,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1262,6 +1264,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_messages(IntPtr @ptr,RustBuffer @mailboxKey,RustBuffer @search,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_move_event(IntPtr @ptr,long @eventId,long @start,long @newStart,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2065,6 +2071,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_move_event(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_move_messages(
     );
 
@@ -2762,6 +2772,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_messages();
             if (checksum != 802) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_messages` checksum `802`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_move_event();
+            if (checksum != 19134) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_move_event` checksum `19134`, library returned `{checksum}`");
             }
         }
         {
@@ -3790,6 +3806,12 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     List<MessageRow> Messages(string @mailboxKey, string? @search);
+    /// <summary>
+    /// Verschiebt einen Termin auf einen neuen Beginn, die Dauer bleibt (Ziehen mit der Maus oder dem Finger).
+    /// Bei einer Serie wandert nur der eine Termin, der bei `start` beginnt. Teilnehmer bekommen die Änderung.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    SendOutcome MoveEvent(long @eventId, long @start, long @newStart);
     /// <summary>
     /// In einen bestimmten Ordner verschieben (`folder:<id>` aus der Seitenleiste).
     /// </summary>
@@ -4933,6 +4955,19 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterSequenceTypeMessageRow.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_messages(thisPtr, FfiConverterString.INSTANCE.Lower(@mailboxKey), FfiConverterOptionalString.INSTANCE.Lower(@search), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Verschiebt einen Termin auf einen neuen Beginn, die Dauer bleibt (Ziehen mit der Maus oder dem Finger).
+    /// Bei einer Serie wandert nur der eine Termin, der bei `start` beginnt. Teilnehmer bekommen die Änderung.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public SendOutcome MoveEvent(long @eventId, long @start, long @newStart) {
+        return CallWithPointer(thisPtr => FfiConverterTypeSendOutcome.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_move_event(thisPtr, FfiConverterInt64.INSTANCE.Lower(@eventId), FfiConverterInt64.INSTANCE.Lower(@start), FfiConverterInt64.INSTANCE.Lower(@newStart), ref _status)
 )));
     }
     

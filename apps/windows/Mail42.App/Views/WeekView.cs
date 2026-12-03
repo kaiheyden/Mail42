@@ -31,6 +31,9 @@ public sealed class WeekView
     /// <summary>Eine freie Stelle wurde angeklickt: neuer Termin ab dieser Zeit (auf halbe Stunden gerundet).</summary>
     public event Action<long>? NewAt;
 
+    /// <summary>Ein Termin wurde mit der Maus an eine andere Stelle gezogen: der Termin und sein neuer Beginn.</summary>
+    public event Action<CalendarEvent, long>? MoveEvent;
+
     /// <summary>Die Zahl über einem Tag wurde angeklickt: diesen Tag einzeln zeigen.</summary>
     public event Action<long>? OpenDay;
 
@@ -175,6 +178,7 @@ public sealed class WeekView
             for (var n = 0; n < day.timed.Count; n++)
             {
                 var block = Block(day.timed[n], day, n, c);
+                Draggable(block, day.timed[n], week, i, canvas);
                 Canvas.SetTop(block, day.timed[n].startMinute / 60.0 * Hour + 1);
                 canvas.Children.Add(block);
                 blocks.Add((block, day.timed[n]));
@@ -221,6 +225,89 @@ public sealed class WeekView
             _scroll.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => _scroll.ChangeView(null, target, null, true));
         }
     }
+
+    /// <summary>
+    /// Macht einen Termin im Raster verschiebbar: mit gedrückter Maustaste ziehen, in Schritten von einer
+    /// Viertelstunde nach oben und unten und tageweise zur Seite. Ein Klick ohne Ziehen öffnet ihn wie bisher.
+    /// </summary>
+    private void Draggable(Button block, TimedEvent timed, CalendarWeek week, int dayIndex, Canvas canvas)
+    {
+        var move = new Microsoft.UI.Xaml.Media.TranslateTransform();
+        block.RenderTransform = move;
+        var pressed = false;
+        var dragging = false;
+        var origin = new Windows.Foundation.Point();
+        var (dayShift, minuteShift) = (0, 0);
+        var opacity = block.Opacity;
+
+        void Reset()
+        {
+            pressed = false;
+            dragging = false;
+            _dragging = false;
+            (move.X, move.Y) = (0, 0);
+            block.Opacity = opacity;
+            Canvas.SetZIndex(block, 0);
+        }
+
+        block.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) =>
+        {
+            var point = e.GetCurrentPoint(_body);
+            if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse && !point.Properties.IsLeftButtonPressed) return;
+            pressed = true;
+            dragging = false;
+            (dayShift, minuteShift) = (0, 0);
+            origin = point.Position;
+        }), true);
+        block.AddHandler(UIElement.PointerMovedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) =>
+        {
+            if (!pressed) return;
+            var now = e.GetCurrentPoint(_body).Position;
+            var (dx, dy) = (now.X - origin.X, now.Y - origin.Y);
+            if (!dragging)
+            {
+                if (Math.Abs(dx) < 10 && Math.Abs(dy) < 10) return;
+                dragging = true;
+                _dragging = true;
+                block.Opacity = 0.8;
+                Canvas.SetZIndex(block, 10);
+            }
+            var column = Math.Max(1, canvas.ActualWidth + 1);
+            dayShift = Math.Clamp((int)Math.Round(dx / column), -dayIndex, week.days.Count - 1 - dayIndex);
+            var length = Math.Max(15, (int)timed.endMinute - (int)timed.startMinute);
+            minuteShift = (int)Math.Round(dy / Hour * 4) * 15;
+            minuteShift = Math.Clamp(minuteShift, -(int)timed.startMinute, Math.Max(-(int)timed.startMinute, 24 * 60 - length - (int)timed.startMinute));
+            move.X = dayShift * column;
+            move.Y = minuteShift / 60.0 * Hour;
+        }), true);
+        block.AddHandler(UIElement.PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) =>
+        {
+            if (!pressed) return;
+            var (wasDragging, days, minutes) = (dragging, dayShift, minuteShift);
+            pressed = false;
+            _dragging = false;
+            if (!wasDragging) return;
+            // Der Klick, der auf das Loslassen folgt, soll den Termin nicht auch noch öffnen.
+            _dragEnded = Environment.TickCount64;
+            if (days == 0 && minutes == 0)
+            {
+                Reset();
+                return;
+            }
+            dragging = false;
+            var target = week.days[dayIndex + days].start - week.days[dayIndex].start + minutes * 60L;
+            MoveEvent?.Invoke(timed.@event, timed.@event.start + target);
+        }), true);
+        block.PointerCaptureLost += (_, _) =>
+        {
+            if (pressed) Reset();
+        };
+        block.PointerCanceled += (_, _) => Reset();
+    }
+
+    // Der Knopf meldet seinen Klick, bevor das Loslassen hier ankommt: deshalb beides merken.
+    private bool _dragging;
+    private long _dragEnded;
 
     private Button AllDayChip(CalendarEvent ev, WeekDay day, int index)
     {
@@ -305,7 +392,11 @@ public sealed class WeekView
         ToolTipService.SetToolTip(block, ev.location.Length > 0 ? $"{ev.title}\n{ev.timeLabel} · {ev.location}" : $"{ev.title}\n{ev.timeLabel}");
         AutomationProperties.SetAutomationId(block, $"WeekEvent_{day.dateKey}_{index}");
         AutomationProperties.SetName(block, $"{ev.title}, {ev.timeLabel}");
-        block.Click += (_, _) => OpenEvent?.Invoke(ev);
+        block.Click += (_, _) =>
+        {
+            if (_dragging || Environment.TickCount64 - _dragEnded < 400) return;
+            OpenEvent?.Invoke(ev);
+        };
         return block;
     }
 }

@@ -2457,6 +2457,20 @@ impl MailEngine {
         crate::calendar::save_as(&s, &draft, me.as_ref())
     }
 
+    /// Verschiebt einen Termin auf einen neuen Beginn, die Dauer bleibt (Ziehen mit der Maus oder dem Finger).
+    /// Bei einer Serie wandert nur der eine Termin, der bei `start` beginnt. Teilnehmer bekommen die Änderung.
+    pub fn move_event(&self, event_id: i64, start: i64, new_start: i64) -> Result<SendOutcome> {
+        let mut draft = self.edit_occurrence(event_id, start)?;
+        if !draft.organizer.is_empty() {
+            return Err(Mail42Error::InvalidInput(format!(
+                "Diesen Termin hat {} angesetzt. Verschieben kann ihn nur, wer eingeladen hat.",
+                draft.organizer
+            )));
+        }
+        crate::calendar::shift_draft(&mut draft, new_start);
+        self.save_event_and_invite(draft)
+    }
+
     /// Speichert den Termin und schreibt den Teilnehmern: neue bekommen die Einladung, bei geänderter
     /// Zeit, geändertem Ort oder Titel alle die Aktualisierung, Ausgeladene eine Absage.
     /// Ohne Teilnehmer ist es dasselbe wie [`MailEngine::save_event`].
@@ -4787,6 +4801,32 @@ mod tests {
         // Die Serie selbst steht noch.
         assert!(e.edit_series(series.id).is_ok());
 
+        // Verschieben mit der Maus: Ein Termin der Serie wandert allein, die Teilnehmer erfahren es.
+        let out = e
+            .move_event(
+                series.id,
+                begin + 4 * week,
+                begin + 4 * week + 86_400 + 1800,
+            )
+            .unwrap();
+        assert_eq!(out.message, "Gespeichert, 1 Person benachrichtigt");
+        assert_eq!(mails("Aktualisiert: Wochenrunde").len(), 2);
+        assert_eq!(e.edit_series(series.id).unwrap().start, begin);
+        let moved = e
+            .calendar_week(begin + 4 * week + 86_400, 1)
+            .unwrap()
+            .days
+            .remove(0)
+            .timed
+            .remove(0)
+            .event;
+        assert_eq!(moved.start, begin + 4 * week + 86_400 + 1800);
+        assert_eq!(moved.end - moved.start, 3600);
+        // Der schon verschobene Termin lässt sich noch einmal verschieben.
+        e.move_event(moved.id, moved.start, moved.start + 3600)
+            .unwrap();
+        assert_eq!(mails("Aktualisiert: Wochenrunde").len(), 3);
+
         // Ohne Teilnehmer bleibt alles still.
         let mut alone = e.new_event(0).unwrap();
         alone.title = "Allein".into();
@@ -4794,6 +4834,20 @@ mod tests {
             e.save_event_and_invite(alone).unwrap().message,
             "Gespeichert"
         );
+        let alone = e
+            .calendar_agenda(10)
+            .unwrap()
+            .into_iter()
+            .flat_map(|d| d.events)
+            .find(|x| x.title == "Allein")
+            .unwrap();
+        let out = e
+            .move_event(alone.id, alone.start, alone.start + 2 * 86_400)
+            .unwrap();
+        assert_eq!(out.message, "Gespeichert");
+        let after = e.edit_event(alone.id).unwrap();
+        assert_eq!(after.start, alone.start + 2 * 86_400);
+        assert_eq!(after.end - after.start, alone.end - alone.start);
     }
 
     #[test]

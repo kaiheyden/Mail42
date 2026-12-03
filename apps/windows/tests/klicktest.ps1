@@ -43,6 +43,19 @@ public static class M42Input {
         Thread.Sleep(40);
         mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
     }
+    // Ziehen mit gedrückter Maustaste, in kleinen Schritten wie von Hand.
+    public static void Drag(int x, int y, int dx, int dy) {
+        SetCursorPos(x, y);
+        Thread.Sleep(600);
+        mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+        for (int i = 1; i <= 12; i++) {
+            Thread.Sleep(30);
+            SetCursorPos(x + dx * i / 12, y + dy * i / 12);
+            mouse_event(0x0001, 0, 0, 0, UIntPtr.Zero);
+        }
+        Thread.Sleep(250);
+        mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+    }
     public static void DoubleClick(int x, int y) {
         SetCursorPos(x, y);
         Thread.Sleep(200);
@@ -1402,6 +1415,41 @@ try {
             Set-Value $box ""
         }
         Need (Wait-For { if ((Agenda-Count) -ge 1 -and (Hits).Count -eq 0) { $true } } 8) "Nach dem Leeren des Suchfelds kommt 'Als Nächstes' nicht zurück" | Out-Null
+    }
+
+    Test "Kalender: Termin mit der Maus verschieben" {
+        function Lunch { @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "WeekEvent_*" -and $_.Current.Name -like "Mittag mit Thomas*" }) | Select-Object -First 1 }
+        function Drag-By($element, [int]$dy) {
+            $r = $element.Current.BoundingRectangle
+            [M42Input]::Drag([int]($r.Left + $r.Width / 2), [int]($r.Top + $r.Height / 2), 0, $dy)
+        }
+        Open-Nav "calendar"
+        try {
+            Click (Need (Wait-For { Find-One (ById "CalendarModeWeek") $script:Main } 10) "Im Kalender fehlt 'Woche'")
+            $lunch = Need (Wait-For { Lunch } 8) "In der Woche fehlt der Beispieltermin von heute"
+            $before = $lunch.Current.Name
+            if ($before -notlike "*12:30*") { throw "Der Beispieltermin steht nicht um 12:30: '$before'" }
+            Start-Sleep -Milliseconds 700
+            # Eine Stunde nach unten ziehen (46 Pixel je Stunde).
+            Drag-By $lunch 46
+            Need (Wait-For { $l = Lunch; if ($l -and $l.Current.Name -like "*13:30*14:30*") { $l } } 8) "Der Termin ist nach dem Ziehen nicht eine Stunde später (vorher '$before', jetzt '$((Lunch).Current.Name)')" | Out-Null
+            # Das Ziehen darf den Termin nicht auch noch öffnen.
+            Start-Sleep -Milliseconds 700
+            if (Find-One (ById "EventTitle") $script:Main) { throw "Nach dem Ziehen hat sich der Termin geöffnet" }
+            Save-Shot "kalender-verschoben.png"
+            # Und zurück, damit die späteren Tests ihn wieder um 12:30 finden.
+            Drag-By (Lunch) -46
+            Need (Wait-For { $l = Lunch; if ($l -and $l.Current.Name -eq $before) { $l } } 8) "Der Termin lässt sich nicht zurückziehen (jetzt '$((Lunch).Current.Name)')" | Out-Null
+        }
+        finally {
+            if (Find-One (ById "EventTitle") $script:Main) {
+                $cancel = Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main
+                if ($cancel) { Click $cancel; Start-Sleep -Milliseconds 600 }
+            }
+            $back = Find-One (ById "CalendarModeMonth") $script:Main
+            if ($back) { Click $back }
+        }
+        Need (Wait-For { if (@($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "CalDay_*" }).Count -eq 42) { $true } } 8) "Zurück in den Monat geht es nicht" | Out-Null
     }
 
     Test "Kalender und Kontakte: Server verbinden zeigt klare Meldungen" {

@@ -1241,6 +1241,20 @@ pub(crate) fn delete_occurrence(store: &Store, id: i64, start: i64) -> Result<()
     skip_occurrence(store, &mut st, at)
 }
 
+/// Verschiebt den Entwurf auf einen neuen Beginn; die Dauer bleibt. Ganztägige Termine wandern um ganze Tage.
+pub(crate) fn shift_draft(draft: &mut EventDraft, new_start: i64) {
+    if draft.all_day {
+        let days = (local_naive(new_start).date() - local_naive(draft.start).date()).num_days();
+        let step = Duration::days(days);
+        draft.start = local_ts(local_naive(draft.start) + step);
+        draft.end = local_ts(local_naive(draft.end) + step);
+    } else {
+        let shift = new_start - draft.start;
+        draft.start += shift;
+        draft.end += shift;
+    }
+}
+
 /// Der Termin, wie er in einer Mail an die Teilnehmer steht: Ein einzeln geänderter Termin einer Serie
 /// trägt die Kennung der Serie und den Zeitpunkt, den er ersetzt.
 pub(crate) fn mail_shape(st: &Stored) -> Ev {

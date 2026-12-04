@@ -599,7 +599,7 @@ class AppModel : ViewModel() {
     var showAddresses by mutableStateOf(false)
         private set
 
-    fun setShowAddresses(on: Boolean) {
+    fun changeShowAddresses(on: Boolean) {
         showAddresses = on
         viewModelScope.launch { Core.quiet("Ansicht") { it.setUiState("header_addresses", if (on) "1" else "0") } }
     }

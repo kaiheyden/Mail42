@@ -1043,6 +1043,16 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1088,6 +1098,14 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern long uniffi_mail42_core_fn_method_mailengine_add_imap_account(IntPtr @ptr,RustBuffer @settings,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_ai_chat(IntPtr @ptr,RustBuffer @turns,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_ai_confirm(IntPtr @ptr,RustBuffer @action,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1276,6 +1294,14 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_mailbox_title(IntPtr @ptr,RustBuffer @mailboxKey,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_mcp_check(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_mcp_setup(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1524,6 +1550,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_set_home_tile_image(IntPtr @ptr,RustBuffer @kind,RustBuffer @path,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_set_mcp_setup(IntPtr @ptr,RustBuffer @url,RustBuffer @token,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1919,6 +1949,14 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ai_chat(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ai_confirm(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ai_reply(
     );
 
@@ -2104,6 +2142,14 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_mailbox_title(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_mcp_check(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_mcp_setup(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2355,6 +2401,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_mcp_setup(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_oauth_setup(
     );
 
@@ -2550,6 +2600,18 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_add_imap_account();
             if (checksum != 9442) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_add_imap_account` checksum `9442`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ai_chat();
+            if (checksum != 1659) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_chat` checksum `1659`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ai_confirm();
+            if (checksum != 54588) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_confirm` checksum `54588`, library returned `{checksum}`");
             }
         }
         {
@@ -2832,6 +2894,18 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_mailbox_title();
             if (checksum != 486) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_mailbox_title` checksum `486`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_mcp_check();
+            if (checksum != 48537) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_mcp_check` checksum `48537`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_mcp_setup();
+            if (checksum != 41604) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_mcp_setup` checksum `41604`, library returned `{checksum}`");
             }
         }
         {
@@ -3204,6 +3278,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_home_tile_image();
             if (checksum != 41409) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_home_tile_image` checksum `41409`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_mcp_setup();
+            if (checksum != 50956) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_mcp_setup` checksum `50956`, library returned `{checksum}`");
             }
         }
         {
@@ -3682,6 +3762,21 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     long AddImapAccount(ImapAccountSettings @settings);
     /// <summary>
+    /// Big Thought: freier Chat mit der eingestellten KI (Claude oder eigene KI).
+    /// `turns` ist das bisherige Gespräch, der letzte Beitrag ist die neue Frage.
+    /// Ist ein Postfach-Server (MCP) eingetragen, darf Claude dessen Werkzeuge benutzen.
+    /// Will Big Thought etwas senden, löschen oder verschieben, steht das in `action`; erst
+    /// `ai_confirm` führt es aus.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    AiAnswer AiChat(List<AiChatTurn> @turns);
+    /// <summary>
+    /// Führt aus, was Big Thought vorgeschlagen und der Nutzer bestätigt hat (`AiAnswer::action`).
+    /// Gibt einen kurzen Satz zum Ergebnis zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string AiConfirm(string @action);
+    /// <summary>
     /// Schreibt einen Antwortvorschlag zu einer Mail.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -3906,6 +4001,15 @@ public interface IMailEngine {
     /// Titel für die Kopfzeile über der Liste.
     /// </summary>
     string MailboxTitle(string @mailboxKey);
+    /// <summary>
+    /// Prüft die Verbindung zum Postfach-Server und sagt in einem Satz, was er anbietet.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string McpCheck();
+    /// <summary>
+    /// Adresse des Postfach-Servers (MCP) und ob ein Schlüssel gespeichert ist.
+    /// </summary>
+    McpSetup McpSetup();
     /// <summary>
     /// Öffnet eine Nachricht. Große Mails werden bei Bedarf vom Server nachgeladen.
     /// </summary>
@@ -4214,6 +4318,12 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     void SetHomeTileImage(string @kind, string @path);
+    /// <summary>
+    /// Speichert Adresse und Schlüssel des Postfach-Servers. Schlüssel leer = unverändert, „-“ löscht ihn.
+    /// Eine leere Adresse schaltet den Zugriff aufs Postfach ab.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    McpSetup SetMcpSetup(string @url, string @token);
     /// <summary>
     /// Trägt die Kennung ein, unter der Mail42 beim Anbieter registriert ist. Leer schaltet die Anmeldung ab.
     /// </summary>
@@ -4532,6 +4642,35 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterInt64.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_add_imap_account(thisPtr, FfiConverterTypeImapAccountSettings.INSTANCE.Lower(@settings), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Big Thought: freier Chat mit der eingestellten KI (Claude oder eigene KI).
+    /// `turns` ist das bisherige Gespräch, der letzte Beitrag ist die neue Frage.
+    /// Ist ein Postfach-Server (MCP) eingetragen, darf Claude dessen Werkzeuge benutzen.
+    /// Will Big Thought etwas senden, löschen oder verschieben, steht das in `action`; erst
+    /// `ai_confirm` führt es aus.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public AiAnswer AiChat(List<AiChatTurn> @turns) {
+        return CallWithPointer(thisPtr => FfiConverterTypeAiAnswer.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_ai_chat(thisPtr, FfiConverterSequenceTypeAiChatTurn.INSTANCE.Lower(@turns), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Führt aus, was Big Thought vorgeschlagen und der Nutzer bestätigt hat (`AiAnswer::action`).
+    /// Gibt einen kurzen Satz zum Ergebnis zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string AiConfirm(string @action) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_ai_confirm(thisPtr, FfiConverterString.INSTANCE.Lower(@action), ref _status)
 )));
     }
     
@@ -5091,6 +5230,29 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_mailbox_title(thisPtr, FfiConverterString.INSTANCE.Lower(@mailboxKey), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Prüft die Verbindung zum Postfach-Server und sagt in einem Satz, was er anbietet.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string McpCheck() {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_mcp_check(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Adresse des Postfach-Servers (MCP) und ob ein Schlüssel gespeichert ist.
+    /// </summary>
+    public McpSetup McpSetup() {
+        return CallWithPointer(thisPtr => FfiConverterTypeMcpSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_mcp_setup(thisPtr,  ref _status)
 )));
     }
     
@@ -5854,6 +6016,19 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Speichert Adresse und Schlüssel des Postfach-Servers. Schlüssel leer = unverändert, „-“ löscht ihn.
+    /// Eine leere Adresse schaltet den Zugriff aufs Postfach ab.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public McpSetup SetMcpSetup(string @url, string @token) {
+        return CallWithPointer(thisPtr => FfiConverterTypeMcpSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_mcp_setup(thisPtr, FfiConverterString.INSTANCE.Lower(@url), FfiConverterString.INSTANCE.Lower(@token), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Trägt die Kennung ein, unter der Mail42 beim Anbieter registriert ist. Leer schaltet die Anmeldung ab.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -6466,14 +6641,18 @@ class FfiConverterTypeAgendaDay: FfiConverterRustBuffer<AgendaDay> {
 
 
 
-/// <summary>
-/// Was die KI zu einer Mail geschrieben hat.
-/// </summary>
 /// <param name="source">
 /// Wer geantwortet hat, für die Zeile unter dem Text („Claude“, „Eigene KI“, „Beispiel“).
 /// </param>
 /// <param name="note">
 /// Ein Hinweis, z. B. dass die Mail zu lang war und gekürzt wurde. Leer = keiner.
+/// </param>
+/// <param name="action">
+/// Big Thought möchte etwas tun, das eine Bestätigung braucht (z. B. eine Mail senden).
+/// Leer = nichts. Sonst unverändert an `ai_confirm` geben, wenn der Nutzer „Ja“ sagt.
+/// </param>
+/// <param name="action_text">
+/// Satz für die Rückfrage, z. B. „Mail jetzt senden an …, Betreff „…“.“
 /// </param>
 public record AiAnswer (
     string @text, 
@@ -6484,7 +6663,16 @@ public record AiAnswer (
     /// <summary>
     /// Ein Hinweis, z. B. dass die Mail zu lang war und gekürzt wurde. Leer = keiner.
     /// </summary>
-    string @note
+    string @note, 
+    /// <summary>
+    /// Big Thought möchte etwas tun, das eine Bestätigung braucht (z. B. eine Mail senden).
+    /// Leer = nichts. Sonst unverändert an `ai_confirm` geben, wenn der Nutzer „Ja“ sagt.
+    /// </summary>
+    string @action, 
+    /// <summary>
+    /// Satz für die Rückfrage, z. B. „Mail jetzt senden an …, Betreff „…“.“
+    /// </summary>
+    string @actionText
 ) {
 }
 
@@ -6495,7 +6683,9 @@ class FfiConverterTypeAiAnswer: FfiConverterRustBuffer<AiAnswer> {
         return new AiAnswer(
             @text: FfiConverterString.INSTANCE.Read(stream),
             @source: FfiConverterString.INSTANCE.Read(stream),
-            @note: FfiConverterString.INSTANCE.Read(stream)
+            @note: FfiConverterString.INSTANCE.Read(stream),
+            @action: FfiConverterString.INSTANCE.Read(stream),
+            @actionText: FfiConverterString.INSTANCE.Read(stream)
         );
     }
 
@@ -6503,13 +6693,57 @@ class FfiConverterTypeAiAnswer: FfiConverterRustBuffer<AiAnswer> {
         return 0
             + FfiConverterString.INSTANCE.AllocationSize(value.@text)
             + FfiConverterString.INSTANCE.AllocationSize(value.@source)
-            + FfiConverterString.INSTANCE.AllocationSize(value.@note);
+            + FfiConverterString.INSTANCE.AllocationSize(value.@note)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@action)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@actionText);
     }
 
     public override void Write(AiAnswer value, BigEndianStream stream) {
             FfiConverterString.INSTANCE.Write(value.@text, stream);
             FfiConverterString.INSTANCE.Write(value.@source, stream);
             FfiConverterString.INSTANCE.Write(value.@note, stream);
+            FfiConverterString.INSTANCE.Write(value.@action, stream);
+            FfiConverterString.INSTANCE.Write(value.@actionText, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Was die KI zu einer Mail geschrieben hat.
+/// Ein Beitrag im Gespräch mit Big Thought, dem KI-Chat von Mail42.
+/// </summary>
+/// <param name="from_me">
+/// true = vom Nutzer, false = Antwort der KI.
+/// </param>
+public record AiChatTurn (
+    /// <summary>
+    /// true = vom Nutzer, false = Antwort der KI.
+    /// </summary>
+    bool @fromMe, 
+    string @text
+) {
+}
+
+class FfiConverterTypeAiChatTurn: FfiConverterRustBuffer<AiChatTurn> {
+    public static FfiConverterTypeAiChatTurn INSTANCE = new FfiConverterTypeAiChatTurn();
+
+    public override AiChatTurn Read(BigEndianStream stream) {
+        return new AiChatTurn(
+            @fromMe: FfiConverterBoolean.INSTANCE.Read(stream),
+            @text: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(AiChatTurn value) {
+        return 0
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@fromMe)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@text);
+    }
+
+    public override void Write(AiChatTurn value, BigEndianStream stream) {
+            FfiConverterBoolean.INSTANCE.Write(value.@fromMe, stream);
+            FfiConverterString.INSTANCE.Write(value.@text, stream);
     }
 }
 
@@ -9095,6 +9329,51 @@ class FfiConverterTypeLaterOption: FfiConverterRustBuffer<LaterOption> {
     public override void Write(LaterOption value, BigEndianStream stream) {
             FfiConverterString.INSTANCE.Write(value.@label, stream);
             FfiConverterInt64.INSTANCE.Write(value.@at, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Zugang zum Postfach-Server (MCP), über den Big Thought Mails suchen und lesen kann.
+/// </summary>
+/// <param name="url">
+/// Adresse des Servers, leer = nicht eingerichtet.
+/// </param>
+/// <param name="has_token">
+/// Ob ein Zugangsschlüssel gespeichert ist (der Schlüssel selbst verlässt den Kern nie).
+/// </param>
+public record McpSetup (
+    /// <summary>
+    /// Adresse des Servers, leer = nicht eingerichtet.
+    /// </summary>
+    string @url, 
+    /// <summary>
+    /// Ob ein Zugangsschlüssel gespeichert ist (der Schlüssel selbst verlässt den Kern nie).
+    /// </summary>
+    bool @hasToken
+) {
+}
+
+class FfiConverterTypeMcpSetup: FfiConverterRustBuffer<McpSetup> {
+    public static FfiConverterTypeMcpSetup INSTANCE = new FfiConverterTypeMcpSetup();
+
+    public override McpSetup Read(BigEndianStream stream) {
+        return new McpSetup(
+            @url: FfiConverterString.INSTANCE.Read(stream),
+            @hasToken: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(McpSetup value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@url)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@hasToken);
+    }
+
+    public override void Write(McpSetup value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@url, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@hasToken, stream);
     }
 }
 
@@ -12383,6 +12662,48 @@ class FfiConverterSequenceTypeAgendaDay: FfiConverterRustBuffer<List<AgendaDay>>
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeAgendaDay.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeAiChatTurn: FfiConverterRustBuffer<List<AiChatTurn>> {
+    public static FfiConverterSequenceTypeAiChatTurn INSTANCE = new FfiConverterSequenceTypeAiChatTurn();
+
+    public override List<AiChatTurn> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<AiChatTurn>(length);
+        var readFn = FfiConverterTypeAiChatTurn.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<AiChatTurn> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeAiChatTurn.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<AiChatTurn> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeAiChatTurn.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

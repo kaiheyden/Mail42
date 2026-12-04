@@ -41,6 +41,7 @@ shot() {
   echo "M42SHOT-END $name"
 }
 
+WAIT=1 shot intro-rollen --es view intro
 WAIT=9 shot intro --es view intro
 shot home --ez noIntro true --es theme dark
 shot home-hell --ez noIntro true --es theme light

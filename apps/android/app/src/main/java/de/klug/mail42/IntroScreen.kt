@@ -196,38 +196,41 @@ fun IntroScreen(onStart: () -> Unit, onGame: () -> Unit) {
                     radius = r, center = center,
                 )
             }
+            // Alles, was kreist, startet schnell, wird immer langsamer, bleibt stehen und verschwindet (Kai).
+            // Im seriösen Modus bleibt der Punkt ruhig stehen.
+            val spinEnd = 5.0f
+            val gone = if (playful) 1f - phase(t, spinEnd + 0.4f, 0.8f, false) else 1f
+            /** 0 = Anfang, 1 = steht. */
+            fun spin(at: Float, begin: Float) = phase(at, begin, spinEnd - begin)
             // Zweite, geneigte Bahn: ein kleiner Begleiter kreist gegenläufig, wie ein Mond
-            val moonAlpha = phase(t, 1.2f, 1.2f, false)
+            val moonAlpha = phase(t, 1.2f, 1.2f, false) * gone
+            fun moonAngle(at: Float) = -1.6f * 2 * PI.toFloat() * spin(at, 1.2f)
             if (moonAlpha > 0f) {
                 rotate(-28f, center) {
                     val rx = r * 1.32f
                     val ry = r * 0.42f
                     drawOval(ringBlue.copy(alpha = 0.10f * moonAlpha), Offset(center.x - rx, center.y - ry), Size(2 * rx, 2 * ry), style = Stroke(px))
-                    val m = -(t - 1.2f) / 3.4f * 2 * PI.toFloat()
                     for (i in 0 until 14) {
-                        val am = m + i * 0.045f
+                        val am = moonAngle(t - i * 0.02f)
                         val pm = Offset(center.x + cos(am) * rx, center.y + sin(am) * ry)
                         val k = 1f - i / 14f
                         drawCircle(accent.copy(alpha = 0.55f * k * k * moonAlpha), radius = (1.2f + 1.6f * k) * px, center = pm)
                     }
                 }
             }
-            // Der Punkt kreist schnell, mit Kometenschweif und Funken
-            val dotAlpha = phase(t, 0.5f, 0.5f, false)
-            fun angle(at: Float): Float {
-                val run = maxOf(at - 0.5f, 0f)
-                // erst ein schneller Anlauf, dann eine Runde alle 1,9 s
-                return run / 1.9f * 2 * PI.toFloat() + 1.4f * 2 * PI.toFloat() * phase(at, 0.5f, 1.6f) - PI.toFloat() / 2
-            }
+            // Der Punkt kreist erst schnell, mit Kometenschweif und Funken, und läuft dann aus
+            val dotAlpha = phase(t, 0.5f, 0.5f, false) * gone
+            fun angle(at: Float): Float = 3.5f * 2 * PI.toFloat() * spin(at, 0.5f) - PI.toFloat() / 2
             val a = angle(t)
             val trail = 56
             for (i in trail downTo 1) {
-                val ai = a - i * 0.038f
+                // Der Schweif folgt der echten Bahn: schnell lang, langsam kurz, im Stand weg.
+                val ai = angle(t - i * 0.006f)
                 val k = 1f - i / trail.toFloat()
                 val p = Offset(center.x + cos(ai) * r, center.y + sin(ai) * r)
                 drawCircle(ringBlue.copy(alpha = 0.6f * k * k * dotAlpha), radius = (1f + 4.5f * k) * px, center = p)
             }
-            // Funken lösen sich vom Punkt und treiben nach außen
+            // Funken lösen sich vom Punkt und treiben nach außen, solange er Tempo hat
             if (t > 0.6f) {
                 val every = 0.05f
                 val last = (t / every).toInt()
@@ -236,19 +239,24 @@ fun IntroScreen(onStart: () -> Unit, onGame: () -> Unit) {
                     if (born < 0.6f) break
                     val life = (t - born) / 0.9f
                     if (life !in 0f..1f) continue
+                    val bornSpeed = (1f - ((born - 0.5f) / (spinEnd - 0.5f)).coerceIn(0f, 1f))
+                    if (bornSpeed <= 0.05f) continue
                     val jitter = ((n * 7919) % 100) / 100f
                     val ab = angle(born) + (jitter - 0.5f) * 0.12f
                     val out = r + (6 + 26 * jitter) * px * life
                     val sp = Offset(center.x + cos(ab) * out, center.y + sin(ab) * out)
-                    drawCircle(Color.White.copy(alpha = 0.7f * (1 - life) * dotAlpha), radius = (0.6f + 1.2f * (1 - life)) * px, center = sp)
+                    drawCircle(Color.White.copy(alpha = 0.7f * (1 - life) * dotAlpha * bornSpeed), radius = (0.6f + 1.2f * (1 - life)) * px, center = sp)
                 }
             }
             val dot = Offset(center.x + cos(a) * r, center.y + sin(a) * r)
+            // Beim Verschwinden glimmt der Punkt kurz auf und wird dabei kleiner.
+            val fadeK = if (playful) phase(t, spinEnd + 0.4f, 0.8f, false) else 0f
+            val glowR = (30 + 26 * fadeK * (1 - fadeK) * 4) * px
             drawCircle(
-                Brush.radialGradient(listOf(ringBlue.copy(alpha = 0.85f * dotAlpha), ringBlue.copy(alpha = 0.25f * dotAlpha), Color.Transparent), dot, 30 * px),
-                radius = 30 * px, center = dot,
+                Brush.radialGradient(listOf(ringBlue.copy(alpha = 0.85f * dotAlpha), ringBlue.copy(alpha = 0.25f * dotAlpha), Color.Transparent), dot, glowR),
+                radius = glowR, center = dot,
             )
-            drawCircle(Color.White.copy(alpha = dotAlpha), radius = 5.5f * px, center = dot)
+            drawCircle(Color.White.copy(alpha = dotAlpha), radius = 5.5f * px * (1f - 0.6f * fadeK), center = dot)
         }
 
         // Die Zahl rollt wie ein Zählwerk ein und rastet auf 42 ein. Wer sie antippt, wenn sie steht, findet das Spiel.

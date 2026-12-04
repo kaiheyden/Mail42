@@ -41,7 +41,6 @@ shot() {
   echo "M42SHOT-END $name"
 }
 
-WAIT=1 shot intro-rollen --es view intro
 WAIT=9 shot intro --es view intro
 shot home --ez noIntro true --es theme dark
 shot home-hell --ez noIntro true --es theme light
@@ -72,4 +71,6 @@ shot willkommen --es view welcome --es theme light
 shot konto --es view account --es theme light
 WAIT=8 shot spiel --es view game
 WAIT=6 shot bigthought --es view bigthought
+# Zuletzt: das Intro mitten im Rollen der Ziffern
+WAIT=2 shot intro-rollen --es view intro
 exit $fail

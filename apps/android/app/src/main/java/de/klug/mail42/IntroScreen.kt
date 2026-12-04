@@ -1,9 +1,6 @@
 package de.klug.mail42
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -348,9 +345,7 @@ private fun RollingNumber(answer: String, t: Float, color: Color, glow: Color, s
     val measurer = rememberTextMeasurer()
     val style = TextStyle(color = color, fontFamily = Fonts.grotesk, fontWeight = FontWeight.Bold, fontSize = size.sp)
     val glyphs = remember(size) { List(10) { measurer.measure(it.toString(), style) } }
-    Canvas(
-        modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen),
-    ) {
+    Canvas(modifier) {
         val cellH = glyphs[0].size.height.toFloat()
         val cellW = glyphs.maxOf { it.size.width }.toFloat() * 0.92f
         val totalW = cellW * answer.length
@@ -375,13 +370,14 @@ private fun RollingNumber(answer: String, t: Float, color: Color, glow: Color, s
                 val g = glyphs[d]
                 val y = top + (j - frac) * cellH
                 val gx = left + (cellW - g.size.width) / 2
-                val base = 1f - 0.65f * blur
+                // Je weiter eine Ziffer von der Mitte weg ist, desto blasser: sie kommt aus dem Nichts.
+                val near = (1f - kotlin.math.abs(y - top) / (cellH * 0.85f)).coerceIn(0f, 1f)
+                if (near <= 0f) continue
+                val base = (1f - 0.6f * blur) * near
                 drawText(g, topLeft = Offset(gx, y), alpha = base)
                 if (blur > 0.05f) {
-                    // Nachzieher statt echter Bewegungsunschärfe
-                    for (s in 1..3) {
-                        drawText(g, topLeft = Offset(gx, y + s * cellH * 0.07f * blur), alpha = 0.22f * blur / s)
-                    }
+                    // ein Nachzieher statt echter Bewegungsunschärfe
+                    drawText(g, topLeft = Offset(gx, y + cellH * 0.12f * blur), alpha = 0.25f * blur * near)
                 }
             }
             // Kurzes Aufleuchten beim Einrasten
@@ -390,13 +386,6 @@ private fun RollingNumber(answer: String, t: Float, color: Color, glow: Color, s
                 drawText(glyphs[target], color = glow, topLeft = Offset(left + (cellW - glyphs[target].size.width) / 2, top), alpha = 0.55f * q)
             }
         }
-        // Oben und unten weich ausblenden, damit die Ziffern aus dem Nichts kommen
-        drawRect(
-            Brush.verticalGradient(
-                0f to Color.Transparent, 0.16f to Color.Black, 0.84f to Color.Black, 1f to Color.Transparent,
-            ),
-            blendMode = BlendMode.DstIn,
-        )
     }
 }
 

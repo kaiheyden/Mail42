@@ -372,11 +372,17 @@ try {
         Need (Menu-Entry "Textbausteine bearbeiten*") "Im Menü fehlt 'Textbausteine bearbeiten'" | Out-Null
         Save-Shot "textbaustein-menue.png"
         Click $entry
-        $body = Need (Wait-For { Find-One (Both (ById "Body") (ByType $Type::Edit)) $window } 20) "Im Schreibfenster fehlt das Textfeld"
+        # Nach dem Menü kann der alte Verweis auf das Fenster veraltet sein: Fenster und Textfeld jedes Mal neu suchen.
         $text = Wait-For {
-            $value = $body.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+            $value = $null
+            foreach ($one in (Compose-Windows)) {
+                $field = Find-One (ById "Body") $one
+                if (-not $field) { continue }
+                try { $value = $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } catch { }
+                if (-not $value) { try { $value = $field.GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(4000) } catch { } }
+            }
             if ($value -like "*vielen Dank für Ihre Nachricht*") { $value }
-        } 6
+        } 20
         Need $text "Der Textbaustein steht nicht im Text" | Out-Null
         if ($text -like "*{vorname}*") { throw "Der Platzhalter {vorname} wurde nicht ersetzt" }
         if ($text -notlike "Hallo*") { throw "Der Textbaustein steht nicht am Anfang: '$($text.Substring(0, [Math]::Min(40, $text.Length)))'" }

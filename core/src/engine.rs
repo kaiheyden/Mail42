@@ -90,6 +90,7 @@ impl MailEngine {
             important: false,
             bulk: false,
             thread_id: String::new(),
+            pinned: crate::team::is_pinned(&m.keywords),
             work_state: crate::team::read(&m.keywords).0,
             handler: crate::team::read(&m.keywords).1,
             handled_by_me: false,
@@ -997,6 +998,13 @@ impl MailEngine {
                 row.section = format::date_group(row.timestamp, now);
             }
         }
+        // Angeheftete Mails stehen oben (ohne Suche, nicht bei „Später“), darunter alles wie gehabt.
+        if search.is_none() && mailbox_key != "smart:snoozed" && out.iter().any(|r| r.pinned) {
+            out.sort_by_key(|r| !r.pinned); // stabil
+            for row in out.iter_mut().filter(|r| r.pinned) {
+                row.section = "Angeheftet".into();
+            }
+        }
         // „In Bearbeitung von mir“ oder von jemand anderem?
         let own = s.setting("team_name").unwrap_or_default();
         let names: std::collections::HashMap<i64, String> =
@@ -1439,6 +1447,29 @@ impl MailEngine {
     pub fn set_flagged_many(&self, message_ids: Vec<i64>, flagged: bool) -> Result<()> {
         for id in message_ids {
             self.change_flags(id, None, Some(flagged))?;
+        }
+        Ok(())
+    }
+
+    /// Mails anheften (bleiben oben in der Liste) oder wieder lösen. Liegt als Schlüsselwort
+    /// am Server, damit es auf allen Geräten gilt.
+    pub fn set_pinned(&self, message_ids: Vec<i64>, pinned: bool) -> Result<()> {
+        let s = self.store();
+        for id in message_ids {
+            let row = s.message(id)?;
+            let mut keywords: Vec<String> = row
+                .keywords
+                .split('\n')
+                .filter(|k| !k.is_empty() && !k.eq_ignore_ascii_case(crate::team::PIN))
+                .map(str::to_string)
+                .collect();
+            if pinned {
+                keywords.push(crate::team::PIN.to_string());
+            }
+            s.set_keywords(id, &keywords)?;
+            if s.account(row.account_id)?.kind == AccountKind::Imap {
+                s.queue_keyword(id, crate::team::PIN, pinned)?;
+            }
         }
         Ok(())
     }
@@ -4244,7 +4275,7 @@ impl MailEngine {
                 None if own.is_empty() => account.name.clone(),
                 None => own.clone(),
             };
-            let old = crate::team::internal(&row.keywords);
+            let old = crate::team::team_atoms(&row.keywords);
             let mut new: Vec<String> = vec![];
             if let Some(atom) = crate::team::state_atom(state) {
                 new.push(atom.to_string());
@@ -4253,7 +4284,7 @@ impl MailEngine {
             let mut keywords: Vec<String> = row
                 .keywords
                 .split('\n')
-                .filter(|k| !k.is_empty() && !crate::team::is_internal(k))
+                .filter(|k| !k.is_empty() && !crate::team::is_team_atom(k))
                 .map(str::to_string)
                 .collect();
             keywords.extend(new.iter().cloned());
@@ -6049,6 +6080,31 @@ mod tests {
         e.set_work_state(vec![mail.id], WorkState::Open).unwrap();
         assert_eq!(e.team_members().unwrap(), vec!["Simone Müller"]);
         assert!(e.assign_messages(vec![mail.id], "  ".into()).is_err());
+    }
+
+    #[test]
+    fn pinned_mails_stay_on_top() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let inbox = e.messages("all-inboxes".into(), None).unwrap();
+        let last = inbox.last().unwrap().id;
+        e.set_pinned(vec![last], true).unwrap();
+        let rows = e.messages("all-inboxes".into(), None).unwrap();
+        assert_eq!(rows[0].id, last);
+        assert!(rows[0].pinned);
+        assert_eq!(rows[0].section, "Angeheftet");
+        assert!(rows[0]
+            .categories
+            .iter()
+            .all(|c| !c.name.starts_with("m42.")));
+        // Bearbeitungsstand ändern löst das Anheften nicht.
+        e.set_work_state(vec![last], WorkState::InProgress).unwrap();
+        e.set_work_state(vec![last], WorkState::Open).unwrap();
+        assert!(e.messages("all-inboxes".into(), None).unwrap()[0].pinned);
+        e.set_pinned(vec![last], false).unwrap();
+        let rows = e.messages("all-inboxes".into(), None).unwrap();
+        assert!(rows.iter().all(|r| !r.pinned));
+        assert_ne!(rows[0].id, last);
     }
 
     #[test]

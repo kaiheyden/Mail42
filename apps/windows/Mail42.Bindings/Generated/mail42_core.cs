@@ -1057,6 +1057,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1578,6 +1580,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_set_out_of_office(IntPtr @ptr,long @accountId,RustBuffer @state,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_set_pinned(IntPtr @ptr,RustBuffer @messageIds,sbyte @pinned,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2434,6 +2440,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_out_of_office(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_pinned(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3334,6 +3344,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_out_of_office();
             if (checksum != 32573) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_out_of_office` checksum `32573`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_pinned();
+            if (checksum != 1686) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_pinned` checksum `1686`, library returned `{checksum}`");
             }
         }
         {
@@ -4383,6 +4399,12 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     OutOfOffice SetOutOfOffice(long @accountId, OutOfOffice @state);
+    /// <summary>
+    /// Mails anheften (bleiben oben in der Liste) oder wieder lösen. Liegt als Schlüsselwort
+    /// am Server, damit es auf allen Geräten gilt.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void SetPinned(List<long> @messageIds, bool @pinned);
     /// <exception cref="Mail42Exception"></exception>
     void SetRead(long @messageId, bool @read);
     /// <summary>
@@ -6133,6 +6155,20 @@ public class MailEngine : IMailEngine, IDisposable {
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_out_of_office(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), FfiConverterTypeOutOfOffice.INSTANCE.Lower(@state), ref _status)
 )));
     }
+    
+    
+    /// <summary>
+    /// Mails anheften (bleiben oben in der Liste) oder wieder lösen. Liegt als Schlüsselwort
+    /// am Server, damit es auf allen Geräten gilt.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void SetPinned(List<long> @messageIds, bool @pinned) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_pinned(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@messageIds), FfiConverterBoolean.INSTANCE.Lower(@pinned), ref _status)
+));
+    }
+    
     
     
     /// <exception cref="Mail42Exception"></exception>
@@ -9726,6 +9762,9 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
 /// <param name="thread_id">
 /// Kennung der Unterhaltung: Mails mit derselben Kennung gehören zusammen (Antworten aufeinander).
 /// </param>
+/// <param name="pinned">
+/// Angeheftet: steht oben in der Liste. Liegt auf dem Server, gilt auf allen Geräten.
+/// </param>
 /// <param name="work_state">
 /// Bearbeitungsstand, für gemeinsame Postfächer. Liegt auf dem Server, alle sehen dasselbe.
 /// </param>
@@ -9776,6 +9815,10 @@ public record MessageRow (
     /// </summary>
     string @threadId, 
     /// <summary>
+    /// Angeheftet: steht oben in der Liste. Liegt auf dem Server, gilt auf allen Geräten.
+    /// </summary>
+    bool @pinned, 
+    /// <summary>
     /// Bearbeitungsstand, für gemeinsame Postfächer. Liegt auf dem Server, alle sehen dasselbe.
     /// </summary>
     WorkState @workState, 
@@ -9814,6 +9857,7 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             @important: FfiConverterBoolean.INSTANCE.Read(stream),
             @bulk: FfiConverterBoolean.INSTANCE.Read(stream),
             @threadId: FfiConverterString.INSTANCE.Read(stream),
+            @pinned: FfiConverterBoolean.INSTANCE.Read(stream),
             @workState: FfiConverterTypeWorkState.INSTANCE.Read(stream),
             @handler: FfiConverterString.INSTANCE.Read(stream),
             @handledByMe: FfiConverterBoolean.INSTANCE.Read(stream)
@@ -9841,6 +9885,7 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@important)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@bulk)
             + FfiConverterString.INSTANCE.AllocationSize(value.@threadId)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@pinned)
             + FfiConverterTypeWorkState.INSTANCE.AllocationSize(value.@workState)
             + FfiConverterString.INSTANCE.AllocationSize(value.@handler)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@handledByMe);
@@ -9866,6 +9911,7 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             FfiConverterBoolean.INSTANCE.Write(value.@important, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@bulk, stream);
             FfiConverterString.INSTANCE.Write(value.@threadId, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@pinned, stream);
             FfiConverterTypeWorkState.INSTANCE.Write(value.@workState, stream);
             FfiConverterString.INSTANCE.Write(value.@handler, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@handledByMe, stream);

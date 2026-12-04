@@ -29,7 +29,9 @@ pub(crate) fn dismiss(engine: &MailEngine, key: &str) -> Result<()> {
     }
     // Nur die letzten 300 merken, damit die Liste nicht endlos wächst.
     let start = all.len().saturating_sub(300);
-    engine.store().set_setting(DISMISSED, &all[start..].join("\n"))
+    engine
+        .store()
+        .set_setting(DISMISSED, &all[start..].join("\n"))
 }
 
 /// Betreff ohne „Re:“, „AW:“, „Fwd:“ davor.
@@ -37,7 +39,10 @@ fn clean_subject(subject: &str) -> String {
     let mut s = subject.trim();
     loop {
         let lower = s.to_lowercase();
-        match ["re:", "aw:", "wg:", "fw:", "fwd:"].iter().find(|p| lower.starts_with(**p)) {
+        match ["re:", "aw:", "wg:", "fw:", "fwd:"]
+            .iter()
+            .find(|p| lower.starts_with(**p))
+        {
             Some(p) => s = s[p.len()..].trim_start(),
             None => return s.to_string(),
         }
@@ -192,7 +197,10 @@ mod tests {
         eprintln!("{all:#?}");
         if let Some(first) = all.first() {
             dismiss(&e, &first.key).unwrap();
-            assert!(!suggestions(&e, 10).unwrap().iter().any(|s| s.key == first.key));
+            assert!(!suggestions(&e, 10)
+                .unwrap()
+                .iter()
+                .any(|s| s.key == first.key));
         }
         e.set_ui_state("bt_suggestions".into(), "0".into()).unwrap();
         assert!(suggestions(&e, 10).unwrap().is_empty());

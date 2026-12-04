@@ -422,14 +422,14 @@ fn wrap_document(
     // HTML-Mails bringen ihr eigenes Layout mit: kleinere Grundschrift wie in anderen Mailprogrammen,
     // schmaler Rand und Tabellen in Originalbreite (zu breite Mails verkleinert die Oberfläche als Ganzes).
     let (size, line, pad, tables) = if is_html {
-        (
-            "14.5".to_string(),
-            "1.4",
-            "4px 14px 32px 14px",
-            "",
-        )
+        ("14.5".to_string(), "1.4", "4px 14px 32px 14px", "")
     } else {
-        (t.reading.to_string(), "1.55", "4px 28px 48px 28px", "table{max-width:100%;}")
+        (
+            t.reading.to_string(),
+            "1.55",
+            "4px 28px 48px 28px",
+            "table{max-width:100%;}",
+        )
     };
     format!(
         r#"<!DOCTYPE html>
@@ -508,7 +508,9 @@ anbei die Rechnung.\r\n\
             true,
         );
         assert!(!allowed.remote_blocked && allowed.remote_loaded);
-        assert!(allowed.html_document.contains("img-src data: https: http:;"));
+        assert!(allowed
+            .html_document
+            .contains("img-src data: https: http:;"));
         assert!(allowed.html_document.contains("default-src 'none'"));
     }
 }

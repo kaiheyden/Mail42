@@ -59,6 +59,8 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Drafts
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -488,6 +490,10 @@ private fun SelectionBar(model: AppModel, onMove: () -> Unit, onTeam: () -> Unit
         T(markedText(ids.size, LocalPlayful.current), size = 18f, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         IconButton(onClick = { model.archive(ids) }) { Icon(Icons.Outlined.Archive, "Archivieren", tint = p.text) }
         IconButton(onClick = { model.deleteWithDust(ids) }) { Icon(Icons.Outlined.Delete, "Löschen", tint = p.text) }
+        val allPinned = rows.isNotEmpty() && rows.all { it.pinned }
+        IconButton(onClick = { model.setPinned(ids, !allPinned) }) {
+            Icon(if (allPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, if (allPinned) "Lösen" else "Anheften", tint = if (allPinned) p.link else p.text)
+        }
         val anyUnread = rows.any { it.unread }
         IconButton(onClick = { model.setRead(ids, anyUnread) }) {
             Icon(if (anyUnread) Icons.Outlined.MarkEmailRead else Icons.Outlined.MarkEmailUnread, if (anyUnread) "Gelesen" else "Ungelesen", tint = p.text)
@@ -644,6 +650,8 @@ private fun MessageRowView(model: AppModel, row: MessageRow) {
             .fillMaxWidth()
             .dissolve(row.id in model.dusting, p.text2)
             .background(if (selected) p.selection else p.list)
+            // Angeheftet: ganz leicht grau hinterlegt, wie in anderen Mail-Apps.
+            .background(if (row.pinned && !selected) p.text.copy(alpha = 0.045f) else Color.Transparent)
             .combinedClickable(
                 onClick = {
                     if (model.selecting) model.toggleSelect(row.id) else model.go(Screen.Reader(row.id))
@@ -671,6 +679,7 @@ private fun MessageRowView(model: AppModel, row: MessageRow) {
                 if (row.unread) Box(Modifier.padding(end = 7.dp).size(8.dp).clip(CircleShape).background(p.unread))
                 T(row.sender, size = 15.5f, weight = if (row.unread) FontWeight.Bold else FontWeight.Normal, maxLines = 1, modifier = Modifier.weight(1f))
                 if (row.flagged) Icon(Icons.Outlined.Flag, "Markiert", tint = p.flag, modifier = Modifier.padding(start = 6.dp).size(15.dp))
+                if (row.pinned) Icon(Icons.Filled.PushPin, "Angeheftet", tint = p.link, modifier = Modifier.padding(start = 6.dp).size(15.dp).graphicsLayer { rotationZ = 35f })
                 if (row.hasAttachments) Icon(Icons.Outlined.AttachFile, "Anhang", tint = p.text3, modifier = Modifier.padding(start = 4.dp).size(15.dp))
                 if (row.answered) Icon(Icons.AutoMirrored.Outlined.Reply, "Beantwortet", tint = p.text3, modifier = Modifier.padding(start = 4.dp).size(15.dp))
                 T(row.dateLabel, size = 12.5f, color = p.text3, modifier = Modifier.padding(start = 8.dp), maxLines = 1)

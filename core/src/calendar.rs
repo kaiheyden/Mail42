@@ -3626,7 +3626,11 @@ BEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-P1D\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:
         // Der Wecker für Android: immer der nächste Zeitpunkt, der noch kommt.
         let next = |now| next_reminder_at(&store, now).unwrap();
         assert_eq!(next(at(6, 0)), local_ts(at(7, 0)));
-        assert_eq!(next(at(7, 30)), local_ts(d(2026, 12, 4).and_hms_opt(7, 0, 0).unwrap()), "Besprechung erledigt");
+        assert_eq!(
+            next(at(7, 30)),
+            local_ts(d(2026, 12, 4).and_hms_opt(7, 0, 0).unwrap()),
+            "Besprechung erledigt"
+        );
         // Bei einer Serie zählt jedes Vorkommen für sich.
         let today = due_reminders(&store, at(7, 30)).unwrap().remove(0);
         reminder_done(&store, daily_id, today.start, 0, local_ts(at(7, 30))).unwrap();

@@ -53,6 +53,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material.icons.outlined.MoreVert
@@ -149,6 +150,8 @@ fun ReaderScreen(model: AppModel, id: Long) {
                         model.setFlagged(listOf(id), !flagged)
                         detail = d?.copy(flagged = !flagged)
                     }
+                    val pinned = model.rows.any { it.id == id && it.pinned }
+                    MenuItem(if (pinned) "Lösen" else "Anheften", Icons.Outlined.PushPin) { more = false; model.setPinned(listOf(id), !pinned) }
                     MenuItem("Verschieben …", Icons.Outlined.DriveFileMove) { more = false; moving = true }
                     MenuItem("Bearbeitung und Kategorie …", Icons.Outlined.Category) { more = false; team = true }
                     MenuItem("Als Termin …", Icons.Outlined.CalendarMonth) { more = false; model.eventFromMessage(id) }

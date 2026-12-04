@@ -113,8 +113,11 @@ class AppModel : ViewModel() {
             }
             // Nur „Fokus“ teilt in Wichtig / Datum / Newsletter. „Alle“, „Ungelesen“ und „Wichtig“
             // zeigen jede Mail schlicht nach Datum (Heute, Gestern, Diese Woche, Früher), wie auf dem Mac.
-            if (f == ListFilter.ALL || f == ListFilter.OTHER || list.none { it.section in focusSections }) return list
-            return list.sortedByDescending { it.timestamp }.map { it.copy(section = dateGroup(it.timestamp)) }
+            val sorted = if (f == ListFilter.ALL || f == ListFilter.OTHER || list.none { it.section in focusSections }) list
+            else list.sortedByDescending { it.timestamp }.map { it.copy(section = if (it.pinned) it.section else dateGroup(it.timestamp)) }
+            // Angeheftete Mails bleiben oben, in jeder Ansicht (der Kern sortiert sie schon nach vorn).
+            if (sorted.none { it.pinned }) return sorted
+            return sorted.filter { it.pinned }.map { it.copy(section = "Angeheftet") } + sorted.filter { !it.pinned }
         }
 
     private val focusSections = setOf("Wichtig", "Newsletter und Werbung", "Braucht dich", "Alles andere")
@@ -230,6 +233,13 @@ class AppModel : ViewModel() {
             "drawer" -> stack.add(Screen.Mail) // die Liste öffnet dann die Seitenleiste
             "kopf-offen" -> stack.add(Screen.Mail) // die Liste zeigt dann den aufgeklappten Streifen
             "kacheln" -> stack.add(Screen.Home) // Startseite im Bearbeiten der Kacheln
+            "angeheftet" -> {
+                // Bildschirmfoto: zwei angeheftete Mails stehen oben.
+                stack.add(Screen.Mail)
+                val ids = listOfNotNull(rows.getOrNull(3)?.id, rows.getOrNull(5)?.id)
+                Core.quiet("Beispiel") { it.setPinned(ids, true) }
+                refreshNow()
+            }
             "pdf" -> {
                 // Bildschirmfoto: eine Mail mit PDF, der Betrachter öffnet sich dann von selbst.
                 stack.add(Screen.Mail)
@@ -583,6 +593,16 @@ class AppModel : ViewModel() {
     fun setFlagged(ids: List<Long>, flagged: Boolean) {
         viewModelScope.launch {
             Core.quiet("Markiert") { it.setFlaggedMany(ids, flagged) }
+            endSelection()
+            refreshNow()
+            schedulePush(0)
+        }
+    }
+
+    /** Anheften: bleibt oben in der Liste, liegt am Server und gilt auf allen Geräten. */
+    fun setPinned(ids: List<Long>, pinned: Boolean) {
+        viewModelScope.launch {
+            Core.quiet("Angeheftet") { it.setPinned(ids, pinned) }
             endSelection()
             refreshNow()
             schedulePush(0)

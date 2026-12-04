@@ -494,7 +494,11 @@ pub(crate) fn build(store: &Store, settings: &AppSettings) -> Result<HomeScreen>
             let total: usize = days.iter().map(|d| d.events.len()).sum();
             let next = days
                 .iter()
-                .find_map(|d| d.events.first().map(|e| format!("{} · {} {}", d.title, e.time_label, e.title)))
+                .find_map(|d| {
+                    d.events
+                        .first()
+                        .map(|e| format!("{} · {} {}", d.title, e.time_label, e.title))
+                })
                 .unwrap_or_default();
             widgets.push(HomeWidget {
                 kind: kind.0.into(),
@@ -507,7 +511,11 @@ pub(crate) fn build(store: &Store, settings: &AppSettings) -> Result<HomeScreen>
                 hint: next,
                 faces: vec![],
                 people: String::new(),
-                caption: if total == 1 { "Termin".into() } else { "Termine".into() },
+                caption: if total == 1 {
+                    "Termin".into()
+                } else {
+                    "Termine".into()
+                },
                 image: store.setting(&image_key(kind.0)).unwrap_or_default(),
             });
             continue;

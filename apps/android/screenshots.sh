@@ -72,6 +72,7 @@ shot konto --es view account --es theme light
 WAIT=8 shot spiel --es view game
 WAIT=6 shot bigthought --es view bigthought
 # Zuletzt: das Intro mitten im Rollen der Ziffern
+shot angeheftet --es view angeheftet --es theme light
 WAIT=7 shot pdf --es view pdf --es theme light
 WAIT=2 shot intro-rollen --es view intro
 exit $fail

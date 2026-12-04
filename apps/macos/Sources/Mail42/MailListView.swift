@@ -529,7 +529,7 @@ struct MailRowView: View {
             .frame(width: 18, alignment: .leading)
             VStack(alignment: .leading, spacing: compact ? 3 : 2) {
                 HStack(spacing: 6) {
-                    Text(r.sender).font(Fonts.ui(CGFloat(typo.body), row.unread ? .semibold : .regular))
+                    Text(r.sender).font(Fonts.ui(CGFloat(typo.body), row.unread ? .bold : .regular))
                         .foregroundColor(p.textPrimary).lineLimit(1)
                     Spacer(minLength: 0)
                     if r.answered { smallIcon("arrowshape.turn.up.left", p.textSecondary).help("Beantwortet") }

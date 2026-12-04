@@ -344,6 +344,24 @@ private struct WebHost: NSViewRepresentable {
 enum Notifier {
     private static var asked = false
 
+    /// Big Thought schlägt etwas vor (Termin eintragen, offene Antwort), nur wenn Mail42 nicht vorn ist.
+    @MainActor
+    static func suggestion(_ s: BtSuggestion) {
+        guard AppModel.shared.settings.notifications, !NSApp.isActive, Bundle.main.bundleIdentifier != nil else { return }
+        let center = UNUserNotificationCenter.current()
+        let send = {
+            let content = UNMutableNotificationContent()
+            content.title = "Big Thought schlägt vor"
+            content.body = s.detail.isEmpty ? s.title : "\(s.title) \(s.detail)"
+            center.add(UNNotificationRequest(identifier: "bt-" + s.key, content: content, trigger: nil))
+        }
+        if asked { send(); return }
+        asked = true
+        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            if granted { send() }
+        }
+    }
+
     @MainActor
     static func newMails(_ count: UInt32) {
         guard count > 0, AppModel.shared.settings.notifications, !NSApp.isActive,

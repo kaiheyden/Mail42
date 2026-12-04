@@ -12,6 +12,8 @@ final class HomeModel: ObservableObject {
     @Published var error: String?
     /// Wird bei jedem frischen Öffnen erhöht: Die Kacheln steigen dann nacheinander auf.
     @Published var riseToken = 0
+    /// „Big Thought schlägt vor“: bis zu drei Vorschläge aus festen Regeln (Kern, ohne KI).
+    @Published var suggestions: [BtSuggestion] = []
 
     // ---------- Ziehen wie App-Symbole (Kai, 03.12.2026) ----------
     // Während eine Kachel gezogen wird, gilt eine vorläufige Reihenfolge: Die anderen Kacheln rutschen sofort
@@ -82,6 +84,11 @@ final class HomeModel: ObservableObject {
         do {
             screen = try await AppCore.run { try $0.home(dark: false) }
             error = nil
+            if AppCore.engine.uiState(key: "bt_suggestions") != "0" {
+                suggestions = (try? await AppCore.run { try $0.bigThoughtSuggestions(limit: 3) }) ?? []
+            } else {
+                suggestions = []
+            }
         } catch {
             Log.write("Startseite: \(error.text)")
             self.error = error.text
@@ -104,6 +111,27 @@ final class HomeModel: ObservableObject {
         var items = layout
         items.append(HomeLayoutItem(kind: kind, size: .small))
         await save(items)
+    }
+
+    func dismiss(_ s: BtSuggestion) async {
+        withAnimation(.easeOut(duration: 0.2)) { suggestions.removeAll { $0.key == s.key } }
+        _ = await AppCore.quiet("Vorschlag wegklicken") { try $0.dismissSuggestion(key: s.key) }
+    }
+
+    func act(_ s: BtSuggestion) async {
+        let app = AppModel.shared
+        if s.kind == "termin" {
+            do {
+                _ = try await AppCore.run { try $0.enterEventHint(messageId: s.messageId) }
+                app.showMessage("Termin eingetragen")
+                app.calendarVersion += 1
+            } catch {
+                app.showMessage(error.text)
+            }
+            await load()
+        } else {
+            await app.compose("reply", messageId: s.messageId)
+        }
     }
 
     func remove(_ index: Int) async {
@@ -197,13 +225,17 @@ struct HomeView: View {
         let header: CGFloat = 46
         let tiles = rows > 0 ? 22 + CGFloat(rows) * rowHeight + CGFloat(rows - 1) * spacing : 40
         let chips: CGFloat = (model.screen?.chips.isEmpty ?? true) || model.editing ? 0 : 56
-        return 26 + header + tiles + chips + 60 + 40
+        let ideas: CGFloat = model.suggestions.isEmpty || model.editing ? 0 : 22 + 50 + CGFloat(model.suggestions.count) * 56
+        return 26 + header + ideas + tiles + chips + 60 + 40
     }
 
     @ViewBuilder
     private func sheet(width: CGFloat, placed: [Placed], rows: Int, palette p: Palette) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             header(p)
+            if !model.suggestions.isEmpty && !model.editing {
+                SuggestionCard(model: model, palette: p).padding(.top, 22)
+            }
             if let screen = model.screen, !screen.widgets.isEmpty {
                 let cell = (width - spacing * CGFloat(columns - 1)) / CGFloat(columns)
                 ZStack(alignment: .topLeading) {
@@ -776,5 +808,57 @@ struct FlowLayout: Layout {
             x += size.width + spacing
             line = max(line, size.height)
         }
+    }
+}
+
+
+/// „BIG THOUGHT SCHLÄGT VOR“ über den Kacheln (wie Android): orange getönt, bis zu drei Zeilen mit
+/// Titel, Detail, Knopf („Eintragen“ oder „Antworten“) und ×. Ein Klick auf die Zeile öffnet die Mail.
+struct SuggestionCard: View {
+    @ObservedObject var model: HomeModel
+    let palette: Palette
+    @EnvironmentObject var app: AppModel
+
+    private static let orange = Color(hex: "#FF8A3D")
+
+    var body: some View {
+        let p = palette
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                BigThoughtMark(size: 16, spin: false)
+                Text("BIG THOUGHT SCHLÄGT VOR").font(Fonts.ui(11, .medium)).tracking(0.9).foregroundColor(Self.orange)
+            }
+            .padding(.bottom, 6)
+            ForEach(model.suggestions, id: \.key) { s in
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(s.title).font(Fonts.ui(14, .semibold)).foregroundColor(p.textPrimary).lineLimit(1)
+                        Text(s.detail).font(Fonts.ui(12.5)).foregroundColor(p.textSecondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    Button { Task { await model.act(s) } } label: {
+                        Text(s.actionLabel).font(Fonts.ui(12.5, .semibold)).foregroundColor(.black)
+                            .padding(.horizontal, 14).frame(height: 28)
+                            .background(Capsule().fill(Self.orange))
+                    }
+                    .buttonStyle(.plain)
+                    Button { Task { await model.dismiss(s) } } label: {
+                        Image(systemName: "xmark").font(.system(size: 11, weight: .medium)).foregroundColor(p.textSecondary)
+                            .frame(width: 26, height: 26).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Vorschlag ausblenden")
+                }
+                .frame(height: 52)
+                .contentShape(Rectangle())
+                .onTapGesture { if s.messageId != 0 { app.navigate("all-inboxes", select: s.messageId) } }
+            }
+        }
+        .padding(EdgeInsets(top: 16, leading: 20, bottom: 12, trailing: 14))
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(LinearGradient(colors: [Self.orange.opacity(0.10), Self.orange.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing))
+        )
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Self.orange.opacity(0.22), lineWidth: 1))
     }
 }

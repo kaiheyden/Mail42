@@ -10,6 +10,7 @@ uniffi::setup_scaffolding!();
 
 mod ai;
 mod bt_calendar;
+mod bt_suggest;
 mod calendar;
 mod compose;
 mod contacts;

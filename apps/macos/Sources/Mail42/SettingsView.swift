@@ -30,6 +30,7 @@ struct SettingsView: View {
     @State private var mcpToken = ""
     @State private var mcpHint = ""
     @State private var mcpBusy = false
+    @State private var btSuggestions = AppCore.engine.uiState(key: "bt_suggestions") != "0"
     @State private var pro = AppCore.engine.uiState(key: "settings_pro") == "1"
 
     static let fonts = ["Inter (Standard)", "SF Pro (System)", "Helvetica Neue", "Avenir Next", "Arial", "Verdana", "Georgia", "Palatino"]
@@ -197,6 +198,16 @@ struct SettingsView: View {
                         Button("KI-Verbindung speichern") { Task { await saveAiSetup() } }.buttonStyle(SoftButtonStyle(palette: p))
                         Text(aiHint).font(Fonts.ui(12)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
                     }
+                    toggle("Vorschläge von Big Thought (Startseite und Mitteilung)", Binding(
+                        get: { btSuggestions },
+                        set: { on in
+                            btSuggestions = on
+                            let value = on ? "1" : "0"
+                            Task {
+                                await AppCore.quiet("Vorschläge") { try $0.setUiState(key: "bt_suggestions", value: value) }
+                                await app.home.load()
+                            }
+                        }), p)
                     if app.settings.aiProvider == .claude {
                         Text("Postfach für Big Thought").font(Fonts.ui(13, .semibold)).foregroundColor(p.textPrimary).padding(.top, 8)
                         note("Über den Mail-Server der Firma (MCP) kann Big Thought deine Mails lesen, suchen und Entwürfe anlegen. Senden, Löschen oder Verschieben macht Big Thought nur, wenn du im Chat ausdrücklich „Ja, ausführen“ drückst. Adresse und Schlüssel bleiben auf diesem Gerät.", p)

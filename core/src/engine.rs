@@ -3494,6 +3494,17 @@ impl MailEngine {
         })
     }
 
+    /// Vorschläge von Big Thought für die Startseite (höchstens `limit`): Termine aus Mails und offene
+    /// Antworten. Leer, wenn der Nutzer sie ausgeschaltet hat (UiState `bt_suggestions` = „0“).
+    pub fn big_thought_suggestions(&self, limit: u32) -> Result<Vec<BtSuggestion>> {
+        crate::bt_suggest::suggestions(self, limit.clamp(1, 20) as usize)
+    }
+
+    /// Einen Vorschlag nicht mehr zeigen.
+    pub fn dismiss_suggestion(&self, key: String) -> Result<()> {
+        crate::bt_suggest::dismiss(self, &key)
+    }
+
     /// Adresse des Postfach-Servers (MCP) und ob ein Schlüssel gespeichert ist.
     pub fn mcp_setup(&self) -> McpSetup {
         let s = self.store();

@@ -754,7 +754,21 @@ final class AppModel: ObservableObject {
         }
         if !syncFailed {
             if report.newMessages > 0 { await announceNewMails(report.newMessages) } else { showIdleStatus(force: true) }
+            await notifySuggestion()
         }
+    }
+
+    /// Ist Mail42 nicht vorn, meldet Big Thought den ersten Vorschlag, der noch nicht gemeldet wurde
+    /// (wie Android: „bt_suggestions“ = „0“ schaltet aus, gemeldete Schlüssel stehen in „bt_notified“).
+    private func notifySuggestion() async {
+        guard !NSApp.isActive, AppCore.engine.uiState(key: "bt_suggestions") != "0" else { return }
+        guard let list = try? await AppCore.run({ try $0.bigThoughtSuggestions(limit: 5) }) else { return }
+        var done = AppCore.engine.uiState(key: "bt_notified").split(separator: "\n").map(String.init)
+        guard let next = list.first(where: { !done.contains($0.key) }) else { return }
+        Notifier.suggestion(next)
+        done.append(next.key)
+        let value = done.suffix(200).joined(separator: "\n")
+        _ = await AppCore.quiet("Vorschläge merken") { try $0.setUiState(key: "bt_notified", value: value) }
     }
 
     private func setStatus(_ state: OrbitState, _ text: String, _ detail: String? = nil) {

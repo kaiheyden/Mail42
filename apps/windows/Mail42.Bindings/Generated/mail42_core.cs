@@ -1053,6 +1053,10 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1145,6 +1149,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_big_thought_suggestions(IntPtr @ptr,uint @limit,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_build_signature(IntPtr @ptr,RustBuffer @answers,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1234,6 +1242,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_dismiss_event_hint(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_dismiss_suggestion(IntPtr @ptr,RustBuffer @key,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1993,6 +2005,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_big_thought_suggestions(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_build_signature(
     );
 
@@ -2082,6 +2098,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_dismiss_event_hint(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_dismiss_suggestion(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2669,6 +2689,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_big_thought_suggestions();
+            if (checksum != 12022) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_big_thought_suggestions` checksum `12022`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_build_signature();
             if (checksum != 33411) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_build_signature` checksum `33411`, library returned `{checksum}`");
@@ -2804,6 +2830,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_dismiss_event_hint();
             if (checksum != 28246) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_dismiss_event_hint` checksum `28246`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_dismiss_suggestion();
+            if (checksum != 8968) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_dismiss_suggestion` checksum `8968`, library returned `{checksum}`");
             }
         }
         {
@@ -3821,6 +3853,12 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     List<AttachmentEntry> AttachmentOverview(string? @search);
     /// <summary>
+    /// Vorschläge von Big Thought für die Startseite (höchstens `limit`): Termine aus Mails und offene
+    /// Antworten. Leer, wenn der Nutzer sie ausgeschaltet hat (UiState `bt_suggestions` = „0“).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<BtSuggestion> BigThoughtSuggestions(uint @limit);
+    /// <summary>
     /// Aus den Antworten die Signatur bauen (feste Vorlage, ohne KI). Speichert nichts.
     /// </summary>
     string BuildSignature(SignatureAnswers @answers);
@@ -3928,6 +3966,11 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     void DismissEventHint(long @messageId);
+    /// <summary>
+    /// Einen Vorschlag nicht mehr zeigen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void DismissSuggestion(string @key);
     /// <summary>
     /// Lädt die freigegebene Version, prüft sie gegen die Unterschrift und liefert den Pfad der
     /// Installationsdatei. Die App startet sie und beendet sich.
@@ -4783,6 +4826,19 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Vorschläge von Big Thought für die Startseite (höchstens `limit`): Termine aus Mails und offene
+    /// Antworten. Leer, wenn der Nutzer sie ausgeschaltet hat (UiState `bt_suggestions` = „0“).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<BtSuggestion> BigThoughtSuggestions(uint @limit) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeBtSuggestion.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_big_thought_suggestions(thisPtr, FfiConverterUInt32.INSTANCE.Lower(@limit), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Aus den Antworten die Signatur bauen (feste Vorlage, ohne KI). Speichert nichts.
     /// </summary>
     public string BuildSignature(SignatureAnswers @answers) {
@@ -5051,6 +5107,19 @@ public class MailEngine : IMailEngine, IDisposable {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_dismiss_event_hint(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Einen Vorschlag nicht mehr zeigen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void DismissSuggestion(string @key) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_dismiss_suggestion(thisPtr, FfiConverterString.INSTANCE.Lower(@key), ref _status)
 ));
     }
     
@@ -7142,6 +7211,92 @@ class FfiConverterTypeAttendee: FfiConverterRustBuffer<Attendee> {
             FfiConverterString.INSTANCE.Write(value.@email, stream);
             FfiConverterString.INSTANCE.Write(value.@status, stream);
             FfiConverterString.INSTANCE.Write(value.@statusLabel, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Ein Vorschlag von Big Thought für die Startseite, z. B. „Termin aus der Mail von Anna eintragen?“.
+/// Entsteht aus festen Regeln im Kern (ohne KI-Kosten).
+/// </summary>
+/// <param name="key">
+/// Zum Wegklicken (`dismiss_suggestion`) und um zu merken, worüber schon benachrichtigt wurde.
+/// </param>
+/// <param name="kind">
+/// `termin` oder `antwort`.
+/// </param>
+/// <param name="title">
+/// „Termin eintragen?“
+/// </param>
+/// <param name="detail">
+/// „Di 8. Dez., 10:00 · aus der Mail von Anna Schmidt“
+/// </param>
+/// <param name="message_id">
+/// Die Mail, um die es geht (0 = keine).
+/// </param>
+/// <param name="action_label">
+/// Beschriftung der Hauptaktion: „Eintragen“ oder „Antworten“.
+/// </param>
+public record BtSuggestion (
+    /// <summary>
+    /// Zum Wegklicken (`dismiss_suggestion`) und um zu merken, worüber schon benachrichtigt wurde.
+    /// </summary>
+    string @key, 
+    /// <summary>
+    /// `termin` oder `antwort`.
+    /// </summary>
+    string @kind, 
+    /// <summary>
+    /// „Termin eintragen?“
+    /// </summary>
+    string @title, 
+    /// <summary>
+    /// „Di 8. Dez., 10:00 · aus der Mail von Anna Schmidt“
+    /// </summary>
+    string @detail, 
+    /// <summary>
+    /// Die Mail, um die es geht (0 = keine).
+    /// </summary>
+    long @messageId, 
+    /// <summary>
+    /// Beschriftung der Hauptaktion: „Eintragen“ oder „Antworten“.
+    /// </summary>
+    string @actionLabel
+) {
+}
+
+class FfiConverterTypeBtSuggestion: FfiConverterRustBuffer<BtSuggestion> {
+    public static FfiConverterTypeBtSuggestion INSTANCE = new FfiConverterTypeBtSuggestion();
+
+    public override BtSuggestion Read(BigEndianStream stream) {
+        return new BtSuggestion(
+            @key: FfiConverterString.INSTANCE.Read(stream),
+            @kind: FfiConverterString.INSTANCE.Read(stream),
+            @title: FfiConverterString.INSTANCE.Read(stream),
+            @detail: FfiConverterString.INSTANCE.Read(stream),
+            @messageId: FfiConverterInt64.INSTANCE.Read(stream),
+            @actionLabel: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(BtSuggestion value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@key)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@kind)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@title)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@detail)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@messageId)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@actionLabel);
+    }
+
+    public override void Write(BtSuggestion value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@key, stream);
+            FfiConverterString.INSTANCE.Write(value.@kind, stream);
+            FfiConverterString.INSTANCE.Write(value.@title, stream);
+            FfiConverterString.INSTANCE.Write(value.@detail, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@messageId, stream);
+            FfiConverterString.INSTANCE.Write(value.@actionLabel, stream);
     }
 }
 
@@ -12830,6 +12985,48 @@ class FfiConverterSequenceTypeAttendee: FfiConverterRustBuffer<List<Attendee>> {
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeAttendee.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeBtSuggestion: FfiConverterRustBuffer<List<BtSuggestion>> {
+    public static FfiConverterSequenceTypeBtSuggestion INSTANCE = new FfiConverterSequenceTypeBtSuggestion();
+
+    public override List<BtSuggestion> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<BtSuggestion>(length);
+        var readFn = FfiConverterTypeBtSuggestion.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<BtSuggestion> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeBtSuggestion.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<BtSuggestion> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeBtSuggestion.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

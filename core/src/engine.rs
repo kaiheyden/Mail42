@@ -3321,6 +3321,262 @@ impl MailEngine {
         self.ask_ai(crate::ai::Task::Reply, message_id)
     }
 
+    /// Ob Mail42 die KI von sich aus fragen darf (Verlauf in einem Satz, Antwort-Bausteine).
+    /// Mit eigener KI an, mit Claude nur nach ausdrücklichem Einschalten (kostet je Mail).
+    /// UiState `ai_auto`: "1" an, "0" aus, leer = Standard.
+    pub fn ai_auto(&self) -> bool {
+        let setup = self.ai_setup();
+        if !setup.ready {
+            return false;
+        }
+        match self.ui_state("ai_auto".into()).as_str() {
+            "1" => true,
+            "0" => false,
+            _ => self.settings().ai_provider == crate::settings::AiProvider::Local,
+        }
+    }
+
+    /// Der Verlauf einer Mail in einem Satz („Worum geht's“). Einmal gefragt, bleibt die Antwort gemerkt.
+    pub fn ai_gist(&self, message_id: i64) -> Result<AiAnswer> {
+        let key = format!("ai.gist.{message_id}");
+        if let Some(text) = self.store().setting(&key).filter(|t| !t.is_empty()) {
+            return Ok(AiAnswer {
+                text,
+                source: "gemerkt".into(),
+                ..AiAnswer::default()
+            });
+        }
+        let mut answer = self.ask_ai(crate::ai::Task::Gist, message_id)?;
+        answer.text = answer
+            .text
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        if answer.source != "Beispiel" {
+            self.store().set_setting(&key, &answer.text)?;
+        }
+        Ok(answer)
+    }
+
+    /// Drei kurze Antwort-Bausteine zur Mail. Antippen öffnet die Antwort mit diesem Text.
+    pub fn ai_reply_options(&self, message_id: i64) -> Result<Vec<ReplyOption>> {
+        let key = format!("ai.opts.{message_id}");
+        let cached = self.store().setting(&key).unwrap_or_default();
+        let raw = if cached.is_empty() {
+            let answer = self.ask_ai(crate::ai::Task::Options, message_id)?;
+            if answer.source != "Beispiel" && !crate::ai::parse_options(&answer.text).is_empty() {
+                self.store().set_setting(&key, &answer.text)?;
+            }
+            answer.text
+        } else {
+            cached
+        };
+        let out: Vec<ReplyOption> = crate::ai::parse_options(&raw)
+            .into_iter()
+            .map(|(label, text)| ReplyOption { label, text })
+            .collect();
+        if out.is_empty() {
+            return Err(Mail42Error::InvalidInput(
+                "Die KI hat keine Vorschläge geliefert.".into(),
+            ));
+        }
+        Ok(out)
+    }
+
+    /// Antwort mit einem Baustein: wie [`reply_draft`], der Text steht schon über der Signatur.
+    pub fn reply_draft_with(&self, message_id: i64, text: String) -> Result<Draft> {
+        let mut d = self.reply_draft(message_id, false)?;
+        let rest = d.body.trim_start_matches('\n');
+        d.body = if rest.is_empty() {
+            format!("{}\n", text.trim())
+        } else {
+            format!("{}\n\n{}", text.trim(), rest)
+        };
+        Ok(d)
+    }
+
+    /// Diktierten Text in eine saubere Mail verwandeln. `original_id` ist die Mail, auf die
+    /// geantwortet wird (0 = neue Mail). Ohne KI kommt der Text nur leicht geglättet zurück.
+    pub fn ai_dictation(&self, original_id: i64, spoken: String) -> Result<AiAnswer> {
+        let spoken = spoken.trim().to_string();
+        if spoken.is_empty() {
+            return Err(Mail42Error::InvalidInput("Es kam kein Text an.".into()));
+        }
+        let plain = || {
+            let mut t = spoken.clone();
+            if let Some(first) = t.get(..1) {
+                t = first.to_uppercase() + &t[1..];
+            }
+            if !t.ends_with(['.', '!', '?']) {
+                t.push('.');
+            }
+            t
+        };
+        let settings = self.settings();
+        if !settings.ai_enabled || !self.ai_setup().ready {
+            return Ok(AiAnswer {
+                text: plain(),
+                source: "Diktat".into(),
+                note: "Ohne KI: der Text so, wie er gesprochen wurde.".into(),
+                ..AiAnswer::default()
+            });
+        }
+        let loaded = if original_id != 0 {
+            Some(self.loaded(original_id)?)
+        } else {
+            None
+        };
+        let demo = match &loaded {
+            Some((_, a, _)) => a.kind == AccountKind::Demo,
+            None => self
+                .store()
+                .accounts()?
+                .iter()
+                .all(|a| a.kind == AccountKind::Demo),
+        };
+        if demo {
+            return Ok(AiAnswer {
+                text: format!("Hallo,\n\n{}\n\nViele Grüße", plain()),
+                source: "Beispiel".into(),
+                note: "Beispielkonto: Dieser Text kommt nicht von einer KI.".into(),
+                ..AiAnswer::default()
+            });
+        }
+        let me = match &loaded {
+            Some((_, a, _)) => a.name.clone(),
+            None => self
+                .store()
+                .accounts()?
+                .first()
+                .map(|a| a.name.clone())
+                .unwrap_or_default(),
+        };
+        let (from, subject, date, text) = match &loaded {
+            Some((row, _, raw)) => (
+                if row.from_name.trim().is_empty() {
+                    row.from_email.clone()
+                } else {
+                    format!("{} <{}>", row.from_name, row.from_email)
+                },
+                row.subject.clone(),
+                format::long_date(row.date),
+                mime::parse(raw)
+                    .as_ref()
+                    .and_then(|m| m.body_text(0).map(|t| t.into_owned()))
+                    .unwrap_or_default(),
+            ),
+            None => Default::default(),
+        };
+        let mail = crate::ai::Mail {
+            from: &from,
+            subject: &subject,
+            date: &date,
+            text: &text,
+            me: &me,
+        };
+        let (system, user) =
+            crate::ai::dictation_prompt(&spoken, &me, loaded.as_ref().map(|_| &mail));
+        let (text, source) = self.ask_provider(&system, &user)?;
+        Ok(AiAnswer {
+            text,
+            source: source.into(),
+            ..AiAnswer::default()
+        })
+    }
+
+    /// Anhänge in Alltagssprache finden: „letzte Rechnung von PayPal“, „Fotos von Anna“, „pdf Angebot“.
+    /// Die neuesten zuerst; Füllwörter zählen nicht, Mehrzahl findet auch die Einzahl.
+    pub fn find_attachments(&self, query: String) -> Result<Vec<AttachmentEntry>> {
+        const FILL: &[&str] = &[
+            "zeig",
+            "zeige",
+            "mir",
+            "die",
+            "der",
+            "das",
+            "den",
+            "dem",
+            "des",
+            "von",
+            "vom",
+            "mit",
+            "ein",
+            "eine",
+            "einen",
+            "alle",
+            "letzte",
+            "letzten",
+            "letzter",
+            "neueste",
+            "neuesten",
+            "aktuelle",
+            "aktuellen",
+            "bitte",
+            "such",
+            "suche",
+            "finde",
+            "find",
+            "anhang",
+            "anhänge",
+            "datei",
+            "dateien",
+            "und",
+            "im",
+            "in",
+            "aus",
+            "für",
+            "an",
+            "zu",
+            "zum",
+            "zur",
+            "the",
+            "from",
+            "of",
+            "last",
+            "latest",
+        ];
+        let lower = query.to_lowercase();
+        let mut kind = None;
+        let mut words = vec![];
+        for w in lower.split(|c: char| !c.is_alphanumeric() && c != '-' && c != '.' && c != '@') {
+            if w.is_empty() || FILL.contains(&w) {
+                continue;
+            }
+            match w {
+                "pdf" | "pdfs" => kind = Some("pdf"),
+                "bild" | "bilder" | "foto" | "fotos" | "photo" | "photos" => kind = Some("image"),
+                _ => words.push(w.to_string()),
+            }
+        }
+        let all = self.attachment_overview(None)?;
+        let stem = |w: &str| -> Vec<String> {
+            let mut v = vec![w.to_string()];
+            for end in ["en", "n", "s", "e"] {
+                if let Some(base) = w.strip_suffix(end) {
+                    if base.chars().count() >= 4 {
+                        v.push(base.to_string());
+                    }
+                }
+            }
+            v
+        };
+        let mut out: Vec<AttachmentEntry> = all
+            .into_iter()
+            .filter(|a| kind.is_none_or(|k| a.kind == k))
+            .filter(|a| {
+                let hay = format!("{} {} {}", a.name, a.sender, a.subject).to_lowercase();
+                words
+                    .iter()
+                    .all(|w| stem(w).iter().any(|v| hay.contains(v.as_str())))
+            })
+            .collect();
+        out.sort_by_key(|a| std::cmp::Reverse(a.timestamp));
+        out.truncate(60);
+        Ok(out)
+    }
+
     /// Big Thought: freier Chat mit der eingestellten KI (Claude oder eigene KI).
     /// `turns` ist das bisherige Gespräch, der letzte Beitrag ist die neue Frage.
     /// Ist ein Postfach-Server (MCP) eingetragen, darf Claude dessen Werkzeuge benutzen.
@@ -4346,6 +4602,11 @@ impl MailEngine {
                     "Guten Tag,\n\nvielen Dank für Ihre Nachricht zu „{}“. Mit einer verbundenen KI steht hier ein fertiger Antwortvorschlag.\n\nViele Grüße",
                     row.subject
                 ),
+                Task::Gist => format!(
+                    "Beispiel: {who} und du klärt „{}“; mit einer verbundenen KI steht hier der Stand in einem Satz.",
+                    row.subject.trim_start_matches("Re: ").trim_start_matches("AW: ")
+                ),
+                Task::Options => r#"[{"label":"Bestätigen","text":"Hallo,\n\ndas passt so, vielen Dank. Ich bestätige [Termin].\n\nViele Grüße"},{"label":"Rückruf anbieten","text":"Hallo,\n\ndanke für die Nachricht. Ich rufe Sie dazu kurz an, wann passt es Ihnen am besten?\n\nViele Grüße"},{"label":"Angebot folgt","text":"Hallo,\n\nvielen Dank, das Angebot schicke ich Ihnen bis [Datum].\n\nViele Grüße"}]"#.to_string(),
             };
             return Ok(AiAnswer {
                 text,
@@ -4362,6 +4623,22 @@ impl MailEngine {
             me: &account.name,
         };
         let (system, user, cut) = crate::ai::prompt(task, &mail);
+        let (text, source) = self.ask_provider(&system, &user)?;
+        Ok(AiAnswer {
+            text,
+            source: source.into(),
+            note: if cut {
+                "Die Mail war sehr lang. Die KI hat nur den Anfang gelesen.".into()
+            } else {
+                String::new()
+            },
+            ..AiAnswer::default()
+        })
+    }
+
+    /// Fragt die eingestellte KI (eigene KI oder Claude) mit festem Auftrag und Text.
+    fn ask_provider(&self, system: &str, user: &str) -> Result<(String, &'static str)> {
+        let settings = self.settings();
         let (local_url, local_model, local_key, claude_key) = {
             let s = self.store();
             (
@@ -4372,25 +4649,15 @@ impl MailEngine {
                 secrets::password(&s, crate::ai::CLAUDE_SECRET_ID).unwrap_or_default(),
             )
         };
-        let (text, source) = match settings.ai_provider {
+        Ok(match settings.ai_provider {
             crate::settings::AiProvider::Local => (
-                crate::ai::ask_local(&local_url, &local_model, &local_key, &system, &user)?,
+                crate::ai::ask_local(&local_url, &local_model, &local_key, system, user)?,
                 "Eigene KI",
             ),
             crate::settings::AiProvider::Claude => (
-                crate::ai::ask_claude(crate::ai::CLAUDE_URL, &claude_key, &system, &user)?,
+                crate::ai::ask_claude(crate::ai::CLAUDE_URL, &claude_key, system, user)?,
                 "Claude",
             ),
-        };
-        Ok(AiAnswer {
-            text,
-            source: source.into(),
-            note: if cut {
-                "Die Mail war sehr lang. Die KI hat nur den Anfang gelesen.".into()
-            } else {
-                String::new()
-            },
-            ..AiAnswer::default()
         })
     }
 }
@@ -6086,6 +6353,25 @@ mod tests {
         e.set_work_state(vec![mail.id], WorkState::Open).unwrap();
         assert_eq!(e.team_members().unwrap(), vec!["Simone Müller"]);
         assert!(e.assign_messages(vec![mail.id], "  ".into()).is_err());
+    }
+
+    #[test]
+    fn attachments_are_found_in_plain_words() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let hit = e.find_attachments("Zeig mir die letzte Rechnung von Elektro".into()).unwrap();
+        assert_eq!(hit[0].name, "Rechnung_2026-11873.pdf");
+        assert!(!e.find_attachments("Rechnungen pdf".into()).unwrap().is_empty());
+        assert!(e.find_attachments("Fotos Rechnung".into()).unwrap().is_empty());
+        // Beispielkonto: Antwort-Bausteine und Diktat ohne echte KI.
+        let opts = e.ai_reply_options(hit[0].message_id);
+        if let Ok(opts) = opts {
+            assert_eq!(opts.len(), 3);
+            let d = e.reply_draft_with(hit[0].message_id, opts[0].text.clone()).unwrap();
+            assert!(d.body.starts_with("Hallo,"));
+        }
+        let said = e.ai_dictation(0, "ja das passt am montag".into()).unwrap();
+        assert!(said.text.contains("Ja das passt am montag."));
     }
 
     #[test]

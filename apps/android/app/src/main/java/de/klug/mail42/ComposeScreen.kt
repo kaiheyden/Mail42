@@ -35,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.DropdownMenu
@@ -123,6 +124,30 @@ fun ComposeScreen(model: AppModel, start: Draft) {
         }
     }
 
+    // Diktieren: Android hört zu (Spracheingabe des Systems), Big Thought macht daraus eine saubere Mail.
+    // Der Text kommt als Entwurf über die Signatur, gesendet wird nur auf Knopfdruck.
+    var polishing by remember { mutableStateOf(false) }
+    val dictate = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val spoken = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (spoken.isNullOrBlank()) return@rememberLauncherForActivityResult
+        polishing = true
+        scope.launch {
+            Core.call { it.aiDictation(draft.originalId, spoken) }.onSuccess { a ->
+                val rest = draft.body.trimStart('\n')
+                draft = draft.copy(body = if (rest.isEmpty()) a.text.trim() + "\n" else a.text.trim() + "\n\n" + rest)
+                if (a.note.isNotEmpty()) model.toast(a.note)
+            }.onFailure { model.toast(it.message ?: "Diktat ging nicht") }
+            polishing = false
+        }
+    }
+    fun startDictation() {
+        val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "de-DE")
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Sprich deine Mail, Big Thought macht sie sauber")
+        try { dictate.launch(intent) } catch (_: android.content.ActivityNotFoundException) { model.toast("Keine Spracheingabe auf diesem Gerät") }
+    }
+
     fun hasContent() = draft.to.isNotBlank() || draft.subject.isNotBlank() || draft.body.isNotBlank() || draft.attachments.isNotEmpty()
 
     fun leave() {
@@ -143,6 +168,11 @@ fun ComposeScreen(model: AppModel, start: Draft) {
                 },
                 size = 18f, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 4.dp),
             )
+            if (polishing) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.padding(12.dp).size(22.dp), color = p.brand, strokeWidth = 2.dp)
+            } else {
+                IconButton(onClick = { startDictation() }) { Icon(Icons.Outlined.Mic, "Diktieren", tint = p.text) }
+            }
             IconButton(onClick = { picker.launch(arrayOf("*/*")) }) { Icon(Icons.Outlined.AttachFile, "Anhang", tint = p.text) }
             Box {
                 IconButton(onClick = { laterMenu = true }) { Icon(Icons.Outlined.Schedule, "Später senden", tint = p.text) }

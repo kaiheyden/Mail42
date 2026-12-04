@@ -411,6 +411,10 @@ private fun ListControls(model: AppModel, onFolders: () -> Unit) {
                     else -> model.mailboxTitle + " · " + (if (unread > 0) "$unread ungelesen" else "${model.rows.size} Mails")
                 }
                 T(line, size = 13.5f, color = p.text2, maxLines = 1, modifier = Modifier.weight(1f))
+                Icon(
+                    Icons.Outlined.AttachFile, "Anhänge finden", tint = p.text2,
+                    modifier = Modifier.clip(CircleShape).clickable { model.go(Screen.Attachments) }.padding(8.dp).size(21.dp),
+                )
                 FolderButton(onFolders)
                 T("Auswählen", size = 14f, color = p.text2, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { model.marking = true }.padding(horizontal = 8.dp, vertical = 6.dp))
             }

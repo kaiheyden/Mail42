@@ -233,6 +233,20 @@ fun ReaderScreen(model: AppModel, id: Long) {
                             }
                         }
                     }
+                    // Lange Verläufe: worum es geht, in einem Satz (nur wenn die KI von selbst mitlesen darf).
+                    if (d.cleanDocument.isNotEmpty() && model.aiAuto) {
+                        var gist by remember(id) { mutableStateOf<String?>(null) }
+                        LaunchedEffect(id) { gist = Core.call { it.aiGist(id) }.getOrNull()?.text }
+                        gist?.takeIf { it.isNotBlank() }?.let { g ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(12.dp)).background(p.aiBackground)
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                            ) {
+                                Icon(Icons.Outlined.AutoAwesome, null, tint = p.brand, modifier = Modifier.padding(top = 1.dp).size(16.dp))
+                                T("Worum geht's: $g", size = 13.5f, color = p.text, lineHeight = 18.sp, modifier = Modifier.padding(start = 8.dp))
+                            }
+                        }
+                    }
                     for (w in d.warnings) Banner(Icons.Outlined.WarningAmber, w, p.danger)
                     summary?.let { Banner(Icons.Outlined.AutoAwesome, it, p.text, background = p.aiBackground) }
                     d.invitation?.let { inv -> InvitationCard(model, id, inv.title, inv.whenLabel, inv.location, inv.statusText, inv.conflicts, inv.canAnswer) }
@@ -304,6 +318,7 @@ fun ReaderScreen(model: AppModel, id: Long) {
                     openAll = model.options.view == "verlauf-offen",
                 )
             }
+            if (d != null && model.settings?.aiEnabled == true) ReplyOptions(model, id, auto = model.aiAuto)
             Spacer(Modifier.navigationBarsPadding().height(76.dp))
         }
 
@@ -425,6 +440,46 @@ private fun MailHead(model: AppModel, id: Long, d: MessageDetail) {
                 if (d.to.isNotEmpty()) T("An: ${d.to.joinToString(", ")}", size = 12.5f, color = p.text2)
                 if (d.cc.isNotEmpty()) T("Cc: ${d.cc.joinToString(", ")}", size = 12.5f, color = p.text2)
                 T(d.dateLong, size = 12.5f, color = p.text3)
+            }
+        }
+    }
+}
+
+/**
+ * Antwort-Bausteine der KI unter der Mail: drei kurze Varianten, Antippen öffnet die fertige Antwort
+ * (mit Verlauf). Liest die KI nicht von selbst mit, gibt es erst einen Knopf zum Holen.
+ */
+@Composable
+private fun ReplyOptions(model: AppModel, id: Long, auto: Boolean) {
+    val p = P
+    val scope = rememberCoroutineScope()
+    var options by remember(id) { mutableStateOf<List<de.klug.mail42.core.ReplyOption>?>(null) }
+    var busy by remember(id) { mutableStateOf(false) }
+    fun load() {
+        if (busy) return
+        busy = true
+        scope.launch {
+            Core.call { it.aiReplyOptions(id) }.onSuccess { options = it }.onFailure { model.toast(it.message ?: "Keine Vorschläge") }
+            busy = false
+        }
+    }
+    LaunchedEffect(id, auto) { if (auto && options == null) load() }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.AutoAwesome, null, tint = p.brand, modifier = Modifier.size(15.dp))
+            T("Antwort-Bausteine", size = 12.5f, color = p.text3, modifier = Modifier.padding(start = 6.dp))
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val list = options
+            when {
+                list != null -> for (o in list) {
+                    Pill(o.label) { model.replyWith(id, o.text) }
+                }
+                busy -> T("Big Thought überlegt …", size = 13.5f, color = p.text2, modifier = Modifier.padding(vertical = 6.dp))
+                else -> Pill("Vorschläge holen", icon = Icons.Outlined.AutoAwesome) { load() }
             }
         }
     }

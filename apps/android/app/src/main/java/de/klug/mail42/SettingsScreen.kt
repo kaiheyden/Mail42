@@ -251,6 +251,7 @@ fun SettingsScreen(model: AppModel) {
             }
             Section("KI · Big Thought") {
                 SwitchRow("Vorschläge von Big Thought", "Termine aus Mails und offene Antworten auf der Startseite, mit Mitteilung. Ohne KI-Kosten", model.suggestionsOn) { model.changeSuggestionsOn(it) }
+                SwitchRow("KI liest von selbst mit", "Über langen Verläufen „Worum geht's“ in einem Satz und drei Antwort-Bausteine unter jeder Mail. Mit eigener KI an; mit Claude kostet es je Mail", model.aiAuto) { model.changeAiAuto(it) }
                 AiSetupRows(model, s)
             }
             Section("Anmeldung über Microsoft und Google") { OAuthSetupRows(model) }

@@ -1051,6 +1051,14 @@ pub struct AiChatTurn {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct ReplyOption {
+    /// Kurzer Name für den Knopf, z. B. „Termin bestätigen“.
+    pub label: String,
+    /// Die ganze Antwort mit Anrede und Gruß (ohne Signatur).
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct AiAnswer {
     pub text: String,
     /// Wer geantwortet hat, für die Zeile unter dem Text („Claude“, „Eigene KI“, „Beispiel“).

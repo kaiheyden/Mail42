@@ -75,6 +75,7 @@ WAIT=6 shot bigthought --es view bigthought
 shot angeheftet --es view angeheftet --es theme light
 WAIT=7 shot verlauf --es view verlauf --es theme light
 WAIT=7 shot verlauf-offen --es view verlauf-offen --es theme light
+WAIT=5 shot anhang-suche --es view anhang-suche --es theme light
 WAIT=7 shot anhaenge --es view anhaenge --es theme light
 WAIT=7 shot pdf --es view pdf --es theme light
 WAIT=2 shot intro-rollen --es view intro

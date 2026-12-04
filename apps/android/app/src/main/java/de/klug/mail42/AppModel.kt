@@ -39,6 +39,8 @@ sealed interface Screen {
     data object Game : Screen
     data object Calendar : Screen
     data object BigThought : Screen
+    /** Anhänge in Alltagssprache finden („letzte Rechnung von PayPal“). */
+    data object Attachments : Screen
     /** hintMessage: Der Termin kommt aus der Terminfrage dieser Mail; nach dem Sichern wird sie ausgeblendet. */
     data class Event(val draft: EventDraft, val hintMessage: Long = 0) : Screen
 }
@@ -201,6 +203,7 @@ class AppModel : ViewModel() {
             } else {
                 stack.add(first)
             }
+            aiAuto = Core.call { it.aiAuto() }.getOrDefault(false)
             if (accounts.isNotEmpty()) applyView(options.view)
             startLoops()
         }
@@ -240,6 +243,7 @@ class AppModel : ViewModel() {
                 Core.quiet("Beispiel") { it.setPinned(ids, true) }
                 refreshNow()
             }
+            "anhang-suche" -> { stack.add(Screen.Mail); stack.add(Screen.Attachments) }
             "verlauf", "verlauf-offen" -> {
                 // Bildschirmfoto: eine Antwortkette in der aufgeräumten Ansicht.
                 stack.add(Screen.Mail)
@@ -856,6 +860,30 @@ class AppModel : ViewModel() {
                 if (warning.isNotEmpty()) toast(warning)
                 go(Screen.Compose(d))
             }.onFailure { toast(it.message ?: "Antworten ging nicht") }
+        }
+    }
+
+    /** Antworten mit einem KI-Baustein: der Text steht schon über der Signatur. */
+    fun replyWith(id: Long, text: String) {
+        viewModelScope.launch {
+            Core.call { it.replyDraftWith(id, text) }.onSuccess { go(Screen.Compose(it)) }
+                .onFailure { toast(it.message ?: "Antworten ging nicht") }
+        }
+    }
+
+    /** KI von sich aus fragen (Verlauf in einem Satz, Antwort-Bausteine)? Mit eigener KI an, mit Claude nur nach Wahl. */
+    var aiAuto by mutableStateOf(false)
+        private set
+
+    fun refreshAiAuto() {
+        viewModelScope.launch { aiAuto = Core.call { it.aiAuto() }.getOrDefault(false) }
+    }
+
+    fun changeAiAuto(on: Boolean) {
+        viewModelScope.launch {
+            Core.quiet("KI") { it.setUiState("ai_auto", if (on) "1" else "0") }
+            aiAuto = Core.call { it.aiAuto() }.getOrDefault(false)
+            if (on && !aiAuto) toast("Erst die KI einrichten, dann geht das automatisch")
         }
     }
 

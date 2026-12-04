@@ -184,6 +184,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
                     Screen.Game -> GameScreen(onClose = { model.back() })
                     Screen.Calendar -> CalendarScreen(model)
                     Screen.BigThought -> BigThoughtScreen(model)
+                    Screen.Attachments -> AttachmentsScreen(model)
                     is Screen.Event -> EventScreen(model, current.draft, current.hintMessage)
                 }
             }

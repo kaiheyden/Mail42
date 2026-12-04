@@ -52,8 +52,8 @@ public sealed partial class IntroView : UserControl
         StartHint.Text = spec.startHint;
         // Der Knopf: dunkle Kapsel mit feinem blauem Rand, dahinter ein weiches blaues Leuchten.
         var halo = new RadialGradientBrush();
-        halo.GradientStops.Add(new GradientStop { Offset = 0, Color = Windows.UI.Color.FromArgb(82, 0x5B, 0x8C, 0xFF) });
-        halo.GradientStops.Add(new GradientStop { Offset = 0.5, Color = Windows.UI.Color.FromArgb(20, 0x5B, 0x8C, 0xFF) });
+        halo.GradientStops.Add(new GradientStop { Offset = 0, Color = Windows.UI.Color.FromArgb(41, 0x5B, 0x8C, 0xFF) });
+        halo.GradientStops.Add(new GradientStop { Offset = 0.5, Color = Windows.UI.Color.FromArgb(10, 0x5B, 0x8C, 0xFF) });
         halo.GradientStops.Add(new GradientStop { Offset = 1, Color = Windows.UI.Color.FromArgb(0, 0x5B, 0x8C, 0xFF) });
         StartHalo.Fill = halo;
         var none = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
@@ -114,7 +114,7 @@ public sealed partial class IntroView : UserControl
         }
         try
         {
-            StartLabel.Text = "Keine Panik";
+            StartLabel.Text = "KEINE PANIK";
             StartArrow.Visibility = Visibility.Collapsed;
             await Task.Delay(750);
             if (_closing) return;
@@ -152,6 +152,7 @@ public sealed partial class IntroView : UserControl
             board.Children.Add(animation);
         }
 
+        StartComet.Visibility = Visibility.Collapsed;
         Animate(StartButton, "Opacity", 1, 0, 0, 180, false);
         for (var i = 0; i < 160; i++)
         {
@@ -280,6 +281,10 @@ public sealed partial class IntroView : UserControl
     private readonly Ellipse[] _sparks = new Ellipse[SparkCount];
     private readonly CompositeTransform[] _sparkMove = new CompositeTransform[SparkCount];
     private readonly TranslateTransform[] _moon = new TranslateTransform[MoonCount];
+    private const int CometCount = 34;
+    private readonly TranslateTransform[] _comet = new TranslateTransform[CometCount];
+    private readonly TranslateTransform _cometHead = new();
+    private readonly TranslateTransform _cometGlow = new();
     private readonly TranslateTransform _dotMove = new();
     private readonly TranslateTransform _dotGlowMove = new();
 
@@ -394,6 +399,20 @@ public sealed partial class IntroView : UserControl
         Orbit.Children.Add(Disc(60, shine, _dotGlowMove));
         Orbit.Children.Add(Disc(11, white, _dotMove));
 
+        // Der Komet am Rand des Start-Knopfs
+        var button = Ui.ParseColor("#5B8CFF");
+        for (var i = CometCount; i >= 1; i--)
+        {
+            var k = 1 - i / (double)CometCount;
+            _comet[i - 1] = new TranslateTransform();
+            StartComet.Children.Add(Disc(2 * (0.6 + 1.6 * k), new SolidColorBrush(Windows.UI.Color.FromArgb((byte)(255 * 0.75 * k * k), button.R, button.G, button.B)), _comet[i - 1]));
+        }
+        var cometShine = new RadialGradientBrush();
+        cometShine.GradientStops.Add(new GradientStop { Offset = 0, Color = Windows.UI.Color.FromArgb(178, button.R, button.G, button.B) });
+        cometShine.GradientStops.Add(new GradientStop { Offset = 1, Color = Windows.UI.Color.FromArgb(0, button.R, button.G, button.B) });
+        StartComet.Children.Add(Disc(28, cometShine, _cometGlow));
+        StartComet.Children.Add(Disc(4.4, white, _cometHead));
+
         var accent = Ui.ParseColor(_spec.accent);
         for (var i = MoonCount - 1; i >= 0; i--)
         {
@@ -412,6 +431,7 @@ public sealed partial class IntroView : UserControl
     {
         if (_frames) return;
         _frames = true;
+        StartComet.Visibility = Visibility.Visible;
         _clock.Restart();
         CompositionTarget.Rendering += OnFrame;
     }
@@ -420,6 +440,7 @@ public sealed partial class IntroView : UserControl
     {
         if (!_frames) return;
         _frames = false;
+        StartComet.Visibility = Visibility.Collapsed;
         CompositionTarget.Rendering -= OnFrame;
     }
 
@@ -516,6 +537,48 @@ public sealed partial class IntroView : UserControl
         }
         _dotMove.X = _dotGlowMove.X = CenterX + Math.Cos(angle) * Radius;
         _dotMove.Y = _dotGlowMove.Y = CenterY + Math.Sin(angle) * Radius;
+
+        // Der Komet am Rand des Start-Knopfs: eine Runde in 2,6 Sekunden
+        double width = StartBody.ActualWidth, height = StartBody.ActualHeight;
+        if (width > height && height > 0)
+        {
+            var round = height / 2;
+            var straight = width - 2 * round;
+            var around = 2 * straight + 2 * Math.PI * round;
+            void Put(TranslateTransform move, double distance)
+            {
+                var d = (distance % around + around) % around;
+                double px, py;
+                if (d < straight)
+                {
+                    px = round + d;
+                    py = 0;
+                }
+                else if ((d -= straight) < Math.PI * round)
+                {
+                    var a = -Math.PI / 2 + d / round;
+                    px = width - round + Math.Cos(a) * round;
+                    py = round + Math.Sin(a) * round;
+                }
+                else if ((d -= Math.PI * round) < straight)
+                {
+                    px = width - round - d;
+                    py = height;
+                }
+                else
+                {
+                    var a = Math.PI / 2 + (d - straight) / round;
+                    px = round + Math.Cos(a) * round;
+                    py = round + Math.Sin(a) * round;
+                }
+                move.X = px;
+                move.Y = py;
+            }
+            var head = t % 2.6 / 2.6 * around;
+            for (var i = 1; i <= CometCount; i++) Put(_comet[i - 1], head - i * 2.4);
+            Put(_cometHead, head);
+            Put(_cometGlow, head);
+        }
 
         // Funken lösen sich alle 0,05 Sekunden, leben 0,9 Sekunden und treiben nach außen
         const double every = 0.05;

@@ -55,6 +55,21 @@
                     </DoubleAnimation.EasingFunction>
                 </DoubleAnimation>
                 <DoubleAnimation BeginTime="0:0:5.7" Storyboard.TargetName="StartHint" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.7" />
+                <!-- Der Pfeil wippt ab und zu ein Stück nach rechts. -->
+                <DoubleAnimationUsingKeyFrames BeginTime="0:0:6.4" RepeatBehavior="Forever" Storyboard.TargetName="StartArrowMove" Storyboard.TargetProperty="X">
+                    <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0" />
+                    <EasingDoubleKeyFrame KeyTime="0:0:0.7" Value="4">
+                        <EasingDoubleKeyFrame.EasingFunction>
+                            <CubicEase EasingMode="EaseInOut" />
+                        </EasingDoubleKeyFrame.EasingFunction>
+                    </EasingDoubleKeyFrame>
+                    <EasingDoubleKeyFrame KeyTime="0:0:1.4" Value="0">
+                        <EasingDoubleKeyFrame.EasingFunction>
+                            <CubicEase EasingMode="EaseInOut" />
+                        </EasingDoubleKeyFrame.EasingFunction>
+                    </EasingDoubleKeyFrame>
+                    <LinearDoubleKeyFrame KeyTime="0:0:2.3" Value="0" />
+                </DoubleAnimationUsingKeyFrames>
                 <DoubleAnimation AutoReverse="True" BeginTime="0:0:6.4" RepeatBehavior="Forever" Storyboard.TargetName="StartHalo"
                                  Storyboard.TargetProperty="Opacity" From="0.4" To="1" Duration="0:0:1.6" />
             </Storyboard>
@@ -140,29 +155,45 @@
                     <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
                         <!-- Weiches blaues Leuchten hinter dem Knopf, es atmet langsam. -->
                         <Ellipse x:Name="StartHalo" Height="110" Margin="-60,-32,-60,-32" IsHitTestVisible="False" Opacity="0" />
-                        <!-- Dezent statt kräftig: dunkle, leicht durchscheinende Kapsel mit feinem blauem Rand. Beim Klick steht
+                        <!-- Dezent statt kräftig: gläserne Kapsel mit feinem Rand von Blau nach Rot. Beim Klick steht
                              kurz „Keine Panik“ darauf, dann zerfällt der Knopf in blauen Pixelstaub (wie auf dem Mac). -->
                         <Button x:Name="StartButton" Padding="8" AllowFocusOnInteraction="False" AutomationProperties.AutomationId="IntroStart"
                                 AutomationProperties.Name="Mail42 starten" Background="Transparent" BorderThickness="0" Click="Start_Click"
-                                CornerRadius="31" IsTabStop="False" PointerCanceled="Start_PointerExited" PointerEntered="Start_PointerEntered"
+                                CornerRadius="34" IsTabStop="False" PointerCanceled="Start_PointerExited" PointerEntered="Start_PointerEntered"
                                 PointerExited="Start_PointerExited">
-                            <Grid x:Name="StartBody" Height="46">
-                                <Border Background="#B80B1430" CornerRadius="23" />
-                                <Border x:Name="StartEdge" BorderThickness="1" CornerRadius="23" Opacity="0.75">
-                                    <Border.BorderBrush>
+                            <Grid x:Name="StartBody" Height="52">
+                                <!-- Gläserne Fläche: oben ein Hauch Weiß, unten fast nichts. -->
+                                <Border CornerRadius="26">
+                                    <Border.Background>
                                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                            <GradientStop Offset="0" Color="#F25B8CFF" />
-                                            <GradientStop Offset="1" Color="#405B8CFF" />
+                                            <GradientStop Offset="0" Color="#12FFFFFF" />
+                                            <GradientStop Offset="1" Color="#04FFFFFF" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                </Border>
+                                <!-- Feiner Rand, von Blau nach Rot. -->
+                                <Border x:Name="StartEdge" BorderThickness="1" CornerRadius="26" Opacity="0.75">
+                                    <Border.BorderBrush>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                            <GradientStop Offset="0" Color="#995B8CFF" />
+                                            <GradientStop Offset="0.5" Color="#3D5B8CFF" />
+                                            <GradientStop Offset="1" Color="#77FF4D6A" />
                                         </LinearGradientBrush>
                                     </Border.BorderBrush>
                                 </Border>
-                                <StackPanel Margin="26,0,26,0" Orientation="Horizontal" Spacing="12">
-                                    <TextBlock x:Name="StartLabel" VerticalAlignment="Center" CharacterSpacing="145"
-                                               FontFamily="ms-appx:///Assets/Fonts/SpaceGrotesk.ttf#Space Grotesk" FontSize="15" FontWeight="Medium"
-                                               Foreground="White" Text="Mail42 starten" />
+                                <StackPanel Margin="30,0,30,0" Orientation="Horizontal" Spacing="12">
+                                    <TextBlock x:Name="StartLabel" VerticalAlignment="Center" CharacterSpacing="308"
+                                               FontFamily="ms-appx:///Assets/Fonts/SpaceGrotesk.ttf#Space Grotesk" FontSize="13" FontWeight="Medium"
+                                               Foreground="#F0FFFFFF" Text="MAIL42 STARTEN" />
                                     <FontIcon x:Name="StartArrow" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="#9DBBFF"
-                                              Glyph="&#xE72A;" />
+                                              Glyph="&#xE72A;">
+                                        <FontIcon.RenderTransform>
+                                            <TranslateTransform x:Name="StartArrowMove" />
+                                        </FontIcon.RenderTransform>
+                                    </FontIcon>
                                 </StackPanel>
+                                <!-- Ein kleiner Komet läuft am Rand entlang, wie der Punkt um die 42 (bewegt von IntroView.xaml.cs). -->
+                                <Canvas x:Name="StartComet" IsHitTestVisible="False" Visibility="Collapsed" />
                             </Grid>
                         </Button>
                         <Canvas x:Name="StartDust" IsHitTestVisible="False" />

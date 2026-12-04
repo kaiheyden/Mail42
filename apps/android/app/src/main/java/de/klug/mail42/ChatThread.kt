@@ -82,7 +82,7 @@ private fun Bubble(text: String, full: String, more: Boolean, mine: Boolean, nam
                 .animateContentSize(),
         ) {
             val color = if (mine) p.onAccent else p.text
-            T(if (open) full else text, size = 15f, color = color, lineHeight = 20.sp)
+            T(if (open) full else text, size = 15f, color = color, lineHeight = 20.sp, spacing = (-0.15).sp)
             Row(Modifier.align(Alignment.End).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (more) T(if (open) "weniger" else "mehr", size = 12f, color = if (mine) p.onAccent else p.accent, weight = FontWeight.SemiBold, modifier = Modifier.padding(end = 8.dp))
                 if (time.isNotEmpty()) T(time, size = 10.5f, color = color.copy(alpha = 0.6f))

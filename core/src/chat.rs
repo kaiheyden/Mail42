@@ -75,8 +75,19 @@ const CLOSERS: &[&str] = &[
     "bis dann",
 ];
 
+/// Klein, Leerraum (auch geschützte Leerzeichen) vereinheitlicht, Umlaute zusammengesetzt.
+fn plain(line: &str) -> String {
+    line.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .replace("u\u{308}", "ü")
+        .replace("a\u{308}", "ä")
+        .replace("o\u{308}", "ö")
+}
+
 fn opener(line: &str) -> bool {
-    let l = line.trim().to_lowercase();
+    let l = plain(line);
     l.chars().count() <= 60
         && OPENERS.iter().any(|o| {
             l == *o
@@ -87,7 +98,14 @@ fn opener(line: &str) -> bool {
 }
 
 fn closer(line: &str) -> bool {
-    let l = line.trim().trim_end_matches([',', '!', '.']).to_lowercase();
+    // Zweisprachig: „Mit freundlichen Grüßen / Kind regards,“ zählt wie der erste Teil.
+    let l = plain(line);
+    let l = l
+        .split(" / ")
+        .next()
+        .unwrap_or("")
+        .trim_end_matches([',', '!', '.', ' '])
+        .to_string();
     if l.is_empty() || l.chars().count() > 50 {
         return false;
     }
@@ -103,7 +121,7 @@ fn closer(line: &str) -> bool {
 pub(crate) fn essence(text: &str) -> String {
     let own = match clean::split(text) {
         Some(c) => c.body,
-        None => text.replace("\r\n", "\n"),
+        None => clean::tidy(&text.replace("\r\n", "\n")),
     };
     let mut lines: Vec<&str> = own.lines().map(str::trim_end).collect();
     // Signatur hinter „-- “ und alles Zitierte weg.
@@ -240,6 +258,14 @@ mod tests {
         );
         assert_eq!(essence("Sehr geehrte Damen und Herren,\n\nanbei die Rechnung.\n\nMit freundlichen Grüßen\n\nA. B."), "anbei die Rechnung.");
         assert_eq!(essence("Danke, passt!"), "Danke, passt!");
+        assert_eq!(
+            essence("Hallo,\n\nWare kommt morgen.\n\nMit freundlichen Grüßen / Kind regards,\n\nMaria Moros\n\n<tel:0049211> +49 211"),
+            "Ware kommt morgen."
+        );
+        assert_eq!(
+            essence("anbei zur Info.\n\nBeste\u{a0}Gru\u{308}ße\n\nMatthias"),
+            "anbei zur Info."
+        );
     }
 
     #[test]

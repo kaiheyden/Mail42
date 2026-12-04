@@ -384,13 +384,14 @@ fn text_to_html(text: &str) -> String {
 /// Aufgeräumte Ansicht einer Antwortkette (leer, wenn die Mail keinen Verlauf hat).
 pub(crate) fn clean_document(
     plain: &str,
+    forward: bool,
     colors: &ThemeColors,
     typo: &ThemeTypography,
     dark: bool,
 ) -> String {
     match crate::clean::split(plain) {
         Some(c) => wrap_document(
-            &crate::clean::to_html(&c, linkify),
+            &crate::clean::to_html(&c, forward, linkify),
             colors,
             typo,
             false,
@@ -497,6 +498,8 @@ details.m42-thread>summary{{letter-spacing:0;font-size:13px;padding:2px 12px;}}
 .m42-msg{{border-top:1px solid {sep};padding:12px 0 4px 0;}}
 .m42-msg-h{{color:{fg2};font-size:0.86em;margin-bottom:6px;}}
 .m42-msg-h b{{color:{fg};font-weight:600;}}
+.m42-fwd{{margin:14px 0 8px 0;padding:12px 14px;border-radius:14px;border:1px solid {sep};}}
+.m42-fwd>.m42-msg-h{{margin-bottom:8px;}}
 pre,tt,code{{white-space:pre-wrap;word-break:break-word;}}
 {tables}
 {html_mail_css}

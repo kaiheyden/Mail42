@@ -1129,6 +1129,7 @@ impl MailEngine {
             html_document: rendered.html_document,
             clean_document: mime::clean_document(
                 &rendered.plain_text,
+                crate::clean::is_forward(&row.subject, &rendered.plain_text),
                 &theme.colors,
                 &theme.typography,
                 dark,
@@ -3587,6 +3588,10 @@ impl MailEngine {
             if row.is_newsletter || row.is_invoice || row.has_invite {
                 return Ok(None);
             }
+            // Weiterleitungen sind kein Gespräch: Sie bleiben in der aufgeräumten Ansicht.
+            if crate::clean::is_forward(&row.subject, "") {
+                return Ok(None);
+            }
             let own = s.own_addresses()?;
             let own_names: std::collections::HashSet<String> = s
                 .accounts()?
@@ -3641,7 +3646,12 @@ impl MailEngine {
             if !mine {
                 reply_to = m.id;
             }
-            if let Some(c) = crate::clean::split(&text) {
+            let forward = crate::clean::is_forward(&m.subject, &text);
+            if m.id == message_id && forward {
+                return Ok(None);
+            }
+            // Was jemand nur weitergeleitet hat, gehört nicht ins Gespräch.
+            if let Some(c) = crate::clean::split(&text).filter(|_| !forward) {
                 if !c.earlier.is_empty() {
                     quoted = c.earlier;
                 }
@@ -3660,7 +3670,13 @@ impl MailEngine {
             });
         }
         let said = crate::chat::assemble(stored, quoted, is_me);
-        if said.len() < 2 {
+        // Chat nur bei echtem Hin und Her: mindestens zwei, die sich abwechseln, und entweder
+        // eine eigene Nachricht dabei oder mindestens drei Nachrichten.
+        let turns = said
+            .windows(2)
+            .filter(|w| w[0].who != w[1].who || w[0].mine != w[1].mine)
+            .count();
+        if said.len() < 2 || turns == 0 || (!said.iter().any(|s| s.mine) && said.len() < 3) {
             return Ok(None);
         }
         let now = Local::now();

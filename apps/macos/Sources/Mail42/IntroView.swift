@@ -10,7 +10,6 @@ struct IntroView: View {
     let finished: () -> Void
 
     @State private var start = Date()
-    @State private var digits = "00"
     @State private var closing = false
     /// Im seriösen Modus steht das Bild still: kein Zahlenrattern, kein Funkeln, der Knopf ist sofort da.
     private var moving: Bool { animationsEnabled && AppModel.shared.playful }
@@ -79,25 +78,15 @@ struct IntroView: View {
                 .opacity(phase(t, 0.25, 1, ease: false))
                 .position(x: 720, y: 400)
 
-            // Punkt kreist
-            ZStack {
-                Circle().fill(RadialGradient(colors: [ringBlue.opacity(0.7), ringBlue.opacity(0)], center: .center, startRadius: 0, endRadius: 22))
-                    .frame(width: 44, height: 44)
-                Circle().fill(Color.white).frame(width: 12, height: 12)
-            }
-            .offset(y: -175)
-            .rotationEffect(.degrees(max(t - 0.5, 0) / 6 * 360))
-            .opacity(phase(t, 0.5, 0.75, ease: false))
-            .position(x: 720, y: 400)
+            // Komet auf dem Ring, zweite schräge Bahn mit rotem Begleiter, Schockwelle beim Einrasten
+            // (Kai, 04.12.2026: spaciger, dynamischer, schneller; Maße wie Android IntroScreen.kt).
+            IntroOrbit(t: t, center: CGPoint(x: 720, y: 400), radius: 175, lockTime: IntroDigits.lockTime(column: spec.answer.count - 1))
+                .frame(width: 1440, height: 900)
+                .allowsHitTesting(false)
 
-            // Die Zahl springt herein
-            let pop = phase(t, 0.38, 0.9)
-            let settle = phase(t, 1.28, 0.6, ease: false)
-            Text(digits)
-                .font(Fonts.grotesk(168, .bold)).tracking(-6.7)
-                .foregroundColor(text)
-                .scaleEffect(t < 1.28 ? 0.6 + 0.46 * pop : 1.06 - 0.06 * settle)
-                .opacity(phase(t, 0.38, 0.9, ease: false))
+            // Die Zahl rollt wie ein Zählwerk Spalte für Spalte ein, rastet ein und federt.
+            IntroDigits(answer: spec.answer, t: t, color: text)
+                .opacity(phase(t, 0.25, 0.5, ease: false))
                 .position(x: 720, y: 388)
 
             // Schriftzug, Satz, Balken, Fußzeile
@@ -140,15 +129,6 @@ struct IntroView: View {
 
     private func run() async {
         start = Date()
-        if moving {
-            // Gut anderthalb Sekunden rattern zufällige Zahlen, dann steht die Antwort.
-            try? await Task.sleep(nanoseconds: 380_000_000)
-            for _ in 0..<34 {
-                digits = String(Int.random(in: 10..<100))
-                try? await Task.sleep(nanoseconds: 50_000_000)
-            }
-        }
-        digits = spec.answer
     }
 
     /// Nach dem Startbild geht es immer erst auf die Startseite mit den Kacheln (Kai, 03.12.2026), nie direkt ins Postfach.
@@ -348,6 +328,172 @@ private struct Stars: View {
             context.stroke(path, with: .linearGradient(gradient, startPoint: tail, endPoint: head),
                            style: StrokeStyle(lineWidth: 2 * min(sx, sy), lineCap: .round))
             context.opacity = 1
+        }
+    }
+}
+
+
+/// Die 42 als Zählwerk (Kai, 04.12.2026, statt wildem Zahlenrattern): Jede Spalte rollt Ziffern nach oben
+/// durch, bremst mit leichtem Überschwingen ab und rastet ein. Beim Einrasten leuchtet die Ziffer kurz blau,
+/// nach der letzten federt die ganze Zahl. Werte wie Android (IntroScreen.kt).
+struct IntroDigits: View {
+    let answer: String
+    let t: Double
+    let color: Color
+
+    static let lineHeight: CGFloat = 176
+    static func startTime(column n: Int) -> Double { 0.3 + 0.12 * Double(n) }
+    static func lockTime(column n: Int) -> Double { 1.75 + 0.55 * Double(n) }
+
+    private static func easeOutBack(_ x: Double) -> Double {
+        let c1 = 1.1, c3 = c1 + 1
+        return 1 + c3 * pow(x - 1, 3) + c1 * pow(x - 1, 2)
+    }
+
+    /// Wie weit die Spalte gerollt ist (in Ziffern) zur Zeit `time`.
+    private static func position(column n: Int, target: Int, at time: Double) -> Double {
+        let total = Double((3 + 2 * n) * 10 + target)
+        let s = startTime(column: n), e = lockTime(column: n)
+        if time <= s { return 0 }
+        if time >= e { return total }
+        return easeOutBack((time - s) / (e - s)) * total
+    }
+
+    var body: some View {
+        let chars = Array(answer)
+        let last = Self.lockTime(column: max(chars.count - 1, 0))
+        let bump = t > last && t < last + 0.35 ? 0.07 * sin((t - last) / 0.35 * .pi) : 0
+        HStack(spacing: -12) {
+            ForEach(Array(chars.enumerated()), id: \.offset) { n, ch in
+                column(n, target: Int(String(ch)) ?? 0)
+            }
+        }
+        .scaleEffect(1 + bump)
+    }
+
+    private func column(_ n: Int, target: Int) -> some View {
+        let h = Self.lineHeight
+        let p = Self.position(column: n, target: target, at: t)
+        let speed = abs(Self.position(column: n, target: target, at: t + 0.016) - p) / 0.016
+        let blur = min(max(speed / 30, 0), 1)
+        let lock = Self.lockTime(column: n)
+        let flash = t >= lock && t < lock + 0.6 ? 1 - (t - lock) / 0.6 : 0
+        let base = Int(floor(p))
+        return ZStack {
+            ForEach((base - 1)...(base + 2), id: \.self) { k in
+                let dy = (Double(k) - p) * Double(h)
+                let alpha = max(0, 1 - abs(dy) / (0.85 * Double(h)))
+                if alpha > 0.01 {
+                    let digit = Text("\(((k % 10) + 10) % 10)").font(Fonts.grotesk(168, .bold))
+                    ZStack {
+                        if blur > 0.05 {
+                            digit.foregroundColor(color.opacity(0.25 * blur * alpha))
+                                .offset(y: CGFloat(dy) + 0.12 * h * CGFloat(blur))
+                        }
+                        digit.foregroundColor(color.opacity(alpha)).offset(y: CGFloat(dy))
+                        if flash > 0 && k == base {
+                            digit.foregroundColor(Color(hex: "#8FB4FF").opacity(flash)).offset(y: CGFloat(dy))
+                                .shadow(color: Color(hex: "#8FB4FF").opacity(0.8 * flash), radius: 18)
+                        }
+                    }
+                }
+            }
+        }
+        .frame(width: 108, height: h)
+    }
+}
+
+/// Komet auf dem Ring: läuft schnell an (1,4 Extra-Runden in 1,6 s), dann eine Runde in 1,9 s, mit langem
+/// Schweif, Funken und Schein. Dazu eine schräge zweite Bahn mit rotem, gegenläufigem Begleiter und
+/// eine Schockwelle, sobald die Zahl eingerastet ist.
+struct IntroOrbit: View {
+    let t: Double
+    let center: CGPoint
+    let radius: CGFloat
+    let lockTime: Double
+
+    private static let blue = Color(hex: "#8FB4FF")
+    private static let red = Color(hex: "#FF4D6A")
+
+    private func angle(_ time: Double) -> Double {
+        let u = max(time - 0.5, 0)
+        let x = min(u / 1.6, 1)
+        let spin = 1.4 * (1 - pow(1 - x, 3))
+        return 2 * .pi * (u / 1.9 + spin) - .pi / 2
+    }
+
+    var body: some View {
+        Canvas { context, _ in
+            let r = Double(radius)
+            let cx = Double(center.x), cy = Double(center.y)
+            let appear = min(max((t - 0.5) / 0.6, 0), 1)
+
+            // Zweite Bahn: geneigte Ellipse, darauf ein roter Begleiter gegenläufig.
+            let tilt = -28.0 * .pi / 180
+            let ax = 1.32 * r, ay = 0.42 * r
+            func onEllipse(_ a: Double) -> CGPoint {
+                let x = ax * cos(a), y = ay * sin(a)
+                return CGPoint(x: cx + x * cos(tilt) - y * sin(tilt), y: cy + x * sin(tilt) + y * cos(tilt))
+            }
+            var ellipse = Path()
+            for i in 0...96 {
+                let pt = onEllipse(Double(i) / 96 * 2 * .pi)
+                if i == 0 { ellipse.move(to: pt) } else { ellipse.addLine(to: pt) }
+            }
+            context.stroke(ellipse, with: .color(Self.blue.opacity(0.14 * appear)), lineWidth: 1)
+            let ra = -2 * .pi * max(t - 0.7, 0) / 3.4
+            for i in stride(from: 13, through: 0, by: -1) {
+                let pt = onEllipse(ra + Double(i) * 0.06)
+                let size = 5.0 * (1 - Double(i) / 16)
+                let a = (1 - Double(i) / 14) * 0.8 * appear
+                context.fill(Path(ellipseIn: CGRect(x: pt.x - size / 2, y: pt.y - size / 2, width: size, height: size)), with: .color(Self.red.opacity(a)))
+            }
+
+            // Schockwelle nach dem Einrasten der letzten Ziffer.
+            if t > lockTime && t < lockTime + 1.1 {
+                let x = (t - lockTime) / 1.1
+                let wr = r * (1 + 0.9 * (1 - pow(1 - x, 3)))
+                context.stroke(Path(ellipseIn: CGRect(x: cx - wr, y: cy - wr, width: wr * 2, height: wr * 2)),
+                               with: .color(Self.blue.opacity(0.7 * (1 - x))), lineWidth: 2 + 6 * (1 - x))
+            }
+
+            guard appear > 0 else { return }
+            let theta = angle(t)
+            func onRing(_ a: Double) -> CGPoint { CGPoint(x: cx + r * cos(a), y: cy + r * sin(a)) }
+
+            // Funken: alle 0,05 s einer, lebt 0,9 s und treibt nach außen.
+            let newest = Int(floor((t - 0.5) / 0.05))
+            if newest >= 0 {
+                for k in max(0, newest - 18)...newest {
+                    let born = 0.5 + Double(k) * 0.05
+                    let age = t - born
+                    guard age >= 0, age < 0.9 else { continue }
+                    var seed = UInt64(k + 1) &* 2654435761
+                    seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                    let jitter = Double((seed >> 33) % 1000) / 1000 - 0.5
+                    let a = angle(born) + jitter * 0.3
+                    let out = r + age * (40 + 30 * abs(jitter))
+                    let pt = CGPoint(x: cx + out * cos(a), y: cy + out * sin(a))
+                    let size = 2.6 * (1 - age / 0.9) + 0.6
+                    context.fill(Path(ellipseIn: CGRect(x: pt.x - size / 2, y: pt.y - size / 2, width: size, height: size)),
+                                 with: .color(Color.white.opacity((1 - age / 0.9) * 0.8 * appear)))
+                }
+            }
+
+            // Kometenschweif: 56 Punkte hinter dem Kopf.
+            for i in stride(from: 55, through: 1, by: -1) {
+                let pt = onRing(theta - Double(i) * 0.038)
+                let fade = 1 - Double(i) / 56
+                let size = 2 + 7 * fade
+                context.fill(Path(ellipseIn: CGRect(x: pt.x - size / 2, y: pt.y - size / 2, width: size, height: size)),
+                             with: .color(Self.blue.opacity(0.55 * fade * fade * appear)))
+            }
+            // Schein und Kopf
+            let head = onRing(theta)
+            context.fill(Path(ellipseIn: CGRect(x: head.x - 30, y: head.y - 30, width: 60, height: 60)),
+                         with: .radialGradient(Gradient(colors: [Self.blue.opacity(0.75 * appear), Self.blue.opacity(0)]),
+                                               center: head, startRadius: 0, endRadius: 30))
+            context.fill(Path(ellipseIn: CGRect(x: head.x - 6, y: head.y - 6, width: 12, height: 12)), with: .color(.white.opacity(appear)))
         }
     }
 }

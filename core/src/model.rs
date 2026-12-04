@@ -319,6 +319,9 @@ pub struct MessageDetail {
     /// Komplettes HTML-Dokument zum Anzeigen im eingebetteten Browser. Enthält
     /// eine Sicherheitsrichtlinie: keine Skripte, keine Bilder aus dem Internet.
     pub html_document: String,
+    /// Aufgeräumte Ansicht für Antwortketten: neue Nachricht oben, Signatur und Verlauf eingeklappt.
+    /// Leer, wenn die Mail keinen Verlauf hat. Nur Anzeige; Antworten zitieren das Original.
+    pub clean_document: String,
     pub plain_text: String,
     pub attachments: Vec<Attachment>,
     /// true, wenn die Mail Bilder aus dem Internet laden wollte (blockiert).
@@ -1044,6 +1047,27 @@ pub struct AiSetup {
 pub struct AiChatTurn {
     /// true = vom Nutzer, false = Antwort der KI.
     pub from_me: bool,
+    pub text: String,
+}
+
+/// Die Stimme von Big Thought.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct VoiceSetup {
+    /// „openai“, „elevenlabs“ oder leer (eingebaute Stimme des Geräts).
+    pub provider: String,
+    /// Stimme beim Anbieter (OpenAI z. B. „onyx“, ElevenLabs die Stimmen-Kennung). Leer = Vorgabe.
+    pub voice: String,
+    pub has_openai_key: bool,
+    pub has_eleven_key: bool,
+    /// Satz für die Einstellungen: was gerade spricht und wohin der Text geht.
+    pub hint: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct ReplyOption {
+    /// Kurzer Name für den Knopf, z. B. „Termin bestätigen“.
+    pub label: String,
+    /// Die ganze Antwort mit Anrede und Gruß (ohne Signatur).
     pub text: String,
 }
 

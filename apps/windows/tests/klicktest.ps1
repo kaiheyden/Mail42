@@ -477,7 +477,7 @@ try {
         $attachment = Need (Wait-For { Find-One (ById "Attachment0") $script:Main }) "Der Anhang wird unter der Mail nicht angezeigt"
         if ((Name-Of $attachment) -notlike "*.pdf") { throw "Der Anhang heißt '$(Name-Of $attachment)', erwartet war die PDF-Rechnung" }
         # Über der Mail steht die erste Seite des PDFs als kleine Vorschau.
-        $preview = Wait-For { Find-One (ById "PdfPreview0") $script:Main } 8
+        $preview = Wait-For { Find-One (ById "AttachmentPreview0") $script:Main } 8
         Write-Host ("        PDF-Vorschau: " + $(if ($preview) { "da" } else { "fehlt" }))
         Start-Sleep -Milliseconds 300
         Save-Shot "anhang-vorschau.png"
@@ -485,6 +485,25 @@ try {
         $viewer = Wait-For { Get-AppWindows | Where-Object { (Name-Of $_) -like "*.pdf · Mail42" } | Select-Object -First 1 } 20
         Need $viewer "Der PDF-Betrachter ist nicht aufgegangen" | Out-Null
         Close-Window $viewer
+    }
+
+    Test "Antwortkette: aufgeräumte Ansicht, 'Original' schaltet um und zurück" {
+        $row = Need ((Get-Rows) | Where-Object { (Name-Of $_) -like "*Re: Wartungstermin*" } | Select-Object -First 1) "Die Beispiel-Mail mit dem Verlauf steht nicht in der Liste"
+        Open-Row $row | Out-Null
+        $button = Need (Wait-For { Find-One (ById "OriginalButton") $script:Main } 10) "Bei der Antwortkette fehlt der Knopf 'Original'"
+        if ((Name-Of $button) -ne "Original anzeigen") { throw "Der Knopf heißt '$(Name-Of $button)', erwartet war 'Original anzeigen'" }
+        Start-Sleep -Milliseconds 1200
+        Save-Shot "verlauf-aufgeraeumt.png"
+        Click $button
+        Need (Wait-For { $b = Find-One (ById "OriginalButton") $script:Main; if ($b -and (Name-Of $b) -eq "Aufgeräumt anzeigen") { $true } } 8) "Nach dem Klick steht der Knopf nicht auf 'Aufgeräumt anzeigen'" | Out-Null
+        Start-Sleep -Milliseconds 1200
+        Save-Shot "verlauf-original.png"
+        Click (Need (Find-One (ById "OriginalButton") $script:Main) "Der Knopf 'Aufgeräumt' fehlt")
+        Need (Wait-For { $b = Find-One (ById "OriginalButton") $script:Main; if ($b -and (Name-Of $b) -eq "Original anzeigen") { $true } } 8) "Zurück zur aufgeräumten Ansicht klappt nicht" | Out-Null
+        # Eine Mail ohne Verlauf braucht den Knopf nicht.
+        $plain = Need ((Get-Rows) | Where-Object { (Name-Of $_) -like "*Rechnung 2026-11873*" } | Select-Object -First 1) "Die Beispiel-Mail mit der Rechnung steht nicht in der Liste"
+        Open-Row $plain | Out-Null
+        Need (Wait-For { if (-not (Find-One (ById "OriginalButton") $script:Main)) { $true } } 8) "Bei einer Mail ohne Verlauf steht der Knopf 'Original' trotzdem da" | Out-Null
     }
 
     Test "Mails markieren: Handtuch an der Mail, alle auswählen, Auswahl aufheben" {

@@ -98,8 +98,11 @@ anderem die Einbruchmeldeanlage und die Zutrittskontrolle.\n\nGruß\nThomas",
             extra_headers: "In-Reply-To: <wartung-1@mail42.example>\r\n",
             body: Body::Text(
                 "Hallo Kai,\n\nder kommende Dienstag passt uns grundsätzlich. Können eure Techniker schon um 7 Uhr da sein? \
-Dann ist die Halle noch leer.\n\nBeste Grüße\nMarkus\n\nAm 27.11.2026 schrieb Kai Muster:\n\
-> Hallo Markus,\n> wir würden die jährliche Wartung gern im Dezember machen.\n",
+Dann ist die Halle noch leer.\n\nBeste Grüße\nMarkus Becker\nLeiter Haustechnik\nLogistik Becker GmbH\nTelefon 0000 12345\n\n\
+Am 27.11.2026 um 09:14 schrieb Kai Muster <kai@mail42.example>:\n\
+> Hallo Markus,\n>\n> wir würden die jährliche Wartung gern im Dezember machen. Passt euch der kommende Dienstag?\n>\n\
+> Viele Grüße\n> Kai\n>\n> Markus Becker schrieb am 25.11.2026 um 16:02 Uhr:\n\
+>> Hallo Kai,\n>>\n>> wann steht bei uns die nächste Wartung der Alarmanlage an?\n>>\n>> Gruß\n>> Markus\n",
             ),
         },
         DemoMail {

@@ -250,7 +250,12 @@ public sealed partial class ReaderView : UserControl
             var theme = ThemeService.For(dark ? ElementTheme.Dark : ElementTheme.Light);
             Web.DefaultBackgroundColor = Ui.ParseColor(theme.colors.background);
             Web.Visibility = Visibility.Visible;
-            Web.NavigateToString(detail.htmlDocument);
+            if (_shownId != detail.id) _original = false;
+            var clean = detail.cleanDocument.Length > 0;
+            OriginalButton.Visibility = Ui.Visible(clean);
+            OriginalText.Text = _original ? "Aufgeräumt" : "Original";
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(OriginalButton, _original ? "Aufgeräumt anzeigen" : "Original anzeigen");
+            Web.NavigateToString(clean && !_original ? detail.cleanDocument : detail.htmlDocument);
             if (_shownId != detail.id) Ui.FadeIn(Body, 140);
             _shownId = detail.id;
         }
@@ -780,41 +785,63 @@ public sealed partial class ReaderView : UserControl
         if (_showAddresses) Ui.FadeIn(HeadDetails, 180);
     }
 
+    /// <summary>Antwortketten aufgeräumt oder im Original zeigen.</summary>
+    private bool _original;
+
+    private async void Original_Click(object sender, RoutedEventArgs e)
+    {
+        if (_detail == null) return;
+        _original = !_original;
+        await LoadAsync();
+    }
+
+    /// <summary>So viele Anhang-Kacheln stehen gleich da; der Rest wartet hinter „+N“.</summary>
+    private const int TilesShown = 4;
+    private bool _allTiles;
+    private long _tilesFor;
+    private readonly Dictionary<int, Image> _tilePreviews = new();
+    private readonly Dictionary<int, FontIcon> _tileIcons = new();
+
+    /// <summary>
+    /// Anhänge als kleine Kacheln wie auf Android: oben die Vorschau (Bild oder erste PDF-Seite, sonst ein Symbol),
+    /// unten Name und Größe, daneben Speichern. Ein Klick auf die Kachel öffnet den Anhang in Mail42.
+    /// </summary>
     private void BuildAttachments(MessageDetail detail)
     {
+        if (_tilesFor != detail.id) { _allTiles = false; _tilesFor = detail.id; }
         AttachmentList.Children.Clear();
+        _tilePreviews.Clear();
+        _tileIcons.Clear();
         Attachments.Visibility = Ui.Visible(detail.attachments.Count > 0);
         var colors = ThemeService.For(ActualTheme).colors;
+        var folded = !_allTiles && detail.attachments.Count > TilesShown;
         for (var i = 0; i < detail.attachments.Count; i++)
         {
+            if (folded && i >= TilesShown) break;
             var attachment = detail.attachments[i];
             var index = i;
             var pdf = PdfViewer.IsPdf(attachment.name, attachment.mimeType);
+            var picture = IsPicture(attachment);
 
-            var text = new StackPanel();
-            text.Children.Add(new TextBlock { Text = attachment.name, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Ui.Brush(colors.textPrimary), MaxWidth = 260, TextTrimming = TextTrimming.CharacterEllipsis });
-            text.Children.Add(new TextBlock { Text = attachment.sizeLabel, FontSize = 12, Foreground = Ui.Brush(colors.textSecondary) });
-            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-            content.Children.Add(new FontIcon { Glyph = pdf ? "\uEA90" : "\uE8A5", FontSize = 20, Foreground = Ui.Brush(colors.textSecondary) });
-            content.Children.Add(text);
-
-            var open = new MenuFlyoutItem { Text = pdf ? "In Mail42 ansehen" : "Öffnen", Icon = new FontIcon { Glyph = "\uE8E5" } };
-            open.Click += async (_, _) => await OpenAttachmentAsync(index);
-            var save = new MenuFlyoutItem { Text = "Speichern unter …", Icon = new FontIcon { Glyph = "\uE74E" } };
-            save.Click += async (_, _) => await SaveAttachmentAsync(index);
-            var menu = new MenuFlyout();
-            menu.Items.Add(open);
-            menu.Items.Add(save);
-
-            var button = new SplitButton
+            var icon = new FontIcon { Glyph = pdf ? "\uEA90" : picture ? "\uEB9F" : "\uE8A5", FontSize = 26, Foreground = Ui.Brush(colors.textTertiary) };
+            var preview = new Image { Stretch = Microsoft.UI.Xaml.Media.Stretch.UniformToFill, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center };
+            _tilePreviews[index] = preview;
+            _tileIcons[index] = icon;
+            var stage = new Grid { Width = 168, Height = 92 };
+            stage.Children.Add(icon);
+            stage.Children.Add(preview);
+            var open = new Button
             {
-                Content = content,
-                Flyout = menu,
-                Padding = new Thickness(12, 8, 12, 8),
-                CornerRadius = new CornerRadius(10),
+                Content = stage,
+                Padding = new Thickness(0),
+                BorderThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(11, 11, 0, 0),
+                Background = Ui.Brush(colors.surface),
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
             };
-            ToolTipService.SetToolTip(button, pdf ? "Klick: ansehen. Pfeil: speichern." : "Klick: öffnen. Pfeil: speichern.");
-            button.Click += async (_, _) =>
+            ToolTipService.SetToolTip(open, attachment.name + (pdf || picture ? " · Klick: in Mail42 ansehen" : " · Klick: öffnen"));
+            open.Click += async (_, _) =>
             {
                 // Bilder öffnen im eigenen Betrachter, sobald sie geladen sind; alles andere wie gewohnt.
                 var at = _pictureIndexes.IndexOf(index);
@@ -822,12 +849,72 @@ public sealed partial class ReaderView : UserControl
                 else await OpenAttachmentAsync(index);
             };
             // Für Vorlesehilfen und die automatischen Klicktests.
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(button, "Attachment" + index);
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, "Anhang " + attachment.name);
-            AttachmentList.Children.Add(button);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(open, "Attachment" + index);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(open, "Anhang " + attachment.name);
+
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock { Text = attachment.name, FontSize = 12.5, Foreground = Ui.Brush(colors.textPrimary), TextTrimming = TextTrimming.CharacterEllipsis });
+            text.Children.Add(new TextBlock { Text = attachment.sizeLabel, FontSize = 11, Foreground = Ui.Brush(colors.textTertiary) });
+            var save = new Button
+            {
+                Content = new FontIcon { Glyph = "\uE896", FontSize = 14, Foreground = Ui.Brush(colors.accent) },
+                Width = 32,
+                Height = 32,
+                Padding = new Thickness(0),
+                BorderThickness = new Thickness(0),
+                Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                CornerRadius = new CornerRadius(8),
+            };
+            ToolTipService.SetToolTip(save, "Speichern unter …");
+            save.Click += async (_, _) => await SaveAttachmentAsync(index);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(save, "AttachmentSave" + index);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(save, "„" + attachment.name + "“ speichern");
+            var foot = new Grid { Padding = new Thickness(10, 4, 3, 4), ColumnSpacing = 4 };
+            foot.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            foot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            foot.Children.Add(text);
+            Grid.SetColumn(save, 1);
+            foot.Children.Add(save);
+
+            var column = new StackPanel { Width = 168 };
+            column.Children.Add(open);
+            column.Children.Add(foot);
+            AttachmentList.Children.Add(new Border
+            {
+                Child = column,
+                BorderThickness = new Thickness(1),
+                BorderBrush = Ui.Brush(colors.separator),
+                CornerRadius = new CornerRadius(12),
+            });
+        }
+        if (folded)
+        {
+            var more = new Button
+            {
+                Content = new TextBlock { Text = "+" + (detail.attachments.Count - TilesShown), FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Ui.Brush(colors.textSecondary) },
+                Width = 64,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                BorderThickness = new Thickness(0),
+                Background = Ui.Brush(colors.surface),
+                CornerRadius = new CornerRadius(12),
+            };
+            ToolTipService.SetToolTip(more, "Alle Anhänge zeigen");
+            more.Click += (_, _) => { _allTiles = true; if (_detail?.id == detail.id) BuildAttachments(detail); };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(more, "AttachmentsMore");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(more, "Weitere Anhänge zeigen");
+            AttachmentList.Children.Add(more);
         }
         if (detail.attachments.Count > 0) AttachmentList.Children.Add(SaveAllButton(detail));
         _ = BuildPicturesAsync(detail);
+    }
+
+    /// <summary>Eine fertige Vorschau in ihre Kachel setzen; das Symbol darunter verschwindet.</summary>
+    private void ShowTilePreview(int index, Microsoft.UI.Xaml.Media.ImageSource source)
+    {
+        if (!_tilePreviews.TryGetValue(index, out var image)) return;
+        image.Source = source;
+        if (_tileIcons.TryGetValue(index, out var icon)) icon.Visibility = Visibility.Collapsed;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(image, "AttachmentPreview" + index);
     }
 
     /// <summary>
@@ -844,7 +931,7 @@ public sealed partial class ReaderView : UserControl
         other.Click += async (_, _) => await SaveAllAsync(detail, choose: true);
         var menu = new MenuFlyout();
         menu.Items.Add(other);
-        var button = new SplitButton { Content = label, Flyout = menu, Padding = new Thickness(12, 8, 12, 8), CornerRadius = new CornerRadius(10), VerticalAlignment = VerticalAlignment.Stretch };
+        var button = new SplitButton { Content = label, Flyout = menu, Padding = new Thickness(12, 8, 12, 8), CornerRadius = new CornerRadius(10), VerticalAlignment = VerticalAlignment.Bottom };
         var folder = AttachmentActions.RememberedFolder();
         ToolTipService.SetToolTip(button, folder == null ? "Alle Anhänge in einen Ordner speichern, den du wählst." : $"Alle Anhänge speichern in „{folder}“. Pfeil: anderen Ordner wählen.");
         button.Click += async (_, _) => await SaveAllAsync(detail, choose: false);
@@ -911,22 +998,7 @@ public sealed partial class ReaderView : UserControl
                 if (data.data.Length == 0 || data.data.Length > 20 * 1024 * 1024) continue;
                 var preview = await PdfPreviewAsync(data.data);
                 if (preview == null || _detail?.id != detail.id) continue;
-                var name = detail.attachments[index].name;
-                var tile = new Button
-                {
-                    Padding = new Thickness(0),
-                    BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(10),
-                    Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White),
-                    Content = new Image { Source = preview, Width = 104, Height = 132, Stretch = Microsoft.UI.Xaml.Media.Stretch.UniformToFill, VerticalAlignment = VerticalAlignment.Top },
-                };
-                ToolTipService.SetToolTip(tile, name + " · Klick: in Mail42 ansehen");
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(tile, "PdfPreview" + index);
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tile, "PDF " + name);
-                var at = index;
-                tile.Click += async (_, _) => await OpenAttachmentAsync(at);
-                PictureList.Children.Add(tile);
-                Pictures.Visibility = Visibility.Visible;
+                ShowTilePreview(index, preview);
             }
             catch (Exception ex)
             {
@@ -937,8 +1009,6 @@ public sealed partial class ReaderView : UserControl
 
     private async Task BuildPicturesAsync(MessageDetail detail)
     {
-        PictureList.Children.Clear();
-        Pictures.Visibility = Visibility.Collapsed;
         _pictures = new();
         _pictureIndexes = new();
         await BuildPictureTilesAsync(detail);
@@ -974,24 +1044,7 @@ public sealed partial class ReaderView : UserControl
         }
         if (pictures.Count == 0 || _detail?.id != detail.id) return;
         _pictures = pictures;
-        PictureList.Children.Clear();
-        for (var i = 0; i < pictures.Count; i++)
-        {
-            var number = i;
-            var thumb = new Button
-            {
-                Padding = new Thickness(0),
-                BorderThickness = new Thickness(0),
-                CornerRadius = new CornerRadius(10),
-                Content = new Image { Source = pictures[i].Source, Height = 132, MaxWidth = 260, Stretch = Microsoft.UI.Xaml.Media.Stretch.UniformToFill },
-            };
-            ToolTipService.SetToolTip(thumb, pictures[i].Name + " · Klick: im Vollbild ansehen");
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(thumb, "Picture" + i);
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(thumb, "Bild " + pictures[i].Name);
-            thumb.Click += (_, _) => ImageViewer.Show(XamlRoot, pictures, number);
-            PictureList.Children.Add(thumb);
-        }
-        Pictures.Visibility = Visibility.Visible;
+        for (var i = 0; i < pictures.Count && i < _pictureIndexes.Count; i++) ShowTilePreview(_pictureIndexes[i], pictures[i].Source);
     }
 
     private void Tell(string text)

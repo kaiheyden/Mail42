@@ -38,6 +38,9 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -234,7 +237,33 @@ fun BigThoughtScreen(model: AppModel) {
         while (thinking) { kotlinx.coroutines.delay(1800); line++ }
     }
     LaunchedEffect(turns.size, thinking) { if (turns.isNotEmpty()) list.animateScrollToItem(turns.size - 1 + if (thinking) 1 else 0) }
-    BackHandler { model.back() }
+    BackHandler { model.stopSpeaking(); model.back() }
+
+    // Gespräch: Mikrofon → Frage → Big Thought antwortet laut → hört wieder zu, bis man abbricht.
+    var talking by remember { mutableStateOf(false) }
+    var heard by remember { mutableStateOf(false) }
+    val listen = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { r ->
+        val spoken = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (spoken.isNullOrBlank()) { talking = false; return@rememberLauncherForActivityResult }
+        talking = true
+        if (!model.voiceOn) model.changeVoiceOn(true)
+        model.askBigThought(spoken.trim())
+    }
+    fun startListening() {
+        model.stopSpeaking()
+        val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "de-DE")
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Frag Big Thought")
+        try { listen.launch(intent) } catch (_: android.content.ActivityNotFoundException) { model.toast("Keine Spracheingabe auf diesem Gerät") }
+    }
+    LaunchedEffect(model.speaking) {
+        if (model.speaking) heard = true
+        else if (heard && talking && model.bigThoughtAction == null) { heard = false; kotlinx.coroutines.delay(350); startListening() }
+    }
+
 
     Box(Modifier.fillMaxSize().background(Color(0xFF050302))) {
         val empty = turns.isEmpty()
@@ -249,6 +278,13 @@ fun BigThoughtScreen(model: AppModel) {
                 Column(Modifier.weight(1f)) {
                     T("BIG THOUGHT", size = 13f, color = Color.White, weight = FontWeight.SemiBold, spacing = 3.sp)
                     T(model.bigThoughtSource, size = 11f, color = Amber.copy(alpha = 0.75f))
+                }
+                IconButton(onClick = { if (model.speaking) model.stopSpeaking() else model.changeVoiceOn(!model.voiceOn) }) {
+                    Icon(
+                        if (model.voiceOn) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
+                        if (model.voiceOn) "Vorlesen aus" else "Vorlesen an",
+                        tint = if (model.speaking) Ember else Color.White.copy(alpha = if (model.voiceOn) 0.8f else 0.45f),
+                    )
                 }
                 if (turns.isNotEmpty()) IconButton(onClick = { model.clearBigThought() }) { Icon(Icons.Outlined.DeleteSweep, "Neues Gespräch", tint = Color.White.copy(alpha = 0.6f)) }
             }
@@ -325,6 +361,13 @@ fun BigThoughtScreen(model: AppModel) {
                     )
                 }
                 val can = input.isNotBlank() && !thinking
+                if (input.isBlank()) {
+                    Box(
+                        Modifier.padding(end = 6.dp).size(42.dp).clip(CircleShape).background(if (talking) Ember.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.08f))
+                            .clickable(enabled = !thinking) { startListening() },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Outlined.Mic, "Sprechen", tint = if (talking) Ember else Color.White.copy(alpha = 0.75f), modifier = Modifier.size(21.dp)) }
+                }
                 Box(
                     Modifier.size(42.dp).clip(CircleShape).background(if (can) Ember else Color.White.copy(alpha = 0.08f))
                         .clickable(enabled = can) { model.askBigThought(input.trim()); input = "" },

@@ -204,6 +204,7 @@ class AppModel : ViewModel() {
                 stack.add(first)
             }
             aiAuto = Core.call { it.aiAuto() }.getOrDefault(false)
+            voiceOn = Core.call { it.uiState("bt_voice") }.getOrDefault("") == "1"
             if (accounts.isNotEmpty()) applyView(options.view)
             startLoops()
         }
@@ -741,6 +742,44 @@ class AppModel : ViewModel() {
         bigThoughtTurns.add(de.klug.mail42.core.AiChatTurn(false, "Gut, ich lasse es. Es wurde nichts gesendet oder geändert."))
     }
 
+    // ---------------------------------------------------------------- Stimme
+
+    /** Big Thought liest Antworten vor (UiState `bt_voice`, "1" = an). */
+    var voiceOn by mutableStateOf(false)
+        private set
+    /** Gerade spricht Big Thought (für das Lautsprecher-Zeichen). */
+    var speaking by mutableStateOf(false)
+        private set
+
+    fun changeVoiceOn(on: Boolean) {
+        voiceOn = on
+        if (!on) stopSpeaking()
+        viewModelScope.launch { Core.quiet("Stimme") { it.setUiState("bt_voice", if (on) "1" else "0") } }
+    }
+
+    fun stopSpeaking() {
+        Voice.stop()
+        speaking = false
+    }
+
+    /** Vorlesen: natürliche Stimme, wenn eingerichtet, sonst die des Geräts. `then` läuft danach. */
+    fun speakText(text: String, then: () -> Unit = {}) {
+        val ctx = Mail42App.app
+        speaking = true
+        val done = { speaking = false; then() }
+        viewModelScope.launch {
+            Core.call { it.speak(text) }
+                .onSuccess { mp3 ->
+                    if (mp3.isNotEmpty()) Voice.play(ctx, mp3) { done() }
+                    else Voice.system(ctx, Core.call { it.speakableText(text) }.getOrDefault(text)) { done() }
+                }
+                .onFailure { e ->
+                    toast(e.message ?: "Die Stimme ist gerade nicht erreichbar")
+                    Voice.system(ctx, Core.call { it.speakableText(text) }.getOrDefault(text)) { done() }
+                }
+        }
+    }
+
     fun askBigThought(question: String) {
         if (question.isBlank() || bigThinking) return
         bigThoughtAction = null
@@ -753,6 +792,7 @@ class AppModel : ViewModel() {
             Core.call { it.aiChat(all) }
                 .onSuccess {
                     bigThoughtTurns.add(de.klug.mail42.core.AiChatTurn(false, it.text))
+                    if (voiceOn) speakText(it.text)
                     bigThoughtSource = it.source
                     bigThoughtNote = it.note
                     bigThoughtAction = if (it.action.isNotEmpty()) it.action to it.actionText else null

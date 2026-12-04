@@ -45,6 +45,7 @@ mod theme;
 mod threads;
 mod unsubscribe;
 mod update;
+mod voice;
 
 pub use engine::MailEngine;
 pub use error::Mail42Error;

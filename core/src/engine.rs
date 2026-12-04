@@ -3577,6 +3577,98 @@ impl MailEngine {
         Ok(out)
     }
 
+    /// Womit Big Thought spricht.
+    pub fn voice_setup(&self) -> VoiceSetup {
+        let s = self.store();
+        let has = |id| {
+            secrets::password(&s, id)
+                .map(|t| !t.is_empty())
+                .unwrap_or(false)
+        };
+        let provider = s
+            .setting(crate::voice::PROVIDER_SETTING)
+            .unwrap_or_default();
+        let has_openai_key = has(crate::voice::OPENAI_SECRET_ID);
+        let has_eleven_key = has(crate::voice::ELEVEN_SECRET_ID);
+        let hint = match provider.as_str() {
+            "openai" if has_openai_key => "Natürliche Stimme von OpenAI. Was Big Thought vorliest, geht dafür an OpenAI (ein paar Cent je Antwort).",
+            "elevenlabs" if has_eleven_key => "Natürliche Stimme von ElevenLabs. Was Big Thought vorliest, geht dafür an ElevenLabs (ein paar Cent je Antwort).",
+            "openai" | "elevenlabs" => "Für die natürliche Stimme fehlt noch der Schlüssel. Bis dahin spricht die Stimme des Geräts.",
+            _ => "Die eingebaute Stimme des Geräts. Kostenlos, nichts verlässt das Gerät.",
+        }
+        .to_string();
+        VoiceSetup {
+            voice: s.setting(crate::voice::VOICE_SETTING).unwrap_or_default(),
+            provider,
+            has_openai_key,
+            has_eleven_key,
+            hint,
+        }
+    }
+
+    /// Stimme einstellen. Schlüssel leer = unverändert, „-“ löscht ihn.
+    pub fn set_voice_setup(
+        &self,
+        provider: String,
+        voice: String,
+        openai_key: String,
+        eleven_key: String,
+    ) -> Result<VoiceSetup> {
+        let provider = match provider.trim() {
+            "openai" | "elevenlabs" => provider.trim().to_string(),
+            _ => String::new(),
+        };
+        {
+            let s = self.store();
+            s.set_setting(crate::voice::PROVIDER_SETTING, &provider)?;
+            s.set_setting(crate::voice::VOICE_SETTING, voice.trim())?;
+            for (id, key) in [
+                (crate::voice::OPENAI_SECRET_ID, openai_key),
+                (crate::voice::ELEVEN_SECRET_ID, eleven_key),
+            ] {
+                match key.trim() {
+                    "" => {}
+                    "-" => secrets::delete_password(&s, id),
+                    k => secrets::set_password(&s, id, k)?,
+                }
+            }
+        }
+        Ok(self.voice_setup())
+    }
+
+    /// Text mit der natürlichen Stimme vorlesen: MP3. Leer = keine Stimme aus dem Netz eingestellt,
+    /// dann liest die Oberfläche mit der eingebauten Stimme des Geräts.
+    pub fn speak(&self, text: String) -> Result<Vec<u8>> {
+        let text = crate::voice::speakable(&text);
+        if text.is_empty() {
+            return Ok(vec![]);
+        }
+        let (provider, voice, openai, eleven) = {
+            let s = self.store();
+            (
+                s.setting(crate::voice::PROVIDER_SETTING)
+                    .unwrap_or_default(),
+                s.setting(crate::voice::VOICE_SETTING).unwrap_or_default(),
+                secrets::password(&s, crate::voice::OPENAI_SECRET_ID).unwrap_or_default(),
+                secrets::password(&s, crate::voice::ELEVEN_SECRET_ID).unwrap_or_default(),
+            )
+        };
+        match provider.as_str() {
+            "openai" if !openai.is_empty() => {
+                crate::voice::speak_openai(crate::voice::OPENAI_URL, &openai, &voice, &text)
+            }
+            "elevenlabs" if !eleven.is_empty() => {
+                crate::voice::speak_eleven(crate::voice::ELEVEN_URL, &eleven, &voice, &text)
+            }
+            _ => Ok(vec![]),
+        }
+    }
+
+    /// Text so, wie die eingebaute Stimme ihn vorlesen soll (ohne Markdown und Links).
+    pub fn speakable_text(&self, text: String) -> String {
+        crate::voice::speakable(&text)
+    }
+
     /// Big Thought: freier Chat mit der eingestellten KI (Claude oder eigene KI).
     /// `turns` ist das bisherige Gespräch, der letzte Beitrag ist die neue Frage.
     /// Ist ein Postfach-Server (MCP) eingetragen, darf Claude dessen Werkzeuge benutzen.
@@ -6359,15 +6451,25 @@ mod tests {
     fn attachments_are_found_in_plain_words() {
         let (e, _dir) = engine();
         e.add_demo_account().unwrap();
-        let hit = e.find_attachments("Zeig mir die letzte Rechnung von Elektro".into()).unwrap();
+        let hit = e
+            .find_attachments("Zeig mir die letzte Rechnung von Elektro".into())
+            .unwrap();
         assert_eq!(hit[0].name, "Rechnung_2026-11873.pdf");
-        assert!(!e.find_attachments("Rechnungen pdf".into()).unwrap().is_empty());
-        assert!(e.find_attachments("Fotos Rechnung".into()).unwrap().is_empty());
+        assert!(!e
+            .find_attachments("Rechnungen pdf".into())
+            .unwrap()
+            .is_empty());
+        assert!(e
+            .find_attachments("Fotos Rechnung".into())
+            .unwrap()
+            .is_empty());
         // Beispielkonto: Antwort-Bausteine und Diktat ohne echte KI.
         let opts = e.ai_reply_options(hit[0].message_id);
         if let Ok(opts) = opts {
             assert_eq!(opts.len(), 3);
-            let d = e.reply_draft_with(hit[0].message_id, opts[0].text.clone()).unwrap();
+            let d = e
+                .reply_draft_with(hit[0].message_id, opts[0].text.clone())
+                .unwrap();
             assert!(d.body.starts_with("Hallo,"));
         }
         let said = e.ai_dictation(0, "ja das passt am montag".into()).unwrap();

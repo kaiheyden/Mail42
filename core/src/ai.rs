@@ -117,7 +117,7 @@ pub(crate) fn parse_options(answer: &str) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
-fn agent() -> Result<ureq::Agent> {
+pub(crate) fn agent() -> Result<ureq::Agent> {
     let tls = native_tls::TlsConnector::new()
         .map_err(|e| Mail42Error::Connection(format!("Verschlüsselung: {e}")))?;
     Ok(ureq::AgentBuilder::new()
@@ -143,7 +143,7 @@ pub(crate) fn check_local_url(url: &str) -> Result<()> {
     Ok(())
 }
 
-fn detail(response: ureq::Response) -> String {
+pub(crate) fn detail(response: ureq::Response) -> String {
     let body = response.into_string().unwrap_or_default();
     let parsed: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
     let message = parsed["error"]["message"]

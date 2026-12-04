@@ -1050,6 +1050,19 @@ pub struct AiChatTurn {
     pub text: String,
 }
 
+/// Die Stimme von Big Thought.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct VoiceSetup {
+    /// „openai“, „elevenlabs“ oder leer (eingebaute Stimme des Geräts).
+    pub provider: String,
+    /// Stimme beim Anbieter (OpenAI z. B. „onyx“, ElevenLabs die Stimmen-Kennung). Leer = Vorgabe.
+    pub voice: String,
+    pub has_openai_key: bool,
+    pub has_eleven_key: bool,
+    /// Satz für die Einstellungen: was gerade spricht und wohin der Text geht.
+    pub hint: String,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct ReplyOption {
     /// Kurzer Name für den Knopf, z. B. „Termin bestätigen“.

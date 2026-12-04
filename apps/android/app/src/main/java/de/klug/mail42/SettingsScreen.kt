@@ -32,6 +32,8 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -167,7 +169,14 @@ fun SettingsScreen(model: AppModel) {
             saveTeamName()
             model.back()
         })
+        // Zwei Stufen wie auf Windows und Mac: Normal ist bewusst knapp, Pro zeigt alles (Schlüssel, Server, Stimme).
+        var pro by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { pro = Core.call { it.uiState("settings_pro") }.getOrDefault("") == "1" }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+            Choice("Einstellungen", listOf(false to "Normal", true to "Pro"), pro) { on ->
+                pro = on
+                scope.launch { Core.quiet("Pro-Einstellungen") { it.setUiState("settings_pro", if (on) "1" else "0") } }
+            }
             Section("Konten") {
                 for (a in model.accounts) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -251,10 +260,10 @@ fun SettingsScreen(model: AppModel) {
             }
             Section("KI · Big Thought") {
                 SwitchRow("Vorschläge von Big Thought", "Termine aus Mails und offene Antworten auf der Startseite, mit Mitteilung. Ohne KI-Kosten", model.suggestionsOn) { model.changeSuggestionsOn(it) }
-                SwitchRow("KI liest von selbst mit", "Über langen Verläufen „Worum geht's“ in einem Satz und drei Antwort-Bausteine unter jeder Mail. Mit eigener KI an; mit Claude kostet es je Mail", model.aiAuto) { model.changeAiAuto(it) }
-                AiSetupRows(model, s)
+                AiSetupRows(model, s, pro)
             }
-            Section("Anmeldung über Microsoft und Google") { OAuthSetupRows(model) }
+            if (pro && s.aiEnabled) Section("Stimme von Big Thought") { VoiceSetupRows(model) }
+            if (pro) Section("Anmeldung über Microsoft und Google") { OAuthSetupRows(model) }
             Section("Über Mail42") {
                 val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
                 Column(Modifier.padding(16.dp)) {
@@ -472,7 +481,7 @@ private fun OAuthSetupRows(model: AppModel) {
 
 /** KI an oder aus, Claude oder eigene KI, und die Schlüssel dafür. Gilt für Big Thought und den KI-Knopf in Mails. */
 @Composable
-private fun AiSetupRows(model: AppModel, s: de.klug.mail42.core.AppSettings) {
+private fun AiSetupRows(model: AppModel, s: de.klug.mail42.core.AppSettings, pro: Boolean) {
     val p = P
     val scope = rememberCoroutineScope()
     var setup by remember { mutableStateOf<de.klug.mail42.core.AiSetup?>(null) }
@@ -485,6 +494,12 @@ private fun AiSetupRows(model: AppModel, s: de.klug.mail42.core.AppSettings) {
     }
     SwitchRow("KI einschalten", "Für Big Thought, Zusammenfassen und Antwortvorschläge", s.aiEnabled) { model.saveSettings(s.copy(aiEnabled = it)) }
     if (!s.aiEnabled) return
+    // Was die KI kostet, wohin Mails gehen, Schlüssel und Server: nur in Pro.
+    if (!pro) {
+        setup?.let { T(it.hint, size = 12.5f, color = p.text3, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+        return
+    }
+    SwitchRow("KI liest von selbst mit", "Über langen Verläufen „Worum geht's“ in einem Satz und drei Antwort-Bausteine unter jeder Mail. Mit eigener KI an; mit Claude kostet es je Mail", model.aiAuto) { model.changeAiAuto(it) }
     Choice(
         "Welche KI",
         listOf(de.klug.mail42.core.AiProvider.CLAUDE to "Claude", de.klug.mail42.core.AiProvider.LOCAL to "Eigene KI"),
@@ -511,6 +526,49 @@ private fun AiSetupRows(model: AppModel, s: de.klug.mail42.core.AppSettings) {
         setup?.let { T(it.hint, size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 6.dp)) }
     }
     McpSetupRows(model)
+}
+
+/**
+ * Stimme von Big Thought: eingebaute Stimme des Geräts (kostenlos) oder eine natürliche Stimme aus dem
+ * Netz (OpenAI oder ElevenLabs, mit eigenem Schlüssel). Der vorgelesene Text geht dann an den Anbieter.
+ */
+@Composable
+private fun VoiceSetupRows(model: AppModel) {
+    val p = P
+    val scope = rememberCoroutineScope()
+    var setup by remember { mutableStateOf<de.klug.mail42.core.VoiceSetup?>(null) }
+    var provider by remember { mutableStateOf("") }
+    var voice by remember { mutableStateOf("") }
+    var key by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { Core.call { it.voiceSetup() }.onSuccess { setup = it; provider = it.provider; voice = it.voice } }
+    SwitchRow("Big Thought spricht", "Antworten laut vorlesen; mit dem Mikrofon wird ein Gespräch daraus", model.voiceOn) { model.changeVoiceOn(it) }
+    Choice("Stimme", listOf("" to "Gerät", "openai" to "OpenAI", "elevenlabs" to "ElevenLabs"), provider) { provider = it; key = ""; voice = "" }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        if (provider.isNotEmpty()) {
+            val has = if (provider == "openai") setup?.hasOpenaiKey == true else setup?.hasElevenKey == true
+            val name = if (provider == "openai") "OpenAI" else "ElevenLabs"
+            Labeled(if (has) "$name-Schlüssel (gespeichert, neu eintragen zum Ändern)" else "$name-Schlüssel", key, secret = true) { key = it.trim() }
+            Labeled(if (provider == "openai") "Stimme (leer = onyx; z. B. alloy, nova, shimmer)" else "Stimmen-Kennung (leer = George)", voice) { voice = it.trim() }
+            T(
+                if (provider == "openai") "Den Schlüssel gibt es auf platform.openai.com unter „API keys“." else "Den Schlüssel gibt es auf elevenlabs.io unter „API Keys“.",
+                size = 12.5f, color = p.text3,
+            )
+        }
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            T("Speichern", size = 15f, color = p.link, weight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                scope.launch {
+                    Core.call { it.setVoiceSetup(provider, voice, if (provider == "openai") key else "", if (provider == "elevenlabs") key else "") }
+                        .onSuccess { setup = it; key = ""; model.toast("Stimme gespeichert") }
+                        .onFailure { model.toast(it.message ?: "Ließ sich nicht speichern") }
+                }
+            }.padding(vertical = 6.dp))
+            Spacer(Modifier.width(18.dp))
+            T("Probehören", size = 15f, color = p.link, weight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                model.speakText("Hallo, ich bin Big Thought. Was kann ich für dich tun?")
+            }.padding(vertical = 6.dp))
+        }
+        setup?.let { T(it.hint, size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 6.dp)) }
+    }
 }
 
 /**

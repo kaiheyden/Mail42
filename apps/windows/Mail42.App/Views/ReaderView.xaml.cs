@@ -82,7 +82,66 @@ public sealed partial class ReaderView : UserControl
         s.IsZoomControlEnabled = true;
         Web.CoreWebView2.NavigationStarting += OnNavigationStarting;
         Web.CoreWebView2.NewWindowRequested += OnNewWindowRequested;
+        // Skripte aus der Mail bleiben gesperrt (Einstellung oben und die Sicherheitsregel der Seite). Mail42 selbst
+        // klappt nach dem Laden Verlauf und Signatur ein und passt breite Mails an die Breite des Lesebereichs an.
+        Web.NavigationCompleted += async (_, _) =>
+        {
+            await TidyMailAsync(fold: true);
+            await Task.Delay(600);
+            await TidyMailAsync(fold: false);
+        };
+        Web.SizeChanged += async (_, _) => await TidyMailAsync(fold: false);
         _webReady = true;
+    }
+
+    /// <summary>Misst die Mail und verkleinert sie per CSS-Zoom auf die Breite des Lesebereichs (nie vergrößern).</summary>
+    private const string FitScript = """
+        (function(){
+          var w = document.querySelector('.m42-wrap'); if (!w) return;
+          w.style.zoom = 1;
+          var avail = document.documentElement.clientWidth;
+          var need = Math.max(w.scrollWidth, document.documentElement.scrollWidth);
+          if (need > avail + 2) w.style.zoom = Math.max(0.35, avail / need);
+        })();
+        """;
+
+    /// <summary>
+    /// HTML-Mails: den zitierten Verlauf (Gmail, Outlook, Apple Mail, Thunderbird) und lange Signaturen in ein aufklappbares
+    /// „···“ legen, aber nur, wenn davor eigener Text steht. Textmails klappt schon der Kern ein. Derselbe Code wie unter Android.
+    /// </summary>
+    private const string FoldScript = """
+        (function(){
+          if (window.__m42f) return; window.__m42f = 1;
+          var w = document.querySelector('.m42-wrap'); if (!w || w.querySelector('details.m42-more')) return;
+          function before(el){ var r = document.createRange(); r.setStart(w, 0); r.setEndBefore(el); return r.toString().replace(/\s+/g,'').length; }
+          function fold(el){
+            var d = document.createElement('details'); d.className = 'm42-more';
+            var s = document.createElement('summary'); s.textContent = '···'; d.appendChild(s);
+            el.parentNode.insertBefore(d, el);
+            var n = el; while (n) { var next = n.nextSibling; d.appendChild(n); n = next; }
+          }
+          var q = w.querySelector('.gmail_quote, blockquote[type="cite"], #divRplyFwdMsg, #appendonsend, .moz-cite-prefix, #mail-editor-reference-message-container, .yahoo_quoted, div[name="quote"], div[style*="border-top:solid #E1E1E1"], div[style*="border-top: solid #E1E1E1"], div[style*="border-top:solid #B5C4DF"], div[style*="border-top: solid #B5C4DF"]');
+          if (q) {
+            if (q.previousElementSibling && q.previousElementSibling.tagName == 'HR') q = q.previousElementSibling;
+            if (before(q) > 0) fold(q);
+          }
+          var sig = w.querySelector('.gmail_signature, .moz-signature, [data-smartmail="gmail_signature"]');
+          if (sig && !sig.closest('details') && sig.offsetHeight > 140 && before(sig) > 0) fold(sig);
+        })();
+        """;
+
+    private async Task TidyMailAsync(bool fold)
+    {
+        if (!_webReady) return;
+        try
+        {
+            if (fold) await Web.CoreWebView2.ExecuteScriptAsync(FoldScript);
+            await Web.CoreWebView2.ExecuteScriptAsync(FitScript);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Mail einpassen: " + ex.Message);
+        }
     }
 
     /// <summary>Links öffnen im Standardbrowser, nie im Lesebereich.</summary>
@@ -178,6 +237,7 @@ public sealed partial class ReaderView : UserControl
             Subject.Text = detail.subject;
             Sender.Text = detail.sender;
             _showAddresses = AppCore.Engine.UiState("header_addresses") == "1";
+            _ownAddresses = AppCore.Engine.Accounts().Select(a => a.email.Trim().ToLowerInvariant()).Where(a => a.Length > 0).ToHashSet();
             Avatar.Fill = Ui.Brush(detail.avatarColor);
             AvatarText.Text = detail.initials;
             ShowAddresses(detail);
@@ -672,20 +732,35 @@ public sealed partial class ReaderView : UserControl
     /// <summary>Ob der Kopf dieser Mail gerade die Mailadressen zeigt (Einstellung „Adressen im Mailkopf“, pro Mail per Klick umschaltbar).</summary>
     private bool _showAddresses;
 
+    private HashSet<string> _ownAddresses = new();
+
+    private static string AddressOf(string person)
+    {
+        var cut = person.LastIndexOf('<');
+        return (cut < 0 ? person : person[(cut + 1)..].TrimEnd('>')).Trim().ToLowerInvariant();
+    }
+
     /// <summary>
-    /// Füllt Absenderadresse und Empfängerzeile. Normal stehen dort nur Namen; wer keinen Namen hat, bleibt mit der Adresse stehen.
+    /// Füllt den kompakten Kopf: „an dich + 2“ neben dem Absender, rechts die Uhrzeit. Aufgeklappt stehen darunter
+    /// Absender, Empfänger und Kopie mit Adressen und das volle Datum.
     /// </summary>
     private void ShowAddresses(MessageDetail detail)
     {
-        var named = detail.sender != detail.senderEmail;
-        SenderEmail.Text = named && _showAddresses ? $"<{detail.senderEmail}>" : string.Empty;
-        string Join(IEnumerable<string> people) => string.Join(", ", people.Select(p => _showAddresses ? p : NameOnly(p)));
-        var to = detail.to.Count > 0 ? "An: " + Join(detail.to) : string.Empty;
-        var cc = detail.cc.Count > 0 ? "   Kopie: " + Join(detail.cc) : string.Empty;
-        Recipients.Text = to + cc + (to.Length + cc.Length > 0 ? " · " : string.Empty) + detail.dateLong;
-        ToolTipService.SetToolTip(SenderBlock, _showAddresses
-            ? "Klicken blendet die Mailadressen wieder aus"
-            : (named ? detail.senderEmail + " · " : string.Empty) + "Klicken zeigt die Mailadressen");
+        var people = detail.to.Concat(detail.cc).ToList();
+        var first = people.FirstOrDefault(p => _ownAddresses.Contains(AddressOf(p))) ?? people.FirstOrDefault();
+        var line = first == null ? string.Empty : _ownAddresses.Contains(AddressOf(first)) ? "an dich" : "an " + NameOnly(first);
+        if (people.Count > 1) line += $" + {people.Count - 1}";
+        Recipients.Text = line.Length > 0 ? "·  " + line : string.Empty;
+        HeadTime.Text = _item is { } item && item.Id == detail.id && item.Date.Length > 0 ? item.Date : detail.dateLong;
+
+        var named = detail.senderEmail.Length > 0 && detail.sender != detail.senderEmail;
+        var lines = new List<string> { "Von: " + (named ? $"{detail.sender} <{detail.senderEmail}>" : detail.sender.Length > 0 ? detail.sender : detail.senderEmail) };
+        if (detail.to.Count > 0) lines.Add("An: " + string.Join(", ", detail.to));
+        if (detail.cc.Count > 0) lines.Add("Kopie: " + string.Join(", ", detail.cc));
+        lines.Add(detail.dateLong);
+        HeadDetails.Text = string.Join("\n", lines);
+        HeadDetails.Visibility = Ui.Visible(_showAddresses);
+        ToolTipService.SetToolTip(SenderBlock, _showAddresses ? "Klicken klappt Adressen und Datum wieder ein" : "Klicken zeigt Adressen, Empfänger und das volle Datum");
     }
 
     /// <summary>Aus „Name &lt;adresse&gt;“ wird „Name“; eine nackte Adresse bleibt, wie sie ist.</summary>
@@ -702,8 +777,7 @@ public sealed partial class ReaderView : UserControl
         if (_detail == null) return;
         _showAddresses = !_showAddresses;
         ShowAddresses(_detail);
-        Ui.FadeIn(SenderEmail, 180);
-        Ui.FadeIn(Recipients, 180);
+        if (_showAddresses) Ui.FadeIn(HeadDetails, 180);
     }
 
     private void BuildAttachments(MessageDetail detail)
@@ -740,7 +814,13 @@ public sealed partial class ReaderView : UserControl
                 CornerRadius = new CornerRadius(10),
             };
             ToolTipService.SetToolTip(button, pdf ? "Klick: ansehen. Pfeil: speichern." : "Klick: öffnen. Pfeil: speichern.");
-            button.Click += async (_, _) => await OpenAttachmentAsync(index);
+            button.Click += async (_, _) =>
+            {
+                // Bilder öffnen im eigenen Betrachter, sobald sie geladen sind; alles andere wie gewohnt.
+                var at = _pictureIndexes.IndexOf(index);
+                if (at >= 0 && at < _pictures.Count && _detail?.id == detail.id) ImageViewer.Show(XamlRoot, _pictures, at);
+                else await OpenAttachmentAsync(index);
+            };
             // Für Vorlesehilfen und die automatischen Klicktests.
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(button, "Attachment" + index);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, "Anhang " + attachment.name);
@@ -789,10 +869,84 @@ public sealed partial class ReaderView : UserControl
     /// Bilder aus den Anhängen direkt in der Mail zeigen (höchstens zwölf): kleine Vorschau, ein Klick öffnet das
     /// Bild im Vollbild mit Zoom. Lässt sich ein Bild nicht lesen, fehlt nur seine Vorschau.
     /// </summary>
+    private List<ImageViewer.Picture> _pictures = new();
+    private List<int> _pictureIndexes = new();
+
+    /// <summary>Die erste Seite eines PDFs als kleines Bild, für die Vorschau-Kachel. Null, wenn es sich nicht zeichnen lässt.</summary>
+    private static async Task<Microsoft.UI.Xaml.Media.Imaging.BitmapImage?> PdfPreviewAsync(byte[] data)
+    {
+        try
+        {
+            var source = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+            await source.WriteAsync(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(data));
+            source.Seek(0);
+            var document = await Windows.Data.Pdf.PdfDocument.LoadFromStreamAsync(source);
+            if (document.PageCount == 0) return null;
+            using var page = document.GetPage(0);
+            var rendered = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+            await page.RenderToStreamAsync(rendered, new Windows.Data.Pdf.PdfPageRenderOptions { DestinationWidth = 420 });
+            rendered.Seek(0);
+            var bitmap = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            await bitmap.SetSourceAsync(rendered);
+            return bitmap;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("PDF-Vorschau: " + ex.Message);
+            return null;
+        }
+    }
+
+    /// <summary>Vorschau-Kacheln für PDFs: die erste Seite, ein Klick öffnet das PDF in Mail42.</summary>
+    private async Task AddPdfPreviewsAsync(MessageDetail detail)
+    {
+        var indexes = Enumerable.Range(0, detail.attachments.Count)
+            .Where(i => PdfViewer.IsPdf(detail.attachments[i].name, detail.attachments[i].mimeType)).Take(4).ToList();
+        foreach (var index in indexes)
+        {
+            try
+            {
+                var data = await AppCore.Run(en => en.Attachment(detail.id, (uint)index));
+                if (_detail?.id != detail.id) return;
+                if (data.data.Length == 0 || data.data.Length > 20 * 1024 * 1024) continue;
+                var preview = await PdfPreviewAsync(data.data);
+                if (preview == null || _detail?.id != detail.id) continue;
+                var name = detail.attachments[index].name;
+                var tile = new Button
+                {
+                    Padding = new Thickness(0),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(10),
+                    Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White),
+                    Content = new Image { Source = preview, Width = 104, Height = 132, Stretch = Microsoft.UI.Xaml.Media.Stretch.UniformToFill, VerticalAlignment = VerticalAlignment.Top },
+                };
+                ToolTipService.SetToolTip(tile, name + " · Klick: in Mail42 ansehen");
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(tile, "PdfPreview" + index);
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tile, "PDF " + name);
+                var at = index;
+                tile.Click += async (_, _) => await OpenAttachmentAsync(at);
+                PictureList.Children.Add(tile);
+                Pictures.Visibility = Visibility.Visible;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("PDF-Vorschau: " + ex.Message);
+            }
+        }
+    }
+
     private async Task BuildPicturesAsync(MessageDetail detail)
     {
         PictureList.Children.Clear();
         Pictures.Visibility = Visibility.Collapsed;
+        _pictures = new();
+        _pictureIndexes = new();
+        await BuildPictureTilesAsync(detail);
+        if (_detail?.id == detail.id) await AddPdfPreviewsAsync(detail);
+    }
+
+    private async Task BuildPictureTilesAsync(MessageDetail detail)
+    {
         var indexes = Enumerable.Range(0, detail.attachments.Count).Where(i => IsPicture(detail.attachments[i])).Take(12).ToList();
         if (indexes.Count == 0) return;
         var pictures = new List<ImageViewer.Picture>();
@@ -811,6 +965,7 @@ public sealed partial class ReaderView : UserControl
                 if (_detail?.id != detail.id) return;
                 var at = index;
                 pictures.Add(new ImageViewer.Picture(detail.attachments[index].name, bitmap, () => SaveAttachmentAsync(at)));
+                _pictureIndexes.Add(index);
             }
             catch (Exception ex)
             {
@@ -818,6 +973,7 @@ public sealed partial class ReaderView : UserControl
             }
         }
         if (pictures.Count == 0 || _detail?.id != detail.id) return;
+        _pictures = pictures;
         PictureList.Children.Clear();
         for (var i = 0; i < pictures.Count; i++)
         {

@@ -147,20 +147,24 @@
                         <TextBlock x:Name="AvatarText" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14"
                                    FontWeight="SemiBold" Foreground="White" />
                     </Grid>
-                    <!-- Ein Klick auf den Absenderblock blendet die Mailadressen für diese Mail ein und wieder aus. -->
-                    <StackPanel x:Name="SenderBlock" Grid.Column="1" VerticalAlignment="Center" Background="Transparent" Spacing="1">
-                        <Grid ColumnSpacing="6">
+                    <!-- Kompakter Kopf: „Absender · an dich + 2“, rechts die Uhrzeit. Ein Klick klappt Adressen, Empfänger und
+                         das volle Datum auf (ReaderView.xaml.cs). -->
+                    <StackPanel x:Name="SenderBlock" Grid.Column="1" VerticalAlignment="Center" Background="Transparent" Spacing="3">
+                        <Grid ColumnSpacing="10">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="Sender" AutomationProperties.AutomationId="ReaderSender" FontSize="{StaticResource M42Body}" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource M42TextPrimary}" IsTextSelectionEnabled="True" />
-                            <TextBlock x:Name="SenderEmail" AutomationProperties.AutomationId="ReaderSenderEmail" Grid.Column="1" VerticalAlignment="Bottom" FontSize="12.5"
+                                       Foreground="{ThemeResource M42TextPrimary}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="Recipients" Grid.Column="1" VerticalAlignment="Center" AutomationProperties.AutomationId="ReaderRecipients" FontSize="12.5"
                                        Foreground="{ThemeResource M42TextSecondary}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="HeadTime" Grid.Column="2" VerticalAlignment="Center" AutomationProperties.AutomationId="ReaderTime" FontSize="12.5"
+                                       Foreground="{ThemeResource M42TextSecondary}" />
                         </Grid>
-                        <TextBlock x:Name="Recipients" AutomationProperties.AutomationId="ReaderRecipients" FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}"
-                                   IsTextSelectionEnabled="True" TextWrapping="Wrap" />
+                        <TextBlock x:Name="HeadDetails" AutomationProperties.AutomationId="ReaderDetails" FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}"
+                                   IsTextSelectionEnabled="True" LineHeight="18" TextWrapping="Wrap" Visibility="Collapsed" />
                     </StackPanel>
                 </Grid>
             </StackPanel>

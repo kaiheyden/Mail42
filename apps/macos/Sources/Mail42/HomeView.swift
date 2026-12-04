@@ -194,7 +194,7 @@ struct HomeView: View {
     }
 
     private func sheetHeight(rows: Int) -> CGFloat {
-        let header: CGFloat = 92
+        let header: CGFloat = 46
         let tiles = rows > 0 ? 22 + CGFloat(rows) * rowHeight + CGFloat(rows - 1) * spacing : 40
         let chips: CGFloat = (model.screen?.chips.isEmpty ?? true) || model.editing ? 0 : 56
         return 26 + header + tiles + chips + 60 + 40
@@ -261,7 +261,7 @@ struct HomeView: View {
         HStack(alignment: .bottom, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(model.screen?.dateLabel ?? "").font(Fonts.ui(13)).foregroundColor(p.textSecondary)
-                Text(model.screen?.greeting ?? "").font(Fonts.ui(34, .heavy)).tracking(-0.7).foregroundColor(p.textPrimary)
+                // Keine Begrüßung („Guten Morgen …“) mehr: bringt nur Unruhe (Kai, 04.12.2026).
                 Text(model.screen?.brief ?? "").font(Fonts.ui(15)).foregroundColor(p.textSecondary)
             }
             Spacer(minLength: 0)

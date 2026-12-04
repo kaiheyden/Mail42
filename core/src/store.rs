@@ -1469,11 +1469,33 @@ impl Store {
         Ok(out)
     }
 
+    /// Eigene Adressen: alle Konten, dazu Adressen, die man mit „Das bin ich“ bestätigt hat.
+    /// Gmail und Googlemail sind dasselbe Postfach und zählen beide.
     pub fn own_addresses(&self) -> Result<std::collections::HashSet<String>> {
-        Ok(self
+        let mut out: std::collections::HashSet<String> = self
             .accounts()?
             .into_iter()
-            .map(|a| a.email.to_lowercase())
-            .collect())
+            .map(|a| a.email.trim().to_lowercase())
+            .collect();
+        out.extend(
+            self.setting("own_extra")
+                .unwrap_or_default()
+                .split('\n')
+                .map(|a| a.trim().to_lowercase())
+                .filter(|a| a.contains('@')),
+        );
+        let twins: Vec<String> = out
+            .iter()
+            .filter_map(|a| {
+                let (user, domain) = a.split_once('@')?;
+                match domain {
+                    "gmail.com" => Some(format!("{user}@googlemail.com")),
+                    "googlemail.com" => Some(format!("{user}@gmail.com")),
+                    _ => None,
+                }
+            })
+            .collect();
+        out.extend(twins);
+        Ok(out)
     }
 }

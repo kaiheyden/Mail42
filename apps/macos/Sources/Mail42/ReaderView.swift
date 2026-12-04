@@ -12,6 +12,9 @@ struct ReaderView: View {
     @EnvironmentObject var app: AppModel
     /// Mail, bei der die Adressen per Klick eingeblendet sind.
     @State private var addressesFor: Int64?
+    /// Stufe des Mailkopfs: 0 = zu („Absender · an dich + 2“), 1 = Empfänger mit Namen, 2 = mit Adressen.
+    @State private var headLevel = 0
+    @State private var headFor: Int64 = 0
 
     var body: some View {
         let p = palette
@@ -81,6 +84,13 @@ struct ReaderView: View {
                                tip: pinned ? "Lösen" : "Anheften: bleibt oben in der Liste", palette: p,
                                iconColor: pinned ? p.link : nil) { model.onAction?("toggle-pin") }
                 }
+                if model.mode == .message, let d = model.detail, model.chat != nil || !d.cleanDocument.isEmpty {
+                    let alt = model.chat != nil ? "Als Chat" : "Aufgeräumt"
+                    ToolButton(icon: model.original ? "text.bubble" : "doc.plaintext", label: model.original ? alt : "Original", showLabel: labels,
+                               tip: model.original ? "Wieder \(alt.lowercased()) anzeigen" : "Die Mail so zeigen, wie sie geschickt wurde", palette: p) {
+                        withAnimation(.easeOut(duration: 0.15)) { model.original.toggle() }
+                    }
+                }
                 if model.mode == .message {
                     ToolButton(icon: "calendar.badge.plus", label: "Termin", showLabel: labels,
                                tip: "Aus dieser Mail einen Termin machen (das Datum im Text wird erkannt)", palette: p) { Task { await model.eventFromMessage() } }
@@ -110,32 +120,20 @@ struct ReaderView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(d.subject).font(Fonts.ui(24, .semibold)).foregroundColor(p.textPrimary)
                         .lineSpacing(6).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                    HStack(alignment: .top, spacing: 12) {
-                        ZStack {
-                            Circle().fill(Color(hex: d.avatarColor))
-                            Text(d.initials).font(Fonts.ui(14, .semibold)).foregroundColor(.white)
+                    if let c = model.chat, !model.original {
+                        Text(c.title.isEmpty ? "Chat" : "Chat mit \(c.title)").font(Fonts.ui(13)).foregroundColor(p.textTertiary).lineLimit(1)
+                    } else {
+                        head(d, p)
+                    }
+                    if let g = model.gist {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "sparkles").font(.system(size: 13)).foregroundColor(p.brand).padding(.top, 1)
+                            Text("Worum geht's: \(g)").font(Fonts.ui(13.5)).foregroundColor(p.textPrimary)
+                                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                         }
-                        .frame(width: 40, height: 40)
-                        VStack(alignment: .leading, spacing: 1) {
-                            HStack(alignment: .lastTextBaseline, spacing: 6) {
-                                // Standard nur der Name (Kai, 04.12.2026). Adressen über die Einstellung oder per Klick.
-                                let addresses = app.headerAddresses || addressesFor == d.id
-                                Text(d.sender).font(Fonts.ui(CGFloat(app.lightTheme.typography.body), .semibold)).foregroundColor(p.textPrimary)
-                                    .textSelection(.enabled)
-                                if addresses && d.sender != d.senderEmail {
-                                    Text("<\(d.senderEmail)>").font(Fonts.ui(12.5)).foregroundColor(p.textSecondary).lineLimit(1)
-                                        .textSelection(.enabled)
-                                }
-                            }
-                            Text(recipients(d, addresses: app.headerAddresses || addressesFor == d.id)).font(Fonts.ui(12.5)).foregroundColor(p.textSecondary)
-                                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                        }
-                        .frame(minHeight: 40)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            withAnimation(.easeOut(duration: 0.18)) { addressesFor = addressesFor == d.id ? nil : d.id }
-                        }
-                        .help(app.headerAddresses ? "" : "Klick: Adressen zeigen")
+                        .padding(.horizontal, 12).padding(.vertical, 9)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.aiBackground))
                     }
                 }
                 .frame(maxWidth: 760, alignment: .leading)
@@ -202,8 +200,16 @@ struct ReaderView: View {
 
                 notices(d, p).padding(.horizontal, 48).padding(.bottom, 10)
 
-                MailWebView(html: d.htmlDocument, background: NSColor(hex: p.raw.background))
-                    .padding(.leading, 20)
+                if let c = model.chat, !model.original {
+                    ChatThreadView(chat: c, model: model, palette: p)
+                } else {
+                    MailWebView(html: !model.original && !d.cleanDocument.isEmpty ? d.cleanDocument : d.htmlDocument,
+                                background: NSColor(hex: p.raw.background))
+                        .padding(.leading, 20)
+                    if app.settings.aiEnabled && !inWindow {
+                        ReplyOptionsBar(model: model, palette: p)
+                    }
+                }
             }
         } else if let error = model.error {
             Text(error).font(Fonts.ui(13)).foregroundColor(p.danger).padding(48)
@@ -223,6 +229,71 @@ struct ReaderView: View {
         return text.trimmingCharacters(in: CharacterSet(charactersIn: "<>"))
     }
 
+    /// Ruhiger Kopf: „Absender · an dich + 2“, Uhrzeit rechts. Klick zeigt die Empfänger mit Namen,
+    /// ein zweiter Klick die Adressen (mit „Adressen im Mailkopf“ gleich die Adressen).
+    @ViewBuilder
+    private func head(_ d: MessageDetail, _ p: Palette) -> some View {
+        let level = headFor == d.id ? headLevel : 0
+        let own = model.ownEmails
+        let mail: (String) -> String = { a in
+            let t = a.split(separator: "<").last.map(String.init) ?? a
+            return t.replacingOccurrences(of: ">", with: "").trimmingCharacters(in: .whitespaces).lowercased()
+        }
+        let short: (String) -> String = { a in
+            if own.contains(mail(a)) { return "dir" }
+            let n = Self.nameOnly(a)
+            return n.contains("@") ? String(n.split(separator: "@").first ?? "") : n
+        }
+        let people = d.to + d.cc
+        let first = people.first(where: { own.contains(mail($0)) }) ?? people.first
+        let toLine = first.map { own.contains(mail($0)) ? "an dich" : "an \(short($0))" }.map { $0 + (people.count > 1 ? " + \(people.count - 1)" : "") } ?? ""
+        let addresses = level == 2 || (level == 1 && app.headerAddresses)
+        HStack(alignment: .top, spacing: 12) {
+            ZStack {
+                Circle().fill(Color(hex: d.avatarColor))
+                Text(d.initials).font(Fonts.ui(14, .semibold)).foregroundColor(.white)
+            }
+            .frame(width: 40, height: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    Text(d.sender.isEmpty ? d.senderEmail : d.sender).font(Fonts.ui(CGFloat(app.lightTheme.typography.body), .semibold))
+                        .foregroundColor(p.textPrimary).lineLimit(1)
+                    if level == 0 && !toLine.isEmpty {
+                        Text("  ·  \(toLine)").font(Fonts.ui(13)).foregroundColor(p.textSecondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    if d.flagged { Image(systemName: "flag.fill").font(.system(size: 11)).foregroundColor(p.flag).padding(.trailing, 6) }
+                    Text(model.row?.dateLabel ?? d.dateLong).font(Fonts.ui(12.5)).foregroundColor(p.textTertiary).lineLimit(1)
+                }
+                if level > 0 {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if addresses {
+                            if !d.senderEmail.isEmpty { Text(d.senderEmail) }
+                            if !d.to.isEmpty { Text("An  " + d.to.joined(separator: ", ")) }
+                            if !d.cc.isEmpty { Text("Cc  " + d.cc.joined(separator: ", ")) }
+                        } else {
+                            if !d.to.isEmpty { Text("An  " + d.to.map(short).joined(separator: ", ")).lineLimit(2) }
+                            if !d.cc.isEmpty { Text("Cc  " + d.cc.map(short).joined(separator: ", ")).lineLimit(2) }
+                        }
+                        Text(d.dateLong).foregroundColor(p.textTertiary)
+                    }
+                    .font(Fonts.ui(12.5)).foregroundColor(p.textSecondary)
+                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    .transition(.opacity)
+                }
+            }
+            .frame(minHeight: 40, alignment: .top)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            withAnimation(.easeOut(duration: 0.18)) {
+                if headFor != d.id { headFor = d.id; headLevel = 0 }
+                headLevel = (headLevel + 1) % 3
+            }
+        }
+        .help("Klick: Empfänger zeigen, noch ein Klick: Adressen")
+    }
+
     private func recipients(_ d: MessageDetail, addresses: Bool) -> String {
         let show: (String) -> String = addresses ? { $0 } : Self.nameOnly
         let to = d.to.isEmpty ? "" : "An: " + d.to.map(show).joined(separator: ", ")
@@ -234,15 +305,12 @@ struct ReaderView: View {
     @ViewBuilder
     private func notices(_ d: MessageDetail, _ p: Palette) -> some View {
         VStack(alignment: .leading, spacing: 8) {
+            // Warnungen leise in einer Zeile (Klick zeigt den ganzen Satz), wie auf Android.
             ForEach(d.warnings, id: \.self) { warning in
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "exclamationmark.triangle").font(.system(size: 14)).foregroundColor(p.danger).padding(.top, 1)
-                    Text(warning).font(Fonts.ui(13)).foregroundColor(p.textPrimary).fixedSize(horizontal: false, vertical: true)
+                let mine = warning.contains("wie eines deiner Konten") && !d.senderEmail.isEmpty
+                WarningLine(text: warning, action: mine ? "Das bin ich" : nil, palette: p) {
+                    Task { await model.addOwnAddress() }
                 }
-                .padding(EdgeInsets(top: 9, leading: 12, bottom: 10, trailing: 12))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: p.raw.danger, alpha: 26.0 / 255)))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(hex: p.raw.danger, alpha: 90.0 / 255)))
             }
             // Bilder: gesperrt (mit Angebot zum Laden) oder geladen, weil dem Absender vertraut wird.
             let blocked = d.remoteContentBlocked

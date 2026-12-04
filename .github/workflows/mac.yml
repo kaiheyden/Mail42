@@ -63,6 +63,8 @@ jobs:
           shot home-dunkel --view=home --theme=dark --no-intro
           shot mail-hell --view=message --theme=light --no-intro
           shot mail-dunkel --view=message --theme=dark --no-intro
+          shot verlauf --view=verlauf --theme=light --no-intro --shot-delay=8
+          shot chat --view=chat --theme=light --no-intro --shot-delay=8
           shot auswahl --view=selection --theme=light --no-intro --shot-delay=8
           shot schreiben --view=compose --theme=light --no-intro
           shot kacheln --view=widgets --theme=light --no-intro

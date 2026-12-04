@@ -1059,6 +1059,32 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1107,6 +1133,14 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_add_own_address(IntPtr @ptr,RustBuffer @email,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_mail42_core_fn_method_mailengine_ai_auto(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_ai_chat(IntPtr @ptr,RustBuffer @turns,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1115,7 +1149,19 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_ai_dictation(IntPtr @ptr,long @originalId,RustBuffer @spoken,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_ai_gist(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_ai_reply(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_ai_reply_options(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1188,6 +1234,14 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_category_names(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_chat_reply(IntPtr @ptr,long @replyTo,RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_chat_view(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1280,6 +1334,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_event_from_message(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_find_attachments(IntPtr @ptr,RustBuffer @query,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1467,6 +1525,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_reply_draft_with(IntPtr @ptr,long @messageId,RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_reply_warning(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1611,6 +1673,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_set_voice_setup(IntPtr @ptr,RustBuffer @provider,RustBuffer @voice,RustBuffer @openaiKey,RustBuffer @elevenKey,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_set_work_state(IntPtr @ptr,RustBuffer @messageIds,RustBuffer @state,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1632,6 +1698,14 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_snooze_messages(IntPtr @ptr,RustBuffer @messageIds,long @until,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_speak(IntPtr @ptr,RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_speakable_text(IntPtr @ptr,RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1700,6 +1774,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_update_setup(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_voice_setup(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1967,6 +2045,14 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_add_own_address(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ai_auto(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ai_chat(
     );
 
@@ -1975,7 +2061,19 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ai_dictation(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ai_gist(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ai_reply(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ai_reply_options(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2048,6 +2146,14 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_category_names(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_chat_reply(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_chat_view(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2140,6 +2246,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_event_from_message(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_find_attachments(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2327,6 +2437,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_reply_draft_with(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_reply_warning(
     );
 
@@ -2471,6 +2585,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_voice_setup(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_work_state(
     );
 
@@ -2492,6 +2610,14 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_snooze_messages(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_speak(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_speakable_text(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2560,6 +2686,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_update_setup(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_voice_setup(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2633,6 +2763,18 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_add_own_address();
+            if (checksum != 14582) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_add_own_address` checksum `14582`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ai_auto();
+            if (checksum != 32627) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_auto` checksum `32627`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ai_chat();
             if (checksum != 1659) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_chat` checksum `1659`, library returned `{checksum}`");
@@ -2645,9 +2787,27 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ai_dictation();
+            if (checksum != 35055) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_dictation` checksum `35055`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ai_gist();
+            if (checksum != 4386) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_gist` checksum `4386`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ai_reply();
             if (checksum != 16287) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_reply` checksum `16287`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ai_reply_options();
+            if (checksum != 38306) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_reply_options` checksum `38306`, library returned `{checksum}`");
             }
         }
         {
@@ -2756,6 +2916,18 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_category_names();
             if (checksum != 22387) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_category_names` checksum `22387`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_chat_reply();
+            if (checksum != 50814) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_chat_reply` checksum `50814`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_chat_view();
+            if (checksum != 29214) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_chat_view` checksum `29214`, library returned `{checksum}`");
             }
         }
         {
@@ -2894,6 +3066,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_event_from_message();
             if (checksum != 53875) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_event_from_message` checksum `53875`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_find_attachments();
+            if (checksum != 55739) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_find_attachments` checksum `55739`, library returned `{checksum}`");
             }
         }
         {
@@ -3173,6 +3351,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_reply_draft_with();
+            if (checksum != 56098) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_reply_draft_with` checksum `56098`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_reply_warning();
             if (checksum != 50055) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_reply_warning` checksum `50055`, library returned `{checksum}`");
@@ -3389,6 +3573,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_voice_setup();
+            if (checksum != 3118) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_voice_setup` checksum `3118`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_work_state();
             if (checksum != 18958) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_work_state` checksum `18958`, library returned `{checksum}`");
@@ -3422,6 +3612,18 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_snooze_messages();
             if (checksum != 42798) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_snooze_messages` checksum `42798`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_speak();
+            if (checksum != 61325) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_speak` checksum `61325`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_speakable_text();
+            if (checksum != 19683) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_speakable_text` checksum `19683`, library returned `{checksum}`");
             }
         }
         {
@@ -3524,6 +3726,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_update_setup();
             if (checksum != 30000) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_update_setup` checksum `30000`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_voice_setup();
+            if (checksum != 60511) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_voice_setup` checksum `60511`, library returned `{checksum}`");
             }
         }
         {
@@ -3810,6 +4018,17 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     long AddImapAccount(ImapAccountSettings @settings);
     /// <summary>
+    /// „Das bin ich“: eine weitere eigene Adresse (z. B. die private). Mails von ihr warnen nicht mehr.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void AddOwnAddress(string @email);
+    /// <summary>
+    /// Ob Mail42 die KI von sich aus fragen darf (Verlauf in einem Satz, Antwort-Bausteine).
+    /// Mit eigener KI an, mit Claude nur nach ausdrücklichem Einschalten (kostet je Mail).
+    /// UiState `ai_auto`: "1" an, "0" aus, leer = Standard.
+    /// </summary>
+    bool AiAuto();
+    /// <summary>
     /// Big Thought: freier Chat mit der eingestellten KI (Claude oder eigene KI).
     /// `turns` ist das bisherige Gespräch, der letzte Beitrag ist die neue Frage.
     /// Ist ein Postfach-Server (MCP) eingetragen, darf Claude dessen Werkzeuge benutzen.
@@ -3825,10 +4044,26 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     string AiConfirm(string @action);
     /// <summary>
+    /// Diktierten Text in eine saubere Mail verwandeln. `original_id` ist die Mail, auf die
+    /// geantwortet wird (0 = neue Mail). Ohne KI kommt der Text nur leicht geglättet zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    AiAnswer AiDictation(long @originalId, string @spoken);
+    /// <summary>
+    /// Der Verlauf einer Mail in einem Satz („Worum geht's“). Einmal gefragt, bleibt die Antwort gemerkt.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    AiAnswer AiGist(long @messageId);
+    /// <summary>
     /// Schreibt einen Antwortvorschlag zu einer Mail.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     AiAnswer AiReply(long @messageId);
+    /// <summary>
+    /// Drei kurze Antwort-Bausteine zur Mail. Antippen öffnet die Antwort mit diesem Text.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<ReplyOption> AiReplyOptions(long @messageId);
     /// <summary>
     /// Womit die KI arbeitet und ob noch etwas fehlt.
     /// </summary>
@@ -3917,6 +4152,18 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     List<string> CategoryNames();
+    /// <summary>
+    /// Antwort aus dem Chat: eine ganz normale Mail an `reply_to` mit Anrede, dem Text, Signatur
+    /// und zitiertem Verlauf (der kommt beim Senden dazu). Nur der Entwurf, gesendet wird extra.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    Draft ChatReply(long @replyTo, string @text);
+    /// <summary>
+    /// Die Mailkette als Chat. `None`, wenn es keine Kette ist (Einzelmail, Newsletter) — dann
+    /// bleibt die normale Ansicht.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    ChatView? ChatView(long @messageId);
     /// <summary>
     /// Fragt den eigenen Server, ob eine andere Version freigegeben ist. `current_version` ist die laufende.
     /// </summary>
@@ -4032,6 +4279,12 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     EventDraft EventFromMessage(long @messageId);
+    /// <summary>
+    /// Anhänge in Alltagssprache finden: „letzte Rechnung von PayPal“, „Fotos von Anna“, „pdf Angebot“.
+    /// Die neuesten zuerst; Füllwörter zählen nicht, Mehrzahl findet auch die Einzahl.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<AttachmentEntry> FindAttachments(string @query);
     /// <summary>
     /// Wie [`MailEngine::push_changes`], aber ohne Bedenkzeit: alles sofort zum Server.
     /// Gedacht für das Beenden der App.
@@ -4255,6 +4508,11 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     Draft ReplyDraft(long @messageId, bool @all);
     /// <summary>
+    /// Antwort mit einem Baustein: wie [`reply_draft`], der Text steht schon über der Signatur.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    Draft ReplyDraftWith(long @messageId, string @text);
+    /// <summary>
     /// Warnung vor einer doppelten Antwort: Leer, wenn niemand anderes an der Mail sitzt.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -4424,6 +4682,11 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     void SetUpdateSetup(string @url, string @channel);
     /// <summary>
+    /// Stimme einstellen. Schlüssel leer = unverändert, „-“ löscht ihn.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    VoiceSetup SetVoiceSetup(string @provider, string @voice, string @openaiKey, string @elevenKey);
+    /// <summary>
     /// Bearbeitungsstand setzen. „In Arbeit“ und „Erledigt“ tragen den eigenen Namen ein,
     /// „Offen“ nimmt Stand und Namen wieder weg. Gibt einen Satz für die Meldung zurück.
     /// </summary>
@@ -4449,6 +4712,16 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     string SnoozeMessages(List<long> @messageIds, long @until);
+    /// <summary>
+    /// Text mit der natürlichen Stimme vorlesen: MP3. Leer = keine Stimme aus dem Netz eingestellt,
+    /// dann liest die Oberfläche mit der eingebauten Stimme des Geräts.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    byte[] Speak(string @text);
+    /// <summary>
+    /// Text so, wie die eingebaute Stimme ihn vorlesen soll (ohne Markdown und Links).
+    /// </summary>
+    string SpeakableText(string @text);
     /// <summary>
     /// Adressen, die zur Eingabe passen (aus dem bisherigen Mailverkehr).
     /// </summary>
@@ -4532,6 +4805,10 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     void UpdateImapAccount(long @accountId, ImapAccountSettings @settings);
     UpdateSetup UpdateSetup();
+    /// <summary>
+    /// Womit Big Thought spricht.
+    /// </summary>
+    VoiceSetup VoiceSetup();
     /// <summary>
     /// Fällige Mails wieder einblenden und als ungelesen zeigen, damit sie auffallen.
     /// </summary>
@@ -4712,6 +4989,32 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// „Das bin ich“: eine weitere eigene Adresse (z. B. die private). Mails von ihr warnen nicht mehr.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void AddOwnAddress(string @email) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_add_own_address(thisPtr, FfiConverterString.INSTANCE.Lower(@email), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Ob Mail42 die KI von sich aus fragen darf (Verlauf in einem Satz, Antwort-Bausteine).
+    /// Mit eigener KI an, mit Claude nur nach ausdrücklichem Einschalten (kostet je Mail).
+    /// UiState `ai_auto`: "1" an, "0" aus, leer = Standard.
+    /// </summary>
+    public bool AiAuto() {
+        return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_ai_auto(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Big Thought: freier Chat mit der eingestellten KI (Claude oder eigene KI).
     /// `turns` ist das bisherige Gespräch, der letzte Beitrag ist die neue Frage.
     /// Ist ein Postfach-Server (MCP) eingetragen, darf Claude dessen Werkzeuge benutzen.
@@ -4741,6 +5044,31 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Diktierten Text in eine saubere Mail verwandeln. `original_id` ist die Mail, auf die
+    /// geantwortet wird (0 = neue Mail). Ohne KI kommt der Text nur leicht geglättet zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public AiAnswer AiDictation(long @originalId, string @spoken) {
+        return CallWithPointer(thisPtr => FfiConverterTypeAiAnswer.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_ai_dictation(thisPtr, FfiConverterInt64.INSTANCE.Lower(@originalId), FfiConverterString.INSTANCE.Lower(@spoken), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Der Verlauf einer Mail in einem Satz („Worum geht's“). Einmal gefragt, bleibt die Antwort gemerkt.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public AiAnswer AiGist(long @messageId) {
+        return CallWithPointer(thisPtr => FfiConverterTypeAiAnswer.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_ai_gist(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Schreibt einen Antwortvorschlag zu einer Mail.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -4748,6 +5076,18 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeAiAnswer.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_ai_reply(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Drei kurze Antwort-Bausteine zur Mail. Antippen öffnet die Antwort mit diesem Text.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<ReplyOption> AiReplyOptions(long @messageId) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeReplyOption.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_ai_reply_options(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
 )));
     }
     
@@ -4962,6 +5302,32 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterSequenceString.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_category_names(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Antwort aus dem Chat: eine ganz normale Mail an `reply_to` mit Anrede, dem Text, Signatur
+    /// und zitiertem Verlauf (der kommt beim Senden dazu). Nur der Entwurf, gesendet wird extra.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public Draft ChatReply(long @replyTo, string @text) {
+        return CallWithPointer(thisPtr => FfiConverterTypeDraft.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_chat_reply(thisPtr, FfiConverterInt64.INSTANCE.Lower(@replyTo), FfiConverterString.INSTANCE.Lower(@text), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Die Mailkette als Chat. `None`, wenn es keine Kette ist (Einzelmail, Newsletter) — dann
+    /// bleibt die normale Ansicht.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public ChatView? ChatView(long @messageId) {
+        return CallWithPointer(thisPtr => FfiConverterOptionalTypeChatView.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_chat_view(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
 )));
     }
     
@@ -5244,6 +5610,19 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeEventDraft.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_event_from_message(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Anhänge in Alltagssprache finden: „letzte Rechnung von PayPal“, „Fotos von Anna“, „pdf Angebot“.
+    /// Die neuesten zuerst; Füllwörter zählen nicht, Mehrzahl findet auch die Einzahl.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<AttachmentEntry> FindAttachments(string @query) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeAttachmentEntry.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_find_attachments(thisPtr, FfiConverterString.INSTANCE.Lower(@query), ref _status)
 )));
     }
     
@@ -5798,6 +6177,18 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Antwort mit einem Baustein: wie [`reply_draft`], der Text steht schon über der Signatur.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public Draft ReplyDraftWith(long @messageId, string @text) {
+        return CallWithPointer(thisPtr => FfiConverterTypeDraft.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_reply_draft_with(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), FfiConverterString.INSTANCE.Lower(@text), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Warnung vor einer doppelten Antwort: Leer, wenn niemand anderes an der Mail sitzt.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -6238,6 +6629,18 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Stimme einstellen. Schlüssel leer = unverändert, „-“ löscht ihn.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public VoiceSetup SetVoiceSetup(string @provider, string @voice, string @openaiKey, string @elevenKey) {
+        return CallWithPointer(thisPtr => FfiConverterTypeVoiceSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_voice_setup(thisPtr, FfiConverterString.INSTANCE.Lower(@provider), FfiConverterString.INSTANCE.Lower(@voice), FfiConverterString.INSTANCE.Lower(@openaiKey), FfiConverterString.INSTANCE.Lower(@elevenKey), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Bearbeitungsstand setzen. „In Arbeit“ und „Erledigt“ tragen den eigenen Namen ein,
     /// „Offen“ nimmt Stand und Namen wieder weg. Gibt einen Satz für die Meldung zurück.
     /// </summary>
@@ -6301,6 +6704,30 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_snooze_messages(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@messageIds), FfiConverterInt64.INSTANCE.Lower(@until), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Text mit der natürlichen Stimme vorlesen: MP3. Leer = keine Stimme aus dem Netz eingestellt,
+    /// dann liest die Oberfläche mit der eingebauten Stimme des Geräts.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public byte[] Speak(string @text) {
+        return CallWithPointer(thisPtr => FfiConverterByteArray.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_speak(thisPtr, FfiConverterString.INSTANCE.Lower(@text), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Text so, wie die eingebaute Stimme ihn vorlesen soll (ohne Markdown und Links).
+    /// </summary>
+    public string SpeakableText(string @text) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_speakable_text(thisPtr, FfiConverterString.INSTANCE.Lower(@text), ref _status)
 )));
     }
     
@@ -6507,6 +6934,17 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeUpdateSetup.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_update_setup(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Womit Big Thought spricht.
+    /// </summary>
+    public VoiceSetup VoiceSetup() {
+        return CallWithPointer(thisPtr => FfiConverterTypeVoiceSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_voice_setup(thisPtr,  ref _status)
 )));
     }
     
@@ -7835,6 +8273,154 @@ class FfiConverterTypeCategory: FfiConverterRustBuffer<Category> {
     public override void Write(Category value, BigEndianStream stream) {
             FfiConverterString.INSTANCE.Write(value.@name, stream);
             FfiConverterString.INSTANCE.Write(value.@color, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Eine Sprechblase in der Chat-Ansicht einer Mailkette.
+/// </summary>
+/// <param name="message_id">
+/// Die gespeicherte Mail dazu, 0 = nur aus dem zitierten Verlauf bekannt.
+/// </param>
+/// <param name="who">
+/// Wer es geschrieben hat (Name), leer bei eigenen Blasen nicht nötig.
+/// </param>
+/// <param name="mine">
+/// Eigene Nachricht (rechts).
+/// </param>
+/// <param name="text">
+/// Gekürzt, wenn lang; `more` sagt, ob es mehr gibt.
+/// </param>
+/// <param name="full">
+/// Alles Gesagte (ohne Anrede, Gruß, Signatur, Zitate).
+/// </param>
+/// <param name="time_label">
+/// „14:32“ oder, aus dem Zitat, „27.11.2026 um 09:14“.
+/// </param>
+/// <param name="day_label">
+/// Datumstrenner: „Heute“, „Gestern“, „Montag, 30. November“. Leer = wie die Blase davor.
+/// </param>
+public record ChatBubble (
+    /// <summary>
+    /// Die gespeicherte Mail dazu, 0 = nur aus dem zitierten Verlauf bekannt.
+    /// </summary>
+    long @messageId, 
+    /// <summary>
+    /// Wer es geschrieben hat (Name), leer bei eigenen Blasen nicht nötig.
+    /// </summary>
+    string @who, 
+    /// <summary>
+    /// Eigene Nachricht (rechts).
+    /// </summary>
+    bool @mine, 
+    /// <summary>
+    /// Gekürzt, wenn lang; `more` sagt, ob es mehr gibt.
+    /// </summary>
+    string @text, 
+    /// <summary>
+    /// Alles Gesagte (ohne Anrede, Gruß, Signatur, Zitate).
+    /// </summary>
+    string @full, 
+    bool @more, 
+    /// <summary>
+    /// „14:32“ oder, aus dem Zitat, „27.11.2026 um 09:14“.
+    /// </summary>
+    string @timeLabel, 
+    /// <summary>
+    /// Datumstrenner: „Heute“, „Gestern“, „Montag, 30. November“. Leer = wie die Blase davor.
+    /// </summary>
+    string @dayLabel
+) {
+}
+
+class FfiConverterTypeChatBubble: FfiConverterRustBuffer<ChatBubble> {
+    public static FfiConverterTypeChatBubble INSTANCE = new FfiConverterTypeChatBubble();
+
+    public override ChatBubble Read(BigEndianStream stream) {
+        return new ChatBubble(
+            @messageId: FfiConverterInt64.INSTANCE.Read(stream),
+            @who: FfiConverterString.INSTANCE.Read(stream),
+            @mine: FfiConverterBoolean.INSTANCE.Read(stream),
+            @text: FfiConverterString.INSTANCE.Read(stream),
+            @full: FfiConverterString.INSTANCE.Read(stream),
+            @more: FfiConverterBoolean.INSTANCE.Read(stream),
+            @timeLabel: FfiConverterString.INSTANCE.Read(stream),
+            @dayLabel: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(ChatBubble value) {
+        return 0
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@messageId)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@who)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@mine)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@text)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@full)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@more)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@timeLabel)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@dayLabel);
+    }
+
+    public override void Write(ChatBubble value, BigEndianStream stream) {
+            FfiConverterInt64.INSTANCE.Write(value.@messageId, stream);
+            FfiConverterString.INSTANCE.Write(value.@who, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@mine, stream);
+            FfiConverterString.INSTANCE.Write(value.@text, stream);
+            FfiConverterString.INSTANCE.Write(value.@full, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@more, stream);
+            FfiConverterString.INSTANCE.Write(value.@timeLabel, stream);
+            FfiConverterString.INSTANCE.Write(value.@dayLabel, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Die Mailkette als Chat. Gesendet wird trotzdem eine normale Mail an `reply_to`.
+/// </summary>
+/// <param name="reply_to">
+/// Auf diese Mail antwortet das Feld unten.
+/// </param>
+/// <param name="title">
+/// Mit wem man schreibt, z. B. „Markus Becker“ oder „Markus, Anna + 2“.
+/// </param>
+public record ChatView (
+    List<ChatBubble> @bubbles, 
+    /// <summary>
+    /// Auf diese Mail antwortet das Feld unten.
+    /// </summary>
+    long @replyTo, 
+    /// <summary>
+    /// Mit wem man schreibt, z. B. „Markus Becker“ oder „Markus, Anna + 2“.
+    /// </summary>
+    string @title
+) {
+}
+
+class FfiConverterTypeChatView: FfiConverterRustBuffer<ChatView> {
+    public static FfiConverterTypeChatView INSTANCE = new FfiConverterTypeChatView();
+
+    public override ChatView Read(BigEndianStream stream) {
+        return new ChatView(
+            @bubbles: FfiConverterSequenceTypeChatBubble.INSTANCE.Read(stream),
+            @replyTo: FfiConverterInt64.INSTANCE.Read(stream),
+            @title: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(ChatView value) {
+        return 0
+            + FfiConverterSequenceTypeChatBubble.INSTANCE.AllocationSize(value.@bubbles)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@replyTo)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@title);
+    }
+
+    public override void Write(ChatView value, BigEndianStream stream) {
+            FfiConverterSequenceTypeChatBubble.INSTANCE.Write(value.@bubbles, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@replyTo, stream);
+            FfiConverterString.INSTANCE.Write(value.@title, stream);
     }
 }
 
@@ -9577,6 +10163,10 @@ class FfiConverterTypeMcpSetup: FfiConverterRustBuffer<McpSetup> {
 /// Komplettes HTML-Dokument zum Anzeigen im eingebetteten Browser. Enthält
 /// eine Sicherheitsrichtlinie: keine Skripte, keine Bilder aus dem Internet.
 /// </param>
+/// <param name="clean_document">
+/// Aufgeräumte Ansicht für Antwortketten: neue Nachricht oben, Signatur und Verlauf eingeklappt.
+/// Leer, wenn die Mail keinen Verlauf hat. Nur Anzeige; Antworten zitieren das Original.
+/// </param>
 /// <param name="remote_content_blocked">
 /// true, wenn die Mail Bilder aus dem Internet laden wollte (blockiert).
 /// </param>
@@ -9616,6 +10206,11 @@ public record MessageDetail (
     /// eine Sicherheitsrichtlinie: keine Skripte, keine Bilder aus dem Internet.
     /// </summary>
     string @htmlDocument, 
+    /// <summary>
+    /// Aufgeräumte Ansicht für Antwortketten: neue Nachricht oben, Signatur und Verlauf eingeklappt.
+    /// Leer, wenn die Mail keinen Verlauf hat. Nur Anzeige; Antworten zitieren das Original.
+    /// </summary>
+    string @cleanDocument, 
     string @plainText, 
     List<Attachment> @attachments, 
     /// <summary>
@@ -9670,6 +10265,7 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
             @cc: FfiConverterSequenceString.INSTANCE.Read(stream),
             @dateLong: FfiConverterString.INSTANCE.Read(stream),
             @htmlDocument: FfiConverterString.INSTANCE.Read(stream),
+            @cleanDocument: FfiConverterString.INSTANCE.Read(stream),
             @plainText: FfiConverterString.INSTANCE.Read(stream),
             @attachments: FfiConverterSequenceTypeAttachment.INSTANCE.Read(stream),
             @remoteContentBlocked: FfiConverterBoolean.INSTANCE.Read(stream),
@@ -9697,6 +10293,7 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
             + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@cc)
             + FfiConverterString.INSTANCE.AllocationSize(value.@dateLong)
             + FfiConverterString.INSTANCE.AllocationSize(value.@htmlDocument)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@cleanDocument)
             + FfiConverterString.INSTANCE.AllocationSize(value.@plainText)
             + FfiConverterSequenceTypeAttachment.INSTANCE.AllocationSize(value.@attachments)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@remoteContentBlocked)
@@ -9722,6 +10319,7 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
             FfiConverterSequenceString.INSTANCE.Write(value.@cc, stream);
             FfiConverterString.INSTANCE.Write(value.@dateLong, stream);
             FfiConverterString.INSTANCE.Write(value.@htmlDocument, stream);
+            FfiConverterString.INSTANCE.Write(value.@cleanDocument, stream);
             FfiConverterString.INSTANCE.Write(value.@plainText, stream);
             FfiConverterSequenceTypeAttachment.INSTANCE.Write(value.@attachments, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@remoteContentBlocked, stream);
@@ -10671,6 +11269,48 @@ class FfiConverterTypeReminderChoice: FfiConverterRustBuffer<ReminderChoice> {
     public override void Write(ReminderChoice value, BigEndianStream stream) {
             FfiConverterInt32.INSTANCE.Write(value.@minutes, stream);
             FfiConverterString.INSTANCE.Write(value.@label, stream);
+    }
+}
+
+
+
+/// <param name="label">
+/// Kurzer Name für den Knopf, z. B. „Termin bestätigen“.
+/// </param>
+/// <param name="text">
+/// Die ganze Antwort mit Anrede und Gruß (ohne Signatur).
+/// </param>
+public record ReplyOption (
+    /// <summary>
+    /// Kurzer Name für den Knopf, z. B. „Termin bestätigen“.
+    /// </summary>
+    string @label, 
+    /// <summary>
+    /// Die ganze Antwort mit Anrede und Gruß (ohne Signatur).
+    /// </summary>
+    string @text
+) {
+}
+
+class FfiConverterTypeReplyOption: FfiConverterRustBuffer<ReplyOption> {
+    public static FfiConverterTypeReplyOption INSTANCE = new FfiConverterTypeReplyOption();
+
+    public override ReplyOption Read(BigEndianStream stream) {
+        return new ReplyOption(
+            @label: FfiConverterString.INSTANCE.Read(stream),
+            @text: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(ReplyOption value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@label)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@text);
+    }
+
+    public override void Write(ReplyOption value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@label, stream);
+            FfiConverterString.INSTANCE.Write(value.@text, stream);
     }
 }
 
@@ -11644,6 +12284,69 @@ class FfiConverterTypeUpdateSetup: FfiConverterRustBuffer<UpdateSetup> {
 
 
 /// <summary>
+/// Die Stimme von Big Thought.
+/// </summary>
+/// <param name="provider">
+/// „openai“, „elevenlabs“ oder leer (eingebaute Stimme des Geräts).
+/// </param>
+/// <param name="voice">
+/// Stimme beim Anbieter (OpenAI z. B. „onyx“, ElevenLabs die Stimmen-Kennung). Leer = Vorgabe.
+/// </param>
+/// <param name="hint">
+/// Satz für die Einstellungen: was gerade spricht und wohin der Text geht.
+/// </param>
+public record VoiceSetup (
+    /// <summary>
+    /// „openai“, „elevenlabs“ oder leer (eingebaute Stimme des Geräts).
+    /// </summary>
+    string @provider, 
+    /// <summary>
+    /// Stimme beim Anbieter (OpenAI z. B. „onyx“, ElevenLabs die Stimmen-Kennung). Leer = Vorgabe.
+    /// </summary>
+    string @voice, 
+    bool @hasOpenaiKey, 
+    bool @hasElevenKey, 
+    /// <summary>
+    /// Satz für die Einstellungen: was gerade spricht und wohin der Text geht.
+    /// </summary>
+    string @hint
+) {
+}
+
+class FfiConverterTypeVoiceSetup: FfiConverterRustBuffer<VoiceSetup> {
+    public static FfiConverterTypeVoiceSetup INSTANCE = new FfiConverterTypeVoiceSetup();
+
+    public override VoiceSetup Read(BigEndianStream stream) {
+        return new VoiceSetup(
+            @provider: FfiConverterString.INSTANCE.Read(stream),
+            @voice: FfiConverterString.INSTANCE.Read(stream),
+            @hasOpenaiKey: FfiConverterBoolean.INSTANCE.Read(stream),
+            @hasElevenKey: FfiConverterBoolean.INSTANCE.Read(stream),
+            @hint: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(VoiceSetup value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@provider)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@voice)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@hasOpenaiKey)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@hasElevenKey)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@hint);
+    }
+
+    public override void Write(VoiceSetup value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@provider, stream);
+            FfiConverterString.INSTANCE.Write(value.@voice, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@hasOpenaiKey, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@hasElevenKey, stream);
+            FfiConverterString.INSTANCE.Write(value.@hint, stream);
+    }
+}
+
+
+
+/// <summary>
 /// Ein Tag der Wochen- oder Tagesansicht.
 /// </summary>
 /// <param name="date_key">
@@ -12536,6 +13239,37 @@ class FfiConverterOptionalString: FfiConverterRustBuffer<string?> {
 
 
 
+class FfiConverterOptionalTypeChatView: FfiConverterRustBuffer<ChatView?> {
+    public static FfiConverterOptionalTypeChatView INSTANCE = new FfiConverterOptionalTypeChatView();
+
+    public override ChatView? Read(BigEndianStream stream) {
+        if (stream.ReadByte() == 0) {
+            return null;
+        }
+        return FfiConverterTypeChatView.INSTANCE.Read(stream);
+    }
+
+    public override int AllocationSize(ChatView? value) {
+        if (value == null) {
+            return 1;
+        } else {
+            return 1 + FfiConverterTypeChatView.INSTANCE.AllocationSize((ChatView)value);
+        }
+    }
+
+    public override void Write(ChatView? value, BigEndianStream stream) {
+        if (value == null) {
+            stream.WriteByte(0);
+        } else {
+            stream.WriteByte(1);
+            FfiConverterTypeChatView.INSTANCE.Write((ChatView)value, stream);
+        }
+    }
+}
+
+
+
+
 class FfiConverterOptionalTypeEventHint: FfiConverterRustBuffer<EventHint?> {
     public static FfiConverterOptionalTypeEventHint INSTANCE = new FfiConverterOptionalTypeEventHint();
 
@@ -13241,6 +13975,48 @@ class FfiConverterSequenceTypeCategory: FfiConverterRustBuffer<List<Category>> {
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeCategory.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeChatBubble: FfiConverterRustBuffer<List<ChatBubble>> {
+    public static FfiConverterSequenceTypeChatBubble INSTANCE = new FfiConverterSequenceTypeChatBubble();
+
+    public override List<ChatBubble> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<ChatBubble>(length);
+        var readFn = FfiConverterTypeChatBubble.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<ChatBubble> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeChatBubble.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<ChatBubble> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeChatBubble.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }
@@ -14039,6 +14815,48 @@ class FfiConverterSequenceTypeReminderChoice: FfiConverterRustBuffer<List<Remind
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeReminderChoice.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeReplyOption: FfiConverterRustBuffer<List<ReplyOption>> {
+    public static FfiConverterSequenceTypeReplyOption INSTANCE = new FfiConverterSequenceTypeReplyOption();
+
+    public override List<ReplyOption> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<ReplyOption>(length);
+        var readFn = FfiConverterTypeReplyOption.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<ReplyOption> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeReplyOption.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<ReplyOption> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeReplyOption.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

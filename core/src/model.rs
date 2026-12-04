@@ -319,6 +319,9 @@ pub struct MessageDetail {
     /// Komplettes HTML-Dokument zum Anzeigen im eingebetteten Browser. Enthält
     /// eine Sicherheitsrichtlinie: keine Skripte, keine Bilder aus dem Internet.
     pub html_document: String,
+    /// Aufgeräumte Ansicht für Antwortketten: neue Nachricht oben, Signatur und Verlauf eingeklappt.
+    /// Leer, wenn die Mail keinen Verlauf hat. Nur Anzeige; Antworten zitieren das Original.
+    pub clean_document: String,
     pub plain_text: String,
     pub attachments: Vec<Attachment>,
     /// true, wenn die Mail Bilder aus dem Internet laden wollte (blockiert).
@@ -1044,6 +1047,57 @@ pub struct AiSetup {
 pub struct AiChatTurn {
     /// true = vom Nutzer, false = Antwort der KI.
     pub from_me: bool,
+    pub text: String,
+}
+
+/// Die Stimme von Big Thought.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct VoiceSetup {
+    /// „openai“, „elevenlabs“ oder leer (eingebaute Stimme des Geräts).
+    pub provider: String,
+    /// Stimme beim Anbieter (OpenAI z. B. „onyx“, ElevenLabs die Stimmen-Kennung). Leer = Vorgabe.
+    pub voice: String,
+    pub has_openai_key: bool,
+    pub has_eleven_key: bool,
+    /// Satz für die Einstellungen: was gerade spricht und wohin der Text geht.
+    pub hint: String,
+}
+
+/// Eine Sprechblase in der Chat-Ansicht einer Mailkette.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct ChatBubble {
+    /// Die gespeicherte Mail dazu, 0 = nur aus dem zitierten Verlauf bekannt.
+    pub message_id: i64,
+    /// Wer es geschrieben hat (Name), leer bei eigenen Blasen nicht nötig.
+    pub who: String,
+    /// Eigene Nachricht (rechts).
+    pub mine: bool,
+    /// Gekürzt, wenn lang; `more` sagt, ob es mehr gibt.
+    pub text: String,
+    /// Alles Gesagte (ohne Anrede, Gruß, Signatur, Zitate).
+    pub full: String,
+    pub more: bool,
+    /// „14:32“ oder, aus dem Zitat, „27.11.2026 um 09:14“.
+    pub time_label: String,
+    /// Datumstrenner: „Heute“, „Gestern“, „Montag, 30. November“. Leer = wie die Blase davor.
+    pub day_label: String,
+}
+
+/// Die Mailkette als Chat. Gesendet wird trotzdem eine normale Mail an `reply_to`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct ChatView {
+    pub bubbles: Vec<ChatBubble>,
+    /// Auf diese Mail antwortet das Feld unten.
+    pub reply_to: i64,
+    /// Mit wem man schreibt, z. B. „Markus Becker“ oder „Markus, Anna + 2“.
+    pub title: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct ReplyOption {
+    /// Kurzer Name für den Knopf, z. B. „Termin bestätigen“.
+    pub label: String,
+    /// Die ganze Antwort mit Anrede und Gruß (ohne Signatur).
     pub text: String,
 }
 

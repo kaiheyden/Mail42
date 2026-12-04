@@ -32,6 +32,12 @@ struct SettingsView: View {
     @State private var mcpBusy = false
     @State private var btSuggestions = AppCore.engine.uiState(key: "bt_suggestions") != "0"
     @State private var pro = AppCore.engine.uiState(key: "settings_pro") == "1"
+    /// Stimme von Big Thought (nur Pro): Gerät, OpenAI oder ElevenLabs.
+    @State private var voiceSetup: VoiceSetup?
+    @State private var voiceProvider = ""
+    @State private var voiceName = ""
+    @State private var voiceKey = ""
+    @ObservedObject private var voice = Voice.shared
 
     static let fonts = ["Inter (Standard)", "SF Pro (System)", "Helvetica Neue", "Avenir Next", "Arial", "Verdana", "Georgia", "Palatino"]
 
@@ -101,6 +107,8 @@ struct SettingsView: View {
                     // Der Schalter saß früher oben rechts auf der Startseite; dort ist jetzt Big Thought (Kai, 03.12.2026).
                     toggle("Panik-Modus (Intro, Pixelstaub und kleine Spiele; aus = seriös ohne Effekte)",
                            Binding(get: { app.playful }, set: { on in if on != app.playful { app.togglePlayful() } }), p)
+                    toggle("Mailketten als Chat (Antworten hin und her als Sprechblasen; gesendet wird eine normale Mail)",
+                           Binding(get: { app.chatView }, set: { app.setChatView($0) }), p)
                     toggle("Adressen im Mailkopf", Binding(get: { app.headerAddresses }, set: { app.setHeaderAddresses($0) }), p)
                     note("Aus = nur Namen. Ein Klick auf den Absender zeigt die Adressen trotzdem.", p)
                     if pro {
@@ -198,6 +206,8 @@ struct SettingsView: View {
                         Button("KI-Verbindung speichern") { Task { await saveAiSetup() } }.buttonStyle(SoftButtonStyle(palette: p))
                         Text(aiHint).font(Fonts.ui(12)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
                     }
+                    toggle("KI liest von selbst mit („Worum geht's“ über langen Verläufen, drei Antwort-Bausteine unter jeder Mail). Mit eigener KI an; mit Claude kostet es je Mail",
+                           Binding(get: { app.aiAuto }, set: { app.setAiAuto($0) }), p)
                     toggle("Vorschläge von Big Thought (Startseite und Mitteilung)", Binding(
                         get: { btSuggestions },
                         set: { on in
@@ -227,6 +237,44 @@ struct SettingsView: View {
                         }
                     }
                     note("Oben rechts unter „KI“ fasst Mail42 die offene Mail zusammen oder schlägt eine Antwort vor. Nur diese eine Mail geht dafür an die gewählte KI, und nur, wenn du es anstößt. Mit der eigenen KI bleibt alles im Haus. Den Eingang sortiert Mail42 nach festen Regeln auf diesem Gerät. Ist die KI aus, verlässt keine Mail das Gerät.", p)
+                }
+                }
+
+                if pro && app.settings.aiEnabled {
+                section("Stimme von Big Thought", p) {
+                    toggle("Big Thought spricht (Antworten laut vorlesen)", Binding(get: { voice.on }, set: { voice.setOn($0) }), p)
+                    field("Stimme", p) {
+                        Picker("", selection: $voiceProvider) {
+                            Text("Stimme des Mac").tag("")
+                            Text("OpenAI").tag("openai")
+                            Text("ElevenLabs").tag("elevenlabs")
+                        }
+                        .labelsHidden().frame(width: 260)
+                        .onChange(of: voiceProvider) { _ in voiceKey = ""; if voiceProvider != (voiceSetup?.provider ?? "") { voiceName = "" } }
+                    }
+                    if !voiceProvider.isEmpty {
+                        let openai = voiceProvider == "openai"
+                        let has = openai ? voiceSetup?.hasOpenaiKey == true : voiceSetup?.hasElevenKey == true
+                        field(openai ? "Schlüssel für OpenAI (platform.openai.com, „API keys“)" : "Schlüssel für ElevenLabs (elevenlabs.io, „API Keys“)", p) {
+                            SecureField(has ? "Hinterlegt (leer lassen = unverändert)" : "", text: $voiceKey)
+                                .textFieldStyle(.roundedBorder).frame(width: 460)
+                        }
+                        field(openai ? "Stimme (leer = onyx; z. B. alloy, nova, shimmer)" : "Stimmen-Kennung (leer = George)", p) {
+                            TextField("", text: $voiceName).textFieldStyle(.roundedBorder).frame(width: 224)
+                        }
+                    }
+                    HStack(spacing: 12) {
+                        Button("Speichern") { Task { await saveVoice() } }.buttonStyle(SoftButtonStyle(palette: p))
+                        Button("Probehören") { voice.speak("Hallo, ich bin Big Thought. Was kann ich für dich tun?") }
+                            .buttonStyle(SoftButtonStyle(palette: p))
+                        Text(voiceSetup?.hint ?? "").font(Fonts.ui(12)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .task {
+                    let v = AppCore.engine.voiceSetup()
+                    voiceSetup = v
+                    voiceProvider = v.provider
+                    voiceName = v.voice
                 }
                 }
 
@@ -375,6 +423,7 @@ struct SettingsView: View {
         let url = aiLocalUrl, model = aiLocalModel, localKey = aiLocalKey, claudeKey = aiClaudeKey
         do {
             showAiSetup(try await AppCore.run { try $0.setAiSetup(localUrl: url, localModel: model, localKey: localKey, claudeKey: claudeKey) })
+            app.refreshAiAuto()
         } catch {
             aiHint = error.text
         }
@@ -462,6 +511,21 @@ struct SettingsView: View {
 
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
+    }
+
+    private func saveVoice() async {
+        let provider = voiceProvider, name = voiceName.trimmingCharacters(in: .whitespaces), key = voiceKey.trimmingCharacters(in: .whitespaces)
+        do {
+            let v = try await AppCore.run { e in
+                try e.setVoiceSetup(provider: provider, voice: name,
+                                    openaiKey: provider == "openai" ? key : "", elevenKey: provider == "elevenlabs" ? key : "")
+            }
+            voiceSetup = v
+            voiceKey = ""
+            app.showToast("Stimme gespeichert", seconds: 2.5)
+        } catch {
+            app.showToast(error.text, seconds: 4)
+        }
     }
 
     // ---------- Bausteine ----------

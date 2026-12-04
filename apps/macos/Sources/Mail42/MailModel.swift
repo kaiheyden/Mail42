@@ -752,6 +752,19 @@ final class ReaderModel: ObservableObject {
     @Published var shownId: Int64 = 0
     /// Bilder unter den Anhängen (Index des Anhangs → Bild), für die Vorschau in der Mail.
     @Published var pictures: [(index: Int, name: String, image: NSImage)] = []
+    /// Original statt aufgeräumter Ansicht bzw. Chat (Knopf „Original“ in der Werkzeugleiste).
+    @Published var original = false
+    /// Die Mailkette als Chat (nur mit dem Schalter „Mailketten als Chat“), sonst nil.
+    @Published var chat: ChatView?
+    /// Eben im Chat gesendete Antworten, bis die Mail im Gesendet-Ordner auftaucht.
+    @Published var pending: [String] = []
+    /// „Worum geht's“ in einem Satz (nur wenn die KI von selbst mitlesen darf).
+    @Published var gist: String?
+    /// Antwort-Bausteine der KI; nil = noch nicht geholt.
+    @Published var replyOptions: [ReplyOption]?
+    @Published var optionsBusy = false
+    /// Eigene Adressen (für „an dich“ im Mailkopf).
+    var ownEmails: Set<String> = []
 
     var onAction: ((String) -> Void)?
     private var version = 0
@@ -800,16 +813,77 @@ final class ReaderModel: ObservableObject {
             }
             if v != version { return }
             let same = detail?.id == d.id
+            if ownEmails.isEmpty, let list = try? AppCore.engine.accounts() {
+                ownEmails = Set(list.map { $0.email.lowercased() })
+            }
+            if !same {
+                original = false
+                pending = []
+                gist = nil
+                replyOptions = nil
+                optionsBusy = false
+            }
             detail = d
             if shownId != d.id {
                 shownId = d.id
             }
-            if !same { await loadPictures(d, version: v) }
+            if !same {
+                await loadChat(version: v)
+                startAi(d, version: v)
+                await loadPictures(d, version: v)
+            }
         } catch {
             if v != version { return }
             Log.write("Nachricht: \(error.text)")
             detail = nil
             self.error = "Diese Nachricht konnte nicht geladen werden: \(error.text)"
+        }
+    }
+
+    /// Chat-Ansicht der Kette holen (nil, wenn ausgeschaltet oder keine Kette).
+    func loadChat(version v: Int? = nil) async {
+        guard let id = row?.id else { return }
+        guard AppModel.shared.chatView else { chat = nil; return }
+        let c = try? await AppCore.run { try $0.chatView(messageId: id) }
+        if let v, v != version { return }
+        chat = c ?? nil
+    }
+
+    /// „Worum geht's“ und die Antwort-Bausteine, wenn die KI von selbst mitlesen darf.
+    private func startAi(_ d: MessageDetail, version v: Int) {
+        let app = AppModel.shared
+        guard app.aiAuto else { return }
+        let id = d.id
+        if !d.cleanDocument.isEmpty {
+            Task {
+                let a = try? await AppCore.run { try $0.aiGist(messageId: id) }
+                if v == version, let t = a?.text.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty { gist = t }
+            }
+        }
+        loadReplyOptions()
+    }
+
+    func loadReplyOptions() {
+        guard let id = detail?.id, !optionsBusy, AppCore.engine.settings().aiEnabled else { return }
+        optionsBusy = true
+        let v = version
+        Task {
+            do {
+                let list = try await AppCore.run { try $0.aiReplyOptions(messageId: id) }
+                if v == version { replyOptions = list }
+            } catch {
+                if v == version { AppModel.shared.showToast(error.text, seconds: 4) }
+            }
+            if v == version { optionsBusy = false }
+        }
+    }
+
+    /// „Das bin ich“: die Absenderadresse gehört mir (z. B. die private), warnt dann nicht mehr.
+    func addOwnAddress() async {
+        guard let email = detail?.senderEmail, !email.isEmpty else { return }
+        if await AppCore.quiet("Eigene Adresse", { try $0.addOwnAddress(email: email) }) != nil {
+            AppModel.shared.showToast("Gemerkt: \(email) gehört zu dir", seconds: 3)
+            await load()
         }
     }
 

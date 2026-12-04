@@ -38,7 +38,7 @@ struct AttachmentsView: View {
                     .buttonStyle(.plain)
                 }
                 Spacer()
-                TextField("In Anhängen suchen: Name, Absender, Betreff", text: $search)
+                TextField("Anhänge finden, z. B. „letzte Rechnung von PayPal“", text: $search)
                     .textFieldStyle(.plain).font(Fonts.ui(13))
                     .padding(.horizontal, 12).frame(width: 320, height: 30)
                     .background(Capsule().fill(p.surface))
@@ -69,7 +69,10 @@ struct AttachmentsView: View {
             if Task.isCancelled { return }
             let text = search.trimmingCharacters(in: .whitespaces)
             do {
-                let entries = try await AppCore.run { try $0.attachmentOverview(search: text.isEmpty ? nil : text) }
+                // Mit Suchtext versteht der Kern Alltagssprache („Fotos von Anna“, „pdf Angebot“), wie auf Android.
+                let entries = try await AppCore.run { e in
+                    try (text.isEmpty ? e.attachmentOverview(search: nil) : e.findAttachments(query: text))
+                }
                 if Task.isCancelled { return }
                 all = entries
                 failure = nil

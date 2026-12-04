@@ -381,6 +381,26 @@ fn text_to_html(text: &str) -> String {
     out
 }
 
+/// Aufgeräumte Ansicht einer Antwortkette (leer, wenn die Mail keinen Verlauf hat).
+pub(crate) fn clean_document(
+    plain: &str,
+    colors: &ThemeColors,
+    typo: &ThemeTypography,
+    dark: bool,
+) -> String {
+    match crate::clean::split(plain) {
+        Some(c) => wrap_document(
+            &crate::clean::to_html(&c, linkify),
+            colors,
+            typo,
+            false,
+            dark,
+            false,
+        ),
+        None => String::new(),
+    }
+}
+
 fn linkify(escaped: &str) -> String {
     let mut out = String::with_capacity(escaped.len());
     for (i, word) in escaped.split(' ').enumerate() {
@@ -472,6 +492,12 @@ details.m42-more{{margin-top:6px;}}
 details.m42-more>summary{{list-style:none;display:inline-block;padding:0 12px;border-radius:10px;background:{sep};color:{fg2};font-size:15px;line-height:20px;letter-spacing:2px;cursor:pointer;user-select:none;}}
 details.m42-more>summary::-webkit-details-marker{{display:none;}}
 details.m42-more[open]>summary{{margin-bottom:8px;}}
+details.m42-thread>summary{{letter-spacing:0;font-size:13px;padding:2px 12px;}}
+.m42-sig{{color:{fg2};font-size:0.9em;margin-bottom:14px;}}
+.m42-msg{{border-top:1px solid {sep};padding:12px 0 4px 0;}}
+.m42-msg-h{{color:{fg2};font-size:0.86em;margin-bottom:6px;}}
+.m42-msg-h b{{color:{fg};font-weight:600;}}
+pre,tt,code{{white-space:pre-wrap;word-break:break-word;}}
 {tables}
 {html_mail_css}
 </style></head>

@@ -43,6 +43,7 @@ final class BigThoughtModel: ObservableObject {
                 let answer = try await AppCore.run { try $0.aiChat(turns: turns) }
                 lines.append(ThoughtLine(fromMe: false, text: answer.text, source: answer.note.isEmpty ? answer.source : "\(answer.source) · \(answer.note)",
                                          action: answer.action, actionText: answer.actionText))
+                if Voice.shared.on { Voice.shared.speak(answer.text) }
             } catch {
                 Log.write("Big Thought: \(error.text)")
                 lines.append(ThoughtLine(fromMe: false, text: error.text, failed: true))
@@ -207,6 +208,7 @@ struct ThoughtNebula: View {
 struct BigThoughtView: View {
     @ObservedObject var model: BigThoughtModel
     @EnvironmentObject var app: AppModel
+    @ObservedObject private var voice = Voice.shared
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -227,7 +229,8 @@ struct BigThoughtView: View {
             }
         }
         .environment(\.colorScheme, .dark)
-        .onExitCommand { app.closeBigThought() }
+        .onExitCommand { voice.stop(); app.closeBigThought() }
+        .onDisappear { voice.stop() }
         .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { focused = true } }
     }
 
@@ -239,7 +242,19 @@ struct BigThoughtView: View {
             Spacer()
         }
         .overlay(alignment: .trailing) {
-            Button { app.closeBigThought() } label: {
+          HStack(spacing: 8) {
+            // Vorlesen an/aus; spricht Big Thought gerade, hält ein Klick ihn an.
+            Button { if voice.speaking { voice.stop() } else { voice.setOn(!voice.on) } } label: {
+                Image(systemName: voice.on ? "speaker.wave.2" : "speaker.slash")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(voice.speaking ? ember : .white.opacity(voice.on ? 0.8 : 0.45))
+                    .frame(width: 28, height: 28)
+                    .background(Circle().fill(Color.white.opacity(0.07)))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help(voice.speaking ? "Vorlesen anhalten" : voice.on ? "Vorlesen aus" : "Big Thought liest Antworten vor")
+            Button { voice.stop(); app.closeBigThought() } label: {
                 HStack(spacing: 6) {
                     Text("Schließen").font(Fonts.ui(12))
                     Image(systemName: "xmark").font(.system(size: 11, weight: .medium))
@@ -251,7 +266,8 @@ struct BigThoughtView: View {
             }
             .buttonStyle(.plain)
             .help("Zurück (Esc)")
-            .padding(.trailing, 18)
+          }
+          .padding(.trailing, 18)
         }
         .frame(height: 52)
         .padding(.top, 4)
@@ -359,6 +375,23 @@ struct BigThoughtView: View {
                         .onSubmit { model.send() }
                 }
                 .padding(.leading, 20)
+                if model.draft.isEmpty {
+                    // Sprechen statt tippen: die Diktierfunktion des Mac schreibt ins Feld.
+                    Button {
+                        voice.stop()
+                        focused = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                            NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil)
+                        }
+                    } label: {
+                        Image(systemName: "mic").font(.system(size: 14)).foregroundColor(.white.opacity(0.75))
+                            .frame(width: 34, height: 34)
+                            .background(Circle().fill(Color.white.opacity(0.08)))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Sprechen (Diktierfunktion des Mac)")
+                }
                 Button { model.send() } label: {
                     Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold)).foregroundColor(.black)
                         .frame(width: 34, height: 34)

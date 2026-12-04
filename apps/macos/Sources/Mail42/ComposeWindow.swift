@@ -154,6 +154,25 @@ final class ComposeModel: ObservableObject {
         }
     }
 
+    /// Diktat: Big Thought macht aus dem Gesprochenen eine saubere Mail. Sie kommt über die Signatur.
+    func polishDictation(_ spoken: String) async -> Bool {
+        let original = draft.originalId
+        busy = true
+        defer { busy = false }
+        do {
+            let a = try await AppCore.run { try $0.aiDictation(originalId: original, spoken: spoken) }
+            let rest = body.drop(while: { $0 == "\n" || $0 == "\r" })
+            let mine = a.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            body = rest.isEmpty ? mine + "\n" : mine + "\n\n" + rest
+            if !a.note.isEmpty { AppModel.shared.showToast(a.note, seconds: 4) }
+            return true
+        } catch {
+            Log.write("Diktat: \(error.text)")
+            self.error = error.text
+            return false
+        }
+    }
+
     /// Senden. Mit Bedenkzeit oder Zeitpunkt wartet die Mail im Postausgang, sonst geht sie sofort raus.
     func send(laterAt: Int64 = 0) async {
         if busy { return }
@@ -224,6 +243,7 @@ struct ComposeView: View {
                 .buttonStyle(SoftButtonStyle(palette: p))
                 .help("Datei anhängen. Dateien lassen sich auch ins Fenster ziehen.")
                 SnippetMenu(model: model)
+                DictateButton(model: model, palette: p)
                 Button { Task { await model.saveDraft() } } label: {
                     Label(model.saveLabel, systemImage: "square.and.arrow.down").font(Fonts.ui(13))
                 }
@@ -496,6 +516,56 @@ struct LaterMenu: View {
                 options = AppCore.engine.sendLaterOptions()
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
             }
+        }
+    }
+}
+
+/// Diktieren: ein Feld, in das die Diktierfunktion des Mac schreibt; „Übernehmen“ lässt Big Thought
+/// daraus eine saubere Mail machen (wie auf Android). Gesendet wird nur auf Knopfdruck.
+private struct DictateButton: View {
+    @ObservedObject var model: ComposeModel
+    let palette: Palette
+    @State private var open = false
+    @State private var spoken = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let p = palette
+        Button { open = true } label: {
+            Label("Diktieren", systemImage: "mic").font(Fonts.ui(13))
+        }
+        .buttonStyle(SoftButtonStyle(palette: p))
+        .help("Mail sprechen, Big Thought macht daraus eine saubere Mail")
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Sprich deine Mail").font(Fonts.ui(14, .semibold))
+                Text("Die Diktierfunktion des Mac schreibt mit. Big Thought macht daraus eine saubere Mail mit Anrede und Gruß.")
+                    .font(Fonts.ui(12)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                TextEditor(text: $spoken).font(Fonts.ui(13)).focused($focused)
+                    .frame(height: 120)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.3)))
+                HStack {
+                    Button("Neu zuhören") { listen() }
+                    Spacer()
+                    Button("Abbrechen") { open = false; spoken = "" }
+                    Button("Übernehmen") {
+                        let text = spoken.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !text.isEmpty else { return }
+                        Task { if await model.polishDictation(text) { open = false; spoken = "" } }
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(model.busy || spoken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .padding(16).frame(width: 380)
+            .onAppear { listen() }
+        }
+    }
+
+    private func listen() {
+        focused = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil)
         }
     }
 }

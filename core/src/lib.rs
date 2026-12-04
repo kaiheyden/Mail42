@@ -12,6 +12,8 @@ mod ai;
 mod bt_calendar;
 mod bt_suggest;
 mod calendar;
+mod chat;
+mod clean;
 mod compose;
 mod contacts;
 mod dav;
@@ -44,6 +46,7 @@ mod theme;
 mod threads;
 mod unsubscribe;
 mod update;
+mod voice;
 
 pub use engine::MailEngine;
 pub use error::Mail42Error;

@@ -155,6 +155,10 @@ final class AppModel: ObservableObject {
     @Published var headerName = false
     /// Mailadressen im Kopf einer Mail zeigen („header_addresses“ = „1“), sonst nur Namen (Kai, 04.12.2026).
     @Published var headerAddresses = false
+    /// Mailketten als Chat (Sprechblasen). Auf dem Mac Standard aus (UiState „chat_view“ = „1“ schaltet ein).
+    @Published var chatView = false
+    /// Die KI liest von selbst mit („Worum geht's“, Antwort-Bausteine). Kern entscheidet: eigene KI an, Claude nur nach Wahl.
+    @Published var aiAuto = false
     /// Das versteckte Mini-Spiel hinter der 42 (nil, solange es zu ist).
     @Published var game: GameModel?
     @Published var sheet: Sheet?
@@ -199,6 +203,9 @@ final class AppModel: ObservableObject {
         let options = LaunchOptions.current
         playful = engine.uiState(key: "fun_mode") != "0"
         headerAddresses = engine.uiState(key: "header_addresses") == "1"
+        chatView = engine.uiState(key: "chat_view") == "1" || options.view == "chat"
+        aiAuto = engine.aiAuto()
+        Voice.shared.load()
         headerName = engine.uiState(key: "header_name") == "1"
         introShown = options.view == "intro" || (!options.noIntro && settings.showIntro)
 
@@ -284,6 +291,12 @@ final class AppModel: ObservableObject {
             navigate("all-inboxes")
         case "message":
             navigate("all-inboxes", select: rows.first?.id ?? 0)
+        case "verlauf", "chat":
+            // Bildschirmfoto: eine Antwortkette aufgeräumt bzw. als Chat (Markus Becker, Demo).
+            let hit = rows.first { r in
+                (try? AppCore.engine.message(messageId: r.id, dark: false))?.cleanDocument.isEmpty == false
+            }
+            navigate("all-inboxes", select: hit?.id ?? rows.first?.id ?? 0)
         case "selection":
             navigate("all-inboxes")
             try? await Task.sleep(nanoseconds: 1_500_000_000)
@@ -510,6 +523,66 @@ final class AppModel: ObservableObject {
         Task { await AppCore.quiet("Adressen im Mailkopf") { try $0.setUiState(key: "header_addresses", value: value) } }
     }
 
+    func setChatView(_ on: Bool) {
+        chatView = on
+        let value = on ? "1" : "0"
+        Task {
+            await AppCore.quiet("Ansicht") { try $0.setUiState(key: "chat_view", value: value) }
+            await mail.reader.loadChat()
+        }
+    }
+
+    func refreshAiAuto() {
+        aiAuto = AppCore.engine.aiAuto()
+    }
+
+    func setAiAuto(_ on: Bool) {
+        let value = on ? "1" : "0"
+        Task {
+            await AppCore.quiet("KI") { try $0.setUiState(key: "ai_auto", value: value) }
+            aiAuto = AppCore.engine.aiAuto()
+            if on && !aiAuto { showToast("Erst die KI einrichten, dann geht das automatisch", seconds: 4) }
+        }
+    }
+
+    /// Antwortfenster mit einem Antwort-Baustein der KI (der Text steht schon über der Signatur).
+    func replyWithOption(messageId: Int64, text: String) async {
+        do {
+            let accounts = try await AppCore.run { try $0.accounts() }
+            let draft = try await AppCore.run { try $0.replyDraftWith(messageId: messageId, text: text) }
+            ComposeWindow.open(draft: draft, accounts: accounts)
+        } catch {
+            Log.write("Antwort-Baustein: \(error.text)")
+            showMessage(error.text)
+        }
+    }
+
+    /// Antwort aus dem Chat: der Kern macht daraus eine normale Mail (Anrede, Signatur, Verlauf).
+    /// `edit` öffnet sie zum Bearbeiten, sonst geht sie mit Bedenkzeit raus.
+    func chatReply(replyTo: Int64, text: String, edit: Bool) async -> Bool {
+        do {
+            let draft = try await AppCore.run { try $0.chatReply(replyTo: replyTo, text: text) }
+            if edit {
+                let accounts = try await AppCore.run { try $0.accounts() }
+                ComposeWindow.open(draft: draft, accounts: accounts)
+                return false
+            }
+            let wait = try await AppCore.run { $0.undoSendSeconds() }
+            if wait > 0 {
+                let entry = try await AppCore.run { try $0.sendWithUndo(draft: draft) }
+                await afterQueued(entry)
+            } else {
+                let outcome = try await AppCore.run { try $0.send(draft: draft) }
+                await afterSent(outcome)
+            }
+            return true
+        } catch {
+            Log.write("Chat-Antwort: \(error.text)")
+            showMessage(error.text)
+            return false
+        }
+    }
+
     func togglePlayful() {
         playful.toggle()
         let value = playful ? "1" : "0"
@@ -697,6 +770,7 @@ final class AppModel: ObservableObject {
         lightTheme = AppCore.engine.theme(dark: false)
         darkTheme = AppCore.engine.theme(dark: true)
         Fonts.family = settings.fontFamily
+        aiAuto = AppCore.engine.aiAuto()
     }
 
     // ---------- Mails in Ordner sortieren ----------

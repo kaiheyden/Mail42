@@ -2075,6 +2075,47 @@ try {
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Nach dem Bildbetrachter fehlt die Mailliste" | Out-Null
     }
 
+    Test "Mailkopf: nur Namen, Adressen per Klick und per Einstellung" {
+        $togglePattern = [System.Windows.Automation.TogglePattern]::Pattern
+        function Head-Text([string]$id) { $e = Find-One (ById $id) $script:Main; if ($e) { Name-Of $e } else { "" } }
+        function Open-Invoice {
+            Open-Nav "all-inboxes"
+            $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "*Rechnung 2026-11873*" } | Select-Object -First 1 } 10) "Die Beispiel-Mail mit der Rechnung steht nicht in der Liste"
+            Open-Row $row | Out-Null
+            Need (Wait-For { if ((Head-Text "ReaderRecipients") -like "An:*") { $true } } 10) "Im Kopf der Mail fehlt die Zeile 'An:'" | Out-Null
+        }
+        function Addr-Switch { Need (Wait-For { Find-One (ById "HeaderAddressesToggle") $script:Main } 8) "In den Einstellungen fehlt der Schalter 'Adressen im Mailkopf'" }
+        Open-Invoice
+        if ((Head-Text "ReaderRecipients") -like "*@*") { throw "Der Mailkopf zeigt Adressen, obwohl nur Namen eingestellt sind: '$(Head-Text "ReaderRecipients")'" }
+        if ((Head-Text "ReaderSenderEmail") -like "*@*") { throw "Neben dem Absender steht die Adresse, obwohl nur Namen eingestellt sind" }
+        if ((Head-Text "ReaderRecipients") -notlike "*Kai Muster*") { throw "In der Zeile 'An:' fehlt der Name ('$(Head-Text "ReaderRecipients")')" }
+        Start-Sleep -Milliseconds 400
+        Save-Shot "mailkopf-nur-namen.png"
+        # Ein Klick auf den Absender zeigt die Adressen für diese Mail, ein zweiter blendet sie wieder aus.
+        $box = (Need (Find-One (ById "ReaderSender") $script:Main) "Im Kopf der Mail fehlt der Absender").Current.BoundingRectangle
+        Click-Screen ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+        Need (Wait-For { if ((Head-Text "ReaderSenderEmail") -like "*@*" -and (Head-Text "ReaderRecipients") -like "*@*") { $true } } 6) "Ein Klick auf den Absender zeigt die Adressen nicht" | Out-Null
+        Start-Sleep -Milliseconds 400
+        Save-Shot "mailkopf-adressen.png"
+        Click-Screen ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+        Need (Wait-For { if ((Head-Text "ReaderRecipients") -notlike "*@*") { $true } } 6) "Ein zweiter Klick blendet die Adressen nicht wieder aus" | Out-Null
+        # Die Einstellung zeigt die Adressen dauerhaft.
+        Open-Nav "settings"
+        try {
+            (Addr-Switch).GetCurrentPattern($togglePattern).Toggle()
+            Open-Invoice
+            Need (Wait-For { if ((Head-Text "ReaderSenderEmail") -like "*@*" -and (Head-Text "ReaderRecipients") -like "*@*") { $true } } 6) "Mit eingeschalteter Einstellung zeigt der Mailkopf keine Adressen" | Out-Null
+        }
+        finally {
+            Open-Nav "settings"
+            $switch = Addr-Switch
+            if ($switch.GetCurrentPattern($togglePattern).Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On) { $switch.GetCurrentPattern($togglePattern).Toggle() }
+            Start-Sleep -Milliseconds 300
+        }
+        Open-Invoice
+        if ((Head-Text "ReaderRecipients") -like "*@*") { throw "Nach dem Ausschalten zeigt der Mailkopf weiter Adressen" }
+    }
+
     Test "Anhänge: alle in einen Ordner speichern" {
         Open-Nav "all-inboxes"
         $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "*Rechnung 2026-11873*" } | Select-Object -First 1 } 10) "Die Beispiel-Mail mit der Rechnung steht nicht in der Liste"

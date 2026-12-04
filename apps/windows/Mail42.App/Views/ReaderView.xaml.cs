@@ -26,6 +26,8 @@ public sealed partial class ReaderView : UserControl
     public ReaderView()
     {
         InitializeComponent();
+        // Auch wenn der Text darunter den Klick schon verbraucht hat (Text markieren), zählt er für den Absenderblock.
+        SenderBlock.AddHandler(TappedEvent, new Microsoft.UI.Xaml.Input.TappedEventHandler(SenderBlock_Tapped), true);
         ReplyButtons.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => UpdateToolbarLabels());
         PrintButton.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => UpdateToolbarLabels());
     }
@@ -175,12 +177,10 @@ public sealed partial class ReaderView : UserControl
             _detail = detail;
             Subject.Text = detail.subject;
             Sender.Text = detail.sender;
-            SenderEmail.Text = detail.sender == detail.senderEmail ? string.Empty : $"<{detail.senderEmail}>";
+            _showAddresses = AppCore.Engine.UiState("header_addresses") == "1";
             Avatar.Fill = Ui.Brush(detail.avatarColor);
             AvatarText.Text = detail.initials;
-            var to = detail.to.Count > 0 ? "An: " + string.Join(", ", detail.to) : string.Empty;
-            var cc = detail.cc.Count > 0 ? "   Kopie: " + string.Join(", ", detail.cc) : string.Empty;
-            Recipients.Text = to + cc + (to.Length + cc.Length > 0 ? " · " : string.Empty) + detail.dateLong;
+            ShowAddresses(detail);
             BuildAttachments(detail);
             ShowNotices(detail);
             UpdateState(_item);
@@ -668,6 +668,43 @@ public sealed partial class ReaderView : UserControl
     }
 
     // ---------- Anhänge ----------
+
+    /// <summary>Ob der Kopf dieser Mail gerade die Mailadressen zeigt (Einstellung „Adressen im Mailkopf“, pro Mail per Klick umschaltbar).</summary>
+    private bool _showAddresses;
+
+    /// <summary>
+    /// Füllt Absenderadresse und Empfängerzeile. Normal stehen dort nur Namen; wer keinen Namen hat, bleibt mit der Adresse stehen.
+    /// </summary>
+    private void ShowAddresses(MessageDetail detail)
+    {
+        var named = detail.sender != detail.senderEmail;
+        SenderEmail.Text = named && _showAddresses ? $"<{detail.senderEmail}>" : string.Empty;
+        string Join(IEnumerable<string> people) => string.Join(", ", people.Select(p => _showAddresses ? p : NameOnly(p)));
+        var to = detail.to.Count > 0 ? "An: " + Join(detail.to) : string.Empty;
+        var cc = detail.cc.Count > 0 ? "   Kopie: " + Join(detail.cc) : string.Empty;
+        Recipients.Text = to + cc + (to.Length + cc.Length > 0 ? " · " : string.Empty) + detail.dateLong;
+        ToolTipService.SetToolTip(SenderBlock, _showAddresses
+            ? "Klicken blendet die Mailadressen wieder aus"
+            : (named ? detail.senderEmail + " · " : string.Empty) + "Klicken zeigt die Mailadressen");
+    }
+
+    /// <summary>Aus „Name &lt;adresse&gt;“ wird „Name“; eine nackte Adresse bleibt, wie sie ist.</summary>
+    private static string NameOnly(string person)
+    {
+        var cut = person.LastIndexOf('<');
+        if (cut <= 0) return person;
+        var name = person[..cut].Trim().Trim('"').Trim();
+        return name.Length > 0 ? name : person;
+    }
+
+    private void SenderBlock_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+    {
+        if (_detail == null) return;
+        _showAddresses = !_showAddresses;
+        ShowAddresses(_detail);
+        Ui.FadeIn(SenderEmail, 180);
+        Ui.FadeIn(Recipients, 180);
+    }
 
     private void BuildAttachments(MessageDetail detail)
     {

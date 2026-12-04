@@ -56,6 +56,9 @@
                     <ToggleSwitch x:Name="FunModeToggle" AutomationProperties.AutomationId="FunModeToggle" AutomationProperties.Name="Panik-Modus"
                                   Header="Panik-Modus (Intro, Pixelstaub und kleine Spiele; aus = seriös ohne Effekte)" OffContent="Aus" OnContent="Ein"
                                   Toggled="FunMode_Toggled" />
+                    <ToggleSwitch x:Name="HeaderAddressesToggle" AutomationProperties.AutomationId="HeaderAddressesToggle" AutomationProperties.Name="Adressen im Mailkopf"
+                                  Header="Adressen im Mailkopf (aus = nur Namen; ein Klick auf den Absender zeigt die Adressen trotzdem)" OffContent="Aus" OnContent="Ein"
+                                  Toggled="HeaderAddresses_Toggled" />
                     <ToggleSwitch OffContent="Aus" OnContent="Ein" x:Name="HomeToggle" Tag="pro" Header="Nach dem Start die Startseite zeigen" Toggled="Toggle_Changed" />
                     <ToggleSwitch OffContent="Aus" OnContent="Ein" x:Name="IntroToggle" Tag="pro" Header="Beim Start das kurze 42-Intro zeigen" Toggled="Toggle_Changed" />
                     <ComboBox x:Name="UndoSendChoice" Tag="pro" MinWidth="260" AutomationProperties.AutomationId="UndoSendChoice"

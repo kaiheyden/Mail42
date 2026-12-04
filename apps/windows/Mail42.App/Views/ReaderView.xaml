@@ -147,18 +147,19 @@
                         <TextBlock x:Name="AvatarText" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14"
                                    FontWeight="SemiBold" Foreground="White" />
                     </Grid>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                    <!-- Ein Klick auf den Absenderblock blendet die Mailadressen für diese Mail ein und wieder aus. -->
+                    <StackPanel x:Name="SenderBlock" Grid.Column="1" VerticalAlignment="Center" Background="Transparent" Spacing="1">
                         <Grid ColumnSpacing="6">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="Sender" FontSize="{StaticResource M42Body}" FontWeight="SemiBold"
+                            <TextBlock x:Name="Sender" AutomationProperties.AutomationId="ReaderSender" FontSize="{StaticResource M42Body}" FontWeight="SemiBold"
                                        Foreground="{ThemeResource M42TextPrimary}" IsTextSelectionEnabled="True" />
-                            <TextBlock x:Name="SenderEmail" Grid.Column="1" VerticalAlignment="Bottom" FontSize="12.5"
+                            <TextBlock x:Name="SenderEmail" AutomationProperties.AutomationId="ReaderSenderEmail" Grid.Column="1" VerticalAlignment="Bottom" FontSize="12.5"
                                        Foreground="{ThemeResource M42TextSecondary}" TextTrimming="CharacterEllipsis" />
                         </Grid>
-                        <TextBlock x:Name="Recipients" FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}"
+                        <TextBlock x:Name="Recipients" AutomationProperties.AutomationId="ReaderRecipients" FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}"
                                    IsTextSelectionEnabled="True" TextWrapping="Wrap" />
                     </StackPanel>
                 </Grid>

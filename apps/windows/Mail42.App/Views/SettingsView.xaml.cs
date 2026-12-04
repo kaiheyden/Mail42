@@ -41,6 +41,7 @@ public sealed partial class SettingsView : UserControl
         HomeDarkToggle.IsOn = s.homeDark;
         EventHintToggle.IsOn = AppCore.Engine.UiState("event_hints") != "0";
         FunModeToggle.IsOn = Ui.Playful;
+        HeaderAddressesToggle.IsOn = AppCore.Engine.UiState("header_addresses") == "1";
         ShowMcpSetup(AppCore.Engine.McpSetup(), string.Empty);
         ProToggle.IsOn = AppCore.Engine.UiState("settings_pro") == "1";
         ShowPro(ProToggle.IsOn);
@@ -698,6 +699,13 @@ public sealed partial class SettingsView : UserControl
     {
         if (_loading) return;
         App.Window?.SetPlayful(FunModeToggle.IsOn);
+    }
+
+    /// <summary>Ob der Kopf einer Mail neben den Namen auch die Mailadressen zeigt. Gilt ab der nächsten geöffneten Mail.</summary>
+    private void HeaderAddresses_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        AppCore.Engine.SetUiState("header_addresses", HeaderAddressesToggle.IsOn ? "1" : "0");
     }
 
     // ---------- Postfach für Big Thought ----------

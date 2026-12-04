@@ -442,7 +442,7 @@ fun ReaderScreen(model: AppModel, id: Long) {
 @Composable
 private fun MailHead(model: AppModel, id: Long, d: MessageDetail) {
     val p = P
-    // 0 = zu, 1 = Namen, 2 = Adressen. Mit „Adressen im Mailkopf“ zeigt die erste Stufe gleich die Adressen.
+    // 0 = zu, 1 = Namen, 2 = Adressen.
     var level by remember(id) { mutableStateOf(0) }
     val mine = remember(model.accounts) { model.accounts.map { it.email.lowercase() }.toSet() }
     val people = d.to + d.cc
@@ -460,7 +460,7 @@ private fun MailHead(model: AppModel, id: Long, d: MessageDetail) {
         else -> "an ${short(first)}"
     } + if (people.size > 1) " + ${people.size - 1}" else ""
     val time = model.rows.firstOrNull { it.id == id }?.dateLabel ?: ""
-    val addresses = level == 2 || (level == 1 && model.showAddresses)
+    val addresses = level == 2
     Column(
         Modifier.padding(top = 6.dp).fillMaxWidth()
             .clickable(remember { MutableInteractionSource() }, indication = null) { level = (level + 1) % 3 }

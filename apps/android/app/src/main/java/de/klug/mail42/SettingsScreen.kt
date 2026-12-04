@@ -212,6 +212,7 @@ fun SettingsScreen(model: AppModel) {
                     s.density,
                 ) { model.saveSettings(s.copy(density = it)) }
                 SwitchRow("Startseite immer dunkel", "Wie im Leitstand", s.homeDark) { model.saveSettings(s.copy(homeDark = it)) }
+                SwitchRow("Adressen im Mailkopf", "Aus = nur Namen. Ein Tipp auf den Absender zeigt die Adressen trotzdem", model.showAddresses) { model.setShowAddresses(it) }
                 SwitchRow("Panik-Modus", "Pixelstaub, Spiel und 42-Witze. Aus = seriös und ruhig", model.playful) { if (it != model.playful) model.togglePlayful() }
             }
             Section("Start") {

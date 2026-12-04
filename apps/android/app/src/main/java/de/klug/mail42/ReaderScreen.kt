@@ -1,5 +1,9 @@
 package de.klug.mail42
 
+import androidx.compose.animation.animateContentSize
+
+import androidx.compose.foundation.interaction.MutableInteractionSource
+
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -170,10 +174,16 @@ fun ReaderScreen(model: AppModel, id: Long) {
                     T(d.subject.ifEmpty { "(kein Betreff)" }, size = 22f, weight = FontWeight.SemiBold, lineHeight = 28.sp, modifier = Modifier.padding(top = 4.dp))
                     Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Avatar(d.initials, d.avatarColor, 40.dp)
-                        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                            T(d.sender, size = 15f, weight = FontWeight.SemiBold, maxLines = 1)
-                            T(d.senderEmail, size = 12.5f, color = p.text2, maxLines = 1)
-                            val to = (d.to + d.cc).joinToString(", ")
+                        // Standard: nur Namen. Einstellung „Adressen im Mailkopf“ oder ein Tipp auf den Kopf zeigt die Adressen.
+                        var addresses by remember(id, model.showAddresses) { mutableStateOf(model.showAddresses) }
+                        Column(
+                            Modifier.padding(start = 12.dp).weight(1f)
+                                .clickable(remember { MutableInteractionSource() }, indication = null) { addresses = !addresses }
+                                .animateContentSize(),
+                        ) {
+                            T(d.sender.ifEmpty { d.senderEmail }, size = 15f, weight = FontWeight.SemiBold, maxLines = 1)
+                            if (addresses && d.senderEmail.isNotEmpty() && d.senderEmail != d.sender) T(d.senderEmail, size = 12.5f, color = p.text2, maxLines = 1)
+                            val to = (d.to + d.cc).joinToString(", ") { if (addresses) it else nameOnly(it) }
                             if (to.isNotEmpty()) T("An: $to", size = 12.5f, color = p.text3, maxLines = 2)
                             T(d.dateLong, size = 12.5f, color = p.text3, maxLines = 1)
                         }
@@ -508,4 +518,12 @@ private suspend fun openAttachment(context: Context, model: AppModel, id: Long, 
             model.toast("Keine App zum Öffnen von „${a.name}“ gefunden")
         }
     }.onFailure { model.toast(it.message ?: "Anhang ließ sich nicht öffnen") }
+}
+
+/** „Kai Heyden <kai@…>“ wird zu „Kai Heyden“; steht kein Name dabei, bleibt die Adresse. */
+fun nameOnly(address: String): String {
+    val lt = address.lastIndexOf('<')
+    if (lt <= 0 || !address.trimEnd().endsWith(">")) return address.trim()
+    val name = address.substring(0, lt).trim().trim('"').trim()
+    return name.ifEmpty { address.trim() }
 }

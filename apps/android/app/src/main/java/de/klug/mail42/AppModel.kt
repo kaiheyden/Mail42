@@ -172,6 +172,7 @@ class AppModel : ViewModel() {
                 if (options.funMode == "serious") e.setUiState("fun_mode", "0")
                 playful = runCatching { e.uiState("fun_mode") }.getOrDefault("") != "0"
                 showAccountName = runCatching { e.uiState("header_name") }.getOrDefault("") == "1"
+                showAddresses = runCatching { e.uiState("header_addresses") }.getOrDefault("") == "1"
                 when (options.density) {
                     "compact" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.COMPACT))
                     "medium" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.MEDIUM))
@@ -592,6 +593,15 @@ class AppModel : ViewModel() {
         val v = if (playful) "1" else "0"
         viewModelScope.launch { Core.quiet("Modus") { it.setUiState("fun_mode", v) } }
         toast(if (playful) "Panik-Modus: alles Verspielte ist an" else "Seriöser Modus: ohne Effekte")
+    }
+
+    /** Im Mailkopf auch die Adressen zeigen (Standard: nur Namen). */
+    var showAddresses by mutableStateOf(false)
+        private set
+
+    fun setShowAddresses(on: Boolean) {
+        showAddresses = on
+        viewModelScope.launch { Core.quiet("Ansicht") { it.setUiState("header_addresses", if (on) "1" else "0") } }
     }
 
     // ---------- Big Thought: Vollbild-Chat mit der KI ----------

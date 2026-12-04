@@ -42,6 +42,7 @@ public sealed partial class SettingsView : UserControl
         EventHintToggle.IsOn = AppCore.Engine.UiState("event_hints") != "0";
         FunModeToggle.IsOn = Ui.Playful;
         SuggestionsToggle.IsOn = AppCore.Engine.UiState("bt_suggestions") != "0";
+        AiAutoToggle.IsOn = AppCore.Engine.AiAuto();
         HeaderAddressesToggle.IsOn = AppCore.Engine.UiState("header_addresses") == "1";
         ShowMcpSetup(AppCore.Engine.McpSetup(), string.Empty);
         ProToggle.IsOn = AppCore.Engine.UiState("settings_pro") == "1";
@@ -714,6 +715,21 @@ public sealed partial class SettingsView : UserControl
     {
         if (_loading) return;
         AppCore.Engine.SetUiState("bt_suggestions", SuggestionsToggle.IsOn ? "1" : "0");
+    }
+
+    /// <summary>Ob die KI von sich aus mitliest („Worum geht's“, Antwort-Bausteine). Geht nur mit eingerichteter KI.</summary>
+    private void AiAuto_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        var want = AiAutoToggle.IsOn;
+        AppCore.Engine.SetUiState("ai_auto", want ? "1" : "0");
+        if (want && !AppCore.Engine.AiAuto())
+        {
+            App.Window?.ShowMessage("Erst die KI einrichten, dann geht das automatisch.");
+            _loading = true;
+            AiAutoToggle.IsOn = false;
+            _loading = false;
+        }
     }
 
     // ---------- Postfach für Big Thought ----------

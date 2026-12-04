@@ -126,6 +126,9 @@
                                   Header="Vorschläge von Big Thought (Termine aus Mails und offene Antworten auf der Startseite; nach festen Regeln, ohne KI)"
                                   OffContent="Aus" OnContent="Ein" Toggled="Suggestions_Toggled" />
                     <ToggleSwitch x:Name="AiToggle" Header="KI-Funktionen" OffContent="Aus" OnContent="Ein" Toggled="Toggle_Changed" />
+                    <ToggleSwitch x:Name="AiAutoToggle" AutomationProperties.AutomationId="AiAutoToggle" AutomationProperties.Name="KI liest von selbst mit"
+                                  Header="KI liest von selbst mit (über langen Verläufen „Worum geht's“ in einem Satz und drei Antwort-Bausteine unter jeder Mail; mit eigener KI an, mit Claude kostet es je Mail)"
+                                  OffContent="Aus" OnContent="Ein" Toggled="AiAuto_Toggled" />
                     <ComboBox x:Name="AiProviderChoice" MinWidth="260" Header="Anbieter" SelectionChanged="Selection_Changed">
                         <x:String>Claude</x:String>
                         <x:String>Eigene KI im Firmennetz</x:String>

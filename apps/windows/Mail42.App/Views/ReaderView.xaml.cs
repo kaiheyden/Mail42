@@ -256,6 +256,7 @@ public sealed partial class ReaderView : UserControl
             OriginalText.Text = _original ? "Aufgeräumt" : "Original";
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(OriginalButton, _original ? "Aufgeräumt anzeigen" : "Original anzeigen");
             Web.NavigateToString(clean && !_original ? detail.cleanDocument : detail.htmlDocument);
+            _ = LoadSmartAsync(detail);
             if (_shownId != detail.id) Ui.FadeIn(Body, 140);
             _shownId = detail.id;
         }
@@ -783,6 +784,92 @@ public sealed partial class ReaderView : UserControl
         _showAddresses = !_showAddresses;
         ShowAddresses(_detail);
         if (_showAddresses) Ui.FadeIn(HeadDetails, 180);
+    }
+
+    // ---------- Smarte Helfer: „Worum geht's“ und Antwort-Bausteine ----------
+
+    private string _smartFor = string.Empty;
+
+    /// <summary>
+    /// Über langen Verläufen ein Satz, worum es geht, und unter der Mail drei Antwort-Bausteine. Von selbst fragt
+    /// Mail42 die KI nur, wenn sie mitlesen darf (eigene KI oder ausdrücklich eingeschaltet); sonst gibt es einen Knopf.
+    /// </summary>
+    private async Task LoadSmartAsync(MessageDetail detail)
+    {
+        // Dieselbe Mail nicht zweimal fragen; nach dem Ein- oder Ausschalten der KI aber neu aufbauen.
+        var key = detail.id + ":" + ThemeService.Settings.aiEnabled;
+        if (_smartFor == key) return;
+        _smartFor = key;
+        GistBar.Visibility = Visibility.Collapsed;
+        ReplyOptionList.Children.Clear();
+        ReplyOptions.Visibility = Visibility.Collapsed;
+        try
+        {
+            if (!ThemeService.Settings.aiEnabled) return;
+            var auto = await AppCore.Run(e => e.AiAuto());
+            if (_detail?.id != detail.id) return;
+            ReplyOptions.Visibility = Visibility.Visible;
+            if (auto) _ = LoadReplyOptionsAsync(detail.id);
+            else ReplyOptionList.Children.Add(Pill("Vorschläge holen", "ReplyOptionsLoad", () => _ = LoadReplyOptionsAsync(detail.id)));
+            if (auto && detail.cleanDocument.Length > 0)
+            {
+                var gist = await AppCore.Run(e => e.AiGist(detail.id));
+                if (_detail?.id != detail.id || string.IsNullOrWhiteSpace(gist.text)) return;
+                GistText.Text = "Worum geht's: " + gist.text.Trim();
+                GistBar.Visibility = Visibility.Visible;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Worum geht's: " + ex.Message);
+        }
+    }
+
+    private async Task LoadReplyOptionsAsync(long id)
+    {
+        var colors = ThemeService.For(ActualTheme).colors;
+        ReplyOptionList.Children.Clear();
+        ReplyOptionList.Children.Add(new TextBlock { Text = "Big Thought überlegt …", FontSize = 13, Foreground = Ui.Brush(colors.textSecondary), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 0, 6) });
+        try
+        {
+            var options = await AppCore.Run(e => e.AiReplyOptions(id));
+            if (_detail?.id != id) return;
+            ReplyOptionList.Children.Clear();
+            for (var i = 0; i < options.Count; i++)
+            {
+                var option = options[i];
+                ReplyOptionList.Children.Add(Pill(option.label, "ReplyOption" + i, () =>
+                {
+                    if (App.Window is { } window) _ = window.ReplyWithAsync(id, option.text);
+                }));
+            }
+        }
+        catch (Exception ex)
+        {
+            if (_detail?.id != id) return;
+            ReplyOptionList.Children.Clear();
+            ReplyOptionList.Children.Add(Pill("Vorschläge holen", "ReplyOptionsLoad", () => _ = LoadReplyOptionsAsync(id)));
+            Tell(ex.Message);
+        }
+    }
+
+    private Button Pill(string text, string automationId, Action onClick)
+    {
+        var colors = ThemeService.For(ActualTheme).colors;
+        var pill = new Button
+        {
+            Content = new TextBlock { Text = text, FontSize = 13, Foreground = Ui.Brush(colors.textPrimary) },
+            Height = 32,
+            Padding = new Thickness(14, 0, 14, 0),
+            CornerRadius = new CornerRadius(16),
+            BorderThickness = new Thickness(1),
+            BorderBrush = Ui.Brush(colors.separator),
+            Background = Ui.Brush(colors.surface),
+        };
+        pill.Click += (_, _) => onClick();
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(pill, automationId);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pill, text);
+        return pill;
     }
 
     /// <summary>Antwortketten aufgeräumt oder im Original zeigen.</summary>

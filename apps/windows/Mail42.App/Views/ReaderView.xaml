@@ -140,6 +140,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <!-- Kopf: Betreff, Absender, Empfänger, Datum -->
@@ -187,6 +188,18 @@
             </ScrollViewer>
 
             <StackPanel Grid.Row="2" Margin="48,0,48,10" Spacing="8">
+                <!-- „Worum geht's“: der Verlauf in einem Satz, nur wenn die KI von selbst mitlesen darf (ReaderView.xaml.cs). -->
+                <Border x:Name="GistBar" Padding="12,9,12,9" AutomationProperties.AutomationId="GistBar" Background="{ThemeResource M42AiBackground}" CornerRadius="12" Visibility="Collapsed">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Margin="0,2,0,0" VerticalAlignment="Top" FontSize="14" Foreground="{ThemeResource M42Brand}" Glyph="&#xE735;" />
+                        <TextBlock x:Name="GistText" Grid.Column="1" AutomationProperties.AutomationId="GistText" FontSize="13.5" Foreground="{ThemeResource M42TextPrimary}"
+                                   IsTextSelectionEnabled="True" LineHeight="19" TextWrapping="Wrap" />
+                    </Grid>
+                </Border>
                 <!-- Warnungen vor Täuschung; die Zeilen baut ReaderView.xaml.cs. -->
                 <!-- Schloss: Die Mail kam verschlüsselt an (ReaderView.xaml.cs füllt die Zeile). -->
                 <Border x:Name="ProtectionNote" Padding="12,9,12,10" AutomationProperties.AutomationId="ProtectionNote" BorderThickness="1" CornerRadius="8" Visibility="Collapsed" />
@@ -216,6 +229,16 @@
             </StackPanel>
 
             <WebView2 x:Name="Web" Grid.Row="3" Margin="20,0,0,0" />
+
+            <!-- Antwort-Bausteine der KI unter der Mail: drei kurze Varianten, ein Klick öffnet die fertige Antwort.
+                 Liest die KI nicht von selbst mit, steht hier erst „Vorschläge holen“ (ReaderView.xaml.cs). -->
+            <StackPanel x:Name="ReplyOptions" Grid.Row="4" Padding="48,8,48,12" Spacing="8" Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource M42Brand}" Glyph="&#xE735;" />
+                    <TextBlock VerticalAlignment="Center" FontSize="12.5" Foreground="{ThemeResource M42TextTertiary}" Text="Antwort-Bausteine" />
+                </StackPanel>
+                <StackPanel x:Name="ReplyOptionList" Orientation="Horizontal" Spacing="8" />
+            </StackPanel>
             <TextBlock x:Name="ErrorText" Grid.Row="3" Margin="48,16" Foreground="{ThemeResource M42Danger}" TextWrapping="Wrap" Visibility="Collapsed" />
         </Grid>
     </Grid>

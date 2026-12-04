@@ -2150,6 +2150,25 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>Antworten mit einem Baustein der KI: Der Text steht schon über der Signatur.</summary>
+    public async Task ReplyWithAsync(long messageId, string text)
+    {
+        try
+        {
+            var accounts = await AppCore.Run(e => e.Accounts());
+            if (accounts.Count == 0) return;
+            var draft = await AppCore.Run(e => e.ReplyDraftWith(messageId, text));
+            OpenCompose(draft, accounts);
+            var warning = await AppCore.Run(e => e.ReplyWarning(messageId));
+            if (warning.Length > 0) ShowMessage(warning + " Sprecht euch ab, bevor zwei Antworten rausgehen.");
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Antwort-Baustein: " + ex);
+            ShowMessage(ex.Message);
+        }
+    }
+
     /// <summary>Neue Mail an diese Adresse, z. B. aus dem Adressbuch.</summary>
     public async void WriteTo(string recipient)
     {

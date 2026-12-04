@@ -1796,6 +1796,28 @@ try {
             Start-Sleep -Milliseconds 300
             Save-Shot "ki-antwort.png"
             Close-Compose
+
+            # Antwort-Bausteine unter der Mail: erst holen, dann öffnet ein Klick die fertige Antwort.
+            $other = Need ((Get-Rows) | Where-Object { (Name-Of $_) -notlike "Anna Schmidt*" } | Select-Object -First 1) "Im Eingang steht keine zweite Mail"
+            Open-Row $other | Out-Null
+            $row = Need ((Get-Rows) | Where-Object { (Name-Of $_) -like "Anna Schmidt*" } | Select-Object -First 1) "Die Mail von Anna Schmidt steht nicht mehr in der Liste"
+            Open-Row $row | Out-Null
+            Click (Need (Wait-For { Find-One (ById "ReplyOptionsLoad") $script:Main } 10) "Unter der Mail fehlt 'Vorschläge holen'")
+            $option = Need (Wait-For { Find-One (ById "ReplyOption0") $script:Main } 15) "Die Antwort-Bausteine erscheinen nicht"
+            Need (Find-One (ById "ReplyOption2") $script:Main) "Es stehen keine drei Antwort-Bausteine da" | Out-Null
+            Start-Sleep -Milliseconds 300
+            Save-Shot "antwort-bausteine.png"
+            Click $option
+            $written = Wait-For {
+                $value = $null
+                foreach ($one in (Compose-Windows)) {
+                    $field = Find-One (ById "Body") $one
+                    if ($field) { try { $value = $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } catch { } }
+                }
+                if ($value -like "Hallo,*das passt so*") { $value }
+            } 20
+            Need $written "Der Antwort-Baustein steht nicht im Schreibfenster" | Out-Null
+            Close-Compose
         }
         finally {
             # Wieder aus, damit die folgenden Tests den Eingang wie gewohnt sehen.

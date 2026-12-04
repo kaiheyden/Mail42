@@ -102,6 +102,7 @@ fun ReaderScreen(model: AppModel, id: Long) {
     // Anhänge speichern: erst den Zielordner wählen lassen, dann die gemerkten Anhänge dort ablegen.
     val pictures = remember(id) { androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.graphics.ImageBitmap>() }
     var viewing by remember(id) { mutableStateOf<Int?>(null) }
+    var pdfOpen by remember(id) { mutableStateOf<Int?>(null) }
     var toSave by remember { mutableStateOf<List<Int>>(emptyList()) }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         val wanted = toSave
@@ -241,6 +242,12 @@ fun ReaderScreen(model: AppModel, id: Long) {
                                 ImageViewer(imageIdx, imageIdx.associateWith { d.attachments[it].name }, pictures, start, onSave = { save(listOf(it)) }, onClose = { viewing = null })
                             }
                         }
+                        LaunchedEffect(d) {
+                            if (model.options.view == "pdf") d.attachments.indexOfFirst { isPdf(it.mimeType, it.name) }.takeIf { it >= 0 }?.let { pdfOpen = it }
+                        }
+                        pdfOpen?.let { at ->
+                            PdfViewer(id, at, d.attachments[at].name, onSave = { save(listOf(at)) }, onClose = { pdfOpen = null })
+                        }
                         // Wie in anderen Mail-Apps: Anhänge oben, bei vielen erst zwei und „Alle anzeigen“.
                         var allShown by remember(id) { mutableStateOf(false) }
                         val many = d.attachments.size > 3
@@ -248,7 +255,19 @@ fun ReaderScreen(model: AppModel, id: Long) {
                             if (many && !allShown && i >= 2) return@forEachIndexed
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, p.separator, RoundedCornerShape(12.dp))
-                                    .clickable { if (pictures.containsKey(i)) viewing = i else scope.launch { openAttachment(context, model, id, i, a.mimeType) } }
+                                    .clickable {
+                                        // PDFs und Bilder direkt in Mail42 ansehen; nur andere Dateien gehen an eine fremde App.
+                                        when {
+                                            isPdf(a.mimeType, a.name) -> pdfOpen = i
+                                            pictures.containsKey(i) -> viewing = i
+                                            i in imageIdx -> scope.launch {
+                                                val bmp = decodeImage(id, i)
+                                                if (bmp != null) { pictures[i] = bmp; viewing = i }
+                                                else openAttachment(context, model, id, i, a.mimeType)
+                                            }
+                                            else -> scope.launch { openAttachment(context, model, id, i, a.mimeType) }
+                                        }
+                                    }
                                     .padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {

@@ -65,23 +65,25 @@ fun isPreviewableImage(mime: String, name: String): Boolean {
     return listOf(".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".bmp").any { n.endsWith(it) }
 }
 
+/** Ein Bild-Anhang, auf handliche Größe verkleinert (null, wenn Android es nicht lesen kann). */
+suspend fun decodeImage(id: Long, i: Int): ImageBitmap? = withContext(Dispatchers.IO) {
+    runCatching {
+        val data = Core.e.attachment(id, i.toUInt()).data
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2400) sample *= 2
+        BitmapFactory.decodeByteArray(data, 0, data.size, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+    }.getOrNull()
+}
+
 /** Lädt die Bilder einer Mail einmal und verkleinert sie auf eine handliche Größe. */
 @Composable
 fun LoadImages(id: Long, indexes: List<Int>, into: SnapshotStateMap<Int, ImageBitmap>) {
     LaunchedEffect(id, indexes) {
         for (i in indexes) {
             if (into.containsKey(i)) continue
-            val bmp = withContext(Dispatchers.IO) {
-                runCatching {
-                    val data = Core.e.attachment(id, i.toUInt()).data
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
-                    var sample = 1
-                    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2400) sample *= 2
-                    BitmapFactory.decodeByteArray(data, 0, data.size, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
-                }.getOrNull()
-            }
-            if (bmp != null) into[i] = bmp
+            decodeImage(id, i)?.let { into[i] = it }
         }
     }
 }

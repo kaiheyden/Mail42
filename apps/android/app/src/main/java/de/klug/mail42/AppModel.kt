@@ -230,6 +230,12 @@ class AppModel : ViewModel() {
             "drawer" -> stack.add(Screen.Mail) // die Liste öffnet dann die Seitenleiste
             "kopf-offen" -> stack.add(Screen.Mail) // die Liste zeigt dann den aufgeklappten Streifen
             "kacheln" -> stack.add(Screen.Home) // Startseite im Bearbeiten der Kacheln
+            "pdf" -> {
+                // Bildschirmfoto: eine Mail mit PDF, der Betrachter öffnet sich dann von selbst.
+                stack.add(Screen.Mail)
+                val hit = rows.firstOrNull { r -> Core.call { it.messageDetail(r.id, false, false) }.getOrNull()?.attachments?.any { a -> isPdf(a.mimeType, a.name) } == true }
+                hit?.let { stack.add(Screen.Reader(it.id)) }
+            }
             "hint" -> {
                 // Eine Mail, in der Mail42 einen Termin erkannt hat.
                 stack.add(Screen.Mail)

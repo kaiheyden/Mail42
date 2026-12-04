@@ -718,6 +718,7 @@ public sealed partial class MainWindow : Window
             }
             AccountSwitchLabel.Visibility = Ui.Visible(open);
             if (open) Ui.FadeIn(AccountSwitchLabel, 260);
+            WriteAccountPanelState();
             TitleBarChangedSoon();
             if (!Ui.AnimationsEnabled)
             {
@@ -751,6 +752,49 @@ public sealed partial class MainWindow : Window
             Log.Write("Konto wählen: " + e);
             AccountPanelHost.IsOpen = open;
             Hide();
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ClientToScreen(IntPtr window, ref PointInt32 point);
+
+    /// <summary>
+    /// Schreibt auf, wo die Karten von „Konto wählen“ auf dem Bildschirm liegen (nur mit --test-hooks), wie die
+    /// Startseite es für ihre Kacheln tut. Die Klicktests klicken dann mit der echten Maus genau dorthin.
+    /// Zeile: Kennung;links;oben;rechts;unten;Name. Ist es zu, bleibt die Datei leer.
+    /// </summary>
+    private async void WriteAccountPanelState()
+    {
+        if (!LaunchOptions.Current.TestHooks) return;
+        try
+        {
+            await Task.Delay(_accountPanelOpen ? 450 : 300); // erst wenn es ganz herunter- oder hinaufgefahren ist
+            var lines = new List<string>();
+            if (_accountPanelOpen && AccountPanelHost.IsOpen && Root.XamlRoot != null)
+            {
+                var window = WinRT.Interop.WindowNative.GetWindowHandle(this);
+                var scale = Root.XamlRoot.RasterizationScale;
+                void Add(string name, FrameworkElement element, string label)
+                {
+                    if (element.ActualWidth <= 0) return;
+                    var box = element.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, element.ActualWidth, element.ActualHeight));
+                    var a = new PointInt32((int)Math.Round(box.Left * scale), (int)Math.Round(box.Top * scale));
+                    var b = new PointInt32((int)Math.Round(box.Right * scale), (int)Math.Round(box.Bottom * scale));
+                    ClientToScreen(window, ref a);
+                    ClientToScreen(window, ref b);
+                    lines.Add($"{name};{a.X};{a.Y};{b.X};{b.Y};{label}");
+                }
+                Add("AccountPanelClose", AccountPanelClose, "Schließen");
+                foreach (var card in AccountCards.Children.OfType<Button>())
+                {
+                    Add(Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(card), card, Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(card));
+                }
+            }
+            File.WriteAllText(System.IO.Path.Combine(AppCore.DataDir, "account-panel.txt"), string.Join("\n", lines));
+        }
+        catch (Exception e)
+        {
+            Log.Write("Konto wählen, Testpositionen: " + e.Message);
         }
     }
 

@@ -331,9 +331,30 @@ fn inline_cid_images(m: &Message<'_>, mut html: String) -> String {
 }
 
 fn text_to_html(text: &str) -> String {
+    // Zitierter Verlauf und Signatur liegen eingeklappt hinter „···“ (ein Tipp klappt sie auf),
+    // aber nur, wenn davor eigener Text steht.
+    let lines: Vec<&str> = text.lines().collect();
+    let fold_at = lines.iter().position(|line| {
+        let l = line.trim();
+        l == "--"
+            || l == "-- "
+            || line.trim_start().starts_with('>')
+            || ((l.starts_with("Am ") || l.starts_with("On ")) && l.ends_with(':'))
+            || l.starts_with("-----Original")
+            || l.starts_with("----- Original")
+            || l.starts_with("-----Ursprüngliche")
+    });
+    let fold_at = fold_at.filter(|&i| lines[..i].iter().any(|l| !l.trim().is_empty()));
     let mut out = String::from("<div class=\"m42-text\">");
     let mut in_quote = false;
-    for line in text.lines() {
+    for (i, line) in lines.iter().enumerate() {
+        if Some(i) == fold_at {
+            if in_quote {
+                out.push_str("</blockquote>");
+                in_quote = false;
+            }
+            out.push_str("<details class=\"m42-more\"><summary>···</summary>");
+        }
         let quoted = line.trim_start().starts_with('>');
         if quoted && !in_quote {
             out.push_str("<blockquote>");
@@ -352,6 +373,9 @@ fn text_to_html(text: &str) -> String {
     }
     if in_quote {
         out.push_str("</blockquote>");
+    }
+    if fold_at.is_some() {
+        out.push_str("</details>");
     }
     out.push_str("</div>");
     out
@@ -444,6 +468,10 @@ body{{font-family:{font};font-size:{size}px;line-height:{line};-webkit-font-smoo
 a{{color:{accent};}}
 blockquote{{margin:6px 0;padding-left:12px;border-left:3px solid {sep};color:{fg2};}}
 img{{max-width:100%;height:auto;}}
+details.m42-more{{margin-top:6px;}}
+details.m42-more>summary{{list-style:none;display:inline-block;padding:0 12px;border-radius:10px;background:{sep};color:{fg2};font-size:15px;line-height:20px;letter-spacing:2px;cursor:pointer;user-select:none;}}
+details.m42-more>summary::-webkit-details-marker{{display:none;}}
+details.m42-more[open]>summary{{margin-bottom:8px;}}
 {tables}
 {html_mail_css}
 </style></head>
@@ -472,6 +500,17 @@ Hallo Kai,\r\n\
 anbei die Rechnung.\r\n\
 \r\n\
 > alte Nachricht\r\n";
+
+    #[test]
+    fn quotes_and_signature_are_folded() {
+        let h = text_to_html("Hallo Kai,\nanbei.\n-- \nAnna\n\nAm 1.12. schrieb Kai:\n> alt");
+        let at = h.find("<details class=\"m42-more\">").unwrap();
+        assert!(h[..at].contains("anbei."));
+        assert!(h[at..].contains("Anna") && h[at..].contains("<blockquote>alt"));
+        assert!(h.ends_with("alt\n</blockquote></details></div>"));
+        // Nur ein Zitat ohne eigenen Text: nichts einklappen.
+        assert!(!text_to_html("> nur zitiert").contains("details"));
+    }
 
     #[test]
     fn summarize_reads_headers() {

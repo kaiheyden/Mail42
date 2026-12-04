@@ -240,7 +240,7 @@ class AppModel : ViewModel() {
                 Core.quiet("Beispiel") { it.setPinned(ids, true) }
                 refreshNow()
             }
-            "pdf" -> {
+            "pdf", "anhaenge" -> {
                 // Bildschirmfoto: eine Mail mit PDF, der Betrachter öffnet sich dann von selbst.
                 stack.add(Screen.Mail)
                 val hit = rows.firstOrNull { r -> Core.call { it.messageDetail(r.id, false, false) }.getOrNull()?.attachments?.any { a -> isPdf(a.mimeType, a.name) } == true }
@@ -320,6 +320,12 @@ class AppModel : ViewModel() {
     fun go(s: Screen) {
         if (s is Screen.Mail && stack.lastOrNull() is Screen.Mail) return
         stack.add(s)
+    }
+
+    /** Im Lesefenster zur nächsten oder vorigen Mail blättern (ersetzt die offene Mail, Zurück führt zur Liste). */
+    fun showMessage(id: Long) {
+        val i = stack.indexOfLast { it is Screen.Reader }
+        if (i >= 0) stack[i] = Screen.Reader(id) else stack.add(Screen.Reader(id))
     }
 
     /** Eine Ansicht zurück. Liefert false, wenn es nichts mehr zurück gibt (dann schließt Android die App). */

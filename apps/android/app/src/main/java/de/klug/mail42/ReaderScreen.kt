@@ -4,6 +4,23 @@ import androidx.compose.animation.animateContentSize
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -88,20 +105,25 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** Eine Mail lesen. Oben die Aktionen, unten Antworten und Weiterleiten. */
+/**
+ * Eine Mail lesen, ruhig und aufgeräumt: kompakter Kopf (Tipp zeigt Details), unten eine Leiste
+ * mit Archiv, Löschen, Antworten und Weiterleiten, oben nur Zurück und „…“. Beim Lesen nach unten
+ * blenden beide Leisten aus, beim Hochwischen wieder ein. Seitlich wischen blättert zur nächsten Mail.
+ */
 @Composable
 fun ReaderScreen(model: AppModel, id: Long) {
     val p = P
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var detail by remember { mutableStateOf<MessageDetail?>(null) }
-    var images by remember { mutableStateOf(false) }
+    var detail by remember(id) { mutableStateOf<MessageDetail?>(null) }
+    var images by remember(id) { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
     var team by remember { mutableStateOf(false) }
-    var summary by remember { mutableStateOf<String?>(null) }
+    var summary by remember(id) { mutableStateOf<String?>(null) }
     // Anhänge speichern: erst den Zielordner wählen lassen, dann die gemerkten Anhänge dort ablegen.
     val pictures = remember(id) { androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.graphics.ImageBitmap>() }
+    val thumbs = remember(id) { androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.graphics.ImageBitmap>() }
     var viewing by remember(id) { mutableStateOf<Int?>(null) }
     var pdfOpen by remember(id) { mutableStateOf<Int?>(null) }
     var toSave by remember { mutableStateOf<List<Int>>(emptyList()) }
@@ -133,69 +155,71 @@ fun ReaderScreen(model: AppModel, id: Long) {
         }.onFailure { model.toast(it.message ?: "Die Mail ließ sich nicht öffnen"); model.back() }
     }
 
-    val d = detail
-    Column(Modifier.fillMaxSize().background(p.background)) {
-        Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { model.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück", tint = p.text) }
-            Box(Modifier.weight(1f))
-            IconButton(onClick = { model.archive(listOf(id)); model.back() }) { Icon(Icons.Outlined.Archive, "Archivieren", tint = p.text) }
-            IconButton(onClick = { model.back(); model.deleteWithDust(listOf(id)) }) { Icon(Icons.Outlined.Delete, "Löschen", tint = p.text) }
-            IconButton(onClick = { model.setRead(listOf(id), false); model.back() }) { Icon(Icons.Outlined.MarkEmailUnread, "Ungelesen", tint = p.text) }
-            Box {
-                IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, "Mehr", tint = p.text) }
-                DropdownMenu(expanded = more, onDismissRequest = { more = false }, containerColor = p.card) {
-                    val flagged = d?.flagged == true
-                    MenuItem(if (flagged) "Markierung entfernen" else "Markieren", Icons.Outlined.Flag) {
-                        more = false
-                        model.setFlagged(listOf(id), !flagged)
-                        detail = d?.copy(flagged = !flagged)
-                    }
-                    val pinned = model.rows.any { it.id == id && it.pinned }
-                    MenuItem(if (pinned) "Lösen" else "Anheften", Icons.Outlined.PushPin) { more = false; model.setPinned(listOf(id), !pinned) }
-                    MenuItem("Verschieben …", Icons.Outlined.DriveFileMove) { more = false; moving = true }
-                    MenuItem("Bearbeitung und Kategorie …", Icons.Outlined.Category) { more = false; team = true }
-                    MenuItem("Als Termin …", Icons.Outlined.CalendarMonth) { more = false; model.eventFromMessage(id) }
-                    if (model.settings?.aiEnabled == true) {
-                        MenuItem("Kurz gesagt (KI)", Icons.Outlined.AutoAwesome) {
-                            more = false
-                            summary = "Deep Thought fasst zusammen …"
-                            scope.launch {
-                                summary = Core.call { it.aiSummary(id) }.fold({ a -> a.text }, { e -> e.message })
-                            }
-                        }
-                    }
-                }
+    // Leisten aus- und einblenden: nach unten lesen blendet aus, hochwischen blendet ein.
+    val scroll = rememberScrollState()
+    var barsHidden by remember { mutableStateOf(false) }
+    LaunchedEffect(id) { barsHidden = false; scroll.scrollTo(0) }
+    val bars = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -4f) barsHidden = true else if (available.y > 4f) barsHidden = false
+                return Offset.Zero
             }
         }
+    }
+    val hide by androidx.compose.animation.core.animateFloatAsState(if (barsHidden && scroll.value > 0) 1f else 0f, tween(220), label = "leisten")
 
-        // Inhalt blendet weich ein, sobald er da ist, statt hart aufzuspringen.
-        val shown by androidx.compose.animation.core.animateFloatAsState(if (d == null) 0f else 1f, tween(240), label = "inhalt")
-        if (d == null) {
-            Box(Modifier.weight(1f))
-        } else {
-            Column(Modifier.weight(1f).graphicsLayer { alpha = shown; translationY = (1f - shown) * 24f }.verticalScroll(rememberScrollState())) {
-                Column(Modifier.padding(horizontal = 18.dp)) {
-                    T(d.subject.ifEmpty { "(kein Betreff)" }, size = 22f, weight = FontWeight.SemiBold, lineHeight = 28.sp, modifier = Modifier.padding(top = 4.dp))
-                    Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(d.initials, d.avatarColor, 40.dp)
-                        // Standard: nur Namen. Einstellung „Adressen im Mailkopf“ oder ein Tipp auf den Kopf zeigt die Adressen.
-                        var addresses by remember(id, model.showAddresses) { mutableStateOf(model.showAddresses) }
-                        Column(
-                            Modifier.padding(start = 12.dp).weight(1f)
-                                .clickable(remember { MutableInteractionSource() }, indication = null) { addresses = !addresses }
-                                .animateContentSize(),
-                        ) {
-                            T(d.sender.ifEmpty { d.senderEmail }, size = 15f, weight = FontWeight.SemiBold, maxLines = 1)
-                            if (addresses && d.senderEmail.isNotEmpty() && d.senderEmail != d.sender) T(d.senderEmail, size = 12.5f, color = p.text2, maxLines = 1)
-                            val to = (d.to + d.cc).joinToString(", ") { if (addresses) it else nameOnly(it) }
-                            if (to.isNotEmpty()) T("An: $to", size = 12.5f, color = p.text3, maxLines = 2)
-                            T(d.dateLong, size = 12.5f, color = p.text3, maxLines = 1)
-                        }
-                        if (d.flagged) Icon(Icons.Outlined.Flag, "Markiert", tint = p.flag)
+    // Seitlich wischen: nächste (nach links) oder vorige Mail (nach rechts) aus der Liste.
+    val slide = remember { Animatable(0f) }
+    val rows = model.rows
+    val at = rows.indexOfFirst { it.id == id }
+    val newer = if (at > 0) rows[at - 1].id else null
+    val older = if (at >= 0) rows.getOrNull(at + 1)?.id else null
+
+    val d = detail
+    // Inhalt blendet weich ein, sobald er da ist, statt hart aufzuspringen.
+    val shown by androidx.compose.animation.core.animateFloatAsState(if (d == null) 0f else 1f, tween(240), label = "inhalt")
+    BoxWithConstraints(Modifier.fillMaxSize().background(p.background)) {
+        val widthPx = constraints.maxWidth.toFloat()
+        Column(
+            Modifier.fillMaxSize()
+                .graphicsLayer { translationX = slide.value; alpha = shown * (1f - (kotlin.math.abs(slide.value) / widthPx).coerceIn(0f, 1f) * 0.6f) }
+                .pointerInput(id, newer, older) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            val target = when {
+                                slide.value < -widthPx * 0.22f -> older
+                                slide.value > widthPx * 0.22f -> newer
+                                else -> null
+                            }
+                            scope.launch {
+                                if (target == null) { slide.animateTo(0f, tween(200)); return@launch }
+                                val dir = if (slide.value < 0) -1f else 1f
+                                slide.animateTo(dir * widthPx, tween(160))
+                                model.showMessage(target)
+                                slide.snapTo(-dir * widthPx * 0.35f)
+                                slide.animateTo(0f, tween(240))
+                            }
+                        },
+                        onDragCancel = { scope.launch { slide.animateTo(0f, tween(200)) } },
+                    ) { change, dx ->
+                        change.consume()
+                        // Gibt es in die Richtung keine Mail mehr, gibt die Seite nur leicht nach.
+                        val free = (dx < 0 && older != null) || (dx > 0 && newer != null)
+                        scope.launch { slide.snapTo(slide.value + if (free) dx else dx * 0.25f) }
                     }
+                }
+                .nestedScroll(bars)
+                .verticalScroll(scroll),
+        ) {
+            Spacer(Modifier.statusBarsPadding().height(56.dp))
+            if (d != null) {
+                Column(Modifier.padding(horizontal = 18.dp)) {
+                    T(d.subject.ifEmpty { "(kein Betreff)" }, size = 19f, weight = FontWeight.SemiBold, lineHeight = 25.sp, modifier = Modifier.padding(top = 2.dp))
+                    MailHead(model, id, d)
                     model.rows.firstOrNull { it.id == id }?.let { row ->
                         if (workLabel(row).isNotEmpty() || row.categories.isNotEmpty()) {
-                            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 WorkBadge(row)
                                 for (c in row.categories) {
                                     val color = hex(c.color)
@@ -223,82 +247,119 @@ fun ReaderScreen(model: AppModel, id: Long) {
                     }
                 }
                 if (d.attachments.isNotEmpty()) {
-                    Column(Modifier.padding(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Caps("Anhänge")
-                            Spacer(Modifier.weight(1f))
-                            if (d.attachments.size > 1) {
-                                Row(
-                                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { save(d.attachments.indices.toList()) }.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(Icons.Outlined.Download, null, tint = p.accent, modifier = Modifier.size(17.dp))
-                                    T("Alle speichern", size = 13f, color = p.accent, modifier = Modifier.padding(start = 4.dp))
-                                }
+                    val imageIdx = remember(d) { d.attachments.indices.filter { isPreviewableImage(d.attachments[it].mimeType, d.attachments[it].name) } }
+                    if (imageIdx.isNotEmpty()) LoadImages(id, imageIdx, pictures)
+                    LaunchedEffect(d) {
+                        for (i in d.attachments.indices) {
+                            if (isPdf(d.attachments[i].mimeType, d.attachments[i].name) && !thumbs.containsKey(i)) pdfThumb(context, id, i)?.let { thumbs[i] = it }
+                        }
+                    }
+                    LaunchedEffect(d) {
+                        if (model.options.view == "pdf") d.attachments.indexOfFirst { isPdf(it.mimeType, it.name) }.takeIf { it >= 0 }?.let { pdfOpen = it }
+                    }
+                    viewing?.let { start ->
+                        ImageViewer(imageIdx, imageIdx.associateWith { d.attachments[it].name }, pictures, start, onSave = { save(listOf(it)) }, onClose = { viewing = null })
+                    }
+                    pdfOpen?.let { pi ->
+                        PdfViewer(id, pi, d.attachments[pi].name, onSave = { save(listOf(pi)) }, onClose = { pdfOpen = null })
+                    }
+                    fun open(i: Int) {
+                        val a = d.attachments[i]
+                        // PDFs und Bilder direkt in Mail42 ansehen; nur andere Dateien gehen an eine fremde App.
+                        when {
+                            isPdf(a.mimeType, a.name) -> pdfOpen = i
+                            pictures.containsKey(i) -> viewing = i
+                            i in imageIdx -> scope.launch {
+                                val bmp = decodeImage(id, i)
+                                if (bmp != null) { pictures[i] = bmp; viewing = i } else openAttachment(context, model, id, i, a.mimeType)
                             }
+                            else -> scope.launch { openAttachment(context, model, id, i, a.mimeType) }
                         }
-                        val imageIdx = remember(d) { d.attachments.indices.filter { isPreviewableImage(d.attachments[it].mimeType, d.attachments[it].name) } }
-                        if (imageIdx.isNotEmpty()) {
-                            LoadImages(id, imageIdx, pictures)
-                            ImageStrip(imageIdx, pictures) { viewing = it }
-                            viewing?.let { start ->
-                                ImageViewer(imageIdx, imageIdx.associateWith { d.attachments[it].name }, pictures, start, onSave = { save(listOf(it)) }, onClose = { viewing = null })
-                            }
-                        }
-                        LaunchedEffect(d) {
-                            if (model.options.view == "pdf") d.attachments.indexOfFirst { isPdf(it.mimeType, it.name) }.takeIf { it >= 0 }?.let { pdfOpen = it }
-                        }
-                        pdfOpen?.let { at ->
-                            PdfViewer(id, at, d.attachments[at].name, onSave = { save(listOf(at)) }, onClose = { pdfOpen = null })
-                        }
-                        // Wie in anderen Mail-Apps: Anhänge oben, bei vielen erst zwei und „Alle anzeigen“.
-                        var allShown by remember(id) { mutableStateOf(false) }
-                        val many = d.attachments.size > 3
+                    }
+                    // Kleine Kacheln mit Vorschau: höchstens zwei, der Rest hinter „+N“.
+                    var allShown by remember(id) { mutableStateOf(false) }
+                    val folded = !allShown && d.attachments.size > 2
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         d.attachments.forEachIndexed { i, a ->
-                            if (many && !allShown && i >= 2) return@forEachIndexed
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, p.separator, RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        // PDFs und Bilder direkt in Mail42 ansehen; nur andere Dateien gehen an eine fremde App.
-                                        when {
-                                            isPdf(a.mimeType, a.name) -> pdfOpen = i
-                                            pictures.containsKey(i) -> viewing = i
-                                            i in imageIdx -> scope.launch {
-                                                val bmp = decodeImage(id, i)
-                                                if (bmp != null) { pictures[i] = bmp; viewing = i }
-                                                else openAttachment(context, model, id, i, a.mimeType)
-                                            }
-                                            else -> scope.launch { openAttachment(context, model, id, i, a.mimeType) }
-                                        }
-                                    }
-                                    .padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(Icons.Outlined.AttachFile, null, tint = p.text2)
-                                T(a.name, size = 14.5f, maxLines = 1, modifier = Modifier.padding(start = 10.dp).weight(1f))
-                                T(a.sizeLabel, size = 12.5f, color = p.text3)
-                                Spacer(Modifier.width(2.dp))
-                                IconButton(onClick = { save(listOf(i)) }) {
-                                    Icon(Icons.Outlined.Download, "„${a.name}“ speichern", tint = p.accent, modifier = Modifier.size(21.dp))
-                                }
-                            }
+                            if (folded && i >= 2) return@forEachIndexed
+                            AttachmentTile(a, pictures[i] ?: thumbs[i], onOpen = { open(i) }, onSave = { save(listOf(i)) })
                         }
-                        if (many && !allShown) {
-                            T("Alle anzeigen (${d.attachments.size})", size = 14f, color = p.accent, weight = FontWeight.Medium,
-                                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { allShown = true }.padding(horizontal = 4.dp, vertical = 6.dp))
+                        if (folded) {
+                            Box(
+                                Modifier.size(width = 64.dp, height = 128.dp).clip(RoundedCornerShape(12.dp)).background(p.surface).clickable { allShown = true },
+                                contentAlignment = Alignment.Center,
+                            ) { T("+${d.attachments.size - 2}", size = 16f, weight = FontWeight.SemiBold, color = p.text2) }
                         }
                     }
                 }
-                MailBody(d.htmlDocument, Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 200.dp))
+                MailBody(d.htmlDocument, Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 200.dp))
             }
+            Spacer(Modifier.navigationBarsPadding().height(76.dp))
+        }
+
+        // Oben nur Zurück und „…“.
+        Row(
+            Modifier.fillMaxWidth().graphicsLayer { translationY = -hide * size.height }.background(p.background)
+                .statusBarsPadding().height(56.dp).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = { model.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück", tint = p.text) }
+            Box(Modifier.weight(1f))
+            Box {
+                IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, "Mehr", tint = p.text) }
+                DropdownMenu(expanded = more, onDismissRequest = { more = false }, containerColor = p.card) {
+                    MenuItem("Allen antworten", Icons.AutoMirrored.Outlined.ReplyAll) { more = false; model.reply(id, true) }
+                    MenuItem("Als ungelesen markieren", Icons.Outlined.MarkEmailUnread) { more = false; model.setRead(listOf(id), false); model.back() }
+                    val flagged = d?.flagged == true
+                    MenuItem(if (flagged) "Markierung entfernen" else "Markieren", Icons.Outlined.Flag) {
+                        more = false
+                        model.setFlagged(listOf(id), !flagged)
+                        detail = d?.copy(flagged = !flagged)
+                    }
+                    val pinned = model.rows.any { it.id == id && it.pinned }
+                    MenuItem(if (pinned) "Lösen" else "Anheften", Icons.Outlined.PushPin) { more = false; model.setPinned(listOf(id), !pinned) }
+                    MenuItem("Verschieben …", Icons.Outlined.DriveFileMove) { more = false; moving = true }
+                    MenuItem("Bearbeitung und Kategorie …", Icons.Outlined.Category) { more = false; team = true }
+                    MenuItem("Als Termin …", Icons.Outlined.CalendarMonth) { more = false; model.eventFromMessage(id) }
+                    if ((d?.attachments?.size ?: 0) > 1) {
+                        MenuItem("Alle Anhänge speichern", Icons.Outlined.Download) { more = false; save(d!!.attachments.indices.toList()) }
+                    }
+                    if (model.settings?.aiEnabled == true) {
+                        MenuItem("Kurz gesagt (KI)", Icons.Outlined.AutoAwesome) {
+                            more = false
+                            summary = "Deep Thought fasst zusammen …"
+                            scope.launch {
+                                summary = Core.call { it.aiSummary(id) }.fold({ a -> a.text }, { e -> e.message })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Die Statusleiste bleibt immer ruhig hinterlegt, auch wenn die obere Leiste weg ist.
+        Box(Modifier.fillMaxWidth().background(p.background).windowInsetsTopHeight(WindowInsets.statusBars))
+
+        // Unten eine einzige Leiste: Archiv, Löschen, Antworten (hervorgehoben), Weiterleiten.
+        Row(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().graphicsLayer { translationY = hide * size.height }
+                .background(p.list).navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = { model.archive(listOf(id)); model.back() }) { Icon(Icons.Outlined.Archive, "Archivieren", tint = p.text2) }
+            IconButton(onClick = { model.back(); model.deleteWithDust(listOf(id)) }) { Icon(Icons.Outlined.Delete, "Löschen", tint = p.text2) }
             Row(
-                Modifier.fillMaxWidth().background(p.list).navigationBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                Modifier.clip(RoundedCornerShape(22.dp)).background(p.accent).clickable { model.reply(id, false) }
+                    .padding(horizontal = 22.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                BottomAction("Antworten", Icons.AutoMirrored.Outlined.Reply) { model.reply(id, false) }
-                BottomAction("Allen", Icons.AutoMirrored.Outlined.ReplyAll) { model.reply(id, true) }
-                BottomAction("Weiterleiten", Icons.AutoMirrored.Outlined.Forward) { model.forward(id) }
+                Icon(Icons.AutoMirrored.Outlined.Reply, null, tint = p.onAccent, modifier = Modifier.size(19.dp))
+                T("Antworten", size = 14.5f, color = p.onAccent, weight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
             }
+            IconButton(onClick = { model.forward(id) }) { Icon(Icons.AutoMirrored.Outlined.Forward, "Weiterleiten", tint = p.text2) }
         }
     }
 
@@ -312,14 +373,84 @@ fun ReaderScreen(model: AppModel, id: Long) {
     }
 }
 
+/**
+ * Kompakter Kopf: „Absender · an dich + 2“ links, Uhrzeit rechts. Ein Tipp klappt Adressen,
+ * Empfänger und das volle Datum auf. Die Einstellung „Adressen im Mailkopf“ zeigt sie gleich offen.
+ */
 @Composable
-private fun BottomAction(label: String, icon: ImageVector, onClick: () -> Unit) {
+private fun MailHead(model: AppModel, id: Long, d: MessageDetail) {
+    val p = P
+    var open by remember(id, model.showAddresses) { mutableStateOf(model.showAddresses) }
+    val mine = remember(model.accounts) { model.accounts.map { it.email.lowercase() }.toSet() }
+    val people = d.to + d.cc
+    fun isMe(a: String) = a.substringAfterLast('<').substringBefore('>').trim().lowercase() in mine
+    val first = people.firstOrNull { isMe(it) } ?: people.firstOrNull()
+    val toLine = when {
+        first == null -> ""
+        isMe(first) -> "an dich"
+        else -> "an ${nameOnly(first)}"
+    } + if (people.size > 1) " + ${people.size - 1}" else ""
+    val time = model.rows.firstOrNull { it.id == id }?.dateLabel ?: ""
     Column(
-        Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        Modifier.padding(top = 6.dp).fillMaxWidth()
+            .clickable(remember { MutableInteractionSource() }, indication = null) { open = !open }
+            .animateContentSize(),
     ) {
-        Icon(icon, null, tint = P.text)
-        T(label, size = 12f, color = P.text2)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val line = buildAnnotatedString {
+                withStyle(SpanStyle(color = p.text, fontWeight = FontWeight.SemiBold)) { append(d.sender.ifEmpty { d.senderEmail }) }
+                if (toLine.isNotEmpty()) withStyle(SpanStyle(color = p.text2)) { append("  ·  $toLine") }
+            }
+            androidx.compose.material3.Text(
+                line, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                fontSize = (13.5f * p.scale).sp, fontFamily = Fonts.ui, modifier = Modifier.weight(1f),
+            )
+            if (d.flagged) Icon(Icons.Outlined.Flag, "Markiert", tint = p.flag, modifier = Modifier.padding(start = 6.dp).size(15.dp))
+            T(time.ifEmpty { d.dateLong }, size = 12.5f, color = p.text3, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+        }
+        if (open) {
+            Column(Modifier.padding(top = 6.dp)) {
+                val from = if (d.senderEmail.isNotEmpty() && d.senderEmail != d.sender) "${d.sender} <${d.senderEmail}>" else d.sender.ifEmpty { d.senderEmail }
+                T("Von: $from", size = 12.5f, color = p.text2)
+                if (d.to.isNotEmpty()) T("An: ${d.to.joinToString(", ")}", size = 12.5f, color = p.text2)
+                if (d.cc.isNotEmpty()) T("Cc: ${d.cc.joinToString(", ")}", size = 12.5f, color = p.text2)
+                T(d.dateLong, size = 12.5f, color = p.text3)
+            }
+        }
+    }
+}
+
+/** Ein Anhang als kleine Kachel: oben die Vorschau (Bild oder erste PDF-Seite), unten Name und Größe. */
+@Composable
+private fun AttachmentTile(a: de.klug.mail42.core.Attachment, preview: androidx.compose.ui.graphics.ImageBitmap?, onOpen: () -> Unit, onSave: () -> Unit) {
+    val p = P
+    Column(
+        Modifier.width(150.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, p.separator, RoundedCornerShape(12.dp)).clickable(onClick = onOpen),
+    ) {
+        Box(Modifier.fillMaxWidth().height(82.dp).background(p.surface), contentAlignment = Alignment.Center) {
+            if (preview != null) {
+                androidx.compose.foundation.Image(
+                    preview, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                val icon = when {
+                    isPdf(a.mimeType, a.name) -> Icons.Outlined.PictureAsPdf
+                    isPreviewableImage(a.mimeType, a.name) -> Icons.Outlined.Image
+                    else -> Icons.Outlined.Description
+                }
+                Icon(icon, null, tint = p.text3, modifier = Modifier.size(28.dp))
+            }
+        }
+        Row(Modifier.padding(start = 9.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                T(a.name, size = 12.5f, maxLines = 1)
+                T(a.sizeLabel, size = 11f, color = p.text3, maxLines = 1)
+            }
+            Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onSave), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Download, "„${a.name}“ speichern", tint = p.accent, modifier = Modifier.size(18.dp))
+            }
+        }
     }
 }
 
@@ -482,6 +613,8 @@ private fun MailBody(html: String, modifier: Modifier) {
                         view.animate().alpha(1f).setDuration(200).start()
                     }
                     override fun onPageFinished(view: WebView, url: String?) {
+                        // Zitierten Verlauf und lange Signaturen hinter „···“ einklappen.
+                        view.evaluateJavascript(FOLD_JS, null)
                         // Breite Mails (feste Tabellenbreiten, Signaturen) als Ganzes verkleinern, bis sie passen.
                         view.evaluateJavascript(FIT_JS, null)
                         view.postDelayed({ view.evaluateJavascript(FIT_JS, null) }, 600)
@@ -510,6 +643,31 @@ private const val FIT_JS = """
   var avail = document.documentElement.clientWidth;
   var need = Math.max(w.scrollWidth, document.documentElement.scrollWidth);
   if (need > avail + 2) w.style.zoom = Math.max(0.35, avail / need);
+})();
+"""
+
+/**
+ * HTML-Mails: den zitierten Verlauf (Gmail, Outlook, Apple Mail, Thunderbird) und lange Signaturen in ein
+ * aufklappbares „···“ legen. Nur, wenn davor eigener Text steht. Plain-Text-Mails klappt schon der Kern ein.
+ */
+private const val FOLD_JS = """
+(function(){
+  if (window.__m42f) return; window.__m42f = 1;
+  var w = document.querySelector('.m42-wrap'); if (!w || w.querySelector('details.m42-more')) return;
+  function before(el){ var r = document.createRange(); r.setStart(w, 0); r.setEndBefore(el); return r.toString().replace(/\s+/g,'').length; }
+  function fold(el){
+    var d = document.createElement('details'); d.className = 'm42-more';
+    var s = document.createElement('summary'); s.textContent = '···'; d.appendChild(s);
+    el.parentNode.insertBefore(d, el);
+    var n = el; while (n) { var next = n.nextSibling; d.appendChild(n); n = next; }
+  }
+  var q = w.querySelector('.gmail_quote, blockquote[type="cite"], #divRplyFwdMsg, #appendonsend, .moz-cite-prefix, #mail-editor-reference-message-container, .yahoo_quoted, div[name="quote"], div[style*="border-top:solid #E1E1E1"], div[style*="border-top: solid #E1E1E1"], div[style*="border-top:solid #B5C4DF"], div[style*="border-top: solid #B5C4DF"]');
+  if (q) {
+    if (q.previousElementSibling && q.previousElementSibling.tagName == 'HR') q = q.previousElementSibling;
+    if (before(q) > 0) fold(q);
+  }
+  var sig = w.querySelector('.gmail_signature, .moz-signature, [data-smartmail="gmail_signature"]');
+  if (sig && !sig.closest('details') && sig.offsetHeight > 140 && before(sig) > 0) fold(sig);
 })();
 """
 

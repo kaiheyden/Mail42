@@ -223,7 +223,7 @@ fun MailListScreen(model: AppModel) {
                                 lastSection = row.section
                                 item(key = row.id) {
                                     Column {
-                                        if (divider) Box(Modifier.fillMaxWidth().background(p.list).padding(horizontal = 22.dp).height(0.7.dp).background(p.text.copy(alpha = 0.28f)))
+                                        if (divider) Box(Modifier.fillMaxWidth().background(p.list).background(if (row.pinned) p.text.copy(alpha = 0.045f) else Color.Transparent).padding(horizontal = 22.dp).height(0.7.dp).background(p.text.copy(alpha = 0.28f)))
                                         SwipeRow(model, row)
                                     }
                                 }

@@ -32,6 +32,18 @@ pub(crate) fn dismiss(engine: &MailEngine, key: &str) -> Result<()> {
     engine.store().set_setting(DISMISSED, &all[start..].join("\n"))
 }
 
+/// Betreff ohne „Re:“, „AW:“, „Fwd:“ davor.
+fn clean_subject(subject: &str) -> String {
+    let mut s = subject.trim();
+    loop {
+        let lower = s.to_lowercase();
+        match ["re:", "aw:", "wg:", "fw:", "fwd:"].iter().find(|p| lower.starts_with(**p)) {
+            Some(p) => s = s[p.len()..].trim_start(),
+            None => return s.to_string(),
+        }
+    }
+}
+
 fn short_name(name: &str, email: &str) -> String {
     if name.trim().is_empty() {
         email.to_string()
@@ -107,10 +119,9 @@ pub(crate) fn suggestions(engine: &MailEngine, limit: usize) -> Result<Vec<BtSug
         out.push(BtSuggestion {
             key,
             kind: "termin".into(),
-            title: if row.subject.trim().is_empty() {
-                "Termin eintragen?".into()
-            } else {
-                format!("Termin eintragen? {}", row.subject.trim())
+            title: match clean_subject(&row.subject) {
+                s if s.is_empty() => "Termin eintragen?".into(),
+                s => format!("Termin eintragen: {s}"),
             },
             detail,
             message_id: row.id,
@@ -156,10 +167,9 @@ pub(crate) fn suggestions(engine: &MailEngine, limit: usize) -> Result<Vec<BtSug
                     format!("{days} Tagen")
                 }
             ),
-            detail: if row.subject.trim().is_empty() {
-                "(ohne Betreff)".into()
-            } else {
-                row.subject.trim().to_string()
+            detail: match clean_subject(&row.subject) {
+                s if s.is_empty() => "(ohne Betreff)".into(),
+                s => s,
             },
             message_id: row.id,
             action_label: "Antworten".into(),

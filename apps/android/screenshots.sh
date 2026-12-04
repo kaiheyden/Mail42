@@ -74,6 +74,8 @@ WAIT=6 shot bigthought --es view bigthought
 # Zuletzt: das Intro mitten im Rollen der Ziffern
 shot angeheftet --es view angeheftet --es theme light
 WAIT=7 shot verlauf --es view verlauf --es theme light
+WAIT=7 shot chat --es view chat --es theme light
+WAIT=7 shot chat-dunkel --es view chat --es theme dark
 WAIT=7 shot verlauf-offen --es view verlauf-offen --es theme light
 WAIT=5 shot anhang-suche --es view anhang-suche --es theme light
 WAIT=7 shot anhaenge --es view anhaenge --es theme light

@@ -3577,6 +3577,216 @@ impl MailEngine {
         Ok(out)
     }
 
+    /// Die Mailkette als Chat. `None`, wenn es keine Kette ist (Einzelmail, Newsletter) — dann
+    /// bleibt die normale Ansicht.
+    pub fn chat_view(&self, message_id: i64) -> Result<Option<ChatView>> {
+        const LONG: usize = 420;
+        let (own, own_names, members) = {
+            let s = self.store();
+            let row = s.message(message_id)?;
+            if row.is_newsletter || row.is_invoice || row.has_invite {
+                return Ok(None);
+            }
+            let own = s.own_addresses()?;
+            let own_names: std::collections::HashSet<String> = s
+                .accounts()?
+                .iter()
+                .map(|a| a.name.trim().to_lowercase())
+                .filter(|n| n.contains(' '))
+                .collect();
+            let rows: Vec<crate::store::MsgRow> = s
+                .list(&crate::store::MessageFilter::Everything, None, 3000)?
+                .into_iter()
+                .filter(|m| m.account_id == row.account_id)
+                .collect();
+            let threads = crate::threads::assign(&rows);
+            let mine = rows
+                .iter()
+                .position(|m| m.id == message_id)
+                .map(|i| threads[i].clone());
+            let mut members: Vec<crate::store::MsgRow> = match mine {
+                Some(t) => rows
+                    .iter()
+                    .zip(&threads)
+                    .filter(|(_, th)| **th == t)
+                    .map(|(m, _)| m.clone())
+                    .collect(),
+                None => vec![row.clone()],
+            };
+            members.sort_by_key(|m| m.date);
+            // Dieselbe Mail kann in mehreren Ordnern liegen (z. B. Gesendet und Eingang).
+            let mut seen = std::collections::HashSet::new();
+            members.retain(|m| {
+                m.message_id.trim().is_empty() || seen.insert(m.message_id.trim().to_lowercase())
+            });
+            let skip = members.len().saturating_sub(20);
+            (own, own_names, members.split_off(skip))
+        };
+        let is_me = |who: &str| {
+            let w = who.to_lowercase();
+            own.iter().any(|a| w.contains(a.as_str()))
+                || own_names.contains(crate::chat::short_name(who).to_lowercase().as_str())
+        };
+        let mut stored = vec![];
+        let mut quoted = vec![];
+        let mut reply_to = message_id;
+        for m in &members {
+            let text = match self.loaded(m.id) {
+                Ok((_, _, raw)) => mime::parse(&raw)
+                    .and_then(|p| p.body_text(0).map(|t| t.into_owned()))
+                    .unwrap_or_default(),
+                Err(_) => m.preview.clone(),
+            };
+            let mine = own.contains(&m.from_email.trim().to_lowercase());
+            if !mine {
+                reply_to = m.id;
+            }
+            if let Some(c) = crate::clean::split(&text) {
+                if !c.earlier.is_empty() {
+                    quoted = c.earlier;
+                }
+            }
+            stored.push(crate::chat::Said {
+                message_id: m.id,
+                who: if m.from_name.is_empty() {
+                    crate::chat::short_name(&m.from_email)
+                } else {
+                    m.from_name.clone()
+                },
+                mine,
+                at: m.date,
+                when: String::new(),
+                text: crate::chat::essence(&text),
+            });
+        }
+        let said = crate::chat::assemble(stored, quoted, is_me);
+        if said.len() < 2 {
+            return Ok(None);
+        }
+        let now = Local::now();
+        let mut last_day = String::new();
+        let mut others: Vec<String> = vec![];
+        let bubbles = said
+            .into_iter()
+            .map(|b| {
+                let day = if b.at > 0 {
+                    crate::format::chat_day(b.at, now)
+                } else {
+                    b.when
+                        .split(" um ")
+                        .next()
+                        .unwrap_or("")
+                        .trim()
+                        .trim_end_matches(',')
+                        .to_string()
+                };
+                let day_label = if day == last_day {
+                    String::new()
+                } else {
+                    day.clone()
+                };
+                last_day = day;
+                if !b.mine && !others.contains(&b.who) {
+                    others.push(b.who.clone());
+                }
+                let more = b.text.chars().count() > LONG;
+                let text = if more {
+                    let cut: String = b.text.chars().take(LONG - 20).collect();
+                    let end = cut.rfind([' ', '\n']).unwrap_or(cut.len());
+                    format!("{} …", cut[..end].trim_end())
+                } else {
+                    b.text.clone()
+                };
+                ChatBubble {
+                    message_id: b.message_id,
+                    who: b.who,
+                    mine: b.mine,
+                    text,
+                    full: b.text,
+                    more,
+                    time_label: if b.at > 0 {
+                        crate::format::clock(b.at)
+                    } else {
+                        b.when
+                            .split(" um ")
+                            .nth(1)
+                            .unwrap_or("")
+                            .trim()
+                            .trim_end_matches(" Uhr")
+                            .to_string()
+                    },
+                    day_label,
+                }
+            })
+            .collect();
+        let title = match others.len() {
+            0 => String::new(),
+            1 => others[0].clone(),
+            2 => format!("{}, {}", others[0], others[1]),
+            n => format!("{}, {} + {}", others[0], others[1], n - 2),
+        };
+        Ok(Some(ChatView {
+            bubbles,
+            reply_to,
+            title,
+        }))
+    }
+
+    /// Antwort aus dem Chat: eine ganz normale Mail an `reply_to` mit Anrede, dem Text, Signatur
+    /// und zitiertem Verlauf (der kommt beim Senden dazu). Nur der Entwurf, gesendet wird extra.
+    pub fn chat_reply(&self, reply_to: i64, text: String) -> Result<Draft> {
+        let text = text.trim().to_string();
+        if text.is_empty() {
+            return Err(Mail42Error::InvalidInput("Es steht noch nichts da.".into()));
+        }
+        let (row, own) = {
+            let s = self.store();
+            (s.message(reply_to)?, s.own_addresses()?)
+        };
+        // Anrede wie in der Kette üblich.
+        let mut own_openers = vec![];
+        let mut their_opener = None;
+        if let Some(view) = self.chat_view(reply_to)? {
+            for b in view.bubbles.iter().filter(|b| b.message_id != 0) {
+                if let Ok((m, _, raw)) = self.loaded(b.message_id) {
+                    let t = mime::parse(&raw)
+                        .and_then(|p| p.body_text(0).map(|t| t.into_owned()))
+                        .unwrap_or_default();
+                    if let Some(o) = crate::chat::first_line_opener(&t) {
+                        if own.contains(&m.from_email.trim().to_lowercase()) {
+                            own_openers.push(o);
+                        } else {
+                            their_opener = Some(o);
+                        }
+                    }
+                }
+            }
+        }
+        // Die eigene Anrede passt nur, wenn sie an dieselbe Person ging; sonst neu wählen.
+        let first = row
+            .from_name
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .to_lowercase();
+        own_openers.retain(|o| first.is_empty() || o.to_lowercase().contains(&first));
+        let name = if row.from_name.is_empty() {
+            row.from_email.clone()
+        } else {
+            row.from_name.clone()
+        };
+        let hello = crate::chat::salutation(&own_openers, their_opener.as_deref(), &name);
+        let mut d = self.reply_draft(reply_to, false)?;
+        let rest = d.body.trim_start_matches('\n').to_string();
+        let closing = if rest.trim().is_empty() {
+            "Viele Grüße\n".to_string()
+        } else {
+            rest
+        };
+        d.body = format!("{hello}\n\n{text}\n\n{closing}");
+        Ok(d)
+    }
+
     /// „Das bin ich“: eine weitere eigene Adresse (z. B. die private). Mails von ihr warnen nicht mehr.
     pub fn add_own_address(&self, email: String) -> Result<()> {
         let email = email.trim().to_lowercase();
@@ -6467,6 +6677,43 @@ mod tests {
         e.set_work_state(vec![mail.id], WorkState::Open).unwrap();
         assert_eq!(e.team_members().unwrap(), vec!["Simone Müller"]);
         assert!(e.assign_messages(vec![mail.id], "  ".into()).is_err());
+    }
+
+    #[test]
+    fn a_mail_chain_reads_like_a_chat() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let rows = e
+            .store()
+            .list(&crate::store::MessageFilter::Everything, None, 100)
+            .unwrap();
+        let id = rows
+            .iter()
+            .find(|m| m.subject == "Re: Wartungstermin Alarmanlage")
+            .unwrap()
+            .id;
+        let view = e.chat_view(id).unwrap().expect("Kette");
+        let texts: Vec<(&str, bool)> = view
+            .bubbles
+            .iter()
+            .map(|b| (b.full.as_str(), b.mine))
+            .collect();
+        assert_eq!(texts.len(), 3, "{texts:?}");
+        assert!(texts[0].0.starts_with("wann steht") && !texts[0].1);
+        assert!(texts[1].0.starts_with("wir würden") && texts[1].1);
+        assert!(texts[2].0.starts_with("der kommende Dienstag") && !texts[2].1);
+        assert_eq!(view.reply_to, id);
+        assert_eq!(view.title, "Markus Becker");
+        let d = e.chat_reply(id, "Ja, 7 Uhr passt.".into()).unwrap();
+        assert!(
+            d.body.starts_with("Hallo Markus,\n\nJa, 7 Uhr passt."),
+            "{}",
+            d.body
+        );
+        assert!(d.subject.to_lowercase().contains("wartungstermin"));
+        // Einzelmails und Newsletter bleiben normal.
+        let news = rows.iter().find(|m| m.is_newsletter).unwrap().id;
+        assert!(e.chat_view(news).unwrap().is_none());
     }
 
     #[test]

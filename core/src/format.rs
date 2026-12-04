@@ -59,6 +59,29 @@ pub(crate) fn long_date(ts: i64) -> String {
     )
 }
 
+/// Datumstrenner im Chat: „Heute“, „Gestern“, „Montag, 30. November“ (älter als ein Jahr mit Jahr).
+pub(crate) fn chat_day(ts: i64, now: DateTime<Local>) -> String {
+    let d = local(ts);
+    let days = (now.date_naive() - d.date_naive()).num_days();
+    match days {
+        i64::MIN..=0 => "Heute".into(),
+        1 => "Gestern".into(),
+        _ if d.year() == now.year() => format!(
+            "{}, {}. {}",
+            WEEKDAYS[d.weekday().num_days_from_monday() as usize],
+            d.day(),
+            MONTHS[d.month0() as usize]
+        ),
+        _ => format!("{}. {} {}", d.day(), MONTHS[d.month0() as usize], d.year()),
+    }
+}
+
+/// Uhrzeit: „14:32“.
+pub(crate) fn clock(ts: i64) -> String {
+    let d = local(ts);
+    format!("{:02}:{:02}", d.hour(), d.minute())
+}
+
 /// Zwischenüberschrift in der Liste: „Heute“, „Gestern“, „Diese Woche“, „Früher“.
 pub(crate) fn date_group(ts: i64, now: DateTime<Local>) -> String {
     let day = Local

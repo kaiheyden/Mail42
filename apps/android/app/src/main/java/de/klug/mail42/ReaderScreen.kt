@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -124,7 +125,10 @@ fun ReaderScreen(model: AppModel, id: Long) {
     var team by remember { mutableStateOf(false) }
     var summary by remember(id) { mutableStateOf<String?>(null) }
     // Antwortketten zeigt Mail42 aufgeräumt; „Original anzeigen“ im Menü schaltet um.
-    var original by remember(id) { mutableStateOf(false) }
+    var original by remember(id) { mutableStateOf(model.openOriginal == id).also { if (model.openOriginal == id) model.openOriginal = 0L } }
+    // Mailketten als Chat (Schalter in den Einstellungen); eigene Antworten erscheinen gleich als Blase.
+    var chat by remember(id) { mutableStateOf<de.klug.mail42.core.ChatView?>(null) }
+    val pending = remember(id) { androidx.compose.runtime.mutableStateListOf<String>() }
     // Anhänge speichern: erst den Zielordner wählen lassen, dann die gemerkten Anhänge dort ablegen.
     val pictures = remember(id) { androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.graphics.ImageBitmap>() }
     val thumbs = remember(id) { androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.graphics.ImageBitmap>() }
@@ -159,6 +163,10 @@ fun ReaderScreen(model: AppModel, id: Long) {
         }.onFailure { model.toast(it.message ?: "Die Mail ließ sich nicht öffnen"); model.back() }
     }
 
+    LaunchedEffect(id, model.chatView, reload) {
+        chat = if (model.chatView) Core.call { it.chatView(id) }.getOrNull() else null
+    }
+
     // Leisten aus- und einblenden: nach unten lesen blendet aus, hochwischen blendet ein.
     val scroll = rememberScrollState()
     var barsHidden by remember { mutableStateOf(false) }
@@ -181,6 +189,9 @@ fun ReaderScreen(model: AppModel, id: Long) {
     val older = if (at >= 0) rows.getOrNull(at + 1)?.id else null
 
     val d = detail
+    val c = chat?.takeIf { !original }
+    // Im Chat steht die neueste Nachricht unten: dorthin springen, sobald er da ist.
+    LaunchedEffect(c, pending.size) { if (c != null) { kotlinx.coroutines.delay(60); scroll.animateScrollTo(scroll.maxValue) } }
     // Inhalt blendet weich ein, sobald er da ist, statt hart aufzuspringen.
     val shown by androidx.compose.animation.core.animateFloatAsState(if (d == null) 0f else 1f, tween(240), label = "inhalt")
     BoxWithConstraints(Modifier.fillMaxSize().background(p.background)) {
@@ -220,7 +231,9 @@ fun ReaderScreen(model: AppModel, id: Long) {
             if (d != null) {
                 Column(Modifier.padding(horizontal = 18.dp)) {
                     T(d.subject.ifEmpty { "(kein Betreff)" }, size = 19f, weight = FontWeight.SemiBold, lineHeight = 25.sp, modifier = Modifier.padding(top = 2.dp))
-                    MailHead(model, id, d)
+                    if (c != null) {
+                        if (c.title.isNotEmpty()) T("Chat mit ${c.title}", size = 12.5f, color = p.text3, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+                    } else MailHead(model, id, d)
                     model.rows.firstOrNull { it.id == id }?.let { row ->
                         if (workLabel(row).isNotEmpty() || row.categories.isNotEmpty()) {
                             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -323,14 +336,16 @@ fun ReaderScreen(model: AppModel, id: Long) {
                         }
                     }
                 }
-                MailBody(
+                if (c != null) {
+                    ChatBubbles(c, pending) { mid -> if (mid == id) original = true else { model.openOriginal = mid; model.go(Screen.Reader(mid)) } }
+                } else MailBody(
                     if (!original && d.cleanDocument.isNotEmpty()) d.cleanDocument else d.htmlDocument,
                     Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 200.dp),
                     openAll = model.options.view == "verlauf-offen",
                 )
             }
-            if (d != null && model.settings?.aiEnabled == true) ReplyOptions(model, id, auto = model.aiAuto)
-            Spacer(Modifier.navigationBarsPadding().height(76.dp))
+            if (d != null && c == null && model.settings?.aiEnabled == true) ReplyOptions(model, id, auto = model.aiAuto)
+            Spacer(Modifier.navigationBarsPadding().imePadding().height(76.dp))
         }
 
         // Oben nur Zurück und „…“.
@@ -357,8 +372,13 @@ fun ReaderScreen(model: AppModel, id: Long) {
                     MenuItem("Verschieben …", Icons.Outlined.DriveFileMove) { more = false; moving = true }
                     MenuItem("Bearbeitung und Kategorie …", Icons.Outlined.Category) { more = false; team = true }
                     MenuItem("Als Termin …", Icons.Outlined.CalendarMonth) { more = false; model.eventFromMessage(id) }
-                    if (d?.cleanDocument?.isNotEmpty() == true) {
-                        MenuItem(if (original) "Aufgeräumt anzeigen" else "Original anzeigen", Icons.AutoMirrored.Outlined.Article) { more = false; original = !original }
+                    if (d?.cleanDocument?.isNotEmpty() == true || chat != null) {
+                        MenuItem(if (original) (if (chat != null) "Als Chat anzeigen" else "Aufgeräumt anzeigen") else "Original anzeigen", Icons.AutoMirrored.Outlined.Article) { more = false; original = !original }
+                    }
+                    if (c != null) {
+                        MenuItem("Archivieren", Icons.Outlined.Archive) { more = false; model.archive(listOf(id)); model.back() }
+                        MenuItem("Löschen", Icons.Outlined.Delete) { more = false; model.back(); model.deleteWithDust(listOf(id)) }
+                        MenuItem("Weiterleiten", Icons.AutoMirrored.Outlined.Forward) { more = false; model.forward(id) }
                     }
                     if ((d?.attachments?.size ?: 0) > 1) {
                         MenuItem("Alle Anhänge speichern", Icons.Outlined.Download) { more = false; save(d!!.attachments.indices.toList()) }
@@ -378,6 +398,12 @@ fun ReaderScreen(model: AppModel, id: Long) {
         // Die Statusleiste bleibt immer ruhig hinterlegt, auch wenn die obere Leiste weg ist.
         Box(Modifier.fillMaxWidth().background(p.background).windowInsetsTopHeight(WindowInsets.statusBars))
 
+        // Im Chat unten das Antwortfeld (bleibt immer stehen, wandert mit der Tastatur).
+        if (c != null) {
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(p.list).navigationBarsPadding().imePadding()) {
+                ChatInput(model, c.replyTo) { said -> pending.add(said) }
+            }
+        } else
         // Unten eine einzige Leiste: Archiv, Löschen, Antworten (hervorgehoben), Weiterleiten.
         Row(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().graphicsLayer { translationY = hide * size.height }

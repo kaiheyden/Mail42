@@ -12,6 +12,7 @@ mod ai;
 mod bt_calendar;
 mod bt_suggest;
 mod calendar;
+mod chat;
 mod clean;
 mod compose;
 mod contacts;

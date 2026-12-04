@@ -178,6 +178,7 @@ class AppModel : ViewModel() {
                 playful = runCatching { e.uiState("fun_mode") }.getOrDefault("") != "0"
                 showAccountName = runCatching { e.uiState("header_name") }.getOrDefault("") == "1"
                 showAddresses = runCatching { e.uiState("header_addresses") }.getOrDefault("") == "1"
+                chatView = runCatching { e.uiState("chat_view") }.getOrDefault("") != "0"
                 when (options.density) {
                     "compact" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.COMPACT))
                     "medium" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.MEDIUM))
@@ -245,8 +246,9 @@ class AppModel : ViewModel() {
                 refreshNow()
             }
             "anhang-suche" -> { stack.add(Screen.Mail); stack.add(Screen.Attachments) }
-            "verlauf", "verlauf-offen" -> {
-                // Bildschirmfoto: eine Antwortkette in der aufgeräumten Ansicht.
+            "verlauf", "verlauf-offen", "chat" -> {
+                // Bildschirmfoto: eine Antwortkette in der aufgeräumten Ansicht oder als Chat.
+                chatView = view == "chat"
                 stack.add(Screen.Mail)
                 val hit = rows.firstOrNull { r -> Core.call { it.messageDetail(r.id, false, false) }.getOrNull()?.cleanDocument?.isNotEmpty() == true }
                 hit?.let { stack.add(Screen.Reader(it.id)) }
@@ -689,6 +691,18 @@ class AppModel : ViewModel() {
     fun changeShowAddresses(on: Boolean) {
         showAddresses = on
         viewModelScope.launch { Core.quiet("Ansicht") { it.setUiState("header_addresses", if (on) "1" else "0") } }
+    }
+
+    /** Mailketten als Chat zeigen (auf dem Handy Standard an; UiState „chat_view“ = „0“ schaltet ab). */
+    var chatView by mutableStateOf(true)
+        private set
+
+    /** Diese Mail beim Öffnen im Original zeigen (langes Drücken auf eine Sprechblase). */
+    var openOriginal = 0L
+
+    fun changeChatView(on: Boolean) {
+        chatView = on
+        viewModelScope.launch { Core.quiet("Ansicht") { it.setUiState("chat_view", if (on) "1" else "0") } }
     }
 
     // ---------- Big Thought: Vollbild-Chat mit der KI ----------

@@ -1063,6 +1063,36 @@ pub struct VoiceSetup {
     pub hint: String,
 }
 
+/// Eine Sprechblase in der Chat-Ansicht einer Mailkette.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct ChatBubble {
+    /// Die gespeicherte Mail dazu, 0 = nur aus dem zitierten Verlauf bekannt.
+    pub message_id: i64,
+    /// Wer es geschrieben hat (Name), leer bei eigenen Blasen nicht nötig.
+    pub who: String,
+    /// Eigene Nachricht (rechts).
+    pub mine: bool,
+    /// Gekürzt, wenn lang; `more` sagt, ob es mehr gibt.
+    pub text: String,
+    /// Alles Gesagte (ohne Anrede, Gruß, Signatur, Zitate).
+    pub full: String,
+    pub more: bool,
+    /// „14:32“ oder, aus dem Zitat, „27.11.2026 um 09:14“.
+    pub time_label: String,
+    /// Datumstrenner: „Heute“, „Gestern“, „Montag, 30. November“. Leer = wie die Blase davor.
+    pub day_label: String,
+}
+
+/// Die Mailkette als Chat. Gesendet wird trotzdem eine normale Mail an `reply_to`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct ChatView {
+    pub bubbles: Vec<ChatBubble>,
+    /// Auf diese Mail antwortet das Feld unten.
+    pub reply_to: i64,
+    /// Mit wem man schreibt, z. B. „Markus Becker“ oder „Markus, Anna + 2“.
+    pub title: String,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct ReplyOption {
     /// Kurzer Name für den Knopf, z. B. „Termin bestätigen“.

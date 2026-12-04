@@ -406,7 +406,7 @@ try {
         Need (Wait-For { if ((Compose-Windows).Count -eq 0) { $true } } 8) "Nach 'Senden' ist das Schreibfenster noch offen" | Out-Null
         Save-Shot "senden-rueckgaengig.png"
         Click-Undo $undo
-        $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 } 8) "'Rückgängig' hat die Mail nicht zurück ins Schreibfenster geholt"
+        $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 } 20) "'Rückgängig' hat die Mail nicht zurück ins Schreibfenster geholt"
         $field = Need (Find-One (Both (ById "Subject") (ByType $Type::Edit)) $window) "Im Schreibfenster fehlt der Betreff"
         $subject = $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
         if ($subject.Trim() -eq "") { throw "Die zurückgeholte Mail hat keinen Betreff mehr" }

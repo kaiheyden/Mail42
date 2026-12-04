@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.withFrameNanos
 import de.klug.mail42.core.GameEnemy
+import de.klug.mail42.core.GamePowerUp
 import de.klug.mail42.core.GameSound
 import de.klug.mail42.core.GameSpec
 import kotlinx.coroutines.Dispatchers
@@ -86,64 +87,95 @@ import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.filled.LocalFireDepartment
 
+
 /**
- * „Keine Panik“: das versteckte Mini-Spiel hinter der 42. Ein Postschiff verteidigt den Posteingang gegen
- * galaktische Bürokraten. Texte, Figuren, Punkte und Töne kommen aus dem Kern (core/src/game.rs), Ablauf und
- * Zeichnung wie unter Windows und auf dem Mac. Fürs Telefon: quer, und gesteuert wird mit dem Finger –
- * wo der Finger liegt, fliegt das Schiff hin, und solange er liegt, wird gefeuert.
+ * „Keine Panik“: das versteckte Spiel hinter der 42. Ein Postschiff verteidigt den Posteingang gegen
+ * galaktische Bürokraten. Level für Level (jedes eine andere Abteilung) fliegen sie in Schleifen ein,
+ * stellen sich auf, stürzen sich in Bögen herab und werfen gezielt Formulare. Jedes vierte Level kommt
+ * ein Endgegner. Getroffene Gegner lassen manchmal Extras fallen (Fächer, Dauerfeuer, Schutz und der
+ * Unwahrscheinlichkeitsdrive, der alles in Petunien und Pottwale verwandelt). Schnelle Treffer
+ * hintereinander geben Kombos. Die Bestenliste bleibt auf dem Gerät.
+ * Texte, Figuren und Töne kommen aus dem Kern (core/src/game.rs).
  */
 class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Boolean = false) {
     enum class Mode { READY, PLAYING, OVER }
 
-    class Foe(val kind: GameEnemy, val col: Int, val row: Int) {
+    class Foe(val kind: GameEnemy, val col: Int, val row: Int, val boss: Boolean = false) {
         var x = 0.0; var y = 0.0
         var alive = true
-        /** 0 = in der Formation, 1 = Sturzflug, 2 = fliegt zurück an seinen Platz. */
-        var state = 0
+        /** 0 = in der Formation, 1 = Sturzflug, 2 = fliegt zurück, 3 = fliegt ein. */
+        var state = 3
         var t = 0.0
-        val w = 36.0; val h = 30.0
+        var hp = 1
+        var maxHp = 1
+        var flash = 0.0
+        var dir = 1.0
+        var startX = 0.0; var startY = 0.0
+        var fired = false
+        val w = if (boss) 132.0 else 36.0
+        val h = if (boss) 92.0 else 30.0
     }
 
     sealed interface Look {
         class Form(val label: String) : Look
         class Word(val word: String) : Look
         data object Towel : Look
+        class Power(val power: GamePowerUp) : Look
     }
 
-    class Drop(val look: Look, val w: Double, val h: Double, val vy: Double, val wiggle: Double = 0.0) {
-        var x = 0.0; var y = 0.0; var baseX = 0.0; var t = 0.0
+    class Drop(val look: Look, val w: Double, val h: Double, val vy: Double, val wiggle: Double = 0.0, val vx: Double = 0.0) {
+        var x = 0.0; var y = 0.0; var baseX = 0.0; var t = 0.0; var spin = 0.0
     }
 
-    class Shot(var x: Double, var y: Double) { val w = 12.0; val h = 18.0 }
-    class Floater(val text: String, val x: Double, var y: Double, var life: Double)
+    class Shot(var x: Double, var y: Double, val vx: Double = 0.0) { val w = 12.0; val h = 18.0 }
+    class Floater(val text: String, val x: Double, var y: Double, var life: Double, val big: Boolean = false, val color: Long = 0xFFF2F5FF)
     class Star(var x: Double, var y: Double, val speed: Double, val near: Boolean)
+    class Spark(var x: Double, var y: Double, var vx: Double, var vy: Double, var life: Double, val max: Double, val color: Long, val size: Double)
+
+    /** Ein Eintrag der Bestenliste. */
+    data class Score(val points: Int, val level: Int)
 
     companion object {
         const val SHIP_W = 48.0
         const val SHIP_H = 34.0
+        private val sparkColors = longArrayOf(0xFFFFE066, 0xFFFF6B6B, 0xFF8FB4FF, 0xFFFFFFFF, 0xFFB98CFF, 0xFF4DE0C3)
+
+        /** „120:3,88:2“ → Bestenliste. */
+        fun parseScores(s: String): List<Score> = s.split(',').mapNotNull { e ->
+            val (p, l) = e.split(':').let { it.getOrNull(0) to it.getOrNull(1) }
+            p?.toIntOrNull()?.let { Score(it, l?.toIntOrNull() ?: 1) }
+        }.sortedByDescending { it.points }.take(8)
+
+        fun formatScores(list: List<Score>) = list.joinToString(",") { "${it.points}:${it.level}" }
     }
 
     // Hochkant am Handy: schmaleres, höheres Feld, damit nichts winzig wird.
     val width = if (portrait) 660.0 else spec.fieldWidth.toDouble()
     val height = if (portrait) 1040.0 else spec.fieldHeight.toDouble()
     val playerY = height - 52
+    private val formationTop = if (portrait) 120.0 else 96.0
 
     var mode = Mode.READY
-
         private set
     var score = 0
         private set
     var best = 0
+    var scores: List<Score> = emptyList()
+    /** Platz des letzten Spiels in der Bestenliste (−1 = nicht drin). */
+    var lastRank = -1
+        private set
     var lives = spec.lives.toInt()
         private set
-    var wave = 0
+    var level = 0
         private set
+    val levelName get() = spec.levelNames.getOrNull((level - 1).mod(max(1, spec.levelNames.size))) ?: ""
     val foes = mutableListOf<Foe>()
     val shots = mutableListOf<Shot>()
     val drops = mutableListOf<Drop>()
     val towels = mutableListOf<Drop>()
     val floaters = mutableListOf<Floater>()
-    val stars = List(70) { i -> val near = i % 4 == 0; Star(Random.nextDouble(width), Random.nextDouble(height), if (near) 26.0 else 11.0, near) }
+    val sparks = mutableListOf<Spark>()
+    val stars = List(90) { i -> val near = i % 4 == 0; Star(Random.nextDouble(width), Random.nextDouble(height), if (near) 26.0 else 11.0, near) }
     var px = width / 2
         private set
     var time = 0.0
@@ -154,10 +186,32 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
         private set
     var messageLeft = 0.0
         private set
+    /** Große Einblendung in der Mitte (Level, Endgegner). */
+    var banner = ""
+        private set
+    var bannerSub = ""
+        private set
+    var bannerLeft = 0.0
+        private set
     var heading = spec.title
         private set
     var body = spec.subtitle
         private set
+    /** Wackeln des Bildes nach Treffern und Explosionen. */
+    var shake = 0.0
+        private set
+    /** Weißer Blitz (Endgegner besiegt). */
+    var flash = 0.0
+        private set
+    /** Sternenflug zwischen den Leveln. */
+    var warp = 0.0
+        private set
+    var combo = 0
+        private set
+    /** Laufende Extras: Art → Restzeit. */
+    val active = mutableMapOf<String, Double>()
+    fun has(kind: String) = (active[kind] ?: 0.0) > 0
+    val boss get() = foes.firstOrNull { it.boss && it.alive }
 
     /** Wohin der Finger das Schiff zieht (null = kein Finger auf dem Feld). */
     var target: Double? = null
@@ -165,8 +219,11 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
     private var fireQueued = false
     private var cooldown = 0.0
     private var overSince = 0.0
+    private var lastKill = -10.0
     private var fx = 0.0; private var fy = 0.0; private var fdir = 1.0
     private var diveTimer = 0.0; private var fireTimer = 0.0; private var towelTimer = 0.0; private var waveDelay = 0.0
+    private var bossTimer = 0.0; private var bossSpawn = 0.0
+    private val speedUp get() = 1 + (level - 1) * 0.11
 
     // ---------------------------------------------------------------- Bedienung
 
@@ -197,61 +254,121 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
     }
 
     fun start() {
-        foes.clear(); shots.clear(); drops.clear(); towels.clear(); floaters.clear()
+        foes.clear(); shots.clear(); drops.clear(); towels.clear(); floaters.clear(); sparks.clear(); active.clear()
         mode = Mode.PLAYING
         score = 0
         lives = spec.lives.toInt()
-        wave = 1
+        level = 0
+        combo = 0
         answered = false
         fireQueued = false
         cooldown = 0.3
         invulnerable = 1.2
         messageLeft = 0.0
+        lastRank = -1
         towelTimer = spec.towelSeconds.toDouble()
-        waveDelay = 0.0
         px = width / 2
-        buildFormation()
+        nextLevel()
+    }
+
+    /** Nur für Bildschirmfotos: gleich in ein bestimmtes Level springen, Schiff unverwundbar. */
+    fun demo(toLevel: Int, crazy: Boolean) {
+        start()
+        level = toLevel - 1
+        nextLevel()
+        lives = 5
+        active["spread"] = 30.0
+        active["shield"] = 30.0
+        if (crazy) active["improbable"] = 30.0
+        fireHeld = true
+    }
+
+    private fun nextLevel() {
+        level++
+        val bossLevel = spec.bossEvery.toInt() > 0 && level % spec.bossEvery.toInt() == 0
+        if (bossLevel) {
+            val name = spec.bossNames.getOrNull((level / spec.bossEvery.toInt() - 1).mod(max(1, spec.bossNames.size))) ?: ""
+            showBanner("LEVEL $level", spec.bossMessage.replace("{name}", name), 3.0)
+            buildBoss()
+        } else {
+            showBanner("LEVEL $level", levelName, 2.6)
+            buildFormation()
+        }
+        audio.play("wave")
     }
 
     private fun gameOver() {
         mode = Mode.OVER
         overSince = time
-        foes.clear(); shots.clear(); drops.clear(); towels.clear(); floaters.clear()
+        foes.clear(); shots.clear(); drops.clear(); towels.clear(); active.clear()
         target = null
         audio.play("over")
+        val entry = Score(score, level)
+        val list = (scores + entry).sortedByDescending { it.points }.take(8)
+        lastRank = if (score > 0) list.indexOfFirst { it === entry } else -1
+        scores = list
+        if (score > best) best = score
         heading = spec.overTitle
-        body = "${spec.overLines.randomOrNull() ?: ""}\n\n${spec.scoreLabel}  $score   ·   ${spec.bestLabel}  $best"
+        val record = if (lastRank == 0 && score > 0) "${spec.newRecordMessage}\n" else ""
+        body = "$record${spec.overLines.randomOrNull() ?: ""}\n\n${spec.scoreLabel}  $score   ·   LEVEL  $level"
         messageLeft = 0.0
+        bannerLeft = 0.0
     }
 
     private fun buildFormation() {
         foes.clear()
         fx = 0.0; fy = 0.0; fdir = 1.0
-        diveTimer = 4.0
+        diveTimer = 3.2
         fireTimer = 2.0
+        val cols = spec.columns.toInt()
+        val extra = min(2, (level - 1) / 3)
         var row = 0
+        var i = 0
         for (kind in spec.enemies) {
-            repeat(kind.rows.toInt()) {
-                for (col in 0 until spec.columns.toInt()) {
+            val rows = kind.rows.toInt() + if (kind.kind == "clerk") extra else 0
+            repeat(rows) {
+                for (col in 0 until cols) {
                     val f = Foe(kind, col, row)
-                    f.x = slotX(f); f.y = slotY(f)
+                    // Einflug in Schleifen, abwechselnd von links und rechts, einer nach dem anderen.
+                    val fromLeft = (row + col / (cols / 2 + 1)) % 2 == 0
+                    f.dir = if (fromLeft) 1.0 else -1.0
+                    f.startX = if (fromLeft) -40.0 else width + 40
+                    f.startY = height * (0.25 + 0.1 * (row % 3))
+                    f.t = -(i % (cols * 2)) * 0.09 - row / 2 * 0.6
+                    f.x = f.startX; f.y = f.startY
                     foes.add(f)
+                    i++
                 }
                 row++
             }
         }
     }
 
+    private fun buildBoss() {
+        foes.clear()
+        fx = 0.0; fy = 0.0
+        val chief = spec.enemies.firstOrNull { it.kind == "chief" } ?: spec.enemies.first()
+        val b = Foe(chief, 0, 0, boss = true)
+        b.maxHp = 36 + level * 5
+        b.hp = b.maxHp
+        b.x = width / 2; b.y = -120.0
+        b.state = 0
+        foes.add(b)
+        bossTimer = 2.4
+        bossSpawn = 5.0
+    }
+
     private fun slotX(f: Foe) = width / 2 - (spec.columns.toInt() - 1) * 31.0 + f.col * 62.0 + fx
-    private fun slotY(f: Foe) = 96 + f.row * 44.0 + fy + sin(time * 2 + f.col * 0.7) * 4
+    private fun slotY(f: Foe) = formationTop + f.row * 44.0 + fy + sin(time * 2 + f.col * 0.7) * 4
 
     /** Ein Bild weiter. */
     fun step(dt: Double) {
         if (dt <= 0) return
         time += dt
+        val starSpeed = 1 + warp * 14
         for (s in stars) {
-            s.y += s.speed * dt
-            if (s.y > height) s.y -= height
+            s.y += s.speed * dt * starSpeed
+            if (s.y > height) { s.y -= height; s.x = Random.nextDouble(width) }
         }
         if (mode == Mode.PLAYING) update(dt)
         val it = floaters.iterator()
@@ -261,7 +378,19 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
             f.y -= 30 * dt
             if (f.life <= 0) it.remove()
         }
+        val sp = sparks.iterator()
+        while (sp.hasNext()) {
+            val s = sp.next()
+            s.life -= dt
+            s.x += s.vx * dt; s.y += s.vy * dt
+            s.vx *= 0.97; s.vy = s.vy * 0.97 + 60 * dt
+            if (s.life <= 0) sp.remove()
+        }
         if (messageLeft > 0) messageLeft -= dt
+        if (bannerLeft > 0) bannerLeft -= dt
+        shake = max(0.0, shake - dt * 30)
+        flash = max(0.0, flash - dt * 2.5)
+        warp = if (mode == Mode.PLAYING && waveDelay > 0) min(1.0, warp + dt * 1.5) else max(0.0, warp - dt * 1.2)
     }
 
     private fun update(dt: Double) {
@@ -273,13 +402,18 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
         }
         px = px.coerceIn(30.0, width - 30)
         invulnerable -= dt
+        for (k in active.keys.toList()) active[k] = (active[k] ?: 0.0) - dt
+        if (time - lastKill > 1.1) combo = 0
 
         cooldown -= dt
+        val rapid = has("rapid")
         val fire = target != null || fireQueued || fireHeld
-        if (fire && cooldown <= 0 && shots.size < 3) {
+        if (fire && cooldown <= 0 && shots.size < (if (rapid) 14 else 4)) {
             fireQueued = false
-            cooldown = 0.28
-            shots.add(Shot(px, playerY - 26))
+            cooldown = if (rapid) 0.1 else 0.26
+            if (has("spread")) {
+                for (vx in listOf(-170.0, 0.0, 170.0)) shots.add(Shot(px, playerY - 26, vx))
+            } else shots.add(Shot(px, playerY - 26))
             audio.play("shoot")
         }
 
@@ -287,61 +421,85 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
         val si = shots.iterator()
         while (si.hasNext()) {
             val s = si.next()
-            s.y -= 540 * dt
-            val hit = foes.firstOrNull { it.alive && overlap(s.x, s.y, s.w, s.h, it.x, it.y, it.w, it.h) }
-            if (hit != null) kill(hit)
-            if (hit != null || s.y < -12) si.remove()
+            s.y -= 560 * dt
+            s.x += s.vx * dt
+            val hit = foes.firstOrNull { it.alive && it.state != 3 && overlap(s.x, s.y, s.w, s.h, it.x, it.y, it.w, it.h) }
+                ?: foes.firstOrNull { it.alive && it.state == 3 && it.t > 0 && overlap(s.x, s.y, s.w, s.h, it.x, it.y, it.w, it.h) }
+            if (hit != null) damage(hit, s.x, s.y)
+            if (hit != null || s.y < -12 || s.x < -20 || s.x > width + 20) si.remove()
         }
 
-        // Formation
         val living = foes.filter { it.alive }
         if (living.isEmpty()) {
             if (waveDelay <= 0) {
-                wave++
-                waveDelay = 1.6
-                showMessage(spec.waveMessage.replace("{n}", wave.toString()), 2.6)
-                audio.play("wave")
+                waveDelay = 2.0
+                drops.clear()
             } else {
                 waveDelay -= dt
-                if (waveDelay <= 0) buildFormation()
+                if (waveDelay <= 0) nextLevel()
             }
+        } else if (living.any { it.boss }) {
+            updateBoss(living.first { it.boss }, dt)
         } else {
             val minCol = living.minOf { it.col }
             val maxCol = living.maxOf { it.col }
-            val speed = (26 + wave * 7) * (1 + 1.6 * (1 - living.size.toDouble() / max(1, foes.size)))
+            val speed = (26 + level * 6) * (1 + 1.4 * (1 - living.size.toDouble() / max(1, foes.size)))
             fx += fdir * speed * dt
             val origin = width / 2 - (spec.columns.toInt() - 1) * 31.0 + fx
             if (fdir > 0 && origin + maxCol * 62 + 22 > width - 14) {
-                fdir = -1.0; fy += 12
+                fdir = -1.0; fy += 10
             } else if (fdir < 0 && origin + minCol * 62 - 22 < 14) {
-                fdir = 1.0; fy += 12
+                fdir = 1.0; fy += 10
             }
 
             diveTimer -= dt
             if (diveTimer <= 0) {
-                diveTimer = max(1.1, 3.4 - wave * 0.3) * (0.7 + Random.nextDouble(0.6))
-                foes.filter { it.alive && it.state == 0 }.randomOrNull()?.let { it.state = 1; it.t = 0.0 }
+                diveTimer = max(0.7, 3.0 - level * 0.28) * (0.6 + Random.nextDouble(0.7))
+                launchDive()
             }
             fireTimer -= dt
             if (fireTimer <= 0) {
-                fireTimer = max(0.5, 2.0 - wave * 0.16) * (0.6 + Random.nextDouble(0.8))
-                foes.filter { it.alive && it.y > 0 && it.y < 440 }.randomOrNull()?.let { dropFrom(it) }
+                fireTimer = max(0.35, 1.8 - level * 0.15) * (0.6 + Random.nextDouble(0.8))
+                foes.filter { it.alive && it.state == 0 && it.y < height * 0.6 }.randomOrNull()?.let { dropFrom(it, aimed = false) }
             }
         }
 
         var tooLow = false
         for (f in foes) {
-            if (!f.alive) continue
+            if (!f.alive || f.boss) continue
+            f.flash = max(0.0, f.flash - dt)
             when (f.state) {
+                3 -> {
+                    // Einflug: großer Bogen von der Seite, dann in die Lücke der Formation.
+                    f.t += dt
+                    if (f.t > 0) {
+                        val u = min(1.0, f.t / 1.7)
+                        val loopX = f.startX + f.dir * (width * 0.55) * sin(u * PI * 0.9)
+                        val loopY = f.startY - 120 * sin(u * PI) - u * 40
+                        val e = u * u * (3 - 2 * u)
+                        f.x = loopX * (1 - e) + slotX(f) * e
+                        f.y = loopY * (1 - e) + slotY(f) * e
+                        if (u >= 1) f.state = 0
+                    }
+                }
                 0 -> {
                     f.x = slotX(f); f.y = slotY(f)
-                    if (f.y > 478) tooLow = true
+                    if (f.y > playerY - 70) tooLow = true
                 }
                 1 -> {
+                    // Sturzflug: Schleife, dann in Wellen aufs Schiff zu; unterwegs ein gezieltes Formular.
                     f.t += dt
-                    f.y += (150 + wave * 12) * dt
-                    val toward = if (px > f.x) 1.0 else if (px < f.x) -1.0 else 0.0
-                    f.x += cos(f.t * 3.2) * 150 * dt + toward * 30 * dt
+                    val v = (170 + level * 14) * if (f.kind.kind == "poet") 0.85 else 1.0
+                    if (f.t < 0.7) {
+                        val a = f.t / 0.7 * PI * 1.3
+                        f.x = f.startX + f.dir * (1 - cos(a)) * 46
+                        f.y = f.startY - sin(a) * 46
+                    } else {
+                        f.y += v * dt
+                        val toward = (px - f.x).coerceIn(-1.0, 1.0)
+                        f.x += sin(f.t * 3.4) * 170 * dt * f.dir + toward * 60 * dt
+                        if (!f.fired && f.y > height * 0.35) { f.fired = true; dropFrom(f, aimed = true) }
+                    }
                     f.x = f.x.coerceIn(20.0, width - 20)
                     if (f.y > height + 30) { f.y = -30.0; f.state = 2 }
                 }
@@ -349,14 +507,17 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
                     val dx = slotX(f) - f.x
                     val dy = slotY(f) - f.y
                     val dist = sqrt(dx * dx + dy * dy)
-                    val stepLen = 240 * dt
+                    val stepLen = 260 * dt
                     if (dist <= stepLen) f.state = 0 else { f.x += dx / dist * stepLen; f.y += dy / dist * stepLen }
                 }
             }
-            if (f.state == 1 && invulnerable <= 0 && overlap(f.x, f.y, f.w, f.h, px, playerY, SHIP_W, SHIP_H)) {
-                f.y = -30.0; f.state = 2
-                hit()
-                if (mode != Mode.PLAYING) return
+            if ((f.state == 1 || f.state == 3) && overlap(f.x, f.y, f.w, f.h, px, playerY, SHIP_W, SHIP_H)) {
+                if (has("shield")) { damage(f, f.x, f.y, power = 99); continue }
+                if (invulnerable <= 0) {
+                    f.y = -30.0; f.state = 2
+                    hit()
+                    if (mode != Mode.PLAYING) return
+                }
             }
         }
         if (tooLow) {
@@ -365,14 +526,24 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
             if (mode != Mode.PLAYING) return
         }
 
-        // Formulare und Gedichte
+        // Formulare, Gedichte und Extras
         val di = drops.iterator()
         while (di.hasNext()) {
             val d = di.next()
             d.t += dt
             d.y += d.vy * dt
+            d.baseX += d.vx * dt
             d.x = d.baseX + sin(d.t * 5) * d.wiggle
-            val caught = invulnerable <= 0 && overlap(d.x, d.y, d.w, d.h, px, playerY, SHIP_W, SHIP_H)
+            d.spin += dt * 4
+            val near = overlap(d.x, d.y, d.w, d.h, px, playerY, SHIP_W, SHIP_H)
+            val look = d.look
+            if (look is Look.Power) {
+                if (near) { collect(look.power, d.x, d.y); di.remove(); continue }
+                if (d.y > height + 20) di.remove()
+                continue
+            }
+            if (near && has("shield")) { burst(d.x, d.y, 6, 0xFF4DE0C3); di.remove(); continue }
+            val caught = invulnerable <= 0 && near
             if (caught || d.y > height + 20) di.remove()
             if (caught) {
                 hit()
@@ -405,21 +576,122 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
         }
     }
 
-    private fun dropFrom(f: Foe) {
-        val word = spec.poemWords.randomOrNull()
-        val d = if (f.kind.kind == "poet" && word != null) {
-            Drop(Look.Word(word), max(20.0, word.length * 7.2), 16.0, 120.0 + wave * 10, 26.0)
+    /** Ein Abteilungsleiter stürzt sich mit zwei Sachbearbeitern als Begleitung herab, sonst einer allein. */
+    private fun launchDive() {
+        val ready = foes.filter { it.alive && it.state == 0 }
+        val lead = ready.randomOrNull() ?: return
+        val group = mutableListOf(lead)
+        if (lead.kind.kind == "chief" || lead.kind.kind == "poet") {
+            group += ready.filter { it !== lead && it.kind.kind == "clerk" && abs(it.col - lead.col) <= 1 }.take(2)
+        } else if (level >= 3 && Random.nextDouble() < 0.4) {
+            ready.filter { it !== lead && it.row == lead.row && abs(it.col - lead.col) == 1 }.firstOrNull()?.let { group += it }
+        }
+        val dir = if (lead.x < width / 2) 1.0 else -1.0
+        group.forEachIndexed { i, f ->
+            f.state = 1; f.t = -i * 0.12; f.dir = dir; f.fired = level < 2 && i > 0
+            f.startX = f.x; f.startY = f.y
+        }
+    }
+
+    private fun updateBoss(b: Foe, dt: Double) {
+        b.t += dt
+        b.flash = max(0.0, b.flash - dt)
+        val targetY = formationTop + 70
+        if (b.y < targetY - 1 && b.t < 3) {
+            b.y += (targetY - b.y) * min(1.0, dt * 2.2)
         } else {
-            Drop(Look.Form(spec.formLabels.randomOrNull() ?: ""), 30.0, 18.0, 150.0 + wave * 14)
+            b.x = width / 2 + sin(b.t * (0.7 + level * 0.02)) * (width / 2 - 100)
+            b.y = targetY + sin(b.t * 1.9) * 24
+        }
+        bossTimer -= dt
+        if (bossTimer <= 0) {
+            // Fächer aus Formularen, mit wenig Leben dichter und schneller.
+            val angry = b.hp < b.maxHp / 2
+            bossTimer = if (angry) 1.0 else 1.5
+            val n = if (angry) 7 else 5
+            for (k in 0 until n) {
+                val vx = (k - (n - 1) / 2.0) * 70
+                drops.add(Drop(Look.Form(spec.formLabels.randomOrNull() ?: ""), 30.0, 18.0, 170.0 + level * 8, 0.0, vx).apply {
+                    baseX = b.x; x = b.x; y = b.y + 40
+                })
+            }
+            if (b.t > 3) b.y += 0.0
+        }
+        bossSpawn -= dt
+        if (bossSpawn <= 0) {
+            bossSpawn = 5.5
+            val clerk = spec.enemies.firstOrNull { it.kind == "clerk" } ?: spec.enemies.last()
+            for (side in listOf(-1.0, 1.0)) {
+                foes.add(Foe(clerk, 0, 0).apply {
+                    x = b.x + side * 50; y = b.y + 30; state = 1; t = 0.7; dir = side; startX = x; startY = y
+                })
+            }
+        }
+        if (overlap(b.x, b.y, b.w, b.h, px, playerY, SHIP_W, SHIP_H) && invulnerable <= 0 && !has("shield")) hit()
+    }
+
+    private fun dropFrom(f: Foe, aimed: Boolean) {
+        val word = spec.poemWords.randomOrNull()
+        val speed = 150.0 + level * 12
+        val d = if (f.kind.kind == "poet" && word != null) {
+            Drop(Look.Word(word), max(20.0, word.length * 7.2), 16.0, 120.0 + level * 9, 26.0)
+        } else {
+            // Gezielt: Das Formular fliegt dahin, wo das Schiff gerade ist.
+            val vx = if (aimed) ((px - f.x) / max(1.0, (playerY - f.y) / speed)).coerceIn(-160.0, 160.0) else 0.0
+            Drop(Look.Form(spec.formLabels.randomOrNull() ?: ""), 30.0, 18.0, speed, 0.0, vx)
         }
         d.baseX = f.x; d.x = f.x; d.y = f.y + 20
         drops.add(d)
     }
 
-    private fun kill(f: Foe) {
+    private fun damage(f: Foe, x: Double, y: Double, power: Int = 1) {
+        f.hp -= power
+        f.flash = 0.08
+        if (f.hp > 0) {
+            burst(x, y, 3, 0xFFFFE066)
+            return
+        }
         f.alive = false
-        addScore(f.kind.points.toInt() * if (f.state == 1) 2 else 1, f.x, f.y)
+        if (time - lastKill < 1.1) combo++ else combo = 1
+        lastKill = time
+        val mult = min(5, max(1, combo - 1))
+        val base = if (f.boss) 50 + level * 5 else f.kind.points.toInt() * if (f.state == 1) 2 else 1
+        val improbable = has("improbable")
+        addScore(base * mult * (if (improbable) 2 else 1), f.x, f.y)
+        if (combo >= 3 && combo % 2 == 1) showMessage(spec.comboMessage.replace("{n}", mult.toString()), 1.2)
+        burst(f.x, f.y, if (f.boss) 90 else 16, null)
+        shake = if (f.boss) 22.0 else max(shake, 4.0)
         audio.play("hit")
+        if (f.boss) {
+            flash = 1.0
+            showBanner("BUMM!", spec.bossDownMessage, 2.6)
+            repeat(2) { dropPower(f.x + (it * 2 - 1) * 40, f.y) }
+        } else if (Random.nextDouble() < 0.07 + min(0.05, level * 0.005)) {
+            dropPower(f.x, f.y)
+        }
+    }
+
+    private fun dropPower(x: Double, y: Double) {
+        val p = spec.powerUps.randomOrNull() ?: return
+        drops.add(Drop(Look.Power(p), 30.0, 30.0, 95.0, 22.0).apply { baseX = x; this.x = x; this.y = y })
+    }
+
+    private fun collect(p: GamePowerUp, x: Double, y: Double) {
+        active[p.kind] = p.seconds.toDouble()
+        showMessage(p.message, 2.4)
+        burst(x, y, 24, hexLong(p.color))
+        audio.play("towel")
+        if (p.kind == "improbable") { flash = 0.6; shake = 10.0 }
+    }
+
+    private fun burst(x: Double, y: Double, n: Int, color: Long?) {
+        repeat(n) {
+            val a = Random.nextDouble(PI * 2)
+            val v = 60 + Random.nextDouble(if (n > 40) 420.0 else 220.0)
+            val life = 0.35 + Random.nextDouble(if (n > 40) 1.1 else 0.5)
+            sparks.add(Spark(x, y, cos(a) * v, sin(a) * v, life, life, color ?: sparkColors.random(), 1.5 + Random.nextDouble(2.5)))
+        }
+        if (sparks.size > 600) repeat(sparks.size - 600) { sparks.removeAt(0) }
     }
 
     private fun addScore(points: Int, x: Double, y: Double) {
@@ -432,13 +704,18 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
             score += points
         }
         if (score > best) best = score
-        floaters.add(Floater("+$points", x, y, 0.7))
+        floaters.add(Floater("+$points", x, y, 0.7, big = points >= 10, color = if (points >= 10) 0xFFFFE066 else 0xFFF2F5FF))
     }
 
     private fun hit(force: Boolean = false) {
         if (invulnerable > 0 && !force) return
+        if (has("shield") && !force) return
         lives--
         drops.clear()
+        shake = 16.0
+        burst(px, playerY, 30, 0xFFFF6B6B)
+        combo = 0
+        active.clear()
         if (lives <= 0) {
             gameOver()
             return
@@ -453,9 +730,16 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
         messageLeft = seconds
     }
 
+    private fun showBanner(title: String, sub: String, seconds: Double) {
+        banner = title; bannerSub = sub; bannerLeft = seconds
+    }
+
     private fun overlap(ax: Double, ay: Double, aw: Double, ah: Double, bx: Double, by: Double, bw: Double, bh: Double) =
         abs(ax - bx) < (aw + bw) / 2 - 3 && abs(ay - by) < (ah + bh) / 2 - 3
+
+    private fun hexLong(s: String): Long = runCatching { 0xFF000000 or s.trimStart('#').toLong(16) }.getOrDefault(0xFFFFFFFF)
 }
+
 
 private val textColor = Color(0xFFF2F5FF)
 private val dimColor = Color(0xFF8E9BC4)
@@ -463,7 +747,7 @@ private val accentColor = Color(0xFF8FB4FF)
 private val darkColor = Color(0xFF141A2C)
 
 @Composable
-fun GameScreen(onClose: () -> Unit) {
+fun GameScreen(demo: String = "", onClose: () -> Unit) {
     val spec = remember { Core.e.game() }
     val audio = remember { GameAudio(spec.sounds) }
     val portrait = androidx.compose.ui.platform.LocalConfiguration.current.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -477,11 +761,18 @@ fun GameScreen(onClose: () -> Unit) {
 
     LaunchedEffect(model) {
         val stored = withContext(Dispatchers.IO) {
-            runCatching { Core.e.uiState("game_highscore") to Core.e.uiState("game_sound") }.getOrDefault("" to "")
+            runCatching { Triple(Core.e.uiState("game_highscore"), Core.e.uiState("game_sound"), Core.e.uiState("game_scores")) }.getOrDefault(Triple("", "", ""))
         }
-        model.best = stored.first.toIntOrNull() ?: 0
+        model.scores = GameModel.parseScores(stored.third)
+        model.best = max(stored.first.toIntOrNull() ?: 0, model.scores.firstOrNull()?.points ?: 0)
         soundOn.value = stored.second != "0"
         audio.enabled = soundOn.value
+        // Bildschirmfotos: mitten im Spiel (Endgegner oder Unwahrscheinlichkeitsdrive).
+        if (demo == "spiel-boss" || demo == "spiel-wahnsinn") {
+            audio.enabled = false
+            model.demo(if (demo == "spiel-boss") 4 else 2, crazy = demo == "spiel-wahnsinn")
+            repeat(if (demo == "spiel-boss") 260 else 200) { model.step(1 / 60.0) }
+        }
         var last = withFrameNanos { it }
         while (true) {
             withFrameNanos { now ->
@@ -495,7 +786,8 @@ fun GameScreen(onClose: () -> Unit) {
     fun close() {
         audio.stop()
         val best = model.best.toString()
-        scope.launch { Core.quiet("Rekord") { it.setUiState("game_highscore", best) } }
+        val list = GameModel.formatScores(model.scores)
+        scope.launch { Core.quiet("Rekord") { it.setUiState("game_highscore", best); it.setUiState("game_scores", list) } }
         onClose()
     }
 
@@ -503,7 +795,8 @@ fun GameScreen(onClose: () -> Unit) {
         onDispose {
             audio.release()
             val best = model.best.toString()
-            Thread { runCatching { Core.e.setUiState("game_highscore", best) } }.start()
+            val list = GameModel.formatScores(model.scores)
+            Thread { runCatching { Core.e.setUiState("game_highscore", best); Core.e.setUiState("game_scores", list) } }.start()
         }
     }
     BackHandler { close() }
@@ -658,57 +951,206 @@ private fun DrawScope.text(
     drawText(layout, topLeft = Offset(center.x - layout.size.width / 2f, center.y - layout.size.height / 2f), alpha = alpha)
 }
 
+
 private fun DrawScope.drawField(m: GameModel, measurer: TextMeasurer) {
-    val star = Color(0xFFDDE6FF)
-    for (s in m.stars) {
-        val r = if (s.near) 1.2f else 0.7f
-        drawCircle(star.copy(alpha = if (s.near) 0.8f else 0.4f), r, Offset(s.x.toFloat(), s.y.toFloat()))
+    val w = m.width.toFloat()
+    val crazy = m.has("improbable")
+    // Unwahrscheinlichkeitsfeld: der Himmel schimmert in wechselnden Farben.
+    if (crazy) {
+        val hue = ((m.time * 90) % 360).toFloat()
+        drawRect(Color.hsv(hue, 0.55f, 0.22f), size = Size(w, m.height.toFloat()))
     }
-    for (f in m.foes) if (f.alive) enemy(f.kind, Offset((f.x - f.w / 2).toFloat(), (f.y - f.h / 2).toFloat()))
-    for (d in m.drops + m.towels) {
-        val o = Offset((d.x - d.w / 2).toFloat(), (d.y - d.h / 2).toFloat())
-        when (val look = d.look) {
-            is GameModel.Look.Form -> form(measurer, look.label, o)
-            is GameModel.Look.Word -> text(measurer, look.word, Offset(d.x.toFloat(), d.y.toFloat()), 13f, Color(0xFFD9B8F5), italic = true)
-            GameModel.Look.Towel -> towel(o, Size(d.w.toFloat(), d.h.toFloat()))
+    val sx = if (m.shake > 0) (Random.nextDouble(-1.0, 1.0) * m.shake).toFloat() else 0f
+    val sy = if (m.shake > 0) (Random.nextDouble(-1.0, 1.0) * m.shake).toFloat() else 0f
+    translate(sx, sy) {
+        val star = Color(0xFFDDE6FF)
+        for (s in m.stars) {
+            val r = if (s.near) 1.2f else 0.7f
+            val o = Offset(s.x.toFloat(), s.y.toFloat())
+            if (m.warp > 0.05) {
+                val len = (s.speed * m.warp * 1.6).toFloat()
+                drawLine(star.copy(alpha = if (s.near) 0.85f else 0.45f), o, Offset(o.x, o.y - len), strokeWidth = r * 1.4f)
+            } else drawCircle(star.copy(alpha = if (s.near) 0.8f else 0.4f), r, o)
         }
+        for (f in m.foes) {
+            if (!f.alive) continue
+            if (f.boss) {
+                boss(f, m.time, measurer)
+                continue
+            }
+            val o = Offset((f.x - f.w / 2).toFloat(), (f.y - f.h / 2).toFloat())
+            if (crazy) {
+                val thing = m.spec.improbableThings.getOrNull((f.col + f.row) % max(1, m.spec.improbableThings.size)) ?: ""
+                improbable(thing, Offset(f.x.toFloat(), f.y.toFloat()), m.time + f.col)
+            } else {
+                // Im Sturzflug drehen sie sich leicht in die Flugrichtung.
+                val tilt = if (f.state == 1 || f.state == 3) (sin(f.t * 3.4) * 18).toFloat() else 0f
+                withTransform({ rotate(tilt, Offset(f.x.toFloat(), f.y.toFloat())) }) { enemy(f.kind, o) }
+            }
+            if (f.flash > 0) drawOval(Color.White.copy(alpha = 0.7f), Offset(o.x + 3, o.y + 5), Size(30f, 23f))
+        }
+        for (d in m.drops + m.towels) {
+            val o = Offset((d.x - d.w / 2).toFloat(), (d.y - d.h / 2).toFloat())
+            when (val look = d.look) {
+                is GameModel.Look.Form -> withTransform({ rotate((sin(d.spin) * 14).toFloat(), Offset(d.x.toFloat(), d.y.toFloat())) }) { form(measurer, look.label, o) }
+                is GameModel.Look.Word -> text(measurer, look.word, Offset(d.x.toFloat(), d.y.toFloat()), 13f, Color(0xFFD9B8F5), italic = true)
+                GameModel.Look.Towel -> towel(o, Size(d.w.toFloat(), d.h.toFloat()))
+                is GameModel.Look.Power -> power(look.power, Offset(d.x.toFloat(), d.y.toFloat()), m.time, measurer)
+            }
+        }
+        val shotColor = if (m.has("rapid")) Color(0xFFFFC34D) else if (m.has("spread")) Color(0xFFFF5FA2) else accentColor
+        for (s in m.shots) text(measurer, "@", Offset(s.x.toFloat(), s.y.toFloat()), 16f, shotColor, FontWeight.SemiBold)
+        for (s in m.sparks) {
+            val a = (s.life / s.max).toFloat().coerceIn(0f, 1f)
+            drawCircle(Color(s.color).copy(alpha = a), s.size.toFloat(), Offset(s.x.toFloat(), s.y.toFloat()))
+        }
+        if (m.mode == GameModel.Mode.PLAYING) {
+            val blink = m.invulnerable > 0 && (m.time * 10).toInt() % 2 == 0
+            val shipO = Offset((m.px - GameModel.SHIP_W / 2).toFloat(), (m.playerY - GameModel.SHIP_H / 2).toFloat())
+            ship(shipO, if (blink) 0.35f else 1f, m.time)
+            if (m.has("shield")) {
+                val pulse = (0.5 + 0.3 * sin(m.time * 8)).toFloat()
+                drawCircle(Color(0xFF4DE0C3).copy(alpha = pulse * 0.35f), 42f, Offset(m.px.toFloat(), m.playerY.toFloat()))
+                drawCircle(Color(0xFF4DE0C3).copy(alpha = pulse), 42f, Offset(m.px.toFloat(), m.playerY.toFloat()), style = Stroke(2f))
+            }
+        }
+        for (f in m.floaters) text(measurer, f.text, Offset(f.x.toFloat(), f.y.toFloat()), if (f.big) 17f else 13f, Color(f.color), FontWeight.SemiBold, alpha = (f.life / 0.7).toFloat().coerceIn(0f, 1f))
     }
-    for (s in m.shots) text(measurer, "@", Offset(s.x.toFloat(), s.y.toFloat()), 16f, accentColor, FontWeight.SemiBold)
-    if (m.mode == GameModel.Mode.PLAYING) {
-        val blink = m.invulnerable > 0 && (m.time * 10).toInt() % 2 == 0
-        ship(Offset((m.px - GameModel.SHIP_W / 2).toFloat(), (m.playerY - GameModel.SHIP_H / 2).toFloat()), if (blink) 0.35f else 1f)
-    }
-    for (f in m.floaters) text(measurer, f.text, Offset(f.x.toFloat(), f.y.toFloat()), 13f, weight = FontWeight.SemiBold, alpha = (f.life / 0.7).toFloat().coerceIn(0f, 1f))
+    if (m.flash > 0) drawRect(Color.White.copy(alpha = (m.flash * 0.7).toFloat().coerceIn(0f, 1f)), size = Size(w, m.height.toFloat()))
 
     // Anzeige oben
-    val w = m.width.toFloat()
     text(measurer, "${m.spec.scoreLabel}  ${m.score}", Offset(80f, 24f), 13f, weight = FontWeight.SemiBold)
-    text(measurer, "${m.spec.bestLabel}  ${m.best}", Offset(w / 2, 24f), 13f, dimColor, FontWeight.SemiBold)
-    text(measurer, m.spec.livesLabel, Offset(w - 120f - m.lives * 11f, 24f), 13f, dimColor, FontWeight.SemiBold)
+    text(measurer, if (m.mode == GameModel.Mode.PLAYING) "LEVEL ${m.level}" else "${m.spec.bestLabel}  ${m.best}", Offset(w / 2, 24f), 13f, dimColor, FontWeight.SemiBold)
     for (i in 0 until max(0, m.lives)) towel(Offset(w - 40f - i * 22f, 18f), Size(18f, 12f))
+    // Laufende Extras als kleine Balken unter der Anzeige
+    var ex = 20f
+    for (p in m.spec.powerUps) {
+        val left = m.active[p.kind] ?: 0.0
+        if (left <= 0) continue
+        val c = hex(p.color)
+        drawRoundRect(c.copy(alpha = 0.25f), Offset(ex, 40f), Size(90f, 6f), CornerRadius(3f))
+        drawRoundRect(c, Offset(ex, 40f), Size((90 * (left / p.seconds.toDouble())).toFloat().coerceIn(0f, 90f), 6f), CornerRadius(3f))
+        ex += 100f
+    }
+    if (m.combo >= 3 && m.mode == GameModel.Mode.PLAYING) {
+        text(measurer, "x${min(5, m.combo - 1)}", Offset(w - 40f, 50f), 18f, Color(0xFFFFE066), FontWeight.Bold)
+    }
     if (m.messageLeft > 0) {
-        text(measurer, m.message, Offset(w / 2, 58f), 15f, alpha = (m.messageLeft / 0.4).toFloat().coerceIn(0f, 1f))
+        text(measurer, m.message, Offset(w / 2, 70f), 15f, width = w - 60f, alpha = (m.messageLeft / 0.4).toFloat().coerceIn(0f, 1f))
+    }
+    if (m.bannerLeft > 0 && m.mode == GameModel.Mode.PLAYING) {
+        val a = min(1.0, min(m.bannerLeft / 0.5, 1.0)).toFloat()
+        val zoom = (1 + max(0.0, m.bannerLeft - 2.2) * 0.6).toFloat()
+        withTransform({ scale(zoom, zoom, Offset(w / 2, m.height.toFloat() * 0.45f)) }) {
+            text(measurer, m.banner, Offset(w / 2, m.height.toFloat() * 0.42f), 44f, Color(0xFFFFE066), FontWeight.Bold, alpha = a, spacing = 4f)
+        }
+        text(measurer, m.bannerSub, Offset(w / 2, m.height.toFloat() * 0.42f + 46f), 17f, textColor, FontWeight.SemiBold, width = w - 80f, alpha = a)
     }
 
-    // Tafel vor dem Start und nach dem Ende
+    // Tafel vor dem Start und nach dem Ende, mit Bestenliste
     if (m.mode != GameModel.Mode.PLAYING) {
-        drawRoundRect(Color(0xE0070A14), Offset(w / 2 - 320, 130f), Size(640f, 340f), CornerRadius(14f))
-        text(measurer, m.heading, Offset(w / 2, 180f), 40f, weight = FontWeight.Bold, spacing = 3f)
-        text(measurer, m.body, Offset(w / 2, 250f), 16f, Color(0xFFC9D3F2), width = 540f)
+        val top = 110f
+        val boardH = 520f
+        drawRoundRect(Color(0xE6070A14), Offset(w / 2 - 300, top), Size(600f, boardH), CornerRadius(16f))
+        drawRoundRect(accentColor.copy(alpha = 0.3f), Offset(w / 2 - 300, top), Size(600f, boardH), CornerRadius(16f), style = Stroke(1.5f))
+        text(measurer, m.heading, Offset(w / 2, top + 48f), 38f, weight = FontWeight.Bold, spacing = 3f)
+        text(measurer, m.body, Offset(w / 2, top + 120f), 15f, Color(0xFFC9D3F2), width = 520f)
+        var y = top + 190f
         if (m.mode == GameModel.Mode.READY) {
             val n = m.spec.enemies.size
             m.spec.enemies.forEachIndexed { i, e ->
-                val cx = w / 2 + (i - (n - 1) / 2f) * 180f
-                enemy(e, Offset(cx - 18f, 318f))
-                text(measurer, "${e.name}  ·  ${e.points}", Offset(cx, 368f), 12f, dimColor)
+                val cx = w / 2 + (i - (n - 1) / 2f) * 170f
+                withTransform({ rotate((sin(m.time * 3 + i) * 10).toFloat(), Offset(cx, y + 15f)) }) { enemy(e, Offset(cx - 18f, y)) }
+                text(measurer, "${e.name}  ·  ${e.points}", Offset(cx, y + 48f), 12f, dimColor)
             }
-            val pulse = (0.55 + 0.45 * sin(m.time * 4)).toFloat()
-            text(measurer, "Keine Panik. Zum Starten tippen.", Offset(w / 2, 420f), 16f, accentColor, FontWeight.SemiBold, alpha = pulse)
-        } else {
-            text(measurer, "Tippen für eine neue Runde", Offset(w / 2, 420f), 16f, accentColor, FontWeight.SemiBold)
+            y += 80f
+        }
+        text(measurer, m.spec.highscoreTitle, Offset(w / 2, y + 10f), 13f, accentColor, FontWeight.Bold, spacing = 3f)
+        y += 34f
+        if (m.scores.isEmpty()) {
+            text(measurer, "Noch leer. Das ändert sich gleich.", Offset(w / 2, y + 6f), 13f, dimColor)
+            y += 30f
+        }
+        m.scores.take(if (m.mode == GameModel.Mode.READY) 5 else 8).forEachIndexed { i, s ->
+            val mine = m.mode == GameModel.Mode.OVER && i == m.lastRank
+            val c = if (mine) Color(0xFFFFE066) else if (i == 0) textColor else Color(0xFFC9D3F2)
+            text(measurer, "${i + 1}.", Offset(w / 2 - 150f, y), 14f, c, FontWeight.SemiBold)
+            text(measurer, "${s.points}", Offset(w / 2 - 30f, y), 14f, c, FontWeight.SemiBold)
+            text(measurer, "Level ${s.level}", Offset(w / 2 + 110f, y), 13f, if (mine) c else dimColor)
+            y += 24f
+        }
+        val pulse = (0.55 + 0.45 * sin(m.time * 4)).toFloat()
+        val prompt = if (m.mode == GameModel.Mode.READY) "Keine Panik. Zum Starten tippen." else "Tippen für eine neue Runde"
+        text(measurer, prompt, Offset(w / 2, top + boardH - 30f), 16f, accentColor, FontWeight.SemiBold, alpha = pulse)
+    }
+}
+
+/** Der Endgegner: ein riesiger Abteilungsleiter mit Lebensbalken und Namen. */
+private fun DrawScope.boss(f: GameModel.Foe, time: Double, measurer: TextMeasurer) {
+    val s = 3.4f
+    val cx = f.x.toFloat(); val cy = f.y.toFloat()
+    val angry = f.hp < f.maxHp / 2
+    drawCircle(Brush.radialGradient(listOf((if (angry) Color(0xFFFF3B4E) else Color(0xFFE0A64B)).copy(alpha = 0.35f), Color.Transparent), center = Offset(cx, cy), radius = 110f), 110f, Offset(cx, cy))
+    withTransform({
+        rotate((sin(time * 2.2) * if (angry) 9 else 4).toFloat(), Offset(cx, cy))
+        scale(s, s, Offset(cx, cy))
+    }) {
+        enemy(f.kind, Offset(cx - 18f, cy - 15f))
+    }
+    if (f.flash > 0) drawCircle(Color.White.copy(alpha = 0.45f), 52f, Offset(cx, cy))
+    val barW = 160f
+    val frac = (f.hp.toFloat() / f.maxHp).coerceIn(0f, 1f)
+    drawRoundRect(Color(0x55FFFFFF), Offset(cx - barW / 2, cy - 78f), Size(barW, 7f), CornerRadius(3.5f))
+    drawRoundRect(if (angry) Color(0xFFFF3B4E) else Color(0xFFFFC34D), Offset(cx - barW / 2, cy - 78f), Size(barW * frac, 7f), CornerRadius(3.5f))
+}
+
+/** Ein Extra: leuchtende Kapsel mit Anfangsbuchstaben. */
+private fun DrawScope.power(p: GamePowerUp, c: Offset, time: Double, measurer: TextMeasurer) {
+    val color = hex(p.color)
+    val pulse = (1 + 0.12 * sin(time * 9)).toFloat()
+    drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.55f), Color.Transparent), center = c, radius = 30f * pulse), 30f * pulse, c)
+    drawCircle(color, 14f * pulse, c)
+    drawCircle(Color.White.copy(alpha = 0.8f), 14f * pulse, c, style = Stroke(2f))
+    text(measurer, p.name.take(1), c, 14f, darkColor, FontWeight.Bold)
+}
+
+/** Was im Unwahrscheinlichkeitsfeld aus einem Gegner wird. */
+private fun DrawScope.improbable(thing: String, c: Offset, time: Double) {
+    val hue = ((time * 120) % 360).toFloat()
+    val col = Color.hsv(hue, 0.6f, 1f)
+    when (thing) {
+        "Petunie" -> {
+            rect(c, -7f, 4f, 14f, 10f, Color(0xFFB5651D), 2f)
+            for (k in 0 until 5) {
+                val a = k * 2 * PI / 5 + time * 2
+                drawCircle(col, 5f, Offset(c.x + (cos(a) * 7).toFloat(), c.y - 6 + (sin(a) * 7).toFloat()))
+            }
+            drawCircle(Color(0xFFFFE066), 3f, Offset(c.x, c.y - 6))
+        }
+        "Pottwal" -> {
+            drawOval(Color(0xFF6C8EBF), Offset(c.x - 18, c.y - 9), Size(36f, 18f))
+            val tail = Path().apply { moveTo(c.x + 16, c.y); lineTo(c.x + 24, c.y - 8); lineTo(c.x + 24, c.y + 8); close() }
+            drawPath(tail, Color(0xFF6C8EBF))
+            drawCircle(Color.White, 2f, Offset(c.x - 10, c.y - 2))
+        }
+        "Teetasse" -> {
+            rect(c, -10f, -6f, 18f, 14f, Color.White, 4f)
+            drawCircle(Color.White, 5f, Offset(c.x + 10, c.y), style = Stroke(2.5f))
+            rect(c, -8f, -5f, 14f, 3f, Color(0xFFB5651D), 1f)
+        }
+        "Sofa" -> {
+            rect(c, -16f, -4f, 32f, 12f, col, 3f)
+            rect(c, -16f, -10f, 6f, 18f, col, 3f)
+            rect(c, 10f, -10f, 6f, 18f, col, 3f)
+        }
+        else -> {
+            drawOval(Color(0xFFFFD43B), Offset(c.x - 12, c.y - 4), Size(22f, 14f))
+            drawCircle(Color(0xFFFFD43B), 7f, Offset(c.x + 6, c.y - 7))
+            rect(c, 11f, -8f, 6f, 3f, Color(0xFFFF8C1A), 1f)
         }
     }
 }
+
 
 private fun DrawScope.rect(o: Offset, x: Float, y: Float, w: Float, h: Float, c: Color, r: Float = 0f, alpha: Float = 1f) {
     drawRoundRect(c, Offset(o.x + x, o.y + y), Size(w, h), CornerRadius(r), alpha = alpha)
@@ -719,10 +1161,11 @@ private fun DrawScope.oval(o: Offset, x: Float, y: Float, w: Float, h: Float, c:
 }
 
 /** Das Postschiff: ein Briefumschlag mit Düsen. */
-private fun DrawScope.ship(o: Offset, alpha: Float) {
+private fun DrawScope.ship(o: Offset, alpha: Float, time: Double = 0.0) {
     val flame = Color(0xFFFFB347)
-    rect(o, 9f, 27f, 6f, 7f, flame, 2f, alpha)
-    rect(o, 33f, 27f, 6f, 7f, flame, 2f, alpha)
+    val flick = (7 + 4 * kotlin.math.abs(sin(time * 31))).toFloat()
+    rect(o, 9f, 27f, 6f, flick, flame, 2f, alpha)
+    rect(o, 33f, 27f, 6f, flick, flame, 2f, alpha)
     rect(o, 22f, -3f, 4f, 8f, accentColor, 1f, alpha)
     rect(o, 2f, 4f, 44f, 26f, textColor, 4f, alpha)
     val flap = Path().apply {

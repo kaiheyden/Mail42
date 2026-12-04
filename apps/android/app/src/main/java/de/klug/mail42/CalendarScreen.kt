@@ -685,11 +685,7 @@ fun EventScreen(model: AppModel, start: EventDraft, hintMessage: Long = 0) {
             Card {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     T("Ganztägig", size = 15.5f, modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = d.allDay,
-                        onCheckedChange = { d = d.copy(allDay = it) },
-                        colors = SwitchDefaults.colors(checkedTrackColor = p.brand, checkedThumbColor = Color.White),
-                    )
+                    SlimSwitch(checked = d.allDay, onCheckedChange = { d = d.copy(allDay = it) })
                 }
                 Line()
                 WhenRow("Beginn", from, d.allDay, onDate = { pickDate(from) { day -> setStart(LocalDateTime.of(day, from.toLocalTime())) } }) {

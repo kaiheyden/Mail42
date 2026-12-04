@@ -85,10 +85,7 @@ private fun SwitchRow(title: String, hint: String = "", on: Boolean, onChange: (
             T(title, size = 15.5f)
             if (hint.isNotEmpty()) T(hint, size = 12.5f, color = p.text3)
         }
-        Switch(
-            checked = on, onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = p.brand, checkedThumbColor = Color.White, uncheckedTrackColor = p.surface),
-        )
+        SlimSwitch(checked = on, onCheckedChange = onChange, modifier = Modifier.padding(start = 12.dp))
     }
 }
 

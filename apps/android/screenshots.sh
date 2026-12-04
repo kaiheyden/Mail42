@@ -70,6 +70,8 @@ shot intro-serioes --es view intro --es fun serious
 shot willkommen --es view welcome --es theme light
 shot konto --es view account --es theme light
 WAIT=8 shot spiel --es view game
+WAIT=8 shot spiel-boss --es view spiel-boss
+WAIT=8 shot spiel-wahnsinn --es view spiel-wahnsinn
 WAIT=6 shot bigthought --es view bigthought
 # Zuletzt: das Intro mitten im Rollen der Ziffern
 shot angeheftet --es view angeheftet --es theme light

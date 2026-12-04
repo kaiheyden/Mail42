@@ -292,7 +292,7 @@ class AppModel : ViewModel() {
                     )
                 }
             }
-            "game" -> stack.add(Screen.Game)
+            "game", "spiel-boss", "spiel-wahnsinn" -> stack.add(Screen.Game)
             "bigthought" -> stack.add(Screen.BigThought)
             "intro" -> stack.add(Screen.Intro)
             "account" -> stack.add(Screen.AddAccount)

@@ -9195,6 +9195,69 @@ class FfiConverterTypeGameEnemy: FfiConverterRustBuffer<GameEnemy> {
 
 
 /// <summary>
+/// Ein Extra, das getroffene Gegner manchmal fallen lassen.
+/// </summary>
+/// <param name="kind">
+/// `spread` (Fächer), `rapid` (Dauerfeuer), `shield` (Schutz), `improbable` (alles wird verrückt).
+/// </param>
+/// <param name="message">
+/// Kurzer Spruch beim Einsammeln.
+/// </param>
+/// <param name="seconds">
+/// So lange hält es (Sekunden).
+/// </param>
+public record GamePowerUp (
+    /// <summary>
+    /// `spread` (Fächer), `rapid` (Dauerfeuer), `shield` (Schutz), `improbable` (alles wird verrückt).
+    /// </summary>
+    string @kind, 
+    string @name, 
+    /// <summary>
+    /// Kurzer Spruch beim Einsammeln.
+    /// </summary>
+    string @message, 
+    string @color, 
+    /// <summary>
+    /// So lange hält es (Sekunden).
+    /// </summary>
+    uint @seconds
+) {
+}
+
+class FfiConverterTypeGamePowerUp: FfiConverterRustBuffer<GamePowerUp> {
+    public static FfiConverterTypeGamePowerUp INSTANCE = new FfiConverterTypeGamePowerUp();
+
+    public override GamePowerUp Read(BigEndianStream stream) {
+        return new GamePowerUp(
+            @kind: FfiConverterString.INSTANCE.Read(stream),
+            @name: FfiConverterString.INSTANCE.Read(stream),
+            @message: FfiConverterString.INSTANCE.Read(stream),
+            @color: FfiConverterString.INSTANCE.Read(stream),
+            @seconds: FfiConverterUInt32.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(GamePowerUp value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@kind)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@name)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@message)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@color)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@seconds);
+    }
+
+    public override void Write(GamePowerUp value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@kind, stream);
+            FfiConverterString.INSTANCE.Write(value.@name, stream);
+            FfiConverterString.INSTANCE.Write(value.@message, stream);
+            FfiConverterString.INSTANCE.Write(value.@color, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@seconds, stream);
+    }
+}
+
+
+
+/// <summary>
 /// Ein kurzer Ton: gleitet von `from_hz` nach `to_hz`.
 /// </summary>
 /// <param name="name">
@@ -9278,6 +9341,24 @@ class FfiConverterTypeGameSound: FfiConverterRustBuffer<GameSound> {
 /// <param name="towel_seconds">
 /// Sekunden zwischen zwei Handtüchern.
 /// </param>
+/// <param name="level_names">
+/// Namen der Level (Abteilungen); danach geht es von vorn los, nur schneller.
+/// </param>
+/// <param name="boss_every">
+/// Jedes so-vielte Level kommt ein Endgegner.
+/// </param>
+/// <param name="boss_names">
+/// Die Endgegner, der Reihe nach.
+/// </param>
+/// <param name="boss_message">
+/// `{name}` wird durch den Namen des Endgegners ersetzt.
+/// </param>
+/// <param name="improbable_things">
+/// Was im Unwahrscheinlichkeitsfeld aus den Gegnern wird.
+/// </param>
+/// <param name="combo_message">
+/// Zuruf bei Kombos (`{n}` = Faktor).
+/// </param>
 public record GameSpec (
     string @title, 
     string @subtitle, 
@@ -9327,7 +9408,35 @@ public record GameSpec (
     /// <summary>
     /// Sekunden zwischen zwei Handtüchern.
     /// </summary>
-    uint @towelSeconds
+    uint @towelSeconds, 
+    /// <summary>
+    /// Namen der Level (Abteilungen); danach geht es von vorn los, nur schneller.
+    /// </summary>
+    List<string> @levelNames, 
+    /// <summary>
+    /// Jedes so-vielte Level kommt ein Endgegner.
+    /// </summary>
+    uint @bossEvery, 
+    /// <summary>
+    /// Die Endgegner, der Reihe nach.
+    /// </summary>
+    List<string> @bossNames, 
+    /// <summary>
+    /// `{name}` wird durch den Namen des Endgegners ersetzt.
+    /// </summary>
+    string @bossMessage, 
+    string @bossDownMessage, 
+    List<GamePowerUp> @powerUps, 
+    /// <summary>
+    /// Was im Unwahrscheinlichkeitsfeld aus den Gegnern wird.
+    /// </summary>
+    List<string> @improbableThings, 
+    /// <summary>
+    /// Zuruf bei Kombos (`{n}` = Faktor).
+    /// </summary>
+    string @comboMessage, 
+    string @highscoreTitle, 
+    string @newRecordMessage
 ) {
 }
 
@@ -9360,7 +9469,17 @@ class FfiConverterTypeGameSpec: FfiConverterRustBuffer<GameSpec> {
             @columns: FfiConverterUInt32.INSTANCE.Read(stream),
             @lives: FfiConverterUInt32.INSTANCE.Read(stream),
             @maxLives: FfiConverterUInt32.INSTANCE.Read(stream),
-            @towelSeconds: FfiConverterUInt32.INSTANCE.Read(stream)
+            @towelSeconds: FfiConverterUInt32.INSTANCE.Read(stream),
+            @levelNames: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @bossEvery: FfiConverterUInt32.INSTANCE.Read(stream),
+            @bossNames: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @bossMessage: FfiConverterString.INSTANCE.Read(stream),
+            @bossDownMessage: FfiConverterString.INSTANCE.Read(stream),
+            @powerUps: FfiConverterSequenceTypeGamePowerUp.INSTANCE.Read(stream),
+            @improbableThings: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @comboMessage: FfiConverterString.INSTANCE.Read(stream),
+            @highscoreTitle: FfiConverterString.INSTANCE.Read(stream),
+            @newRecordMessage: FfiConverterString.INSTANCE.Read(stream)
         );
     }
 
@@ -9390,7 +9509,17 @@ class FfiConverterTypeGameSpec: FfiConverterRustBuffer<GameSpec> {
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.@columns)
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.@lives)
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.@maxLives)
-            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@towelSeconds);
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@towelSeconds)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@levelNames)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@bossEvery)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@bossNames)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@bossMessage)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@bossDownMessage)
+            + FfiConverterSequenceTypeGamePowerUp.INSTANCE.AllocationSize(value.@powerUps)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@improbableThings)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@comboMessage)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@highscoreTitle)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@newRecordMessage);
     }
 
     public override void Write(GameSpec value, BigEndianStream stream) {
@@ -9419,6 +9548,16 @@ class FfiConverterTypeGameSpec: FfiConverterRustBuffer<GameSpec> {
             FfiConverterUInt32.INSTANCE.Write(value.@lives, stream);
             FfiConverterUInt32.INSTANCE.Write(value.@maxLives, stream);
             FfiConverterUInt32.INSTANCE.Write(value.@towelSeconds, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@levelNames, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@bossEvery, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@bossNames, stream);
+            FfiConverterString.INSTANCE.Write(value.@bossMessage, stream);
+            FfiConverterString.INSTANCE.Write(value.@bossDownMessage, stream);
+            FfiConverterSequenceTypeGamePowerUp.INSTANCE.Write(value.@powerUps, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@improbableThings, stream);
+            FfiConverterString.INSTANCE.Write(value.@comboMessage, stream);
+            FfiConverterString.INSTANCE.Write(value.@highscoreTitle, stream);
+            FfiConverterString.INSTANCE.Write(value.@newRecordMessage, stream);
     }
 }
 
@@ -14269,6 +14408,48 @@ class FfiConverterSequenceTypeGameEnemy: FfiConverterRustBuffer<List<GameEnemy>>
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeGameEnemy.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeGamePowerUp: FfiConverterRustBuffer<List<GamePowerUp>> {
+    public static FfiConverterSequenceTypeGamePowerUp INSTANCE = new FfiConverterSequenceTypeGamePowerUp();
+
+    public override List<GamePowerUp> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<GamePowerUp>(length);
+        var readFn = FfiConverterTypeGamePowerUp.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<GamePowerUp> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeGamePowerUp.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<GamePowerUp> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeGamePowerUp.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

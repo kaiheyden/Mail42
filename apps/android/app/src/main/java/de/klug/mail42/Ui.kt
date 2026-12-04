@@ -23,6 +23,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -292,5 +295,27 @@ fun FunModeToggle(model: AppModel, compact: Boolean = false, onBlack: Boolean = 
             tint = if (on) blue else grey, modifier = Modifier.size(14.dp),
         )
         if (!compact) T(if (on) "Panik" else "Seriös", size = 12f, color = if (on) blue else grey, weight = FontWeight.Medium, modifier = Modifier.padding(start = 5.dp), maxLines = 1)
+    }
+}
+
+/**
+ * Schlanker Schalter (Kai: nicht so fett, dezentes Hellblau). Schmale Bahn, kleiner Knopf,
+ * an = helles Blau, aus = zartes Grau. Ersetzt den dicken Material-Schalter überall.
+ */
+@Composable
+fun SlimSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val p = P
+    val on = if (p.dark) Color(0xFF7FA8E0) else Color(0xFF9CC3F5)
+    val pos by androidx.compose.animation.core.animateFloatAsState(if (checked) 1f else 0f, androidx.compose.animation.core.tween(160), label = "schalter")
+    val track = androidx.compose.ui.graphics.lerp(p.separator, on, pos)
+    Box(
+        modifier.size(width = 36.dp, height = 20.dp).clip(RoundedCornerShape(10.dp)).background(track)
+            .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { onCheckedChange(!checked) }
+            .padding(3.dp),
+    ) {
+        Box(
+            Modifier.offset(x = (16 * pos).dp).size(14.dp).clip(CircleShape)
+                .background(Color.White),
+        )
     }
 }

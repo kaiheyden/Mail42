@@ -383,8 +383,52 @@ class AppModel : ViewModel() {
         }
         Core.call { it.sidebar() }.onSuccess { sidebar = it }
         Core.call { it.home(true) }.onSuccess { home = it }
+        loadSuggestions()
         loadRows()
         status = statusLine()
+    }
+
+    // ---------- Big Thought schlägt vor (Startseite) ----------
+    var suggestions by mutableStateOf<List<de.klug.mail42.core.BtSuggestion>>(emptyList())
+        private set
+    var suggestionsOn by mutableStateOf(true)
+        private set
+
+    private suspend fun loadSuggestions() {
+        Core.call { e ->
+            suggestionsOn = runCatching { e.uiState("bt_suggestions") }.getOrDefault("") != "0"
+            e.bigThoughtSuggestions(3u)
+        }.onSuccess { suggestions = it }
+    }
+
+    fun changeSuggestionsOn(on: Boolean) {
+        suggestionsOn = on
+        viewModelScope.launch {
+            Core.quiet("Vorschläge") { it.setUiState("bt_suggestions", if (on) "1" else "0") }
+            loadSuggestions()
+        }
+    }
+
+    fun dismissSuggestion(key: String) {
+        suggestions = suggestions.filterNot { it.key == key }
+        viewModelScope.launch {
+            Core.quiet("Vorschlag") { it.dismissSuggestion(key) }
+            loadSuggestions()
+        }
+    }
+
+    fun actOnSuggestion(sg: de.klug.mail42.core.BtSuggestion) {
+        when (sg.kind) {
+            "termin" -> viewModelScope.launch {
+                Core.call { it.enterEventHint(sg.messageId) }
+                    .onSuccess { toast("Im Kalender eingetragen") }
+                    .onFailure { e -> toast(e.message ?: "Eintragen ging nicht") }
+                Reminders.schedule(Mail42App.app)
+                loadSuggestions()
+            }
+            "antwort" -> reply(sg.messageId, false)
+            else -> if (sg.messageId != 0L) go(Screen.Reader(sg.messageId))
+        }
     }
 
     private suspend fun loadRows() {

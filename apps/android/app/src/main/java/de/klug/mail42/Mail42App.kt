@@ -71,10 +71,41 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             if (report.newMessages > 0u && !Mail42App.visible && engine.settings().notifications) {
                 notifyNew(ctx, report.newMessages.toInt())
             }
+            if (!Mail42App.visible && engine.settings().notifications) notifySuggestion(ctx, engine)
             Result.success()
         } catch (e: Exception) {
             Core.log("Hintergrund: ${e.message}")
             Result.retry()
+        }
+    }
+
+    /** Hat Big Thought einen neuen Vorschlag, meldet er ihn einmal (pro Vorschlag nur ein Mal). */
+    private fun notifySuggestion(ctx: Context, engine: de.klug.mail42.core.MailEngine) {
+        val all = runCatching { engine.bigThoughtSuggestions(3u) }.getOrDefault(emptyList())
+        val told = runCatching { engine.uiState("bt_notified") }.getOrDefault("").lines().filter { it.isNotBlank() }
+        val fresh = all.firstOrNull { it.key !in told } ?: return
+        runCatching { engine.setUiState("bt_notified", (told + fresh.key).takeLast(200).joinToString("\n")) }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val open = PendingIntent.getActivity(
+            ctx, 1,
+            Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra("noIntro", true),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val notification = NotificationCompat.Builder(ctx, Mail42App.CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("Big Thought: ${fresh.title}")
+            .setContentText(fresh.detail)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(fresh.detail))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(ctx).notify(4242, notification)
+        } catch (e: SecurityException) {
+            Core.log("Benachrichtigung: ${e.message}")
         }
     }
 

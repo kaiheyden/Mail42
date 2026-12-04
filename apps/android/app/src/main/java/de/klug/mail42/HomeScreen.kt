@@ -175,6 +175,8 @@ fun HomeScreen(model: AppModel) {
                 DustLink("Kalender", Icons.Outlined.CalendarMonth) { model.go(Screen.Calendar) }
             }
 
+            if (model.suggestionsOn && model.suggestions.isNotEmpty()) BigThoughtSuggestions(model)
+
             HomeTiles(model, home)
 
             if (home.chips.isNotEmpty()) {
@@ -510,6 +512,50 @@ fun WelcomeScreen(model: AppModel) {
         Column(Modifier.padding(top = 26.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Pill("Konto hinzufügen", filled = true, icon = Icons.Outlined.Add) { model.go(Screen.AddAccount) }
             Pill("Erst mal mit Beispielmails ansehen") { model.addDemo() }
+        }
+    }
+}
+
+/**
+ * Big Thought schlägt vor: höchstens drei ruhige Zeilen über den Kacheln. Antippen der Zeile öffnet die Mail,
+ * der Knopf rechts führt aus (Eintragen, Antworten), das × blendet den Vorschlag aus.
+ */
+@Composable
+private fun BigThoughtSuggestions(model: AppModel) {
+    val p = P
+    val orange = hex("#FF8A3D")
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = 14.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Brush.verticalGradient(listOf(orange.copy(alpha = 0.10f), orange.copy(alpha = 0.03f))))
+            .border(1.dp, orange.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(9.dp).clip(CircleShape).background(orange))
+            T("BIG THOUGHT SCHLÄGT VOR", size = 11f, color = orange, weight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp), spacing = 1.6.sp)
+        }
+        for (sg in model.suggestions) {
+            run {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 10.dp).clickable { model.go(Screen.Reader(sg.messageId)) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        T(sg.title, size = 14f, weight = FontWeight.SemiBold, maxLines = 2)
+                        T(sg.detail, size = 12f, color = p.text2, maxLines = 2)
+                    }
+                    Box(
+                        Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50))
+                            .border(1.dp, orange.copy(alpha = 0.5f), RoundedCornerShape(50))
+                            .clickable { model.actOnSuggestion(sg) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) { T(sg.actionLabel, size = 12.5f, color = p.text, weight = FontWeight.Medium) }
+                    IconButton(onClick = { model.dismissSuggestion(sg.key) }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Outlined.Close, "Ausblenden", tint = p.text3, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
         }
     }
 }

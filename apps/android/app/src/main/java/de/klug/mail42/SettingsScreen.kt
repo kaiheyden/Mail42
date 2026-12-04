@@ -249,7 +249,10 @@ fun SettingsScreen(model: AppModel) {
                     T("Steht bei „In Arbeit“ und „Erledigt“ an der Mail, damit alle sehen, wer sie übernommen hat. Leer = Name des Kontos.", size = 12.5f, color = p.text3)
                 }
             }
-            Section("KI · Big Thought") { AiSetupRows(model, s) }
+            Section("KI · Big Thought") {
+                SwitchRow("Vorschläge von Big Thought", "Termine aus Mails und offene Antworten auf der Startseite, mit Mitteilung. Ohne KI-Kosten", model.suggestionsOn) { model.changeSuggestionsOn(it) }
+                AiSetupRows(model, s)
+            }
             Section("Anmeldung über Microsoft und Google") { OAuthSetupRows(model) }
             Section("Über Mail42") {
                 val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""

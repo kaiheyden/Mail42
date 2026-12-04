@@ -1083,3 +1083,21 @@ pub struct PgpKey {
     /// Konto des eigenen Schlüssels, sonst 0.
     pub account_id: i64,
 }
+
+/// Ein Vorschlag von Big Thought für die Startseite, z. B. „Termin aus der Mail von Anna eintragen?“.
+/// Entsteht aus festen Regeln im Kern (ohne KI-Kosten).
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct BtSuggestion {
+    /// Zum Wegklicken (`dismiss_suggestion`) und um zu merken, worüber schon benachrichtigt wurde.
+    pub key: String,
+    /// `termin` oder `antwort`.
+    pub kind: String,
+    /// „Termin eintragen?“
+    pub title: String,
+    /// „Di 8. Dez., 10:00 · aus der Mail von Anna Schmidt“
+    pub detail: String,
+    /// Die Mail, um die es geht (0 = keine).
+    pub message_id: i64,
+    /// Beschriftung der Hauptaktion: „Eintragen“ oder „Antworten“.
+    pub action_label: String,
+}

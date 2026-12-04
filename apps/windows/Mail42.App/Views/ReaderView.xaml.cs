@@ -825,6 +825,12 @@ public sealed partial class ReaderView : UserControl
         }
     }
 
+    /// <summary>Nach dem Ein- oder Ausschalten der KI: Bausteine und „Worum geht's“ zur offenen Mail neu aufbauen.</summary>
+    public void RefreshSmart()
+    {
+        if (_detail != null) _ = LoadSmartAsync(_detail);
+    }
+
     private async Task LoadReplyOptionsAsync(long id)
     {
         var colors = ThemeService.For(ActualTheme).colors;

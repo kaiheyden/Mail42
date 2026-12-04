@@ -1742,6 +1742,7 @@ public sealed partial class MainWindow : Window
             if (Home is { } home) await home.LoadAsync();
             else if (Nav.Content is SettingsView) Nav.Content = new SettingsView();
             else if (Nav.Content == _mailView && _mailView != null) await _mailView.RefreshAsync();
+            _mailView?.RefreshSmart();
         }
         catch (Exception ex)
         {

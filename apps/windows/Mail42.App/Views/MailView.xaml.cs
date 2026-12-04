@@ -149,6 +149,9 @@ public sealed partial class MailView : UserControl
     /// Liste neu laden. Die Auswahl bleibt, außer es wird eine bestimmte Mail verlangt
     /// (<paramref name="selectMessage"/>) oder die Auswahl soll ersetzt werden.
     /// </summary>
+    /// <summary>Die KI wurde ein- oder ausgeschaltet: die Helfer an der offenen Mail anpassen.</summary>
+    public void RefreshSmart() => Reader.RefreshSmart();
+
     public async Task RefreshAsync(long selectMessage = 0, bool replaceSelection = false, bool rebuild = false)
     {
         var version = ++_loadVersion;

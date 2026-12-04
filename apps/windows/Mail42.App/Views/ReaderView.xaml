@@ -228,10 +228,9 @@
                 </StackPanel>
             </StackPanel>
 
-            <WebView2 x:Name="Web" Grid.Row="3" Margin="20,0,0,0" />
-
             <!-- Antwort-Bausteine der KI unter der Mail: drei kurze Varianten, ein Klick öffnet die fertige Antwort.
-                 Liest die KI nicht von selbst mit, steht hier erst „Vorschläge holen“ (ReaderView.xaml.cs). -->
+                 Liest die KI nicht von selbst mit, steht hier erst „Vorschläge holen“ (ReaderView.xaml.cs).
+                 Steht im Aufbau vor der Webansicht, damit Bedienhilfen und Klicktests die Knöpfe finden. -->
             <StackPanel x:Name="ReplyOptions" Grid.Row="4" Padding="48,8,48,12" Spacing="8" Visibility="Collapsed">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource M42Brand}" Glyph="&#xE735;" />
@@ -239,6 +238,9 @@
                 </StackPanel>
                 <StackPanel x:Name="ReplyOptionList" Orientation="Horizontal" Spacing="8" />
             </StackPanel>
+
+            <WebView2 x:Name="Web" Grid.Row="3" Margin="20,0,0,0" />
+
             <TextBlock x:Name="ErrorText" Grid.Row="3" Margin="48,16" Foreground="{ThemeResource M42Danger}" TextWrapping="Wrap" Visibility="Collapsed" />
         </Grid>
     </Grid>

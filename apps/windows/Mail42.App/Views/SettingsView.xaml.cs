@@ -41,6 +41,7 @@ public sealed partial class SettingsView : UserControl
         HomeDarkToggle.IsOn = s.homeDark;
         EventHintToggle.IsOn = AppCore.Engine.UiState("event_hints") != "0";
         FunModeToggle.IsOn = Ui.Playful;
+        SuggestionsToggle.IsOn = AppCore.Engine.UiState("bt_suggestions") != "0";
         HeaderAddressesToggle.IsOn = AppCore.Engine.UiState("header_addresses") == "1";
         ShowMcpSetup(AppCore.Engine.McpSetup(), string.Empty);
         ProToggle.IsOn = AppCore.Engine.UiState("settings_pro") == "1";
@@ -706,6 +707,13 @@ public sealed partial class SettingsView : UserControl
     {
         if (_loading) return;
         AppCore.Engine.SetUiState("header_addresses", HeaderAddressesToggle.IsOn ? "1" : "0");
+    }
+
+    /// <summary>Ob Big Thought auf der Startseite von sich aus Vorschläge macht.</summary>
+    private void Suggestions_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        AppCore.Engine.SetUiState("bt_suggestions", SuggestionsToggle.IsOn ? "1" : "0");
     }
 
     // ---------- Postfach für Big Thought ----------

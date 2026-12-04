@@ -848,6 +848,50 @@ try {
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
     }
 
+    Test "Big Thought schlägt vor: Karte auf der Startseite, ausblenden, Schalter in den Einstellungen" {
+        $togglePattern = [System.Windows.Automation.TogglePattern]::Pattern
+        function Suggested { return , @((Home-Positions).Keys | Where-Object { $_ -like "suggest:dismiss:?*" } | Sort-Object) }
+        Show-Home
+        $before = Suggested
+        Write-Host ("        Vorschläge auf der Startseite: " + $before.Count)
+        if ($before.Count -gt 0) {
+            Save-Shot "start-vorschlaege.png"
+            # Das × blendet genau diesen Vorschlag aus; er kommt nicht wieder.
+            $gone = $before[-1]
+            Click-Home $gone
+            Need (Wait-For { if (-not ((Suggested) -contains $gone)) { $true } } 8) "Das × blendet den Vorschlag nicht aus" | Out-Null
+        }
+        # Der Schalter steht bei den Pro-Einstellungen unter KI. Aus: Die Karte ist weg.
+        Open-Nav "settings"
+        $pro = Need (Wait-For { Find-One (ById "SettingsProToggle") $script:Main } 10) "In den Einstellungen fehlt der Schalter 'Pro-Einstellungen'"
+        $wasPro = $pro.GetCurrentPattern($togglePattern).Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On
+        if (-not $wasPro) { $pro.GetCurrentPattern($togglePattern).Toggle() }
+        try {
+            $switch = Need (Wait-For { Find-One (ById "SuggestionsToggle") $script:Main } 8) "In den Einstellungen fehlt der Schalter 'Vorschläge von Big Thought'"
+            if ($switch.GetCurrentPattern($togglePattern).Current.ToggleState -ne [System.Windows.Automation.ToggleState]::On) { throw "Die Vorschläge sind am Anfang nicht eingeschaltet" }
+            $switch.GetCurrentPattern($togglePattern).Toggle()
+            Start-Sleep -Milliseconds 300
+            Show-Home
+            if ((Suggested).Count -gt 0) { throw "Trotz ausgeschalteter Vorschläge zeigt die Startseite welche" }
+        }
+        finally {
+            Open-Nav "settings"
+            $switch = Wait-For { Find-One (ById "SuggestionsToggle") $script:Main } 8
+            if ($switch -and $switch.GetCurrentPattern($togglePattern).Current.ToggleState -ne [System.Windows.Automation.ToggleState]::On) { $switch.GetCurrentPattern($togglePattern).Toggle() }
+            Start-Sleep -Milliseconds 300
+            if (-not $wasPro) {
+                $pro = Find-One (ById "SettingsProToggle") $script:Main
+                if ($pro -and $pro.GetCurrentPattern($togglePattern).Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On) { $pro.GetCurrentPattern($togglePattern).Toggle() }
+            }
+        }
+        if ($before.Count -gt 1) {
+            Show-Home
+            Need (Wait-For { if ((Suggested).Count -ge 1) { $true } } 8) "Nach dem Wiedereinschalten kommen die Vorschläge nicht zurück" | Out-Null
+        }
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
+    }
+
     Test "Startseite anpassen: Kachel entfernen und zurücksetzen" {
         function Remove-Buttons { @(Find-All (Both (ByType $Type::Button) (ByName "Entfernen")) $script:Main) }
         Show-Home

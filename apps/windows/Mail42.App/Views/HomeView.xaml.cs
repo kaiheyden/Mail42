@@ -4,6 +4,7 @@ using Mail42.Services;
 using Microsoft.UI;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -86,7 +87,14 @@ public sealed partial class HomeView : UserControl
             }
 
             var total = Math.Clamp(viewWidth, NarrowWidth, FullWidth);
+            // Im niedrigen Fenster zeigt Big Thought weniger Vorschläge (mindestens einen), damit die Kacheln im Bild bleiben.
+            for (var i = 1; i < SuggestionList.Children.Count; i++) SuggestionList.Children[i].Visibility = Visibility.Visible;
             var height = HeightAt(total);
+            for (var i = SuggestionList.Children.Count - 1; i >= 2 && viewHeight / height < SmallestScale; i--)
+            {
+                SuggestionList.Children[i].Visibility = Visibility.Collapsed;
+                height = HeightAt(total);
+            }
             var scale = Math.Clamp(Math.Min(viewWidth / total, viewHeight / height), SmallestScale, 1);
             if (scale < 1)
             {
@@ -148,6 +156,7 @@ public sealed partial class HomeView : UserControl
                 }
                 Add("bigthought", BigThoughtButton);
                 Add("settings", SettingsButton);
+                foreach (var (name, element) in _suggestionSpots) Add(name, element);
                 Add("edit", EditButton);
                 Add("reset", ResetButton);
                 foreach (var child in Tiles.Children)
@@ -206,6 +215,7 @@ public sealed partial class HomeView : UserControl
             _available = home.available;
             _chips = home.chips;
             ShowLogo();
+            await LoadSuggestionsAsync();
             Build(rise: !_shown);
             _shown = true;
         }
@@ -213,6 +223,143 @@ public sealed partial class HomeView : UserControl
         {
             Log.Write("Startseite: " + ex);
             Note.Text = ex.Message;
+        }
+    }
+
+    // ---------- Big Thought schlägt vor ----------
+
+    private List<BtSuggestion> _suggestions = new();
+    private readonly List<(string name, FrameworkElement element)> _suggestionSpots = new();
+
+    private async Task LoadSuggestionsAsync()
+    {
+        try
+        {
+            _suggestions = await AppCore.Run(e => e.BigThoughtSuggestions(3));
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Vorschläge: " + ex.Message);
+            _suggestions = new();
+        }
+        ShowSuggestions();
+    }
+
+    /// <summary>Je Vorschlag eine Zeile: Klick auf den Text öffnet die Mail, der Knopf führt aus, das × blendet aus.</summary>
+    private void ShowSuggestions()
+    {
+        while (SuggestionList.Children.Count > 1) SuggestionList.Children.RemoveAt(1);
+        _suggestionSpots.Clear();
+        Suggestions.Visibility = Ui.Visible(_suggestions.Count > 0);
+        var palette = ThemeService.For(ActualTheme).colors;
+        var index = 0;
+        foreach (var suggestion in _suggestions)
+        {
+            var row = new Grid { ColumnSpacing = 8 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var texts = new StackPanel { Spacing = 1 };
+            texts.Children.Add(new TextBlock { Text = suggestion.title, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Ui.Brush(palette.textPrimary), TextTrimming = TextTrimming.CharacterEllipsis });
+            texts.Children.Add(new TextBlock { Text = suggestion.detail, FontSize = 12, Foreground = Ui.Brush(palette.textSecondary), TextTrimming = TextTrimming.CharacterEllipsis });
+            var open = new Button
+            {
+                Content = texts,
+                Padding = new Thickness(6, 4, 6, 4),
+                Margin = new Thickness(-6, 0, 0, 0),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                BorderThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(8),
+                IsEnabled = suggestion.messageId != 0,
+            };
+            AutomationProperties.SetAutomationId(open, "BtSuggestionOpen" + index);
+            AutomationProperties.SetName(open, suggestion.title + ". " + suggestion.detail);
+            ToolTipService.SetToolTip(open, "Mail öffnen");
+            open.Click += (_, _) => App.Window?.Navigate("all-inboxes", suggestion.messageId);
+            row.Children.Add(open);
+
+            var act = new Button
+            {
+                Content = suggestion.actionLabel,
+                FontSize = 12.5,
+                Padding = new Thickness(13, 5, 13, 6),
+                VerticalAlignment = VerticalAlignment.Center,
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                BorderBrush = Ui.Brush("#FF8A3D", 128),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(15),
+            };
+            AutomationProperties.SetAutomationId(act, "BtSuggestionAct" + index);
+            act.Click += async (_, _) => await ActOnSuggestionAsync(suggestion, act);
+            Grid.SetColumn(act, 1);
+            row.Children.Add(act);
+
+            var dismiss = new Button
+            {
+                Content = new FontIcon { Glyph = "\uE711", FontSize = 11 },
+                Width = 30,
+                Height = 30,
+                Padding = new Thickness(0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                BorderThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(15),
+                Foreground = Ui.Brush(palette.textSecondary),
+            };
+            AutomationProperties.SetAutomationId(dismiss, "BtSuggestionDismiss" + index);
+            AutomationProperties.SetName(dismiss, "Vorschlag ausblenden");
+            ToolTipService.SetToolTip(dismiss, "Ausblenden");
+            dismiss.Click += async (_, _) =>
+            {
+                _suggestions = _suggestions.Where(s => s.key != suggestion.key).ToList();
+                ShowSuggestions();
+                try
+                {
+                    await AppCore.Run(e => e.DismissSuggestion(suggestion.key));
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("Vorschlag ausblenden: " + ex.Message);
+                }
+                await LoadSuggestionsAsync();
+            };
+            Grid.SetColumn(dismiss, 2);
+            row.Children.Add(dismiss);
+
+            SuggestionList.Children.Add(row);
+            _suggestionSpots.Add(("suggest:act:" + suggestion.key, act));
+            _suggestionSpots.Add(("suggest:dismiss:" + suggestion.key, dismiss));
+            index++;
+        }
+        UpdateFit();
+    }
+
+    private async Task ActOnSuggestionAsync(BtSuggestion suggestion, Button button)
+    {
+        switch (suggestion.kind)
+        {
+            case "termin":
+                button.IsEnabled = false;
+                try
+                {
+                    await AppCore.Run(e => e.EnterEventHint(suggestion.messageId));
+                    App.Window?.ShowMessage("Im Kalender eingetragen");
+                }
+                catch (Exception ex)
+                {
+                    App.Window?.ShowMessage(ex.Message);
+                }
+                await LoadAsync();
+                break;
+            case "antwort":
+                if (App.Window is { } window) await window.ComposeAsync("reply", suggestion.messageId);
+                break;
+            default:
+                if (suggestion.messageId != 0) App.Window?.Navigate("all-inboxes", suggestion.messageId);
+                break;
         }
     }
 

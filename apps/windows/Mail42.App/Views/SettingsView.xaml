@@ -122,6 +122,9 @@
             <TextBlock Tag="pro" Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="KI · Big Thought" />
             <Border Tag="pro" Style="{StaticResource Card}">
                 <StackPanel Spacing="12">
+                    <ToggleSwitch x:Name="SuggestionsToggle" AutomationProperties.AutomationId="SuggestionsToggle" AutomationProperties.Name="Vorschläge von Big Thought"
+                                  Header="Vorschläge von Big Thought (Termine aus Mails und offene Antworten auf der Startseite; nach festen Regeln, ohne KI)"
+                                  OffContent="Aus" OnContent="Ein" Toggled="Suggestions_Toggled" />
                     <ToggleSwitch x:Name="AiToggle" Header="KI-Funktionen" OffContent="Aus" OnContent="Ein" Toggled="Toggle_Changed" />
                     <ComboBox x:Name="AiProviderChoice" MinWidth="260" Header="Anbieter" SelectionChanged="Selection_Changed">
                         <x:String>Claude</x:String>

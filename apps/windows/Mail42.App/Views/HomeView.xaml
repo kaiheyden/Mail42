@@ -87,6 +87,25 @@
                 <Canvas x:Name="Dust" Grid.ColumnSpan="2" IsHitTestVisible="False" />
             </Grid>
 
+            <!-- Big Thought schlägt vor: höchstens drei ruhige Zeilen über den Kacheln (Termin eintragen, Antwort schreiben).
+                 Die Zeilen baut HomeView.xaml.cs; ohne Vorschläge ist die Karte nicht da. -->
+            <Border x:Name="Suggestions" Margin="0,22,0,-8" Padding="16,12,10,12" BorderBrush="#38FF8A3D" BorderThickness="1" CornerRadius="16"
+                    Visibility="Collapsed">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Offset="0" Color="#1AFF8A3D" />
+                        <GradientStop Offset="1" Color="#08FF8A3D" />
+                    </LinearGradientBrush>
+                </Border.Background>
+                <StackPanel x:Name="SuggestionList" Spacing="10">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Ellipse Width="9" Height="9" VerticalAlignment="Center" Fill="#FF8A3D" />
+                        <TextBlock AutomationProperties.AutomationId="BtSuggestions" VerticalAlignment="Center" CharacterSpacing="145" FontSize="11"
+                                   FontWeight="SemiBold" Foreground="#FF8A3D" Text="BIG THOUGHT SCHLÄGT VOR" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
             <!-- Vier Spalten. Groß belegt 2×2, mittel 2×1, klein 1×1. Die Plätze verteilt HomeView.xaml.cs. -->
             <Grid x:Name="Tiles" Margin="0,22,0,0" ColumnSpacing="12" RowSpacing="12">
                 <Grid.ColumnDefinitions>

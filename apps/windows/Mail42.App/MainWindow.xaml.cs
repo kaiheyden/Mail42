@@ -1893,6 +1893,7 @@ public sealed partial class MainWindow : Window
                 if (Home is { } home) await home.LoadAsync();
                 else if (Nav.Content == _mailView && _mailView != null) await _mailView.RefreshAsync();
             }
+            if (!_syncFailed) _ = NotifySuggestionAsync();
             if (!_syncFailed)
             {
                 if (report.newMessages > 0) await AnnounceNewMailsAsync(report.newMessages);
@@ -1957,6 +1958,32 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             Log.Write("Neue Mails melden: " + ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Hat Big Thought einen neuen Vorschlag (Termin eintragen, Antwort schreiben), meldet Windows ihn einmal,
+    /// wenn Mail42 gerade nicht im Vordergrund ist. Was schon gemeldet wurde, steht in „bt_notified“.
+    /// </summary>
+    private async Task NotifySuggestionAsync()
+    {
+        try
+        {
+            if (_active || !ThemeService.Settings.notifications) return;
+            var fresh = await AppCore.Run(e =>
+            {
+                var told = e.UiState("bt_notified").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+                var next = e.BigThoughtSuggestions(3).FirstOrDefault(s => !told.Contains(s.key));
+                if (next == null) return null;
+                told.Add(next.key);
+                e.SetUiState("bt_notified", string.Join("\n", told.TakeLast(200)));
+                return next;
+            });
+            if (fresh != null) Notifier.Show("Big Thought: " + fresh.title, fresh.detail);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Vorschlag melden: " + ex.Message);
         }
     }
 

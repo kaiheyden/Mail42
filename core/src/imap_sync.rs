@@ -75,12 +75,40 @@ pub(crate) fn connect(p: &ConnectParams<'_>) -> Result<Session<Conn>> {
     }
     // Erreichbarkeit vorab prüfen, damit falsche Server schnell auffallen.
     let addr = format!("{}:{}", p.host.trim(), p.port);
-    let sock = std::net::ToSocketAddrs::to_socket_addrs(&addr)
-        .map_err(|e| Mail42Error::Connection(format!("{} nicht gefunden ({e})", p.host)))?
-        .next()
-        .ok_or_else(|| Mail42Error::Connection(format!("{} nicht gefunden", p.host)))?;
-    TcpStream::connect_timeout(&sock, std::time::Duration::from_secs(10))
-        .map_err(|e| Mail42Error::Connection(format!("{addr} antwortet nicht ({e})")))?;
+    // Nach einem Netzwechsel (WLAN zu Mobilfunk) scheitert die Namensauflösung manchmal kurz: einmal nachfassen.
+    let lookup = || std::net::ToSocketAddrs::to_socket_addrs(&addr).map(|a| a.collect::<Vec<_>>());
+    let addrs = match lookup() {
+        Ok(a) if !a.is_empty() => a,
+        _ => {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            lookup().ok().filter(|a| !a.is_empty()).ok_or_else(|| {
+                Mail42Error::Connection(format!(
+                    "{} ist gerade nicht erreichbar. Hat das Gerät Netz? Mail42 versucht es beim nächsten Abgleich wieder.",
+                    p.host.trim()
+                ))
+            })?
+        }
+    };
+    // Alle Adressen probieren, IPv4 zuerst: manche Netze melden IPv6, leiten es aber nicht weiter.
+    let mut addrs = addrs;
+    addrs.sort_by_key(|a| a.is_ipv6());
+    let mut last = None;
+    let mut reached = false;
+    for sock in addrs.iter().take(4) {
+        match TcpStream::connect_timeout(sock, std::time::Duration::from_secs(8)) {
+            Ok(_) => {
+                reached = true;
+                break;
+            }
+            Err(e) => last = Some(e),
+        }
+    }
+    if !reached {
+        return Err(Mail42Error::Connection(format!(
+            "{addr} antwortet nicht ({})",
+            last.map(|e| e.to_string()).unwrap_or_default()
+        )));
+    }
 
     let mode = match p.security {
         Security::Tls => ConnectionMode::Tls,

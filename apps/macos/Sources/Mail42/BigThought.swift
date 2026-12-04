@@ -77,22 +77,23 @@ struct BigThoughtMark: View {
                     let s = onRing(angle)
                     var glow = context
                     glow.addFilter(.blur(radius: r * 0.18))
-                    glow.fill(Path(ellipseIn: CGRect(x: s.x - r * 0.2, y: s.y - r * 0.2, width: r * 0.4, height: r * 0.4)), with: .color(.white.opacity(0.8)))
+                    glow.fill(Path(ellipseIn: CGRect(x: s.x - r * 0.15, y: s.y - r * 0.15, width: r * 0.3, height: r * 0.3)), with: .color(.white.opacity(0.45)))
                     context.fill(Path(ellipseIn: CGRect(x: s.x - r * 0.11, y: s.y - r * 0.11, width: r * 0.22, height: r * 0.22)),
                                  with: .color(.white.opacity(behind ? 0.55 : 1)))
                 }
                 if behind { spark() }
                 // Glut um den Kern
                 var halo = context
-                halo.addFilter(.blur(radius: r * 0.35))
-                halo.fill(Path(ellipseIn: CGRect(x: c.x - r * 0.55, y: c.y - r * 0.55, width: r * 1.1, height: r * 1.1)), with: .color(ember.opacity(0.75)))
+                // Nur ein Hauch Glut um den Kern (Kai, 04.12.2026: vorher zu viel oranger Nebel).
+                halo.addFilter(.blur(radius: r * 0.16))
+                halo.fill(Path(ellipseIn: CGRect(x: c.x - r * 0.36, y: c.y - r * 0.36, width: r * 0.72, height: r * 0.72)), with: .color(ember.opacity(0.28)))
                 // Ring
                 var ring = Path()
                 for i in 0...48 {
                     let p = onRing(Double(i) / 48 * 2 * .pi)
                     if i == 0 { ring.move(to: p) } else { ring.addLine(to: p) }
                 }
-                context.stroke(ring, with: .color(.white.opacity(0.38)), lineWidth: max(0.8, r * 0.07))
+                context.stroke(ring, with: .color(.white.opacity(0.3)), lineWidth: max(0.7, r * 0.05))
                 // Kern
                 let core = CGRect(x: c.x - r * 0.3, y: c.y - r * 0.3, width: r * 0.6, height: r * 0.6)
                 context.fill(Path(ellipseIn: core), with: .radialGradient(
@@ -119,9 +120,8 @@ struct BigThoughtButton: View {
                 Text("Big Thought").font(Fonts.ui(large ? 14 : 11.5, .semibold)).foregroundColor(emberLight)
             }
             .padding(.leading, large ? 4 : 5).padding(.trailing, large ? 13 : 10).frame(height: large ? 32 : 26)
-            .background(Capsule().fill(ember.opacity(hover ? 0.16 : 0.08)))
-            .overlay(Capsule().stroke(ember.opacity(hover ? 0.7 : 0.42), lineWidth: 1))
-            .shadow(color: ember.opacity(hover ? 0.45 : 0.2), radius: hover ? 10 : 6)
+            .background(Capsule().fill(Color.white.opacity(hover ? 0.08 : 0.0)))
+            .overlay(Capsule().stroke(ember.opacity(hover ? 0.45 : 0.22), lineWidth: 1))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

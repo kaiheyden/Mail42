@@ -34,6 +34,8 @@ final class MailListModel: ObservableObject {
     @Published var filter = "all"
     @Published var groups: [MailGroup] = []
     @Published var selection: Set<Int64> = []
+    /// Mails, die gerade gelöscht werden und dabei in Pixelstaub zerfallen (nur im Panik-Modus).
+    @Published var dissolving: Set<Int64> = []
     /// Markier-Modus: ein Klick auf das Handtuch vorn an einer Mail startet ihn, ab dann sammelt jeder
     /// weitere Klick aufs Handtuch Mails ein. Ein normaler Klick auf eine Mail beendet ihn wieder.
     @Published var marking = false
@@ -521,6 +523,12 @@ final class MailListModel: ObservableObject {
                 // Schreiben geht immer von genau einer Mail aus.
                 if rows.count == 1 { await app.compose(action, messageId: ids[0]) }
             case "delete":
+                // Panik-Modus: die Zeilen zerfallen erst in Pixelstaub, dann sind sie weg (wie auf Android).
+                if app.playful && animationsEnabled && ids.count <= 200 {
+                    dissolving = Set(ids)
+                    try? await Task.sleep(nanoseconds: UInt64(RowDust.duration * 1_000_000_000))
+                }
+                defer { dissolving = [] }
                 try await relocate(rows) { try $0.deleteMessages(messageIds: ids) }
             case "archive":
                 try await relocate(rows) { try $0.archiveMessages(messageIds: ids) }

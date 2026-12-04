@@ -239,6 +239,7 @@ struct MailListView: View {
                                 }
                                 ForEach(group.rows) { row in
                                     MailRowView(row: row, model: model, palette: p)
+                                        .modifier(RowDust(active: model.dissolving.contains(row.id), seed: row.id, color: p.textSecondary))
                                         .id(row.id)
                                 }
                             }
@@ -789,5 +790,54 @@ private struct QuickButton: View {
         .onHover { hover = $0 }
         .help(tip)
         .accessibilityLabel(tip)
+    }
+}
+
+
+/// Gelöschte Mail zerfällt in Pixelstaub (Kai, 04.12.2026): die Zeile blendet aus, feine Körner treiben
+/// von links nach rechts versetzt nach oben weg.
+struct RowDust: ViewModifier {
+    let active: Bool
+    let seed: Int64
+    let color: Color
+    @State private var started: Date?
+
+    static let duration = 0.5
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(active ? 0 : 1)
+            .animation(.easeOut(duration: Self.duration * 0.7), value: active)
+            .overlay {
+                if let started {
+                    GeometryReader { geo in
+                        TimelineView(.animation) { time in
+                            Canvas { context, size in
+                                let t = min(max(time.date.timeIntervalSince(started) / Self.duration, 0), 1)
+                                var state = UInt64(bitPattern: seed) &* 2654435761 | 1
+                                func next() -> Double {
+                                    state = state &* 6364136223846793005 &+ 1442695040888963407
+                                    return Double((state >> 33) % 10_000) / 10_000
+                                }
+                                let w = Double(size.width), h = Double(size.height)
+                                for _ in 0..<220 {
+                                    let x0 = 8 + next() * (w - 16)
+                                    let y0 = 6 + next() * (h - 12)
+                                    let dx = 6 + next() * 40
+                                    let rise = 8 + next() * 34
+                                    let delay = (x0 / w) * 0.4
+                                    let local = min(max((t - delay) / (1 - delay), 0), 1)
+                                    let side = 1.4 + next() * 1.6
+                                    let rect = CGRect(x: x0 + dx * local, y: y0 - rise * local * local, width: side, height: side)
+                                    context.fill(Path(rect), with: .color(color.opacity((1 - local) * 0.85)))
+                                }
+                            }
+                        }
+                        .frame(width: geo.size.width, height: geo.size.height)
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
+            .onChange(of: active) { on in started = on ? Date() : nil }
     }
 }

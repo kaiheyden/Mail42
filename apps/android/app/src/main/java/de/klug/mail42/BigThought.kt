@@ -108,11 +108,11 @@ fun BigThoughtMark(modifier: Modifier, spin: Float, breathe: Float) {
         val c = center
         val r = size.minDimension / 2
         // Halo: weicher Lichtschein rund um das Zeichen und ein feiner leuchtender Ring, der mitatmet.
-        val haloR = r * 1.55f
+        val haloR = r * 1.3f
         drawCircle(
             Brush.radialGradient(
-                0f to Color.Transparent, 0.45f to Ember.copy(alpha = 0.10f * breathe), 0.62f to Amber.copy(alpha = 0.32f * breathe),
-                0.72f to Ember.copy(alpha = 0.14f * breathe), 1f to Color.Transparent, center = c, radius = haloR,
+                0f to Color.Transparent, 0.5f to Ember.copy(alpha = 0.04f * breathe), 0.66f to Amber.copy(alpha = 0.12f * breathe),
+                0.76f to Ember.copy(alpha = 0.05f * breathe), 1f to Color.Transparent, center = c, radius = haloR,
             ),
             haloR, c,
         )
@@ -120,12 +120,12 @@ fun BigThoughtMark(modifier: Modifier, spin: Float, breathe: Float) {
         for (i in 0 until 3) {
             val ang = Math.toRadians((spin * 0.35f + i * 120f).toDouble())
             val pos = c + Offset((cos(ang) * r * 0.75f).toFloat(), (sin(ang) * r * 0.5f).toFloat())
-            val rr = r * (0.95f + 0.15f * i)
+            val rr = r * (0.7f + 0.1f * i)
             val col = if (i == 1) Amber else Ember
-            drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.22f * breathe), Color.Transparent), pos, rr), rr, pos)
+            drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.07f * breathe), Color.Transparent), pos, rr), rr, pos)
         }
-        drawCircle(Amber.copy(alpha = 0.22f * breathe), r * 1.08f, c, style = Stroke(1.dp.toPx()))
-        drawCircle(Brush.radialGradient(listOf(Ember.copy(alpha = 0.55f * breathe), Color.Transparent), c, r), r, c)
+        drawCircle(Amber.copy(alpha = 0.16f * breathe), r * 1.05f, c, style = Stroke(0.8.dp.toPx()))
+        drawCircle(Brush.radialGradient(listOf(Ember.copy(alpha = 0.35f * breathe), Color.Transparent), c, r * 0.8f), r * 0.8f, c)
         drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE0B0), Ember, DeepRed), c, r * 0.42f * breathe), r * 0.42f * breathe, c)
         val tilt = Math.toRadians(-28.0)
         val a = r * 0.92f

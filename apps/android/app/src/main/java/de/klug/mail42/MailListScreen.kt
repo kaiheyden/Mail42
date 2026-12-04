@@ -263,6 +263,10 @@ fun MailListScreen(model: AppModel) {
 private fun currentAccount(model: AppModel): Account? {
     val key = model.mailboxKey
     if (key.startsWith("account:")) key.removePrefix("account:").toLongOrNull()?.let { id -> return model.accounts.firstOrNull { it.id == id } }
+    // Ordner eines Kontos (z. B. dessen Eingang): das Konto aus der Seitenleiste ablesen.
+    model.sidebar.firstOrNull { s -> s.accountId != 0L && s.items.any { it.key == key } }?.let { s ->
+        model.accounts.firstOrNull { it.id == s.accountId }?.let { return it }
+    }
     return model.accounts.singleOrNull()
 }
 

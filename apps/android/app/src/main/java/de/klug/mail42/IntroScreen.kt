@@ -1,6 +1,13 @@
 package de.klug.mail42
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.drawWithContent
@@ -100,7 +107,8 @@ private val comets: List<Comet> = Seeded(4242).let { s ->
 }
 
 /**
- * Startbildschirm „42“: Sterne, ein Ring zeichnet sich, Zahlen rattern und bleiben bei 42 stehen.
+ * Startbildschirm „42“: Sterne, ein Ring zeichnet sich, ein Punkt mit Kometenschweif jagt herum,
+ * die Ziffern rollen wie ein Zählwerk und rasten auf 42 ein.
  * Danach erscheint der Start-Knopf; das Intro bleibt, bis jemand ihn drückt. Texte und Farben kommen
  * aus dem Kern, damit es aussieht wie unter Windows und auf dem Mac – nur fürs Telefon hochkant angeordnet.
  */
@@ -108,28 +116,17 @@ private val comets: List<Comet> = Seeded(4242).let { s ->
 fun IntroScreen(onStart: () -> Unit, onGame: () -> Unit) {
     val spec = remember { Core.e.intro() }
     var t by remember { mutableFloatStateOf(0f) }
-    var digits by remember { mutableStateOf("00") }
     var closing by remember { mutableStateOf(false) }
     // Seriöser Modus: dasselbe Bild, aber still – alles steht sofort da, ohne Zahlenrattern.
     val playful = LocalPlayful.current
 
     LaunchedEffect(Unit) {
-        if (!playful) { t = 9f; digits = spec.answer; return@LaunchedEffect }
+        if (!playful) { t = 9f; return@LaunchedEffect }
         val begin = withFrameNanos { it }
         while (true) {
             withFrameNanos { now -> t = (now - begin) / 1e9f }
         }
     }
-    LaunchedEffect(Unit) {
-        if (!playful) return@LaunchedEffect
-        delay(380)
-        repeat(34) {
-            digits = Random.nextInt(10, 100).toString()
-            delay(50)
-        }
-        digits = spec.answer
-    }
-
     val text = hex(spec.text)
     val accent = hex(spec.accent)
     val ringBlue = hex("#8FB4FF")
@@ -190,35 +187,87 @@ fun IntroScreen(onStart: () -> Unit, onGame: () -> Unit) {
                 topLeft = Offset(center.x - r, center.y - r), size = Size(2 * r, 2 * r),
                 style = Stroke(2 * px, cap = StrokeCap.Round),
             )
-            // Punkt kreist
-            val dotAlpha = phase(t, 0.5f, 0.75f, false)
-            val a = (maxOf(t - 0.5f, 0f) / 6f * 2 * PI.toFloat()) - PI.toFloat() / 2
+            // Schockwelle, wenn die 42 einrastet
+            val land = rollEnd(spec.answer.length - 1)
+            if (t > land && t < land + 1.1f) {
+                val q = (t - land) / 1.1f
+                drawCircle(ringBlue.copy(alpha = 0.5f * (1 - q)), radius = r * (1f + 0.9f * q), center = center, style = Stroke((2.5f - 1.5f * q) * px))
+                drawCircle(
+                    Brush.radialGradient(listOf(ringBlue.copy(alpha = 0.22f * (1 - q)), Color.Transparent), center, r),
+                    radius = r, center = center,
+                )
+            }
+            // Zweite, geneigte Bahn: ein kleiner Begleiter kreist gegenläufig, wie ein Mond
+            val moonAlpha = phase(t, 1.2f, 1.2f, false)
+            if (moonAlpha > 0f) {
+                rotate(-28f, center) {
+                    val rx = r * 1.32f
+                    val ry = r * 0.42f
+                    drawOval(ringBlue.copy(alpha = 0.10f * moonAlpha), Offset(center.x - rx, center.y - ry), Size(2 * rx, 2 * ry), style = Stroke(px))
+                    val m = -(t - 1.2f) / 3.4f * 2 * PI.toFloat()
+                    for (i in 0 until 14) {
+                        val am = m + i * 0.045f
+                        val pm = Offset(center.x + cos(am) * rx, center.y + sin(am) * ry)
+                        val k = 1f - i / 14f
+                        drawCircle(accent.copy(alpha = 0.55f * k * k * moonAlpha), radius = (1.2f + 1.6f * k) * px, center = pm)
+                    }
+                }
+            }
+            // Der Punkt kreist schnell, mit Kometenschweif und Funken
+            val dotAlpha = phase(t, 0.5f, 0.5f, false)
+            fun angle(at: Float): Float {
+                val run = maxOf(at - 0.5f, 0f)
+                // erst ein schneller Anlauf, dann eine Runde alle 1,9 s
+                return run / 1.9f * 2 * PI.toFloat() + 1.4f * 2 * PI.toFloat() * phase(at, 0.5f, 1.6f) - PI.toFloat() / 2
+            }
+            val a = angle(t)
+            val trail = 56
+            for (i in trail downTo 1) {
+                val ai = a - i * 0.038f
+                val k = 1f - i / trail.toFloat()
+                val p = Offset(center.x + cos(ai) * r, center.y + sin(ai) * r)
+                drawCircle(ringBlue.copy(alpha = 0.6f * k * k * dotAlpha), radius = (1f + 4.5f * k) * px, center = p)
+            }
+            // Funken lösen sich vom Punkt und treiben nach außen
+            if (t > 0.6f) {
+                val every = 0.05f
+                val last = (t / every).toInt()
+                for (n in last downTo maxOf(last - 18, 0)) {
+                    val born = n * every
+                    if (born < 0.6f) break
+                    val life = (t - born) / 0.9f
+                    if (life !in 0f..1f) continue
+                    val jitter = ((n * 7919) % 100) / 100f
+                    val ab = angle(born) + (jitter - 0.5f) * 0.12f
+                    val out = r + (6 + 26 * jitter) * px * life
+                    val sp = Offset(center.x + cos(ab) * out, center.y + sin(ab) * out)
+                    drawCircle(Color.White.copy(alpha = 0.7f * (1 - life) * dotAlpha), radius = (0.6f + 1.2f * (1 - life)) * px, center = sp)
+                }
+            }
             val dot = Offset(center.x + cos(a) * r, center.y + sin(a) * r)
             drawCircle(
-                Brush.radialGradient(listOf(ringBlue.copy(alpha = 0.7f * dotAlpha), Color.Transparent), dot, 22 * px),
-                radius = 22 * px, center = dot,
+                Brush.radialGradient(listOf(ringBlue.copy(alpha = 0.85f * dotAlpha), ringBlue.copy(alpha = 0.25f * dotAlpha), Color.Transparent), dot, 30 * px),
+                radius = 30 * px, center = dot,
             )
-            drawCircle(Color.White.copy(alpha = dotAlpha), radius = 6 * px, center = dot)
+            drawCircle(Color.White.copy(alpha = dotAlpha), radius = 5.5f * px, center = dot)
         }
 
-        // Die Zahl springt herein. Wer sie antippt, wenn sie steht, findet das Spiel.
-        val pop = phase(t, 0.38f, 0.9f)
-        val settle = phase(t, 1.28f, 0.6f, false)
-        val digitScale = if (t < 1.28f) 0.6f + 0.46f * pop else 1.06f - 0.06f * settle
-        Text(
-            digits,
+        // Die Zahl rollt wie ein Zählwerk ein und rastet auf 42 ein. Wer sie antippt, wenn sie steht, findet das Spiel.
+        val land = rollEnd(spec.answer.length - 1)
+        val bump = if (t < land) 0f else (1 - phase(t, land, 0.45f, false))
+        RollingNumber(
+            answer = spec.answer,
+            t = t,
             color = text,
-            fontFamily = Fonts.grotesk,
-            fontWeight = FontWeight.Bold,
-            fontSize = (ring * 0.46f).sp,
-            letterSpacing = (-ring * 0.018f).sp,
-            textAlign = TextAlign.Center,
+            glow = ringBlue,
+            size = ring * 0.46f,
             modifier = Modifier
                 .width(ring.dp)
-                .offset { IntOffset(((cx - ring / 2) * density.density).roundToInt(), ((cy - ring * 0.33f) * density.density).roundToInt()) }
-                .scale(digitScale)
-                .alpha(phase(t, 0.38f, 0.9f, false))
-                .clickable(remember { MutableInteractionSource() }, indication = null) { if (playful && t > 2f && !closing) onGame() },
+                .height((ring * 0.8f).dp)
+                .offset { IntOffset(((cx - ring / 2) * density.density).roundToInt(), ((cy - ring * 0.44f) * density.density).roundToInt()) }
+                .scale((0.86f + 0.14f * phase(t, 0.3f, 0.7f)) * (1f + 0.07f * bump * bump))
+                .alpha(phase(t, 0.3f, 0.5f, false))
+                .clickable(remember { MutableInteractionSource() }, indication = null) { if (playful && t > 2.5f && !closing) onGame() },
         )
 
         // Schriftzug und Satz
@@ -274,6 +323,79 @@ fun IntroScreen(onStart: () -> Unit, onGame: () -> Unit) {
             textAlign = TextAlign.Center,
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp)
                 .padding(bottom = 40.dp).alpha(phase(t, 2.75f, 0.88f, false)),
+        )
+    }
+}
+
+/** Wann eine Ziffernspalte startet und wann sie einrastet (Sekunden ab Start). */
+private fun rollStart(col: Int) = 0.3f + 0.12f * col
+private fun rollEnd(col: Int) = 1.75f + 0.55f * col
+
+/** Weiches Abbremsen mit kleinem Überschwingen, wie ein Zählwerk, das einrastet. */
+private fun easeOutBack(x: Float): Float {
+    val c1 = 1.1f
+    val c3 = c1 + 1
+    val y = x - 1
+    return 1 + c3 * y * y * y + c1 * y * y
+}
+
+/**
+ * Die 42 als Zählwerk: Jede Spalte rollt von unten nach oben durch die Ziffern, schnell und leicht
+ * verwischt, bremst dann ab und rastet mit kleinem Federn ein – erst die 4, kurz danach die 2.
+ */
+@Composable
+private fun RollingNumber(answer: String, t: Float, color: Color, glow: Color, size: Float, modifier: Modifier) {
+    val measurer = rememberTextMeasurer()
+    val style = TextStyle(color = color, fontFamily = Fonts.grotesk, fontWeight = FontWeight.Bold, fontSize = size.sp)
+    val glyphs = remember(size) { List(10) { measurer.measure(it.toString(), style) } }
+    Canvas(
+        modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen),
+    ) {
+        val cellH = glyphs[0].size.height.toFloat()
+        val cellW = glyphs.maxOf { it.size.width }.toFloat() * 0.92f
+        val totalW = cellW * answer.length
+        val top = (this.size.height - cellH) / 2
+        answer.forEachIndexed { col, ch ->
+            val target = ch.digitToIntOrNull() ?: 0
+            val rounds = 3 + 2 * col
+            val total = (rounds * 10 + target).toFloat()
+            val x0 = rollStart(col)
+            val x1 = rollEnd(col)
+            val x = ((t - x0) / (x1 - x0)).coerceIn(0f, 1f)
+            val pos = total * easeOutBack(x)
+            // Geschwindigkeit in Ziffern pro Sekunde, für die Unschärfe
+            val dx = 0.016f
+            val speed = kotlin.math.abs(total * (easeOutBack(((t + dx - x0) / (x1 - x0)).coerceIn(0f, 1f)) - easeOutBack(x))) / dx
+            val blur = (speed / 30f).coerceIn(0f, 1f)
+            val k = kotlin.math.floor(pos).toInt()
+            val frac = pos - k
+            val left = (this.size.width - totalW) / 2 + col * cellW
+            for (j in -1..1) {
+                val d = Math.floorMod(k + j, 10)
+                val g = glyphs[d]
+                val y = top + (j - frac) * cellH
+                val gx = left + (cellW - g.size.width) / 2
+                val base = 1f - 0.65f * blur
+                drawText(g, topLeft = Offset(gx, y), alpha = base)
+                if (blur > 0.05f) {
+                    // Nachzieher statt echter Bewegungsunschärfe
+                    for (s in 1..3) {
+                        drawText(g, topLeft = Offset(gx, y + s * cellH * 0.07f * blur), alpha = 0.22f * blur / s)
+                    }
+                }
+            }
+            // Kurzes Aufleuchten beim Einrasten
+            if (t > x1 && t < x1 + 0.6f) {
+                val q = 1f - (t - x1) / 0.6f
+                drawText(glyphs[target], color = glow, topLeft = Offset(left + (cellW - glyphs[target].size.width) / 2, top), alpha = 0.55f * q)
+            }
+        }
+        // Oben und unten weich ausblenden, damit die Ziffern aus dem Nichts kommen
+        drawRect(
+            Brush.verticalGradient(
+                0f to Color.Transparent, 0.16f to Color.Black, 0.84f to Color.Black, 1f to Color.Transparent,
+            ),
+            blendMode = BlendMode.DstIn,
         )
     }
 }

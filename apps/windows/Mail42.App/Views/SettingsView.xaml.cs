@@ -45,6 +45,8 @@ public sealed partial class SettingsView : UserControl
         AiAutoToggle.IsOn = AppCore.Engine.AiAuto();
         HeaderAddressesToggle.IsOn = AppCore.Engine.UiState("header_addresses") == "1";
         ShowMcpSetup(AppCore.Engine.McpSetup(), string.Empty);
+        VoiceToggle.IsOn = Voice.On;
+        ShowVoiceSetup(AppCore.Engine.VoiceSetup(), string.Empty);
         ProToggle.IsOn = AppCore.Engine.UiState("settings_pro") == "1";
         ShowPro(ProToggle.IsOn);
         CompanyBox.Text = s.companyName;
@@ -730,6 +732,75 @@ public sealed partial class SettingsView : UserControl
             AiAutoToggle.IsOn = false;
             _loading = false;
         }
+    }
+
+    // ---------- Stimme von Big Thought ----------
+
+    private VoiceSetup? _voiceSetup;
+
+    private static string VoiceProviderKey(int index) => index switch { 1 => "openai", 2 => "elevenlabs", _ => string.Empty };
+
+    private void ShowVoiceSetup(VoiceSetup setup, string status)
+    {
+        _voiceSetup = setup;
+        var before = _loading;
+        _loading = true;
+        VoiceProviderChoice.SelectedIndex = setup.provider switch { "openai" => 1, "elevenlabs" => 2, _ => 0 };
+        VoiceNameBox.Text = setup.voice;
+        _loading = before;
+        VoiceKeyBox.Password = string.Empty;
+        ShowVoiceFields();
+        VoiceStatus.Text = status.Length > 0 ? status : setup.hint;
+    }
+
+    private void ShowVoiceFields()
+    {
+        var provider = VoiceProviderKey(VoiceProviderChoice.SelectedIndex);
+        var net = provider.Length > 0;
+        VoiceKeyBox.Visibility = Ui.Visible(net);
+        VoiceNameBox.Visibility = Ui.Visible(net);
+        if (!net) return;
+        var openai = provider == "openai";
+        var has = openai ? _voiceSetup?.hasOpenaiKey == true : _voiceSetup?.hasElevenKey == true;
+        VoiceKeyBox.Header = (openai ? "OpenAI" : "ElevenLabs") + "-Schlüssel" + (openai ? " (platform.openai.com, „API keys“)" : " (elevenlabs.io, „API Keys“)");
+        VoiceKeyBox.PlaceholderText = has ? "Hinterlegt (leer lassen = unverändert)" : string.Empty;
+        VoiceNameBox.Header = openai ? "Stimme (leer = onyx; z. B. alloy, nova, shimmer)" : "Stimmen-Kennung (leer = George)";
+    }
+
+    private void Voice_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        Voice.On = VoiceToggle.IsOn;
+    }
+
+    private void VoiceProvider_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        VoiceKeyBox.Password = string.Empty;
+        VoiceNameBox.Text = string.Empty;
+        ShowVoiceFields();
+    }
+
+    private async void VoiceSave_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var provider = VoiceProviderKey(VoiceProviderChoice.SelectedIndex);
+            var voice = VoiceNameBox.Text.Trim();
+            var key = VoiceKeyBox.Password.Trim();
+            var setup = await AppCore.Run(en => en.SetVoiceSetup(provider, voice, provider == "openai" ? key : string.Empty, provider == "elevenlabs" ? key : string.Empty));
+            ShowVoiceSetup(setup, "Stimme gespeichert. " + setup.hint);
+        }
+        catch (Exception ex)
+        {
+            VoiceStatus.Text = "Ließ sich nicht speichern: " + ex.Message;
+        }
+    }
+
+    private async void VoiceTry_Click(object sender, RoutedEventArgs e)
+    {
+        var problem = await Voice.SpeakAsync("Hallo, ich bin Big Thought. Was kann ich für dich tun?");
+        if (problem.Length > 0) VoiceStatus.Text = problem;
     }
 
     // ---------- Postfach für Big Thought ----------

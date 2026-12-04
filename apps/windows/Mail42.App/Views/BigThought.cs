@@ -290,6 +290,7 @@ public sealed class BigThoughtView : UserControl
     private readonly TextBox _input;
     private readonly Button _send;
     private readonly Button _clear;
+    private readonly Button _voice;
     private readonly TextBlock _status;
     private readonly TextBlock _noteLabel;
     private readonly StackPanel _cards = new() { Spacing = 8, MaxWidth = 720 };
@@ -344,19 +345,34 @@ public sealed class BigThoughtView : UserControl
         _clear = QuietButton("", "Neues Gespräch", "BigThoughtClear");
         _clear.Click += (_, _) =>
         {
+            Voice.Stop();
             Turns.Clear();
             _pending = null;
             _note = _error = string.Empty;
             Render();
         };
+        // Lautsprecher: Big Thought liest Antworten vor. Spricht er gerade, hält ein Klick ihn an.
+        _voice = QuietButton("\uE74F", "Vorlesen an", "BigThoughtVoice");
+        _voice.Click += (_, _) =>
+        {
+            if (Voice.Speaking) Voice.Stop();
+            else Voice.On = !Voice.On;
+            UpdateVoice();
+        };
+        Voice.Changed += UpdateVoice;
+        Unloaded += (_, _) => Voice.Changed -= UpdateVoice;
+        UpdateVoice();
         var head = new Grid { Margin = new Thickness(14, 0, 14, 0), ColumnSpacing = 8 };
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.Children.Add(back);
         Grid.SetColumn(title, 1);
         head.Children.Add(title);
-        Grid.SetColumn(_clear, 2);
+        Grid.SetColumn(_voice, 2);
+        head.Children.Add(_voice);
+        Grid.SetColumn(_clear, 3);
         head.Children.Add(_clear);
         Grid.SetRow(head, 1);
         root.Children.Add(head);
@@ -496,6 +512,27 @@ public sealed class BigThoughtView : UserControl
         return button;
     }
 
+    /// <summary>Lautsprecher-Zeichen: durchgestrichen = aus, hell = an, orange = spricht gerade.</summary>
+    private void UpdateVoice()
+    {
+        var on = Voice.On;
+        var name = Voice.Speaking ? "Vorlesen anhalten" : on ? "Vorlesen aus" : "Vorlesen an";
+        _voice.Content = new FontIcon
+        {
+            Glyph = on ? "\uE767" : "\uE74F",
+            FontSize = 15,
+            Foreground = new SolidColorBrush(Voice.Speaking ? Ember.Orange : Ember.With(Microsoft.UI.Colors.White, on ? 0.85 : 0.45)),
+        };
+        AutomationProperties.SetName(_voice, name);
+        ToolTipService.SetToolTip(_voice, name);
+    }
+
+    private async Task SayAsync(string text)
+    {
+        var problem = await Voice.SpeakAsync(text);
+        if (problem.Length > 0) App.Window?.ShowMessage(problem);
+    }
+
     private void StopFrames()
     {
         if (!_rendering) return;
@@ -505,6 +542,7 @@ public sealed class BigThoughtView : UserControl
 
     public void Close()
     {
+        Voice.Stop();
         StopFrames();
         _lineTimer.Stop();
         Closed?.Invoke();
@@ -771,6 +809,7 @@ public sealed class BigThoughtView : UserControl
             Turns.Add(new Turn(false, answer.text, answer.source));
             _note = answer.note;
             if (answer.action.Length > 0) _pending = (answer.action, answer.actionText);
+            if (Voice.On) _ = SayAsync(answer.text);
         }
         catch (Exception ex)
         {

@@ -170,6 +170,29 @@
                 </StackPanel>
             </Border>
 
+            <!-- Stimme von Big Thought: eingebaute Stimme von Windows (kostenlos) oder eine natürliche Stimme aus dem Netz
+                 (OpenAI oder ElevenLabs, mit eigenem Schlüssel). Der Schlüssel bleibt verschlüsselt auf diesem Rechner. -->
+            <Border Tag="pro" Margin="0,10,0,0" Style="{StaticResource Card}">
+                <StackPanel Spacing="12">
+                    <TextBlock FontWeight="SemiBold" Foreground="{ThemeResource M42TextPrimary}" Text="Stimme von Big Thought" />
+                    <ToggleSwitch x:Name="VoiceToggle" AutomationProperties.AutomationId="VoiceToggle" AutomationProperties.Name="Big Thought spricht"
+                                  Header="Big Thought spricht (Antworten laut vorlesen)" OffContent="Aus" OnContent="Ein" Toggled="Voice_Toggled" />
+                    <ComboBox x:Name="VoiceProviderChoice" MinWidth="260" AutomationProperties.AutomationId="VoiceProvider" Header="Stimme" SelectionChanged="VoiceProvider_Changed">
+                        <x:String>Stimme von Windows</x:String>
+                        <x:String>OpenAI</x:String>
+                        <x:String>ElevenLabs</x:String>
+                    </ComboBox>
+                    <PasswordBox x:Name="VoiceKeyBox" Width="460" HorizontalAlignment="Left" AutomationProperties.AutomationId="VoiceKey" Header="Schlüssel" Visibility="Collapsed" />
+                    <TextBox x:Name="VoiceNameBox" Width="460" HorizontalAlignment="Left" AutomationProperties.AutomationId="VoiceName" Header="Stimme" Visibility="Collapsed" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button AutomationProperties.AutomationId="VoiceSave" Click="VoiceSave_Click" Content="Speichern" />
+                        <Button AutomationProperties.AutomationId="VoiceTry" Click="VoiceTry_Click" Content="Probehören" />
+                    </StackPanel>
+                    <TextBlock x:Name="VoiceStatus" AutomationProperties.AutomationId="VoiceStatus" FontSize="{StaticResource M42Caption}"
+                               Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
             <TextBlock Tag="pro" Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="Gemeinsame Postfächer" />
             <Border Tag="pro" Style="{StaticResource Card}">
                 <StackPanel Spacing="10">

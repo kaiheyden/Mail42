@@ -2130,6 +2130,14 @@ try {
             }
             Start-Sleep -Milliseconds 500
             Save-Shot "big-thought-frage.png"
+            # Lautsprecher: schaltet das Vorlesen ein und wieder aus (bleibt für die folgenden Tests aus).
+            $voice = Need (Find-One (ById "BigThoughtVoice") $script:Main) "Im Chat fehlt der Lautsprecher-Knopf"
+            if ((Name-Of $voice) -ne "Vorlesen an") { throw "Der Lautsprecher heißt '$(Name-Of $voice)', erwartet war 'Vorlesen an'" }
+            Click $voice
+            Need (Wait-For { $v = Find-One (ById "BigThoughtVoice") $script:Main; if ($v -and (Name-Of $v) -eq "Vorlesen aus") { $true } } 6) "Der Lautsprecher schaltet das Vorlesen nicht ein" | Out-Null
+            Save-Shot "big-thought-stimme.png"
+            Click (Find-One (ById "BigThoughtVoice") $script:Main)
+            Need (Wait-For { $v = Find-One (ById "BigThoughtVoice") $script:Main; if ($v -and (Name-Of $v) -eq "Vorlesen an") { $true } } 6) "Der Lautsprecher schaltet das Vorlesen nicht wieder aus" | Out-Null
             # Neues Gespräch räumt auf.
             Click (Need (Find-One (ById "BigThoughtClear") $script:Main) "Im Chat fehlt 'Neues Gespräch'")
             Need (Wait-For { if (-not (Find-One (ById "BigThoughtMine0") $script:Main)) { $true } } 6) "'Neues Gespräch' leert das Gespräch nicht" | Out-Null
@@ -2153,6 +2161,8 @@ try {
         try {
             $url = Need (Wait-For { Find-One (ById "McpUrl") $script:Main } 8) "In den Pro-Einstellungen fehlt die Adresse des Postfach-Servers"
             Need (Find-One (ById "McpToken") $script:Main) "In den Pro-Einstellungen fehlt der Zugangsschlüssel des Postfach-Servers" | Out-Null
+            Need (Find-One (ById "VoiceToggle") $script:Main) "In den Pro-Einstellungen fehlt 'Big Thought spricht'" | Out-Null
+            Need (Find-One (ById "VoiceProvider") $script:Main) "In den Pro-Einstellungen fehlt die Auswahl der Stimme" | Out-Null
             # Eine Adresse ohne https wird nicht angenommen.
             Set-Value $url "postfach ohne adresse"
             Click (Need (Find-One (ById "McpSave") $script:Main) "Beim Postfach-Server fehlt 'Speichern'")

@@ -161,8 +161,8 @@ fun HomeScreen(model: AppModel) {
             if (home == null) return@Column
             Spacer(Modifier.height(10.dp))
             T(home.dateLabel, size = 13f, color = p.text2)
-            T(home.greeting, size = 30f, weight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp), lineHeight = 36.sp)
-            T(home.brief, size = 14.5f, color = p.text2, modifier = Modifier.padding(top = 4.dp))
+            // Ohne große Begrüßung (Kai): nur Datum und die kurze Lage, damit die Seite ruhig bleibt.
+            T(home.brief, size = 14.5f, color = p.text2, modifier = Modifier.padding(top = 2.dp))
 
             // Schlicht statt dicker Knöpfe: drei ruhige Punkte in einer Reihe, sie passen immer auf den Schirm.
             Row(

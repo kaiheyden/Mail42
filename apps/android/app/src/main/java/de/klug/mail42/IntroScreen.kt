@@ -1,6 +1,8 @@
 package de.klug.mail42
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -300,12 +302,12 @@ fun IntroScreen(onStart: () -> Unit, onGame: () -> Unit) {
         val appear = phase(t, 5.7f, 0.7f)
         val halo = appear * 0.8f * if (t < 6.4f) 0.4f else 0.4f + 0.6f * (0.5f - 0.5f * cos((t - 6.4f) / 1.6f * PI.toFloat()))
         Box(
-            Modifier.fillMaxWidth().offset(y = (buttonY - 29 + 10 * (1 - appear)).dp).alpha(phase(t, 5.7f, 0.7f, false)),
+            Modifier.fillMaxWidth().offset(y = (buttonY - 32 + 10 * (1 - appear)).dp).alpha(phase(t, 5.7f, 0.7f, false)),
             contentAlignment = Alignment.TopCenter,
         ) {
             Box(
                 Modifier.size(320.dp, 120.dp).offset(y = (-31).dp).alpha(halo)
-                    .background(Brush.radialGradient(listOf(hex("#5B8CFF").copy(alpha = 0.32f), hex("#5B8CFF").copy(alpha = 0.1f), Color.Transparent))),
+                    .background(Brush.radialGradient(listOf(hex("#5B8CFF").copy(alpha = 0.16f), hex("#5B8CFF").copy(alpha = 0.05f), Color.Transparent))),
             )
             StartButton("Mail42 starten", hex("#5B8CFF"), playful) {
                 if (ready && !closing) {
@@ -408,6 +410,14 @@ private fun StartButton(label: String, glow: Color, playful: Boolean, onClick: (
     var panic by remember { mutableStateOf(false) }
     val grains = remember { List(160) { FloatArray(4) { Random.nextFloat() } } }
     val shape = RoundedCornerShape(50)
+    val red = hex("#FF4D6A")
+    val orbit = remember { Animatable(0f) }
+    val nudge = remember { Animatable(0f) }
+    LaunchedEffect(playful) {
+        if (!playful) return@LaunchedEffect
+        launch { while (true) { orbit.snapTo(0f); orbit.animateTo(1f, tween(2600, easing = LinearEasing)) } }
+        while (true) { nudge.animateTo(1f, tween(700)); nudge.animateTo(0f, tween(700)); delay(900) }
+    }
     Box(
         Modifier
             .drawWithContent {
@@ -431,10 +441,44 @@ private fun StartButton(label: String, glow: Color, playful: Boolean, onClick: (
                     )
                 }
             }
-            .height(46.dp)
+            .drawBehind {
+                // Ein kleiner Komet läuft am Rand entlang, wie der Punkt um die 42.
+                val h = size.height
+                val rr = h / 2
+                val straight = size.width - 2 * rr
+                val perimeter = 2 * straight + 2 * PI.toFloat() * rr
+                fun at(d0: Float): Offset {
+                    var d = ((d0 % perimeter) + perimeter) % perimeter
+                    if (d < straight) return Offset(rr + d, 0f)
+                    d -= straight
+                    val arc = PI.toFloat() * rr
+                    if (d < arc) { val a = -PI.toFloat() / 2 + d / rr; return Offset(size.width - rr + cos(a) * rr, rr + sin(a) * rr) }
+                    d -= arc
+                    if (d < straight) return Offset(size.width - rr - d, h)
+                    d -= straight
+                    val a = PI.toFloat() / 2 + d / rr
+                    return Offset(rr + cos(a) * rr, rr + sin(a) * rr)
+                }
+                drawRoundRect(
+                    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.07f), Color.White.copy(alpha = 0.015f))),
+                    cornerRadius = CornerRadius(rr, rr),
+                )
+                drawRoundRect(
+                    Brush.horizontalGradient(listOf(glow.copy(alpha = 0.45f), glow.copy(alpha = 0.18f), red.copy(alpha = 0.35f))),
+                    cornerRadius = CornerRadius(rr, rr), style = Stroke(1.dp.toPx()),
+                )
+                val head = orbit.value * perimeter
+                val trail = 34
+                for (i in trail downTo 1) {
+                    val k = 1f - i / trail.toFloat()
+                    drawCircle(glow.copy(alpha = 0.75f * k * k), radius = (0.6f + 1.6f * k).dp.toPx(), center = at(head - i * 2.4f.dp.toPx()))
+                }
+                val p = at(head)
+                drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = 0.7f), Color.Transparent), p, 14.dp.toPx()), radius = 14.dp.toPx(), center = p)
+                drawCircle(Color.White, radius = 2.2f.dp.toPx(), center = p)
+            }
+            .height(52.dp)
             .clip(shape)
-            .background(hex("#0B1430").copy(alpha = 0.72f))
-            .border(1.dp, Brush.verticalGradient(listOf(glow.copy(alpha = 0.7f), glow.copy(alpha = 0.25f))), shape)
             .clickable(enabled = !busy) {
                 busy = true
                 if (!playful) { onClick(); return@clickable }
@@ -445,17 +489,20 @@ private fun StartButton(label: String, glow: Color, playful: Boolean, onClick: (
                     onClick()
                 }
             }
-            .padding(horizontal = 26.dp),
+            .padding(horizontal = 30.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.animation.Crossfade(panic, label = "start") { on ->
                 Text(
-                    if (on) "Keine Panik" else label, color = Color.White.copy(alpha = 0.92f), fontFamily = Fonts.grotesk,
-                    fontWeight = FontWeight.Medium, fontSize = 15.sp, letterSpacing = 2.2.sp,
+                    (if (on) "Keine Panik" else label).uppercase(), color = Color.White.copy(alpha = 0.94f), fontFamily = Fonts.grotesk,
+                    fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 4.sp,
                 )
             }
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = hex("#9DBBFF"), modifier = Modifier.padding(start = 10.dp).size(16.dp))
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowForward, null, tint = hex("#9DBBFF"),
+                modifier = Modifier.padding(start = 12.dp).offset(x = (4 * nudge.value).dp).size(15.dp).alpha(0.6f + 0.4f * nudge.value),
+            )
         }
     }
 }

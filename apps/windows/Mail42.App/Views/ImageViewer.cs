@@ -18,6 +18,7 @@ public sealed class ImageViewer : UserControl
     private readonly IReadOnlyList<Picture> _pictures;
     private readonly ScrollViewer _scroll;
     private readonly Image _image;
+    private readonly Grid _stage;
     private readonly TextBlock _title;
     private readonly TextBlock _zoom;
     private readonly Button _previous;
@@ -116,10 +117,12 @@ public sealed class ImageViewer : UserControl
         Grid.SetRow(_title, 1);
         root.Children.Add(_title);
 
-        _image = new Image { Stretch = Stretch.Uniform };
+        _image = new Image { Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        // Die Fläche ist so groß wie der sichtbare Bereich; das Bild sitzt mittig darin.
+        _stage = new Grid { Children = { _image } };
         _scroll = new ScrollViewer
         {
-            Content = _image,
+            Content = _stage,
             ZoomMode = ZoomMode.Enabled,
             MinZoomFactor = 1,
             MaxZoomFactor = 8,
@@ -218,8 +221,8 @@ public sealed class ImageViewer : UserControl
     private void Fit()
     {
         if (_scroll.ActualWidth <= 0 || _scroll.ActualHeight <= 0) return;
-        _image.Width = _scroll.ActualWidth;
-        _image.Height = _scroll.ActualHeight;
+        _stage.Width = _scroll.ActualWidth;
+        _stage.Height = _scroll.ActualHeight;
     }
 
     private void ShowPicture()

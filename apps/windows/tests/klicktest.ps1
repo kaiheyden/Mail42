@@ -2097,7 +2097,7 @@ try {
         }
         Show-Home
         try {
-            Click (Need (Find-One (ById "HomeEdit") $script:Main) "Auf der Startseite fehlt 'Anpassen'")
+            Click-Home "edit"
             Need (Wait-For { if ((Edit-Tiles).Count -ge 3) { $true } } 8) "Im Anpassen-Modus melden die Kacheln ihre Plätze nicht" | Out-Null
             Start-Sleep -Milliseconds 800
             $order = Edit-Tiles
@@ -2112,12 +2112,11 @@ try {
             Need (Wait-For { $now = Edit-Tiles; if ($now.Count -ge 2 -and $now[0] -ne $first) { $true } } 10) "Nach dem Ziehen steht '$first' immer noch an erster Stelle" | Out-Null
             Start-Sleep -Milliseconds 600
             Save-Shot "start-kachel-gezogen.png"
-            Click (Need (Find-One (ById "HomeReset") $script:Main) "Im Anpassen-Modus fehlt 'Zurücksetzen'")
+            Click-Home "reset"
             Need (Wait-For { $now = Edit-Tiles; if ($now.Count -ge 2 -and $now[0] -eq $first) { $true } } 10) "'Zurücksetzen' stellt die Reihenfolge nicht wieder her" | Out-Null
         }
         finally {
-            $reset = Find-One (ById "HomeReset") $script:Main
-            if ($reset) { Click (Find-One (ById "HomeEdit") $script:Main) }
+            if ((Home-Positions).ContainsKey("reset")) { Click-Home "edit"; Start-Sleep -Milliseconds 600 }
         }
         Open-Nav "all-inboxes"
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null

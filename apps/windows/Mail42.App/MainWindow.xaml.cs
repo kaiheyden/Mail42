@@ -585,11 +585,14 @@ public sealed partial class MainWindow : Window
     /// der Bildbetrachter mit zwei Beispielbildern. Das Beispielpostfach enthält keine Bilder als Anhang, die
     /// Klicktests könnten den Betrachter sonst nicht erreichen.
     /// </summary>
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _testTimer;
+
     private void AddTestKeys()
     {
         if (!LaunchOptions.Current.TestHooks) return;
         var file = System.IO.Path.Combine(AppCore.DataDir, "test-command.txt");
-        var timer = DispatcherQueue.CreateTimer();
+        // Der Zeitgeber hängt am Fenster, sonst räumt ihn die Laufzeit weg, bevor er zum ersten Mal läuft.
+        var timer = _testTimer = DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromMilliseconds(400);
         timer.Tick += (_, _) =>
         {
@@ -598,6 +601,7 @@ public sealed partial class MainWindow : Window
                 if (!System.IO.File.Exists(file)) return;
                 var command = System.IO.File.ReadAllText(file).Trim();
                 System.IO.File.Delete(file);
+                Log.Write("Testbefehl: " + command);
                 if (command == "pictures") ImageViewer.ShowExamples(Root.XamlRoot);
             }
             catch (Exception e)

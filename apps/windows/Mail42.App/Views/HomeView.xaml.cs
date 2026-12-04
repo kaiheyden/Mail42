@@ -148,6 +148,8 @@ public sealed partial class HomeView : UserControl
                 }
                 Add("bigthought", BigThoughtButton);
                 Add("settings", SettingsButton);
+                Add("edit", EditButton);
+                Add("reset", ResetButton);
                 foreach (var child in Tiles.Children)
                 {
                     if (child is Button { Tag: string key } tile) Add("tile:" + key, tile);

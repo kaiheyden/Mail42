@@ -513,25 +513,24 @@ struct MailRowView: View {
         let medium = app.settings.density == .medium
         let expanded = compact && model.expandedRows.contains(row.id)
         HStack(alignment: .top, spacing: 0) {
-            ZStack(alignment: .topLeading) {
-                Circle().fill(p.unreadDot).frame(width: 8, height: 8).padding(.top, 6)
-                    .opacity(row.unread && !showCheck ? 1 : 0)
-                // Das Handtuch: sichtbar beim Überfahren und im Markier-Modus. Die Trefferfläche ist
-                // deutlich größer als das Handtuch, damit kein Klick danebengeht.
-                TowelMark(checked: multi && selected, palette: p)
+            // Volle Breite für die Mail (Kai, 04.12.2026, wie Android): Die Spalte mit dem Handtuch fährt
+            // erst im Markier-Modus herein. Sonst sitzen Punkt und Handtuch (beim Überfahren) im Rand.
+            if multi {
+                TowelMark(checked: selected, palette: p)
                     .frame(width: 22, height: 26, alignment: .center)
                     .contentShape(Rectangle())
                     .highPriorityGesture(TapGesture().onEnded { model.toggle(row) })
                     .padding(.leading, -6).padding(.top, -3)
-                    .opacity(showCheck ? 1 : 0.001)
-                .help("Markieren")
+                    .frame(width: 18, alignment: .leading)
+                    .help("Markieren")
+                    .transition(.move(edge: .leading).combined(with: .opacity))
             }
-            .frame(width: 18, alignment: .leading)
             VStack(alignment: .leading, spacing: compact ? 3 : 2) {
                 HStack(spacing: 6) {
                     Text(r.sender).font(Fonts.ui(CGFloat(typo.body), row.unread ? .bold : .regular))
                         .foregroundColor(p.textPrimary).lineLimit(1)
                     Spacer(minLength: 0)
+                    if r.pinned { smallIcon("pin.fill", p.link).help("Angeheftet") }
                     if r.answered { smallIcon("arrowshape.turn.up.left", p.textSecondary).help("Beantwortet") }
                     if r.hasAttachments { smallIcon("paperclip", p.textSecondary).help("Anhang") }
                     if row.flagged { smallIcon("flag.fill", p.flag) }
@@ -588,8 +587,26 @@ struct MailRowView: View {
         // Kompakt soll dicht sein, aber nicht gequetscht: etwas mehr Luft als der Grundwert vorgibt.
         .padding(EdgeInsets(top: compact ? 5 : metrics.rowPadding, leading: metrics.gutter,
                             bottom: compact ? 5 : metrics.rowPadding, trailing: metrics.gutter))
+        .overlay(alignment: .topLeading) {
+            if !multi {
+                ZStack {
+                    Circle().fill(p.unreadDot).frame(width: 6, height: 6)
+                        .opacity(row.unread && !hover ? 1 : 0)
+                    TowelMark(checked: false, palette: p)
+                        .opacity(hover ? 1 : 0.001)
+                        .help("Markieren")
+                }
+                .frame(width: CGFloat(metrics.gutter), height: 24)
+                .contentShape(Rectangle())
+                .highPriorityGesture(TapGesture().onEnded { model.toggle(row) })
+                .padding(.top, (compact ? 5 : CGFloat(metrics.rowPadding)) - 2)
+            }
+        }
+        .animation(.easeOut(duration: 0.22), value: multi)
         .background(
             ZStack {
+                // Angeheftete Mails: leicht grau hinterlegt (wie Android).
+                if r.pinned && !selected { RoundedRectangle(cornerRadius: 10).fill(p.textPrimary.opacity(0.045)) }
                 RoundedRectangle(cornerRadius: 10).fill(p.rowHover).opacity(hover ? 1 : 0)
                     .animation(.easeOut(duration: 0.28), value: hover)
                 if selected { RoundedRectangle(cornerRadius: 10).fill(p.rowSelected) }
@@ -665,6 +682,7 @@ struct MailRowView: View {
         }
         Button(anyUnread ? "Als gelesen markieren" : "Als ungelesen markieren") { Task { await model.run("toggle-read", only: rows) } }
         Button(anyUnflagged ? "Markieren" : "Markierung entfernen") { Task { await model.run("toggle-flag", only: rows) } }
+        Button(rows.contains(where: { !$0.row.pinned }) ? "Anheften" : "Lösen") { Task { await model.run("toggle-pin", only: rows) } }
         Divider()
         // Kategorien und Bearbeitungsstand liegen auf dem Server, alle im Team sehen sie.
         Menu("Kategorie") {

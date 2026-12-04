@@ -331,9 +331,30 @@ fn inline_cid_images(m: &Message<'_>, mut html: String) -> String {
 }
 
 fn text_to_html(text: &str) -> String {
+    // Zitierter Verlauf und Signatur liegen eingeklappt hinter „···“ (ein Tipp klappt sie auf),
+    // aber nur, wenn davor eigener Text steht.
+    let lines: Vec<&str> = text.lines().collect();
+    let fold_at = lines.iter().position(|line| {
+        let l = line.trim();
+        l == "--"
+            || l == "-- "
+            || line.trim_start().starts_with('>')
+            || ((l.starts_with("Am ") || l.starts_with("On ")) && l.ends_with(':'))
+            || l.starts_with("-----Original")
+            || l.starts_with("----- Original")
+            || l.starts_with("-----Ursprüngliche")
+    });
+    let fold_at = fold_at.filter(|&i| lines[..i].iter().any(|l| !l.trim().is_empty()));
     let mut out = String::from("<div class=\"m42-text\">");
     let mut in_quote = false;
-    for line in text.lines() {
+    for (i, line) in lines.iter().enumerate() {
+        if Some(i) == fold_at {
+            if in_quote {
+                out.push_str("</blockquote>");
+                in_quote = false;
+            }
+            out.push_str("<details class=\"m42-more\"><summary>···</summary>");
+        }
         let quoted = line.trim_start().starts_with('>');
         if quoted && !in_quote {
             out.push_str("<blockquote>");
@@ -352,6 +373,9 @@ fn text_to_html(text: &str) -> String {
     }
     if in_quote {
         out.push_str("</blockquote>");
+    }
+    if fold_at.is_some() {
+        out.push_str("</details>");
     }
     out.push_str("</div>");
     out
@@ -398,7 +422,8 @@ fn wrap_document(
 ) -> String {
     // Freigegebene Bilder kommen nur verschlüsselt (https); Skripte und alles andere bleiben gesperrt.
     let img_src = if allow_images {
-        "data: https:"
+        // Auch http: Signaturen (Fotos, Firmenlogos) hängen oft noch an unverschlüsselten Adressen.
+        "data: https: http:"
     } else {
         "data:"
     };
@@ -414,9 +439,21 @@ fn wrap_document(
          img,video,picture,[style*=\"background-image\"]{filter:invert(1) hue-rotate(180deg);}"
             .to_string()
     } else if is_html {
-        "html,body{background:#fff;}".to_string()
+        "html,body{background:#fff;color-scheme:light;}".to_string()
     } else {
         String::new()
+    };
+    // HTML-Mails bringen ihr eigenes Layout mit: kleinere Grundschrift wie in anderen Mailprogrammen,
+    // schmaler Rand und Tabellen in Originalbreite (zu breite Mails verkleinert die Oberfläche als Ganzes).
+    let (size, line, pad, tables) = if is_html {
+        ("14.5".to_string(), "1.4", "4px 14px 32px 14px", "")
+    } else {
+        (
+            t.reading.to_string(),
+            "1.55",
+            "4px 28px 48px 28px",
+            "table{max-width:100%;}",
+        )
     };
     format!(
         r#"<!DOCTYPE html>
@@ -425,13 +462,17 @@ fn wrap_document(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 html,body{{margin:0;padding:0;background:{bg};color:{fg};}}
-body{{font-family:{font};font-size:{size}px;line-height:1.55;-webkit-font-smoothing:antialiased;word-wrap:break-word;}}
-.m42-wrap{{padding:4px 28px 48px 28px;max-width:860px;}}
+body{{font-family:{font};font-size:{size}px;line-height:{line};-webkit-font-smoothing:antialiased;word-wrap:break-word;}}
+.m42-wrap{{padding:{pad};max-width:860px;}}
 .m42-text{{white-space:pre-wrap;}}
 a{{color:{accent};}}
 blockquote{{margin:6px 0;padding-left:12px;border-left:3px solid {sep};color:{fg2};}}
 img{{max-width:100%;height:auto;}}
-table{{max-width:100%;}}
+details.m42-more{{margin-top:6px;}}
+details.m42-more>summary{{list-style:none;display:inline-block;padding:0 12px;border-radius:10px;background:{sep};color:{fg2};font-size:15px;line-height:20px;letter-spacing:2px;cursor:pointer;user-select:none;}}
+details.m42-more>summary::-webkit-details-marker{{display:none;}}
+details.m42-more[open]>summary{{margin-bottom:8px;}}
+{tables}
 {html_mail_css}
 </style></head>
 <body><div class="m42-wrap">{body}</div></body></html>"#,
@@ -440,7 +481,6 @@ table{{max-width:100%;}}
         fg2 = css_color(&c.text_secondary),
         sep = css_color(&c.separator),
         accent = css_color(&c.link),
-        size = t.reading,
     )
 }
 
@@ -460,6 +500,17 @@ Hallo Kai,\r\n\
 anbei die Rechnung.\r\n\
 \r\n\
 > alte Nachricht\r\n";
+
+    #[test]
+    fn quotes_and_signature_are_folded() {
+        let h = text_to_html("Hallo Kai,\nanbei.\n-- \nAnna\n\nAm 1.12. schrieb Kai:\n> alt");
+        let at = h.find("<details class=\"m42-more\">").unwrap();
+        assert!(h[..at].contains("anbei."));
+        assert!(h[at..].contains("Anna") && h[at..].contains("<blockquote>alt"));
+        assert!(h.ends_with("alt\n</blockquote></details></div>"));
+        // Nur ein Zitat ohne eigenen Text: nichts einklappen.
+        assert!(!text_to_html("> nur zitiert").contains("details"));
+    }
 
     #[test]
     fn summarize_reads_headers() {
@@ -496,7 +547,9 @@ anbei die Rechnung.\r\n\
             true,
         );
         assert!(!allowed.remote_blocked && allowed.remote_loaded);
-        assert!(allowed.html_document.contains("img-src data: https:;"));
+        assert!(allowed
+            .html_document
+            .contains("img-src data: https: http:;"));
         assert!(allowed.html_document.contains("default-src 'none'"));
     }
 }

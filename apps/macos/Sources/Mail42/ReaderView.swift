@@ -75,6 +75,12 @@ struct ReaderView: View {
                 ToolButton(icon: model.flagged ? "flag.fill" : "flag", label: model.flagged ? "Markiert" : "Markieren", showLabel: labels,
                            tip: model.flagged ? "Markierung entfernen (⇧⌘L)" : "Markieren (⇧⌘L)", palette: p,
                            iconColor: model.flagged ? p.flag : nil) { model.onAction?("toggle-flag") }
+                if model.mode == .message && !inWindow {
+                    let pinned = model.row?.pinned == true
+                    ToolButton(icon: pinned ? "pin.fill" : "pin", label: pinned ? "Angeheftet" : "Anheften", showLabel: labels,
+                               tip: pinned ? "Lösen" : "Anheften: bleibt oben in der Liste", palette: p,
+                               iconColor: pinned ? p.link : nil) { model.onAction?("toggle-pin") }
+                }
                 if model.mode == .message {
                     ToolButton(icon: "calendar.badge.plus", label: "Termin", showLabel: labels,
                                tip: "Aus dieser Mail einen Termin machen (das Datum im Text wird erkannt)", palette: p) { Task { await model.eventFromMessage() } }
@@ -582,6 +588,48 @@ struct MailWebView: NSViewRepresentable {
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         var html = ""
+
+        /// Nach dem Laden (wie Android): Verlauf und lange Signatur hinter „···“ einklappen und zu breite
+        /// Mails auf die Breite des Lesebereichs einpassen. Läuft im Bereich der App, nicht als Skript der Mail;
+        /// Skripte aus der Mail bleiben aus.
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            webView.evaluateJavaScript(Self.foldJS, in: nil, in: .defaultClient) { _ in }
+            webView.evaluateJavaScript(Self.fitJS, in: nil, in: .defaultClient) { _ in }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                webView.evaluateJavaScript(Self.fitJS, in: nil, in: .defaultClient) { _ in }
+            }
+        }
+
+        static let fitJS = """
+        (function(){
+          var w = document.querySelector('.m42-wrap'); if (!w) return;
+          w.style.zoom = 1;
+          var avail = document.documentElement.clientWidth;
+          var need = Math.max(w.scrollWidth, document.documentElement.scrollWidth);
+          if (need > avail + 2) w.style.zoom = Math.max(0.35, avail / need);
+        })();
+        """
+
+        static let foldJS = """
+        (function(){
+          if (window.__m42f) return; window.__m42f = 1;
+          var w = document.querySelector('.m42-wrap'); if (!w || w.querySelector('details.m42-more')) return;
+          function before(el){ var r = document.createRange(); r.setStart(w, 0); r.setEndBefore(el); return r.toString().replace(/\\s+/g,'').length; }
+          function fold(el){
+            var d = document.createElement('details'); d.className = 'm42-more';
+            var s = document.createElement('summary'); s.textContent = '···'; d.appendChild(s);
+            el.parentNode.insertBefore(d, el);
+            var n = el; while (n) { var next = n.nextSibling; d.appendChild(n); n = next; }
+          }
+          var q = w.querySelector('.gmail_quote, blockquote[type="cite"], #divRplyFwdMsg, #appendonsend, .moz-cite-prefix, #mail-editor-reference-message-container, .yahoo_quoted, div[name="quote"], div[style*="border-top:solid #E1E1E1"], div[style*="border-top: solid #E1E1E1"], div[style*="border-top:solid #B5C4DF"], div[style*="border-top: solid #B5C4DF"]');
+          if (q) {
+            if (q.previousElementSibling && q.previousElementSibling.tagName == 'HR') q = q.previousElementSibling;
+            if (before(q) > 0) fold(q);
+          }
+          var sig = w.querySelector('.gmail_signature, .moz-signature, [data-smartmail="gmail_signature"]');
+          if (sig && !sig.closest('details') && sig.offsetHeight > 140 && before(sig) > 0) fold(sig);
+        })();
+        """
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             // Nur das eigene Dokument darf hier laden. Ein Klick auf einen Link öffnet den Browser.

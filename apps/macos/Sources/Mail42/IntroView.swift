@@ -80,7 +80,8 @@ struct IntroView: View {
 
             // Komet auf dem Ring, zweite schräge Bahn mit rotem Begleiter, Schockwelle beim Einrasten
             // (Kai, 04.12.2026: spaciger, dynamischer, schneller; Maße wie Android IntroScreen.kt).
-            IntroOrbit(t: t, center: CGPoint(x: 720, y: 400), radius: 175, lockTime: IntroDigits.lockTime(column: spec.answer.count - 1))
+            IntroOrbit(t: t, center: CGPoint(x: 720, y: 400), radius: 175, lockTime: IntroDigits.lockTime(column: spec.answer.count - 1),
+                       playful: moving)
                 .frame(width: 1440, height: 900)
                 .allowsHitTesting(false)
 
@@ -473,22 +474,27 @@ struct IntroOrbit: View {
     let center: CGPoint
     let radius: CGFloat
     let lockTime: Double
+    /// Seriöser Modus: alles steht ruhig und bleibt sichtbar.
+    var playful = true
 
     private static let blue = Color(hex: "#8FB4FF")
     private static let red = Color(hex: "#FF4D6A")
+    /// Kai, 04.12.2026: erst schnell, dann immer langsamer, bei 5 s steht alles, dann verschwindet es.
+    private static let spinEnd = 5.0
 
-    private func angle(_ time: Double) -> Double {
-        let u = max(time - 0.5, 0)
-        let x = min(u / 1.6, 1)
-        let spin = 1.4 * (1 - pow(1 - x, 3))
-        return 2 * .pi * (u / 1.9 + spin) - .pi / 2
-    }
+    private static func ease(_ x: Double) -> Double { 1 - pow(1 - min(max(x, 0), 1), 3) }
+    /// 0 = Anfang, 1 = steht.
+    private func spin(_ at: Double, _ begin: Double) -> Double { Self.ease((at - begin) / (Self.spinEnd - begin)) }
+    private func angle(_ at: Double) -> Double { 3.5 * 2 * .pi * spin(at, 0.5) - .pi / 2 }
+    private func moonAngle(_ at: Double) -> Double { -1.6 * 2 * .pi * spin(at, 1.2) }
 
     var body: some View {
         Canvas { context, _ in
             let r = Double(radius)
             let cx = Double(center.x), cy = Double(center.y)
-            let appear = min(max((t - 0.5) / 0.6, 0), 1)
+            let fadeK = playful ? min(max((t - Self.spinEnd - 0.4) / 0.8, 0), 1) : 0
+            let gone = 1 - fadeK
+            let appear = min(max((t - 0.5) / 0.5, 0), 1) * gone
 
             // Zweite Bahn: geneigte Ellipse, darauf ein roter Begleiter gegenläufig.
             let tilt = -28.0 * .pi / 180
@@ -502,12 +508,12 @@ struct IntroOrbit: View {
                 let pt = onEllipse(Double(i) / 96 * 2 * .pi)
                 if i == 0 { ellipse.move(to: pt) } else { ellipse.addLine(to: pt) }
             }
-            context.stroke(ellipse, with: .color(Self.blue.opacity(0.14 * appear)), lineWidth: 1)
-            let ra = -2 * .pi * max(t - 0.7, 0) / 3.4
+            let moonAlpha = min(max((t - 1.2) / 1.2, 0), 1) * gone
+            context.stroke(ellipse, with: .color(Self.blue.opacity(0.14 * moonAlpha)), lineWidth: 1)
             for i in stride(from: 13, through: 0, by: -1) {
-                let pt = onEllipse(ra + Double(i) * 0.06)
+                let pt = onEllipse(moonAngle(t - Double(i) * 0.02))
                 let size = 5.0 * (1 - Double(i) / 16)
-                let a = (1 - Double(i) / 14) * 0.8 * appear
+                let a = (1 - Double(i) / 14) * 0.8 * moonAlpha
                 context.fill(Path(ellipseIn: CGRect(x: pt.x - size / 2, y: pt.y - size / 2, width: size, height: size)), with: .color(Self.red.opacity(a)))
             }
 
@@ -523,13 +529,15 @@ struct IntroOrbit: View {
             let theta = angle(t)
             func onRing(_ a: Double) -> CGPoint { CGPoint(x: cx + r * cos(a), y: cy + r * sin(a)) }
 
-            // Funken: alle 0,05 s einer, lebt 0,9 s und treibt nach außen.
+            // Funken lösen sich vom Punkt und treiben nach außen, solange er Tempo hat.
             let newest = Int(floor((t - 0.5) / 0.05))
             if newest >= 0 {
                 for k in max(0, newest - 18)...newest {
                     let born = 0.5 + Double(k) * 0.05
                     let age = t - born
                     guard age >= 0, age < 0.9 else { continue }
+                    let bornSpeed = 1 - min(max((born - 0.5) / (Self.spinEnd - 0.5), 0), 1)
+                    guard bornSpeed > 0.05 else { continue }
                     var seed = UInt64(k + 1) &* 2654435761
                     seed = seed &* 6364136223846793005 &+ 1442695040888963407
                     let jitter = Double((seed >> 33) % 1000) / 1000 - 0.5
@@ -538,24 +546,27 @@ struct IntroOrbit: View {
                     let pt = CGPoint(x: cx + out * cos(a), y: cy + out * sin(a))
                     let size = 2.6 * (1 - age / 0.9) + 0.6
                     context.fill(Path(ellipseIn: CGRect(x: pt.x - size / 2, y: pt.y - size / 2, width: size, height: size)),
-                                 with: .color(Color.white.opacity((1 - age / 0.9) * 0.8 * appear)))
+                                 with: .color(Color.white.opacity((1 - age / 0.9) * 0.8 * appear * bornSpeed)))
                 }
             }
 
-            // Kometenschweif: 56 Punkte hinter dem Kopf.
+            // Kometenschweif folgt der echten Bahn: schnell lang, langsam kurz, im Stand weg.
             for i in stride(from: 55, through: 1, by: -1) {
-                let pt = onRing(theta - Double(i) * 0.038)
+                let pt = onRing(angle(t - Double(i) * 0.006))
                 let fade = 1 - Double(i) / 56
                 let size = 2 + 7 * fade
                 context.fill(Path(ellipseIn: CGRect(x: pt.x - size / 2, y: pt.y - size / 2, width: size, height: size)),
                              with: .color(Self.blue.opacity(0.55 * fade * fade * appear)))
             }
-            // Schein und Kopf
+            // Schein und Kopf; beim Verschwinden glimmt der Punkt kurz auf und wird kleiner.
             let head = onRing(theta)
-            context.fill(Path(ellipseIn: CGRect(x: head.x - 30, y: head.y - 30, width: 60, height: 60)),
-                         with: .radialGradient(Gradient(colors: [Self.blue.opacity(0.75 * appear), Self.blue.opacity(0)]),
-                                               center: head, startRadius: 0, endRadius: 30))
-            context.fill(Path(ellipseIn: CGRect(x: head.x - 6, y: head.y - 6, width: 12, height: 12)), with: .color(.white.opacity(appear)))
+            let glowR = 30 + 26 * fadeK * (1 - fadeK) * 4
+            let dotAlpha = min(max((t - 0.5) / 0.5, 0), 1) * gone
+            context.fill(Path(ellipseIn: CGRect(x: head.x - glowR, y: head.y - glowR, width: glowR * 2, height: glowR * 2)),
+                         with: .radialGradient(Gradient(colors: [Self.blue.opacity(0.85 * dotAlpha), Self.blue.opacity(0.25 * dotAlpha), Self.blue.opacity(0)]),
+                                               center: head, startRadius: 0, endRadius: glowR))
+            let d = 11 * (1 - 0.6 * fadeK)
+            context.fill(Path(ellipseIn: CGRect(x: head.x - d / 2, y: head.y - d / 2, width: d, height: d)), with: .color(.white.opacity(dotAlpha)))
         }
     }
 }

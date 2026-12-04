@@ -264,6 +264,12 @@ final class MailListModel: ObservableObject {
         default:
             break
         }
+        // Angeheftete Mails stehen oben (ohne Suche, nicht bei „Später“), darunter alles wie gehabt.
+        if search == nil && key != "smart:snoozed" && list.contains(where: { $0.row.pinned }) {
+            list = list.filter { $0.row.pinned } + list.filter { !$0.row.pinned }
+            let inner = section
+            section = { $0.row.pinned ? "Angeheftet" : inner($0) }
+        }
         if threads && (sort == "newest" || sort == "oldest") {
             (list, section) = Self.arrangeThreads(list, section: section)
         } else {
@@ -540,6 +546,13 @@ final class MailListModel: ObservableObject {
                 try await AppCore.run { try $0.setReadMany(messageIds: ids, read: read) }
                 app.pushChangesSoon()
                 await app.refreshSidebar()
+            case "toggle-pin":
+                // Anheften: bleibt oben in der Liste, liegt als Schlüsselwort am Server (alle Geräte).
+                let pin = rows.contains(where: { !$0.row.pinned })
+                try await AppCore.run { try $0.setPinned(messageIds: ids, pinned: pin) }
+                app.pushChangesSoon()
+                await refresh(rebuild: true)
+                app.showMessage(pin ? (rows.count == 1 ? "Angeheftet" : "\(rows.count) Mails angeheftet") : "Gelöst")
             case "toggle-flag":
                 let flag = rows.contains(where: { !$0.flagged })
                 setLocal(ids: Set(ids)) { $0.flagged = flag }

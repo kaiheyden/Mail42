@@ -13,6 +13,18 @@ use crate::model::WorkState;
 const PREFIX: &str = "m42.";
 const STATE_PREFIX: &str = "m42.stand.";
 const WHO_PREFIX: &str = "m42.von.";
+/// Angeheftet: bleibt oben in der Liste, auf allen Geräten (liegt als Schlüsselwort am Server).
+pub(crate) const PIN: &str = "m42.angeheftet";
+
+pub(crate) fn is_pinned(keywords: &str) -> bool {
+    keywords.split('\n').any(|k| k.eq_ignore_ascii_case(PIN))
+}
+
+/// Schlüsselwörter für Stand und Bearbeiter (nicht das Anheften).
+pub(crate) fn is_team_atom(keyword: &str) -> bool {
+    let lower = keyword.to_ascii_lowercase();
+    lower.starts_with(STATE_PREFIX) || lower.starts_with(WHO_PREFIX)
+}
 
 /// Schlüsselwörter, die Mail42 selbst verwaltet und nicht als Kategorie zeigt.
 pub(crate) fn is_internal(keyword: &str) -> bool {
@@ -111,11 +123,11 @@ pub(crate) fn read(keywords: &str) -> (WorkState, String) {
     (state, who)
 }
 
-/// Die internen Schlüsselwörter einer Mail, so wie sie gespeichert sind.
-pub(crate) fn internal(keywords: &str) -> Vec<String> {
+/// Stand und Bearbeiter einer Mail, so wie sie gespeichert sind.
+pub(crate) fn team_atoms(keywords: &str) -> Vec<String> {
     keywords
         .split('\n')
-        .filter(|k| is_internal(k))
+        .filter(|k| is_team_atom(k))
         .map(str::to_string)
         .collect()
 }

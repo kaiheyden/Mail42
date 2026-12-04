@@ -97,6 +97,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.alpha
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -651,19 +652,23 @@ private fun MessageRowView(model: AppModel, row: MessageRow) {
             )
             .padding(end = 16.dp, top = pad, bottom = pad),
     ) {
-        // Vorn: Punkt für ungelesen, sonst das Handtuch. Die Tippfläche ist deutlich größer als das Zeichen.
+        // Normal nutzt die Mail die ganze Breite (Kai). Erst beim Markieren (lange drücken) fährt vorn
+        // für alle Zeilen das Handtuch herein. Ungelesen zeigt ein Punkt vor dem Absender.
+        val lead by androidx.compose.animation.core.animateDpAsState(
+            if (model.selecting) 44.dp else 18.dp, androidx.compose.animation.core.tween(220), label = "markieren",
+        )
         Box(
-            Modifier.width(40.dp).height(if (compact) 36.dp else 40.dp).clickable { model.toggleSelect(row.id) },
+            Modifier.width(lead).height(if (compact) 36.dp else 40.dp)
+                .then(if (model.selecting) Modifier.clickable { model.toggleSelect(row.id) } else Modifier),
             contentAlignment = Alignment.TopCenter,
         ) {
-            if (!model.selecting && row.unread) {
-                Box(Modifier.padding(top = 7.dp).size(9.dp).clip(CircleShape).background(p.unread))
-            } else {
-                TowelMark(checked = selected, faint = !model.selecting, modifier = Modifier.padding(top = 3.dp))
+            if (lead > 30.dp) {
+                TowelMark(checked = selected, modifier = Modifier.padding(top = 3.dp).alpha(((lead - 18.dp) / 26.dp).coerceIn(0f, 1f)))
             }
         }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (row.unread) Box(Modifier.padding(end = 7.dp).size(8.dp).clip(CircleShape).background(p.unread))
                 T(row.sender, size = 15.5f, weight = if (row.unread) FontWeight.Bold else FontWeight.Normal, maxLines = 1, modifier = Modifier.weight(1f))
                 if (row.flagged) Icon(Icons.Outlined.Flag, "Markiert", tint = p.flag, modifier = Modifier.padding(start = 6.dp).size(15.dp))
                 if (row.hasAttachments) Icon(Icons.Outlined.AttachFile, "Anhang", tint = p.text3, modifier = Modifier.padding(start = 4.dp).size(15.dp))

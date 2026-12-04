@@ -103,6 +103,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -540,28 +541,43 @@ private fun FilterRow(model: AppModel) {
 @Composable
 private fun SwipeRow(model: AppModel, row: MessageRow) {
     val p = P
+    // Löschen und Archivieren nur mit deutlichem Ziehen über die halbe Breite. Ein kurzer Schubs
+    // (auch ein schneller) zählt nicht.
+    var widthPx by remember { mutableStateOf(0f) }
+    val holder = remember { arrayOfNulls<androidx.compose.material3.SwipeToDismissBoxState>(1) }
+    fun farEnough(): Boolean {
+        val off = runCatching { holder[0]!!.requireOffset() }.getOrDefault(0f)
+        return widthPx > 0f && kotlin.math.abs(off) >= widthPx * 0.5f
+    }
     val state = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
+            if (value != SwipeToDismissBoxValue.Settled && !farEnough()) return@rememberSwipeToDismissBoxState false
             when (value) {
                 SwipeToDismissBoxValue.StartToEnd -> { model.archive(listOf(row.id)); true }
                 SwipeToDismissBoxValue.EndToStart -> { model.deleteWithDust(listOf(row.id)); !model.playful }
                 SwipeToDismissBoxValue.Settled -> false
             }
         },
-        positionalThreshold = { it * 0.35f },
+        positionalThreshold = { it * 0.5f },
     )
+    holder[0] = state
     SwipeToDismissBox(
         state = state,
+        modifier = Modifier.onSizeChanged { widthPx = it.width.toFloat() },
         enableDismissFromStartToEnd = !model.selecting,
         enableDismissFromEndToStart = !model.selecting,
         backgroundContent = {
-            val toArchive = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
-            val toDelete = state.dismissDirection == SwipeToDismissBoxValue.EndToStart
+            // Farbe und Schrift kommen erst, wenn man wirklich zieht, und werden kräftiger, je weiter es geht.
+            val off = runCatching { state.requireOffset() }.getOrDefault(0f)
+            val frac = if (widthPx > 0f) kotlin.math.abs(off) / widthPx else 0f
+            val strength = ((frac - 0.12f) / 0.38f).coerceIn(0f, 1f)
+            val toArchive = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd && strength > 0f
+            val toDelete = state.dismissDirection == SwipeToDismissBoxValue.EndToStart && strength > 0f
             Box(
                 Modifier.fillMaxSize().background(
                     when {
-                        toArchive -> p.success
-                        toDelete -> p.danger
+                        toArchive -> p.success.copy(alpha = 0.35f + 0.65f * strength)
+                        toDelete -> p.danger.copy(alpha = 0.35f + 0.65f * strength)
                         else -> Color.Transparent
                     }
                 ).padding(horizontal = 24.dp),

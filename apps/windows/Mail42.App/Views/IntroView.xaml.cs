@@ -11,19 +11,20 @@ using Microsoft.UI.Xaml.Shapes;
 namespace Mail42.Views;
 
 /// <summary>
-/// Startbildschirm: Sterne, ein Ring, Zahlen rattern und bleiben bei 42 stehen. Danach erscheint der
+/// Startbildschirm: Sterne, ein Ring, ein Punkt mit Kometenschweif jagt herum, die Ziffern rollen wie ein
+/// Zählwerk und rasten auf 42 ein (dieselben Zeiten und Kurven wie auf Android). Danach erscheint der
 /// Start-Knopf; das Intro bleibt stehen, bis jemand ihn drückt. Enter, Leertaste oder Esc starten jederzeit.
 /// Liegt über dem Fenster, während die App darunter schon lädt, und kostet deshalb keine Startzeit.
 /// </summary>
 public sealed partial class IntroView : UserControl
 {
     private readonly IntroSpec _spec;
-    private readonly DispatcherQueueTimer _digitTimer;
     private readonly DispatcherQueueTimer _endTimer;
     private readonly DispatcherQueueTimer _rescueTimer;
     private readonly Random _random = new();
     private DispatcherQueueTimer? _cometTimer;
-    private int _digitSteps;
+    private readonly System.Diagnostics.Stopwatch _clock = new();
+    private bool _frames;
     private bool _closing;
 
     /// <summary>Das Intro ist vorbei: Der Start-Knopf wurde gedrückt.</summary>
@@ -42,7 +43,6 @@ public sealed partial class IntroView : UserControl
         Root.Background = Ui.Brush(spec.background);
         var text = Ui.Brush(spec.text);
         var accent = Ui.Brush(spec.accent);
-        Digits.Foreground = text;
         Wordmark.Foreground = text;
         Wordmark.Text = spec.wordmark;
         Ring.Stroke = accent;
@@ -62,9 +62,7 @@ public sealed partial class IntroView : UserControl
             StartButton.Resources[key] = none;
         }
 
-        _digitTimer = DispatcherQueue.CreateTimer();
-        _digitTimer.Interval = TimeSpan.FromMilliseconds(50);
-        _digitTimer.Tick += (_, _) => NextDigits();
+        BuildMotion(text);
 
         _endTimer = DispatcherQueue.CreateTimer();
         _endTimer.Interval = TimeSpan.FromMilliseconds(spec.durationMs);
@@ -193,7 +191,7 @@ public sealed partial class IntroView : UserControl
             try
             {
                 Show.Begin();
-                _digitTimer.Start();
+                StartFrames();
                 // Der Knopf lässt sich drücken, sobald er zu sehen ist.
                 _endTimer.Start();
                 // Sicherheitsnetz: Bleibt die Animation aus irgendeinem Grund stehen, erscheint der Knopf trotzdem.
@@ -227,9 +225,16 @@ public sealed partial class IntroView : UserControl
         {
             // lief gar nicht
         }
-        _digitTimer.Stop();
-        Digits.Text = _spec.answer;
-        foreach (var element in new UIElement[] { Ring, OrbitDot, Digits, Wordmark, Tagline, Footer, StartPanel, StartHint })
+        StopFrames();
+        try
+        {
+            Frame(9);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Intro, Standbild: " + ex.Message);
+        }
+        foreach (var element in new UIElement[] { Ring, Digits, Wordmark, Tagline, Footer, StartPanel, StartHint })
         {
             element.Opacity = 1;
         }
@@ -253,16 +258,286 @@ public sealed partial class IntroView : UserControl
         }
     }
 
-    /// <summary>Gut anderthalb Sekunden rattern zufällige Zahlen, dann steht die Antwort.</summary>
-    private void NextDigits()
+    // ---------- Zählwerk, Punkt mit Schweif, zweite Bahn: Bild für Bild, mit denselben Formeln wie auf Android ----------
+
+    private const double CenterX = 720, CenterY = 400, Radius = 175, CellHeight = 168;
+    private const int TrailCount = 56, MoonCount = 14, SparkCount = 19;
+
+    /// <summary>Eine Spalte des Zählwerks: drei Ziffern übereinander, je ein Nachzieher und das Aufleuchten beim Einrasten.</summary>
+    private sealed class Column
     {
-        if (++_digitSteps > 34)
+        public int Target;
+        public readonly TextBlock[] Main = new TextBlock[3];
+        public readonly TextBlock[] Ghost = new TextBlock[3];
+        public readonly TranslateTransform[] MainMove = new TranslateTransform[3];
+        public readonly TranslateTransform[] GhostMove = new TranslateTransform[3];
+        public readonly int[] Shown = { -1, -1, -1 };
+        public TextBlock Glow = null!;
+    }
+
+    private readonly List<Column> _columns = new();
+    private readonly TranslateTransform[] _trail = new TranslateTransform[TrailCount];
+    private readonly Ellipse[] _sparks = new Ellipse[SparkCount];
+    private readonly CompositeTransform[] _sparkMove = new CompositeTransform[SparkCount];
+    private readonly TranslateTransform[] _moon = new TranslateTransform[MoonCount];
+    private readonly TranslateTransform _dotMove = new();
+    private readonly TranslateTransform _dotGlowMove = new();
+
+    /// <summary>Zwischenwert: 0 vor dem Beginn, 1 nach Beginn plus Dauer, dazwischen weich oder gleichmäßig.</summary>
+    private static double Phase(double t, double begin, double duration, bool ease = true)
+    {
+        var x = Math.Clamp((t - begin) / duration, 0, 1);
+        return ease ? 1 - Math.Pow(1 - x, 3) : x;
+    }
+
+    private static double RollStart(int column) => 0.3 + 0.12 * column;
+
+    private static double RollEnd(int column) => 1.75 + 0.55 * column;
+
+    /// <summary>Weiches Abbremsen mit kleinem Überschwingen, wie ein Zählwerk, das einrastet.</summary>
+    private static double EaseOutBack(double x)
+    {
+        const double c1 = 1.1, c3 = c1 + 1;
+        var y = x - 1;
+        return 1 + c3 * y * y * y + c1 * y * y;
+    }
+
+    /// <summary>Wo der Punkt zur Zeit t auf dem Ring steht: erst ein schneller Anlauf, dann eine Runde alle 1,9 Sekunden.</summary>
+    private static double OrbitAngle(double t) =>
+        Math.Max(t - 0.5, 0) / 1.9 * 2 * Math.PI + 1.4 * 2 * Math.PI * Phase(t, 0.5, 1.6) - Math.PI / 2;
+
+    private static Ellipse Disc(double diameter, Brush fill, Transform move) => new()
+    {
+        Width = diameter,
+        Height = diameter,
+        Margin = new Thickness(-diameter / 2, -diameter / 2, 0, 0),
+        Fill = fill,
+        RenderTransform = move,
+    };
+
+    /// <summary>Legt alle bewegten Teile einmal an; Frame() verschiebt sie danach nur noch.</summary>
+    private void BuildMotion(Brush text)
+    {
+        var font = new FontFamily("ms-appx:///Assets/Fonts/SpaceGrotesk.ttf#Space Grotesk");
+        var blue = Ui.ParseColor("#8FB4FF");
+        TextBlock Digit(Brush brush, Transform? move) => new()
         {
-            Digits.Text = _spec.answer;
-            _digitTimer.Stop();
-            return;
+            FontFamily = font,
+            FontSize = 168,
+            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+            LineHeight = CellHeight,
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+            TextAlignment = TextAlignment.Center,
+            Foreground = brush,
+            Opacity = 0,
+            RenderTransform = move,
+        };
+
+        // Breite einer Spalte: die breiteste Ziffer, etwas enger gesetzt.
+        var probe = Digit(text, null);
+        double widest = 0;
+        for (var d = 0; d < 10; d++)
+        {
+            probe.Text = d.ToString();
+            probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            widest = Math.Max(widest, probe.DesiredSize.Width);
         }
-        Digits.Text = _random.Next(10, 100).ToString();
+        // Ist die Schrift beim Messen noch nicht geladen, hält die Grenze die Spalten trotzdem passend.
+        var cell = Math.Clamp(widest * 0.92, 88, 108);
+        var answer = _spec.answer;
+        var left = (Digits.Width - cell * answer.Length) / 2;
+        var glow = new SolidColorBrush(blue);
+        for (var c = 0; c < answer.Length; c++)
+        {
+            var column = new Column { Target = char.IsDigit(answer[c]) ? answer[c] - '0' : 0 };
+            void Place(TextBlock block)
+            {
+                block.Width = cell;
+                Canvas.SetLeft(block, left + c * cell);
+                Digits.Children.Add(block);
+            }
+            for (var j = 0; j < 3; j++)
+            {
+                column.GhostMove[j] = new TranslateTransform();
+                column.Ghost[j] = Digit(text, column.GhostMove[j]);
+                Place(column.Ghost[j]);
+                column.MainMove[j] = new TranslateTransform();
+                column.Main[j] = Digit(text, column.MainMove[j]);
+                Place(column.Main[j]);
+            }
+            column.Glow = Digit(glow, null);
+            column.Glow.Text = column.Target.ToString();
+            Place(column.Glow);
+            _columns.Add(column);
+        }
+
+        // Kometenschweif: hinten klein und blass, vorn groß und hell.
+        for (var i = TrailCount; i >= 1; i--)
+        {
+            var k = 1 - i / (double)TrailCount;
+            _trail[i - 1] = new TranslateTransform();
+            Orbit.Children.Add(Disc(2 * (1 + 4.5 * k), new SolidColorBrush(Windows.UI.Color.FromArgb((byte)(255 * 0.6 * k * k), blue.R, blue.G, blue.B)), _trail[i - 1]));
+        }
+        var white = new SolidColorBrush(Microsoft.UI.Colors.White);
+        for (var i = 0; i < SparkCount; i++)
+        {
+            _sparkMove[i] = new CompositeTransform();
+            _sparks[i] = Disc(3.6, white, _sparkMove[i]);
+            _sparks[i].RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
+            _sparks[i].Opacity = 0;
+            Orbit.Children.Add(_sparks[i]);
+        }
+        var shine = new RadialGradientBrush();
+        shine.GradientStops.Add(new GradientStop { Offset = 0, Color = Windows.UI.Color.FromArgb(217, blue.R, blue.G, blue.B) });
+        shine.GradientStops.Add(new GradientStop { Offset = 0.5, Color = Windows.UI.Color.FromArgb(64, blue.R, blue.G, blue.B) });
+        shine.GradientStops.Add(new GradientStop { Offset = 1, Color = Windows.UI.Color.FromArgb(0, blue.R, blue.G, blue.B) });
+        Orbit.Children.Add(Disc(60, shine, _dotGlowMove));
+        Orbit.Children.Add(Disc(11, white, _dotMove));
+
+        var accent = Ui.ParseColor(_spec.accent);
+        for (var i = MoonCount - 1; i >= 0; i--)
+        {
+            var k = 1 - i / (double)MoonCount;
+            _moon[i] = new TranslateTransform();
+            Moon.Children.Add(Disc(2 * (1.2 + 1.6 * k), new SolidColorBrush(Windows.UI.Color.FromArgb((byte)(255 * 0.55 * k * k), accent.R, accent.G, accent.B)), _moon[i]));
+        }
+
+        var burst = new RadialGradientBrush();
+        burst.GradientStops.Add(new GradientStop { Offset = 0, Color = Windows.UI.Color.FromArgb(56, blue.R, blue.G, blue.B) });
+        burst.GradientStops.Add(new GradientStop { Offset = 1, Color = Windows.UI.Color.FromArgb(0, blue.R, blue.G, blue.B) });
+        ShockGlow.Fill = burst;
+    }
+
+    private void StartFrames()
+    {
+        if (_frames) return;
+        _frames = true;
+        _clock.Restart();
+        CompositionTarget.Rendering += OnFrame;
+    }
+
+    private void StopFrames()
+    {
+        if (!_frames) return;
+        _frames = false;
+        CompositionTarget.Rendering -= OnFrame;
+    }
+
+    private void OnFrame(object? sender, object e)
+    {
+        try
+        {
+            Frame(_clock.Elapsed.TotalSeconds);
+        }
+        catch (Exception ex)
+        {
+            // Reine Zierde: Klappt sie nicht, steht das fertige Bild da.
+            Log.Write("Intro, Bewegung: " + ex.Message);
+            StopFrames();
+            if (!_closing) ShowFinished();
+        }
+    }
+
+    /// <summary>Stellt alle bewegten Teile auf den Stand zur Zeit t (Sekunden seit Beginn).</summary>
+    private void Frame(double t)
+    {
+        // Das Zählwerk
+        var land = RollEnd(_columns.Count - 1);
+        var bump = t < land ? 0 : 1 - Phase(t, land, 0.45, false);
+        Digits.Opacity = Phase(t, 0.3, 0.5, false);
+        DigitsScale.ScaleX = DigitsScale.ScaleY = (0.86 + 0.14 * Phase(t, 0.3, 0.7)) * (1 + 0.07 * bump * bump);
+        for (var c = 0; c < _columns.Count; c++)
+        {
+            var column = _columns[c];
+            double total = (3 + 2 * c) * 10 + column.Target;
+            double x0 = RollStart(c), x1 = RollEnd(c);
+            var x = Math.Clamp((t - x0) / (x1 - x0), 0, 1);
+            var pos = total * EaseOutBack(x);
+            // Tempo in Ziffern pro Sekunde, für den Nachzieher
+            const double step = 0.016;
+            var speed = Math.Abs(total * (EaseOutBack(Math.Clamp((t + step - x0) / (x1 - x0), 0, 1)) - EaseOutBack(x))) / step;
+            var blur = Math.Clamp(speed / 30, 0, 1);
+            var whole = (int)Math.Floor(pos);
+            var part = pos - whole;
+            for (var j = -1; j <= 1; j++)
+            {
+                var slot = j + 1;
+                var digit = ((whole + j) % 10 + 10) % 10;
+                if (column.Shown[slot] != digit)
+                {
+                    column.Shown[slot] = digit;
+                    column.Main[slot].Text = column.Ghost[slot].Text = digit.ToString();
+                }
+                var y = (j - part) * CellHeight;
+                // Je weiter eine Ziffer von der Mitte weg ist, desto blasser: Sie kommt aus dem Nichts.
+                var near = Math.Clamp(1 - Math.Abs(y) / (CellHeight * 0.85), 0, 1);
+                column.MainMove[slot].Y = y;
+                column.Main[slot].Opacity = (1 - 0.6 * blur) * near;
+                column.GhostMove[slot].Y = y + CellHeight * 0.12 * blur;
+                column.Ghost[slot].Opacity = blur > 0.05 ? 0.25 * blur * near : 0;
+            }
+            // Kurzes Aufleuchten beim Einrasten
+            column.Glow.Opacity = t > x1 && t < x1 + 0.6 ? 0.55 * (1 - (t - x1) / 0.6) : 0;
+        }
+
+        // Schockwelle, wenn die letzte Ziffer einrastet
+        if (t > land && t < land + 1.1)
+        {
+            var q = (t - land) / 1.1;
+            Shock.Opacity = 0.5 * (1 - q);
+            ShockScale.ScaleX = ShockScale.ScaleY = 1 + 0.9 * q;
+            Shock.StrokeThickness = (2.5 - 1.5 * q) / (1 + 0.9 * q);
+            ShockGlow.Opacity = 1 - q;
+        }
+        else
+        {
+            Shock.Opacity = 0;
+            ShockGlow.Opacity = 0;
+        }
+
+        // Der Begleiter auf der geneigten Bahn, gegenläufig, eine Runde alle 3,4 Sekunden
+        Moon.Opacity = Phase(t, 1.2, 1.2, false);
+        var m = -(t - 1.2) / 3.4 * 2 * Math.PI;
+        for (var i = 0; i < MoonCount; i++)
+        {
+            var a = m + i * 0.045;
+            _moon[i].X = CenterX + Math.Cos(a) * Radius * 1.32;
+            _moon[i].Y = CenterY + Math.Sin(a) * Radius * 0.42;
+        }
+
+        // Der Punkt mit Kometenschweif
+        Orbit.Opacity = Phase(t, 0.5, 0.5, false);
+        var angle = OrbitAngle(t);
+        for (var i = 1; i <= TrailCount; i++)
+        {
+            var a = angle - i * 0.038;
+            _trail[i - 1].X = CenterX + Math.Cos(a) * Radius;
+            _trail[i - 1].Y = CenterY + Math.Sin(a) * Radius;
+        }
+        _dotMove.X = _dotGlowMove.X = CenterX + Math.Cos(angle) * Radius;
+        _dotMove.Y = _dotGlowMove.Y = CenterY + Math.Sin(angle) * Radius;
+
+        // Funken lösen sich alle 0,05 Sekunden, leben 0,9 Sekunden und treiben nach außen
+        const double every = 0.05;
+        var last = (int)(t / every);
+        for (var i = 0; i < SparkCount; i++)
+        {
+            var n = last - i;
+            var born = n * every;
+            var life = (t - born) / 0.9;
+            if (n < 0 || born < 0.6 || life < 0 || life > 1)
+            {
+                _sparks[i].Opacity = 0;
+                continue;
+            }
+            var jitter = n * 7919 % 100 / 100.0;
+            var a = OrbitAngle(born) + (jitter - 0.5) * 0.12;
+            var reach = Radius + (6 + 26 * jitter) * life;
+            _sparkMove[i].TranslateX = CenterX + Math.Cos(a) * reach;
+            _sparkMove[i].TranslateY = CenterY + Math.Sin(a) * reach;
+            _sparkMove[i].ScaleX = _sparkMove[i].ScaleY = (0.6 + 1.2 * (1 - life)) / 1.8;
+            _sparks[i].Opacity = 0.7 * (1 - life);
+        }
     }
 
     /// <summary>Sterne, immer an denselben Stellen; sie funkeln leise.</summary>
@@ -310,7 +585,6 @@ public sealed partial class IntroView : UserControl
         _closing = true;
         _endTimer.Stop();
         _rescueTimer.Stop();
-        _digitTimer.Stop();
         IsHitTestVisible = false;
         if (Ui.AnimationsEnabled)
         {
@@ -318,6 +592,7 @@ public sealed partial class IntroView : UserControl
         }
         else
         {
+            StopFrames();
             Finished?.Invoke();
         }
     }
@@ -325,6 +600,7 @@ public sealed partial class IntroView : UserControl
     private void Hide_Completed(object? sender, object e)
     {
         _cometTimer?.Stop();
+        StopFrames();
         Finished?.Invoke();
     }
 

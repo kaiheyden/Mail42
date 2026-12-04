@@ -29,31 +29,7 @@
                 </DoubleAnimation>
                 <DoubleAnimation BeginTime="0:0:0.25" Storyboard.TargetName="Ring" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:1" />
 
-                <!-- Punkt kreist -->
-                <DoubleAnimation BeginTime="0:0:0.5" Storyboard.TargetName="OrbitDot" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.75" />
-                <DoubleAnimation BeginTime="0:0:0.5" RepeatBehavior="Forever" Storyboard.TargetName="OrbitTurn"
-                                 Storyboard.TargetProperty="Angle" From="0" To="360" Duration="0:0:6" />
-
-                <!-- Die Zahl springt herein -->
-                <DoubleAnimation BeginTime="0:0:0.38" Storyboard.TargetName="Digits" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.9" />
-                <DoubleAnimationUsingKeyFrames BeginTime="0:0:0.38" Storyboard.TargetName="DigitsScale" Storyboard.TargetProperty="ScaleX">
-                    <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0.6" />
-                    <EasingDoubleKeyFrame KeyTime="0:0:0.9" Value="1.06">
-                        <EasingDoubleKeyFrame.EasingFunction>
-                            <CubicEase EasingMode="EaseOut" />
-                        </EasingDoubleKeyFrame.EasingFunction>
-                    </EasingDoubleKeyFrame>
-                    <LinearDoubleKeyFrame KeyTime="0:0:1.5" Value="1" />
-                </DoubleAnimationUsingKeyFrames>
-                <DoubleAnimationUsingKeyFrames BeginTime="0:0:0.38" Storyboard.TargetName="DigitsScale" Storyboard.TargetProperty="ScaleY">
-                    <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0.6" />
-                    <EasingDoubleKeyFrame KeyTime="0:0:0.9" Value="1.06">
-                        <EasingDoubleKeyFrame.EasingFunction>
-                            <CubicEase EasingMode="EaseOut" />
-                        </EasingDoubleKeyFrame.EasingFunction>
-                    </EasingDoubleKeyFrame>
-                    <LinearDoubleKeyFrame KeyTime="0:0:1.5" Value="1" />
-                </DoubleAnimationUsingKeyFrames>
+                <!-- Der kreisende Punkt, die zweite Bahn und das Zählwerk der 42 laufen Bild für Bild im Code (IntroView.xaml.cs). -->
 
                 <!-- Schriftzug, Satz, Balken, Fußzeile -->
                 <DoubleAnimation BeginTime="0:0:2" Storyboard.TargetName="Wordmark" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:1" />
@@ -104,30 +80,34 @@
                 <Ellipse x:Name="Ring" Canvas.Left="545" Canvas.Top="225" Width="350" Height="350" Opacity="0"
                          StrokeDashArray="550 550" StrokeDashOffset="550" StrokeThickness="2" />
 
-                <Grid x:Name="OrbitDot" Canvas.Left="545" Canvas.Top="225" Width="350" Height="350" Opacity="0"
-                      RenderTransformOrigin="0.5,0.5">
-                    <Grid.RenderTransform>
-                        <RotateTransform x:Name="OrbitTurn" />
-                    </Grid.RenderTransform>
-                    <Ellipse Width="44" Height="44" Margin="0,-22,0,0" HorizontalAlignment="Center" VerticalAlignment="Top">
-                        <Ellipse.Fill>
-                            <RadialGradientBrush>
-                                <GradientStop Offset="0" Color="#B38FB4FF" />
-                                <GradientStop Offset="1" Color="#008FB4FF" />
-                            </RadialGradientBrush>
-                        </Ellipse.Fill>
-                    </Ellipse>
-                    <Ellipse Width="12" Height="12" Margin="0,-6,0,0" HorizontalAlignment="Center" VerticalAlignment="Top" Fill="White" />
-                </Grid>
+                <!-- Schockwelle, wenn die 42 einrastet -->
+                <Ellipse x:Name="ShockGlow" Canvas.Left="545" Canvas.Top="225" Width="350" Height="350" IsHitTestVisible="False" Opacity="0" />
+                <Ellipse x:Name="Shock" Canvas.Left="545" Canvas.Top="225" Width="350" Height="350" IsHitTestVisible="False" Opacity="0"
+                         RenderTransformOrigin="0.5,0.5" Stroke="#8FB4FF" StrokeThickness="2">
+                    <Ellipse.RenderTransform>
+                        <ScaleTransform x:Name="ShockScale" />
+                    </Ellipse.RenderTransform>
+                </Ellipse>
+
+                <!-- Zweite, geneigte Bahn mit einem kleinen roten Begleiter, der gegenläufig kreist -->
+                <Canvas x:Name="Moon" Width="1440" Height="900" IsHitTestVisible="False" Opacity="0">
+                    <Canvas.RenderTransform>
+                        <RotateTransform Angle="-28" CenterX="720" CenterY="400" />
+                    </Canvas.RenderTransform>
+                    <Ellipse Canvas.Left="489" Canvas.Top="326.5" Width="462" Height="147" Stroke="#1A8FB4FF" StrokeThickness="1" />
+                </Canvas>
+
+                <!-- Der Punkt auf dem Ring mit Kometenschweif und Funken -->
+                <Canvas x:Name="Orbit" Width="1440" Height="900" IsHitTestVisible="False" Opacity="0" />
 
                 <StackPanel Canvas.Left="490" Canvas.Top="170" Width="460" Height="460">
-                    <TextBlock x:Name="Digits" Margin="0,118,0,0" HorizontalAlignment="Center" CharacterSpacing="-40"
-                               FontFamily="ms-appx:///Assets/Fonts/SpaceGrotesk.ttf#Space Grotesk" FontSize="168" FontWeight="Bold"
-                               LineHeight="168" LineStackingStrategy="BlockLineHeight" Opacity="0" RenderTransformOrigin="0.5,0.5" Text="00">
-                        <TextBlock.RenderTransform>
+                    <!-- Die 42 als Zählwerk: Die Ziffern legt IntroView.xaml.cs hinein und rollt sie. -->
+                    <Canvas x:Name="Digits" Width="460" Height="168" Margin="0,118,0,0" HorizontalAlignment="Center" Opacity="0"
+                            RenderTransformOrigin="0.5,0.5">
+                        <Canvas.RenderTransform>
                             <ScaleTransform x:Name="DigitsScale" />
-                        </TextBlock.RenderTransform>
-                    </TextBlock>
+                        </Canvas.RenderTransform>
+                    </Canvas>
                     <TextBlock x:Name="Wordmark" Margin="10,8,0,0" HorizontalAlignment="Center" CharacterSpacing="320"
                                FontFamily="ms-appx:///Assets/Fonts/SpaceGrotesk.ttf#Space Grotesk" FontSize="30" FontWeight="Medium"
                                Opacity="0">

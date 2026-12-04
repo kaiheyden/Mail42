@@ -18,6 +18,11 @@ struct ThoughtLine: Identifiable, Equatable {
     var source = ""
     /// true = Fehlermeldung statt Antwort.
     var failed = false
+    /// Big Thought möchte etwas tun, das du bestätigen musst (z. B. Mail senden). Leer = nichts.
+    var action = ""
+    var actionText = ""
+    /// Schon mit Ja oder Nein beantwortet.
+    var decided = false
 }
 
 @MainActor
@@ -36,9 +41,32 @@ final class BigThoughtModel: ObservableObject {
         Task {
             do {
                 let answer = try await AppCore.run { try $0.aiChat(turns: turns) }
-                lines.append(ThoughtLine(fromMe: false, text: answer.text, source: answer.note.isEmpty ? answer.source : "\(answer.source) · \(answer.note)"))
+                lines.append(ThoughtLine(fromMe: false, text: answer.text, source: answer.note.isEmpty ? answer.source : "\(answer.source) · \(answer.note)",
+                                         action: answer.action, actionText: answer.actionText))
             } catch {
                 Log.write("Big Thought: \(error.text)")
+                lines.append(ThoughtLine(fromMe: false, text: error.text, failed: true))
+            }
+            thinking = false
+        }
+    }
+
+    /// Antwort auf die Rückfrage („Ja, ausführen“ oder „Nein“). Erst bei Ja wird gesendet oder geändert.
+    func decide(_ line: ThoughtLine, yes: Bool) {
+        guard let index = lines.firstIndex(where: { $0.id == line.id }), !lines[index].decided, !thinking else { return }
+        lines[index].decided = true
+        guard yes else {
+            lines.append(ThoughtLine(fromMe: false, text: "Gut, ich lasse es. Es wurde nichts gesendet oder geändert."))
+            return
+        }
+        let action = line.action
+        thinking = true
+        Task {
+            do {
+                let result = try await AppCore.run { try $0.aiConfirm(action: action) }
+                lines.append(ThoughtLine(fromMe: false, text: result))
+            } catch {
+                Log.write("Big Thought ausführen: \(error.text)")
                 lines.append(ThoughtLine(fromMe: false, text: error.text, failed: true))
             }
             thinking = false
@@ -50,6 +78,9 @@ final class BigThoughtModel: ObservableObject {
         lines = [
             ThoughtLine(fromMe: true, text: "Was steht diese Woche bei mir an?"),
             ThoughtLine(fromMe: false, text: "Drei Dinge: Anna Schmidt wartet auf das Angebot für die Videoüberwachung, die Rechnung 2026-11873 von Elektro Großhandel Süd ist offen, und Donnerstag um 10 Uhr ist die Baubesprechung Neubau Kita.", source: "Beispiel"),
+            ThoughtLine(fromMe: true, text: "Schreib Anna kurz, dass das Angebot bis Freitag kommt."),
+            ThoughtLine(fromMe: false, text: "Ich habe einen Entwurf angelegt.", source: "Beispiel · Postfach",
+                        action: "{}", actionText: "Mail jetzt senden an Anna Schmidt, Betreff „AW: Angebot Videoüberwachung Lagerhalle“."),
         ]
     }
 }
@@ -261,15 +292,53 @@ struct BigThoughtView: View {
             }
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                Text(line.text).font(Fonts.ui(15)).lineSpacing(5)
-                    .foregroundColor(line.failed ? Color(hex: "#FF8A7A") : .white.opacity(0.9))
-                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                if !line.text.isEmpty {
+                    Text(line.text).font(Fonts.ui(15)).lineSpacing(5)
+                        .foregroundColor(line.failed ? Color(hex: "#FF8A7A") : .white.opacity(0.9))
+                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                }
+                if !line.action.isEmpty { confirmCard(line) }
                 if !line.source.isEmpty {
                     Text(line.source).font(Fonts.ui(11.5)).foregroundColor(.white.opacity(0.4))
                 }
             }
             .padding(.trailing, 60)
         }
+    }
+
+    /// Rückfrage, bevor Big Thought etwas sendet, löscht oder verschiebt.
+    private func confirmCard(_ line: ThoughtLine) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 7) {
+                BigThoughtMark(size: 16, spin: false)
+                Text("Big Thought fragt nach").font(Fonts.ui(12, .semibold)).foregroundColor(emberLight)
+            }
+            Text(line.actionText).font(Fonts.ui(14)).foregroundColor(.white.opacity(0.9))
+                .fixedSize(horizontal: false, vertical: true)
+            if line.decided {
+                Text("Beantwortet").font(Fonts.ui(12)).foregroundColor(.white.opacity(0.4))
+            } else {
+                HStack(spacing: 8) {
+                    Button { model.decide(line, yes: true) } label: {
+                        Text("Ja, ausführen").font(Fonts.ui(13, .semibold)).foregroundColor(.black)
+                            .padding(.horizontal, 14).frame(height: 30)
+                            .background(Capsule().fill(ember))
+                    }
+                    .buttonStyle(.plain)
+                    Button { model.decide(line, yes: false) } label: {
+                        Text("Nein").font(Fonts.ui(13)).foregroundColor(.white.opacity(0.85))
+                            .padding(.horizontal, 14).frame(height: 30)
+                            .background(Capsule().fill(Color.white.opacity(0.08)))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .disabled(model.thinking)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: 520, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(ember.opacity(0.35), lineWidth: 1))
     }
 
     private var footer: some View {

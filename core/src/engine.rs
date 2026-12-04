@@ -3286,6 +3286,9 @@ impl MailEngine {
 
     /// Big Thought: freier Chat mit der eingestellten KI (Claude oder eigene KI).
     /// `turns` ist das bisherige Gespräch, der letzte Beitrag ist die neue Frage.
+    /// Ist ein Postfach-Server (MCP) eingetragen, darf Claude dessen Werkzeuge benutzen.
+    /// Will Big Thought etwas senden, löschen oder verschieben, steht das in `action`; erst
+    /// `ai_confirm` führt es aus.
     pub fn ai_chat(&self, turns: Vec<AiChatTurn>) -> Result<AiAnswer> {
         let settings = self.settings();
         if !settings.ai_enabled {
@@ -3314,7 +3317,7 @@ impl MailEngine {
                 "Es fehlt noch eine Frage.".into(),
             ));
         }
-        let (local_url, local_model, local_key, claude_key) = {
+        let (local_url, local_model, local_key, claude_key, mcp_url, mcp_token) = {
             let s = self.store();
             (
                 s.setting(crate::ai::LOCAL_URL_SETTING).unwrap_or_default(),
@@ -3322,23 +3325,186 @@ impl MailEngine {
                     .unwrap_or_default(),
                 secrets::password(&s, crate::ai::LOCAL_SECRET_ID).unwrap_or_default(),
                 secrets::password(&s, crate::ai::CLAUDE_SECRET_ID).unwrap_or_default(),
+                s.setting(crate::mcp::URL_SETTING).unwrap_or_default(),
+                secrets::password(&s, crate::mcp::SECRET_ID).unwrap_or_default(),
             )
         };
         let system = crate::ai::BIG_THOUGHT_SYSTEM;
-        let (text, source) = match settings.ai_provider {
-            crate::settings::AiProvider::Local => (
-                crate::ai::ask_local_turns(&local_url, &local_model, &local_key, system, &turns)?,
-                "Eigene KI",
-            ),
-            crate::settings::AiProvider::Claude => (
-                crate::ai::ask_claude_turns(crate::ai::CLAUDE_URL, &claude_key, system, &turns)?,
-                "Claude",
-            ),
+        match settings.ai_provider {
+            crate::settings::AiProvider::Local => {
+                let text = crate::ai::ask_local_turns(
+                    &local_url,
+                    &local_model,
+                    &local_key,
+                    system,
+                    &turns,
+                )?;
+                Ok(AiAnswer {
+                    text,
+                    source: "Eigene KI".into(),
+                    note: if mcp_url.trim().is_empty() {
+                        String::new()
+                    } else {
+                        "Die eigene KI kann noch nicht ins Postfach schauen, das kann bisher nur Claude.".into()
+                    },
+                    ..AiAnswer::default()
+                })
+            }
+            crate::settings::AiProvider::Claude => {
+                if mcp_url.trim().is_empty() {
+                    let text = crate::ai::ask_claude_turns(
+                        crate::ai::CLAUDE_URL,
+                        &claude_key,
+                        system,
+                        &turns,
+                    )?;
+                    return Ok(AiAnswer {
+                        text,
+                        source: "Claude".into(),
+                        ..AiAnswer::default()
+                    });
+                }
+                // Mit Postfach: erst verbinden. Klappt das nicht, antwortet Big Thought ohne Werkzeuge.
+                let connected = crate::mcp::Client::connect(&mcp_url, &mcp_token)
+                    .and_then(|mut c| c.tools().map(|t| (c, t)));
+                let (mut client, tools) = match connected {
+                    Ok(v) => v,
+                    Err(e) => {
+                        let text = crate::ai::ask_claude_turns(
+                            crate::ai::CLAUDE_URL,
+                            &claude_key,
+                            system,
+                            &turns,
+                        )?;
+                        return Ok(AiAnswer {
+                            text,
+                            source: "Claude".into(),
+                            note: format!("Ohne Postfach geantwortet: {e}"),
+                            ..AiAnswer::default()
+                        });
+                    }
+                };
+                let system = format!("{system}\n\n{}", crate::ai::BIG_THOUGHT_TOOLS);
+                let mut run = |name: &str, args: &serde_json::Value| match client.call(name, args) {
+                    Ok((text, false)) => Ok(text),
+                    Ok((text, true)) => Err(text),
+                    Err(e) => Err(e.to_string()),
+                };
+                let outcome = crate::ai::claude_with_tools(
+                    crate::ai::CLAUDE_URL,
+                    &claude_key,
+                    &system,
+                    &turns,
+                    &tools,
+                    &mut run,
+                    &crate::mcp::needs_confirmation,
+                )?;
+                Ok(match outcome {
+                    crate::ai::ToolChat::Done(text, used) => AiAnswer {
+                        text,
+                        source: if used > 0 {
+                            "Claude · Postfach".into()
+                        } else {
+                            "Claude".into()
+                        },
+                        ..AiAnswer::default()
+                    },
+                    crate::ai::ToolChat::Confirm { text, tool, args } => {
+                        let action_text = crate::mcp::describe(&tool, &args);
+                        AiAnswer {
+                            text: if text.is_empty() {
+                                "Soll ich das so machen?".into()
+                            } else {
+                                text
+                            },
+                            source: "Claude · Postfach".into(),
+                            note: String::new(),
+                            action: serde_json::json!({ "tool": tool, "args": args }).to_string(),
+                            action_text,
+                        }
+                    }
+                })
+            }
+        }
+    }
+
+    /// Führt aus, was Big Thought vorgeschlagen und der Nutzer bestätigt hat (`AiAnswer::action`).
+    /// Gibt einen kurzen Satz zum Ergebnis zurück.
+    pub fn ai_confirm(&self, action: String) -> Result<String> {
+        let parsed: serde_json::Value = serde_json::from_str(&action)
+            .map_err(|_| Mail42Error::InvalidInput("Diese Aktion ist nicht mehr gültig.".into()))?;
+        let tool = parsed["tool"].as_str().unwrap_or_default();
+        if tool.is_empty() {
+            return Err(Mail42Error::InvalidInput(
+                "Diese Aktion ist nicht mehr gültig.".into(),
+            ));
+        }
+        let (url, token) = {
+            let s = self.store();
+            (
+                s.setting(crate::mcp::URL_SETTING).unwrap_or_default(),
+                secrets::password(&s, crate::mcp::SECRET_ID).unwrap_or_default(),
+            )
         };
-        Ok(AiAnswer {
-            text,
-            source: source.into(),
-            note: String::new(),
+        let mut client = crate::mcp::Client::connect(&url, &token)?;
+        let (text, error) = client.call(tool, &parsed["args"])?;
+        let short: String = text.trim().chars().take(600).collect();
+        if error {
+            return Err(Mail42Error::Connection(if short.is_empty() {
+                "Der Postfach-Server hat das abgelehnt.".into()
+            } else {
+                short
+            }));
+        }
+        Ok(if short.is_empty() {
+            "Erledigt.".into()
+        } else {
+            format!("Erledigt. {short}")
+        })
+    }
+
+    /// Adresse des Postfach-Servers (MCP) und ob ein Schlüssel gespeichert ist.
+    pub fn mcp_setup(&self) -> McpSetup {
+        let s = self.store();
+        McpSetup {
+            url: s.setting(crate::mcp::URL_SETTING).unwrap_or_default(),
+            has_token: secrets::password(&s, crate::mcp::SECRET_ID)
+                .map(|t| !t.is_empty())
+                .unwrap_or(false),
+        }
+    }
+
+    /// Speichert Adresse und Schlüssel des Postfach-Servers. Schlüssel leer = unverändert, „-“ löscht ihn.
+    /// Eine leere Adresse schaltet den Zugriff aufs Postfach ab.
+    pub fn set_mcp_setup(&self, url: String, token: String) -> Result<McpSetup> {
+        crate::mcp::check_url(&url)?;
+        {
+            let s = self.store();
+            s.set_setting(crate::mcp::URL_SETTING, url.trim())?;
+            match token.trim() {
+                "" => {}
+                "-" => secrets::delete_password(&s, crate::mcp::SECRET_ID),
+                t => secrets::set_password(&s, crate::mcp::SECRET_ID, t)?,
+            }
+        }
+        Ok(self.mcp_setup())
+    }
+
+    /// Prüft die Verbindung zum Postfach-Server und sagt in einem Satz, was er anbietet.
+    pub fn mcp_check(&self) -> Result<String> {
+        let (url, token) = {
+            let s = self.store();
+            (
+                s.setting(crate::mcp::URL_SETTING).unwrap_or_default(),
+                secrets::password(&s, crate::mcp::SECRET_ID).unwrap_or_default(),
+            )
+        };
+        let mut client = crate::mcp::Client::connect(&url, &token)?;
+        let tools = client.tools()?;
+        Ok(match tools.len() {
+            0 => "Verbunden, aber der Server bietet keine Werkzeuge an.".into(),
+            1 => "Verbunden. Big Thought kann 1 Werkzeug benutzen.".into(),
+            n => format!("Verbunden. Big Thought kann {n} Werkzeuge benutzen."),
         })
     }
 
@@ -4106,6 +4272,7 @@ impl MailEngine {
                 text,
                 source: "Beispiel".into(),
                 note: "Beispielkonto: Dieser Text kommt nicht von einer KI.".into(),
+                ..AiAnswer::default()
             });
         }
         let mail = crate::ai::Mail {
@@ -4144,6 +4311,7 @@ impl MailEngine {
             } else {
                 String::new()
             },
+            ..AiAnswer::default()
         })
     }
 }

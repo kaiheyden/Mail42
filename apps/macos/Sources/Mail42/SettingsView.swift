@@ -24,6 +24,12 @@ struct SettingsView: View {
     @State private var aiLocalKey = ""
     @State private var aiClaudeKey = ""
     @State private var aiHint = ""
+    /// Postfach für Big Thought: Adresse des Firmen-MCP-Servers und Schlüssel (nur auf diesem Gerät).
+    @State private var mcpSetup: McpSetup?
+    @State private var mcpUrl = ""
+    @State private var mcpToken = ""
+    @State private var mcpHint = ""
+    @State private var mcpBusy = false
     @State private var pro = AppCore.engine.uiState(key: "settings_pro") == "1"
 
     static let fonts = ["Inter (Standard)", "SF Pro (System)", "Helvetica Neue", "Avenir Next", "Arial", "Verdana", "Georgia", "Palatino"]
@@ -189,6 +195,24 @@ struct SettingsView: View {
                         Button("KI-Verbindung speichern") { Task { await saveAiSetup() } }.buttonStyle(SoftButtonStyle(palette: p))
                         Text(aiHint).font(Fonts.ui(12)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
                     }
+                    if app.settings.aiProvider == .claude {
+                        Text("Postfach für Big Thought").font(Fonts.ui(13, .semibold)).foregroundColor(p.textPrimary).padding(.top, 8)
+                        note("Über den Mail-Server der Firma (MCP) kann Big Thought deine Mails lesen, suchen und Entwürfe anlegen. Senden, Löschen oder Verschieben macht Big Thought nur, wenn du im Chat ausdrücklich „Ja, ausführen“ drückst. Adresse und Schlüssel bleiben auf diesem Gerät.", p)
+                        field("Adresse des Servers", p) {
+                            TextField("https://…/mcp", text: $mcpUrl).textFieldStyle(.roundedBorder).frame(width: 460)
+                        }
+                        field("Zugangsschlüssel", p) {
+                            SecureField(mcpSetup?.hasToken == true ? "Hinterlegt (leer lassen = unverändert)" : "", text: $mcpToken)
+                                .textFieldStyle(.roundedBorder).frame(width: 460)
+                        }
+                        HStack(spacing: 12) {
+                            Button("Speichern") { Task { await saveMcp() } }.buttonStyle(SoftButtonStyle(palette: p))
+                            Button("Verbindung prüfen") { Task { await checkMcp() } }.buttonStyle(SoftButtonStyle(palette: p))
+                                .disabled(mcpBusy || (mcpSetup?.url ?? "").isEmpty)
+                            if mcpBusy { ProgressView().controlSize(.small) }
+                            Text(mcpHint).font(Fonts.ui(12)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                     note("Oben rechts unter „KI“ fasst Mail42 die offene Mail zusammen oder schlägt eine Antwort vor. Nur diese eine Mail geht dafür an die gewählte KI, und nur, wenn du es anstößt. Mit der eigenen KI bleibt alles im Haus. Den Eingang sortiert Mail42 nach festen Regeln auf diesem Gerät. Ist die KI aus, verlässt keine Mail das Gerät.", p)
                 }
                 }
@@ -303,6 +327,9 @@ struct SettingsView: View {
         }
         .onAppear {
             showAiSetup(AppCore.engine.aiSetup())
+            let mcp = AppCore.engine.mcpSetup()
+            mcpSetup = mcp
+            mcpUrl = mcp.url
             oauth = AppCore.engine.oauthSetups()
             let s = AppCore.engine.undoSendSeconds()
             undoSeconds = s == 0 ? 0 : s <= 5 ? 5 : s <= 10 ? 10 : s <= 20 ? 20 : 30
@@ -337,6 +364,29 @@ struct SettingsView: View {
             showAiSetup(try await AppCore.run { try $0.setAiSetup(localUrl: url, localModel: model, localKey: localKey, claudeKey: claudeKey) })
         } catch {
             aiHint = error.text
+        }
+    }
+
+    private func saveMcp() async {
+        let url = mcpUrl.trimmingCharacters(in: .whitespaces), token = mcpToken
+        do {
+            let setup = try await AppCore.run { try $0.setMcpSetup(url: url, token: token) }
+            mcpSetup = setup
+            mcpUrl = setup.url
+            mcpToken = ""
+            mcpHint = setup.url.isEmpty ? "Postfach-Zugriff ist aus." : "Gespeichert."
+        } catch {
+            mcpHint = error.text
+        }
+    }
+
+    private func checkMcp() async {
+        mcpBusy = true
+        defer { mcpBusy = false }
+        do {
+            mcpHint = try await AppCore.run { try $0.mcpCheck() }
+        } catch {
+            mcpHint = error.text
         }
     }
 

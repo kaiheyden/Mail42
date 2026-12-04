@@ -1052,6 +1052,20 @@ pub struct AiAnswer {
     pub source: String,
     /// Ein Hinweis, z. B. dass die Mail zu lang war und gekürzt wurde. Leer = keiner.
     pub note: String,
+    /// Big Thought möchte etwas tun, das eine Bestätigung braucht (z. B. eine Mail senden).
+    /// Leer = nichts. Sonst unverändert an `ai_confirm` geben, wenn der Nutzer „Ja“ sagt.
+    pub action: String,
+    /// Satz für die Rückfrage, z. B. „Mail jetzt senden an …, Betreff „…“.“
+    pub action_text: String,
+}
+
+/// Zugang zum Postfach-Server (MCP), über den Big Thought Mails suchen und lesen kann.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct McpSetup {
+    /// Adresse des Servers, leer = nicht eingerichtet.
+    pub url: String,
+    /// Ob ein Zugangsschlüssel gespeichert ist (der Schlüssel selbst verlässt den Kern nie).
+    pub has_token: bool,
 }
 
 /// Ein OpenPGP-Schlüssel, wie ihn die Einstellungen zeigen.

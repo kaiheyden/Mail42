@@ -226,3 +226,14 @@ private fun share(context: Context, file: File, name: String) {
         context.startActivity(Intent.createChooser(send, name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
+
+/** Vorschau für die Anhang-Kachel: die erste Seite eines PDFs, klein gerendert. Null, wenn es nicht geht. */
+suspend fun pdfThumb(context: Context, id: Long, index: Int, widthPx: Int = 420): ImageBitmap? = withContext(Dispatchers.IO) {
+    runCatching {
+        val a = Core.e.attachment(id, index.toUInt())
+        val dir = File(context.cacheDir, "vorschau").apply { mkdirs() }
+        val file = File(dir, "$id-$index.pdf").apply { writeBytes(a.data) }
+        val pdf = OpenPdf(file)
+        try { pdf.render(0, widthPx).asImageBitmap() } finally { pdf.close(); file.delete() }
+    }.getOrNull()
+}

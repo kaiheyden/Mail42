@@ -218,9 +218,8 @@ fun ReaderScreen(model: AppModel, id: Long) {
                         }
                     }
                 }
-                MailBody(d.htmlDocument, Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 200.dp))
                 if (d.attachments.isNotEmpty()) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.padding(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Caps("Anhänge")
                             Spacer(Modifier.weight(1f))
@@ -242,7 +241,11 @@ fun ReaderScreen(model: AppModel, id: Long) {
                                 ImageViewer(imageIdx, imageIdx.associateWith { d.attachments[it].name }, pictures, start, onSave = { save(listOf(it)) }, onClose = { viewing = null })
                             }
                         }
+                        // Wie in anderen Mail-Apps: Anhänge oben, bei vielen erst zwei und „Alle anzeigen“.
+                        var allShown by remember(id) { mutableStateOf(false) }
+                        val many = d.attachments.size > 3
                         d.attachments.forEachIndexed { i, a ->
+                            if (many && !allShown && i >= 2) return@forEachIndexed
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, p.separator, RoundedCornerShape(12.dp))
                                     .clickable { if (pictures.containsKey(i)) viewing = i else scope.launch { openAttachment(context, model, id, i, a.mimeType) } }
@@ -258,8 +261,13 @@ fun ReaderScreen(model: AppModel, id: Long) {
                                 }
                             }
                         }
+                        if (many && !allShown) {
+                            T("Alle anzeigen (${d.attachments.size})", size = 14f, color = p.accent, weight = FontWeight.Medium,
+                                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { allShown = true }.padding(horizontal = 4.dp, vertical = 6.dp))
+                        }
                     }
                 }
+                MailBody(d.htmlDocument, Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 200.dp))
             }
             Row(
                 Modifier.fillMaxWidth().background(p.list).navigationBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp),
@@ -435,16 +443,26 @@ private fun MailBody(html: String, modifier: Modifier) {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 // Erst zeigen, wenn die Seite fertig gezeichnet ist: kein weißes Aufblitzen.
                 alpha = 0f
-                settings.javaScriptEnabled = false
+                // Skripte aus der Mail sperrt die Sicherheitsregel der Seite (default-src 'none'); an ist
+                // JavaScript nur, damit Mail42 breite Mails auf Bildschirmbreite einpassen kann.
+                settings.javaScriptEnabled = true
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
                 settings.loadWithOverviewMode = true
                 settings.useWideViewPort = false
                 settings.textZoom = 100
+                // Die Farben der Mail nicht vom System abdunkeln lassen (machte hellgraue Signaturen dunkel).
+                if (android.os.Build.VERSION.SDK_INT >= 33) settings.isAlgorithmicDarkeningAllowed = false
+                else if (android.os.Build.VERSION.SDK_INT >= 29) settings.forceDark = android.webkit.WebSettings.FORCE_DARK_OFF
                 isVerticalScrollBarEnabled = false
                 webViewClient = object : WebViewClient() {
                     override fun onPageCommitVisible(view: WebView, url: String?) {
                         view.animate().alpha(1f).setDuration(200).start()
+                    }
+                    override fun onPageFinished(view: WebView, url: String?) {
+                        // Breite Mails (feste Tabellenbreiten, Signaturen) als Ganzes verkleinern, bis sie passen.
+                        view.evaluateJavascript(FIT_JS, null)
+                        view.postDelayed({ view.evaluateJavascript(FIT_JS, null) }, 600)
                     }
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                         openLink(view.context, request.url)
@@ -461,6 +479,17 @@ private fun MailBody(html: String, modifier: Modifier) {
         },
     )
 }
+
+/** Misst die Mail und verkleinert sie per CSS-Zoom auf die Breite des Bildschirms (nie vergrößern). */
+private const val FIT_JS = """
+(function(){
+  var w = document.querySelector('.m42-wrap'); if (!w) return;
+  w.style.zoom = 1;
+  var avail = document.documentElement.clientWidth;
+  var need = Math.max(w.scrollWidth, document.documentElement.scrollWidth);
+  if (need > avail + 2) w.style.zoom = Math.max(0.35, avail / need);
+})();
+"""
 
 private fun openLink(context: Context, uri: Uri) {
     try {

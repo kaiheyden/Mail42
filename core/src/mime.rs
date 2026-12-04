@@ -398,7 +398,8 @@ fn wrap_document(
 ) -> String {
     // Freigegebene Bilder kommen nur verschlüsselt (https); Skripte und alles andere bleiben gesperrt.
     let img_src = if allow_images {
-        "data: https:"
+        // Auch http: Signaturen (Fotos, Firmenlogos) hängen oft noch an unverschlüsselten Adressen.
+        "data: https: http:"
     } else {
         "data:"
     };
@@ -414,9 +415,21 @@ fn wrap_document(
          img,video,picture,[style*=\"background-image\"]{filter:invert(1) hue-rotate(180deg);}"
             .to_string()
     } else if is_html {
-        "html,body{background:#fff;}".to_string()
+        "html,body{background:#fff;color-scheme:light;}".to_string()
     } else {
         String::new()
+    };
+    // HTML-Mails bringen ihr eigenes Layout mit: kleinere Grundschrift wie in anderen Mailprogrammen,
+    // schmaler Rand und Tabellen in Originalbreite (zu breite Mails verkleinert die Oberfläche als Ganzes).
+    let (size, line, pad, tables) = if is_html {
+        (
+            "14.5".to_string(),
+            "1.4",
+            "4px 14px 32px 14px",
+            "",
+        )
+    } else {
+        (t.reading.to_string(), "1.55", "4px 28px 48px 28px", "table{max-width:100%;}")
     };
     format!(
         r#"<!DOCTYPE html>
@@ -425,13 +438,13 @@ fn wrap_document(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 html,body{{margin:0;padding:0;background:{bg};color:{fg};}}
-body{{font-family:{font};font-size:{size}px;line-height:1.55;-webkit-font-smoothing:antialiased;word-wrap:break-word;}}
-.m42-wrap{{padding:4px 28px 48px 28px;max-width:860px;}}
+body{{font-family:{font};font-size:{size}px;line-height:{line};-webkit-font-smoothing:antialiased;word-wrap:break-word;}}
+.m42-wrap{{padding:{pad};max-width:860px;}}
 .m42-text{{white-space:pre-wrap;}}
 a{{color:{accent};}}
 blockquote{{margin:6px 0;padding-left:12px;border-left:3px solid {sep};color:{fg2};}}
 img{{max-width:100%;height:auto;}}
-table{{max-width:100%;}}
+{tables}
 {html_mail_css}
 </style></head>
 <body><div class="m42-wrap">{body}</div></body></html>"#,
@@ -440,7 +453,6 @@ table{{max-width:100%;}}
         fg2 = css_color(&c.text_secondary),
         sep = css_color(&c.separator),
         accent = css_color(&c.link),
-        size = t.reading,
     )
 }
 
@@ -496,7 +508,7 @@ anbei die Rechnung.\r\n\
             true,
         );
         assert!(!allowed.remote_blocked && allowed.remote_loaded);
-        assert!(allowed.html_document.contains("img-src data: https:;"));
+        assert!(allowed.html_document.contains("img-src data: https: http:;"));
         assert!(allowed.html_document.contains("default-src 'none'"));
     }
 }

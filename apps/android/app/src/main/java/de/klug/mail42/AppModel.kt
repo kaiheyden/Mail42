@@ -604,6 +604,11 @@ class AppModel : ViewModel() {
     var bigThoughtSnapshot by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
     var bigThoughtSource by mutableStateOf("")
         private set
+    /** Was Big Thought tun möchte und erst nach „Ja“ tut (z. B. eine Mail senden): Aktion und Satz dazu. */
+    var bigThoughtAction by mutableStateOf<Pair<String, String>?>(null)
+        private set
+    var bigThoughtNote by mutableStateOf("")
+        private set
 
     fun openBigThought(snapshot: androidx.compose.ui.graphics.ImageBitmap?) {
         bigThoughtSnapshot = snapshot
@@ -621,15 +626,41 @@ class AppModel : ViewModel() {
         }
     }
 
+    /** „Ja“ auf die Rückfrage: erst jetzt führt Mail42 die Aktion aus. */
+    fun confirmBigThought() {
+        val (action, _) = bigThoughtAction ?: return
+        bigThoughtAction = null
+        bigThinking = true
+        viewModelScope.launch {
+            Core.call { it.aiConfirm(action) }
+                .onSuccess { bigThoughtTurns.add(de.klug.mail42.core.AiChatTurn(false, it)) }
+                .onFailure { bigThoughtError = it.message ?: "Das hat nicht geklappt." }
+            bigThinking = false
+        }
+    }
+
+    fun declineBigThought() {
+        if (bigThoughtAction == null) return
+        bigThoughtAction = null
+        bigThoughtTurns.add(de.klug.mail42.core.AiChatTurn(false, "Gut, ich lasse es. Es wurde nichts gesendet oder geändert."))
+    }
+
     fun askBigThought(question: String) {
         if (question.isBlank() || bigThinking) return
+        bigThoughtAction = null
+        bigThoughtNote = ""
         bigThoughtTurns.add(de.klug.mail42.core.AiChatTurn(true, question))
         bigThinking = true
         bigThoughtError = null
         val all = bigThoughtTurns.toList()
         viewModelScope.launch {
             Core.call { it.aiChat(all) }
-                .onSuccess { bigThoughtTurns.add(de.klug.mail42.core.AiChatTurn(false, it.text)); bigThoughtSource = it.source }
+                .onSuccess {
+                    bigThoughtTurns.add(de.klug.mail42.core.AiChatTurn(false, it.text))
+                    bigThoughtSource = it.source
+                    bigThoughtNote = it.note
+                    bigThoughtAction = if (it.action.isNotEmpty()) it.action to it.actionText else null
+                }
                 .onFailure { bigThoughtError = it.message ?: "Big Thought hat gerade keine Antwort." }
             bigThinking = false
         }
@@ -639,6 +670,8 @@ class AppModel : ViewModel() {
         if (bigThinking) return
         bigThoughtTurns.clear()
         bigThoughtError = null
+        bigThoughtAction = null
+        bigThoughtNote = ""
     }
 
     /** Monat, Woche oder Tag: bleibt beim Zurückkommen erhalten. */

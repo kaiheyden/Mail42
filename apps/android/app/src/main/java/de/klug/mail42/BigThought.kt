@@ -273,6 +273,27 @@ fun BigThoughtScreen(model: AppModel) {
                     T(thinkingLines[line % thinkingLines.size], size = 13.5f, color = Amber, modifier = Modifier.padding(top = 4.dp))
                 }
             }
+            if (model.bigThoughtNote.isNotEmpty()) {
+                T(model.bigThoughtNote, size = 12f, color = Color.White.copy(alpha = 0.45f), modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
+            }
+            // Rückfrage, bevor Big Thought etwas sendet, löscht oder verschiebt.
+            model.bigThoughtAction?.let { (_, what) ->
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp).clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.06f)).border(1.dp, Ember.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).padding(14.dp),
+                ) {
+                    T("Big Thought fragt nach", size = 12f, color = Amber, weight = FontWeight.SemiBold, spacing = 1.sp)
+                    T(what, size = 15f, color = Color.White, modifier = Modifier.padding(top = 6.dp))
+                    Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            Modifier.clip(RoundedCornerShape(50)).background(Ember).clickable { model.confirmBigThought() }.padding(horizontal = 18.dp, vertical = 9.dp),
+                        ) { T("Ja, ausführen", size = 14f, color = Color.Black, weight = FontWeight.SemiBold) }
+                        Box(
+                            Modifier.clip(RoundedCornerShape(50)).border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(50)).clickable { model.declineBigThought() }.padding(horizontal = 18.dp, vertical = 9.dp),
+                        ) { T("Nein", size = 14f, color = Color.White) }
+                    }
+                }
+            }
             model.bigThoughtError?.let { err ->
                 Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp).clip(RoundedCornerShape(12.dp)).background(DeepRed.copy(alpha = 0.22f)).padding(12.dp)) {
                     T(err, size = 13.5f, color = Color.White)

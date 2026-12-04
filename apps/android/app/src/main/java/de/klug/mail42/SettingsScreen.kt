@@ -505,6 +505,46 @@ private fun AiSetupRows(model: AppModel, s: de.klug.mail42.core.AppSettings) {
         }
         setup?.let { T(it.hint, size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 6.dp)) }
     }
+    McpSetupRows(model)
+}
+
+/**
+ * Postfach für Big Thought: Adresse und Schlüssel des eigenen Postfach-Servers (MCP). Damit kann
+ * Big Thought Mails suchen, lesen und Entwürfe anlegen. Senden fragt Big Thought immer vorher.
+ */
+@Composable
+private fun McpSetupRows(model: AppModel) {
+    val p = P
+    val scope = rememberCoroutineScope()
+    var setup by remember { mutableStateOf<de.klug.mail42.core.McpSetup?>(null) }
+    var url by remember { mutableStateOf("") }
+    var token by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { Core.call { it.mcpSetup() }.onSuccess { setup = it; url = it.url } }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        T("Postfach für Big Thought", size = 15.5f, weight = FontWeight.SemiBold)
+        T("Über euren Postfach-Server (MCP) kann Big Thought Mails suchen, lesen und Entwürfe anlegen. Senden, Löschen und Verschieben fragt Big Thought immer vorher.", size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+        Labeled("Adresse des Postfach-Servers (https://…)", url, KeyboardType.Uri) { url = it.trim() }
+        Labeled(if (setup?.hasToken == true) "Zugangsschlüssel (gespeichert, neu eintragen zum Ändern)" else "Zugangsschlüssel", token, secret = true) { token = it.trim() }
+        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            T("Speichern", size = 15f, color = p.link, weight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                scope.launch {
+                    Core.call { it.setMcpSetup(url, token) }
+                        .onSuccess { setup = it; token = ""; status = if (it.url.isEmpty()) "Postfach-Zugriff ist aus." else "Gespeichert." }
+                        .onFailure { status = it.message ?: "Ließ sich nicht speichern" }
+                }
+            }.padding(vertical = 6.dp))
+            T("Verbindung prüfen", size = 15f, color = p.link, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                status = "Prüfe …"
+                scope.launch {
+                    Core.call { it.mcpCheck() }
+                        .onSuccess { status = it }
+                        .onFailure { status = it.message ?: "Keine Verbindung" }
+                }
+            }.padding(vertical = 6.dp))
+        }
+        if (status.isNotEmpty()) T(status, size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 4.dp))
+    }
 }
 
 @Composable

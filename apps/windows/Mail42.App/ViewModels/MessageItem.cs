@@ -87,7 +87,26 @@ public sealed class MessageItem : INotifyPropertyChanged
         }
     }
 
-    public double UnreadDotOpacity => _unread && !_checked && !_hover ? 1 : 0;
+    public double UnreadDotOpacity => _unread && !_checked && !_hover && !_marking ? 1 : 0;
+
+    private bool _marking;
+
+    /// <summary>Wahr, solange in der Liste markiert wird: Dann zeigen alle Zeilen vorn ihr Handtuch.</summary>
+    public bool Marking
+    {
+        get => _marking;
+        set
+        {
+            if (_marking == value) return;
+            _marking = value;
+            CheckChanged();
+        }
+    }
+
+    /// <summary>Angeheftet: steht oben in der Liste, leicht grau hinterlegt, mit einer kleinen Nadel.</summary>
+    public bool Pinned => Row.pinned;
+    public Visibility PinVisibility => Ui.Visible(Row.pinned);
+    public double PinnedTint => Row.pinned ? 0.045 : 0;
 
     private bool _checked;
     private bool _hover;
@@ -118,10 +137,10 @@ public sealed class MessageItem : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Das kleine Handtuch zum Markieren: kräftig, wenn markiert oder unter dem Mauszeiger, sonst zart. Bei ungelesenen
-    /// Mails steht an seiner Stelle der blaue Punkt (wie unter Android und auf dem Mac).
+    /// Das kleine Handtuch zum Markieren: Es erscheint erst unter dem Mauszeiger oder wenn in der Liste markiert wird,
+    /// sonst gehört die Zeile ganz der Mail (wie unter Android). Bei ungelesenen Mails steht dort der blaue Punkt.
     /// </summary>
-    public double CheckOpacity => _checked || _hover ? 1 : _unread ? 0 : 0.45;
+    public double CheckOpacity => _checked || _hover || _marking ? 1 : 0;
     public double CheckMarkOpacity => _checked ? 1 : 0;
     public double TowelEmptyOpacity => _checked ? 0 : 1;
     /// <summary>Zartes Blau hinter der Zeile, solange der Mauszeiger darüber steht.</summary>

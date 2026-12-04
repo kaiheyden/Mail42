@@ -211,6 +211,9 @@
                                     <ScalarTransition Duration="0:0:0.28" />
                                 </Border.OpacityTransition>
                             </Border>
+                            <!-- Angeheftete Mails sind leicht grau hinterlegt. -->
+                            <Border Background="{ThemeResource M42TextPrimary}" CornerRadius="10" IsHitTestVisible="False"
+                                    Opacity="{x:Bind PinnedTint}" />
                             <!-- Feine Trennlinie zwischen den Mails: dünn, dunkel und mittig, an beiden Seiten gleich weit eingerückt. -->
                             <Border Height="1" Margin="22,0,22,0" VerticalAlignment="Bottom" Background="{ThemeResource M42TextPrimary}"
                                     IsHitTestVisible="False" Opacity="0.2" />
@@ -231,6 +234,9 @@
                                     VerticalAlignment="Top" AutomationProperties.Name="Mail markieren" Background="Transparent" Canvas.ZIndex="1"
                                     BorderThickness="0" Click="RowCheck_Click" IsTabStop="False"
                                     Opacity="{x:Bind CheckOpacity, Mode=OneWay}" ToolTipService.ToolTip="Markieren">
+                                <Button.OpacityTransition>
+                                    <ScalarTransition Duration="0:0:0.22" />
+                                </Button.OpacityTransition>
                                 <Viewbox Width="16" Height="16">
                                     <Canvas Width="14" Height="14">
                                         <Canvas Opacity="{x:Bind TowelEmptyOpacity, Mode=OneWay}">
@@ -274,8 +280,12 @@
                                               Visibility="{x:Bind AnsweredVisibility}" ToolTipService.ToolTip="Beantwortet" />
                                     <FontIcon Grid.Column="2" FontSize="11" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE723;"
                                               Visibility="{x:Bind AttachmentVisibility}" ToolTipService.ToolTip="Anhang" />
-                                    <FontIcon Grid.Column="3" FontSize="11" Foreground="{ThemeResource M42Flag}" Glyph="&#xE7C1;"
-                                              Visibility="{x:Bind FlagVisibility, Mode=OneWay}" />
+                                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6">
+                                        <FontIcon FontSize="11" Foreground="{ThemeResource M42Accent}" Glyph="&#xE718;"
+                                                  Visibility="{x:Bind PinVisibility}" ToolTipService.ToolTip="Angeheftet" />
+                                        <FontIcon FontSize="11" Foreground="{ThemeResource M42Flag}" Glyph="&#xE7C1;"
+                                                  Visibility="{x:Bind FlagVisibility, Mode=OneWay}" />
+                                    </StackPanel>
                                     <TextBlock Grid.Column="4" VerticalAlignment="Center" FontSize="{StaticResource M42Caption}"
                                                Foreground="{ThemeResource M42TextSecondary}" Text="{x:Bind Date}" />
                                     <!-- So viele Mails gehören zu dieser Unterhaltung. -->

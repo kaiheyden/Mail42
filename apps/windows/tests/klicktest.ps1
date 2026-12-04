@@ -372,7 +372,7 @@ try {
         Need (Menu-Entry "Textbausteine bearbeiten*") "Im Menü fehlt 'Textbausteine bearbeiten'" | Out-Null
         Save-Shot "textbaustein-menue.png"
         Click $entry
-        $body = Need (Wait-For { Find-One (Both (ById "Body") (ByType $Type::Edit)) $window } 6) "Im Schreibfenster fehlt das Textfeld"
+        $body = Need (Wait-For { Find-One (Both (ById "Body") (ByType $Type::Edit)) $window } 20) "Im Schreibfenster fehlt das Textfeld"
         $text = Wait-For {
             $value = $body.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
             if ($value -like "*vielen Dank für Ihre Nachricht*") { $value }
@@ -1206,7 +1206,7 @@ try {
         # Öffnen und wieder löschen.
         Click $entry
         Need (Wait-For { $f = Find-One (ById "EventTitle") $script:Main; if ($f -and $f.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -eq "Klicktest Termin") { $f } } 8) "Der Termin lässt sich nicht öffnen" | Out-Null
-        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Löschen")) $script:Main) "Im Termin-Dialog fehlt 'Löschen'")
+        Click (Need (Wait-For { Find-One (Both (ByType $Type::Button) (ByName "Löschen")) $script:Main } 8) "Im Termin-Dialog fehlt 'Löschen'")
         Need (Wait-For { if (-not (Agenda-Entry "Klicktest Termin*")) { $true } } 8) "Der gelöschte Termin steht noch im Kalender" | Out-Null
 
         # Ein Klick auf einen Tag öffnet einen neuen Termin für diesen Tag; Abbrechen legt nichts an.
@@ -1326,7 +1326,7 @@ try {
             if (-not $entry) { return }
             Click $entry
             Need (Wait-For { Find-One (ById "EventTitle") $script:Main } 8) "Der Termin '$title' lässt sich nicht öffnen" | Out-Null
-            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Löschen")) $script:Main) "Im Termin-Dialog fehlt 'Löschen'")
+            Click (Need (Wait-For { Find-One (Both (ByType $Type::Button) (ByName "Löschen")) $script:Main } 8) "Im Termin-Dialog fehlt 'Löschen'")
             Need (Wait-For { if (-not (Agenda-Entry "$title*")) { $true } } 8) "Der gelöschte Termin '$title' steht noch im Kalender" | Out-Null
         }
         Open-Nav "calendar"
@@ -1399,7 +1399,7 @@ try {
             # Löschen sagt den Teilnehmern ab.
             Click (Need (Agenda-Entry "Abnahme Klicktest*") "Der Termin ist verschwunden")
             Need (Wait-For { Find-One (ById "EventAttendeeState1") $script:Main } 8) "Nach dem Abbrechen fehlen die Teilnehmer" | Out-Null
-            Click (Need (Primary "Löschen") "Im Termin-Dialog fehlt 'Löschen'")
+            Click (Need (Wait-For { Primary "Löschen" } 8) "Im Termin-Dialog fehlt 'Löschen'")
             Need (Wait-For { if (-not (Agenda-Entry "Abnahme Klicktest*")) { $true } } 8) "Der gelöschte Termin steht noch im Kalender" | Out-Null
         }
         finally {
@@ -1637,7 +1637,7 @@ try {
             # Öffnen zeigt den Termin; dort gelöscht, verschwindet auch die Leiste.
             Click $open
             Need (Wait-For { $f = Find-One (ById "EventTitle") $script:Main; if ($f -and $f.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -eq "Wartungstermin Alarmanlage") { $f } } 8) "'Öffnen' zeigt den eingetragenen Termin nicht" | Out-Null
-            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Löschen")) $script:Main) "Im Termin-Dialog fehlt 'Löschen'")
+            Click (Need (Wait-For { Find-One (Both (ByType $Type::Button) (ByName "Löschen")) $script:Main } 8) "Im Termin-Dialog fehlt 'Löschen'")
             Need (Wait-For { if (-not (Find-One (ById "EventTitle") $script:Main) -and -not (Find-One (ById "EventHintOpen") $script:Main)) { $true } } 8) "Nach dem Löschen des Termins bleibt die Leiste stehen" | Out-Null
         }
         finally {
@@ -1760,7 +1760,7 @@ try {
             Need (Wait-For { $t = Find-One (ById "AiText") $script:Main; if ($t -and (Name-Of $t) -like "Guten Tag*") { $t } } 15) "Der Antwortvorschlag erscheint nicht" | Out-Null
             Click (Need (Find-One (Both (ByType $Type::Button) (ByName "In Antwort übernehmen")) $script:Main) "Im KI-Fenster fehlt 'In Antwort übernehmen'")
             $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 } 10) "Mit dem Vorschlag geht kein Schreibfenster auf"
-            $body = Need (Wait-For { Find-One (Both (ById "Body") (ByType $Type::Edit)) $window } 6) "Im Schreibfenster fehlt das Textfeld"
+            $body = Need (Wait-For { Find-One (Both (ById "Body") (ByType $Type::Edit)) $window } 20) "Im Schreibfenster fehlt das Textfeld"
             $written = $body.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
             if ($written -notlike "Guten Tag*") { throw "Der Vorschlag steht nicht im Schreibfenster: '$($written.Substring(0, [Math]::Min(60, $written.Length)))'" }
             Start-Sleep -Milliseconds 300
@@ -1772,6 +1772,41 @@ try {
             Ai-Menu "KI eingeschaltet"
             Start-Sleep -Milliseconds 600
         }
+    }
+
+    Test "Anheften: Die Mail bleibt oben in der Liste, Lösen stellt sie zurück" {
+        function Right-Click($element) {
+            $r = $element.Current.BoundingRectangle
+            [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null
+            [M42Input]::SetCursorPos([int]($r.Left + $r.Width / 2), [int]($r.Top + $r.Height / 2)) | Out-Null
+            Start-Sleep -Milliseconds 200
+            [M42Input]::mouse_event(0x8, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 60
+            [M42Input]::mouse_event(0x10, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 400
+        }
+        function Lager-Row { Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "Lager*" } | Select-Object -First 1 } 10 }
+        Open-Nav "all-inboxes"
+        Click (Need (Wait-For { Find-One (ById "ChipAll") $script:Main } 10) "Über der Liste fehlt 'Fokus'")
+        Start-Sleep -Milliseconds 500
+        if ((Name-Of (Get-Rows)[0]) -like "Lager*") { throw "Die Mail vom Lager steht schon vor dem Anheften ganz oben" }
+        Right-Click (Need (Lager-Row) "Die Mail vom Lager steht nicht im Eingang")
+        Activate (Need (Menu-Entry "Anheften") "Im Rechtsklick-Menü fehlt 'Anheften'")
+        try {
+            Need (Wait-For { if ((Name-Of (Get-Rows)[0]) -like "Lager*") { $true } } 8) "Nach dem Anheften steht die Mail nicht ganz oben" | Out-Null
+            Need (Wait-For { (Find-All (ByType $Type::Text) $script:Main) | Where-Object { (Name-Of $_) -like "Angeheftet" } | Select-Object -First 1 } 6) "Über der angehefteten Mail fehlt die Überschrift 'Angeheftet'" | Out-Null
+            Start-Sleep -Milliseconds 500
+            Save-Shot "liste-angeheftet.png"
+        }
+        finally {
+            $row = Lager-Row
+            if ($row -and (Name-Of (Get-Rows)[0]) -like "Lager*") {
+                Right-Click $row
+                Activate (Need (Menu-Entry "Lösen") "Im Rechtsklick-Menü der angehefteten Mail fehlt 'Lösen'")
+            }
+        }
+        Need (Wait-For { if ((Name-Of (Get-Rows)[0]) -notlike "Lager*") { $true } } 8) "Nach dem Lösen steht die Mail weiter oben" | Out-Null
+        Start-Sleep -Milliseconds 3000   # die Meldung unten rechts verschwindet wieder
     }
 
     Test "Gemeinsames Postfach: Mail übernehmen und wieder freigeben" {

@@ -11,7 +11,7 @@ using Microsoft.UI.Xaml.Shapes;
 namespace Mail42.Views;
 
 /// <summary>
-/// Startbildschirm: Sterne, ein Ring, ein Punkt mit Kometenschweif jagt herum, die Ziffern rollen wie ein
+/// Startbildschirm: Sterne, ein Ring, ein Punkt mit Kometenschweif jagt herum, läuft aus und verschwindet, die Ziffern rollen wie ein
 /// Zählwerk und rasten auf 42 ein (dieselben Zeiten und Kurven wie auf Android). Danach erscheint der
 /// Start-Knopf; das Intro bleibt stehen, bis jemand ihn drückt. Enter, Leertaste oder Esc starten jederzeit.
 /// Liegt über dem Fenster, während die App darunter schon lädt, und kostet deshalb keine Startzeit.
@@ -229,7 +229,7 @@ public sealed partial class IntroView : UserControl
         StopFrames();
         try
         {
-            Frame(9);
+            Frame(9, still: true);
         }
         catch (Exception ex)
         {
@@ -285,8 +285,8 @@ public sealed partial class IntroView : UserControl
     private readonly TranslateTransform[] _comet = new TranslateTransform[CometCount];
     private readonly TranslateTransform _cometHead = new();
     private readonly TranslateTransform _cometGlow = new();
-    private readonly TranslateTransform _dotMove = new();
-    private readonly TranslateTransform _dotGlowMove = new();
+    private readonly CompositeTransform _dotMove = new();
+    private readonly CompositeTransform _dotGlowMove = new();
 
     /// <summary>Zwischenwert: 0 vor dem Beginn, 1 nach Beginn plus Dauer, dazwischen weich oder gleichmäßig.</summary>
     private static double Phase(double t, double begin, double duration, bool ease = true)
@@ -307,9 +307,16 @@ public sealed partial class IntroView : UserControl
         return 1 + c3 * y * y * y + c1 * y * y;
     }
 
-    /// <summary>Wo der Punkt zur Zeit t auf dem Ring steht: erst ein schneller Anlauf, dann eine Runde alle 1,9 Sekunden.</summary>
-    private static double OrbitAngle(double t) =>
-        Math.Max(t - 0.5, 0) / 1.9 * 2 * Math.PI + 1.4 * 2 * Math.PI * Phase(t, 0.5, 1.6) - Math.PI / 2;
+    /// <summary>Alles, was kreist, startet schnell, wird immer langsamer und steht nach fünf Sekunden; dann verschwindet es.</summary>
+    private const double SpinEnd = 5.0;
+
+    /// <summary>0 = Anfang, 1 = steht.</summary>
+    private static double Spin(double t, double begin) => Phase(t, begin, SpinEnd - begin);
+
+    /// <summary>Wo der Punkt zur Zeit t auf dem Ring steht: dreieinhalb Runden, erst schnell, dann auslaufend.</summary>
+    private static double OrbitAngle(double t) => 3.5 * 2 * Math.PI * Spin(t, 0.5) - Math.PI / 2;
+
+    private static double MoonAngle(double t) => -1.6 * 2 * Math.PI * Spin(t, 1.2);
 
     private static Ellipse Disc(double diameter, Brush fill, Transform move) => new()
     {
@@ -396,8 +403,12 @@ public sealed partial class IntroView : UserControl
         shine.GradientStops.Add(new GradientStop { Offset = 0, Color = Windows.UI.Color.FromArgb(217, blue.R, blue.G, blue.B) });
         shine.GradientStops.Add(new GradientStop { Offset = 0.5, Color = Windows.UI.Color.FromArgb(64, blue.R, blue.G, blue.B) });
         shine.GradientStops.Add(new GradientStop { Offset = 1, Color = Windows.UI.Color.FromArgb(0, blue.R, blue.G, blue.B) });
-        Orbit.Children.Add(Disc(60, shine, _dotGlowMove));
-        Orbit.Children.Add(Disc(11, white, _dotMove));
+        var dotGlow = Disc(60, shine, _dotGlowMove);
+        dotGlow.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
+        Orbit.Children.Add(dotGlow);
+        var dot = Disc(11, white, _dotMove);
+        dot.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
+        Orbit.Children.Add(dot);
 
         // Der Komet am Rand des Start-Knopfs
         var button = Ui.ParseColor("#5B8CFF");
@@ -460,8 +471,11 @@ public sealed partial class IntroView : UserControl
     }
 
     /// <summary>Stellt alle bewegten Teile auf den Stand zur Zeit t (Sekunden seit Beginn).</summary>
-    private void Frame(double t)
+    private void Frame(double t, bool still = false)
     {
+        // Im Standbild (seriöser Modus) bleibt der Punkt ruhig stehen, sonst verschwindet er nach dem Auslaufen.
+        var fade = still ? 0 : Phase(t, SpinEnd + 0.4, 0.8, false);
+        var gone = 1 - fade;
         // Das Zählwerk
         var land = RollEnd(_columns.Count - 1);
         var bump = t < land ? 0 : 1 - Phase(t, land, 0.45, false);
@@ -517,26 +531,29 @@ public sealed partial class IntroView : UserControl
         }
 
         // Der Begleiter auf der geneigten Bahn, gegenläufig, eine Runde alle 3,4 Sekunden
-        Moon.Opacity = Phase(t, 1.2, 1.2, false);
-        var m = -(t - 1.2) / 3.4 * 2 * Math.PI;
+        Moon.Opacity = Phase(t, 1.2, 1.2, false) * gone;
         for (var i = 0; i < MoonCount; i++)
         {
-            var a = m + i * 0.045;
+            var a = MoonAngle(t - i * 0.02);
             _moon[i].X = CenterX + Math.Cos(a) * Radius * 1.32;
             _moon[i].Y = CenterY + Math.Sin(a) * Radius * 0.42;
         }
 
         // Der Punkt mit Kometenschweif
-        Orbit.Opacity = Phase(t, 0.5, 0.5, false);
+        Orbit.Opacity = Phase(t, 0.5, 0.5, false) * gone;
         var angle = OrbitAngle(t);
         for (var i = 1; i <= TrailCount; i++)
         {
-            var a = angle - i * 0.038;
+            // Der Schweif folgt der echten Bahn: schnell lang, langsam kurz, im Stand weg.
+            var a = OrbitAngle(t - i * 0.006);
             _trail[i - 1].X = CenterX + Math.Cos(a) * Radius;
             _trail[i - 1].Y = CenterY + Math.Sin(a) * Radius;
         }
-        _dotMove.X = _dotGlowMove.X = CenterX + Math.Cos(angle) * Radius;
-        _dotMove.Y = _dotGlowMove.Y = CenterY + Math.Sin(angle) * Radius;
+        _dotMove.TranslateX = _dotGlowMove.TranslateX = CenterX + Math.Cos(angle) * Radius;
+        _dotMove.TranslateY = _dotGlowMove.TranslateY = CenterY + Math.Sin(angle) * Radius;
+        // Beim Verschwinden glimmt der Punkt kurz auf und wird dabei kleiner.
+        _dotGlowMove.ScaleX = _dotGlowMove.ScaleY = (30 + 26 * fade * (1 - fade) * 4) / 30;
+        _dotMove.ScaleX = _dotMove.ScaleY = 1 - 0.6 * fade;
 
         // Der Komet am Rand des Start-Knopfs: eine Runde in 2,6 Sekunden
         double width = StartBody.ActualWidth, height = StartBody.ActualHeight;
@@ -588,7 +605,8 @@ public sealed partial class IntroView : UserControl
             var n = last - i;
             var born = n * every;
             var life = (t - born) / 0.9;
-            if (n < 0 || born < 0.6 || life < 0 || life > 1)
+            var bornSpeed = 1 - Math.Clamp((born - 0.5) / (SpinEnd - 0.5), 0, 1);
+            if (n < 0 || born < 0.6 || life < 0 || life > 1 || bornSpeed <= 0.05)
             {
                 _sparks[i].Opacity = 0;
                 continue;
@@ -599,7 +617,7 @@ public sealed partial class IntroView : UserControl
             _sparkMove[i].TranslateX = CenterX + Math.Cos(a) * reach;
             _sparkMove[i].TranslateY = CenterY + Math.Sin(a) * reach;
             _sparkMove[i].ScaleX = _sparkMove[i].ScaleY = (0.6 + 1.2 * (1 - life)) / 1.8;
-            _sparks[i].Opacity = 0.7 * (1 - life);
+            _sparks[i].Opacity = 0.7 * (1 - life) * bornSpeed;
         }
     }
 

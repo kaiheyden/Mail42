@@ -253,6 +253,8 @@ pub struct MessageRow {
     pub bulk: bool,
     /// Kennung der Unterhaltung: Mails mit derselben Kennung gehören zusammen (Antworten aufeinander).
     pub thread_id: String,
+    /// Angeheftet: steht oben in der Liste. Liegt auf dem Server, gilt auf allen Geräten.
+    pub pinned: bool,
     /// Bearbeitungsstand, für gemeinsame Postfächer. Liegt auf dem Server, alle sehen dasselbe.
     pub work_state: WorkState,
     /// Wer die Mail bearbeitet oder erledigt hat. Leer = niemand.

@@ -185,7 +185,7 @@ public sealed partial class MailView : UserControl
 
     private static bool SameRow(MessageRow row, MessageItem item) =>
         row.id == item.Id && row.unread == item.Unread && row.flagged == item.Flagged && row.answered == item.Row.answered
-        && row.section == item.Row.section && row.dateLabel == item.Row.dateLabel && row.important == item.Row.important && row.bulk == item.Row.bulk
+        && row.section == item.Row.section && row.pinned == item.Row.pinned && row.dateLabel == item.Row.dateLabel && row.important == item.Row.important && row.bulk == item.Row.bulk
         && row.categories.Select(c => c.name).SequenceEqual(item.Row.categories.Select(c => c.name))
         && row.workState == item.Row.workState && row.handler == item.Row.handler && row.handledByMe == item.Row.handledByMe;
 
@@ -214,13 +214,14 @@ public sealed partial class MailView : UserControl
         // schlicht nach Datum (Heute, Gestern, Diese Woche, Früher), wie auf dem Mac und unter Android.
         if (_filter is "everything" or "unread" or "important" && _items.Any(i => FocusSections.Contains(i.Row.section)))
         {
-            _items = _items.OrderByDescending(i => i.Row.timestamp).ToList();
-            section = i => DateGroup(i.Row.timestamp);
+            // Angeheftete bleiben oben, darunter alles nach Datum.
+            _items = _items.OrderByDescending(i => i.Pinned).ThenByDescending(i => i.Row.timestamp).ToList();
+            section = i => i.Pinned ? "Angeheftet" : DateGroup(i.Row.timestamp);
         }
         switch (_sort)
         {
             case "oldest":
-                _items = _items.AsEnumerable().Reverse().ToList();
+                _items = _items.AsEnumerable().Reverse().OrderByDescending(i => i.Pinned).ToList();
                 break;
             case "sender":
                 _items = _items.OrderBy(i => i.Sender, StringComparer.CurrentCultureIgnoreCase).ThenByDescending(i => i.Row.timestamp).ToList();
@@ -410,7 +411,11 @@ public sealed partial class MailView : UserControl
         // Eine einzelne Mail gilt nur dann als markiert, wenn sie über ihr Handtuch gewählt wurde (nicht beim Öffnen).
         if (selected.Count == 0) _towelSelect = false;
         var marked = multi || _towelSelect;
-        foreach (var item in _items) item.Checked = marked && selected.Contains(item);
+        foreach (var item in _items)
+        {
+            item.Checked = marked && selected.Contains(item);
+            item.Marking = marked;
+        }
         var all = _items.Count > 0 && selected.Count == _items.Count;
         SelectAllMark.Opacity = all ? 1 : 0;
         SelectAllLabel.Text = multi ? (selected.Count == 42 && Ui.Playful ? "42 markiert · die Antwort" : $"{selected.Count} markiert") : "Alle auswählen";
@@ -785,6 +790,13 @@ public sealed partial class MailView : UserControl
                     App.Window?.PushChangesSoon();
                     App.Window?.SetUnreadCountsChanged();
                     break;
+                case "toggle-pin":
+                    var pin = items.Any(i => !i.Pinned);
+                    await AppCore.Run(e => e.SetPinned(ids, pin));
+                    App.Window?.PushChangesSoon();
+                    await RefreshAsync(rebuild: true);
+                    App.Window?.ShowMessage(pin ? (ids.Count == 1 ? "Angeheftet: Die Mail bleibt oben in der Liste." : $"{ids.Count} Mails angeheftet.") : (ids.Count == 1 ? "Gelöst: Die Mail steht wieder nach Datum." : $"{ids.Count} Mails gelöst."));
+                    break;
                 case "toggle-flag":
                     var flag = items.Any(i => !i.Flagged);
                     foreach (var i in items) i.Flagged = flag;
@@ -1058,6 +1070,7 @@ public sealed partial class MailView : UserControl
             }
             Add(items.Any(i => i.Unread) ? "Als gelesen markieren" : "Als ungelesen markieren", items.Any(i => i.Unread) ? "\uE8C3" : "\uE715", "toggle-read");
             Add(items.Any(i => !i.Flagged) ? "Markieren" : "Markierung entfernen", "\uE7C1", "toggle-flag");
+            Add(items.Any(i => !i.Pinned) ? "Anheften" : "Lösen", items.Any(i => !i.Pinned) ? "\uE718" : "\uE77A", "toggle-pin");
             menu.Items.Add(new MenuFlyoutSeparator());
             Add("Archivieren", "\uE7B8", "archive");
             Add(_key == "smart:snoozed" ? "Jetzt zurückholen" : "Zurückstellen", "\uE823", "snooze");

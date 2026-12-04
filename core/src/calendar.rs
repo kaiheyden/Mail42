@@ -1669,7 +1669,7 @@ fn candidates(store: &Store, from: NaiveDate, to: NaiveDate) -> Result<Vec<Store
 }
 
 /// Alle Termine im Zeitraum, nach Tag sortiert: ganztägige zuerst, dann nach Uhrzeit.
-fn by_day(
+pub(crate) fn by_day(
     store: &Store,
     from: NaiveDate,
     to: NaiveDate,

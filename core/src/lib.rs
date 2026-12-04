@@ -9,6 +9,7 @@
 uniffi::setup_scaffolding!();
 
 mod ai;
+mod bt_calendar;
 mod calendar;
 mod compose;
 mod contacts;

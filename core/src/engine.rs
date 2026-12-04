@@ -45,7 +45,7 @@ impl MailEngine {
         Ok(())
     }
 
-    fn store(&self) -> std::sync::MutexGuard<'_, Store> {
+    pub(crate) fn store(&self) -> std::sync::MutexGuard<'_, Store> {
         self.store.lock().unwrap_or_else(|p| p.into_inner())
     }
 
@@ -3351,44 +3351,56 @@ impl MailEngine {
                 })
             }
             crate::settings::AiProvider::Claude => {
-                if mcp_url.trim().is_empty() {
-                    let text = crate::ai::ask_claude_turns(
-                        crate::ai::CLAUDE_URL,
-                        &claude_key,
-                        system,
-                        &turns,
-                    )?;
-                    return Ok(AiAnswer {
-                        text,
-                        source: "Claude".into(),
-                        ..AiAnswer::default()
-                    });
+                // Werkzeuge: immer der eigene Kalender, dazu das Postfach, wenn ein Server eingetragen ist.
+                let mut tools = crate::bt_calendar::tools();
+                let mut note = String::new();
+                let mut client = None;
+                if !mcp_url.trim().is_empty() {
+                    match crate::mcp::Client::connect(&mcp_url, &mcp_token)
+                        .and_then(|mut c| c.tools().map(|t| (c, t)))
+                    {
+                        Ok((c, t)) => {
+                            tools.extend(t);
+                            client = Some(c);
+                        }
+                        Err(e) => note = format!("Ohne Postfach geantwortet: {e}"),
+                    }
                 }
-                // Mit Postfach: erst verbinden. Klappt das nicht, antwortet Big Thought ohne Werkzeuge.
-                let connected = crate::mcp::Client::connect(&mcp_url, &mcp_token)
-                    .and_then(|mut c| c.tools().map(|t| (c, t)));
-                let (mut client, tools) = match connected {
-                    Ok(v) => v,
-                    Err(e) => {
-                        let text = crate::ai::ask_claude_turns(
-                            crate::ai::CLAUDE_URL,
-                            &claude_key,
-                            system,
-                            &turns,
-                        )?;
-                        return Ok(AiAnswer {
-                            text,
-                            source: "Claude".into(),
-                            note: format!("Ohne Postfach geantwortet: {e}"),
-                            ..AiAnswer::default()
-                        });
+                let mut system = format!(
+                    "{system}\n\n{}\n\n{}",
+                    crate::bt_calendar::today_line(),
+                    crate::bt_calendar::HINT
+                );
+                if client.is_some() {
+                    system.push_str("\n\n");
+                    system.push_str(crate::ai::BIG_THOUGHT_TOOLS);
+                }
+                let mut sources: Vec<&str> = Vec::new();
+                let mut run = |name: &str, args: &serde_json::Value| {
+                    if crate::bt_calendar::is_local(name) {
+                        if !sources.contains(&"Kalender") {
+                            sources.push("Kalender");
+                        }
+                        return crate::bt_calendar::run(self, name, args);
+                    }
+                    if !sources.contains(&"Postfach") {
+                        sources.push("Postfach");
+                    }
+                    match client.as_mut() {
+                        Some(c) => match c.call(name, args) {
+                            Ok((text, false)) => Ok(text),
+                            Ok((text, true)) => Err(text),
+                            Err(e) => Err(e.to_string()),
+                        },
+                        None => Err("Kein Postfach-Server verbunden.".into()),
                     }
                 };
-                let system = format!("{system}\n\n{}", crate::ai::BIG_THOUGHT_TOOLS);
-                let mut run = |name: &str, args: &serde_json::Value| match client.call(name, args) {
-                    Ok((text, false)) => Ok(text),
-                    Ok((text, true)) => Err(text),
-                    Err(e) => Err(e.to_string()),
+                let ask_first = |name: &str| {
+                    if crate::bt_calendar::is_local(name) {
+                        crate::bt_calendar::needs_confirmation(name)
+                    } else {
+                        crate::mcp::needs_confirmation(name)
+                    }
                 };
                 let outcome = crate::ai::claude_with_tools(
                     crate::ai::CLAUDE_URL,
@@ -3397,28 +3409,43 @@ impl MailEngine {
                     &turns,
                     &tools,
                     &mut run,
-                    &crate::mcp::needs_confirmation,
+                    &ask_first,
                 )?;
+                let label = |extra: Option<&str>| {
+                    let mut all: Vec<&str> = sources.clone();
+                    if let Some(x) = extra {
+                        if !all.contains(&x) {
+                            all.push(x);
+                        }
+                    }
+                    if all.is_empty() {
+                        "Claude".to_string()
+                    } else {
+                        format!("Claude · {}", all.join(" · "))
+                    }
+                };
                 Ok(match outcome {
-                    crate::ai::ToolChat::Done(text, used) => AiAnswer {
+                    crate::ai::ToolChat::Done(text, _) => AiAnswer {
                         text,
-                        source: if used > 0 {
-                            "Claude · Postfach".into()
-                        } else {
-                            "Claude".into()
-                        },
+                        source: label(None),
+                        note,
                         ..AiAnswer::default()
                     },
                     crate::ai::ToolChat::Confirm { text, tool, args } => {
-                        let action_text = crate::mcp::describe(&tool, &args);
+                        let local = crate::bt_calendar::is_local(&tool);
+                        let action_text = if local {
+                            crate::bt_calendar::describe(self, &tool, &args)
+                        } else {
+                            crate::mcp::describe(&tool, &args)
+                        };
                         AiAnswer {
                             text: if text.is_empty() {
                                 "Soll ich das so machen?".into()
                             } else {
                                 text
                             },
-                            source: "Claude · Postfach".into(),
-                            note: String::new(),
+                            source: label(Some(if local { "Kalender" } else { "Postfach" })),
+                            note,
                             action: serde_json::json!({ "tool": tool, "args": args }).to_string(),
                             action_text,
                         }
@@ -3438,6 +3465,10 @@ impl MailEngine {
             return Err(Mail42Error::InvalidInput(
                 "Diese Aktion ist nicht mehr gültig.".into(),
             ));
+        }
+        if crate::bt_calendar::is_local(tool) {
+            return crate::bt_calendar::run(self, tool, &parsed["args"])
+                .map_err(Mail42Error::InvalidInput);
         }
         let (url, token) = {
             let s = self.store();

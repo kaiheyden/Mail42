@@ -467,6 +467,21 @@ class AppModel : ViewModel() {
     }
 
     fun delete(ids: List<Long>) = remove(ids) { e -> e.deleteMessages(ids) }
+
+    /** Mails, die gerade zu Pixelstaub zerfallen, bevor sie gelöscht werden. */
+    val dusting = androidx.compose.runtime.mutableStateListOf<Long>()
+
+    /** Löschen mit Pixelstaub (Panik-Modus): die Zeile zerfällt erst, dann ist die Mail weg. */
+    fun deleteWithDust(ids: List<Long>) {
+        if (!playful || ids.isEmpty()) { delete(ids); return }
+        endSelection()
+        dusting.addAll(ids)
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(640)
+            dusting.removeAll(ids)
+            delete(ids)
+        }
+    }
     fun archive(ids: List<Long>) = remove(ids) { e -> e.archiveMessages(ids) }
     fun move(ids: List<Long>, folderKey: String) = remove(ids) { e -> e.moveMessages(ids, folderKey) }
 

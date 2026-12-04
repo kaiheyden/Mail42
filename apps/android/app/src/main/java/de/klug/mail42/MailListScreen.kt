@@ -485,7 +485,7 @@ private fun SelectionBar(model: AppModel, onMove: () -> Unit, onTeam: () -> Unit
         IconButton(onClick = { model.endSelection() }) { Icon(Icons.Outlined.Close, "Auswahl beenden", tint = p.text) }
         T(markedText(ids.size, LocalPlayful.current), size = 18f, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         IconButton(onClick = { model.archive(ids) }) { Icon(Icons.Outlined.Archive, "Archivieren", tint = p.text) }
-        IconButton(onClick = { model.delete(ids) }) { Icon(Icons.Outlined.Delete, "Löschen", tint = p.text) }
+        IconButton(onClick = { model.deleteWithDust(ids) }) { Icon(Icons.Outlined.Delete, "Löschen", tint = p.text) }
         val anyUnread = rows.any { it.unread }
         IconButton(onClick = { model.setRead(ids, anyUnread) }) {
             Icon(if (anyUnread) Icons.Outlined.MarkEmailRead else Icons.Outlined.MarkEmailUnread, if (anyUnread) "Gelesen" else "Ungelesen", tint = p.text)
@@ -544,7 +544,7 @@ private fun SwipeRow(model: AppModel, row: MessageRow) {
         confirmValueChange = { value ->
             when (value) {
                 SwipeToDismissBoxValue.StartToEnd -> { model.archive(listOf(row.id)); true }
-                SwipeToDismissBoxValue.EndToStart -> { model.delete(listOf(row.id)); true }
+                SwipeToDismissBoxValue.EndToStart -> { model.deleteWithDust(listOf(row.id)); !model.playful }
                 SwipeToDismissBoxValue.Settled -> false
             }
         },
@@ -625,6 +625,7 @@ private fun MessageRowView(model: AppModel, row: MessageRow) {
     Row(
         Modifier
             .fillMaxWidth()
+            .dissolve(row.id in model.dusting, p.text2)
             .background(if (selected) p.selection else p.list)
             .combinedClickable(
                 onClick = {

@@ -86,3 +86,36 @@ fun DustLink(text: String, icon: ImageVector, strong: Boolean = false, onClick: 
         T(text, size = 14f, color = color, weight = if (strong) FontWeight.Medium else FontWeight.Normal, maxLines = 1)
     }
 }
+
+/**
+ * Lässt einen Bereich (z. B. eine Mailzeile beim Löschen) von links nach rechts zu Pixelstaub zerfallen,
+ * der nach oben weht. Wird [active] wieder falsch, steht der Inhalt sofort wieder da.
+ */
+@Composable
+fun Modifier.dissolve(active: Boolean, color: androidx.compose.ui.graphics.Color): Modifier {
+    val progress = remember { Animatable(0f) }
+    val grains = remember { List(320) { FloatArray(4) { Random.nextFloat() } } }
+    androidx.compose.runtime.LaunchedEffect(active) {
+        if (active) progress.animateTo(1f, tween(620, easing = LinearEasing)) else progress.snapTo(0f)
+    }
+    return this.drawWithContent {
+        val t = progress.value
+        if (t <= 0f) {
+            drawContent()
+            return@drawWithContent
+        }
+        val front = size.width * (t / 0.7f)
+        clipRect(left = front.coerceAtMost(size.width)) { this@drawWithContent.drawContent() }
+        for (g in grains) {
+            val born = g[0] * 0.7f
+            val life = (t - born) / 0.3f
+            if (life <= 0f || life >= 1f) continue
+            val drift = Offset((8 + g[2] * 34).dp.toPx() * life, -(6 + g[3] * 30).dp.toPx() * life)
+            drawCircle(
+                color.copy(alpha = (1f - life) * 0.8f),
+                radius = (0.8f + g[3] * 1.3f).dp.toPx(),
+                center = Offset(g[0] * size.width, size.height * (0.1f + g[1] * 0.8f)) + drift,
+            )
+        }
+    }
+}

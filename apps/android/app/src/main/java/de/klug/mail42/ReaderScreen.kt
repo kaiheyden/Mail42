@@ -133,7 +133,7 @@ fun ReaderScreen(model: AppModel, id: Long) {
             IconButton(onClick = { model.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück", tint = p.text) }
             Box(Modifier.weight(1f))
             IconButton(onClick = { model.archive(listOf(id)); model.back() }) { Icon(Icons.Outlined.Archive, "Archivieren", tint = p.text) }
-            IconButton(onClick = { model.delete(listOf(id)); model.back() }) { Icon(Icons.Outlined.Delete, "Löschen", tint = p.text) }
+            IconButton(onClick = { model.back(); model.deleteWithDust(listOf(id)) }) { Icon(Icons.Outlined.Delete, "Löschen", tint = p.text) }
             IconButton(onClick = { model.setRead(listOf(id), false); model.back() }) { Icon(Icons.Outlined.MarkEmailUnread, "Ungelesen", tint = p.text) }
             Box {
                 IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, "Mehr", tint = p.text) }

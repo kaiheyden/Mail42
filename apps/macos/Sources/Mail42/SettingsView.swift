@@ -100,6 +100,8 @@ struct SettingsView: View {
                     // Der Schalter saß früher oben rechts auf der Startseite; dort ist jetzt Big Thought (Kai, 03.12.2026).
                     toggle("Panik-Modus (Intro, Pixelstaub und kleine Spiele; aus = seriös ohne Effekte)",
                            Binding(get: { app.playful }, set: { on in if on != app.playful { app.togglePlayful() } }), p)
+                    toggle("Adressen im Mailkopf", Binding(get: { app.headerAddresses }, set: { app.setHeaderAddresses($0) }), p)
+                    note("Aus = nur Namen. Ein Klick auf den Absender zeigt die Adressen trotzdem.", p)
                     if pro {
                     toggle("Nach dem Start die Startseite zeigen", bind(\.startOnHome), p)
                     toggle("Beim Start das kurze 42-Intro zeigen", bind(\.showIntro), p)

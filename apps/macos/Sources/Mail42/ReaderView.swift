@@ -10,6 +10,8 @@ struct ReaderView: View {
     let inWindow: Bool
     let moveTargets: [SidebarItem]
     @EnvironmentObject var app: AppModel
+    /// Mail, bei der die Adressen per Klick eingeblendet sind.
+    @State private var addressesFor: Int64?
 
     var body: some View {
         let p = palette
@@ -110,17 +112,24 @@ struct ReaderView: View {
                         .frame(width: 40, height: 40)
                         VStack(alignment: .leading, spacing: 1) {
                             HStack(alignment: .lastTextBaseline, spacing: 6) {
+                                // Standard nur der Name (Kai, 04.12.2026). Adressen über die Einstellung oder per Klick.
+                                let addresses = app.headerAddresses || addressesFor == d.id
                                 Text(d.sender).font(Fonts.ui(CGFloat(app.lightTheme.typography.body), .semibold)).foregroundColor(p.textPrimary)
                                     .textSelection(.enabled)
-                                if d.sender != d.senderEmail {
+                                if addresses && d.sender != d.senderEmail {
                                     Text("<\(d.senderEmail)>").font(Fonts.ui(12.5)).foregroundColor(p.textSecondary).lineLimit(1)
                                         .textSelection(.enabled)
                                 }
                             }
-                            Text(recipients(d)).font(Fonts.ui(12.5)).foregroundColor(p.textSecondary)
+                            Text(recipients(d, addresses: app.headerAddresses || addressesFor == d.id)).font(Fonts.ui(12.5)).foregroundColor(p.textSecondary)
                                 .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         }
                         .frame(minHeight: 40)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            withAnimation(.easeOut(duration: 0.18)) { addressesFor = addressesFor == d.id ? nil : d.id }
+                        }
+                        .help(app.headerAddresses ? "" : "Klick: Adressen zeigen")
                     }
                 }
                 .frame(maxWidth: 760, alignment: .leading)
@@ -198,9 +207,20 @@ struct ReaderView: View {
         }
     }
 
-    private func recipients(_ d: MessageDetail) -> String {
-        let to = d.to.isEmpty ? "" : "An: " + d.to.joined(separator: ", ")
-        let cc = d.cc.isEmpty ? "" : "   Kopie: " + d.cc.joined(separator: ", ")
+    /// „Anna Schmidt <anna@…>“ wird zu „Anna Schmidt“. Ohne Namen bleibt nur die Adresse.
+    static func nameOnly(_ value: String) -> String {
+        let text = value.trimmingCharacters(in: .whitespaces)
+        if let open = text.firstIndex(of: "<"), open > text.startIndex {
+            let name = text[..<open].trimmingCharacters(in: CharacterSet(charactersIn: " \"'"))
+            if !name.isEmpty { return name }
+        }
+        return text.trimmingCharacters(in: CharacterSet(charactersIn: "<>"))
+    }
+
+    private func recipients(_ d: MessageDetail, addresses: Bool) -> String {
+        let show: (String) -> String = addresses ? { $0 } : Self.nameOnly
+        let to = d.to.isEmpty ? "" : "An: " + d.to.map(show).joined(separator: ", ")
+        let cc = d.cc.isEmpty ? "" : "   Kopie: " + d.cc.map(show).joined(separator: ", ")
         return to + cc + (to.isEmpty && cc.isEmpty ? "" : " · ") + d.dateLong
     }
 

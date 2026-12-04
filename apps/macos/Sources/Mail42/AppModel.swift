@@ -153,6 +153,8 @@ final class AppModel: ObservableObject {
     /// Name des Kontos (bzw. der Firma) oben im Kopf: Standard aus, nur das Logo. Ein Klick aufs Logo blendet ihn ein
     /// oder aus. Gemeinsamer Wert im Kern unter „header_name“: „1“ an, sonst aus.
     @Published var headerName = false
+    /// Mailadressen im Kopf einer Mail zeigen („header_addresses“ = „1“), sonst nur Namen (Kai, 04.12.2026).
+    @Published var headerAddresses = false
     /// Das versteckte Mini-Spiel hinter der 42 (nil, solange es zu ist).
     @Published var game: GameModel?
     @Published var sheet: Sheet?
@@ -196,6 +198,7 @@ final class AppModel: ObservableObject {
         expanded = Set(engine.uiState(key: "expanded_folders").split(separator: "|").map(String.init))
         let options = LaunchOptions.current
         playful = engine.uiState(key: "fun_mode") != "0"
+        headerAddresses = engine.uiState(key: "header_addresses") == "1"
         headerName = engine.uiState(key: "header_name") == "1"
         introShown = options.view == "intro" || (!options.noIntro && settings.showIntro)
 
@@ -499,6 +502,12 @@ final class AppModel: ObservableObject {
         withAnimation(.easeOut(duration: 0.18)) { headerName.toggle() }
         let value = headerName ? "1" : "0"
         Task { await AppCore.quiet("Kopf") { try $0.setUiState(key: "header_name", value: value) } }
+    }
+
+    func setHeaderAddresses(_ on: Bool) {
+        headerAddresses = on
+        let value = on ? "1" : "0"
+        Task { await AppCore.quiet("Adressen im Mailkopf") { try $0.setUiState(key: "header_addresses", value: value) } }
     }
 
     func togglePlayful() {

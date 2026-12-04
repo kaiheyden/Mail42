@@ -3577,6 +3577,28 @@ impl MailEngine {
         Ok(out)
     }
 
+    /// „Das bin ich“: eine weitere eigene Adresse (z. B. die private). Mails von ihr warnen nicht mehr.
+    pub fn add_own_address(&self, email: String) -> Result<()> {
+        let email = email.trim().to_lowercase();
+        if !email.contains('@') || email.contains(['\n', ' ']) {
+            return Err(Mail42Error::InvalidInput(
+                "Das ist keine Mailadresse.".into(),
+            ));
+        }
+        let s = self.store();
+        let mut list: Vec<String> = s
+            .setting("own_extra")
+            .unwrap_or_default()
+            .split('\n')
+            .filter(|a| !a.is_empty())
+            .map(str::to_string)
+            .collect();
+        if !list.contains(&email) {
+            list.push(email);
+        }
+        s.set_setting("own_extra", &list.join("\n"))
+    }
+
     /// Womit Big Thought spricht.
     pub fn voice_setup(&self) -> VoiceSetup {
         let s = self.store();
@@ -6445,6 +6467,18 @@ mod tests {
         e.set_work_state(vec![mail.id], WorkState::Open).unwrap();
         assert_eq!(e.team_members().unwrap(), vec!["Simone Müller"]);
         assert!(e.assign_messages(vec![mail.id], "  ".into()).is_err());
+    }
+
+    #[test]
+    fn own_addresses_include_confirmed_and_gmail_twins() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        assert!(e.add_own_address("kein text".into()).is_err());
+        e.add_own_address("Jemand@GMail.com".into()).unwrap();
+        e.add_own_address("jemand@gmail.com".into()).unwrap();
+        let own = e.store().own_addresses().unwrap();
+        assert!(own.contains("jemand@gmail.com") && own.contains("jemand@googlemail.com"));
+        assert_eq!(e.store().setting("own_extra").unwrap(), "jemand@gmail.com");
     }
 
     #[test]

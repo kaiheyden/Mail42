@@ -117,6 +117,7 @@ fun ReaderScreen(model: AppModel, id: Long) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var detail by remember(id) { mutableStateOf<MessageDetail?>(null) }
+    var reload by remember(id) { mutableStateOf(0) }
     var images by remember(id) { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
@@ -144,7 +145,7 @@ fun ReaderScreen(model: AppModel, id: Long) {
         try { folderPicker.launch(lastSaveFolder) } catch (_: ActivityNotFoundException) { model.toast("Keine Ordnerauswahl auf diesem Gerät") }
     }
 
-    LaunchedEffect(id, images, p.dark) {
+    LaunchedEffect(id, images, p.dark, reload) {
         val isDraft = Core.call { it.isDraft(id) }.getOrDefault(false)
         if (isDraft) {
             model.editDraft(id)
@@ -247,7 +248,17 @@ fun ReaderScreen(model: AppModel, id: Long) {
                             }
                         }
                     }
-                    for (w in d.warnings) Banner(Icons.Outlined.WarningAmber, w, p.danger)
+                    // Warnungen dezent in einer Zeile; „Das bin ich“, wenn die eigene (z. B. private) Adresse gemeint ist.
+                    for (w in d.warnings) {
+                        val mine = "wie eines deiner Konten" in w && d.senderEmail.isNotEmpty()
+                        WarningLine(w, action = if (mine) "Das bin ich" else null) {
+                            scope.launch {
+                                Core.call { it.addOwnAddress(d.senderEmail) }
+                                    .onSuccess { model.toast("Gemerkt: ${d.senderEmail} gehört zu dir"); reload++ }
+                                    .onFailure { e -> model.toast(e.message ?: "Ging nicht") }
+                            }
+                        }
+                    }
                     summary?.let { Banner(Icons.Outlined.AutoAwesome, it, p.text, background = p.aiBackground) }
                     d.invitation?.let { inv -> InvitationCard(model, id, inv.title, inv.whenLabel, inv.location, inv.statusText, inv.conflicts, inv.canAnswer) }
                     d.eventHint?.let { h -> EventHintCard(model, id, h) { detail = detail?.copy(eventHint = it) } }
@@ -399,32 +410,40 @@ fun ReaderScreen(model: AppModel, id: Long) {
 }
 
 /**
- * Kompakter Kopf: „Absender · an dich + 2“ links, Uhrzeit rechts. Ein Tipp klappt Adressen,
- * Empfänger und das volle Datum auf. Die Einstellung „Adressen im Mailkopf“ zeigt sie gleich offen.
+ * Ruhiger Kopf: „Absender · an dich + 2“ links, Uhrzeit rechts. Ein Tipp zeigt kurz, wer die Mail
+ * noch bekommen hat (nur Namen), ein zweiter Tipp die Adressen. Er startet immer zugeklappt.
  */
 @Composable
 private fun MailHead(model: AppModel, id: Long, d: MessageDetail) {
     val p = P
-    var open by remember(id, model.showAddresses) { mutableStateOf(model.showAddresses) }
+    // 0 = zu, 1 = Namen, 2 = Adressen. Mit „Adressen im Mailkopf“ zeigt die erste Stufe gleich die Adressen.
+    var level by remember(id) { mutableStateOf(0) }
     val mine = remember(model.accounts) { model.accounts.map { it.email.lowercase() }.toSet() }
     val people = d.to + d.cc
-    fun isMe(a: String) = a.substringAfterLast('<').substringBefore('>').trim().lowercase() in mine
+    fun mail(a: String) = a.substringAfterLast('<').substringBefore('>').trim().lowercase()
+    fun isMe(a: String) = mail(a) in mine
+    fun short(a: String): String {
+        if (isMe(a)) return "dir"
+        val n = nameOnly(a)
+        return if (n.contains('@')) n.substringBefore('@') else n
+    }
     val first = people.firstOrNull { isMe(it) } ?: people.firstOrNull()
     val toLine = when {
         first == null -> ""
         isMe(first) -> "an dich"
-        else -> "an ${nameOnly(first)}"
+        else -> "an ${short(first)}"
     } + if (people.size > 1) " + ${people.size - 1}" else ""
     val time = model.rows.firstOrNull { it.id == id }?.dateLabel ?: ""
+    val addresses = level == 2 || (level == 1 && model.showAddresses)
     Column(
         Modifier.padding(top = 6.dp).fillMaxWidth()
-            .clickable(remember { MutableInteractionSource() }, indication = null) { open = !open }
+            .clickable(remember { MutableInteractionSource() }, indication = null) { level = (level + 1) % 3 }
             .animateContentSize(),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val line = buildAnnotatedString {
                 withStyle(SpanStyle(color = p.text, fontWeight = FontWeight.SemiBold)) { append(d.sender.ifEmpty { d.senderEmail }) }
-                if (toLine.isNotEmpty()) withStyle(SpanStyle(color = p.text2)) { append("  ·  $toLine") }
+                if (toLine.isNotEmpty() && level == 0) withStyle(SpanStyle(color = p.text2)) { append("  ·  $toLine") }
             }
             androidx.compose.material3.Text(
                 line, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -433,14 +452,38 @@ private fun MailHead(model: AppModel, id: Long, d: MessageDetail) {
             if (d.flagged) Icon(Icons.Outlined.Flag, "Markiert", tint = p.flag, modifier = Modifier.padding(start = 6.dp).size(15.dp))
             T(time.ifEmpty { d.dateLong }, size = 12.5f, color = p.text3, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
         }
-        if (open) {
-            Column(Modifier.padding(top = 6.dp)) {
-                val from = if (d.senderEmail.isNotEmpty() && d.senderEmail != d.sender) "${d.sender} <${d.senderEmail}>" else d.sender.ifEmpty { d.senderEmail }
-                T("Von: $from", size = 12.5f, color = p.text2)
-                if (d.to.isNotEmpty()) T("An: ${d.to.joinToString(", ")}", size = 12.5f, color = p.text2)
-                if (d.cc.isNotEmpty()) T("Cc: ${d.cc.joinToString(", ")}", size = 12.5f, color = p.text2)
-                T(d.dateLong, size = 12.5f, color = p.text3)
+        if (level > 0) {
+            Column(Modifier.padding(top = 4.dp)) {
+                if (addresses) {
+                    if (d.senderEmail.isNotEmpty()) T(d.senderEmail, size = 12.5f, color = p.text2)
+                    if (d.to.isNotEmpty()) T("An  ${d.to.joinToString(", ")}", size = 12.5f, color = p.text2)
+                    if (d.cc.isNotEmpty()) T("Cc  ${d.cc.joinToString(", ")}", size = 12.5f, color = p.text2)
+                } else {
+                    if (d.to.isNotEmpty()) T("An  ${d.to.joinToString(", ") { short(it) }}", size = 12.5f, color = p.text2, maxLines = 2)
+                    if (d.cc.isNotEmpty()) T("Cc  ${d.cc.joinToString(", ") { short(it) }}", size = 12.5f, color = p.text2, maxLines = 2)
+                }
+                T(d.dateLong, size = 12f, color = p.text3)
             }
+        }
+    }
+}
+
+/** Eine Warnung, leise in einer Zeile. Antippen zeigt den ganzen Satz. */
+@Composable
+private fun WarningLine(text: String, action: String? = null, onAction: () -> Unit = {}) {
+    val p = P
+    var full by remember(text) { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp)
+            .clickable(remember { MutableInteractionSource() }, indication = null) { full = !full }
+            .animateContentSize(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.WarningAmber, null, tint = p.danger.copy(alpha = 0.8f), modifier = Modifier.size(14.dp))
+        T(text, size = 12.5f, color = p.text2, maxLines = if (full) 6 else 1, modifier = Modifier.padding(start = 6.dp).weight(1f))
+        if (action != null) {
+            T(action, size = 12.5f, color = p.accent, weight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onAction).padding(horizontal = 6.dp, vertical = 3.dp))
         }
     }
 }

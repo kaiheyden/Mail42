@@ -158,37 +158,64 @@ private struct StartButton: View {
     static let blue = Color(hex: "#5B8CFF")
     static let duration = 0.55
 
+    /// Im seriösen Modus steht alles still.
+    private var moving: Bool { animationsEnabled && AppModel.shared.playful }
+
     var body: some View {
+        // Neuer Knopf (Kai, 04.12.2026: der alte war „altbacken“; Maße wie Android IntroScreen.kt):
+        // gläserne Fläche, Rand als Verlauf von Blau nach Rot, ein kleiner Komet läuft am Rand entlang,
+        // Großbuchstaben mit weitem Abstand, der Pfeil wippt.
         let glow = Self.blue
-        HStack(spacing: 12) {
-            Text(panic ? "Keine Panik" : "Mail42 starten")
-                .font(Fonts.grotesk(15, .medium)).tracking(2.2)
-                .foregroundColor(.white.opacity(hover || panic ? 1 : 0.92))
-                .id(panic)
-                .transition(.opacity)
-            if !panic {
-                Image(systemName: "arrow.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(Color(hex: "#9DBBFF"))
-                    .offset(x: hover ? 3 : 0)
+        let red = Color(hex: "#FF4D6A")
+        TimelineView(.animation(paused: !moving)) { time in
+            let t = moving ? time.date.timeIntervalSinceReferenceDate : 0
+            // Pfeil: 0,7 s hin, 0,7 s zurück, 0,9 s Pause.
+            let cycle = t.truncatingRemainder(dividingBy: 2.3)
+            let nudge = cycle < 0.7 ? sin(cycle / 0.7 * .pi / 2) : cycle < 1.4 ? cos((cycle - 0.7) / 0.7 * .pi / 2) : 0
+            HStack(spacing: 14) {
+                Text(panic ? "KEINE PANIK" : "MAIL42 STARTEN")
+                    .font(Fonts.grotesk(13, .medium)).tracking(4)
+                    .foregroundColor(.white.opacity(hover || panic ? 1 : 0.92))
+                    .id(panic)
                     .transition(.opacity)
+                if !panic {
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Color(hex: "#9DBBFF"))
+                        .offset(x: 4 * nudge + (hover ? 2 : 0))
+                        .transition(.opacity)
+                }
+            }
+            .padding(.horizontal, 30)
+            .frame(height: 52)
+            .background(Capsule().fill(LinearGradient(colors: [Color.white.opacity(hover ? 0.1 : 0.07), Color.white.opacity(0.015)],
+                                                      startPoint: .top, endPoint: .bottom)))
+            .overlay(Capsule().stroke(LinearGradient(colors: [glow.opacity(0.45), glow.opacity(0.18), red.opacity(0.35)],
+                                                     startPoint: .leading, endPoint: .trailing), lineWidth: 1))
+            .overlay {
+                GeometryReader { geo in
+                    // Etwas größer als der Knopf, damit der Schein am Rand nicht abgeschnitten wird.
+                    Canvas { context, _ in
+                        var c = context
+                        c.translateBy(x: 10, y: 10)
+                        comet(c, size: geo.size, t: t)
+                    }
+                    .frame(width: geo.size.width + 20, height: geo.size.height + 20)
+                    .offset(x: -10, y: -10)
+                }
+                .allowsHitTesting(false)
+                .opacity(moving ? 1 : 0)
             }
         }
-        .padding(.horizontal, 26)
-        .frame(height: 46)
-        .background(Capsule().fill(Color(hex: "#0B1430").opacity(0.72)))
-        .overlay(Capsule().stroke(LinearGradient(colors: [glow.opacity(hover ? 0.95 : 0.7), glow.opacity(0.25)],
-                                                 startPoint: .top, endPoint: .bottom), lineWidth: 1))
-        .shadow(color: glow.opacity((hover ? 0.55 : 0.35) * max(halo, 0.3)), radius: hover ? 18 : 12)
         .contentShape(Capsule())
         .opacity(started == nil ? 1 : 0)
         .animation(.easeOut(duration: 0.18), value: hover)
         .animation(.easeOut(duration: 0.18), value: started == nil)
         .background(
             Ellipse()
-                .fill(RadialGradient(colors: [glow.opacity(0.32), glow.opacity(0.08), glow.opacity(0)],
+                .fill(RadialGradient(colors: [glow.opacity(0.16), glow.opacity(0.04), glow.opacity(0)],
                                      center: .center, startRadius: 0, endRadius: 150))
-                .frame(width: 320, height: 110)
+                .frame(width: 340, height: 120)
                 .opacity(started == nil ? halo : 0)
                 .allowsHitTesting(false)
         )
@@ -208,6 +235,41 @@ private struct StartButton: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel("Mail42 starten")
+    }
+
+    /// Punkt auf dem Rand der Kapsel, `f` von 0 bis 1 einmal herum (oben links beginnend, im Uhrzeigersinn).
+    private static func onCapsule(_ f: Double, _ size: CGSize) -> CGPoint {
+        let w = Double(size.width), h = Double(size.height), r = h / 2
+        let straight = max(w - 2 * r, 0)
+        let total = 2 * straight + 2 * .pi * r
+        var d = (f - floor(f)) * total
+        if d < straight { return CGPoint(x: r + d, y: 0) }
+        d -= straight
+        if d < .pi * r { let a = -Double.pi / 2 + d / r; return CGPoint(x: w - r + r * cos(a), y: r + r * sin(a)) }
+        d -= .pi * r
+        if d < straight { return CGPoint(x: w - r - d, y: h) }
+        d -= straight
+        let a = Double.pi / 2 + d / r
+        return CGPoint(x: r + r * cos(a), y: r + r * sin(a))
+    }
+
+    /// Kleiner Komet am Rand: eine Runde in 2,6 s, weißer Kopf mit blauem Schein, Schweif aus 34 Punkten.
+    private func comet(_ context: GraphicsContext, size: CGSize, t: Double) {
+        let w = Double(size.width), h = Double(size.height)
+        let total = 2 * max(w - h, 0) + .pi * h
+        guard total > 0 else { return }
+        let f = t / 2.6
+        for i in stride(from: 34, through: 1, by: -1) {
+            let p = Self.onCapsule(f - Double(i) * 2.4 / total, size)
+            let fade = 1 - Double(i) / 35
+            let side = 0.8 + 1.6 * fade
+            context.fill(Path(ellipseIn: CGRect(x: p.x - side / 2, y: p.y - side / 2, width: side, height: side)),
+                         with: .color(Self.blue.opacity(0.7 * fade)))
+        }
+        let head = Self.onCapsule(f, size)
+        context.fill(Path(ellipseIn: CGRect(x: head.x - 7, y: head.y - 7, width: 14, height: 14)),
+                     with: .radialGradient(Gradient(colors: [Self.blue.opacity(0.8), Self.blue.opacity(0)]), center: head, startRadius: 0, endRadius: 7))
+        context.fill(Path(ellipseIn: CGRect(x: head.x - 1.1, y: head.y - 1.1, width: 2.2, height: 2.2)), with: .color(.white))
     }
 
     /// Der Knopf zerfällt von links nach rechts in kleine blaue und weiße Körner, die nach oben rechts wehen.

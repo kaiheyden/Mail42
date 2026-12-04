@@ -65,6 +65,8 @@ final class BigThoughtModel: ObservableObject {
             do {
                 let result = try await AppCore.run { try $0.aiConfirm(action: action) }
                 lines.append(ThoughtLine(fromMe: false, text: result))
+                // Big Thought kann auch Termine anlegen, ändern oder löschen: Kalender neu zeichnen.
+                AppModel.shared.calendarVersion += 1
             } catch {
                 Log.write("Big Thought ausführen: \(error.text)")
                 lines.append(ThoughtLine(fromMe: false, text: error.text, failed: true))

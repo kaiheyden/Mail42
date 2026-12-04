@@ -240,6 +240,12 @@ class AppModel : ViewModel() {
                 Core.quiet("Beispiel") { it.setPinned(ids, true) }
                 refreshNow()
             }
+            "verlauf", "verlauf-offen" -> {
+                // Bildschirmfoto: eine Antwortkette in der aufgeräumten Ansicht.
+                stack.add(Screen.Mail)
+                val hit = rows.firstOrNull { r -> Core.call { it.messageDetail(r.id, false, false) }.getOrNull()?.cleanDocument?.isNotEmpty() == true }
+                hit?.let { stack.add(Screen.Reader(it.id)) }
+            }
             "pdf", "anhaenge" -> {
                 // Bildschirmfoto: eine Mail mit PDF, der Betrachter öffnet sich dann von selbst.
                 stack.add(Screen.Mail)

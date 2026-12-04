@@ -9577,6 +9577,10 @@ class FfiConverterTypeMcpSetup: FfiConverterRustBuffer<McpSetup> {
 /// Komplettes HTML-Dokument zum Anzeigen im eingebetteten Browser. Enthält
 /// eine Sicherheitsrichtlinie: keine Skripte, keine Bilder aus dem Internet.
 /// </param>
+/// <param name="clean_document">
+/// Aufgeräumte Ansicht für Antwortketten: neue Nachricht oben, Signatur und Verlauf eingeklappt.
+/// Leer, wenn die Mail keinen Verlauf hat. Nur Anzeige; Antworten zitieren das Original.
+/// </param>
 /// <param name="remote_content_blocked">
 /// true, wenn die Mail Bilder aus dem Internet laden wollte (blockiert).
 /// </param>
@@ -9616,6 +9620,11 @@ public record MessageDetail (
     /// eine Sicherheitsrichtlinie: keine Skripte, keine Bilder aus dem Internet.
     /// </summary>
     string @htmlDocument, 
+    /// <summary>
+    /// Aufgeräumte Ansicht für Antwortketten: neue Nachricht oben, Signatur und Verlauf eingeklappt.
+    /// Leer, wenn die Mail keinen Verlauf hat. Nur Anzeige; Antworten zitieren das Original.
+    /// </summary>
+    string @cleanDocument, 
     string @plainText, 
     List<Attachment> @attachments, 
     /// <summary>
@@ -9670,6 +9679,7 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
             @cc: FfiConverterSequenceString.INSTANCE.Read(stream),
             @dateLong: FfiConverterString.INSTANCE.Read(stream),
             @htmlDocument: FfiConverterString.INSTANCE.Read(stream),
+            @cleanDocument: FfiConverterString.INSTANCE.Read(stream),
             @plainText: FfiConverterString.INSTANCE.Read(stream),
             @attachments: FfiConverterSequenceTypeAttachment.INSTANCE.Read(stream),
             @remoteContentBlocked: FfiConverterBoolean.INSTANCE.Read(stream),
@@ -9697,6 +9707,7 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
             + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@cc)
             + FfiConverterString.INSTANCE.AllocationSize(value.@dateLong)
             + FfiConverterString.INSTANCE.AllocationSize(value.@htmlDocument)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@cleanDocument)
             + FfiConverterString.INSTANCE.AllocationSize(value.@plainText)
             + FfiConverterSequenceTypeAttachment.INSTANCE.AllocationSize(value.@attachments)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@remoteContentBlocked)
@@ -9722,6 +9733,7 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
             FfiConverterSequenceString.INSTANCE.Write(value.@cc, stream);
             FfiConverterString.INSTANCE.Write(value.@dateLong, stream);
             FfiConverterString.INSTANCE.Write(value.@htmlDocument, stream);
+            FfiConverterString.INSTANCE.Write(value.@cleanDocument, stream);
             FfiConverterString.INSTANCE.Write(value.@plainText, stream);
             FfiConverterSequenceTypeAttachment.INSTANCE.Write(value.@attachments, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@remoteContentBlocked, stream);

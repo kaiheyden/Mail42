@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -121,6 +122,8 @@ fun ReaderScreen(model: AppModel, id: Long) {
     var moving by remember { mutableStateOf(false) }
     var team by remember { mutableStateOf(false) }
     var summary by remember(id) { mutableStateOf<String?>(null) }
+    // Antwortketten zeigt Mail42 aufgeräumt; „Original anzeigen“ im Menü schaltet um.
+    var original by remember(id) { mutableStateOf(false) }
     // Anhänge speichern: erst den Zielordner wählen lassen, dann die gemerkten Anhänge dort ablegen.
     val pictures = remember(id) { androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.graphics.ImageBitmap>() }
     val thumbs = remember(id) { androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.graphics.ImageBitmap>() }
@@ -295,7 +298,11 @@ fun ReaderScreen(model: AppModel, id: Long) {
                         }
                     }
                 }
-                MailBody(d.htmlDocument, Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 200.dp))
+                MailBody(
+                    if (!original && d.cleanDocument.isNotEmpty()) d.cleanDocument else d.htmlDocument,
+                    Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 200.dp),
+                    openAll = model.options.view == "verlauf-offen",
+                )
             }
             Spacer(Modifier.navigationBarsPadding().height(76.dp))
         }
@@ -324,6 +331,9 @@ fun ReaderScreen(model: AppModel, id: Long) {
                     MenuItem("Verschieben …", Icons.Outlined.DriveFileMove) { more = false; moving = true }
                     MenuItem("Bearbeitung und Kategorie …", Icons.Outlined.Category) { more = false; team = true }
                     MenuItem("Als Termin …", Icons.Outlined.CalendarMonth) { more = false; model.eventFromMessage(id) }
+                    if (d?.cleanDocument?.isNotEmpty() == true) {
+                        MenuItem(if (original) "Aufgeräumt anzeigen" else "Original anzeigen", Icons.AutoMirrored.Outlined.Article) { more = false; original = !original }
+                    }
                     if ((d?.attachments?.size ?: 0) > 1) {
                         MenuItem("Alle Anhänge speichern", Icons.Outlined.Download) { more = false; save(d!!.attachments.indices.toList()) }
                     }
@@ -588,7 +598,7 @@ private fun InvitationCard(
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun MailBody(html: String, modifier: Modifier) {
+private fun MailBody(html: String, modifier: Modifier, openAll: Boolean = false) {
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
@@ -604,6 +614,10 @@ private fun MailBody(html: String, modifier: Modifier) {
                 settings.loadWithOverviewMode = true
                 settings.useWideViewPort = false
                 settings.textZoom = 100
+                // Notlösung für sehr breite Mails: mit zwei Fingern zoomen (ohne Plus/Minus-Knöpfe).
+                settings.setSupportZoom(true)
+                settings.builtInZoomControls = true
+                settings.displayZoomControls = false
                 // Die Farben der Mail nicht vom System abdunkeln lassen (machte hellgraue Signaturen dunkel).
                 if (android.os.Build.VERSION.SDK_INT >= 33) settings.isAlgorithmicDarkeningAllowed = false
                 else if (android.os.Build.VERSION.SDK_INT >= 29) settings.forceDark = android.webkit.WebSettings.FORCE_DARK_OFF
@@ -617,6 +631,7 @@ private fun MailBody(html: String, modifier: Modifier) {
                         view.evaluateJavascript(FOLD_JS, null)
                         // Breite Mails (feste Tabellenbreiten, Signaturen) als Ganzes verkleinern, bis sie passen.
                         view.evaluateJavascript(FIT_JS, null)
+                        if (openAll) view.evaluateJavascript("document.querySelectorAll('details').forEach(function(d){d.open=true})", null)
                         view.postDelayed({ view.evaluateJavascript(FIT_JS, null) }, 600)
                     }
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {

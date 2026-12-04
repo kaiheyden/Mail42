@@ -1127,6 +1127,12 @@ impl MailEngine {
             cc: rendered.cc,
             date_long: format::long_date(row.date),
             html_document: rendered.html_document,
+            clean_document: mime::clean_document(
+                &rendered.plain_text,
+                &theme.colors,
+                &theme.typography,
+                dark,
+            ),
             plain_text: rendered.plain_text,
             attachments: rendered.attachments,
             remote_content_blocked: rendered.remote_blocked,

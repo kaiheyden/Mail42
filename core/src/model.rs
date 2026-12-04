@@ -319,6 +319,9 @@ pub struct MessageDetail {
     /// Komplettes HTML-Dokument zum Anzeigen im eingebetteten Browser. Enthält
     /// eine Sicherheitsrichtlinie: keine Skripte, keine Bilder aus dem Internet.
     pub html_document: String,
+    /// Aufgeräumte Ansicht für Antwortketten: neue Nachricht oben, Signatur und Verlauf eingeklappt.
+    /// Leer, wenn die Mail keinen Verlauf hat. Nur Anzeige; Antworten zitieren das Original.
+    pub clean_document: String,
     pub plain_text: String,
     pub attachments: Vec<Attachment>,
     /// true, wenn die Mail Bilder aus dem Internet laden wollte (blockiert).

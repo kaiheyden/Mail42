@@ -101,20 +101,28 @@
                     <Button x:Name="FilterSender" Click="FilterSender_Click" Content="Absender" Style="{StaticResource Chip}" />
                     <Button x:Name="FilterAccount" Click="FilterAccount_Click" Content="Konto" Style="{StaticResource Chip}" />
                 </StackPanel>
-                <!-- Mehrere Mails markieren wie in Outlook: Kreis vorn an jeder Mail (erscheint beim Überfahren),
+                <!-- Mehrere Mails markieren: kleines Handtuch vorn an jeder Mail,
                      Strg+Klick, Umschalt+Klick, Strg+A und hier „Alle auswählen“. -->
                 <StackPanel Margin="-4,-2,0,-4" Orientation="Horizontal" Spacing="2">
                     <Button x:Name="SelectAllButton" Height="26" MinHeight="26" Padding="4,0,8,0" AutomationProperties.AutomationId="SelectAll"
                             AutomationProperties.Name="Alle auswählen" Background="Transparent" BorderThickness="0" Click="SelectAll_Click"
                             ToolTipService.ToolTip="Alle Mails dieser Liste markieren (Strg+A)">
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Grid Width="16" Height="16" VerticalAlignment="Center">
-                                <Ellipse Stroke="{ThemeResource M42TextSecondary}" StrokeThickness="1.2" />
-                                <Grid x:Name="SelectAllMark" Opacity="0">
-                                    <Ellipse Fill="{ThemeResource M42Accent}" />
-                                    <FontIcon FontSize="9" Foreground="{ThemeResource M42OnAccent}" Glyph="&#xE73E;" />
-                                </Grid>
-                            </Grid>
+                            <Viewbox Width="16" Height="16" VerticalAlignment="Center">
+                                <Canvas Width="14" Height="14">
+                                    <Rectangle Width="14" Height="1.6" Fill="{ThemeResource M42TextSecondary}" RadiusX="0.8" RadiusY="0.8" />
+                                    <Rectangle Canvas.Left="2.5" Canvas.Top="2.1" Width="9" Height="11" RadiusX="2" RadiusY="2"
+                                               Stroke="{ThemeResource M42TextSecondary}" StrokeThickness="1" />
+                                    <Rectangle Canvas.Left="4" Canvas.Top="7.9" Width="6" Height="1" Fill="{ThemeResource M42TextSecondary}" />
+                                    <Rectangle Canvas.Left="4" Canvas.Top="10.5" Width="6" Height="1" Fill="{ThemeResource M42TextSecondary}" />
+                                    <Canvas x:Name="SelectAllMark" Opacity="0">
+                                        <Rectangle Width="14" Height="1.6" Fill="{ThemeResource M42Accent}" RadiusX="0.8" RadiusY="0.8" />
+                                        <Rectangle Canvas.Left="2" Canvas.Top="1.6" Width="10" Height="12" Fill="{ThemeResource M42Accent}" RadiusX="2" RadiusY="2" />
+                                        <Rectangle Canvas.Left="3" Canvas.Top="7.9" Width="8" Height="1" Fill="#E6FFFFFF" />
+                                        <Rectangle Canvas.Left="3" Canvas.Top="10.5" Width="8" Height="1" Fill="#E6FFFFFF" />
+                                    </Canvas>
+                                </Canvas>
+                            </Viewbox>
                             <TextBlock x:Name="SelectAllLabel" VerticalAlignment="Center" FontSize="12"
                                        Foreground="{ThemeResource M42TextSecondary}" Text="Alle auswählen" />
                         </StackPanel>
@@ -203,9 +211,9 @@
                                     <ScalarTransition Duration="0:0:0.28" />
                                 </Border.OpacityTransition>
                             </Border>
-                            <!-- Feine Trennlinie zwischen den Mails, wie in Outlook. -->
-                            <Border Height="1" Margin="30,0,10,0" VerticalAlignment="Bottom" Background="{ThemeResource M42TextTertiary}"
-                                    IsHitTestVisible="False" Opacity="0.34" />
+                            <!-- Feine Trennlinie zwischen den Mails: dünn, dunkel und mittig, an beiden Seiten gleich weit eingerückt. -->
+                            <Border Height="1" Margin="22,0,22,0" VerticalAlignment="Bottom" Background="{ThemeResource M42TextPrimary}"
+                                    IsHitTestVisible="False" Opacity="0.2" />
                             <!-- Ältere Mails einer Unterhaltung: eingerückt, mit einem feinen Strich davor. -->
                             <Border Width="2" Margin="30,10,0,10" HorizontalAlignment="Left" Background="{ThemeResource M42Separator}"
                                     CornerRadius="1" IsHitTestVisible="False" Visibility="{x:Bind ThreadLineVisibility, Mode=OneWay}" />
@@ -216,19 +224,30 @@
                             </Grid.ColumnDefinitions>
                             <Ellipse Width="8" Height="8" Margin="0,6,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
                                      Fill="{ThemeResource M42UnreadDot}" Opacity="{x:Bind UnreadDotOpacity, Mode=OneWay}" />
-                            <!-- Kreis zum Markieren: erscheint beim Überfahren und bleibt, solange mehrere Mails markiert sind. -->
+                            <!-- Kleines Handtuch zum Markieren (statt eines Kreises): zart sichtbar, kräftig beim Überfahren, blau gefüllt
+                                 wenn markiert. Gezeichnet im 14er-Raster wie unter Android und auf dem Mac. -->
                             <!-- Die Trefferfläche ist deutlich größer als der Kreis, damit der Klick sicher ankommt. -->
                             <Button Grid.ColumnSpan="2" Width="32" Height="36" MinWidth="0" MinHeight="0" Margin="-11,-8,0,0" Padding="0" HorizontalAlignment="Left"
                                     VerticalAlignment="Top" AutomationProperties.Name="Mail markieren" Background="Transparent" Canvas.ZIndex="1"
                                     BorderThickness="0" Click="RowCheck_Click" IsTabStop="False"
                                     Opacity="{x:Bind CheckOpacity, Mode=OneWay}" ToolTipService.ToolTip="Markieren">
-                                <Grid Width="16" Height="16">
-                                    <Ellipse Fill="{ThemeResource M42List}" Stroke="{ThemeResource M42TextSecondary}" StrokeThickness="1.2" />
-                                    <Grid Opacity="{x:Bind CheckMarkOpacity, Mode=OneWay}">
-                                        <Ellipse Fill="{ThemeResource M42Accent}" />
-                                        <FontIcon FontSize="9" Foreground="{ThemeResource M42OnAccent}" Glyph="&#xE73E;" />
-                                    </Grid>
-                                </Grid>
+                                <Viewbox Width="16" Height="16">
+                                    <Canvas Width="14" Height="14">
+                                        <Canvas Opacity="{x:Bind TowelEmptyOpacity, Mode=OneWay}">
+                                            <Rectangle Width="14" Height="1.6" Fill="{ThemeResource M42TextSecondary}" RadiusX="0.8" RadiusY="0.8" />
+                                            <Rectangle Canvas.Left="2.5" Canvas.Top="2.1" Width="9" Height="11" RadiusX="2" RadiusY="2"
+                                                       Stroke="{ThemeResource M42TextSecondary}" StrokeThickness="1" />
+                                            <Rectangle Canvas.Left="4" Canvas.Top="7.9" Width="6" Height="1" Fill="{ThemeResource M42TextSecondary}" />
+                                            <Rectangle Canvas.Left="4" Canvas.Top="10.5" Width="6" Height="1" Fill="{ThemeResource M42TextSecondary}" />
+                                        </Canvas>
+                                        <Canvas Opacity="{x:Bind CheckMarkOpacity, Mode=OneWay}">
+                                            <Rectangle Width="14" Height="1.6" Fill="{ThemeResource M42Accent}" RadiusX="0.8" RadiusY="0.8" />
+                                            <Rectangle Canvas.Left="2" Canvas.Top="1.6" Width="10" Height="12" Fill="{ThemeResource M42Accent}" RadiusX="2" RadiusY="2" />
+                                            <Rectangle Canvas.Left="3" Canvas.Top="7.9" Width="8" Height="1" Fill="#E6FFFFFF" />
+                                            <Rectangle Canvas.Left="3" Canvas.Top="10.5" Width="8" Height="1" Fill="#E6FFFFFF" />
+                                        </Canvas>
+                                    </Canvas>
+                                </Viewbox>
                             </Button>
                             <StackPanel Grid.Column="1" Margin="{x:Bind ThreadMargin, Mode=OneWay}" Spacing="2">
                                 <Grid ColumnSpacing="6">
@@ -249,7 +268,7 @@
                                             Visibility="{x:Bind ExpandVisibility}">
                                         <FontIcon FontSize="10" Foreground="{ThemeResource M42TextSecondary}" Glyph="{x:Bind ExpandGlyph, Mode=OneWay}" />
                                     </Button>
-                                    <TextBlock FontSize="{StaticResource M42Body}" FontWeight="{x:Bind StrongWeight, Mode=OneWay}"
+                                    <TextBlock FontSize="{StaticResource M42Body}" FontWeight="{x:Bind SenderWeight, Mode=OneWay}"
                                                Foreground="{ThemeResource M42TextPrimary}" Text="{x:Bind Sender}" TextTrimming="CharacterEllipsis" />
                                     <FontIcon Grid.Column="1" FontSize="11" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE97A;"
                                               Visibility="{x:Bind AnsweredVisibility}" ToolTipService.ToolTip="Beantwortet" />
@@ -317,6 +336,9 @@
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
+
+            <!-- Hier zerfällt eine gelöschte Mail zu Pixelstaub (MailView.xaml.cs, RowDustAsync). -->
+            <Canvas x:Name="RowDust" Grid.Row="1" IsHitTestVisible="False" />
 
             <TextBlock x:Name="EmptyLabel" Grid.Row="1" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Top"
                        Foreground="{ThemeResource M42TextTertiary}" Text="Keine Nachrichten" Visibility="Collapsed" />

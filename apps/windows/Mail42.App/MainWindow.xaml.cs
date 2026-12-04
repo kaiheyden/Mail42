@@ -94,11 +94,10 @@ public sealed partial class MainWindow : Window
         };
         AppTitleBar.SizeChanged += (_, _) => UpdateTitleBarLayout();
         AccountSwitchLabel.SizeChanged += (_, _) => UpdateTitleBarLayout();
-        ModeButton.SizeChanged += (_, _) => UpdateTitleBarLayout();
         CompanyLabel.SizeChanged += (_, _) => UpdateTitleBarLayout();
         _headerName = AppCore.Engine.UiState("header_name") == "1";
         Ui.Playful = AppCore.Engine.UiState("fun_mode") != "0";
-        UpdateModeButton();
+        AddTestKeys();
         UpdateCaptionButtons();
         UpdateAiButton();
 
@@ -392,7 +391,7 @@ public sealed partial class MainWindow : Window
                 await ShowTestViewAsync(view);
                 return;
             }
-            Navigate(ThemeService.Settings.startOnHome && !_introToMail ? "home" : "all-inboxes");
+            Navigate(ThemeService.Settings.startOnHome || _introShown ? "home" : "all-inboxes");
             _started = true;
             _syncTimer.Start();
             _outboxTimer.Start(); // holt nach, was beim letzten Mal noch wartete
@@ -463,6 +462,18 @@ public sealed partial class MainWindow : Window
                 var newest = await AppCore.Run(e => e.Messages("all-inboxes", null));
                 Navigate("all-inboxes", newest.Count > 0 ? newest[0].id : 0);
                 if (newest.Count > 0) await ComposeAsync("reply", newest[0].id);
+                break;
+            case "pictures":
+                // Der Bildbetrachter mit zwei Beispielbildern über der Mailansicht.
+                Navigate("all-inboxes");
+                await Task.Delay(1500);
+                ImageViewer.ShowExamples(Root.XamlRoot);
+                break;
+            case "bigthought":
+                // Big Thought mit einem Beispielgespräch und einer Rückfrage.
+                Navigate("home");
+                BigThoughtView.UseExample();
+                await OpenBigThoughtAsync(false);
                 break;
             case "widgets":
                 // Startseite im Anpassen-Modus mit einer zusätzlichen Kachel.
@@ -541,6 +552,7 @@ public sealed partial class MainWindow : Window
             Grid.SetRowSpan(_intro, 2);
             Canvas.SetZIndex(_intro, 100);
             _intro.Finished += EndIntro;
+            _introShown = !hold;
             Root.Children.Add(_intro);
             UpdateCaptionButtons();
         }
@@ -552,21 +564,85 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>Der Start-Knopf des Intros führt direkt zu den Mails (auch wenn die App darunter noch lädt).</summary>
-    private bool _introToMail;
+    /// <summary>Nach dem Startbild kommt immer zuerst die Startseite, auch über den Start-Knopf.</summary>
+    private bool _introShown;
 
     private bool _started;
 
     private void EndIntro()
     {
         if (_intro == null) return;
-        var toMail = _intro.ToMail && LaunchOptions.Current.View == null;
         Root.Children.Remove(_intro);
         _intro = null;
         UpdateCaptionButtons();
-        if (!toMail) return;
-        _introToMail = true;
-        if (_started && _currentKey == "home") Navigate("all-inboxes");
+        if (_started && LaunchOptions.Current.View == null && _currentKey != "home") Navigate("home");
+    }
+
+    // ---------- Big Thought ----------
+
+    /// <summary>
+    /// Nur mit --test-hooks: Liegt im Datenordner die Datei „test-command.txt“ mit dem Wort „pictures“, öffnet sich
+    /// der Bildbetrachter mit zwei Beispielbildern. Das Beispielpostfach enthält keine Bilder als Anhang, die
+    /// Klicktests könnten den Betrachter sonst nicht erreichen.
+    /// </summary>
+    private void AddTestKeys()
+    {
+        if (!LaunchOptions.Current.TestHooks) return;
+        var file = System.IO.Path.Combine(AppCore.DataDir, "test-command.txt");
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(400);
+        timer.Tick += (_, _) =>
+        {
+            try
+            {
+                if (!System.IO.File.Exists(file)) return;
+                var command = System.IO.File.ReadAllText(file).Trim();
+                System.IO.File.Delete(file);
+                if (command == "pictures") ImageViewer.ShowExamples(Root.XamlRoot);
+            }
+            catch (Exception e)
+            {
+                Log.Write("Testbefehl: " + e.Message);
+            }
+        };
+        timer.Start();
+    }
+
+    private BigThoughtView? _bigThought;
+
+    public void OpenBigThought() => _ = OpenBigThoughtAsync(true);
+
+    /// <summary>
+    /// Öffnet den Vollbild-Chat mit der KI. Im Panik-Modus zerfällt dabei der ganze Bildschirm in Pixel.
+    /// Die Ansicht kommt erst jetzt ins Fenster (wie das Startbild), damit Bildschirmleser und Klicktests sie finden.
+    /// </summary>
+    private async Task OpenBigThoughtAsync(bool dissolve)
+    {
+        if (_bigThought != null || _intro != null) return;
+        try
+        {
+            var shot = dissolve && Ui.Playful && Ui.AnimationsEnabled ? await PixelDissolve.CaptureAsync(Root) : null;
+            if (_bigThought != null) return;
+            var view = new BigThoughtView();
+            Grid.SetRowSpan(view, 2);
+            Canvas.SetZIndex(view, 90);
+            view.Closed += CloseBigThought;
+            _bigThought = view;
+            Root.Children.Add(view);
+            if (shot != null) PixelDissolve.Play(Root, shot);
+        }
+        catch (Exception e)
+        {
+            Log.Write("Big Thought: " + e);
+            CloseBigThought();
+        }
+    }
+
+    private void CloseBigThought()
+    {
+        if (_bigThought == null) return;
+        Root.Children.Remove(_bigThought);
+        _bigThought = null;
     }
 
     // ---------- Mini-Spiel hinter der 42 ----------
@@ -662,8 +738,6 @@ public sealed partial class MainWindow : Window
             var show = accounts.Count > 0 && _currentKey is not ("home" or "welcome");
             AccountHost.Visibility = Ui.Visible(show);
             WordmarkHost.Visibility = Ui.Visible(!show);
-            // Der Panik-Schalter steht nur auf der Startseite, nicht im Kopf der Mailansicht.
-            ModeButton.Visibility = Ui.Visible(_currentKey == "home");
             if (!show && _accountPanelOpen) SetAccountPanel(false);
             AccountSwitchLabel.Visibility = Ui.Visible(_accountPanelOpen);
             ShowCompany();
@@ -754,9 +828,6 @@ public sealed partial class MainWindow : Window
             Hide();
         }
     }
-
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    private static extern bool ClientToScreen(IntPtr window, ref PointInt32 point);
 
     /// <summary>
     /// Schreibt auf, wo die Karten von „Konto wählen“ auf dem Bildschirm liegen (nur mit --test-hooks), wie die
@@ -941,43 +1012,16 @@ public sealed partial class MainWindow : Window
 
     // ---------- Panik-Modus oder seriöser Modus ----------
 
-    private void Mode_Click(object sender, RoutedEventArgs e)
+    /// <summary>Schaltet zwischen Panik-Modus und seriösem Modus um (der Schalter steht in den Einstellungen).</summary>
+    public void SetPlayful(bool on)
     {
-        Ui.Playful = !Ui.Playful;
-        var value = Ui.Playful ? "1" : "0";
+        if (Ui.Playful == on) return;
+        Ui.Playful = on;
+        var value = on ? "1" : "0";
         _ = AppCore.Run(x => x.SetUiState("fun_mode", value));
-        UpdateModeButton();
-        if (!Ui.Playful) CloseGame();
+        if (!on) CloseGame();
         ShowIdleStatus();
-        ShowToast(Ui.Playful ? "Panik-Modus: alles Verspielte ist an" : "Seriöser Modus: ohne Effekte", 2500);
-        TitleBarChangedSoon();
-    }
-
-    private void UpdateModeButton()
-    {
-        var fun = Ui.Playful;
-        ModeLabel.Text = fun ? "Panik" : "Seriös";
-        ModeIcon.Glyph = fun ? "\uE945" : "\uE821";
-        var text = fun ? Ui.Brush("#9DBBFF") : Ui.Brush("#A0A0A6");
-        ModeLabel.Foreground = text;
-        ModeIcon.Foreground = text;
-        var fill = new SolidColorBrush(Windows.UI.Color.FromArgb(15, 255, 255, 255));
-        var over = new SolidColorBrush(Windows.UI.Color.FromArgb(31, 255, 255, 255));
-        var edge = fun ? Ui.Brush("#5B8CFF", 115) : new SolidColorBrush(Windows.UI.Color.FromArgb(36, 255, 255, 255));
-        ModeButton.Background = fill;
-        ModeButton.BorderBrush = edge;
-        ModeButton.Resources["ButtonBackground"] = fill;
-        ModeButton.Resources["ButtonBackgroundPointerOver"] = over;
-        ModeButton.Resources["ButtonBackgroundPressed"] = over;
-        ModeButton.Resources["ButtonBorderBrush"] = edge;
-        ModeButton.Resources["ButtonBorderBrushPointerOver"] = edge;
-        ModeButton.Resources["ButtonBorderBrushPressed"] = edge;
-        ModeButton.Resources["ButtonForegroundPointerOver"] = text;
-        ModeButton.Resources["ButtonForegroundPressed"] = text;
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ModeButton, fun ? "Panik-Modus, umschalten auf seriös" : "Seriöser Modus, umschalten auf Panik");
-        ToolTipService.SetToolTip(ModeButton, fun
-            ? "Panik-Modus: Intro, Pixelstaub und kleine Spiele sind an. Klick: seriöser Modus ohne Effekte."
-            : "Seriöser Modus: schlichtes Startbild, keine Effekte. Klick: Panik-Modus mit allem Verspielten.");
+        ShowToast(on ? "Panik-Modus: alles Verspielte ist an" : "Seriöser Modus: ohne Effekte", 2500);
     }
 
     public async Task RefreshSidebarAsync()
@@ -2355,7 +2399,7 @@ public sealed partial class MainWindow : Window
             if (inset > 0) CaptionColumn.Width = new GridLength(inset);
 
             var rects = new List<RectInt32>();
-            foreach (var element in new FrameworkElement[] { SidebarButton, OrbitButton, WordmarkHost, AccountLogoButton, SearchBox, AiButton, OverviewButton, ThemeButton, ModeButton })
+            foreach (var element in new FrameworkElement[] { SidebarButton, OrbitButton, WordmarkHost, AccountLogoButton, SearchBox, AiButton, OverviewButton, ThemeButton })
             {
                 if (element.ActualWidth <= 0) continue;
                 var bounds = element.TransformToVisual(null)

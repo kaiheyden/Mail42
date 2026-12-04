@@ -126,14 +126,6 @@
                         Click="Theme_Click" ToolTipService.ToolTip="Hell oder dunkel">
                     <FontIcon x:Name="ThemeIcon" FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE708;" />
                 </Button>
-                <!-- Nur auf der Startseite: Panik-Modus (verspielt) oder seriöser Modus (ohne Effekte). Ein Klick wechselt. -->
-                <Button x:Name="ModeButton" Height="24" MinHeight="24" Margin="4,0,0,0" Padding="9,0,10,0" AutomationProperties.AutomationId="ModeSwitch"
-                        BorderThickness="1" Click="Mode_Click" CornerRadius="12">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <FontIcon x:Name="ModeIcon" FontSize="10" Glyph="&#xE945;" />
-                        <TextBlock x:Name="ModeLabel" FontSize="11.5" FontWeight="Medium" Text="Panik" />
-                    </StackPanel>
-                </Button>
             </StackPanel>
         </Grid>
 

@@ -165,13 +165,19 @@
             </StackPanel>
 
             <!-- Anhänge -->
-            <!-- Die Knöpfe baut ReaderView.xaml.cs: Klick öffnet, der Pfeil daneben bietet „Speichern unter“. -->
+            <!-- Die Knöpfe baut ReaderView.xaml.cs: Klick öffnet, der Pfeil daneben bietet „Speichern unter“. Am Ende steht
+                 „Alle speichern“: legt alle Anhänge in einen Ordner, den man einmal wählt. -->
             <ScrollViewer x:Name="Attachments" Grid.Row="1" Margin="48,0,48,12" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto"
                           VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled" Visibility="Collapsed">
                 <StackPanel x:Name="AttachmentList" Padding="0,0,0,4" Orientation="Horizontal" Spacing="8" />
             </ScrollViewer>
 
             <StackPanel Grid.Row="2" Margin="48,0,48,10" Spacing="8">
+                <!-- Bilder aus den Anhängen als Vorschau; ein Klick öffnet sie im Vollbild (ReaderView.xaml.cs, ImageViewer.cs). -->
+                <ScrollViewer x:Name="Pictures" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto" VerticalScrollBarVisibility="Disabled"
+                              VerticalScrollMode="Disabled" Visibility="Collapsed">
+                    <StackPanel x:Name="PictureList" Padding="0,0,0,4" Orientation="Horizontal" Spacing="8" />
+                </ScrollViewer>
                 <!-- Warnungen vor Täuschung; die Zeilen baut ReaderView.xaml.cs. -->
                 <!-- Schloss: Die Mail kam verschlüsselt an (ReaderView.xaml.cs füllt die Zeile). -->
                 <Border x:Name="ProtectionNote" Padding="12,9,12,10" AutomationProperties.AutomationId="ProtectionNote" BorderThickness="1" CornerRadius="8" Visibility="Collapsed" />

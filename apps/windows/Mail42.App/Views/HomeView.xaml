@@ -19,7 +19,7 @@
         </Style>
     </UserControl.Resources>
 
-    <!-- Startseite im Stil des Leitstands: Begrüßung, Kacheln im Raster, darunter „Alles andere“.
+    <!-- Startseite im Stil des Leitstands: Big Thought, Kacheln im Raster, darunter „Alles andere“.
          Die Kacheln lassen sich über „Anpassen“ frei hinzufügen, entfernen, verschieben und in der Größe ändern. -->
     <!-- Passt die Seite nicht ins Fenster, wird sie im Ganzen verkleinert (HomeView.xaml.cs, UpdateFit), damit
          alles auf einen Blick zu sehen ist. Erst wenn das zu klein würde, lässt sie sich rollen. -->
@@ -32,9 +32,18 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Bottom">
+                    <!-- Big Thought: groß oben links, mit dezentem Halo. Ein Klick lässt den Bildschirm in Pixel zerfallen
+                         und öffnet den Vollbild-Chat mit der KI (BigThought.cs). Keine Begrüßung mehr. -->
+                    <Button x:Name="BigThoughtButton" Margin="-10,0,0,8" Padding="10,7,16,7" HorizontalAlignment="Left"
+                            AutomationProperties.AutomationId="BigThought" AutomationProperties.Name="Big Thought" Background="Transparent"
+                            BorderThickness="0" Click="BigThought_Click" CornerRadius="30" ToolTipService.ToolTip="Big Thought fragen">
+                        <StackPanel Orientation="Horizontal" Spacing="14">
+                            <Border x:Name="BigThoughtMarkHost" Width="44" Height="44" />
+                            <TextBlock VerticalAlignment="Center" FontSize="21" FontWeight="SemiBold" Foreground="{ThemeResource M42TextPrimary}"
+                                       Text="Big Thought" />
+                        </StackPanel>
+                    </Button>
                     <TextBlock x:Name="DateLabel" FontSize="13" Foreground="{ThemeResource M42TextSecondary}" />
-                    <TextBlock x:Name="Greeting" Margin="0,4,0,0" CharacterSpacing="-20" FontSize="34" FontWeight="ExtraBold"
-                               Foreground="{ThemeResource M42TextPrimary}" />
                     <TextBlock x:Name="Brief" Margin="0,4,0,0" FontSize="15" Foreground="{ThemeResource M42TextSecondary}"
                                TextWrapping="Wrap" />
                 </StackPanel>

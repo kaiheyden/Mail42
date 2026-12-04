@@ -26,6 +26,7 @@ public sealed partial class MailView : UserControl
     private string _sort = "newest";
     private int _loadVersion;
     private bool _restoring; // Auswahl wird gerade vom Programm gesetzt, nicht vom Menschen
+    private bool _fadeNext; // die nächste neu aufgebaute Liste blendet weich ein
 
     public MailView()
     {
@@ -61,6 +62,8 @@ public sealed partial class MailView : UserControl
         List.AddHandler(PointerPressedEvent, new PointerEventHandler(List_PointerPressed), true);
         Reader.ActionRequested += (action, anchor) => _ = RunActionAsync(action, anchor);
         Loaded += (_, _) => UpdateChips();
+        // Die Zeilen sollen beim Neuaufbau nicht einzeln hereinspringen (das wirkt wie ein Blitzen).
+        List.ItemContainerTransitions = new Microsoft.UI.Xaml.Media.Animation.TransitionCollection();
     }
 
     /// <summary>Postfach zeigen. <paramref name="search"/> kommt aus dem Suchfeld der Titelleiste.</summary>
@@ -69,6 +72,7 @@ public sealed partial class MailView : UserControl
         var other = key != _key;
         if (other)
         {
+            _fadeNext = true;
             _filter = "all";
             UpdateChips();
             _listSearchDelay?.Stop();
@@ -168,6 +172,9 @@ public sealed partial class MailView : UserControl
             var dark = ActualTheme == ElementTheme.Dark;
             _all = rows.Select(r => new MessageItem(r, dark)).ToList();
             ShowItems(keep);
+            // Anderes Postfach: Die Liste blendet weich ein, statt aufzublitzen.
+            if (_fadeNext) Ui.FadeIn(List, 220);
+            _fadeNext = false;
         }
         catch (Exception ex)
         {
@@ -358,12 +365,15 @@ public sealed partial class MailView : UserControl
 
     private void ClearSelection_Click(object sender, RoutedEventArgs e) => List.SelectedItems.Clear();
 
-    /// <summary>Der Kreis vorn an einer Mail: nimmt sie zur Auswahl dazu oder wieder heraus, ohne die anderen zu verlieren.</summary>
+    private bool _towelSelect;
+
+    /// <summary>Das Handtuch vorn an einer Mail: nimmt sie zur Auswahl dazu oder wieder heraus, ohne die anderen zu verlieren.</summary>
     private void RowCheck_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not MessageItem item) return;
         var index = List.Items.IndexOf(item);
         if (index < 0) return;
+        _towelSelect = true;
         var range = new Microsoft.UI.Xaml.Data.ItemIndexRange(index, 1);
         if (List.SelectedItems.Contains(item)) List.DeselectRange(range);
         else List.SelectRange(range);
@@ -397,10 +407,13 @@ public sealed partial class MailView : UserControl
     {
         var selected = List.SelectedItems.OfType<MessageItem>().ToHashSet();
         var multi = selected.Count >= 2;
-        foreach (var item in _items) item.Checked = multi && selected.Contains(item);
+        // Eine einzelne Mail gilt nur dann als markiert, wenn sie über ihr Handtuch gewählt wurde (nicht beim Öffnen).
+        if (selected.Count == 0) _towelSelect = false;
+        var marked = multi || _towelSelect;
+        foreach (var item in _items) item.Checked = marked && selected.Contains(item);
         var all = _items.Count > 0 && selected.Count == _items.Count;
         SelectAllMark.Opacity = all ? 1 : 0;
-        SelectAllLabel.Text = multi ? $"{selected.Count} ausgewählt" : "Alle auswählen";
+        SelectAllLabel.Text = multi ? (selected.Count == 42 && Ui.Playful ? "42 markiert · die Antwort" : $"{selected.Count} markiert") : "Alle auswählen";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SelectAllButton, SelectAllLabel.Text);
         ClearSelectionButton.Visibility = Ui.Visible(multi);
     }
@@ -713,7 +726,15 @@ public sealed partial class MailView : UserControl
                     if (items.Count == 1 && App.Window != null) await App.Window.ComposeAsync(action, ids[0]);
                     break;
                 case "delete":
-                    await RelocateAsync(items, e => e.DeleteMessages(ids));
+                    var dust = await RowDustAsync(items);
+                    try
+                    {
+                        await RelocateAsync(items, e => e.DeleteMessages(ids));
+                    }
+                    finally
+                    {
+                        dust?.Stop();
+                    }
                     break;
                 case "archive":
                     await RelocateAsync(items, e => e.ArchiveMessages(ids));
@@ -779,6 +800,42 @@ public sealed partial class MailView : UserControl
             Log.Write($"Aktion {action}: {ex}");
             App.Window?.ShowMessage(ex.Message);
             await RefreshAsync(rebuild: true);
+        }
+    }
+
+    /// <summary>
+    /// Gelöschte Mails zerfallen zu Pixelstaub (wie unter Android und auf dem Mac): Die Zeile blendet aus, Körnchen
+    /// treiben nach rechts oben. Nur im Panik-Modus und wenn Windows Animationen zeigt. Liefert die laufende
+    /// Ausblendung, die nach dem Löschen angehalten wird, damit wiederverwendete Zeilen nicht unsichtbar bleiben.
+    /// </summary>
+    private async Task<Microsoft.UI.Xaml.Media.Animation.Storyboard?> RowDustAsync(List<MessageItem> items)
+    {
+        if (!Ui.AnimationsEnabled || !Ui.Playful) return null;
+        try
+        {
+            var rows = items.Select(i => List.ContainerFromItem(i) as FrameworkElement)
+                .Where(c => c != null && c.ActualHeight > 0).Select(c => c!).Take(12).ToList();
+            if (rows.Count == 0) return null;
+            var color = Ui.Brush(ThemeService.For(ActualTheme).colors.textSecondary);
+            var grains = Math.Max(40, 220 / rows.Count);
+            var board = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+            foreach (var row in rows)
+            {
+                var box = row.TransformToVisual(RowDust).TransformBounds(new Windows.Foundation.Rect(0, 0, row.ActualWidth, row.ActualHeight));
+                PixelDust.Burst(RowDust, box, color, grains, 500);
+                var fade = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation { From = 1, To = 0, Duration = TimeSpan.FromMilliseconds(220) };
+                Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(fade, row);
+                Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(fade, "Opacity");
+                board.Children.Add(fade);
+            }
+            board.Begin();
+            await Task.Delay(360);
+            return board;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Pixelstaub Liste: " + ex.Message);
+            return null;
         }
     }
 
@@ -936,6 +993,7 @@ public sealed partial class MailView : UserControl
                 }
             }
             if (item == null || List.SelectedItems.Contains(item)) return;
+            _towelSelect = false;
             _restoring = true;
             try
             {

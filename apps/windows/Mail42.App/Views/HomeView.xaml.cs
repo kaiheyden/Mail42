@@ -27,7 +27,6 @@ public sealed partial class HomeView : UserControl
     private List<HomeChoice> _available = new();
     private List<HomeChip> _chips = new();
     private bool _editing;
-    private int _dragIndex = -1;
     private bool _shown;
 
     public HomeView()
@@ -37,6 +36,7 @@ public sealed partial class HomeView : UserControl
         var first = ThemeService.For(ActualTheme).colors;
         Quiet(MailsButton, first, strong: true);
         foreach (var quiet in new[] { NewMailButton, SettingsButton, EditButton, ResetButton }) Quiet(quiet, first, strong: false);
+        BigThoughtMarkHost.Child = BigThoughtMark.Make(44);
         if (LaunchOptions.Current.TestHooks)
         {
             var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -142,6 +142,11 @@ public sealed partial class HomeView : UserControl
                 }
                 Add("page", Scroller);
                 Add("mails", MailsButton);
+                for (var i = 0; i < _tiles.Count && i < _widgets.Count; i++)
+                {
+                    if (_tiles[i] is Border edit) Add("edit:" + _widgets[i].kind, edit);
+                }
+                Add("bigthought", BigThoughtButton);
                 Add("settings", SettingsButton);
                 foreach (var child in Tiles.Children)
                 {
@@ -192,7 +197,6 @@ public sealed partial class HomeView : UserControl
         try
         {
             var home = await AppCore.Run(e => e.Home(false));
-            Greeting.Text = home.greeting;
             DateLabel.Text = home.dateLabel;
             Brief.Text = home.brief;
             Note.Text = home.note;
@@ -238,6 +242,8 @@ public sealed partial class HomeView : UserControl
     }
 
     private void Edit_Click(object sender, RoutedEventArgs e) => SetEditing(!_editing);
+
+    private void BigThought_Click(object sender, RoutedEventArgs e) => App.Window?.OpenBigThought();
 
     private void Mails_Click(object sender, RoutedEventArgs e) => _ = DustAsync(MailsButton, () => App.Window?.Navigate("all-inboxes"));
 
@@ -388,6 +394,29 @@ public sealed partial class HomeView : UserControl
         AddButton.Flyout = add;
 
         Tiles.Children.Clear();
+        _tiles.Clear();
+        for (var i = 0; i < _widgets.Count; i++)
+        {
+            var tile = MakeTile(_widgets[i], i, colors);
+            _tiles.Add(tile);
+            Tiles.Children.Add(tile);
+            if (rise) RiseIn(tile, i * 70);
+        }
+        Arrange();
+
+        BuildChips(colors);
+        UpdateFit();
+    }
+
+    /// <summary>Die Kacheln in der Reihenfolge von <see cref="_widgets"/>, eine je Eintrag.</summary>
+    private readonly List<FrameworkElement> _tiles = new();
+
+    /// <summary>
+    /// Verteilt die Kacheln auf die vier Spalten: jede an den ersten freien Platz, der zu ihrer Größe passt.
+    /// Beim Ziehen im Anpassen-Modus wird nur neu verteilt (nichts neu gebaut), und die Kacheln gleiten an ihre Plätze.
+    /// </summary>
+    private void Arrange()
+    {
         Tiles.RowDefinitions.Clear();
         var taken = new List<bool[]>();
         bool Free(int row, int column, int width, int height)
@@ -403,10 +432,9 @@ public sealed partial class HomeView : UserControl
             return true;
         }
 
-        for (var i = 0; i < _widgets.Count; i++)
+        for (var i = 0; i < _widgets.Count && i < _tiles.Count; i++)
         {
-            var widget = _widgets[i];
-            var (width, height) = Span(widget.size);
+            var (width, height) = Span(_widgets[i].size);
             var placed = false;
             for (var row = 0; !placed; row++)
             {
@@ -417,13 +445,11 @@ public sealed partial class HomeView : UserControl
                     {
                         for (var c = column; c < column + width; c++) taken[r][c] = true;
                     }
-                    var tile = MakeTile(widget, i, colors);
+                    var tile = _tiles[i];
                     Grid.SetRow(tile, row);
                     Grid.SetColumn(tile, column);
                     Grid.SetRowSpan(tile, height);
                     Grid.SetColumnSpan(tile, width);
-                    Tiles.Children.Add(tile);
-                    if (rise) RiseIn(tile, i * 70);
                     placed = true;
                 }
             }
@@ -431,9 +457,50 @@ public sealed partial class HomeView : UserControl
         // Nur so viele Zeilen, wie wirklich belegt sind.
         var rows = taken.FindLastIndex(r => r.Any(x => x)) + 1;
         for (var r = 0; r < rows; r++) Tiles.RowDefinitions.Add(new RowDefinition { Height = new GridLength(RowHeight) });
+    }
 
-        BuildChips(colors);
-        UpdateFit();
+    /// <summary>Die Kachel gleitet an ihren neuen Platz, statt zu springen (nur im Anpassen-Modus).</summary>
+    private static void Glide(UIElement tile)
+    {
+        try
+        {
+            if (!Ui.AnimationsEnabled) return;
+            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(tile);
+            var compositor = visual.Compositor;
+            var slide = compositor.CreateVector3KeyFrameAnimation();
+            slide.Target = "Offset";
+            slide.InsertExpressionKeyFrame(1f, "this.FinalValue");
+            slide.Duration = TimeSpan.FromMilliseconds(240);
+            var implicitAnimations = compositor.CreateImplicitAnimationCollection();
+            implicitAnimations["Offset"] = slide;
+            visual.ImplicitAnimations = implicitAnimations;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Kachel gleiten: " + ex.Message);
+        }
+    }
+
+    private FrameworkElement? _dragTile;
+    private bool _dragMoved;
+
+    /// <summary>
+    /// Beim Ziehen über eine andere Kachel rückt die gezogene sofort an deren Stelle, die anderen weichen aus
+    /// (wie Symbole auf dem Startbildschirm eines Telefons). Gespeichert wird beim Loslassen.
+    /// </summary>
+    private void DragOnto(FrameworkElement target)
+    {
+        if (_dragTile == null || ReferenceEquals(target, _dragTile)) return;
+        var from = _tiles.IndexOf(_dragTile);
+        var to = _tiles.IndexOf(target);
+        if (from < 0 || to < 0 || from == to || from >= _widgets.Count || to >= _widgets.Count) return;
+        var widget = _widgets[from];
+        _widgets.RemoveAt(from);
+        _widgets.Insert(to, widget);
+        _tiles.RemoveAt(from);
+        _tiles.Insert(to, _dragTile);
+        _dragMoved = true;
+        Arrange();
     }
 
     private void BuildChips(ThemeColors colors)
@@ -606,30 +673,36 @@ public sealed partial class HomeView : UserControl
                 CanDrag = true,
                 AllowDrop = true,
             };
+            // Erst nach dem ersten Anordnen, sonst flöge jede neue Kachel von oben links herein.
+            frame.Loaded += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Glide(frame));
             frame.DragStarting += (_, args) =>
             {
-                _dragIndex = index;
+                _dragTile = frame;
+                _dragMoved = false;
+                frame.Opacity = 0.45;
                 args.Data.SetText(widget.title);
                 args.Data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
             };
-            frame.DropCompleted += (_, _) => _dragIndex = -1;
+            frame.DropCompleted += async (_, _) =>
+            {
+                frame.Opacity = 1;
+                var moved = _dragMoved;
+                _dragTile = null;
+                _dragMoved = false;
+                if (moved) await SaveAsync(CurrentLayout());
+            };
+            frame.DragEnter += (_, args) =>
+            {
+                if (_dragTile == null) return;
+                args.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
+                DragOnto(frame);
+            };
             frame.DragOver += (_, args) =>
             {
-                if (_dragIndex < 0 || _dragIndex == index) return;
+                if (_dragTile == null) return;
                 args.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
-                args.DragUIOverride.Caption = "Hierhin verschieben";
+                args.DragUIOverride.IsCaptionVisible = false;
                 args.DragUIOverride.IsGlyphVisible = false;
-            };
-            frame.Drop += async (_, _) =>
-            {
-                var from = _dragIndex;
-                _dragIndex = -1;
-                var items = CurrentLayout();
-                if (from < 0 || from >= items.Count || index >= items.Count || from == index) return;
-                var moved = items[from];
-                items.RemoveAt(from);
-                items.Insert(index, moved);
-                await SaveAsync(items);
             };
             return frame;
         }

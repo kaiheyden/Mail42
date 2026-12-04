@@ -40,6 +40,8 @@ public sealed partial class SettingsView : UserControl
         NotifyToggle.IsOn = s.notifications;
         HomeDarkToggle.IsOn = s.homeDark;
         EventHintToggle.IsOn = AppCore.Engine.UiState("event_hints") != "0";
+        FunModeToggle.IsOn = Ui.Playful;
+        ShowMcpSetup(AppCore.Engine.McpSetup(), string.Empty);
         ProToggle.IsOn = AppCore.Engine.UiState("settings_pro") == "1";
         ShowPro(ProToggle.IsOn);
         CompanyBox.Text = s.companyName;
@@ -689,6 +691,53 @@ public sealed partial class SettingsView : UserControl
         var pro = ProToggle.IsOn;
         ShowPro(pro);
         await AppCore.Run(en => en.SetUiState("settings_pro", pro ? "1" : "0"));
+    }
+
+    /// <summary>Panik-Modus (verspielt) oder seriöser Modus (ohne Effekte), auf allen Plattformen derselbe Wert.</summary>
+    private void FunMode_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        App.Window?.SetPlayful(FunModeToggle.IsOn);
+    }
+
+    // ---------- Postfach für Big Thought ----------
+
+    private void ShowMcpSetup(McpSetup setup, string status)
+    {
+        McpUrlBox.Text = setup.url;
+        McpTokenBox.Password = string.Empty;
+        McpTokenBox.PlaceholderText = setup.hasToken ? "Hinterlegt (leer lassen = unverändert)" : string.Empty;
+        McpCheckButton.IsEnabled = setup.url.Length > 0;
+        McpStatus.Text = status;
+    }
+
+    private async void McpSave_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var url = McpUrlBox.Text.Trim();
+            var token = McpTokenBox.Password.Trim();
+            var setup = await AppCore.Run(en => en.SetMcpSetup(url, token));
+            ShowMcpSetup(setup, setup.url.Length == 0 ? "Postfach-Zugriff ist aus." : "Gespeichert.");
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Postfach-Server speichern: " + ex.Message);
+            McpStatus.Text = ex.Message;
+        }
+    }
+
+    private async void McpCheck_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            McpStatus.Text = "Prüfe …";
+            McpStatus.Text = await AppCore.Run(en => en.McpCheck());
+        }
+        catch (Exception ex)
+        {
+            McpStatus.Text = ex.Message;
+        }
     }
 
     private async void EventHint_Toggled(object sender, RoutedEventArgs e)

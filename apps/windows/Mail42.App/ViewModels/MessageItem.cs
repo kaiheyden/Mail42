@@ -69,7 +69,9 @@ public sealed class MessageItem : INotifyPropertyChanged
             _unread = value;
             OnChanged();
             OnChanged(nameof(UnreadDotOpacity));
+            OnChanged(nameof(CheckOpacity));
             OnChanged(nameof(StrongWeight));
+            OnChanged(nameof(SenderWeight));
         }
     }
 
@@ -85,7 +87,7 @@ public sealed class MessageItem : INotifyPropertyChanged
         }
     }
 
-    public double UnreadDotOpacity => _unread && CheckOpacity == 0 ? 1 : 0;
+    public double UnreadDotOpacity => _unread && !_checked && !_hover ? 1 : 0;
 
     private bool _checked;
     private bool _hover;
@@ -115,8 +117,13 @@ public sealed class MessageItem : INotifyPropertyChanged
         }
     }
 
-    public double CheckOpacity => _checked || _hover ? 1 : 0;
+    /// <summary>
+    /// Das kleine Handtuch zum Markieren: kräftig, wenn markiert oder unter dem Mauszeiger, sonst zart. Bei ungelesenen
+    /// Mails steht an seiner Stelle der blaue Punkt (wie unter Android und auf dem Mac).
+    /// </summary>
+    public double CheckOpacity => _checked || _hover ? 1 : _unread ? 0 : 0.45;
     public double CheckMarkOpacity => _checked ? 1 : 0;
+    public double TowelEmptyOpacity => _checked ? 0 : 1;
     /// <summary>Zartes Blau hinter der Zeile, solange der Mauszeiger darüber steht.</summary>
     public double HoverOpacity => _hover ? 1 : 0;
     /// <summary>Archivieren, Zurückstellen, Löschen direkt an der Zeile: nur unter dem Mauszeiger.</summary>
@@ -126,12 +133,15 @@ public sealed class MessageItem : INotifyPropertyChanged
     {
         OnChanged(nameof(CheckOpacity));
         OnChanged(nameof(CheckMarkOpacity));
+        OnChanged(nameof(TowelEmptyOpacity));
         OnChanged(nameof(HoverOpacity));
         OnChanged(nameof(QuickVisibility));
         OnChanged(nameof(ExpandOpacity));
         OnChanged(nameof(UnreadDotOpacity));
     }
     public FontWeight StrongWeight => _unread ? FontWeights.SemiBold : FontWeights.Normal;
+    /// <summary>Die erste Zeile (Absender) ungelesener Mails ist fett, auf allen Plattformen gleich.</summary>
+    public FontWeight SenderWeight => _unread ? FontWeights.Bold : FontWeights.Normal;
     public Visibility FlagVisibility => Ui.Visible(_flagged);
 
     public event PropertyChangedEventHandler? PropertyChanged;

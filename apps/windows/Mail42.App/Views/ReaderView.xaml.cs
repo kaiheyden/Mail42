@@ -709,6 +709,96 @@ public sealed partial class ReaderView : UserControl
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, "Anhang " + attachment.name);
             AttachmentList.Children.Add(button);
         }
+        if (detail.attachments.Count > 0) AttachmentList.Children.Add(SaveAllButton(detail));
+        _ = BuildPicturesAsync(detail);
+    }
+
+    /// <summary>
+    /// „Alle speichern“: legt alle Anhänge der Mail in einen Ordner. Der Ordner wird beim ersten Mal gewählt und
+    /// gemerkt; über den Pfeil lässt sich ein anderer wählen.
+    /// </summary>
+    private FrameworkElement SaveAllButton(MessageDetail detail)
+    {
+        var many = detail.attachments.Count > 1;
+        var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        label.Children.Add(new FontIcon { Glyph = "\uE74E", FontSize = 14 });
+        label.Children.Add(new TextBlock { Text = many ? "Alle speichern" : "In Ordner speichern", FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
+        var other = new MenuFlyoutItem { Text = "Anderen Ordner wählen …", Icon = new FontIcon { Glyph = "\uE8B7" } };
+        other.Click += async (_, _) => await SaveAllAsync(detail, choose: true);
+        var menu = new MenuFlyout();
+        menu.Items.Add(other);
+        var button = new SplitButton { Content = label, Flyout = menu, Padding = new Thickness(12, 8, 12, 8), CornerRadius = new CornerRadius(10), VerticalAlignment = VerticalAlignment.Stretch };
+        var folder = AttachmentActions.RememberedFolder();
+        ToolTipService.SetToolTip(button, folder == null ? "Alle Anhänge in einen Ordner speichern, den du wählst." : $"Alle Anhänge speichern in „{folder}“. Pfeil: anderen Ordner wählen.");
+        button.Click += async (_, _) => await SaveAllAsync(detail, choose: false);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(button, "AttachmentsSaveAll");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, many ? "Alle speichern" : "In Ordner speichern");
+        return button;
+    }
+
+    private async Task SaveAllAsync(MessageDetail detail, bool choose)
+    {
+        await AttachmentActions.SaveAllAsync(XamlRoot, ActualTheme, detail.id, detail.attachments.Select(a => a.name).ToList(), Tell, choose);
+        if (_detail?.id == detail.id) BuildAttachments(detail);
+    }
+
+    private static bool IsPicture(Attachment attachment)
+    {
+        if (attachment.mimeType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) && !attachment.mimeType.Contains("svg", StringComparison.OrdinalIgnoreCase)) return true;
+        return System.IO.Path.GetExtension(attachment.name).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".gif" or ".bmp" or ".webp";
+    }
+
+    /// <summary>
+    /// Bilder aus den Anhängen direkt in der Mail zeigen (höchstens zwölf): kleine Vorschau, ein Klick öffnet das
+    /// Bild im Vollbild mit Zoom. Lässt sich ein Bild nicht lesen, fehlt nur seine Vorschau.
+    /// </summary>
+    private async Task BuildPicturesAsync(MessageDetail detail)
+    {
+        PictureList.Children.Clear();
+        Pictures.Visibility = Visibility.Collapsed;
+        var indexes = Enumerable.Range(0, detail.attachments.Count).Where(i => IsPicture(detail.attachments[i])).Take(12).ToList();
+        if (indexes.Count == 0) return;
+        var pictures = new List<ImageViewer.Picture>();
+        foreach (var index in indexes)
+        {
+            try
+            {
+                var data = await AppCore.Run(en => en.Attachment(detail.id, (uint)index));
+                if (_detail?.id != detail.id) return; // inzwischen eine andere Mail
+                if (data.data.Length == 0 || data.data.Length > 20 * 1024 * 1024) continue;
+                var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+                await stream.WriteAsync(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(data.data));
+                stream.Seek(0);
+                var bitmap = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+                await bitmap.SetSourceAsync(stream);
+                if (_detail?.id != detail.id) return;
+                var at = index;
+                pictures.Add(new ImageViewer.Picture(detail.attachments[index].name, bitmap, () => SaveAttachmentAsync(at)));
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Bildvorschau: " + ex.Message);
+            }
+        }
+        if (pictures.Count == 0 || _detail?.id != detail.id) return;
+        PictureList.Children.Clear();
+        for (var i = 0; i < pictures.Count; i++)
+        {
+            var number = i;
+            var thumb = new Button
+            {
+                Padding = new Thickness(0),
+                BorderThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(10),
+                Content = new Image { Source = pictures[i].Source, Height = 132, MaxWidth = 260, Stretch = Microsoft.UI.Xaml.Media.Stretch.UniformToFill },
+            };
+            ToolTipService.SetToolTip(thumb, pictures[i].Name + " · Klick: im Vollbild ansehen");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(thumb, "Picture" + i);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(thumb, "Bild " + pictures[i].Name);
+            thumb.Click += (_, _) => ImageViewer.Show(XamlRoot, pictures, number);
+            PictureList.Children.Add(thumb);
+        }
+        Pictures.Visibility = Visibility.Visible;
     }
 
     private void Tell(string text)

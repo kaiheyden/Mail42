@@ -470,9 +470,13 @@ struct HomeTile: View {
             Spacer(minLength: 0)
             let number = Text("\(widget.count)")
                 .font(Fonts.ui(large ? 112 : widget.size == .medium ? 54 : 46, large ? .ultraLight : .light))
-                .tracking(large ? -6.7 : -2.1)
+                // Nur leicht enger gesetzt: starke negative Laufweite schnitt die letzte Ziffer ab und
+                // ließ „1.000“ zusammenlaufen (Kai, 04.12.2026).
+                .tracking(large ? -2 : -0.6)
                 .foregroundColor(p.textPrimary)
                 .lineLimit(1)
+                .fixedSize()
+                .padding(.trailing, 4)
             let hint = empty ? widget.emptyText : widget.hint
             switch widget.size {
             case .large:

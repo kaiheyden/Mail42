@@ -17,7 +17,7 @@ use crate::store::{MessageFilter, MsgRow, Store};
 const DAY: i64 = 86_400;
 
 fn sender(m: &MsgRow) -> String {
-    if m.from_name.trim().is_empty() || m.from_name.contains('@') {
+    if m.from_name.trim().is_empty() || m.from_name.contains('@') || format::is_generic_name(&m.from_name) {
         crate::format::name_from_email(&m.from_email)
     } else {
         m.from_name.clone()

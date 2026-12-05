@@ -148,7 +148,7 @@ impl MailEngine {
 
     fn row(&self, m: &MsgRow, palette: &[String], now: chrono::DateTime<Local>) -> MessageRow {
         // Wie im Leitstand steht dort immer ein Name, nie eine nackte Adresse.
-        let sender = if m.from_name.trim().is_empty() || m.from_name.contains('@') {
+        let sender = if m.from_name.trim().is_empty() || m.from_name.contains('@') || format::is_generic_name(&m.from_name) {
             format::name_from_email(&m.from_email)
         } else {
             m.from_name.clone()
@@ -920,7 +920,7 @@ impl MailEngine {
             )
         };
         let name = |m: &MsgRow| {
-            if m.from_name.trim().is_empty() || m.from_name.contains('@') {
+            if m.from_name.trim().is_empty() || m.from_name.contains('@') || format::is_generic_name(&m.from_name) {
                 format::name_from_email(&m.from_email)
             } else {
                 m.from_name.clone()
@@ -1011,7 +1011,7 @@ impl MailEngine {
                 .map(|m| HomeCard {
                     message_id: m.id,
                     account_id: m.account_id,
-                    sender: if m.from_name.trim().is_empty() || m.from_name.contains('@') {
+                    sender: if m.from_name.trim().is_empty() || m.from_name.contains('@') || format::is_generic_name(&m.from_name) {
                         format::name_from_email(&m.from_email)
                     } else {
                         m.from_name.clone()
@@ -3927,6 +3927,61 @@ impl MailEngine {
             self.store().set_setting(&key, &answer.text)?;
         }
         Ok(answer)
+    }
+
+    /// KI-Zeilen für die Mailliste (Kai: Liste mit KI vereinfacht, in Pro an/aus). Gemerkte kommen sofort;
+    /// mit `fetch_missing` fragt der Kern für bis zu 20 fehlende die KI in einem Aufruf. Ohne KI: leer.
+    pub fn ai_list_lines(&self, ids: Vec<i64>, fetch_missing: bool) -> Result<Vec<ListLine>> {
+        let mut out = Vec::new();
+        let mut missing = Vec::new();
+        {
+            let s = self.store();
+            for id in &ids {
+                match s.setting(&format!("ai.line.{id}")).filter(|t| !t.is_empty()) {
+                    Some(text) => out.push(ListLine { id: *id, text }),
+                    None => missing.push(*id),
+                }
+            }
+        }
+        if !fetch_missing || missing.is_empty() || !self.settings().ai_enabled {
+            return Ok(out);
+        }
+        missing.truncate(20);
+        let (items, demo) = {
+            let s = self.store();
+            let mut items = Vec::new();
+            let mut demo = true;
+            for id in &missing {
+                let Ok(m) = s.message(*id) else { continue };
+                demo &= s.account(m.account_id).map(|a| a.kind == AccountKind::Demo).unwrap_or(false);
+                let from = if m.from_name.trim().is_empty() || format::is_generic_name(&m.from_name) {
+                    format::name_from_email(&m.from_email)
+                } else {
+                    m.from_name.clone()
+                };
+                items.push((m.id, from, m.subject.clone(), mime::tidy_preview(&m.preview)));
+            }
+            (items, demo)
+        };
+        if items.is_empty() {
+            return Ok(out);
+        }
+        // Das Beispielkonto fragt keine KI: es zeigt nur, wie es aussieht.
+        let lines: Vec<(i64, String)> = if demo {
+            items.iter().map(|(id, from, subject, _)| (*id, format!("Beispiel: {from} zu {}", subject.chars().take(28).collect::<String>()))).collect()
+        } else {
+            let (system, user) = crate::ai::list_prompt(&items);
+            let (raw, _) = self.ask_provider(&system, &user)?;
+            crate::ai::parse_list_lines(&raw, &missing)
+        };
+        let s = self.store();
+        for (id, text) in lines {
+            if !demo {
+                s.set_setting(&format!("ai.line.{id}"), &text)?;
+            }
+            out.push(ListLine { id, text });
+        }
+        Ok(out)
     }
 
     /// Aufbereitete Fassung der Mail (Kai: wie in der Zentrale). Ein KI-Aufruf pro Mail, danach gemerkt.

@@ -241,6 +241,7 @@ class AppModel : ViewModel() {
                 chips = e.listChips()
                 aiTidy = runCatching { e.uiState("ai_tidy") }.getOrDefault("") != "0"
                 weekGroups = runCatching { e.uiState("week_groups") }.getOrDefault("") != "0"
+                aiList = runCatching { e.uiState("ai_list") }.getOrDefault("") != "0"
                 closedWeeks.addAll(runCatching { e.uiState("weeks_closed") }.getOrDefault("").split(',').filter { it.isNotBlank() })
                 when (options.density) {
                     "compact" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.COMPACT))
@@ -287,6 +288,13 @@ class AppModel : ViewModel() {
                 }
                 if (view == "message" && first != null) stack.add(Screen.Reader(first.id))
                 if (view == "compose") newMail()
+            }
+            "liste-ki" -> {
+                // Bildschirmfoto: Liste mit KI-Zeilen (Beispielkonto, ohne echte KI).
+                Core.call { e -> e.saveSettings(e.settings().copy(aiEnabled = true)) }
+                settings = Core.call { it.settings() }.getOrNull() ?: settings
+                stack.add(Screen.Mail)
+                loadAiLines()
             }
             "aufbereitet" -> {
                 // Bildschirmfoto: KI an (Beispielkonto antwortet ohne echte KI), Mail aufbereitet.
@@ -562,6 +570,7 @@ class AppModel : ViewModel() {
                 selection.retainAll(list.map { it.id }.toSet())
                 loadLogos()
                 preload()
+                loadAiLines()
             }
         }.onFailure { toast(it.message ?: "Die Liste ließ sich nicht laden") }
         loadingList = false
@@ -1330,6 +1339,34 @@ class AppModel : ViewModel() {
             Core.quiet("KI") { it.setUiState("ai_auto", if (on) "1" else "0") }
             aiAuto = Core.call { it.aiAuto() }.getOrDefault(false)
             if (on && !aiAuto) toast("Erst die KI einrichten, dann geht das automatisch")
+        }
+    }
+
+    /** Mailliste mit KI vereinfacht (Kai): statt der Vorschau eine kurze Einordnung. In Pro abschaltbar. */
+    var aiList by mutableStateOf(true)
+        private set
+    val aiLines = androidx.compose.runtime.mutableStateMapOf<Long, String>()
+    private var aiLinesJob: kotlinx.coroutines.Job? = null
+
+    fun changeAiList(on: Boolean) {
+        aiList = on
+        viewModelScope.launch { Core.quiet("KI") { it.setUiState("ai_list", if (on) "1" else "0") } }
+        if (on) loadAiLines()
+    }
+
+    /** Gemerkte KI-Zeilen sofort, fehlende für die obersten Mails im Hintergrund (je 20 in einem Aufruf). */
+    private fun loadAiLines() {
+        if (!aiList || settings?.aiEnabled != true) return
+        aiLinesJob?.cancel()
+        val ids = allRows.take(300).map { it.id }
+        aiLinesJob = viewModelScope.launch {
+            Core.call { it.aiListLines(ids, false) }.onSuccess { l -> l.forEach { aiLines[it.id] = it.text } }
+            val missing = ids.take(60).filter { it !in aiLines }
+            for (batch in missing.chunked(20)) {
+                val got = Core.call { it.aiListLines(batch, true) }.getOrNull() ?: break
+                got.forEach { aiLines[it.id] = it.text }
+                if (got.isEmpty()) break
+            }
         }
     }
 

@@ -1119,6 +1119,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1192,6 +1194,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_ai_gist(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_ai_list_lines(IntPtr @ptr,RustBuffer @ids,sbyte @fetchMissing,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2175,6 +2181,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ai_list_lines(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ai_reply(
     );
 
@@ -2972,6 +2982,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ai_gist();
             if (checksum != 4386) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_gist` checksum `4386`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ai_list_lines();
+            if (checksum != 9761) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_list_lines` checksum `9761`, library returned `{checksum}`");
             }
         }
         {
@@ -4332,6 +4348,12 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     AiAnswer AiGist(long @messageId);
     /// <summary>
+    /// KI-Zeilen für die Mailliste (Kai: Liste mit KI vereinfacht, in Pro an/aus). Gemerkte kommen sofort;
+    /// mit `fetch_missing` fragt der Kern für bis zu 20 fehlende die KI in einem Aufruf. Ohne KI: leer.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<ListLine> AiListLines(List<long> @ids, bool @fetchMissing);
+    /// <summary>
     /// Schreibt einen Antwortvorschlag zu einer Mail.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -5431,6 +5453,19 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeAiAnswer.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_ai_gist(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// KI-Zeilen für die Mailliste (Kai: Liste mit KI vereinfacht, in Pro an/aus). Gemerkte kommen sofort;
+    /// mit `fetch_missing` fragt der Kern für bis zu 20 fehlende die KI in einem Aufruf. Ohne KI: leer.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<ListLine> AiListLines(List<long> @ids, bool @fetchMissing) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeListLine.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_ai_list_lines(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@ids), FfiConverterBoolean.INSTANCE.Lower(@fetchMissing), ref _status)
 )));
     }
     
@@ -11019,6 +11054,39 @@ class FfiConverterTypeListChip: FfiConverterRustBuffer<ListChip> {
 
 
 /// <summary>
+/// KI-Zeile für die Mailliste (statt der Vorschau): kurze Einordnung wie im Leitstand.
+/// </summary>
+public record ListLine (
+    long @id, 
+    string @text
+) {
+}
+
+class FfiConverterTypeListLine: FfiConverterRustBuffer<ListLine> {
+    public static FfiConverterTypeListLine INSTANCE = new FfiConverterTypeListLine();
+
+    public override ListLine Read(BigEndianStream stream) {
+        return new ListLine(
+            @id: FfiConverterInt64.INSTANCE.Read(stream),
+            @text: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(ListLine value) {
+        return 0
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@id)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@text);
+    }
+
+    public override void Write(ListLine value, BigEndianStream stream) {
+            FfiConverterInt64.INSTANCE.Write(value.@id, stream);
+            FfiConverterString.INSTANCE.Write(value.@text, stream);
+    }
+}
+
+
+
+/// <summary>
 /// Zugang zum Postfach-Server (MCP), über den Big Thought Mails suchen und lesen kann.
 /// </summary>
 /// <param name="url">
@@ -15716,6 +15784,48 @@ class FfiConverterSequenceTypeListChip: FfiConverterRustBuffer<List<ListChip>> {
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeListChip.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeListLine: FfiConverterRustBuffer<List<ListLine>> {
+    public static FfiConverterSequenceTypeListLine INSTANCE = new FfiConverterSequenceTypeListLine();
+
+    public override List<ListLine> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<ListLine>(length);
+        var readFn = FfiConverterTypeListLine.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<ListLine> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeListLine.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<ListLine> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeListLine.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

@@ -889,7 +889,8 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
                 // Kompakt: zwei Zeilen je Mail, unten „Betreff · Vorschau“.
                 val line = buildAnnotatedString {
                     withStyle(SpanStyle(color = p.text, fontWeight = FontWeight.Normal)) { append(row.subject) }
-                    if (row.preview.isNotEmpty()) withStyle(SpanStyle(color = p.text2)) { append("  ·  " + row.preview) }
+                    val pv = (if (model.aiList) model.aiLines[row.id] else null) ?: row.preview
+                    if (pv.isNotEmpty()) withStyle(SpanStyle(color = p.text2)) { append("  ·  " + pv) }
                 }
                 Text(
                     line, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -899,7 +900,9 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
             } else {
                 T(row.subject, size = 15f, weight = FontWeight.Normal, maxLines = 1, modifier = Modifier.padding(top = 3.dp), exact = true)
                 // Wie im Leitstand bis zu zwei Zeilen Vorschau, eng gesetzt.
-                if (row.preview.isNotEmpty()) T(row.preview, size = 14f, color = p.text3, maxLines = model.previewLines, modifier = Modifier.padding(top = 3.dp), exact = true)
+                // Mit KI (Pro-Schalter): kurze Einordnung statt der Vorschau, sonst die normale Vorschau.
+                val line = (if (model.aiList) model.aiLines[row.id] else null) ?: row.preview
+                if (line.isNotEmpty()) T(line, size = 14f, color = p.text3, maxLines = model.previewLines, modifier = Modifier.padding(top = 3.dp), exact = true)
                 if (row.categories.isNotEmpty() || workLabel(row).isNotEmpty()) {
                     Row(Modifier.padding(top = if (medium) 4.dp else 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         WorkBadge(row)

@@ -1153,9 +1153,9 @@ impl Store {
             let mut st = self.conn.prepare(
                 "SELECT m.id, b.raw FROM messages m JOIN bodies b ON b.message_id=m.id
                  WHERE (m.preview LIKE '%{%' OR m.preview LIKE '%&%' OR m.preview LIKE '%[%'
-                        OR m.preview LIKE '%http%' OR m.preview LIKE '%' || char(8204) || '%'
+                        OR m.preview LIKE '%http%' OR m.preview LIKE '<%' OR m.preview LIKE '%' || char(8204) || '%'
                         OR m.preview LIKE '%' || char(847) || '%' OR m.preview LIKE '%' || char(8203) || '%')
-                   AND m.id NOT IN (SELECT CAST(substr(key, 9) AS INTEGER) FROM settings WHERE key LIKE 'pv_done:%')
+                   AND m.id NOT IN (SELECT CAST(substr(key, 9) AS INTEGER) FROM settings WHERE key LIKE 'pv2done:%')
                  ORDER BY m.date DESC LIMIT ?1",
             )?;
             let rows = st.query_map([limit], |r| Ok((r.get(0)?, r.get(1)?)))?;
@@ -1166,7 +1166,7 @@ impl Store {
             let preview = crate::mime::summarize(raw, 0).preview;
             if crate::mime::preview_needs_tidy(&preview) {
                 // Lässt sich nicht weiter säubern (etwa ein echtes „&“ im Text): nicht wieder anfassen.
-                self.set_setting(&format!("pv_done:{id}"), "1")?;
+                self.set_setting(&format!("pv2done:{id}"), "1")?;
             }
             self.conn.execute(
                 "UPDATE messages SET preview=?2 WHERE id=?1",

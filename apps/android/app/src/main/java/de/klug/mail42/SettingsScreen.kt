@@ -584,6 +584,7 @@ private fun AiSetupRows(model: AppModel, s: de.klug.mail42.core.AppSettings, pro
         setup?.let { T(it.hint, size = 12.5f, color = p.text3, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
         return
     }
+    SwitchRow("Liste mit KI vereinfachen", "", model.aiList) { model.changeAiList(it) }
     SwitchRow("Mails aufbereitet anzeigen", "", model.aiTidy) { model.changeAiTidy(it) }
     SwitchRow("KI liest von selbst mit", "Über langen Verläufen „Worum geht's“ in einem Satz und drei Antwort-Bausteine unter jeder Mail. Mit eigener KI an; mit Claude kostet es je Mail", model.aiAuto) { model.changeAiAuto(it) }
     Choice(

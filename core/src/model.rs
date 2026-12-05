@@ -1159,6 +1159,13 @@ pub struct AiAnswer {
     pub action_text: String,
 }
 
+/// KI-Zeile für die Mailliste (statt der Vorschau): kurze Einordnung wie im Leitstand.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct ListLine {
+    pub id: i64,
+    pub text: String,
+}
+
 /// KI-aufbereitete Fassung einer Mail zum Lesen; „Original“ zeigt die Mail unverändert.
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct AiTidy {

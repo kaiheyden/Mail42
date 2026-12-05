@@ -6175,12 +6175,13 @@ mod tests {
                 .count
         };
         assert_eq!(counter("smart:waiting"), 1);
-        assert_eq!(counter("all-inboxes") as usize, inbox.len());
-        let inbox_tile = home.widgets.iter().find(|w| w.kind == "inbox").unwrap();
+        // Der Posteingang zählt nur die ungelesenen Mails, nicht alle.
         assert_eq!(
-            inbox_tile.hint,
-            format!("{} ungelesen", inbox.iter().filter(|m| m.unread).count())
+            counter("all-inboxes") as usize,
+            inbox.iter().filter(|m| m.unread).count()
         );
+        let inbox_tile = home.widgets.iter().find(|w| w.kind == "inbox").unwrap();
+        assert_eq!(inbox_tile.caption, "ungelesen");
         assert_eq!(
             counter("flagged") as usize,
             e.messages("flagged".into(), None).unwrap().len()

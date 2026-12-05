@@ -1,5 +1,6 @@
 package de.klug.mail42
 
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -213,6 +214,7 @@ class AppModel : ViewModel() {
                 stack.add(first)
             }
             aiAuto = Core.call { it.aiAuto() }.getOrDefault(false)
+            senderLogos = Core.call { it.uiState("sender_logos") }.getOrDefault("") == "1"
             voiceOn = Core.call { it.uiState("bt_voice") }.getOrDefault("") == "1"
             if (accounts.isNotEmpty()) applyView(options.view)
             startLoops()
@@ -493,6 +495,7 @@ class AppModel : ViewModel() {
                 allRows = list
                 hidden.retainAll(list.map { it.id }.toSet())
                 selection.retainAll(list.map { it.id }.toSet())
+                loadLogos()
             }
         }.onFailure { toast(it.message ?: "Die Liste ließ sich nicht laden") }
         loadingList = false
@@ -976,6 +979,64 @@ class AppModel : ViewModel() {
             Core.call { it.replyDraftWith(id, text) }.onSuccess { go(Screen.Compose(it)) }
                 .onFailure { toast(it.message ?: "Antworten ging nicht") }
         }
+    }
+
+    /** Firmenlogos (BIMI) in Liste und Mailkopf, Pro-Einstellung, Standard aus. */
+    var senderLogos by mutableStateOf(false)
+        private set
+
+    /** Logo je Mail, schon fertig zum Zeichnen. */
+    var logos by mutableStateOf<Map<Long, androidx.compose.ui.graphics.ImageBitmap>>(emptyMap())
+        private set
+    private val logoBitmaps = HashMap<String, androidx.compose.ui.graphics.ImageBitmap?>()
+    private var logoJob: kotlinx.coroutines.Job? = null
+
+    fun changeSenderLogos(on: Boolean) {
+        senderLogos = on
+        viewModelScope.launch {
+            Core.quiet("Firmenlogos") { it.setUiState("sender_logos", if (on) "1" else "0") }
+            if (on) loadLogos() else logos = emptyMap()
+        }
+    }
+
+    /** Logos zu den sichtbaren Mails im Hintergrund holen und einmal je Datei entschlüsseln. */
+    private fun loadLogos(extra: List<Long> = emptyList()) {
+        if (!senderLogos) return
+        // Läuft schon eine Abfrage, danach noch einmal nachsehen statt doppelt zu fragen.
+        if (logoJob?.isActive == true) {
+            logoAgain = true
+            logoExtra = (logoExtra + extra).distinct()
+            return
+        }
+        val ids = (allRows.take(400).map { it.id } + extra + logoExtra).distinct().filter { it !in logos }
+        logoExtra = emptyList()
+        if (ids.isEmpty()) return
+        logoJob = viewModelScope.launch {
+            val found = Core.call { it.senderLogos(ids) }.getOrDefault(emptyList())
+            val decoded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                found.mapNotNull { l ->
+                    val bmp = synchronized(logoBitmaps) {
+                        logoBitmaps.getOrPut(l.path) {
+                            runCatching { android.graphics.BitmapFactory.decodeFile(l.path)?.asImageBitmap() }.getOrNull()
+                        }
+                    }
+                    bmp?.let { l.messageId to it }
+                }
+            }
+            if (decoded.isNotEmpty()) logos = logos + decoded
+            if (logoAgain) {
+                logoAgain = false
+                logoJob = null
+                loadLogos()
+            }
+        }
+    }
+    private var logoAgain = false
+    private var logoExtra: List<Long> = emptyList()
+
+    /** Für den Mailkopf: Logo dieser einen Mail nachholen, falls sie nicht in der Liste war. */
+    fun wantLogo(id: Long) {
+        if (senderLogos && id !in logos) loadLogos(listOf(id))
     }
 
     /** KI von sich aus fragen (Verlauf in einem Satz, Antwort-Bausteine)? Mit eigener KI an, mit Claude nur nach Wahl. */

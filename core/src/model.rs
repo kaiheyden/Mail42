@@ -1161,3 +1161,10 @@ pub struct BtSuggestion {
     /// Beschriftung der Hauptaktion: „Eintragen“ oder „Antworten“.
     pub action_label: String,
 }
+
+/// Das Firmenlogo (BIMI) zu einer Mail: ein PNG auf dem Gerät.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SenderLogo {
+    pub message_id: i64,
+    pub path: String,
+}

@@ -684,6 +684,12 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (row.unread) Box(Modifier.padding(end = 7.dp).size(8.dp).clip(CircleShape).background(p.unread))
+                model.logos[row.id]?.let { logo ->
+                    androidx.compose.foundation.Image(
+                        logo, null,
+                        modifier = Modifier.padding(end = 7.dp).size(18.dp).clip(RoundedCornerShape(4.dp)),
+                    )
+                }
                 T(row.sender, size = 15.5f, weight = if (row.unread) FontWeight.Bold else FontWeight.Normal, maxLines = 1, modifier = Modifier.weight(1f))
                 if (row.flagged) Icon(Icons.Outlined.Flag, "Markiert", tint = p.flag, modifier = Modifier.padding(start = 6.dp).size(15.dp))
                 if (row.pinned) Icon(Icons.Filled.PushPin, "Angeheftet", tint = p.link, modifier = Modifier.padding(start = 6.dp).size(15.dp).graphicsLayer { rotationZ = 35f })

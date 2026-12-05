@@ -237,6 +237,11 @@ fun SettingsScreen(model: AppModel) {
                     undoSeconds = v
                     scope.launch { Core.quiet("Senden rückgängig") { it.setUndoSendSeconds(v.toUInt()) } }
                 }
+                if (pro) SwitchRow(
+                    "Firmenlogos der Absender",
+                    "Zeigt das Logo, das Firmen für ihre Mails hinterlegen (BIMI), nur bei Mails, die der Mailserver als echt bestätigt hat. Fragt dafür das Logo im Netz ab",
+                    model.senderLogos,
+                ) { model.changeSenderLogos(it) }
                 Column(Modifier.padding(16.dp)) {
                     T("Signatur", size = 15.5f)
                     OutlinedTextField(

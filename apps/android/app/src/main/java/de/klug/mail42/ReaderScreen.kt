@@ -466,7 +466,14 @@ private fun MailHead(model: AppModel, id: Long, d: MessageDetail) {
             .clickable(remember { MutableInteractionSource() }, indication = null) { level = (level + 1) % 3 }
             .animateContentSize(),
     ) {
+        androidx.compose.runtime.LaunchedEffect(id) { model.wantLogo(id) }
         Row(verticalAlignment = Alignment.CenterVertically) {
+            model.logos[id]?.let { logo ->
+                androidx.compose.foundation.Image(
+                    logo, null,
+                    modifier = Modifier.padding(end = 8.dp).size(22.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(5.dp)),
+                )
+            }
             val line = buildAnnotatedString {
                 withStyle(SpanStyle(color = p.text, fontWeight = FontWeight.SemiBold)) { append(d.sender.ifEmpty { d.senderEmail }) }
                 if (toLine.isNotEmpty() && level == 0) withStyle(SpanStyle(color = p.text2)) { append("  ·  $toLine") }

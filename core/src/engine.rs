@@ -28,6 +28,8 @@ pub struct MailEngine {
     /// Eine Anmeldung im Browser, auf deren Antwort Mail42 gerade wartet.
     oauth_pending: Mutex<Option<oauth::Pending>>,
     oauth_cancel: Mutex<Option<Arc<std::sync::atomic::AtomicBool>>>,
+    /// Bestätigte Absender-Domain je Mail (für Firmenlogos), damit der Kopf nur einmal gelesen wird.
+    logo_domains: Mutex<std::collections::HashMap<i64, Option<String>>>,
 }
 
 impl MailEngine {
@@ -221,6 +223,7 @@ impl MailEngine {
             data_dir: dir,
             oauth_pending: Mutex::new(None),
             oauth_cancel: Mutex::new(None),
+            logo_domains: Mutex::new(Default::default()),
         }))
     }
 
@@ -2485,6 +2488,93 @@ impl MailEngine {
 
     pub fn set_ui_state(&self, key: String, value: String) -> Result<()> {
         self.store().set_setting(&format!("ui.{key}"), &value)
+    }
+
+    // ---------- Firmenlogos der Absender (BIMI) ----------
+
+    /// Firmenlogos zu diesen Mails, nur wenn in den Pro-Einstellungen eingeschaltet (UiState
+    /// `sender_logos` = "1") und nur für Mails, die der Empfangsserver als echt bestätigt hat. Holt fehlende
+    /// Logos aus dem Netz (dauert dann ein paar Sekunden): darum im Hintergrund aufrufen.
+    pub fn sender_logos(&self, message_ids: Vec<i64>) -> Vec<SenderLogo> {
+        if self.ui_state("sender_logos".into()) != "1" {
+            return vec![];
+        }
+        // 1. Welche Mail kommt von welcher bestätigten Domain?
+        let mut by_message: Vec<(i64, String)> = vec![];
+        for id in message_ids {
+            let known = self.logo_domains.lock().unwrap().get(&id).cloned();
+            let domain = match known {
+                Some(d) => d,
+                None => {
+                    let raw = self.store().raw(id).ok().flatten();
+                    let d = raw.and_then(|r| crate::bimi::verified_domain(&r));
+                    self.logo_domains.lock().unwrap().insert(id, d.clone());
+                    d
+                }
+            };
+            if let Some(d) = domain {
+                by_message.push((id, d));
+            }
+        }
+        // 2. Logo je Domain: aus dem Zwischenspeicher oder neu holen (höchstens 30 auf einmal, je 6 gleichzeitig).
+        let now = chrono::Utc::now().timestamp();
+        let mut domains: Vec<String> = by_message.iter().map(|(_, d)| d.clone()).collect();
+        domains.sort();
+        domains.dedup();
+        let mut paths: std::collections::HashMap<String, String> = Default::default();
+        let mut missing = vec![];
+        for d in domains {
+            let saved = self
+                .store()
+                .setting(&format!("bimi:{d}"))
+                .unwrap_or_default();
+            if let Some(at) = saved.strip_prefix("-|") {
+                if now - at.parse::<i64>().unwrap_or(0) < crate::bimi::RETRY_SECONDS {
+                    continue;
+                }
+            } else if !saved.is_empty() && std::path::Path::new(&saved).exists() {
+                paths.insert(d, saved);
+                continue;
+            }
+            missing.push(d);
+        }
+        let dir = self.data_dir.join("logos");
+        for group in missing.iter().take(30).collect::<Vec<_>>().chunks(6) {
+            let found: Vec<(String, Result<Option<String>>)> = std::thread::scope(|scope| {
+                let jobs: Vec<_> = group
+                    .iter()
+                    .map(|d| {
+                        let dir = &dir;
+                        scope.spawn(move || ((*d).clone(), crate::bimi::fetch_logo(dir, d)))
+                    })
+                    .collect();
+                jobs.into_iter().filter_map(|j| j.join().ok()).collect()
+            });
+            for (d, result) in found {
+                match result {
+                    Ok(Some(path)) => {
+                        let _ = self.store().set_setting(&format!("bimi:{d}"), &path);
+                        paths.insert(d, path);
+                    }
+                    Ok(None) => {
+                        let _ = self
+                            .store()
+                            .set_setting(&format!("bimi:{d}"), &format!("-|{now}"));
+                    }
+                    // Netzfehler: beim nächsten Mal noch einmal versuchen.
+                    Err(_) => {}
+                }
+            }
+        }
+        by_message
+            .into_iter()
+            .filter_map(|(id, d)| {
+                paths.get(&d).map(|p| SenderLogo {
+                    message_id: id,
+                    path: p.clone(),
+                })
+            })
+            .collect()
     }
 
     // ---------- Homescreen ----------

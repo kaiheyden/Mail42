@@ -54,9 +54,9 @@ impl MailEngine {
         }
         let Some(access) = crate::mcp_auth::access_token(&self.store, &url)? else {
             return crate::mcp::Client::connect(&url, "").map_err(|e| match e {
-                Mail42Error::Authentication(_) => Mail42Error::Authentication(
-                    "Der Postfach-Server verlangt eine Anmeldung. Bitte in den Einstellungen unter „Postfach-Server“ auf „Anmelden“ tippen.".into(),
-                ),
+                Mail42Error::Authentication(e) => Mail42Error::Authentication(format!(
+                    "{e} Falls er eine Anmeldung verlangt: in den Einstellungen unter „Postfach für Big Thought“ auf „Anmelden“ tippen."
+                )),
                 other => other,
             }).map(Some);
         };

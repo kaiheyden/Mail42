@@ -21,6 +21,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -34,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,14 +71,48 @@ fun ScreenBar(title: String, onBack: () -> Unit, actions: @Composable () -> Unit
     }
 }
 
+/** Welcher Bereich der Einstellungen gerade offen ist (immer nur einer, wie bei einem Akkordeon). */
+private val OpenSection = androidx.compose.runtime.compositionLocalOf<androidx.compose.runtime.MutableState<String?>> { mutableStateOf(null) }
+
+/**
+ * Ein Bereich der Einstellungen: eine ruhige Zeile mit Symbol, Titel und kurzer Zusammenfassung. Erst ein Tippen
+ * klappt die Einstellungen darunter auf (Kai: übersichtlich statt lang gezogen).
+ */
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+private fun Section(
+    title: String,
+    summary: String = "",
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    content: @Composable () -> Unit,
+) {
     val p = P
-    Caps(title, modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 8.dp))
+    val openState = OpenSection.current
+    val open = openState.value == title
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 90f else 0f, label = "pfeil")
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(14.dp)).background(p.card)
-            .border(1.dp, p.separator, RoundedCornerShape(14.dp)),
-    ) { content() }
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(p.card)
+            .border(1.dp, p.separator, RoundedCornerShape(14.dp))
+            .animateContentSize(androidx.compose.animation.core.tween(220)),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clickable { openState.value = if (open) null else title }.padding(horizontal = 16.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) Icon(icon, null, tint = if (open) p.link else p.text2, modifier = Modifier.padding(end = 14.dp).size(21.dp))
+            Column(Modifier.weight(1f)) {
+                T(title, size = 15.5f, weight = if (open) FontWeight.SemiBold else FontWeight.Medium)
+                if (summary.isNotEmpty() && !open) T(summary, size = 12.5f, color = p.text3, maxLines = 1)
+            }
+            Icon(
+                Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = p.text3,
+                modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = turn },
+            )
+        }
+        if (open) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.7.dp).background(p.separator))
+            Column(Modifier.padding(vertical = 4.dp)) { content() }
+        }
+    }
 }
 
 @Composable
@@ -169,12 +207,14 @@ fun SettingsScreen(model: AppModel) {
         // Zwei Stufen wie auf Windows und Mac: Normal ist bewusst knapp, Pro zeigt alles (Schlüssel, Server, Stimme).
         var pro by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { pro = Core.call { it.uiState("settings_pro") }.getOrDefault("") == "1" }
+        val openSection = remember { mutableStateOf<String?>(null) }
+        androidx.compose.runtime.CompositionLocalProvider(OpenSection provides openSection) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             Choice("Einstellungen", listOf(false to "Normal", true to "Pro"), pro) { on ->
                 pro = on
                 scope.launch { Core.quiet("Pro-Einstellungen") { it.setUiState("settings_pro", if (on) "1" else "0") } }
             }
-            Section("Konten") {
+            Section("Konten", model.accounts.joinToString(" · ") { it.label }.ifEmpty { "Noch kein Konto" }, androidx.compose.material.icons.Icons.Outlined.AccountCircle) {
                 for (a in model.accounts) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable {
@@ -201,7 +241,7 @@ fun SettingsScreen(model: AppModel) {
                     T("+ Konto hinzufügen", size = 15.5f, color = p.link)
                 }
             }
-            Section("Aussehen") {
+            Section("Aussehen und Start", "Hell oder dunkel, Schrift, Liste, Intro", androidx.compose.material.icons.Icons.Outlined.Palette) {
                 Choice(
                     "Darstellung",
                     listOf(ThemeMode.SYSTEM to "Wie Telefon", ThemeMode.LIGHT to "Hell", ThemeMode.DARK to "Dunkel"),
@@ -218,15 +258,13 @@ fun SettingsScreen(model: AppModel) {
                     s.density,
                 ) { model.saveSettings(s.copy(density = it)) }
                 SwitchRow("Startseite immer dunkel", "Wie im Leitstand", s.homeDark) { model.saveSettings(s.copy(homeDark = it)) }
-                SwitchRow("Mailketten als Chat", "Antworten hin und her als Sprechblasen. Gesendet wird eine ganz normale Mail", model.chatView) { model.changeChatView(it) }
-                SwitchRow("Panik-Modus", "Pixelstaub, Spiel und 42-Witze. Aus = seriös und ruhig", model.playful) { if (it != model.playful) model.togglePlayful() }
-            }
-            Section("Start") {
+                SwitchRow("Mailketten als Chat", "Antworten als Sprechblasen", model.chatView) { model.changeChatView(it) }
+                SwitchRow("Panik-Modus", "Pixelstaub, Spiel und 42-Witze", model.playful) { if (it != model.playful) model.togglePlayful() }
                 SwitchRow("Mit der Startseite beginnen", "Sonst geht es direkt zum Eingang", s.startOnHome) { model.saveSettings(s.copy(startOnHome = it)) }
                 SwitchRow("42-Intro zeigen", "Mit Start-Knopf", s.showIntro) { model.saveSettings(s.copy(showIntro = it)) }
             }
-            Section("Mails") {
-                SwitchRow("Neue Mails melden", "Auch wenn Mail42 zu ist, etwa alle 15 Minuten", s.notifications) {
+            Section("Mails", "Mitteilungen, Signatur, Senden rückgängig", androidx.compose.material.icons.Icons.Outlined.MailOutline) {
+                SwitchRow("Neue Mails melden", "Auch wenn Mail42 zu ist", s.notifications) {
                     model.saveSettings(s.copy(notifications = it))
                 }
                 Choice(
@@ -239,7 +277,7 @@ fun SettingsScreen(model: AppModel) {
                 }
                 if (pro) SwitchRow(
                     "Firmenlogos der Absender",
-                    "Zeigt das Logo, das Firmen für ihre Mails hinterlegen (BIMI), nur bei Mails, die der Mailserver als echt bestätigt hat. Fragt dafür das Logo im Netz ab",
+                    "Nur bei echten Absendern, lädt Logos aus dem Netz",
                     model.senderLogos,
                 ) { model.changeSenderLogos(it) }
                 Column(Modifier.padding(16.dp)) {
@@ -253,20 +291,18 @@ fun SettingsScreen(model: AppModel) {
                     )
                     T("Wird unter jede neue Mail gesetzt.", size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 4.dp))
                 }
-            }
-            Section("Gemeinsame Postfächer") {
-                Column(Modifier.padding(16.dp)) {
-                    Labeled("Dein Name im Team", teamName) { teamName = it.take(30) }
-                    T("Steht bei „In Arbeit“ und „Erledigt“ an der Mail, damit alle sehen, wer sie übernommen hat. Leer = Name des Kontos.", size = 12.5f, color = p.text3)
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Labeled("Dein Name in gemeinsamen Postfächern", teamName) { teamName = it.take(30) }
+                    T("Steht an Mails, die du übernimmst. Leer = Name des Kontos.", size = 12.5f, color = p.text3)
                 }
             }
-            Section("KI · Big Thought") {
-                SwitchRow("Vorschläge von Big Thought", "Termine aus Mails und offene Antworten auf der Startseite, mit Mitteilung. Ohne KI-Kosten", model.suggestionsOn) { model.changeSuggestionsOn(it) }
+            Section("KI und Big Thought", if (s.aiEnabled) "KI an" + (if (pro) " · Stimme, Postfach" else "") else "KI aus", androidx.compose.material.icons.Icons.Outlined.AutoAwesome) {
+                SwitchRow("Vorschläge von Big Thought", "Termine und offene Antworten auf der Startseite", model.suggestionsOn) { model.changeSuggestionsOn(it) }
                 AiSetupRows(model, s, pro)
             }
-            if (pro && s.aiEnabled) Section("Stimme von Big Thought") { VoiceSetupRows(model) }
-            if (pro) Section("Anmeldung über Microsoft und Google") { OAuthSetupRows(model) }
-            Section("Über Mail42") {
+            if (pro && s.aiEnabled) Section("Stimme von Big Thought", "Vorlesen und Gespräch", androidx.compose.material.icons.Icons.Outlined.RecordVoiceOver) { VoiceSetupRows(model) }
+            if (pro) Section("Anmeldung über Microsoft und Google", "Für Konten mit moderner Anmeldung", androidx.compose.material.icons.Icons.Outlined.Key) { OAuthSetupRows(model) }
+            Section("Über Mail42", "Version und Datenschutz", androidx.compose.material.icons.Icons.Outlined.Info) {
                 val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
                 Column(Modifier.padding(16.dp)) {
                     T("Mail42 für Android $version", size = 15.5f)
@@ -277,6 +313,7 @@ fun SettingsScreen(model: AppModel) {
                 }
             }
             Box(Modifier.height(40.dp))
+        }
         }
     }
 
@@ -592,7 +629,7 @@ private fun McpSetupRows(model: AppModel) {
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (signingIn) Thread { runCatching { Core.e.mcpSignInCancel() } }.start() } }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         T("Postfach für Big Thought", size = 15.5f, weight = FontWeight.SemiBold)
-        T("Über euren Postfach-Server (MCP) kann Big Thought Mails suchen, lesen und Entwürfe anlegen. Senden, Löschen und Verschieben fragt Big Thought immer vorher.", size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+        T("Big Thought sucht und liest Mails über euren Server (MCP). Senden und Löschen nur nach Rückfrage.", size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
         Labeled("Adresse des Postfach-Servers (https://…)", url, KeyboardType.Uri) { url = it.trim() }
         val s = setup
         if (s?.signedIn == true && s.url == url) {
@@ -640,6 +677,14 @@ private fun McpSetupRows(model: AppModel) {
         // Für Server ohne Anmeldung im Browser: fester Zugangsschlüssel.
         T(if (withKey) "Fester Zugangsschlüssel" else "Stattdessen festen Zugangsschlüssel verwenden", size = 13.5f, color = if (withKey) p.text else p.link,
             modifier = Modifier.padding(top = 12.dp).clip(RoundedCornerShape(8.dp)).clickable { withKey = !withKey }.padding(vertical = 6.dp))
+        if (setup?.hasToken == true) {
+            T("Gespeicherten Schlüssel löschen", size = 13.5f, color = p.danger, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                scope.launch {
+                    Core.call { it.setMcpSetup(url, "-") }
+                        .onSuccess { setup = it; token = ""; status = "Fester Schlüssel gelöscht. Jetzt „Anmelden“ tippen." }
+                }
+            }.padding(vertical = 6.dp))
+        }
         if (withKey) {
             Labeled(if (setup?.hasToken == true) "Zugangsschlüssel (gespeichert, neu eintragen zum Ändern)" else "Zugangsschlüssel", token, secret = true) { token = it.trim() }
             T("Speichern", size = 15f, color = p.link, weight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {

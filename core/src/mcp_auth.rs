@@ -138,6 +138,16 @@ pub(crate) fn auth_param(header: &str, name: &str) -> Option<String> {
     None
 }
 
+/// Nur der Pfad einer Adresse (für Meldungen, ohne Servernamen).
+fn path_of(url: &str) -> String {
+    let (_, path) = split_origin(url);
+    if path.is_empty() {
+        "/".into()
+    } else {
+        path
+    }
+}
+
 /// Die Adresse des Servers ohne Anhang (#…) und ohne abschließenden Schrägstrich, Schema und Host klein.
 pub(crate) fn canonical(url: &str) -> String {
     let url = url
@@ -203,20 +213,70 @@ pub(crate) fn auth_metadata_urls(issuer: &str) -> Vec<String> {
     }
 }
 
-fn get_json(agent: &ureq::Agent, url: &str) -> Option<Value> {
-    let response = agent
-        .get(url)
-        .set("Accept", "application/json")
-        .call()
-        .ok()?;
-    serde_json::from_str(&response.into_string().ok()?).ok()
+/// Kurz, was eine Fehlerantwort sagt: Nummer, Servername und der Anfang des Textes. Damit lässt sich
+/// erkennen, ob der Postfach-Server selbst ablehnt oder etwas davor (Firewall, Proxy, Zugangsbeschränkung).
+pub(crate) fn describe_status(code: u16, response: ureq::Response) -> String {
+    let server = response
+        .header("server")
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    let mut text = response.into_string().unwrap_or_default();
+    // HTML-Fehlerseiten auf den Text reduzieren.
+    if text.contains('<') {
+        let mut plain = String::new();
+        let mut inside = false;
+        for c in text.chars() {
+            match c {
+                '<' => inside = true,
+                '>' => {
+                    inside = false;
+                    plain.push(' ');
+                }
+                c if !inside => plain.push(c),
+                _ => {}
+            }
+        }
+        text = plain;
+    }
+    let text: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text: String = text.chars().take(140).collect();
+    let mut out = format!("Fehler {code}");
+    if !server.is_empty() {
+        out.push_str(&format!(", Server „{server}“"));
+    }
+    if !text.is_empty() {
+        out.push_str(&format!(", Antwort „{text}“"));
+    }
+    out
 }
 
-/// Was die Anfrage ohne Schlüssel ergibt: braucht der Server eine Anmeldung, und wenn ja, mit welchen Angaben?
-fn challenge(
-    agent: &ureq::Agent,
-    server: &str,
-) -> Result<Option<(Option<String>, Option<String>)>> {
+/// JSON von einer Adresse; bei Misserfolg kurz, was passiert ist.
+fn fetch_json(agent: &ureq::Agent, url: &str) -> std::result::Result<Value, String> {
+    match agent.get(url).set("Accept", "application/json").call() {
+        Ok(r) => {
+            let text = r.into_string().map_err(|e| e.to_string())?;
+            serde_json::from_str(&text).map_err(|_| "keine gültige Beschreibung".to_string())
+        }
+        Err(ureq::Error::Status(code, r)) => Err(describe_status(code, r)),
+        Err(e) => Err(format!("nicht erreichbar ({e})")),
+    }
+}
+
+fn get_json(agent: &ureq::Agent, url: &str) -> Option<Value> {
+    fetch_json(agent, url).ok()
+}
+
+/// Was die Anfrage ohne Schlüssel ergibt.
+struct Challenge {
+    /// 0 = der Server hat ohne Anmeldung geantwortet.
+    status: u16,
+    metadata_url: Option<String>,
+    scope: Option<String>,
+    detail: String,
+}
+
+fn challenge(agent: &ureq::Agent, server: &str) -> Result<Challenge> {
     let body = json!({
         "jsonrpc": "2.0", "id": 1, "method": "initialize",
         "params": {
@@ -232,20 +292,25 @@ fn challenge(
         .set("MCP-Protocol-Version", crate::mcp::PROTOCOL_VERSION)
         .send_string(&body.to_string());
     match result {
-        Ok(_) => Ok(None),
-        Err(ureq::Error::Status(401, r)) => {
+        Ok(_) => Ok(Challenge {
+            status: 0,
+            metadata_url: None,
+            scope: None,
+            detail: String::new(),
+        }),
+        Err(ureq::Error::Status(code, r)) => {
             let header = r.header("www-authenticate").unwrap_or_default().to_string();
-            Ok(Some((
-                auth_param(&header, "resource_metadata").filter(|u| u.starts_with("http")),
-                auth_param(&header, "scope").filter(|s| !s.trim().is_empty()),
-            )))
+            Ok(Challenge {
+                status: code,
+                metadata_url: auth_param(&header, "resource_metadata")
+                    .filter(|u| u.starts_with("http")),
+                scope: auth_param(&header, "scope").filter(|s| !s.trim().is_empty()),
+                detail: describe_status(code, r),
+            })
         }
-        Err(ureq::Error::Status(code, _)) => Err(Mail42Error::Connection(format!(
-            "Der Postfach-Server antwortet mit Fehler {code}."
+        Err(e) => Err(Mail42Error::Connection(format!(
+            "Der Postfach-Server ist nicht erreichbar. Bitte Adresse und Internet prüfen. ({e})"
         ))),
-        Err(_) => Err(Mail42Error::Connection(
-            "Der Postfach-Server ist nicht erreichbar. Bitte Adresse und Internet prüfen.".into(),
-        )),
     }
 }
 
@@ -260,25 +325,43 @@ pub(crate) fn begin(server: &str) -> Result<(String, Pending)> {
         ));
     }
     let agent = agent()?;
-    let Some((metadata_url, challenged_scope)) = challenge(&agent, &server)? else {
+    let first = challenge(&agent, &server)?;
+    if first.status == 0 {
         return Err(Mail42Error::InvalidInput(
             "Dieser Server verlangt keine Anmeldung. Big Thought kann ihn so benutzen.".into(),
         ));
-    };
+    }
+    let challenged_scope = first.scope.clone();
 
-    // Beschreibung des MCP-Servers (RFC 9728).
+    // Beschreibung des MCP-Servers (RFC 9728). Auch wenn der Server statt 401 etwas anderes meldet (etwa 403),
+    // noch unter den bekannten Adressen nachsehen.
     let mut candidates = vec![];
-    candidates.extend(metadata_url);
+    candidates.extend(first.metadata_url.clone());
     candidates.extend(resource_metadata_urls(&server));
-    let resource_meta = candidates
-        .iter()
-        .find_map(|u| get_json(&agent, u).filter(|v| v["authorization_servers"].is_array()))
-        .ok_or_else(|| {
-            Mail42Error::Connection(
-                "Der Postfach-Server sagt nicht, wo man sich anmeldet. Ein fester Schlüssel geht trotzdem."
-                    .into(),
-            )
-        })?;
+    let mut tried = vec![];
+    let mut resource_meta = None;
+    for u in &candidates {
+        match fetch_json(&agent, u) {
+            Ok(v) if v["authorization_servers"].is_array() => {
+                resource_meta = Some(v);
+                break;
+            }
+            Ok(_) => tried.push(format!("{}: keine Anmeldeangaben", path_of(u))),
+            Err(e) => tried.push(format!("{}: {e}", path_of(u))),
+        }
+    }
+    let Some(resource_meta) = resource_meta else {
+        return Err(Mail42Error::Connection(format!(
+            "Schritt 1 (Server fragen): Ohne Anmeldung antwortet der Server mit {}. Angaben zur Anmeldung gibt er nicht heraus ({}). {}",
+            first.detail,
+            tried.join("; "),
+            if first.status == 401 {
+                "Er kennt wohl nur feste Schlüssel."
+            } else {
+                "Vermutlich lässt eine Sperre vor dem Server (Firewall, nur bestimmte Absender erlaubt) Mail42 nicht durch. Das kann nur der Verwalter des Servers freigeben."
+            }
+        )));
+    };
     let issuer = resource_meta["authorization_servers"][0]
         .as_str()
         .unwrap_or_default()
@@ -303,7 +386,7 @@ pub(crate) fn begin(server: &str) -> Result<(String, Pending)> {
         .find_map(|u| get_json(&agent, u).filter(|v| v["authorization_endpoint"].is_string()))
         .ok_or_else(|| {
             Mail42Error::Connection(
-                "Der Anmeldedienst des Postfach-Servers antwortet nicht.".into(),
+                "Schritt 2 (Anmeldedienst): Der Anmeldedienst des Postfach-Servers antwortet nicht.".into(),
             )
         })?;
     // PKCE ist Pflicht: ohne S256 nicht weitermachen.
@@ -313,7 +396,7 @@ pub(crate) fn begin(server: &str) -> Result<(String, Pending)> {
         .unwrap_or(false);
     if !s256 {
         return Err(Mail42Error::Connection(
-            "Der Anmeldedienst unterstützt die sichere Anmeldung (PKCE) nicht. Ein fester Schlüssel geht trotzdem."
+            "Schritt 2 (Anmeldedienst): Er unterstützt die sichere Anmeldung (PKCE) nicht. Ein fester Schlüssel geht trotzdem."
                 .into(),
         ));
     }
@@ -348,7 +431,7 @@ pub(crate) fn begin(server: &str) -> Result<(String, Pending)> {
     // Mail42 beim Anmeldedienst anmelden (RFC 7591).
     let registration = auth_meta["registration_endpoint"].as_str().ok_or_else(|| {
         Mail42Error::Connection(
-            "Der Anmeldedienst lässt keine neuen Programme zu. Bitte einen festen Schlüssel verwenden.".into(),
+            "Schritt 3 (Mail42 anmelden): Der Anmeldedienst lässt keine neuen Programme zu. Bitte einen festen Schlüssel verwenden.".into(),
         )
     })?;
     let mut request = json!({
@@ -370,7 +453,7 @@ pub(crate) fn begin(server: &str) -> Result<(String, Pending)> {
         Err(ureq::Error::Status(code, r)) => {
             let text = r.into_string().unwrap_or_default();
             return Err(Mail42Error::Connection(format!(
-                "Der Anmeldedienst nimmt Mail42 nicht an (Fehler {code}). {}",
+                "Schritt 3 (Mail42 anmelden): Der Anmeldedienst nimmt Mail42 nicht an (Fehler {code}). {}",
                 text.chars().take(200).collect::<String>()
             )));
         }

@@ -132,6 +132,12 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
     class Star(var x: Double, var y: Double, val speed: Double, val near: Boolean)
     class Spark(var x: Double, var y: Double, var vx: Double, var vy: Double, var life: Double, val max: Double, val color: Long, val size: Double)
 
+    /** Der Bonus-Gast: hüpft in Bögen von einer Seite zur anderen, braucht drei Treffer. */
+    class Hopper(var x: Double, var y: Double, val vx: Double) {
+        var vy = 0.0; var hp = 3; var flash = 0.0; var squash = 0.0
+        val w = 64.0; val h = 52.0
+    }
+
     /** Ein Eintrag der Bestenliste. */
     data class Score(val points: Int, val level: Int)
 
@@ -212,6 +218,9 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
     val active = mutableMapOf<String, Double>()
     fun has(kind: String) = (active[kind] ?: 0.0) > 0
     val boss get() = foes.firstOrNull { it.boss && it.alive }
+    var hopper: Hopper? = null
+        private set
+    private var hopperTimer = 0.0
 
     /** Wohin der Finger das Schiff zieht (null = kein Finger auf dem Feld). */
     var target: Double? = null
@@ -267,6 +276,8 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
         messageLeft = 0.0
         lastRank = -1
         towelTimer = spec.towelSeconds.toDouble()
+        hopper = null
+        hopperTimer = spec.bonusSeconds.toDouble() * 0.6
         px = width / 2
         nextLevel()
     }
@@ -281,6 +292,7 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
         active["shield"] = 30.0
         if (crazy) active["improbable"] = 30.0
         fireHeld = true
+        hopperTimer = if (crazy) 99.0 else 3.4
     }
 
     private fun nextLevel() {
@@ -552,6 +564,8 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
             }
         }
 
+        updateHopper(dt)
+
         // Handtuch
         towelTimer -= dt
         if (towelTimer <= 0) {
@@ -574,6 +588,48 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
             }
             if (caught || tw.y > height + 20) ti.remove()
         }
+    }
+
+    private fun updateHopper(dt: Double) {
+        val h = hopper
+        if (h == null) {
+            hopperTimer -= dt
+            if (hopperTimer <= 0 && waveDelay <= 0) {
+                hopperTimer = spec.bonusSeconds.toDouble() * (0.8 + Random.nextDouble(0.5))
+                val fromLeft = Random.nextBoolean()
+                hopper = Hopper(if (fromLeft) -40.0 else width + 40, height * 0.55, if (fromLeft) 120.0 else -120.0).apply { vy = -260.0 }
+                showMessage(spec.bonusHello, 2.0)
+                audio.play("towel")
+            }
+            return
+        }
+        h.flash = max(0.0, h.flash - dt)
+        h.squash = max(0.0, h.squash - dt * 4)
+        h.x += h.vx * dt
+        h.vy += 520 * dt
+        h.y += h.vy * dt
+        val floor = height * 0.62
+        if (h.y > floor) { h.y = floor; h.vy = -(300 + Random.nextDouble(120.0)); h.squash = 1.0 }
+        val si = shots.iterator()
+        while (si.hasNext()) {
+            val s = si.next()
+            if (overlap(s.x, s.y, s.w, s.h, h.x, h.y, h.w, h.h)) {
+                si.remove()
+                h.hp--; h.flash = 0.1
+                burst(s.x, s.y, 5, 0xFFFF9EC7)
+                if (h.hp <= 0) {
+                    val pts = spec.bonusPoints.toInt() + level * 6
+                    addScore(pts, h.x, h.y)
+                    showMessage(spec.bonusMessage.replace("{n}", pts.toString()), 2.6)
+                    burst(h.x, h.y, 60, null)
+                    shake = 12.0
+                    audio.play("wave")
+                    hopper = null
+                    return
+                }
+            }
+        }
+        if (h.x < -80 || h.x > width + 80) hopper = null
     }
 
     /** Ein Abteilungsleiter stürzt sich mit zwei Sachbearbeitern als Begleitung herab, sonst einer allein. */
@@ -747,7 +803,7 @@ private val accentColor = Color(0xFF8FB4FF)
 private val darkColor = Color(0xFF141A2C)
 
 @Composable
-fun GameScreen(demo: String = "", onClose: () -> Unit) {
+fun GameScreen(demo: String = "", intro: androidx.compose.ui.graphics.ImageBitmap? = null, onIntroDone: () -> Unit = {}, onClose: () -> Unit) {
     val spec = remember { Core.e.game() }
     val audio = remember { GameAudio(spec.sounds) }
     val portrait = androidx.compose.ui.platform.LocalConfiguration.current.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -913,6 +969,99 @@ fun GameScreen(demo: String = "", onClose: () -> Unit) {
             }
             GamePill("Zurück zu den Mails") { close() }
         }
+        intro?.let { WarpIn(it, onIntroDone) }
+    }
+}
+
+/**
+ * Übergang ins Spiel: Der alte Bildschirm zerfällt in Pixel, die in einem Strudel zur Mitte gesogen
+ * werden (wie in ein schwarzes Loch), dort blitzt es auf, und die Pixel schießen als Sternenstreifen
+ * nach außen, während dahinter das Spielfeld auftaucht.
+ */
+@Composable
+private fun WarpIn(image: androidx.compose.ui.graphics.ImageBitmap, onDone: () -> Unit) {
+    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+    val cols = 30
+    val cellW = image.width / cols.toFloat()
+    val rows = (image.height / cellW).toInt().coerceAtLeast(1)
+    val cellH = image.height / rows.toFloat()
+    val seeds = remember(image) { List(cols * rows) { FloatArray(4) { Random.nextFloat() } } }
+    LaunchedEffect(image) {
+        progress.animateTo(1f, tween(1900, easing = androidx.compose.animation.core.LinearEasing))
+        onDone()
+    }
+    Canvas(Modifier.fillMaxSize()) {
+        val t = progress.value
+        val sx = size.width / image.width
+        val sy = size.height / image.height
+        val c = Offset(size.width / 2, size.height * 0.45f)
+        val maxR = sqrt(size.width * size.width + size.height * size.height) / 2
+        // Dunkler Hintergrund, der das alte Bild ersetzt und dann das Spiel freigibt.
+        val veil = when {
+            t < 0.55f -> 1f
+            else -> (1f - (t - 0.55f) / 0.3f).coerceIn(0f, 1f)
+        }
+        // Erst bleibt das alte Bild unter den Pixeln kurz stehen, dann ist da nur noch All.
+        drawRect(Color(0xFF04060D).copy(alpha = veil))
+        val suck = (t / 0.55f).coerceIn(0f, 1f)
+        for (row in 0 until rows) {
+            for (col in 0 until cols) {
+                val s = seeds[row * cols + col]
+                val x0 = col * cellW * sx + cellW * sx / 2
+                val y0 = row * cellH * sy + cellH * sy / 2
+                val dx0 = x0 - c.x; val dy0 = y0 - c.y
+                val r0 = sqrt(dx0 * dx0 + dy0 * dy0)
+                val a0 = kotlin.math.atan2(dy0, dx0)
+                if (t < 0.55f) {
+                    // Strudel: außen fangen die Pixel später an, innen früher; dann drehen sie sich zur Mitte.
+                    val start = (r0 / maxR) * 0.25f + s[0] * 0.12f
+                    val u = ((suck - start) / (1f - start)).coerceIn(0f, 1f)
+                    val e = u * u * u
+                    val r = r0 * (1f - e)
+                    val a = a0 + e * (3.2f + s[1] * 1.5f)
+                    val px = c.x + cos(a) * r
+                    val py = c.y + sin(a) * r
+                    val scale = (1f - e * 0.85f)
+                    val w = cellW * sx * scale; val h = cellH * sy * scale
+                    withTransform({ rotate(Math.toDegrees((a - a0).toDouble()).toFloat(), Offset(px, py)) }) {
+                        drawImage(
+                            image,
+                            srcOffset = IntOffset((col * cellW).toInt(), (row * cellH).toInt()),
+                            srcSize = androidx.compose.ui.unit.IntSize(cellW.toInt().coerceAtLeast(1), cellH.toInt().coerceAtLeast(1)),
+                            dstOffset = IntOffset((px - w / 2).toInt(), (py - h / 2).toInt()),
+                            dstSize = androidx.compose.ui.unit.IntSize(w.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1)),
+                            alpha = (1f - e * 0.4f),
+                        )
+                    }
+                    // Glühen, je näher sie dem Kern kommen.
+                    if (e > 0.4f) drawCircle(Color(0xFFFFB347).copy(alpha = (e - 0.4f) * 0.5f), 2.5f + 3f * e, Offset(px, py))
+                } else if ((row * cols + col) % 3 == 0) {
+                    // Ausbruch: jeder dritte Pixel schießt als Sternenstreifen nach außen.
+                    val u = ((t - 0.55f) / 0.45f).coerceIn(0f, 1f)
+                    val e = 1f - (1f - u) * (1f - u)
+                    val a = a0 + s[2] * 0.6f
+                    val r = maxR * 1.2f * e * (0.5f + s[3] * 0.7f)
+                    val tail = 18f + 90f * (1f - u)
+                    val head = Offset(c.x + cos(a) * r, c.y + sin(a) * r)
+                    val back = Offset(c.x + cos(a) * max(0f, r - tail), c.y + sin(a) * max(0f, r - tail))
+                    val col2 = if (s[1] < 0.2f) Color(0xFFFFB347) else if (s[1] < 0.35f) Color(0xFF8FB4FF) else Color(0xFFF2F5FF)
+                    drawLine(col2.copy(alpha = (1f - u) * 0.9f), back, head, strokeWidth = 1.5f + 2f * s[0], cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                }
+            }
+        }
+        // Kern: wächst während des Sogs, blitzt beim Umschlag auf, dann Schockwelle.
+        if (t < 0.6f) {
+            val g = (t / 0.55f).coerceIn(0f, 1f)
+            drawCircle(Brush.radialGradient(listOf(Color.Black, Color.Black.copy(alpha = 0.8f), Color.Transparent), c, 30f + 90f * g), 30f + 90f * g, c)
+            drawCircle(Color(0xFFFF7A1A).copy(alpha = 0.6f * g), 34f + 92f * g, c, style = Stroke(2f + 3f * g))
+        }
+        val f = 1f - kotlin.math.abs(t - 0.56f) / 0.08f
+        if (f > 0f) drawRect(Color.White.copy(alpha = f.coerceIn(0f, 1f) * 0.85f))
+        if (t > 0.55f) {
+            val u = ((t - 0.55f) / 0.4f).coerceIn(0f, 1f)
+            drawCircle(Color(0xFF8FB4FF).copy(alpha = (1f - u) * 0.7f), maxR * u, c, style = Stroke(6f * (1f - u) + 1f))
+            drawCircle(Color(0xFFFFB347).copy(alpha = (1f - u) * 0.5f), maxR * u * 0.8f, c, style = Stroke(3f * (1f - u) + 1f))
+        }
     }
 }
 
@@ -998,6 +1147,7 @@ private fun DrawScope.drawField(m: GameModel, measurer: TextMeasurer) {
                 is GameModel.Look.Power -> power(look.power, Offset(d.x.toFloat(), d.y.toFloat()), m.time, measurer)
             }
         }
+        m.hopper?.let { hopper(it, m.time) }
         val shotColor = if (m.has("rapid")) Color(0xFFFFC34D) else if (m.has("spread")) Color(0xFFFF5FA2) else accentColor
         for (s in m.shots) text(measurer, "@", Offset(s.x.toFloat(), s.y.toFloat()), 16f, shotColor, FontWeight.SemiBold)
         for (s in m.sparks) {
@@ -1083,6 +1233,44 @@ private fun DrawScope.drawField(m: GameModel, measurer: TextMeasurer) {
         val prompt = if (m.mode == GameModel.Mode.READY) "Keine Panik. Zum Starten tippen." else "Tippen für eine neue Runde"
         text(measurer, prompt, Offset(w / 2, top + boardH - 30f), 16f, accentColor, FontWeight.SemiBold, alpha = pulse)
     }
+}
+
+/**
+ * Rüsselrudi: ein dickes, rosa Alien mit Bauch, drei Augen auf Stielen, kurzen Beinen und einem langen
+ * Rüssel, der beim Hüpfen schlenkert. Beim Aufkommen wird es kurz platt.
+ */
+private fun DrawScope.hopper(h: GameModel.Hopper, time: Double) {
+    val cx = h.x.toFloat(); val cy = h.y.toFloat()
+    val sq = h.squash.toFloat()
+    val body = Color(0xFFFF8FC0)
+    val dark = Color(0xFF7A2E55)
+    val dir = if (h.vx > 0) 1f else -1f
+    withTransform({ scale(1f + 0.25f * sq, 1f - 0.25f * sq, Offset(cx, cy + 24f)) }) {
+        // Beine
+        for (lx in listOf(-14f, 14f)) drawRoundRect(dark, Offset(cx + lx - 6f, cy + 14f), Size(12f, 14f), CornerRadius(5f))
+        // Bauch
+        drawOval(body, Offset(cx - 30f, cy - 22f), Size(60f, 46f))
+        drawOval(Color(0xFFFFC2DC), Offset(cx - 16f, cy - 4f), Size(32f, 24f))
+        // Augen auf Stielen
+        for ((i, ex) in listOf(-14f, 0f, 14f).withIndex()) {
+            val wob = (sin(time * 9 + i) * 3).toFloat()
+            val top = Offset(cx + ex + wob, cy - 38f - (if (i == 1) 6f else 0f))
+            drawLine(body, Offset(cx + ex, cy - 18f), top, strokeWidth = 3f)
+            drawCircle(Color.White, 6f, top)
+            drawCircle(darkColor, 2.6f, Offset(top.x + 1.5f * dir, top.y + 0.5f))
+        }
+        // Rüssel: schlenkert in einer Kurve nach vorn
+        val swing = (sin(time * 6) * 10).toFloat()
+        val trunk = Path().apply {
+            moveTo(cx + 22f * dir, cy - 4f)
+            cubicTo(cx + 40f * dir, cy + 2f, cx + 44f * dir, cy + 20f + swing, cx + 34f * dir, cy + 28f + swing)
+        }
+        drawPath(trunk, body, style = Stroke(9f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        drawCircle(dark, 3.5f, Offset(cx + 34f * dir, cy + 28f + swing))
+        // Wangen
+        drawCircle(Color(0xFFFF5FA2).copy(alpha = 0.6f), 4f, Offset(cx - 18f * dir, cy + 2f))
+    }
+    if (h.flash > 0) drawOval(Color.White.copy(alpha = 0.6f), Offset(cx - 30f, cy - 22f), Size(60f, 46f))
 }
 
 /** Der Endgegner: ein riesiger Abteilungsleiter mit Lebensbalken und Namen. */

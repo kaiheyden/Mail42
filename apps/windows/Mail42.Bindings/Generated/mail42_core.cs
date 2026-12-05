@@ -9359,6 +9359,18 @@ class FfiConverterTypeGameSound: FfiConverterRustBuffer<GameSound> {
 /// <param name="combo_message">
 /// Zuruf bei Kombos (`{n}` = Faktor).
 /// </param>
+/// <param name="bonus_name">
+/// Der Bonus-Gast: ein dickes Alien mit Rüssel, das ab und zu quer durchs Bild hüpft.
+/// </param>
+/// <param name="bonus_hello">
+/// Kommt es, steht kurz das hier da.
+/// </param>
+/// <param name="bonus_message">
+/// Getroffen: `{n}` = Punkte.
+/// </param>
+/// <param name="bonus_seconds">
+/// Ungefähr alle so vielen Sekunden.
+/// </param>
 public record GameSpec (
     string @title, 
     string @subtitle, 
@@ -9436,7 +9448,24 @@ public record GameSpec (
     /// </summary>
     string @comboMessage, 
     string @highscoreTitle, 
-    string @newRecordMessage
+    string @newRecordMessage, 
+    /// <summary>
+    /// Der Bonus-Gast: ein dickes Alien mit Rüssel, das ab und zu quer durchs Bild hüpft.
+    /// </summary>
+    string @bonusName, 
+    /// <summary>
+    /// Kommt es, steht kurz das hier da.
+    /// </summary>
+    string @bonusHello, 
+    /// <summary>
+    /// Getroffen: `{n}` = Punkte.
+    /// </summary>
+    string @bonusMessage, 
+    uint @bonusPoints, 
+    /// <summary>
+    /// Ungefähr alle so vielen Sekunden.
+    /// </summary>
+    uint @bonusSeconds
 ) {
 }
 
@@ -9479,7 +9508,12 @@ class FfiConverterTypeGameSpec: FfiConverterRustBuffer<GameSpec> {
             @improbableThings: FfiConverterSequenceString.INSTANCE.Read(stream),
             @comboMessage: FfiConverterString.INSTANCE.Read(stream),
             @highscoreTitle: FfiConverterString.INSTANCE.Read(stream),
-            @newRecordMessage: FfiConverterString.INSTANCE.Read(stream)
+            @newRecordMessage: FfiConverterString.INSTANCE.Read(stream),
+            @bonusName: FfiConverterString.INSTANCE.Read(stream),
+            @bonusHello: FfiConverterString.INSTANCE.Read(stream),
+            @bonusMessage: FfiConverterString.INSTANCE.Read(stream),
+            @bonusPoints: FfiConverterUInt32.INSTANCE.Read(stream),
+            @bonusSeconds: FfiConverterUInt32.INSTANCE.Read(stream)
         );
     }
 
@@ -9519,7 +9553,12 @@ class FfiConverterTypeGameSpec: FfiConverterRustBuffer<GameSpec> {
             + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@improbableThings)
             + FfiConverterString.INSTANCE.AllocationSize(value.@comboMessage)
             + FfiConverterString.INSTANCE.AllocationSize(value.@highscoreTitle)
-            + FfiConverterString.INSTANCE.AllocationSize(value.@newRecordMessage);
+            + FfiConverterString.INSTANCE.AllocationSize(value.@newRecordMessage)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@bonusName)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@bonusHello)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@bonusMessage)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@bonusPoints)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@bonusSeconds);
     }
 
     public override void Write(GameSpec value, BigEndianStream stream) {
@@ -9558,6 +9597,11 @@ class FfiConverterTypeGameSpec: FfiConverterRustBuffer<GameSpec> {
             FfiConverterString.INSTANCE.Write(value.@comboMessage, stream);
             FfiConverterString.INSTANCE.Write(value.@highscoreTitle, stream);
             FfiConverterString.INSTANCE.Write(value.@newRecordMessage, stream);
+            FfiConverterString.INSTANCE.Write(value.@bonusName, stream);
+            FfiConverterString.INSTANCE.Write(value.@bonusHello, stream);
+            FfiConverterString.INSTANCE.Write(value.@bonusMessage, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@bonusPoints, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@bonusSeconds, stream);
     }
 }
 

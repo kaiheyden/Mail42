@@ -105,6 +105,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun Root(model: AppModel, activity: MainActivity) {
+    val rootView = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.SideEffect { model.screenshot = { snapshotOf(rootView) } }
     val s = model.settings
     val systemDark = isSystemInDarkTheme()
     val dark = when (s?.themeMode) {
@@ -181,7 +183,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
                     is Screen.Compose -> ComposeScreen(model, current.draft)
                     Screen.Settings -> SettingsScreen(model)
                     Screen.AddAccount -> AddAccountScreen(model)
-                    Screen.Game -> GameScreen(demo = model.options.view, onClose = { model.back() })
+                    Screen.Game -> GameScreen(demo = model.options.view, intro = model.gameSnapshot, onIntroDone = { model.gameSnapshot = null }, onClose = { model.back() })
                     Screen.Calendar -> CalendarScreen(model)
                     Screen.BigThought -> BigThoughtScreen(model)
                     Screen.Attachments -> AttachmentsScreen(model)

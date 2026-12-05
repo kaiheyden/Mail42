@@ -368,8 +368,17 @@ class AppModel : ViewModel() {
 
     /** Das Spiel hinter der 42 gibt es nur im Panik-Modus. */
     fun openGame() {
-        if (playful) go(Screen.Game)
+        if (!playful) return
+        // Der Bildschirm zerfällt beim Übergang in Pixel, die ins Spiel gesogen werden.
+        gameSnapshot = screenshot?.invoke()
+        go(Screen.Game)
     }
+
+    /** Bild des Bildschirms vor dem Spiel (für den Pixel-Übergang). */
+    var gameSnapshot by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+
+    /** Macht ein Bild des ganzen Bildschirms (setzt die Activity). */
+    var screenshot: (() -> androidx.compose.ui.graphics.ImageBitmap?)? = null
 
     fun openMailbox(key: String) {
         endSelection()

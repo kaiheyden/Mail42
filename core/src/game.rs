@@ -94,6 +94,15 @@ pub struct GameSpec {
     pub combo_message: String,
     pub highscore_title: String,
     pub new_record_message: String,
+    /// Der Bonus-Gast: ein dickes Alien mit Rüssel, das ab und zu quer durchs Bild hüpft.
+    pub bonus_name: String,
+    /// Kommt es, steht kurz das hier da.
+    pub bonus_hello: String,
+    /// Getroffen: `{n}` = Punkte.
+    pub bonus_message: String,
+    pub bonus_points: u32,
+    /// Ungefähr alle so vielen Sekunden.
+    pub bonus_seconds: u32,
 }
 
 fn s(v: &str) -> String {
@@ -224,6 +233,11 @@ pub(crate) fn spec() -> GameSpec {
         combo_message: s("Kombo x{n}!"),
         highscore_title: s("BESTENLISTE"),
         new_record_message: s("Neuer Rekord! Bitte drei Durchschläge abheften."),
+        bonus_name: s("Rüsselrudi vom Planeten Plumps"),
+        bonus_hello: s("Böing! Rüsselrudi hüpft vorbei."),
+        bonus_message: s("Rüsselrudi getroffen! +{n}. Er nimmt es sportlich."),
+        bonus_points: 42,
+        bonus_seconds: 22,
     }
 }
 
@@ -244,6 +258,7 @@ mod tests {
         }
         assert!(!g.poem_words.is_empty() && !g.form_labels.is_empty() && !g.over_lines.is_empty());
         assert!(g.wave_message.contains("{n}"));
+        assert!(g.bonus_points > 0 && g.bonus_seconds > 0 && g.bonus_message.contains("{n}"));
         assert!(g.level_names.len() >= 4 && g.boss_every >= 2 && !g.boss_names.is_empty());
         assert!(g.boss_message.contains("{name}") && g.combo_message.contains("{n}"));
         for kind in ["spread", "rapid", "shield", "improbable"] {

@@ -11,7 +11,7 @@
             <Setter Property="Height" Value="26" />
             <Setter Property="MinHeight" Value="26" />
             <Setter Property="Padding" Value="10,0,10,0" />
-            <Setter Property="CornerRadius" Value="13" />
+            <Setter Property="CornerRadius" Value="8" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="BorderThickness" Value="1" />
         </Style>
@@ -92,6 +92,12 @@
                             ToolTipService.ToolTip="Newsletter und Werbung" Visibility="Collapsed" />
                     <Button x:Name="ChipUnread" Click="Chip_Click" Content="Ungelesen" Style="{StaticResource Chip}" Tag="unread" />
                     <Button x:Name="ChipImportant" Click="Chip_Click" Content="Wichtig" Style="{StaticResource Chip}" Tag="important" />
+                    <!-- Frei bestimmbare Filter (Werbung, Rechnungen, eigene): baut MailView.xaml.cs aus dem Kern. -->
+                    <StackPanel x:Name="CustomChips" Orientation="Horizontal" Spacing="5" />
+                    <Button x:Name="ChipEdit" Width="26" Padding="0" AutomationProperties.AutomationId="ChipEdit" AutomationProperties.Name="Filter bestimmen"
+                            Click="ChipEdit_Click" Style="{StaticResource Chip}" ToolTipService.ToolTip="Filter oben bestimmen">
+                        <FontIcon FontSize="10" Glyph="&#xE710;" />
+                    </Button>
                 </StackPanel>
                 </ScrollViewer>
                 <!-- Suche eingrenzen: nur in der Trefferliste sichtbar. -->

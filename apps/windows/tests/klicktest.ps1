@@ -1826,6 +1826,34 @@ try {
         }
     }
 
+    Test "Filter oben: eigenen Filter anlegen, er filtert die Liste, löschen" {
+        function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
+        Open-Nav "all-inboxes"
+        Click (Need (Wait-For { Find-One (ById "ChipEdit") $script:Main } 10) "Über der Liste fehlt das Plus für eigene Filter")
+        $name = Need (Wait-For { Find-One (ById "ChipNewName") } 8) "Der Dialog 'Filter oben' ist nicht aufgegangen"
+        Set-Value $name "Testfilter"
+        Set-Value (Need (Find-One (ById "ChipNewKeywords")) "Im Dialog fehlt das Feld für Stichwörter") "Rechnung"
+        Click (Need (Find-One (ById "ChipNewAdd")) "Im Dialog fehlt 'Filter anlegen'")
+        Need (Wait-For { $s = Find-One (ById "ChipEditorStatus"); if ($s -and (Name-Of $s) -like "*Testfilter*") { $true } } 8) "Der Filter wurde nicht angelegt" | Out-Null
+        Start-Sleep -Milliseconds 300
+        Save-Shot "filter-oben.png"
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Fertig"))) "Im Dialog fehlt 'Fertig'")
+        $chip = Need (Wait-For { (Find-All (ByType $Type::Button) $script:Main) | Where-Object { (Name-Of $_) -eq "Testfilter" } | Select-Object -First 1 } 10) "Der neue Filter steht nicht über der Liste"
+        $before = (Get-Rows).Count
+        Click $chip
+        Need (Wait-For { $n = (Get-Rows).Count; if ($n -gt 0 -and $n -lt $before) { $true } } 8) "Der Filter grenzt die Liste nicht ein" | Out-Null
+        foreach ($row in (Get-Rows)) { if ((Name-Of $row) -notlike "*Rechnung*") { throw "Im Filter steht eine Mail ohne 'Rechnung': $(Name-Of $row)" } }
+        Save-Shot "filter-eigener.png"
+        # Aufräumen: Filter wieder löschen, die Liste steht danach auf 'Alle'.
+        Click (Need (Find-One (ById "ChipEdit") $script:Main) "Das Plus für eigene Filter fehlt")
+        $delete = Need (Wait-For { (Find-All (ByType $Type::Button)) | Where-Object { (Name-Of $_) -like "Filter*Testfilter*löschen" } | Select-Object -First 1 } 8) "Im Dialog fehlt 'löschen' am eigenen Filter"
+        Click $delete
+        Start-Sleep -Milliseconds 400
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Fertig"))) "Im Dialog fehlt 'Fertig'")
+        Need (Wait-For { if (-not ((Find-All (ByType $Type::Button) $script:Main) | Where-Object { (Name-Of $_) -eq "Testfilter" })) { $true } } 8) "Der gelöschte Filter steht noch über der Liste" | Out-Null
+        Need (Wait-For { if ((Get-Rows).Count -ge $before) { $true } } 8) "Nach dem Löschen des Filters zeigt die Liste nicht wieder alles" | Out-Null
+    }
+
     Test "Anheften: Die Mail bleibt oben in der Liste, Lösen stellt sie zurück" {
         function Right-Click($element) {
             $r = $element.Current.BoundingRectangle

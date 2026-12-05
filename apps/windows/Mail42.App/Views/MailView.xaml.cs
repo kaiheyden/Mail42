@@ -62,7 +62,7 @@ public sealed partial class MailView : UserControl
         // Auch dann mithören, wenn die Zeile den Druck schon selbst verarbeitet hat.
         List.AddHandler(PointerPressedEvent, new PointerEventHandler(List_PointerPressed), true);
         Reader.ActionRequested += (action, anchor) => _ = RunActionAsync(action, anchor);
-        Loaded += (_, _) => UpdateChips();
+        Loaded += (_, _) => BuildChips();
         // Die Zeilen sollen beim Neuaufbau nicht einzeln hereinspringen (das wirkt wie ein Blitzen).
         List.ItemContainerTransitions = new Microsoft.UI.Xaml.Media.Animation.TransitionCollection();
     }
@@ -224,13 +224,14 @@ public sealed partial class MailView : UserControl
             "important" => _all.Where(i => i.Row.important).ToList(),
             "other" => _all.Where(i => i.Row.bulk).ToList(),
             "everything" => _all,
+            { } chip when chip.StartsWith("chip:") => _all.Where(i => i.Row.chips.Contains(chip[5..])).ToList(),
             _ => other > 0 ? _all.Where(i => !i.Row.bulk).ToList() : _all,
         };
         // Der Kern liefert die Zeilen nach Gruppen und neueste zuerst. Andere Reihenfolgen entstehen hier.
         Func<MessageItem, string> section = i => i.Row.section;
         // Nur „Fokus“ teilt in Wichtig, Datum und Newsletter. „Alle“, „Ungelesen“ und „Wichtig“ zeigen jede Mail
         // schlicht nach Datum (Heute, Gestern, Diese Woche, Früher), wie auf dem Mac und unter Android.
-        if (_filter is "everything" or "unread" or "important" && _items.Any(i => FocusSections.Contains(i.Row.section)))
+        if ((_filter is "everything" or "unread" or "important" || _filter.StartsWith("chip:")) && _items.Any(i => FocusSections.Contains(i.Row.section)))
         {
             // Angeheftete bleiben oben, darunter alles nach Datum.
             _items = _items.OrderByDescending(i => i.Pinned).ThenByDescending(i => i.Row.timestamp).ToList();
@@ -668,13 +669,104 @@ public sealed partial class MailView : UserControl
     private void UpdateChips()
     {
         var colors = ThemeService.For(ActualTheme).colors;
-        foreach (var chip in new[] { ChipEverything, ChipAll, ChipOther, ChipUnread, ChipImportant })
+        // Wie im Leitstand: der aktive Filter dunkel gefüllt, die anderen hell mit feinem Rand.
+        foreach (var chip in new[] { ChipEverything, ChipAll, ChipOther, ChipUnread, ChipImportant }.Concat(CustomChips.Children.OfType<Button>()))
         {
             var active = (string)chip.Tag == _filter;
-            chip.Background = Ui.Brush(active ? colors.surfaceStrong : colors.list);
-            chip.BorderBrush = Ui.Brush(active ? colors.surfaceStrong : colors.separator);
-            chip.Foreground = Ui.Brush(active ? colors.textPrimary : colors.textSecondary);
+            chip.Background = Ui.Brush(active ? colors.textPrimary : colors.list);
+            chip.BorderBrush = Ui.Brush(active ? colors.textPrimary : colors.separator);
+            chip.Foreground = Ui.Brush(active ? colors.list : colors.textPrimary);
             chip.FontWeight = Ui.Weight(active);
+        }
+        ChipEdit.Background = Ui.Brush(colors.list);
+        ChipEdit.BorderBrush = Ui.Brush(colors.separator);
+        ChipEdit.Foreground = Ui.Brush(colors.textSecondary);
+    }
+
+    // ---------- Frei bestimmbare Filter über der Liste ----------
+
+    private List<ListChip> _chips = new();
+
+    /// <summary>Die Filter aus dem Kern über die Liste setzen. „Ungelesen“ und „Wichtig“ haben feste Knöpfe.</summary>
+    private void BuildChips()
+    {
+        try
+        {
+            _chips = AppCore.Engine.ListChips();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Filter: " + ex.Message);
+            _chips = new();
+        }
+        ChipUnread.Visibility = Ui.Visible(_chips.FirstOrDefault(c => c.id == "unread")?.visible ?? true);
+        ChipImportant.Visibility = Ui.Visible(_chips.FirstOrDefault(c => c.id == "important")?.visible ?? true);
+        CustomChips.Children.Clear();
+        foreach (var chip in _chips.Where(c => c.visible && c.id is not ("unread" or "important")))
+        {
+            var button = new Button { Content = chip.name, Tag = "chip:" + chip.id, Style = (Style)Resources["Chip"] };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(button, "Chip_" + chip.id);
+            button.Click += Chip_Click;
+            CustomChips.Children.Add(button);
+        }
+        var shown = _filter switch
+        {
+            "unread" => ChipUnread.Visibility == Visibility.Visible,
+            "important" => ChipImportant.Visibility == Visibility.Visible,
+            { } f when f.StartsWith("chip:") => _chips.Any(c => c.visible && "chip:" + c.id == f),
+            _ => true,
+        };
+        if (!shown) _filter = "everything";
+        UpdateChips();
+    }
+
+    private async void ChipEdit_Click(object sender, RoutedEventArgs e)
+    {
+        if (await ChipEditor.ShowAsync(XamlRoot, ActualTheme))
+        {
+            BuildChips();
+            await RefreshAsync(rebuild: true);
+        }
+    }
+
+    /// <summary>Rechtsklick-Menü: den Absender der Mails in einen Filter aufnehmen oder dort nicht mehr zeigen.</summary>
+    private void AddChipMenu(MenuFlyout menu, List<MessageItem> items)
+    {
+        var own = _chips.Where(c => c.id is not ("unread" or "important")).ToList();
+        if (own.Count == 0) return;
+        var into = new MenuFlyoutSubItem { Text = "In Filter aufnehmen", Icon = new FontIcon { Glyph = "\uE71C" } };
+        foreach (var chip in own)
+        {
+            var entry = new MenuFlyoutItem { Text = chip.name };
+            entry.Click += (_, _) => _ = ChipSendersAsync(chip, items, true);
+            into.Items.Add(entry);
+        }
+        menu.Items.Add(into);
+        if (_filter.StartsWith("chip:") && own.FirstOrDefault(c => "chip:" + c.id == _filter) is { } current)
+        {
+            var remove = new MenuFlyoutItem { Text = $"Nicht mehr in „{current.name}“", Icon = new FontIcon { Glyph = "\uE8D9" } };
+            remove.Click += (_, _) => _ = ChipSendersAsync(current, items, false);
+            menu.Items.Add(remove);
+        }
+    }
+
+    private async Task ChipSendersAsync(ListChip chip, List<MessageItem> items, bool include)
+    {
+        try
+        {
+            var kept = new List<string>();
+            foreach (var email in items.Select(i => i.Row.senderEmail).Where(a => a.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                kept.Add(await AppCore.Run(en => en.ChipSender(chip.id, email, include)));
+            }
+            BuildChips();
+            await RefreshAsync(rebuild: true);
+            var what = string.Join(", ", kept.Where(k => k.Length > 0).Distinct());
+            if (what.Length > 0) App.Window?.ShowMessage(include ? $"„{chip.name}“ zeigt jetzt auch {what}." : $"„{chip.name}“ zeigt {what} nicht mehr.");
+        }
+        catch (Exception ex)
+        {
+            App.Window?.ShowMessage(ex.Message);
         }
     }
 
@@ -1090,6 +1182,7 @@ public sealed partial class MailView : UserControl
             Add(items.Any(i => i.Unread) ? "Als gelesen markieren" : "Als ungelesen markieren", items.Any(i => i.Unread) ? "\uE8C3" : "\uE715", "toggle-read");
             Add(items.Any(i => !i.Flagged) ? "Markieren" : "Markierung entfernen", "\uE7C1", "toggle-flag");
             Add(items.Any(i => !i.Pinned) ? "Anheften" : "Lösen", items.Any(i => !i.Pinned) ? "\uE718" : "\uE77A", "toggle-pin");
+            AddChipMenu(menu, items);
             menu.Items.Add(new MenuFlyoutSeparator());
             Add("Archivieren", "\uE7B8", "archive");
             Add(_key == "smart:snoozed" ? "Jetzt zurückholen" : "Zurückstellen", "\uE823", "snooze");

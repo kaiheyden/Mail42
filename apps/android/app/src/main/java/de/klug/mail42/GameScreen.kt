@@ -221,6 +221,7 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
     var hopper: Hopper? = null
         private set
     private var hopperTimer = 0.0
+    private var cannonTimer = 0.0
 
     /** Wohin der Finger das Schiff zieht (null = kein Finger auf dem Feld). */
     var target: Double? = null
@@ -278,6 +279,7 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
         towelTimer = spec.towelSeconds.toDouble()
         hopper = null
         hopperTimer = spec.bonusSeconds.toDouble() * 0.6
+        cannonTimer = spec.cannonsSeconds.toDouble() * 0.5
         px = width / 2
         nextLevel()
     }
@@ -288,7 +290,7 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
         level = toLevel - 1
         nextLevel()
         lives = 5
-        active["spread"] = 30.0
+        active["cannons"] = 30.0
         active["shield"] = 30.0
         if (crazy) active["improbable"] = 30.0
         fireHeld = true
@@ -420,12 +422,15 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
         cooldown -= dt
         val rapid = has("rapid")
         val fire = target != null || fireQueued || fireHeld
-        if (fire && cooldown <= 0 && shots.size < (if (rapid) 14 else 4)) {
+        if (fire && cooldown <= 0 && shots.size < (if (rapid) 18 else 9)) {
             fireQueued = false
-            cooldown = if (rapid) 0.1 else 0.26
-            if (has("spread")) {
-                for (vx in listOf(-170.0, 0.0, 170.0)) shots.add(Shot(px, playerY - 26, vx))
-            } else shots.add(Shot(px, playerY - 26))
+            cooldown = if (rapid) 0.08 else 0.17
+            val xs = if (has("cannons")) listOf(px - 24, px, px + 24) else listOf(px)
+            for (x in xs) {
+                if (has("spread")) {
+                    for (vx in listOf(-170.0, 0.0, 170.0)) shots.add(Shot(x, playerY - 26, vx))
+                } else shots.add(Shot(x, playerY - (if (x == px) 26 else 14)))
+            }
             audio.play("shoot")
         }
 
@@ -565,6 +570,16 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
         }
 
         updateHopper(dt)
+
+        // Kanonen-Extra: fällt ab und zu von oben, auch ohne dass man etwas trifft.
+        cannonTimer -= dt
+        if (cannonTimer <= 0) {
+            cannonTimer = spec.cannonsSeconds.toDouble() * (0.8 + Random.nextDouble(0.4))
+            spec.powerUps.firstOrNull { it.kind == "cannons" }?.let { p ->
+                val x = 60 + Random.nextDouble(width - 120)
+                drops.add(Drop(Look.Power(p), 30.0, 30.0, 110.0, 30.0).apply { baseX = x; this.x = x; y = -20.0 })
+            }
+        }
 
         // Handtuch
         towelTimer -= dt
@@ -1157,6 +1172,15 @@ private fun DrawScope.drawField(m: GameModel, measurer: TextMeasurer) {
         if (m.mode == GameModel.Mode.PLAYING) {
             val blink = m.invulnerable > 0 && (m.time * 10).toInt() % 2 == 0
             val shipO = Offset((m.px - GameModel.SHIP_W / 2).toFloat(), (m.playerY - GameModel.SHIP_H / 2).toFloat())
+            if (m.has("cannons")) {
+                // Zwei kleine Kanonen links und rechts am Schiff.
+                val a = if (blink) 0.35f else 1f
+                for (dx in listOf(-24f, 24f)) {
+                    val cx = m.px.toFloat() + dx; val cy = m.playerY.toFloat()
+                    drawRoundRect(Color(0xFF5BD1FF), Offset(cx - 5f, cy - 14f), Size(10f, 22f), CornerRadius(3f), alpha = a)
+                    drawRoundRect(textColor, Offset(cx - 2f, cy - 20f), Size(4f, 8f), CornerRadius(1.5f), alpha = a)
+                }
+            }
             ship(shipO, if (blink) 0.35f else 1f, m.time)
             if (m.has("shield")) {
                 val pulse = (0.5 + 0.3 * sin(m.time * 8)).toFloat()

@@ -32,7 +32,8 @@ pub struct GameSound {
 /// Ein Extra, das getroffene Gegner manchmal fallen lassen.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct GamePowerUp {
-    /// `spread` (Fächer), `rapid` (Dauerfeuer), `shield` (Schutz), `improbable` (alles wird verrückt).
+    /// `cannons` (links und rechts je eine Kanone dazu), `spread` (Fächer), `rapid` (Dauerfeuer),
+    /// `shield` (Schutz), `improbable` (alles wird verrückt).
     pub kind: String,
     pub name: String,
     /// Kurzer Spruch beim Einsammeln.
@@ -103,6 +104,8 @@ pub struct GameSpec {
     pub bonus_points: u32,
     /// Ungefähr alle so vielen Sekunden.
     pub bonus_seconds: u32,
+    /// So oft (Sekunden) fällt das Kanonen-Extra von oben ins Bild, auch ohne Treffer.
+    pub cannons_seconds: u32,
 }
 
 fn s(v: &str) -> String {
@@ -195,6 +198,13 @@ pub(crate) fn spec() -> GameSpec {
         boss_down_message: s("Bescheid zugestellt. Widerspruch zwecklos."),
         power_ups: vec![
             GamePowerUp {
+                kind: s("cannons"),
+                name: s("Kanonen vom Amt"),
+                message: s("Zwei Kanonen dazu! Links, Mitte, rechts: genehmigt."),
+                color: s("#5BD1FF"),
+                seconds: 14,
+            },
+            GamePowerUp {
                 kind: s("spread"),
                 name: s("Dreifachstempel"),
                 message: s("Dreifachstempel! In dreifacher Ausfertigung."),
@@ -238,6 +248,7 @@ pub(crate) fn spec() -> GameSpec {
         bonus_message: s("Rüsselrudi getroffen! +{n}. Er nimmt es sportlich."),
         bonus_points: 42,
         bonus_seconds: 22,
+        cannons_seconds: 20,
     }
 }
 
@@ -261,7 +272,7 @@ mod tests {
         assert!(g.bonus_points > 0 && g.bonus_seconds > 0 && g.bonus_message.contains("{n}"));
         assert!(g.level_names.len() >= 4 && g.boss_every >= 2 && !g.boss_names.is_empty());
         assert!(g.boss_message.contains("{name}") && g.combo_message.contains("{n}"));
-        for kind in ["spread", "rapid", "shield", "improbable"] {
+        for kind in ["cannons", "spread", "rapid", "shield", "improbable"] {
             assert!(g.power_ups.iter().any(|p| p.kind == kind && p.seconds > 0));
         }
     }

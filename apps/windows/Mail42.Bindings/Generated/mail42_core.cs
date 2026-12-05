@@ -9198,7 +9198,8 @@ class FfiConverterTypeGameEnemy: FfiConverterRustBuffer<GameEnemy> {
 /// Ein Extra, das getroffene Gegner manchmal fallen lassen.
 /// </summary>
 /// <param name="kind">
-/// `spread` (Fächer), `rapid` (Dauerfeuer), `shield` (Schutz), `improbable` (alles wird verrückt).
+/// `cannons` (links und rechts je eine Kanone dazu), `spread` (Fächer), `rapid` (Dauerfeuer),
+/// `shield` (Schutz), `improbable` (alles wird verrückt).
 /// </param>
 /// <param name="message">
 /// Kurzer Spruch beim Einsammeln.
@@ -9208,7 +9209,8 @@ class FfiConverterTypeGameEnemy: FfiConverterRustBuffer<GameEnemy> {
 /// </param>
 public record GamePowerUp (
     /// <summary>
-    /// `spread` (Fächer), `rapid` (Dauerfeuer), `shield` (Schutz), `improbable` (alles wird verrückt).
+    /// `cannons` (links und rechts je eine Kanone dazu), `spread` (Fächer), `rapid` (Dauerfeuer),
+    /// `shield` (Schutz), `improbable` (alles wird verrückt).
     /// </summary>
     string @kind, 
     string @name, 
@@ -9371,6 +9373,9 @@ class FfiConverterTypeGameSound: FfiConverterRustBuffer<GameSound> {
 /// <param name="bonus_seconds">
 /// Ungefähr alle so vielen Sekunden.
 /// </param>
+/// <param name="cannons_seconds">
+/// So oft (Sekunden) fällt das Kanonen-Extra von oben ins Bild, auch ohne Treffer.
+/// </param>
 public record GameSpec (
     string @title, 
     string @subtitle, 
@@ -9465,7 +9470,11 @@ public record GameSpec (
     /// <summary>
     /// Ungefähr alle so vielen Sekunden.
     /// </summary>
-    uint @bonusSeconds
+    uint @bonusSeconds, 
+    /// <summary>
+    /// So oft (Sekunden) fällt das Kanonen-Extra von oben ins Bild, auch ohne Treffer.
+    /// </summary>
+    uint @cannonsSeconds
 ) {
 }
 
@@ -9513,7 +9522,8 @@ class FfiConverterTypeGameSpec: FfiConverterRustBuffer<GameSpec> {
             @bonusHello: FfiConverterString.INSTANCE.Read(stream),
             @bonusMessage: FfiConverterString.INSTANCE.Read(stream),
             @bonusPoints: FfiConverterUInt32.INSTANCE.Read(stream),
-            @bonusSeconds: FfiConverterUInt32.INSTANCE.Read(stream)
+            @bonusSeconds: FfiConverterUInt32.INSTANCE.Read(stream),
+            @cannonsSeconds: FfiConverterUInt32.INSTANCE.Read(stream)
         );
     }
 
@@ -9558,7 +9568,8 @@ class FfiConverterTypeGameSpec: FfiConverterRustBuffer<GameSpec> {
             + FfiConverterString.INSTANCE.AllocationSize(value.@bonusHello)
             + FfiConverterString.INSTANCE.AllocationSize(value.@bonusMessage)
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.@bonusPoints)
-            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@bonusSeconds);
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@bonusSeconds)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@cannonsSeconds);
     }
 
     public override void Write(GameSpec value, BigEndianStream stream) {
@@ -9602,6 +9613,7 @@ class FfiConverterTypeGameSpec: FfiConverterRustBuffer<GameSpec> {
             FfiConverterString.INSTANCE.Write(value.@bonusMessage, stream);
             FfiConverterUInt32.INSTANCE.Write(value.@bonusPoints, stream);
             FfiConverterUInt32.INSTANCE.Write(value.@bonusSeconds, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@cannonsSeconds, stream);
     }
 }
 

@@ -209,7 +209,7 @@ fun MailListScreen(model: AppModel) {
                     } else {
                         // Einmal für die ganze Liste statt einer eigenen Animation in jeder Zeile.
                         val lead = androidx.compose.animation.core.animateDpAsState(
-                            if (model.selecting) 44.dp else 26.dp, androidx.compose.animation.core.tween(Motion.MS), label = "markieren",
+                            if (model.selecting) 46.dp else 32.dp, androidx.compose.animation.core.tween(Motion.MS), label = "markieren",
                         )
                         LazyColumn(Modifier.fillMaxSize()) {
                             item(key = "bedienung", contentType = "bedienung") {
@@ -220,19 +220,20 @@ fun MailListScreen(model: AppModel) {
                             var lastSection = ""
                             for (row in rows) {
                                 // Dünner, dezenter Strich zwischen zwei Mails derselben Gruppe, eingerückt bis zum Text.
-                                val divider = row.section == lastSection
+                                val divider = row.section == lastSection || (row.section in NO_HEADER && lastSection in NO_HEADER && lastSection.isNotEmpty())
                                 // Angeheftete Mails sind normale Zeilen mit Nadel, ohne eigenen grauen Block.
-                                if (row.section != lastSection && row.section.isNotEmpty() && row.section != "Angeheftet") {
+                                // Wie im Leitstand ohne Datums-Überschriften („Heute“, „Gestern“ …); echte Bereiche bleiben.
+                                if (row.section != lastSection && row.section.isNotEmpty() && row.section !in NO_HEADER) {
                                     val title = row.section
                                     item(key = "s-$title-${row.id}", contentType = "abschnitt") {
-                                        Caps(title, modifier = Modifier.padding(start = 26.dp, top = 16.dp, bottom = 6.dp), color = p.text3)
+                                        Caps(title, modifier = Modifier.padding(start = 32.dp, top = 16.dp, bottom = 6.dp), color = p.text3)
                                     }
                                 }
                                 lastSection = row.section
                                 item(key = row.id, contentType = "mail") {
                                     Column {
-                                        // Wie im Leitstand: feine Haarlinie über die ganze Breite.
-                                        if (divider) Box(Modifier.fillMaxWidth().height(1.dp).background(p.separator))
+                                        // Wie im Leitstand: feine Haarlinie mit Rand links und rechts.
+                                        if (divider) Box(Modifier.fillMaxWidth().background(p.list).padding(horizontal = 16.dp).height(1.dp).background(p.separator))
                                         SwipeRow(model, row, lead)
                                     }
                                 }
@@ -353,6 +354,9 @@ fun ProviderMark(account: Account?, size: Dp = 26.dp) {
 }
 
 /** Ein einzelner kräftiger Buchstabe als Zeichen, ohne Kreis. */
+/** Abschnitte, die keine eigene Überschrift bekommen (Datum wie im Leitstand nur rechts in der Zeile). */
+private val NO_HEADER = setOf("Angeheftet", "Heute", "Gestern", "Diese Woche", "Früher")
+
 /** Graue Platzhalter in Form der Mailzeilen, über die ein sanfter Lichtschimmer läuft (ruhig in „Seriös“). */
 @Composable
 fun PlaceholderRows(count: Int = 7) {
@@ -371,7 +375,7 @@ fun PlaceholderRows(count: Int = 7) {
     Column {
         repeat(count) { i ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(p.separator))
-            Column(Modifier.fillMaxWidth().padding(start = 26.dp, end = 20.dp, top = 15.dp, bottom = 15.dp)) {
+            Column(Modifier.fillMaxWidth().padding(start = 32.dp, end = 20.dp, top = 15.dp, bottom = 15.dp)) {
                 val widths = listOf(0.42f, 0.7f, 0.9f)
                 widths.forEachIndexed { j, w ->
                     Box(
@@ -616,13 +620,14 @@ private fun FilterRow(model: AppModel) {
         for ((f, title) in chips) {
             val on = model.filter == f || (other == 0 && f == ListFilter.EVERYTHING && model.filter in setOf(ListFilter.ALL, ListFilter.OTHER))
             Box(
-                Modifier.height(32.dp).clip(RoundedCornerShape(50))
-                    .background(if (on) p.selection else Color.Transparent)
-                    .border(1.dp, if (on) Color.Transparent else p.separator, RoundedCornerShape(50))
+                // Wie im Leitstand: eckiger, der aktive Filter schwarz gefüllt, die anderen weiß mit feinem Rand.
+                Modifier.height(34.dp).clip(RoundedCornerShape(9.dp))
+                    .background(if (on) p.text else p.card)
+                    .border(1.dp, if (on) Color.Transparent else p.separator, RoundedCornerShape(9.dp))
                     .clickable { model.filter = f }
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 13.dp),
                 contentAlignment = Alignment.Center,
-            ) { T(title, size = 13.5f, weight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) p.text else p.text2) }
+            ) { T(title, size = 14f, weight = FontWeight.Medium, color = if (on) p.list else p.text) }
         }
     }
 }
@@ -738,7 +743,7 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
     val density = model.settings?.density ?: Density.COMFORTABLE
     val compact = density == Density.COMPACT
     val medium = density == Density.MEDIUM
-    val pad = when (density) { Density.COMPACT -> 8.dp; Density.MEDIUM -> 10.dp; Density.COMFORTABLE -> 13.dp }
+    val pad = when (density) { Density.COMPACT -> 8.dp; Density.MEDIUM -> 11.dp; Density.COMFORTABLE -> 13.dp }
     Row(
         Modifier
             .fillMaxWidth()
@@ -761,8 +766,8 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
                 .then(if (model.selecting) Modifier.clickable { model.toggleSelect(row.id) } else Modifier),
             contentAlignment = Alignment.TopCenter,
         ) {
-            if (lead > 30.dp) {
-                TowelMark(checked = selected, modifier = Modifier.padding(top = 3.dp).alpha(((lead - 26.dp) / 18.dp).coerceIn(0f, 1f)))
+            if (lead > 36.dp) {
+                TowelMark(checked = selected, modifier = Modifier.padding(top = 3.dp).alpha(((lead - 32.dp) / 14.dp).coerceIn(0f, 1f)))
             } else if (row.unread) {
                 Box(Modifier.padding(top = 7.dp).size(8.dp).clip(CircleShape).background(p.unread))
             }
@@ -795,9 +800,9 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
                 )
                 if (workLabel(row).isNotEmpty()) Row(Modifier.padding(top = 4.dp)) { WorkBadge(row) }
             } else {
-                T(row.subject, size = 14.5f, weight = FontWeight.Normal, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
-                // Mittel: eine Zeile Vorschau statt zwei, etwas weniger Luft.
-                if (row.preview.isNotEmpty()) T(row.preview, size = 13.5f, color = p.text2, maxLines = if (medium) 1 else 2, lineHeight = 18.5.sp, modifier = Modifier.padding(top = if (medium) 2.dp else 3.dp))
+                T(row.subject, size = 14.5f, weight = FontWeight.Normal, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+                // Wie im Leitstand bis zu zwei Zeilen Vorschau, eng gesetzt.
+                if (row.preview.isNotEmpty()) T(row.preview, size = 13.5f, color = p.text2, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
                 if (row.categories.isNotEmpty() || workLabel(row).isNotEmpty()) {
                     Row(Modifier.padding(top = if (medium) 4.dp else 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         WorkBadge(row)

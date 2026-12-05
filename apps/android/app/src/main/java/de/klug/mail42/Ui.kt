@@ -182,7 +182,8 @@ val LocalPlayful = androidx.compose.runtime.compositionLocalOf { true }
 @Composable
 fun M42Theme(palette: Palette, content: @Composable () -> Unit) {
     // Ohne feste Farbe: Material-Bausteine (Knöpfe, Meldungen) setzen ihre eigene Textfarbe.
-    val base = TextStyle(fontFamily = Fonts.ui)
+    // Normale Laufweite wie im Leitstand: Material gibt Fließtext sonst 0,5 sp Sperrung mit (wirkte „gesperrt“).
+    val base = TextStyle(fontFamily = Fonts.ui, letterSpacing = 0.sp)
     MaterialTheme(
         colorScheme = palette.colorScheme(),
         typography = MaterialTheme.typography.let { t ->
@@ -242,8 +243,9 @@ fun T(
         fontSize = (TypeScale.snap(size, family) * P.scale).sp,
         fontWeight = weight,
         fontFamily = family,
-        letterSpacing = spacing,
-        lineHeight = lineHeight,
+        // Ohne Angabe: normale Laufweite und enge Zeilenhöhe wie im Leitstand (nicht die 24 sp von Material).
+        letterSpacing = if (spacing == TextUnit.Unspecified) 0.sp else spacing,
+        lineHeight = if (lineHeight == TextUnit.Unspecified) (TypeScale.snap(size, family) * P.scale * 1.32f).sp else lineHeight,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         textAlign = align,

@@ -155,6 +155,7 @@ impl Client {
         let tls = native_tls::TlsConnector::new()
             .map_err(|e| Mail42Error::Connection(format!("Verschlüsselung: {e}")))?;
         let agent = ureq::AgentBuilder::new()
+            .user_agent(crate::USER_AGENT)
             .tls_connector(Arc::new(tls))
             .timeout_connect(Duration::from_secs(15))
             .timeout(Duration::from_secs(90))

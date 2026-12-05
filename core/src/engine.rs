@@ -5972,8 +5972,9 @@ mod tests {
             focus.count
         );
         assert!(focus.cards.len() <= 6);
-        assert_eq!(home.widgets.len(), 9);
+        assert_eq!(home.widgets.len(), 10);
         assert!(home.widgets.iter().any(|w| w.kind == "calendar"));
+        assert!(home.widgets.iter().any(|w| w.kind == "news"));
         assert_eq!(home.available.len(), 2);
         assert!(!focus.faces.is_empty() && !focus.people.is_empty());
         e.set_home_tile_image("drafts".into(), "C:\\Bilder\\stift.png".into())
@@ -6623,13 +6624,13 @@ mod tests {
         assert_eq!(home.widgets[0].size, HomeSize::Medium);
         assert!(home.widgets[0].cards.len() <= 3);
         assert!(home.widgets[1].cards.is_empty());
-        assert_eq!(home.available.len(), 9);
+        assert_eq!(home.available.len(), 10);
 
         // Auch eine leere Seite bleibt leer, bis man zurücksetzt.
         e.set_home_layout(vec![]).unwrap();
         assert!(e.home(false).unwrap().widgets.is_empty());
         e.reset_home_layout().unwrap();
-        assert_eq!(e.home(false).unwrap().widgets.len(), 9);
+        assert_eq!(e.home(false).unwrap().widgets.len(), 10);
     }
 
     #[test]

@@ -8,6 +8,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.text.withStyle
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -412,16 +414,10 @@ private fun Tile(model: AppModel, w: HomeWidget, modifier: Modifier, editing: Bo
         modifier.height(height).graphicsLayer { rotationZ = wobble }.clip(shape).background(p.card)
             .border(if (highlight) 2.dp else 1.dp, if (highlight) p.brand else if (editing) p.brand.copy(alpha = 0.45f) else p.separator, shape).clickable(onClick = onClick),
     ) {
-        if (large) {
-            // Das rote Leuchten oben rechts, wie im Leitstand
-            Canvas(Modifier.fillMaxSize()) {
-                drawCircle(
-                    Brush.radialGradient(listOf(p.brandGlow, Color.Transparent), Offset(size.width * 0.82f, size.height * 0.12f), size.height * 0.6f),
-                    radius = size.height * 0.6f, center = Offset(size.width * 0.82f, size.height * 0.12f),
-                )
-            }
-        }
+        // Der Halo oben rechts wie im Leitstand, aber in Orange: taucht ab und zu auf und pulsiert sanft.
+        if (large || w.kind == "news") OrangeHalo(Modifier.fillMaxSize(), phase = if (w.kind == "news") 0.5f else 0f)
         if (w.kind == "calendar") { CalendarTile(model, w); return@Box }
+        if (w.kind == "news") { NewsTile(model, w); return@Box }
         Column(Modifier.fillMaxSize().padding(16.dp)) {
             Caps(w.title)
             Spacer(Modifier.weight(1f))
@@ -446,6 +442,101 @@ private fun Tile(model: AppModel, w: HomeWidget, modifier: Modifier, editing: Bo
                     }
                     T(w.people, size = 12.5f, color = p.text2, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Weicher oranger Schein in der oberen rechten Ecke (Vorlage: das rote Glühen im Leitstand). Er taucht alle
+ * paar Sekunden auf, atmet kurz und verschwindet wieder. Im Modus „Seriös“ steht er still und ganz leise da.
+ * Gezeichnet wird nur in der Zeichenphase, die Kachel selbst wird dafür nicht neu aufgebaut.
+ */
+@Composable
+fun OrangeHalo(modifier: Modifier, phase: Float = 0f) {
+    val orange = hex("#FF8A1F")
+    val playful = LocalPlayful.current
+    val level = if (playful) {
+        val t = rememberInfiniteTransition(label = "halo")
+        t.animateFloat(
+            0f, 1f,
+            infiniteRepeatable(
+                androidx.compose.animation.core.keyframes {
+                    durationMillis = 9000
+                    0f at 0
+                    0f at 1200
+                    1f at 4200 using FastOutSlowInEasing
+                    0.8f at 5200
+                    0f at 8400 using androidx.compose.animation.core.LinearOutSlowInEasing
+                },
+                initialStartOffset = androidx.compose.animation.core.StartOffset((phase * 9000).toInt()),
+            ),
+            label = "atmen",
+        )
+    } else null
+    Canvas(modifier) {
+        val a = level?.value ?: 0.35f
+        if (a <= 0.01f) return@Canvas
+        val c = Offset(size.width * 0.86f, size.height * 0.08f)
+        val r = minOf(size.height * 0.95f, size.width * 0.55f)
+        drawCircle(
+            Brush.radialGradient(listOf(orange.copy(alpha = 0.24f * a), orange.copy(alpha = 0.08f * a), Color.Transparent), c, r),
+            radius = r, center = c,
+        )
+    }
+}
+
+/**
+ * „Neu und wichtig“ wie im Leitstand: oben „KONTO · NEU & WICHTIG“ mit Punkten zum Blättern je Konto,
+ * darunter ein paar Zeilen mit Konto-Zeichen, Absender fett, Betreff und Uhrzeit. Antippen öffnet die Mail.
+ */
+@Composable
+private fun NewsTile(model: AppModel, w: HomeWidget) {
+    val p = P
+    // Seiten: erst alle zusammen, dann je Konto, das gerade etwas Neues hat.
+    val withNews = model.accounts.filter { a -> w.cards.any { it.accountId == a.id } }
+    val pages: List<de.klug.mail42.core.Account?> = if (withNews.size > 1) listOf(null) + withNews else withNews.ifEmpty { listOf(null) }
+    var page by remember(pages.size) { mutableStateOf(0) }
+    val account = pages.getOrNull(page)
+    val cards = w.cards.filter { account == null || it.accountId == account.id }
+    val rows = if (w.size == HomeSize.LARGE) 4 else 2
+    Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(24.dp)) {
+            val label = (account?.label ?: if (withNews.size == 1) withNews[0].label else "")
+            Caps(if (label.isEmpty()) "Neu & wichtig" else "$label · Neu & wichtig", modifier = Modifier.weight(1f))
+            if (pages.size > 1) {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    pages.indices.forEach { i ->
+                        Box(
+                            Modifier.size(18.dp).clip(CircleShape).clickable { page = i },
+                            contentAlignment = Alignment.Center,
+                        ) { Box(Modifier.size(6.dp).clip(CircleShape).background(if (i == page) p.text else p.text3.copy(alpha = 0.5f))) }
+                    }
+                }
+            }
+        }
+        if (cards.isEmpty()) {
+            Spacer(Modifier.weight(1f))
+            T(w.emptyText, size = 13.5f, color = p.text2, maxLines = 1)
+            Spacer(Modifier.weight(1f))
+            return@Column
+        }
+        cards.take(rows).forEach { c ->
+            Box(Modifier.fillMaxWidth().height(0.7.dp).background(p.separator))
+            Row(
+                Modifier.fillMaxWidth().height(37.dp).clickable { model.go(Screen.Reader(c.messageId)) },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ProviderMark(model.accounts.firstOrNull { it.id == c.accountId }, 20.dp)
+                val line = androidx.compose.ui.text.buildAnnotatedString {
+                    withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold, color = p.text)) { append(c.sender) }
+                    withStyle(androidx.compose.ui.text.SpanStyle(color = p.text2)) { append("  ·  " + c.title) }
+                }
+                androidx.compose.material3.Text(
+                    line, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    fontFamily = Fonts.ui, fontSize = (14f * p.scale).sp, modifier = Modifier.weight(1f).padding(start = 10.dp),
+                )
+                T(c.time, size = 12.5f, color = p.text3, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
             }
         }
     }

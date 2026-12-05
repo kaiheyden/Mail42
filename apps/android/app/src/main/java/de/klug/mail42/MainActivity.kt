@@ -32,6 +32,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -121,7 +122,8 @@ private fun Root(model: AppModel, activity: MainActivity) {
     }
     val screen = model.screen
     // Die Startseite ist wie im Leitstand dunkel, wenn so eingestellt.
-    val screenDark = dark || (screen is Screen.Home && s?.homeDark == true) || screen is Screen.Intro || screen is Screen.Game || screen is Screen.BigThought
+    fun darkFor(sc: Screen?) = dark || (sc is Screen.Home && s?.homeDark == true) || sc is Screen.Intro || sc is Screen.Game || sc is Screen.BigThought
+    val screenDark = darkFor(screen)
     val palette = if (screenDark) palettes.second else palettes.first
 
     SideEffect {
@@ -153,7 +155,10 @@ private fun Root(model: AppModel, activity: MainActivity) {
 
     M42Theme(palette) {
         CompositionLocalProvider(LocalPlayful provides model.playful) {
-        Box(Modifier.fillMaxSize().background(if (screen is Screen.Intro) hex("#04060D") else palette.background)) {
+        val behind by androidx.compose.animation.animateColorAsState(
+            if (screen is Screen.Intro) hex("#04060D") else palette.background, tween(320), label = "grund",
+        )
+        Box(Modifier.fillMaxSize().background(behind)) {
             AnimatedContent(
                 targetState = screen,
                 transitionSpec = {
@@ -167,12 +172,21 @@ private fun Root(model: AppModel, activity: MainActivity) {
                             (slideOutHorizontally(ease) { -it / 8 } + fadeOut(tween(260)))
                         closing -> (slideInHorizontally(ease) { -it / 8 } + fadeIn(tween(260, easing = FastOutSlowInEasing))) togetherWith
                             (slideOutHorizontally(ease) { it / 3 } + fadeOut(tween(220)))
-                        else -> fadeIn(tween(220)) togetherWith fadeOut(tween(160))
+                        // Startseite und Postfach: weich überblenden, die neue Seite wächst kaum merklich heran.
+                        else -> (fadeIn(tween(320, delayMillis = 40, easing = FastOutSlowInEasing)) +
+                            androidx.compose.animation.scaleIn(tween(360, easing = FastOutSlowInEasing), initialScale = 0.97f)) togetherWith
+                            (fadeOut(tween(240, easing = FastOutSlowInEasing)) +
+                                androidx.compose.animation.scaleOut(tween(300, easing = FastOutSlowInEasing), targetScale = 1.02f))
                     }
                 },
                 contentKey = { it?.let { s -> s::class } },
                 label = "ansicht",
             ) { current ->
+                // Jede Seite behält während des Übergangs ihre eigenen Farben: Die dunkle Startseite wird beim
+                // Ausblenden nicht schlagartig hell (das wirkte abrupt).
+                val own = if (darkFor(current)) palettes.second else palettes.first
+                M42Theme(own) {
+                Box(Modifier.fillMaxSize().background(if (current is Screen.Intro || current == null) hex("#04060D") else own.background)) {
                 when (current) {
                     null -> Box(Modifier.fillMaxSize().background(hex("#04060D")))
                     Screen.Intro -> IntroScreen(onStart = { model.finishIntro() }, onGame = { model.openGame() })
@@ -188,6 +202,8 @@ private fun Root(model: AppModel, activity: MainActivity) {
                     Screen.BigThought -> BigThoughtScreen(model)
                     Screen.Attachments -> AttachmentsScreen(model)
                     is Screen.Event -> EventScreen(model, current.draft, current.hintMessage)
+                }
+                }
                 }
             }
             SnackbarHost(

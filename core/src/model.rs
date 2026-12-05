@@ -419,6 +419,8 @@ pub struct SyncReport {
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct HomeCard {
     pub message_id: i64,
+    /// Konto der Mail (für das kleine Konto-Zeichen und das Blättern je Konto).
+    pub account_id: i64,
     pub sender: String,
     pub time: String,
     pub title: String,

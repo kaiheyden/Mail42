@@ -9817,11 +9817,18 @@ class FfiConverterTypeGameSpec: FfiConverterRustBuffer<GameSpec> {
 /// <summary>
 /// Eine Karte in einer Spalte der Startseite: eine Mail, die etwas von dir will.
 /// </summary>
+/// <param name="account_id">
+/// Konto der Mail (für das kleine Konto-Zeichen und das Blättern je Konto).
+/// </param>
 /// <param name="line">
 /// Ein bis zwei Zeilen Inhalt.
 /// </param>
 public record HomeCard (
     long @messageId, 
+    /// <summary>
+    /// Konto der Mail (für das kleine Konto-Zeichen und das Blättern je Konto).
+    /// </summary>
+    long @accountId, 
     string @sender, 
     string @time, 
     string @title, 
@@ -9838,6 +9845,7 @@ class FfiConverterTypeHomeCard: FfiConverterRustBuffer<HomeCard> {
     public override HomeCard Read(BigEndianStream stream) {
         return new HomeCard(
             @messageId: FfiConverterInt64.INSTANCE.Read(stream),
+            @accountId: FfiConverterInt64.INSTANCE.Read(stream),
             @sender: FfiConverterString.INSTANCE.Read(stream),
             @time: FfiConverterString.INSTANCE.Read(stream),
             @title: FfiConverterString.INSTANCE.Read(stream),
@@ -9848,6 +9856,7 @@ class FfiConverterTypeHomeCard: FfiConverterRustBuffer<HomeCard> {
     public override int AllocationSize(HomeCard value) {
         return 0
             + FfiConverterInt64.INSTANCE.AllocationSize(value.@messageId)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@accountId)
             + FfiConverterString.INSTANCE.AllocationSize(value.@sender)
             + FfiConverterString.INSTANCE.AllocationSize(value.@time)
             + FfiConverterString.INSTANCE.AllocationSize(value.@title)
@@ -9856,6 +9865,7 @@ class FfiConverterTypeHomeCard: FfiConverterRustBuffer<HomeCard> {
 
     public override void Write(HomeCard value, BigEndianStream stream) {
             FfiConverterInt64.INSTANCE.Write(value.@messageId, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@accountId, stream);
             FfiConverterString.INSTANCE.Write(value.@sender, stream);
             FfiConverterString.INSTANCE.Write(value.@time, stream);
             FfiConverterString.INSTANCE.Write(value.@title, stream);

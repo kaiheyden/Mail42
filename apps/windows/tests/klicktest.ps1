@@ -455,7 +455,7 @@ try {
 
     Test "In einen Ordner verschieben" {
         # Einladung und Newsletter bleiben im Eingang, spätere Tests brauchen sie dort.
-        $row = Need ((Get-Rows) | Select-Object -Skip 2 | Where-Object { (Name-Of $_) -notlike "*Einladung*" -and (Name-Of $_) -notlike "*Neue Norm*" } | Select-Object -First 1) "Keine Mail zum Verschieben gefunden"
+        $row = Need ((Get-Rows) | Select-Object -Skip 2 | Where-Object { (Name-Of $_) -notlike "*Einladung*" -and (Name-Of $_) -notlike "*Neue Norm*" -and (Name-Of $_) -notlike "*Wartungstermin*" -and (Name-Of $_) -notlike "*Rechnung 2026*" -and (Name-Of $_) -notlike "Lager*" } | Select-Object -First 1) "Keine Mail zum Verschieben gefunden"
         $name = Name-Of $row
         Open-Row $row | Out-Null
         Click (Need (Find-One (ById "ActionMove") $script:Main) "Knopf 'Verschieben' fehlt")

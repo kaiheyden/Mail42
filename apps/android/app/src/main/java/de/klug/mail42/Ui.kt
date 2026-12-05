@@ -235,17 +235,20 @@ fun T(
     spacing: TextUnit = TextUnit.Unspecified,
     lineHeight: TextUnit = TextUnit.Unspecified,
     align: androidx.compose.ui.text.style.TextAlign? = null,
+    /** Genau diese Größe, ohne Einrasten auf die drei Stufen (Mailliste wie im Leitstand). */
+    exact: Boolean = false,
 ) {
+    val sized = if (exact) size else TypeScale.snap(size, family)
     Text(
         text = text,
         modifier = modifier,
         color = color,
-        fontSize = (TypeScale.snap(size, family) * P.scale).sp,
+        fontSize = (sized * P.scale).sp,
         fontWeight = weight,
         fontFamily = family,
         // Ohne Angabe: normale Laufweite und enge Zeilenhöhe wie im Leitstand (nicht die 24 sp von Material).
         letterSpacing = if (spacing == TextUnit.Unspecified) 0.sp else spacing,
-        lineHeight = if (lineHeight == TextUnit.Unspecified) (TypeScale.snap(size, family) * P.scale * 1.32f).sp else lineHeight,
+        lineHeight = if (lineHeight == TextUnit.Unspecified) (sized * P.scale * 1.32f).sp else lineHeight,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         textAlign = align,

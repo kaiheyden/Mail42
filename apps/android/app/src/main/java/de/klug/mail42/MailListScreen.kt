@@ -845,12 +845,13 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
                     )
                 }
                 // Nur der Absender ist kräftig, wie im Leitstand: halbfett wenn ungelesen, sonst mittel.
-                T(row.sender, size = 15.5f, weight = if (row.unread) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
+                // Wie im Leitstand: Absender kaum größer als der Betreff, nur etwas kräftiger.
+                T(row.sender, size = 15f, weight = if (row.unread) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f), exact = true)
                 if (row.flagged) Icon(Icons.Outlined.Flag, "Markiert", tint = p.flag, modifier = Modifier.padding(start = 6.dp).size(15.dp))
-                if (row.pinned) Icon(Icons.Filled.PushPin, "Angeheftet", tint = p.unread, modifier = Modifier.padding(start = 6.dp).size(15.dp).graphicsLayer { rotationZ = 35f })
-                if (row.hasAttachments) Icon(Icons.Outlined.AttachFile, "Anhang", tint = p.text3, modifier = Modifier.padding(start = 4.dp).size(15.dp))
-                if (row.answered) Icon(Icons.AutoMirrored.Outlined.Reply, "Beantwortet", tint = p.text3, modifier = Modifier.padding(start = 4.dp).size(15.dp))
-                T(row.dateLabel, size = 12.5f, color = p.text3, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
+                if (row.pinned) Icon(Icons.Filled.PushPin, "Angeheftet", tint = p.text3, modifier = Modifier.padding(start = 6.dp).size(13.dp).graphicsLayer { rotationZ = 35f })
+                if (row.hasAttachments) Icon(Icons.Outlined.AttachFile, "Anhang", tint = p.text3, modifier = Modifier.padding(start = 4.dp).size(14.dp))
+                if (row.answered) Icon(Icons.AutoMirrored.Outlined.Reply, "Beantwortet", tint = p.text3, modifier = Modifier.padding(start = 4.dp).size(14.dp))
+                T(row.dateLabel, size = 13f, color = p.text3, modifier = Modifier.padding(start = 8.dp), maxLines = 1, exact = true)
             }
             if (compact) {
                 // Kompakt: zwei Zeilen je Mail, unten „Betreff · Vorschau“.
@@ -864,9 +865,9 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
                 )
                 if (workLabel(row).isNotEmpty()) Row(Modifier.padding(top = 4.dp)) { WorkBadge(row) }
             } else {
-                T(row.subject, size = 14.5f, weight = FontWeight.Normal, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+                T(row.subject, size = 15f, weight = FontWeight.Normal, maxLines = 1, modifier = Modifier.padding(top = 3.dp), exact = true)
                 // Wie im Leitstand bis zu zwei Zeilen Vorschau, eng gesetzt.
-                if (row.preview.isNotEmpty()) T(row.preview, size = 13.5f, color = p.text2, maxLines = model.previewLines, modifier = Modifier.padding(top = 2.dp))
+                if (row.preview.isNotEmpty()) T(row.preview, size = 14f, color = p.text3, maxLines = model.previewLines, modifier = Modifier.padding(top = 3.dp), exact = true)
                 if (row.categories.isNotEmpty() || workLabel(row).isNotEmpty()) {
                     Row(Modifier.padding(top = if (medium) 4.dp else 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         WorkBadge(row)

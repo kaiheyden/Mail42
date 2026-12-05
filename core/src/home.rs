@@ -138,7 +138,10 @@ fn cards(rows: &[MsgRow], now: chrono::DateTime<Local>, sent: bool, max: usize) 
             } else {
                 m.subject.clone()
             },
-            line: m.preview.chars().take(140).collect(),
+            line: crate::mime::tidy_preview(&m.preview)
+                .chars()
+                .take(140)
+                .collect(),
         })
         .collect()
 }

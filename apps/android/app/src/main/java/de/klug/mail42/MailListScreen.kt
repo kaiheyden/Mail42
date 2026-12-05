@@ -208,7 +208,7 @@ fun MailListScreen(model: AppModel) {
                     } else {
                         // Einmal für die ganze Liste statt einer eigenen Animation in jeder Zeile.
                         val lead = androidx.compose.animation.core.animateDpAsState(
-                            if (model.selecting) 44.dp else 18.dp, androidx.compose.animation.core.tween(220), label = "markieren",
+                            if (model.selecting) 44.dp else 26.dp, androidx.compose.animation.core.tween(220), label = "markieren",
                         )
                         LazyColumn(Modifier.fillMaxSize()) {
                             item(key = "bedienung", contentType = "bedienung") {
@@ -218,16 +218,18 @@ fun MailListScreen(model: AppModel) {
                             for (row in rows) {
                                 // Dünner, dezenter Strich zwischen zwei Mails derselben Gruppe, eingerückt bis zum Text.
                                 val divider = row.section == lastSection
-                                if (row.section != lastSection && row.section.isNotEmpty()) {
+                                // Angeheftete Mails sind normale Zeilen mit Nadel, ohne eigenen grauen Block.
+                                if (row.section != lastSection && row.section.isNotEmpty() && row.section != "Angeheftet") {
                                     val title = row.section
                                     item(key = "s-$title-${row.id}", contentType = "abschnitt") {
-                                        Caps(title, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp), color = p.text3)
+                                        Caps(title, modifier = Modifier.padding(start = 26.dp, top = 16.dp, bottom = 6.dp), color = p.text3)
                                     }
                                 }
                                 lastSection = row.section
                                 item(key = row.id, contentType = "mail") {
                                     Column {
-                                        if (divider) Box(Modifier.fillMaxWidth().background(p.list).background(if (row.pinned) p.text.copy(alpha = 0.045f) else Color.Transparent).padding(horizontal = 22.dp).height(0.7.dp).background(p.text.copy(alpha = 0.28f)))
+                                        // Wie im Leitstand: feine Haarlinie über die ganze Breite.
+                                        if (divider) Box(Modifier.fillMaxWidth().height(1.dp).background(p.separator))
                                         SwipeRow(model, row, lead)
                                     }
                                 }
@@ -343,11 +345,40 @@ fun ProviderMark(account: Account?, size: Dp = 26.dp) {
         }
         "strato" -> BrandLetter("S", Color(0xFFFF8800), size)
         "klug" -> BrandLetter("K", Color(0xFFE30613), size)
-        else -> BrandLetter((account?.label ?: "M").take(1).uppercase(), account?.let { hex(it.color) } ?: Color(0xFFE30613), size)
+        else -> if (account == null) Mail42Mark(size) else BrandLetter(account.label.take(1).uppercase(), hex(account.color), size)
     }
 }
 
 /** Ein einzelner kräftiger Buchstabe als Zeichen, ohne Kreis. */
+/** Das Brief-Zeichen aus dem App-Icon, klein: feiner oranger Ring mit Punkt, darin ein Briefumschlag. */
+@Composable
+fun Mail42Mark(size: Dp = 26.dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.minDimension
+        val c = Offset(w / 2, w / 2)
+        val r = w * 0.44f
+        val orange = Color(0xFFFFB05A)
+        drawCircle(Color(0x40FF8A1F), r, c, style = Stroke(w * 0.11f))
+        drawCircle(orange, r, c, style = Stroke(w * 0.045f))
+        // Brief: Rechteck mit Klappe, in hellem Blau wie der Icon-Hintergrund (auf Schwarz und Weiß gut sichtbar).
+        val env = Color(0xFF58B4FF)
+        val bw = w * 0.46f
+        val bh = w * 0.32f
+        val tl = Offset(c.x - bw / 2, c.y - bh / 2)
+        val sw = w * 0.06f
+        drawRoundRect(env, tl, Size(bw, bh), androidx.compose.ui.geometry.CornerRadius(sw), style = Stroke(sw))
+        val flap = androidx.compose.ui.graphics.Path().apply {
+            moveTo(tl.x + sw, tl.y + sw)
+            lineTo(c.x, c.y + bh * 0.12f)
+            lineTo(tl.x + bw - sw, tl.y + sw)
+        }
+        drawPath(flap, env, style = Stroke(sw, join = androidx.compose.ui.graphics.StrokeJoin.Round, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        // Der Punkt oben rechts auf dem Ring.
+        val a = Math.toRadians(-45.0)
+        drawCircle(orange, w * 0.075f, Offset(c.x + r * Math.cos(a).toFloat(), c.y + r * Math.sin(a).toFloat()))
+    }
+}
+
 @Composable
 private fun BrandLetter(letter: String, color: Color, size: Dp) {
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
@@ -653,24 +684,23 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
     val density = model.settings?.density ?: Density.COMFORTABLE
     val compact = density == Density.COMPACT
     val medium = density == Density.MEDIUM
-    val pad = when (density) { Density.COMPACT -> 7.dp; Density.MEDIUM -> 9.dp; Density.COMFORTABLE -> 11.dp }
+    val pad = when (density) { Density.COMPACT -> 8.dp; Density.MEDIUM -> 10.dp; Density.COMFORTABLE -> 13.dp }
     Row(
         Modifier
             .fillMaxWidth()
             .dissolve(row.id in model.dusting, p.text2)
             .background(if (selected) p.selection else p.list)
-            // Angeheftet: ganz leicht grau hinterlegt, wie in anderen Mail-Apps.
-            .background(if (row.pinned && !selected) p.text.copy(alpha = 0.045f) else Color.Transparent)
             .combinedClickable(
                 onClick = {
                     if (model.selecting) model.toggleSelect(row.id) else model.go(Screen.Reader(row.id))
                 },
                 onLongClick = { model.toggleSelect(row.id) },
             )
-            .padding(end = 16.dp, top = pad, bottom = pad),
+            .padding(end = 20.dp, top = pad, bottom = pad),
     ) {
         // Normal nutzt die Mail die ganze Breite (Kai). Erst beim Markieren (lange drücken) fährt vorn
-        // für alle Zeilen das Handtuch herein. Ungelesen zeigt ein Punkt vor dem Absender.
+        // für alle Zeilen das Handtuch herein. Ungelesen zeigt wie im Leitstand ein Punkt im linken Rand,
+        // der Text bleibt dabei bündig (Kai: orange statt rot).
         val lead = leadState.value
         Box(
             Modifier.width(lead).height(if (compact) 36.dp else 40.dp)
@@ -678,21 +708,23 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
             contentAlignment = Alignment.TopCenter,
         ) {
             if (lead > 30.dp) {
-                TowelMark(checked = selected, modifier = Modifier.padding(top = 3.dp).alpha(((lead - 18.dp) / 26.dp).coerceIn(0f, 1f)))
+                TowelMark(checked = selected, modifier = Modifier.padding(top = 3.dp).alpha(((lead - 26.dp) / 18.dp).coerceIn(0f, 1f)))
+            } else if (row.unread) {
+                Box(Modifier.padding(top = 7.dp).size(8.dp).clip(CircleShape).background(p.unread))
             }
         }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (row.unread) Box(Modifier.padding(end = 7.dp).size(8.dp).clip(CircleShape).background(p.unread))
                 model.logos[row.id]?.let { logo ->
                     androidx.compose.foundation.Image(
                         logo, null,
                         modifier = Modifier.padding(end = 7.dp).size(18.dp).clip(RoundedCornerShape(4.dp)),
                     )
                 }
-                T(row.sender, size = 15.5f, weight = if (row.unread) FontWeight.Bold else FontWeight.Normal, maxLines = 1, modifier = Modifier.weight(1f))
+                // Nur der Absender ist kräftig, wie im Leitstand: halbfett wenn ungelesen, sonst mittel.
+                T(row.sender, size = 15.5f, weight = if (row.unread) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
                 if (row.flagged) Icon(Icons.Outlined.Flag, "Markiert", tint = p.flag, modifier = Modifier.padding(start = 6.dp).size(15.dp))
-                if (row.pinned) Icon(Icons.Filled.PushPin, "Angeheftet", tint = p.link, modifier = Modifier.padding(start = 6.dp).size(15.dp).graphicsLayer { rotationZ = 35f })
+                if (row.pinned) Icon(Icons.Filled.PushPin, "Angeheftet", tint = p.unread, modifier = Modifier.padding(start = 6.dp).size(15.dp).graphicsLayer { rotationZ = 35f })
                 if (row.hasAttachments) Icon(Icons.Outlined.AttachFile, "Anhang", tint = p.text3, modifier = Modifier.padding(start = 4.dp).size(15.dp))
                 if (row.answered) Icon(Icons.AutoMirrored.Outlined.Reply, "Beantwortet", tint = p.text3, modifier = Modifier.padding(start = 4.dp).size(15.dp))
                 T(row.dateLabel, size = 12.5f, color = p.text3, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
@@ -700,7 +732,7 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
             if (compact) {
                 // Kompakt: zwei Zeilen je Mail, unten „Betreff · Vorschau“.
                 val line = buildAnnotatedString {
-                    withStyle(SpanStyle(color = p.text, fontWeight = if (row.unread) FontWeight.SemiBold else FontWeight.Medium)) { append(row.subject) }
+                    withStyle(SpanStyle(color = p.text, fontWeight = FontWeight.Normal)) { append(row.subject) }
                     if (row.preview.isNotEmpty()) withStyle(SpanStyle(color = p.text2)) { append("  ·  " + row.preview) }
                 }
                 Text(
@@ -709,9 +741,9 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
                 )
                 if (workLabel(row).isNotEmpty()) Row(Modifier.padding(top = 4.dp)) { WorkBadge(row) }
             } else {
-                T(row.subject, size = 14.5f, weight = if (row.unread) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(top = 1.dp))
+                T(row.subject, size = 14.5f, weight = FontWeight.Normal, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
                 // Mittel: eine Zeile Vorschau statt zwei, etwas weniger Luft.
-                T(row.preview, size = 13.5f, color = p.text2, maxLines = if (medium) 1 else 2, lineHeight = 18.sp, modifier = Modifier.padding(top = if (medium) 1.dp else 2.dp))
+                if (row.preview.isNotEmpty()) T(row.preview, size = 13.5f, color = p.text2, maxLines = if (medium) 1 else 2, lineHeight = 18.5.sp, modifier = Modifier.padding(top = if (medium) 2.dp else 3.dp))
                 if (row.categories.isNotEmpty() || workLabel(row).isNotEmpty()) {
                     Row(Modifier.padding(top = if (medium) 4.dp else 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         WorkBadge(row)

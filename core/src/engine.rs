@@ -145,8 +145,9 @@ impl MailEngine {
     }
 
     fn row(&self, m: &MsgRow, palette: &[String], now: chrono::DateTime<Local>) -> MessageRow {
-        let sender = if m.from_name.is_empty() {
-            m.from_email.clone()
+        // Wie im Leitstand steht dort immer ein Name, nie eine nackte Adresse.
+        let sender = if m.from_name.trim().is_empty() || m.from_name.contains('@') {
+            format::name_from_email(&m.from_email)
         } else {
             m.from_name.clone()
         };
@@ -173,7 +174,7 @@ impl MailEngine {
             } else {
                 m.subject.clone()
             },
-            preview: m.preview.clone(),
+            preview: crate::mime::tidy_preview(&m.preview),
             date_label: format::list_date(m.date, now),
             timestamp: m.date,
             unread: !m.seen,
@@ -771,6 +772,8 @@ impl MailEngine {
     /// die anderen Konten werden trotzdem abgeglichen.
     pub fn sync_all(&self) -> SyncReport {
         let mut report = self.sync_accounts(imap_sync::sync_account);
+        // Alte Vorschauen mit Newsletter-Resten nach und nach neu bilden.
+        let _ = self.store().refresh_previews(400);
         // Kalender und Adressbücher von Servern gleich mit abgleichen.
         let (_, errors) = crate::dav::sync_all(&self.store);
         for e in errors {

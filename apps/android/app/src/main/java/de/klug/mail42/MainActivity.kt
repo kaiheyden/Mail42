@@ -214,7 +214,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
                     data,
                     containerColor = palette.accent,
                     contentColor = palette.onAccent,
-                    actionColor = if (palette.dark) palette.brand else hex("#FF8FA0"),
+                    actionColor = if (palette.dark) palette.brand else hex("#FFB05A"),
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
                 )
             }

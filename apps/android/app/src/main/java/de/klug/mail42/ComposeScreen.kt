@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -166,7 +167,7 @@ fun ComposeScreen(model: AppModel, start: Draft) {
                     DraftKind.FORWARD -> "Weiterleiten"
                     else -> "Neue Mail"
                 },
-                size = 18f, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 4.dp),
+                size = 17f, weight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 4.dp),
             )
             if (polishing) {
                 androidx.compose.material3.CircularProgressIndicator(Modifier.padding(12.dp).size(22.dp), color = p.brand, strokeWidth = 2.dp)
@@ -265,14 +266,24 @@ fun ComposeScreen(model: AppModel, start: Draft) {
                 onValueChange = { draft = draft.copy(body = it) },
                 textStyle = TextStyle(color = p.text, fontSize = (16 * p.scale).sp, fontFamily = Fonts.ui, lineHeight = (23 * p.scale).sp),
                 cursorBrush = SolidColor(p.brand),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp).padding(18.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp).padding(18.dp),
             )
             if (draft.historyText.isNotBlank()) {
+                // Der Verlauf geht vollständig mit; hier nur ruhig angezeigt: ohne lange Links und
+                // Leerblöcke, und erst nach Tippen auf „···“ ganz.
+                val clean = remember(draft.historyText) { tidyQuote(draft.historyText) }
+                var whole by remember { mutableStateOf(false) }
+                val lines = clean.lines()
+                val shown = if (whole || lines.size <= 6) clean else lines.take(6).joinToString("\n")
                 Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 24.dp)) {
                     T(draft.historyLabel, size = 12.5f, color = p.text3)
-                    Row(Modifier.padding(top = 6.dp)) {
-                        Box(Modifier.width(2.dp).heightIn(min = 20.dp).background(p.separator))
-                        T(draft.historyText.trim(), size = 13.5f, color = p.text2, modifier = Modifier.padding(start = 10.dp), lineHeight = 19.sp, maxLines = 40)
+                    Row(Modifier.padding(top = 6.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+                        Box(Modifier.width(2.dp).fillMaxHeight().background(p.separator))
+                        T(shown, size = 13.5f, color = p.text2, modifier = Modifier.padding(start = 10.dp), lineHeight = 19.sp)
+                    }
+                    if (!whole && lines.size > 6) {
+                        T("···", size = 16f, weight = FontWeight.SemiBold, color = p.text3,
+                            modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).clickable { whole = true }.padding(horizontal = 12.dp, vertical = 2.dp))
                     }
                 }
             }
@@ -298,7 +309,8 @@ private fun Input(value: String, modifier: Modifier, type: KeyboardType = Keyboa
     val p = P
     // Mit TextFieldValue statt nur Text: so bleiben Cursor und das gerade getippte Wort der Tastatur
     // erhalten. Mit reinem Text verschluckt manche Tastatur Zeichen oder reagiert träge.
-    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    // Cursor am Anfang: lange Adressen und Betreffzeilen zeigen so ihren Anfang, nicht das Ende.
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(0))) }
     if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
     BasicTextField(
         value = field,
@@ -312,6 +324,17 @@ private fun Input(value: String, modifier: Modifier, type: KeyboardType = Keyboa
         cursorBrush = SolidColor(p.brand),
         modifier = modifier.heightIn(min = 48.dp).padding(vertical = 12.dp),
     )
+}
+
+/** Zitat nur für die Anzeige aufräumen: Links in Klammern weg, nackte Links auf die Domain kürzen, Leerblöcke raus. */
+private fun tidyQuote(text: String): String {
+    var t = text.replace("\r", "")
+    t = Regex("""\s*\(\s*https?://[^)\s]+\s*\)""").replace(t, "")
+    t = Regex("""<https?://[^>\s]+>""").replace(t, "")
+    t = Regex("""https?://([^/\s)]+)[^\s)]*""").replace(t) { it.groupValues[1].removePrefix("www.") }
+    t = t.lines().joinToString("\n") { Regex("""[ \t\u00A0]+""").replace(it, " ").trim() }
+    t = Regex("""\n{3,}""").replace(t, "\n\n")
+    return t.trim()
 }
 
 /** Adressen aus den Kontakten des Telefons, die zur Eingabe passen („Name <adresse>“). */

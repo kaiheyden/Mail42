@@ -187,7 +187,7 @@ class AppModel : ViewModel() {
                 playful = runCatching { e.uiState("fun_mode") }.getOrDefault("") != "0"
                 showAccountName = runCatching { e.uiState("header_name") }.getOrDefault("") == "1"
                 showAddresses = runCatching { e.uiState("header_addresses") }.getOrDefault("") == "1"
-                chatView = runCatching { e.uiState("chat_view") }.getOrDefault("") != "0"
+                chatView = runCatching { e.uiState("chat_view") }.getOrDefault("") == "1"
                 briefing = runCatching { e.uiState("briefing") }.getOrDefault("") != "0"
                 swipeRight = runCatching { e.uiState("swipe_right") }.getOrDefault("").ifEmpty { "archive" }
                 swipeLeft = runCatching { e.uiState("swipe_left") }.getOrDefault("").ifEmpty { "delete" }
@@ -863,8 +863,8 @@ class AppModel : ViewModel() {
         viewModelScope.launch { Core.quiet("Ansicht") { it.setUiState("header_addresses", if (on) "1" else "0") } }
     }
 
-    /** Mailketten als Chat zeigen (auf dem Handy Standard an; UiState „chat_view“ = „0“ schaltet ab). */
-    var chatView by mutableStateOf(true)
+    /** Mailketten als Chat zeigen (Kai: ab Werk aus; UiState „chat_view“ = „1“ schaltet ein). */
+    var chatView by mutableStateOf(false)
         private set
 
     /** Diese Mail beim Öffnen im Original zeigen (langes Drücken auf eine Sprechblase). */

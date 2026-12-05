@@ -1115,12 +1115,14 @@ private struct WarpIn: View {
                         // Ausbruch: jeder dritte Pixel schießt als Sternenstreifen nach außen.
                         let u = min(1, max(0, (t - 0.55) / 0.45))
                         let e = 1 - (1 - u) * (1 - u)
-                        let a = a0 + s[2] * 0.6
-                        let r = maxR * 1.2 * e * (0.5 + s[3] * 0.7)
-                        let tail = 18 + 90 * (1 - u)
+                        let a = Double(a0) + Double(s[2]) * 0.6
+                        let r = Double(maxR) * 1.2 * Double(e) * (0.5 + Double(s[3]) * 0.7)
+                        let tail = 18 + 90 * (1 - Double(u))
+                        let r0 = max(0, r - tail)
+                        let cx = Double(c.x), cy = Double(c.y)
                         var line = Path()
-                        line.move(to: CGPoint(x: c.x + cos(a) * max(0, r - tail), y: c.y + sin(a) * max(0, r - tail)))
-                        line.addLine(to: CGPoint(x: c.x + cos(a) * r, y: c.y + sin(a) * r))
+                        line.move(to: CGPoint(x: cx + Foundation.cos(a) * r0, y: cy + Foundation.sin(a) * r0))
+                        line.addLine(to: CGPoint(x: cx + Foundation.cos(a) * r, y: cy + Foundation.sin(a) * r))
                         let col2 = s[1] < 0.2 ? Color(hex: "#FFB347") : s[1] < 0.35 ? Color(hex: "#8FB4FF") : Color(hex: "#F2F5FF")
                         gc.stroke(line, with: .color(col2.opacity((1 - u) * 0.9)), style: StrokeStyle(lineWidth: 1.5 + 2 * s[0], lineCap: .round))
                     }

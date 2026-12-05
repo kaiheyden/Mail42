@@ -1146,6 +1146,37 @@ impl Store {
         Ok(())
     }
 
+    /// Vorschauen, die noch Newsletter-Reste enthalten (CSS, &zwnj;, Links), einmal aus der gespeicherten
+    /// Mail neu bilden. Höchstens `limit` Stück pro Aufruf, damit der Abgleich nicht lange hängt.
+    pub fn refresh_previews(&self, limit: u32) -> Result<u32> {
+        let ids: Vec<(i64, Vec<u8>)> = {
+            let mut st = self.conn.prepare(
+                "SELECT m.id, b.raw FROM messages m JOIN bodies b ON b.message_id=m.id
+                 WHERE (m.preview LIKE '%{%' OR m.preview LIKE '%&%' OR m.preview LIKE '%[%'
+                        OR m.preview LIKE '%http%' OR m.preview LIKE '%' || char(8204) || '%'
+                        OR m.preview LIKE '%' || char(847) || '%' OR m.preview LIKE '%' || char(8203) || '%')
+                   AND m.id NOT IN (SELECT CAST(substr(key, 9) AS INTEGER) FROM settings WHERE key LIKE 'pv_done:%')
+                 ORDER BY m.date DESC LIMIT ?1",
+            )?;
+            let rows = st.query_map([limit], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        let mut changed = 0;
+        for (id, raw) in &ids {
+            let preview = crate::mime::summarize(raw, 0).preview;
+            if crate::mime::preview_needs_tidy(&preview) {
+                // Lässt sich nicht weiter säubern (etwa ein echtes „&“ im Text): nicht wieder anfassen.
+                self.set_setting(&format!("pv_done:{id}"), "1")?;
+            }
+            self.conn.execute(
+                "UPDATE messages SET preview=?2 WHERE id=?1",
+                params![id, preview],
+            )?;
+            changed += 1;
+        }
+        Ok(changed)
+    }
+
     /// Wo Mails eines Absenders bisher abgelegt wurden: (Absender, Ordner, Anzahl), nur eigene Ordner.
     pub fn filed_by_sender(&self, account_id: i64) -> Result<Vec<(String, i64, u32)>> {
         let mut st = self.conn.prepare(
@@ -1469,11 +1500,33 @@ impl Store {
         Ok(out)
     }
 
+    /// Eigene Adressen: alle Konten, dazu Adressen, die man mit „Das bin ich“ bestätigt hat.
+    /// Gmail und Googlemail sind dasselbe Postfach und zählen beide.
     pub fn own_addresses(&self) -> Result<std::collections::HashSet<String>> {
-        Ok(self
+        let mut out: std::collections::HashSet<String> = self
             .accounts()?
             .into_iter()
-            .map(|a| a.email.to_lowercase())
-            .collect())
+            .map(|a| a.email.trim().to_lowercase())
+            .collect();
+        out.extend(
+            self.setting("own_extra")
+                .unwrap_or_default()
+                .split('\n')
+                .map(|a| a.trim().to_lowercase())
+                .filter(|a| a.contains('@')),
+        );
+        let twins: Vec<String> = out
+            .iter()
+            .filter_map(|a| {
+                let (user, domain) = a.split_once('@')?;
+                match domain {
+                    "gmail.com" => Some(format!("{user}@googlemail.com")),
+                    "googlemail.com" => Some(format!("{user}@gmail.com")),
+                    _ => None,
+                }
+            })
+            .collect();
+        out.extend(twins);
+        Ok(out)
     }
 }

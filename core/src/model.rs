@@ -261,6 +261,25 @@ pub struct MessageRow {
     pub handler: String,
     /// Ob man selbst diese Person ist.
     pub handled_by_me: bool,
+    /// Kennungen der Filter-Chips, in die diese Mail gehört (siehe `list_chips`).
+    pub chips: Vec<String>,
+}
+
+/// Ein Filter-Chip über der Mailliste. „Alle“ ist kein Chip und steht immer zuerst.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ListChip {
+    /// „unread“, „important“, „werbung“, „rechnungen“, „bestellungen“ oder „eigenN“.
+    pub id: String,
+    pub name: String,
+    /// Vordefiniert: lässt sich ausblenden, aber nicht löschen.
+    pub builtin: bool,
+    pub visible: bool,
+    /// Absender-Adressen oder Domains (z. B. „amazon.de“), die hineingehören.
+    pub senders: Vec<String>,
+    /// Stichwörter im Betreff (klein geschrieben).
+    pub keywords: Vec<String>,
+    /// Absender-Adressen oder Domains, die nie hineingehören.
+    pub excluded: Vec<String>,
 }
 
 /// Bearbeitungsstand einer Mail in einem gemeinsamen Postfach.
@@ -407,14 +426,20 @@ pub struct MoveOutcome {
 pub struct SyncReport {
     pub accounts_synced: u32,
     pub new_messages: u32,
-    /// Ein Eintrag pro Konto, das nicht abgeglichen werden konnte.
+    /// Ein Eintrag pro Konto, das nicht abgeglichen werden konnte und bei dem man etwas tun muss
+    /// (Passwort, Anmeldung abgelaufen, Einstellungen).
     pub errors: Vec<String>,
+    /// Konten, die gerade nur nicht erreichbar waren (Netz weg, Server kurz still). Die Oberfläche
+    /// meldet das erst, wenn es länger so bleibt.
+    pub offline: Vec<String>,
 }
 
 /// Eine Karte in einer Spalte der Startseite: eine Mail, die etwas von dir will.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct HomeCard {
     pub message_id: i64,
+    /// Konto der Mail (für das kleine Konto-Zeichen und das Blättern je Konto).
+    pub account_id: i64,
     pub sender: String,
     pub time: String,
     pub title: String,
@@ -777,6 +802,25 @@ pub struct CalendarWeek {
     pub now_minute: u32,
 }
 
+/// Inhalt des Widgets auf dem Handy-Startbildschirm: Ungelesene und die nächsten Termine.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct WidgetSummary {
+    pub unread: u32,
+    /// Die neuesten ungelesenen Mails (höchstens vier).
+    pub mails: Vec<HomeCard>,
+    /// Die nächsten Termine (höchstens drei).
+    pub events: Vec<WidgetEvent>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct WidgetEvent {
+    /// „Heute“, „Morgen“ …
+    pub day: String,
+    /// „10:00“ oder „ganztägig“
+    pub time: String,
+    pub title: String,
+}
+
 /// Ein Tag in der Liste „Als Nächstes“.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct AgendaDay {
@@ -1063,6 +1107,36 @@ pub struct VoiceSetup {
     pub hint: String,
 }
 
+/// Eine Sprechblase in der Chat-Ansicht einer Mailkette.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct ChatBubble {
+    /// Die gespeicherte Mail dazu, 0 = nur aus dem zitierten Verlauf bekannt.
+    pub message_id: i64,
+    /// Wer es geschrieben hat (Name), leer bei eigenen Blasen nicht nötig.
+    pub who: String,
+    /// Eigene Nachricht (rechts).
+    pub mine: bool,
+    /// Gekürzt, wenn lang; `more` sagt, ob es mehr gibt.
+    pub text: String,
+    /// Alles Gesagte (ohne Anrede, Gruß, Signatur, Zitate).
+    pub full: String,
+    pub more: bool,
+    /// „14:32“ oder, aus dem Zitat, „27.11.2026 um 09:14“.
+    pub time_label: String,
+    /// Datumstrenner: „Heute“, „Gestern“, „Montag, 30. November“. Leer = wie die Blase davor.
+    pub day_label: String,
+}
+
+/// Die Mailkette als Chat. Gesendet wird trotzdem eine normale Mail an `reply_to`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct ChatView {
+    pub bubbles: Vec<ChatBubble>,
+    /// Auf diese Mail antwortet das Feld unten.
+    pub reply_to: i64,
+    /// Mit wem man schreibt, z. B. „Markus Becker“ oder „Markus, Anna + 2“.
+    pub title: String,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct ReplyOption {
     /// Kurzer Name für den Knopf, z. B. „Termin bestätigen“.
@@ -1092,6 +1166,8 @@ pub struct McpSetup {
     pub url: String,
     /// Ob ein Zugangsschlüssel gespeichert ist (der Schlüssel selbst verlässt den Kern nie).
     pub has_token: bool,
+    /// Ob Mail42 über die Anmeldung im Browser beim Server angemeldet ist.
+    pub signed_in: bool,
 }
 
 /// Ein OpenPGP-Schlüssel, wie ihn die Einstellungen zeigen.
@@ -1126,4 +1202,11 @@ pub struct BtSuggestion {
     pub message_id: i64,
     /// Beschriftung der Hauptaktion: „Eintragen“ oder „Antworten“.
     pub action_label: String,
+}
+
+/// Das Firmenlogo (BIMI) zu einer Mail: ein PNG auf dem Gerät.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SenderLogo {
+    pub message_id: i64,
+    pub path: String,
 }

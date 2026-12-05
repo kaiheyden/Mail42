@@ -28,9 +28,106 @@ pub struct MailEngine {
     /// Eine Anmeldung im Browser, auf deren Antwort Mail42 gerade wartet.
     oauth_pending: Mutex<Option<oauth::Pending>>,
     oauth_cancel: Mutex<Option<Arc<std::sync::atomic::AtomicBool>>>,
+    /// Bestätigte Absender-Domain je Mail (für Firmenlogos), damit der Kopf nur einmal gelesen wird.
+    logo_domains: Mutex<std::collections::HashMap<i64, Option<String>>>,
+    /// Eine Anmeldung beim Postfach-Server (MCP), auf deren Antwort Mail42 gerade wartet.
+    mcp_pending: Mutex<Option<crate::mcp_auth::Pending>>,
+    mcp_cancel: Mutex<Option<Arc<std::sync::atomic::AtomicBool>>>,
+    /// Setzt [`Engine::stop_waiting`]: beendet das Warten auf neue Mails (IDLE).
+    idle_stop: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl MailEngine {
+    /// Verbindung zum Postfach-Server (MCP), `None` wenn keiner eingetragen ist. Ein fester Schlüssel geht
+    /// vor; sonst die Anmeldung im Browser, deren kurzlebiger Schlüssel bei Bedarf erneuert wird.
+    fn mcp_client(&self) -> Result<Option<crate::mcp::Client>> {
+        let (url, token) = {
+            let s = self.store();
+            (
+                s.setting(crate::mcp::URL_SETTING).unwrap_or_default(),
+                secrets::password(&s, crate::mcp::SECRET_ID).unwrap_or_default(),
+            )
+        };
+        if url.trim().is_empty() {
+            return Ok(None);
+        }
+        if !token.trim().is_empty() {
+            return crate::mcp::Client::connect(&url, &token).map(Some);
+        }
+        let Some(access) = crate::mcp_auth::access_token(&self.store, &url)? else {
+            return crate::mcp::Client::connect(&url, "").map_err(|e| match e {
+                Mail42Error::Authentication(e) => Mail42Error::Authentication(format!(
+                    "{e} Falls er eine Anmeldung verlangt: in den Einstellungen unter „Postfach für Big Thought“ auf „Anmelden“ tippen."
+                )),
+                other => other,
+            }).map(Some);
+        };
+        match crate::mcp::Client::connect(&url, &access) {
+            // Der Schlüssel kann vorzeitig ungültig werden: einmal frisch holen.
+            Err(Mail42Error::Authentication(_)) => {
+                crate::mcp_auth::forget();
+                let access = crate::mcp_auth::access_token(&self.store, &url)?.unwrap_or_default();
+                crate::mcp::Client::connect(&url, &access).map(Some)
+            }
+            other => other.map(Some),
+        }
+    }
+
+    /// Alle IMAP-Konten gleichzeitig abgleichen, jedes über seine eigene Verbindung.
+    fn sync_accounts(
+        &self,
+        sync: fn(&Mutex<Store>, &crate::store::AccountRow) -> Result<u32>,
+    ) -> SyncReport {
+        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
+        let mut report = SyncReport {
+            accounts_synced: 0,
+            new_messages: 0,
+            errors: vec![],
+            offline: vec![],
+        };
+        let accounts = match self.store().accounts() {
+            Ok(a) => a,
+            Err(e) => {
+                report.errors.push(e.to_string());
+                return report;
+            }
+        };
+        let store = &self.store;
+        let results: Vec<(String, Result<u32>)> = std::thread::scope(|scope| {
+            let jobs: Vec<_> = accounts
+                .iter()
+                .filter(|a| a.kind == AccountKind::Imap)
+                .map(|a| {
+                    scope.spawn(move || {
+                        // Direkt nach dem Aufwachen ist das Netz oft noch nicht da: Verbindungsfehler
+                        // noch zweimal kurz versuchen, bevor er zählt.
+                        let mut result = sync(store, a);
+                        for wait in [1500, 4000] {
+                            if !matches!(result, Err(Mail42Error::Connection(_))) {
+                                break;
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(wait));
+                            result = sync(store, a);
+                        }
+                        (a.name.clone(), result)
+                    })
+                })
+                .collect();
+            jobs.into_iter().filter_map(|j| j.join().ok()).collect()
+        });
+        for (name, result) in results {
+            match result {
+                Ok(n) => {
+                    report.accounts_synced += 1;
+                    report.new_messages += n;
+                }
+                Err(Mail42Error::Connection(e)) => report.offline.push(format!("{name}: {e}")),
+                Err(e) => report.errors.push(format!("{name}: {e}")),
+            }
+        }
+        report
+    }
+
     /// Senden über den Postausgang. Hat Mail42 dabei eine andere Kombination aus Port und
     /// Verschlüsselung gefunden, die funktioniert, wird sie für das Konto gespeichert.
     fn send_over_smtp(
@@ -50,8 +147,9 @@ impl MailEngine {
     }
 
     fn row(&self, m: &MsgRow, palette: &[String], now: chrono::DateTime<Local>) -> MessageRow {
-        let sender = if m.from_name.is_empty() {
-            m.from_email.clone()
+        // Wie im Leitstand steht dort immer ein Name, nie eine nackte Adresse.
+        let sender = if m.from_name.trim().is_empty() || m.from_name.contains('@') {
+            format::name_from_email(&m.from_email)
         } else {
             m.from_name.clone()
         };
@@ -78,7 +176,7 @@ impl MailEngine {
             } else {
                 m.subject.clone()
             },
-            preview: m.preview.clone(),
+            preview: crate::mime::tidy_preview(&m.preview),
             date_label: format::list_date(m.date, now),
             timestamp: m.date,
             unread: !m.seen,
@@ -94,6 +192,7 @@ impl MailEngine {
             work_state: crate::team::read(&m.keywords).0,
             handler: crate::team::read(&m.keywords).1,
             handled_by_me: false,
+            chips: vec![],
         }
     }
 }
@@ -166,6 +265,10 @@ impl MailEngine {
             data_dir: dir,
             oauth_pending: Mutex::new(None),
             oauth_cancel: Mutex::new(None),
+            logo_domains: Mutex::new(Default::default()),
+            mcp_pending: Mutex::new(None),
+            mcp_cancel: Mutex::new(None),
+            idle_stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         }))
     }
 
@@ -672,35 +775,301 @@ impl MailEngine {
     /// Gleicht alle Konten ab. Fehler einzelner Konten stehen im Bericht,
     /// die anderen Konten werden trotzdem abgeglichen.
     pub fn sync_all(&self) -> SyncReport {
-        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
-        let accounts = match self.store().accounts() {
-            Ok(a) => a,
-            Err(e) => {
-                return SyncReport {
-                    accounts_synced: 0,
-                    new_messages: 0,
-                    errors: vec![e.to_string()],
-                }
-            }
-        };
-        let mut report = SyncReport {
-            accounts_synced: 0,
-            new_messages: 0,
-            errors: vec![],
-        };
-        for a in accounts.iter().filter(|a| a.kind == AccountKind::Imap) {
-            match imap_sync::sync_account(&self.store, a) {
-                Ok(n) => {
-                    report.accounts_synced += 1;
-                    report.new_messages += n;
-                }
-                Err(e) => report.errors.push(format!("{}: {e}", a.name)),
-            }
-        }
+        let mut report = self.sync_accounts(imap_sync::sync_account);
+        // Alte Vorschauen mit Newsletter-Resten nach und nach neu bilden.
+        let _ = self.store().refresh_previews(400);
         // Kalender und Adressbücher von Servern gleich mit abgleichen.
         let (_, errors) = crate::dav::sync_all(&self.store);
-        report.errors.extend(errors);
+        for e in errors {
+            let l = e.to_lowercase();
+            if l.contains("verbindung") || l.contains("erreichbar") || l.contains("timed out") {
+                report.offline.push(e);
+            } else {
+                report.errors.push(e);
+            }
+        }
         report
+    }
+
+    /// Push statt Abholen: wartet höchstens `max_seconds`, bis bei einem Konto eine neue Mail ankommt (IMAP
+    /// IDLE, alle Konten gleichzeitig). `true` heißt: jetzt [`Self::sync_inbox`] aufrufen. Konten ohne IDLE
+    /// oder ohne Netz melden sich nach höchstens zwei Minuten mit `true`, damit die App dort selbst nachsieht.
+    /// [`Self::stop_waiting`] beendet das Warten nach spätestens 20 Sekunden.
+    pub fn wait_for_mail(&self, max_seconds: u32) -> bool {
+        use std::sync::atomic::Ordering;
+        self.idle_stop.store(false, Ordering::Relaxed);
+        let accounts: Vec<_> = match self.store().accounts() {
+            Ok(a) => a
+                .into_iter()
+                .filter(|a| a.kind == AccountKind::Imap)
+                .collect(),
+            Err(_) => return false,
+        };
+        if accounts.is_empty() {
+            return false;
+        }
+        let max = std::time::Duration::from_secs(max_seconds.clamp(30, 29 * 60) as u64);
+        let store = &self.store;
+        // Meldet ein Konto etwas, hören die anderen auf zu warten.
+        let any = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stop = &self.idle_stop;
+        std::thread::scope(|scope| {
+            for a in &accounts {
+                let any = any.clone();
+                scope.spawn(move || {
+                    let local = std::sync::atomic::AtomicBool::new(false);
+                    let watch = |flag: &std::sync::atomic::AtomicBool| {
+                        flag.load(Ordering::Relaxed) || any.load(Ordering::Relaxed)
+                    };
+                    let result = std::thread::scope(|inner| {
+                        let waiter =
+                            inner.spawn(|| imap_sync::wait_for_inbox(store, a, max, &local));
+                        while !waiter.is_finished() {
+                            if watch(stop) {
+                                local.store(true, Ordering::Relaxed);
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(250));
+                        }
+                        waiter.join().unwrap_or(Ok(false))
+                    });
+                    match result {
+                        Ok(true) => any.store(true, Ordering::Relaxed),
+                        Ok(false) => {}
+                        // Kein IDLE oder kein Netz: kurz warten, dann soll die App selbst nachsehen.
+                        Err(_) => {
+                            let until = std::time::Instant::now()
+                                + max.min(std::time::Duration::from_secs(120));
+                            while std::time::Instant::now() < until && !watch(stop) {
+                                std::thread::sleep(std::time::Duration::from_millis(500));
+                            }
+                            if !stop.load(Ordering::Relaxed) {
+                                any.store(true, Ordering::Relaxed);
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        any.load(Ordering::Relaxed) && !self.idle_stop.load(Ordering::Relaxed)
+    }
+
+    /// Neue Mails, die eine Benachrichtigung wert sind (Kai: nur Wichtiges): ungelesen im Posteingang,
+    /// seit der letzten Meldung angekommen, keine Newsletter, keine Absender wie „noreply“. Merkt sich, bis
+    /// wohin gemeldet wurde; beim allerersten Aufruf meldet es nichts (sonst käme der ganze Altbestand).
+    pub fn mails_to_notify(&self) -> Vec<MessageRow> {
+        const KEY: &str = "notified_upto";
+        let s = self.store();
+        let Ok(rows) = s.list(&crate::store::MessageFilter::Unread, None, 200) else {
+            return vec![];
+        };
+        let newest = rows.iter().map(|m| m.id).max().unwrap_or(0);
+        let Some(upto) = s.setting(KEY).and_then(|v| v.parse::<i64>().ok()) else {
+            let _ = s.set_setting(KEY, &newest.to_string());
+            return vec![];
+        };
+        if newest > upto {
+            let _ = s.set_setting(KEY, &newest.to_string());
+        }
+        let own: std::collections::HashSet<String> = s.own_addresses().unwrap_or_default();
+        let palette = crate::theme::category_palette();
+        let now = Local::now();
+        rows.iter()
+            .filter(|m| m.id > upto && !m.is_newsletter && !own.contains(&m.from_email))
+            .filter(|m| {
+                let local = m.from_email.split('@').next().unwrap_or("").to_lowercase();
+                ![
+                    "noreply",
+                    "no-reply",
+                    "no_reply",
+                    "donotreply",
+                    "do-not-reply",
+                    "mailer-daemon",
+                    "notification",
+                    "notifications",
+                    "newsletter",
+                    "news",
+                    "marketing",
+                ]
+                .iter()
+                .any(|w| {
+                    local == *w
+                        || local.starts_with(&format!("{w}."))
+                        || local.starts_with(&format!("{w}-"))
+                })
+            })
+            .take(10)
+            .map(|m| self.row(m, &palette, now))
+            .collect()
+    }
+
+    /// Big Thought als Morgenbriefing: was heute ansteht, in wenigen ruhigen Sätzen (ohne KI, ohne Kosten).
+    /// Leer, wenn es nichts zu sagen gibt (keine Termine, nichts Offenes).
+    pub fn morning_briefing(&self) -> String {
+        let events: Vec<CalendarEvent> = self
+            .calendar_agenda(1)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|d| d.title == "Heute")
+            .flat_map(|d| d.events)
+            .collect();
+        let (reply, news) = {
+            let s = self.store();
+            (
+                crate::home::needs_reply(&s).unwrap_or_default(),
+                crate::home::news(&s).unwrap_or_default(),
+            )
+        };
+        let name = |m: &MsgRow| {
+            if m.from_name.trim().is_empty() || m.from_name.contains('@') {
+                format::name_from_email(&m.from_email)
+            } else {
+                m.from_name.clone()
+            }
+        };
+        let mut parts: Vec<String> = vec![];
+        match events.len() {
+            0 => {}
+            1 => parts.push(format!(
+                "Heute steht ein Termin an: {} {}.",
+                events[0].title,
+                if events[0].all_day {
+                    "ganztägig".to_string()
+                } else {
+                    format!(
+                        "um {}",
+                        events[0]
+                            .time_label
+                            .split(['–', '-'])
+                            .next()
+                            .unwrap_or("")
+                            .trim()
+                    )
+                }
+            )),
+            n => parts.push(format!(
+                "Heute stehen {n} Termine an, der erste: {} {}.",
+                events[0].title,
+                if events[0].all_day {
+                    "ganztägig".to_string()
+                } else {
+                    format!(
+                        "um {}",
+                        events[0]
+                            .time_label
+                            .split(['–', '-'])
+                            .next()
+                            .unwrap_or("")
+                            .trim()
+                    )
+                }
+            )),
+        }
+        match reply.len() {
+            0 => {}
+            1 => parts.push(format!(
+                "Eine Mail wartet auf deine Antwort, von {}.",
+                name(&reply[0])
+            )),
+            n => parts.push(format!(
+                "{n} Mails warten auf deine Antwort, zum Beispiel von {}.",
+                name(&reply[0])
+            )),
+        }
+        let fresh = news.iter().filter(|m| !m.seen).count();
+        if fresh > 0 {
+            parts.push(if fresh == 1 {
+                format!(
+                    "Neu ist eine Mail von {}: „{}“.",
+                    name(&news[0]),
+                    news[0].subject
+                )
+            } else {
+                format!(
+                    "Neu und wichtig sind {fresh} Mails, die neueste von {}.",
+                    name(&news[0])
+                )
+            });
+        }
+        if parts.is_empty() {
+            return String::new();
+        }
+        format!("Guten Morgen. {} Keine Panik.", parts.join(" "))
+    }
+
+    /// Für das Widget auf dem Handy-Startbildschirm: ungelesene Mails im Posteingang und die nächsten Termine.
+    pub fn widget_summary(&self) -> WidgetSummary {
+        let now = Local::now();
+        let (unread, mails) = {
+            let s = self.store();
+            let mut rows = s
+                .list(&MessageFilter::AllInboxes, None, 1000)
+                .unwrap_or_default();
+            rows.retain(|m| !m.seen);
+            let mails = rows
+                .iter()
+                .take(4)
+                .map(|m| HomeCard {
+                    message_id: m.id,
+                    account_id: m.account_id,
+                    sender: if m.from_name.trim().is_empty() || m.from_name.contains('@') {
+                        format::name_from_email(&m.from_email)
+                    } else {
+                        m.from_name.clone()
+                    },
+                    time: format::list_date(m.date, now),
+                    title: if m.subject.is_empty() {
+                        "(Kein Betreff)".into()
+                    } else {
+                        m.subject.clone()
+                    },
+                    line: crate::mime::tidy_preview(&m.preview)
+                        .chars()
+                        .take(120)
+                        .collect(),
+                })
+                .collect();
+            (rows.len() as u32, mails)
+        };
+        let ts = now.timestamp();
+        let events = self
+            .calendar_agenda(7)
+            .unwrap_or_default()
+            .into_iter()
+            .flat_map(|d| d.events.into_iter().map(move |e| (d.title.clone(), e)))
+            .filter(|(_, e)| e.end > ts)
+            .take(3)
+            .map(|(day, e)| WidgetEvent {
+                day,
+                time: if e.all_day {
+                    "ganztägig".into()
+                } else {
+                    e.time_label
+                        .split(['–', '-'])
+                        .next()
+                        .unwrap_or("")
+                        .trim()
+                        .to_string()
+                },
+                title: e.title,
+            })
+            .collect();
+        WidgetSummary {
+            unread,
+            mails,
+            events,
+        }
+    }
+
+    /// Beendet [`Self::wait_for_mail`] (etwa wenn die App in den Hintergrund geht).
+    pub fn stop_waiting(&self) {
+        self.idle_stop
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Der schnelle Abgleich beim Öffnen: nur die Posteingänge aller Konten, gleichzeitig. Die App
+    /// zeigt das Ergebnis sofort und ruft danach leise [`Self::sync_all`] für den Rest auf.
+    pub fn sync_inbox(&self) -> SyncReport {
+        self.sync_accounts(imap_sync::sync_inbox)
     }
 
     // ---------- Seitenleiste und Listen ----------
@@ -937,6 +1306,7 @@ impl MailEngine {
             home::needs_reply(&s)?.iter().map(|m| m.id).collect();
         needs_you.extend(home::important(&s)?.iter().map(|m| m.id));
         let threads = crate::threads::assign(&rows);
+        let chips = crate::chips::load(&s);
         let mut out: Vec<MessageRow> = rows
             .iter()
             .zip(threads)
@@ -944,6 +1314,16 @@ impl MailEngine {
                 let mut row = self.row(m, &palette, now);
                 row.important = m.flagged || needs_you.contains(&m.id);
                 row.thread_id = thread;
+                row.chips = crate::chips::chips_for(
+                    &chips,
+                    &crate::chips::Facts {
+                        email: &m.from_email,
+                        subject: &m.subject,
+                        unread: row.unread,
+                        important: row.important,
+                        newsletter: m.is_newsletter,
+                    },
+                );
                 row
             })
             .collect();
@@ -1085,8 +1465,8 @@ impl MailEngine {
                 safety::warnings(&m, html.as_deref(), &own_names, &own_addresses)
             })
             .unwrap_or_default();
-        let sender = if row.from_name.is_empty() {
-            row.from_email.clone()
+        let sender = if row.from_name.trim().is_empty() || row.from_name.contains('@') {
+            format::name_from_email(&row.from_email)
         } else {
             row.from_name.clone()
         };
@@ -1129,6 +1509,7 @@ impl MailEngine {
             html_document: rendered.html_document,
             clean_document: mime::clean_document(
                 &rendered.plain_text,
+                crate::clean::is_forward(&row.subject, &rendered.plain_text),
                 &theme.colors,
                 &theme.typography,
                 dark,
@@ -1264,6 +1645,18 @@ impl MailEngine {
 
     /// Verschickt alles, was im Postausgang fällig ist. Die App ruft das alle paar Sekunden auf,
     /// solange etwas wartet, und einmal beim Start.
+    /// Das Netz ist zurück: alles, was ohne Verbindung im Postausgang gewartet hat, ist sofort dran.
+    pub fn network_back(&self) -> OutboxReport {
+        let now = Local::now().timestamp();
+        for w in crate::outbox::all(&self.store()) {
+            if !w.error.is_empty() && !w.undo {
+                let _ = crate::outbox::hurry(&self.store(), w.id, now);
+            }
+        }
+        let _ = self.push_changes();
+        self.send_due()
+    }
+
     pub fn send_due(&self) -> OutboxReport {
         let now = Local::now().timestamp();
         let due = crate::outbox::due(&self.store(), now);
@@ -1274,6 +1667,17 @@ impl MailEngine {
                 Ok(outcome) => {
                     let _ = crate::outbox::done(&self.store(), waiting.id);
                     report.sent.push(outcome.message);
+                }
+                // Offline nutzbar: Ohne Netz wartet die Mail still im Postausgang und geht von selbst
+                // raus, sobald die Verbindung zurück ist. Gesagt wird das nur einmal.
+                Err(e @ Mail42Error::Connection(_)) => {
+                    let first = waiting.error.is_empty();
+                    let _ = crate::outbox::offline(&self.store(), waiting.id, &e.to_string(), now);
+                    if first {
+                        report.failed.push(format!(
+                            "Gerade keine Verbindung. Die Mail an {who} wartet im Postausgang und geht von selbst raus, sobald das Netz wieder da ist."
+                        ));
+                    }
                 }
                 Err(e) => {
                     let text = e.to_string();
@@ -2442,6 +2846,171 @@ impl MailEngine {
         self.store().set_setting(&format!("ui.{key}"), &value)
     }
 
+    // ---------- Filter-Chips über der Mailliste ----------
+
+    /// Alle Chips in ihrer Reihenfolge, auch ausgeblendete. „Alle“ gehört nicht dazu.
+    pub fn list_chips(&self) -> Vec<ListChip> {
+        crate::chips::load(&self.store())
+    }
+
+    /// Speichert Reihenfolge, Sichtbarkeit und Regeln. Danach die Liste neu laden.
+    pub fn save_chips(&self, chips: Vec<ListChip>) -> Result<()> {
+        crate::chips::save(&self.store(), &chips)
+    }
+
+    /// Legt einen eigenen Chip an (sichtbar, ans Ende) und gibt ihn zurück.
+    pub fn add_chip(
+        &self,
+        name: String,
+        senders: Vec<String>,
+        keywords: Vec<String>,
+    ) -> Result<ListChip> {
+        if name.trim().is_empty() {
+            return Err(Mail42Error::InvalidInput(
+                "Der Filter braucht einen Namen".into(),
+            ));
+        }
+        let s = self.store();
+        let mut chips = crate::chips::load(&s);
+        let chip = ListChip {
+            id: crate::chips::new_id(&chips),
+            name,
+            builtin: false,
+            visible: true,
+            senders,
+            keywords,
+            excluded: vec![],
+        };
+        chips.push(chip.clone());
+        crate::chips::save(&s, &chips)?;
+        Ok(crate::chips::load(&s)
+            .into_iter()
+            .find(|c| c.id == chip.id)
+            .unwrap_or(chip))
+    }
+
+    /// Absender dieser Mail in einen Chip aufnehmen (`include`) oder dort nie mehr zeigen.
+    /// Gemerkt wird die Domain (amazon.de), bei Gmail, GMX und Co. die Adresse.
+    /// Gibt zurück, was gemerkt wurde.
+    pub fn chip_sender(
+        &self,
+        chip_id: String,
+        sender_email: String,
+        include: bool,
+    ) -> Result<String> {
+        let key = crate::chips::sender_key(&sender_email);
+        if key.is_empty() {
+            return Err(Mail42Error::InvalidInput("Kein Absender".into()));
+        }
+        let s = self.store();
+        let mut chips = crate::chips::load(&s);
+        let Some(chip) = chips.iter_mut().find(|c| c.id == chip_id) else {
+            return Err(Mail42Error::InvalidInput(
+                "Diesen Filter gibt es nicht".into(),
+            ));
+        };
+        let (add, remove) = if include {
+            (&mut chip.senders, &mut chip.excluded)
+        } else {
+            (&mut chip.excluded, &mut chip.senders)
+        };
+        remove.retain(|r| {
+            r != &key && !(key.contains('@') && r == key.rsplit('@').next().unwrap_or(""))
+        });
+        if !add.contains(&key) {
+            add.push(key.clone());
+        }
+        crate::chips::save(&s, &chips)?;
+        Ok(key)
+    }
+
+    // ---------- Firmenlogos der Absender (BIMI) ----------
+
+    /// Firmenlogos zu diesen Mails, nur wenn in den Pro-Einstellungen eingeschaltet (UiState
+    /// `sender_logos` = "1") und nur für Mails, die der Empfangsserver als echt bestätigt hat. Holt fehlende
+    /// Logos aus dem Netz (dauert dann ein paar Sekunden): darum im Hintergrund aufrufen.
+    pub fn sender_logos(&self, message_ids: Vec<i64>) -> Vec<SenderLogo> {
+        if self.ui_state("sender_logos".into()) != "1" {
+            return vec![];
+        }
+        // 1. Welche Mail kommt von welcher bestätigten Domain?
+        let mut by_message: Vec<(i64, String)> = vec![];
+        for id in message_ids {
+            let known = self.logo_domains.lock().unwrap().get(&id).cloned();
+            let domain = match known {
+                Some(d) => d,
+                None => {
+                    let raw = self.store().raw(id).ok().flatten();
+                    let d = raw.and_then(|r| crate::bimi::verified_domain(&r));
+                    self.logo_domains.lock().unwrap().insert(id, d.clone());
+                    d
+                }
+            };
+            if let Some(d) = domain {
+                by_message.push((id, d));
+            }
+        }
+        // 2. Logo je Domain: aus dem Zwischenspeicher oder neu holen (höchstens 30 auf einmal, je 6 gleichzeitig).
+        let now = chrono::Utc::now().timestamp();
+        let mut domains: Vec<String> = by_message.iter().map(|(_, d)| d.clone()).collect();
+        domains.sort();
+        domains.dedup();
+        let mut paths: std::collections::HashMap<String, String> = Default::default();
+        let mut missing = vec![];
+        for d in domains {
+            let saved = self
+                .store()
+                .setting(&format!("bimi:{d}"))
+                .unwrap_or_default();
+            if let Some(at) = saved.strip_prefix("-|") {
+                if now - at.parse::<i64>().unwrap_or(0) < crate::bimi::RETRY_SECONDS {
+                    continue;
+                }
+            } else if !saved.is_empty() && std::path::Path::new(&saved).exists() {
+                paths.insert(d, saved);
+                continue;
+            }
+            missing.push(d);
+        }
+        let dir = self.data_dir.join("logos");
+        for group in missing.iter().take(30).collect::<Vec<_>>().chunks(6) {
+            let found: Vec<(String, Result<Option<String>>)> = std::thread::scope(|scope| {
+                let jobs: Vec<_> = group
+                    .iter()
+                    .map(|d| {
+                        let dir = &dir;
+                        scope.spawn(move || ((*d).clone(), crate::bimi::fetch_logo(dir, d)))
+                    })
+                    .collect();
+                jobs.into_iter().filter_map(|j| j.join().ok()).collect()
+            });
+            for (d, result) in found {
+                match result {
+                    Ok(Some(path)) => {
+                        let _ = self.store().set_setting(&format!("bimi:{d}"), &path);
+                        paths.insert(d, path);
+                    }
+                    Ok(None) => {
+                        let _ = self
+                            .store()
+                            .set_setting(&format!("bimi:{d}"), &format!("-|{now}"));
+                    }
+                    // Netzfehler: beim nächsten Mal noch einmal versuchen.
+                    Err(_) => {}
+                }
+            }
+        }
+        by_message
+            .into_iter()
+            .filter_map(|(id, d)| {
+                paths.get(&d).map(|p| SenderLogo {
+                    message_id: id,
+                    path: p.clone(),
+                })
+            })
+            .collect()
+    }
+
     // ---------- Homescreen ----------
 
     pub fn home(&self, dark: bool) -> Result<HomeScreen> {
@@ -3577,6 +4146,253 @@ impl MailEngine {
         Ok(out)
     }
 
+    /// Die Mailkette als Chat. `None`, wenn es keine Kette ist (Einzelmail, Newsletter) — dann
+    /// bleibt die normale Ansicht.
+    pub fn chat_view(&self, message_id: i64) -> Result<Option<ChatView>> {
+        const LONG: usize = 420;
+        let (own, own_names, members) = {
+            let s = self.store();
+            let row = s.message(message_id)?;
+            if row.is_newsletter || row.is_invoice || row.has_invite {
+                return Ok(None);
+            }
+            // Weiterleitungen sind kein Gespräch: Sie bleiben in der aufgeräumten Ansicht.
+            if crate::clean::is_forward(&row.subject, "") {
+                return Ok(None);
+            }
+            let own = s.own_addresses()?;
+            let own_names: std::collections::HashSet<String> = s
+                .accounts()?
+                .iter()
+                .map(|a| a.name.trim().to_lowercase())
+                .filter(|n| n.contains(' '))
+                .collect();
+            let rows: Vec<crate::store::MsgRow> = s
+                .list(&crate::store::MessageFilter::Everything, None, 3000)?
+                .into_iter()
+                .filter(|m| m.account_id == row.account_id)
+                .collect();
+            let threads = crate::threads::assign(&rows);
+            let mine = rows
+                .iter()
+                .position(|m| m.id == message_id)
+                .map(|i| threads[i].clone());
+            let mut members: Vec<crate::store::MsgRow> = match mine {
+                Some(t) => rows
+                    .iter()
+                    .zip(&threads)
+                    .filter(|(_, th)| **th == t)
+                    .map(|(m, _)| m.clone())
+                    .collect(),
+                None => vec![row.clone()],
+            };
+            members.sort_by_key(|m| m.date);
+            // Dieselbe Mail kann in mehreren Ordnern liegen (z. B. Gesendet und Eingang).
+            let mut seen = std::collections::HashSet::new();
+            members.retain(|m| {
+                m.message_id.trim().is_empty() || seen.insert(m.message_id.trim().to_lowercase())
+            });
+            let skip = members.len().saturating_sub(20);
+            (own, own_names, members.split_off(skip))
+        };
+        let is_me = |who: &str| {
+            let w = who.to_lowercase();
+            own.iter().any(|a| w.contains(a.as_str()))
+                || own_names.contains(crate::chat::short_name(who).to_lowercase().as_str())
+        };
+        let mut stored = vec![];
+        let mut quoted = vec![];
+        let mut reply_to = message_id;
+        for m in &members {
+            let text = match self.loaded(m.id) {
+                Ok((_, _, raw)) => mime::parse(&raw)
+                    .and_then(|p| p.body_text(0).map(|t| t.into_owned()))
+                    .unwrap_or_default(),
+                Err(_) => m.preview.clone(),
+            };
+            let mine = own.contains(&m.from_email.trim().to_lowercase());
+            if !mine {
+                reply_to = m.id;
+            }
+            let forward = crate::clean::is_forward(&m.subject, &text);
+            if m.id == message_id && forward {
+                return Ok(None);
+            }
+            // Was jemand nur weitergeleitet hat, gehört nicht ins Gespräch.
+            if let Some(c) = crate::clean::split(&text).filter(|_| !forward) {
+                if !c.earlier.is_empty() {
+                    quoted = c.earlier;
+                }
+            }
+            stored.push(crate::chat::Said {
+                message_id: m.id,
+                who: if m.from_name.is_empty() {
+                    crate::chat::short_name(&m.from_email)
+                } else {
+                    m.from_name.clone()
+                },
+                mine,
+                at: m.date,
+                when: String::new(),
+                text: crate::chat::essence(&text),
+            });
+        }
+        let said = crate::chat::assemble(stored, quoted, is_me);
+        // Chat nur bei echtem Hin und Her: mindestens zwei, die sich abwechseln, und entweder
+        // eine eigene Nachricht dabei oder mindestens drei Nachrichten.
+        let turns = said
+            .windows(2)
+            .filter(|w| w[0].who != w[1].who || w[0].mine != w[1].mine)
+            .count();
+        if said.len() < 2 || turns == 0 || (!said.iter().any(|s| s.mine) && said.len() < 3) {
+            return Ok(None);
+        }
+        let now = Local::now();
+        let mut last_day = String::new();
+        let mut others: Vec<String> = vec![];
+        let bubbles = said
+            .into_iter()
+            .map(|b| {
+                let day = if b.at > 0 {
+                    crate::format::chat_day(b.at, now)
+                } else {
+                    b.when
+                        .split(" um ")
+                        .next()
+                        .unwrap_or("")
+                        .trim()
+                        .trim_end_matches(',')
+                        .to_string()
+                };
+                let day_label = if day == last_day {
+                    String::new()
+                } else {
+                    day.clone()
+                };
+                last_day = day;
+                if !b.mine && !others.contains(&b.who) {
+                    others.push(b.who.clone());
+                }
+                let more = b.text.chars().count() > LONG;
+                let text = if more {
+                    let cut: String = b.text.chars().take(LONG - 20).collect();
+                    let end = cut.rfind([' ', '\n']).unwrap_or(cut.len());
+                    format!("{} …", cut[..end].trim_end())
+                } else {
+                    b.text.clone()
+                };
+                ChatBubble {
+                    message_id: b.message_id,
+                    who: b.who,
+                    mine: b.mine,
+                    text,
+                    full: b.text,
+                    more,
+                    time_label: if b.at > 0 {
+                        crate::format::clock(b.at)
+                    } else {
+                        b.when
+                            .split(" um ")
+                            .nth(1)
+                            .unwrap_or("")
+                            .trim()
+                            .trim_end_matches(" Uhr")
+                            .to_string()
+                    },
+                    day_label,
+                }
+            })
+            .collect();
+        let title = match others.len() {
+            0 => String::new(),
+            1 => others[0].clone(),
+            2 => format!("{}, {}", others[0], others[1]),
+            n => format!("{}, {} + {}", others[0], others[1], n - 2),
+        };
+        Ok(Some(ChatView {
+            bubbles,
+            reply_to,
+            title,
+        }))
+    }
+
+    /// Antwort aus dem Chat: eine ganz normale Mail an `reply_to` mit Anrede, dem Text, Signatur
+    /// und zitiertem Verlauf (der kommt beim Senden dazu). Nur der Entwurf, gesendet wird extra.
+    pub fn chat_reply(&self, reply_to: i64, text: String) -> Result<Draft> {
+        let text = text.trim().to_string();
+        if text.is_empty() {
+            return Err(Mail42Error::InvalidInput("Es steht noch nichts da.".into()));
+        }
+        let (row, own) = {
+            let s = self.store();
+            (s.message(reply_to)?, s.own_addresses()?)
+        };
+        // Anrede wie in der Kette üblich.
+        let mut own_openers = vec![];
+        let mut their_opener = None;
+        if let Some(view) = self.chat_view(reply_to)? {
+            for b in view.bubbles.iter().filter(|b| b.message_id != 0) {
+                if let Ok((m, _, raw)) = self.loaded(b.message_id) {
+                    let t = mime::parse(&raw)
+                        .and_then(|p| p.body_text(0).map(|t| t.into_owned()))
+                        .unwrap_or_default();
+                    if let Some(o) = crate::chat::first_line_opener(&t) {
+                        if own.contains(&m.from_email.trim().to_lowercase()) {
+                            own_openers.push(o);
+                        } else {
+                            their_opener = Some(o);
+                        }
+                    }
+                }
+            }
+        }
+        // Die eigene Anrede passt nur, wenn sie an dieselbe Person ging; sonst neu wählen.
+        let first = row
+            .from_name
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .to_lowercase();
+        own_openers.retain(|o| first.is_empty() || o.to_lowercase().contains(&first));
+        let name = if row.from_name.is_empty() {
+            row.from_email.clone()
+        } else {
+            row.from_name.clone()
+        };
+        let hello = crate::chat::salutation(&own_openers, their_opener.as_deref(), &name);
+        let mut d = self.reply_draft(reply_to, false)?;
+        let rest = d.body.trim_start_matches('\n').to_string();
+        let closing = if rest.trim().is_empty() {
+            "Viele Grüße\n".to_string()
+        } else {
+            rest
+        };
+        d.body = format!("{hello}\n\n{text}\n\n{closing}");
+        Ok(d)
+    }
+
+    /// „Das bin ich“: eine weitere eigene Adresse (z. B. die private). Mails von ihr warnen nicht mehr.
+    pub fn add_own_address(&self, email: String) -> Result<()> {
+        let email = email.trim().to_lowercase();
+        if !email.contains('@') || email.contains(['\n', ' ']) {
+            return Err(Mail42Error::InvalidInput(
+                "Das ist keine Mailadresse.".into(),
+            ));
+        }
+        let s = self.store();
+        let mut list: Vec<String> = s
+            .setting("own_extra")
+            .unwrap_or_default()
+            .split('\n')
+            .filter(|a| !a.is_empty())
+            .map(str::to_string)
+            .collect();
+        if !list.contains(&email) {
+            list.push(email);
+        }
+        s.set_setting("own_extra", &list.join("\n"))
+    }
+
     /// Womit Big Thought spricht.
     pub fn voice_setup(&self) -> VoiceSetup {
         let s = self.store();
@@ -3702,7 +4518,7 @@ impl MailEngine {
                 "Es fehlt noch eine Frage.".into(),
             ));
         }
-        let (local_url, local_model, local_key, claude_key, mcp_url, mcp_token) = {
+        let (local_url, local_model, local_key, claude_key, mcp_url) = {
             let s = self.store();
             (
                 s.setting(crate::ai::LOCAL_URL_SETTING).unwrap_or_default(),
@@ -3711,7 +4527,6 @@ impl MailEngine {
                 secrets::password(&s, crate::ai::LOCAL_SECRET_ID).unwrap_or_default(),
                 secrets::password(&s, crate::ai::CLAUDE_SECRET_ID).unwrap_or_default(),
                 s.setting(crate::mcp::URL_SETTING).unwrap_or_default(),
-                secrets::password(&s, crate::mcp::SECRET_ID).unwrap_or_default(),
             )
         };
         let system = crate::ai::BIG_THOUGHT_SYSTEM;
@@ -3741,13 +4556,15 @@ impl MailEngine {
                 let mut note = String::new();
                 let mut client = None;
                 if !mcp_url.trim().is_empty() {
-                    match crate::mcp::Client::connect(&mcp_url, &mcp_token)
-                        .and_then(|mut c| c.tools().map(|t| (c, t)))
+                    match self
+                        .mcp_client()
+                        .and_then(|c| c.map(|mut c| c.tools().map(|t| (c, t))).transpose())
                     {
-                        Ok((c, t)) => {
+                        Ok(Some((c, t))) => {
                             tools.extend(t);
                             client = Some(c);
                         }
+                        Ok(None) => {}
                         Err(e) => note = format!("Ohne Postfach geantwortet: {e}"),
                     }
                 }
@@ -3855,14 +4672,9 @@ impl MailEngine {
             return crate::bt_calendar::run(self, tool, &parsed["args"])
                 .map_err(Mail42Error::InvalidInput);
         }
-        let (url, token) = {
-            let s = self.store();
-            (
-                s.setting(crate::mcp::URL_SETTING).unwrap_or_default(),
-                secrets::password(&s, crate::mcp::SECRET_ID).unwrap_or_default(),
-            )
-        };
-        let mut client = crate::mcp::Client::connect(&url, &token)?;
+        let mut client = self.mcp_client()?.ok_or_else(|| {
+            Mail42Error::InvalidInput("Der Postfach-Server ist noch nicht eingetragen.".into())
+        })?;
         let (text, error) = client.call(tool, &parsed["args"])?;
         let short: String = text.trim().chars().take(600).collect();
         if error {
@@ -3898,7 +4710,64 @@ impl MailEngine {
             has_token: secrets::password(&s, crate::mcp::SECRET_ID)
                 .map(|t| !t.is_empty())
                 .unwrap_or(false),
+            signed_in: crate::mcp_auth::load(&s).is_some(),
         }
+    }
+
+    /// Anmeldung beim Postfach-Server im Browser beginnen (für Server, die das verlangen, wie der eigene
+    /// Firmenserver). Speichert die Adresse und liefert die Seite, die die App im Browser öffnet. Danach
+    /// `mcp_sign_in_finish` aufrufen (im Hintergrund, es wartet auf den Browser).
+    pub fn mcp_sign_in_begin(&self, url: String) -> Result<String> {
+        self.mcp_sign_in_cancel();
+        let (browser, pending) = crate::mcp_auth::begin(&url)?;
+        self.store()
+            .set_setting(crate::mcp::URL_SETTING, url.trim())?;
+        *self.mcp_cancel.lock().unwrap() = Some(pending.cancelled.clone());
+        *self.mcp_pending.lock().unwrap() = Some(pending);
+        Ok(browser)
+    }
+
+    /// Wartet (bis zu 5 Minuten) auf die Anmeldung im Browser und speichert sie sicher auf dem Gerät.
+    pub fn mcp_sign_in_finish(&self) -> Result<McpSetup> {
+        let pending =
+            self.mcp_pending.lock().unwrap().take().ok_or_else(|| {
+                Mail42Error::InvalidInput("Es läuft gerade keine Anmeldung.".into())
+            })?;
+        let result = crate::mcp_auth::finish(pending, std::time::Duration::from_secs(300));
+        *self.mcp_cancel.lock().unwrap() = None;
+        let (saved, tokens) = result?;
+        if saved.refresh.is_empty() {
+            // Ohne dauerhaften Schlüssel hielte die Anmeldung nur kurz: dann wenigstens für diese Sitzung.
+            crate::mcp_auth::remember(&saved.server, &tokens);
+            return Err(Mail42Error::Authentication(
+                "Angemeldet, aber der Server gibt keinen dauerhaften Schlüssel heraus. Nach einem Neustart ist eine neue Anmeldung nötig.".into(),
+            ));
+        }
+        {
+            let s = self.store();
+            secrets::set_password(&s, crate::mcp_auth::SECRET_ID, &saved.to_json())?;
+            // Die Anmeldung ersetzt einen alten festen Schlüssel.
+            secrets::delete_password(&s, crate::mcp::SECRET_ID);
+        }
+        crate::mcp_auth::remember(&saved.server, &tokens);
+        Ok(self.mcp_setup())
+    }
+
+    pub fn mcp_sign_in_cancel(&self) {
+        if let Some(flag) = self.mcp_cancel.lock().unwrap().take() {
+            flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.mcp_pending.lock().unwrap().take();
+    }
+
+    /// Abmelden: die gespeicherte Anmeldung vom Gerät löschen.
+    pub fn mcp_sign_out(&self) -> McpSetup {
+        {
+            let s = self.store();
+            secrets::delete_password(&s, crate::mcp_auth::SECRET_ID);
+        }
+        crate::mcp_auth::forget();
+        self.mcp_setup()
     }
 
     /// Speichert Adresse und Schlüssel des Postfach-Servers. Schlüssel leer = unverändert, „-“ löscht ihn.
@@ -3919,14 +4788,9 @@ impl MailEngine {
 
     /// Prüft die Verbindung zum Postfach-Server und sagt in einem Satz, was er anbietet.
     pub fn mcp_check(&self) -> Result<String> {
-        let (url, token) = {
-            let s = self.store();
-            (
-                s.setting(crate::mcp::URL_SETTING).unwrap_or_default(),
-                secrets::password(&s, crate::mcp::SECRET_ID).unwrap_or_default(),
-            )
-        };
-        let mut client = crate::mcp::Client::connect(&url, &token)?;
+        let mut client = self.mcp_client()?.ok_or_else(|| {
+            Mail42Error::InvalidInput("Der Postfach-Server ist noch nicht eingetragen.".into())
+        })?;
         let tools = client.tools()?;
         Ok(match tools.len() {
             0 => "Verbunden, aber der Server bietet keine Werkzeuge an.".into(),
@@ -4432,6 +5296,7 @@ impl MailEngine {
             accounts_synced: 0,
             new_messages: 0,
             errors: vec![],
+            offline: vec![],
         };
         let accounts = self.store().accounts().unwrap_or_default();
         let due = chrono::Utc::now().timestamp() - grace;
@@ -5057,7 +5922,25 @@ mod tests {
         }
     }
 
-    fn engine() -> (Arc<MailEngine>, tempfile::TempDir) {
+    #[test]
+    fn widget_shows_unread_mails() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let w = e.widget_summary();
+        assert!(w.unread > 0);
+        assert!(!w.mails.is_empty() && w.mails.len() <= 4);
+        assert!(w.mails.iter().all(|m| !m.sender.contains('@')));
+        // Die erste Meldung merkt sich nur den Stand, danach kommt erst Neues.
+        assert!(e.mails_to_notify().is_empty());
+        assert!(e.mails_to_notify().is_empty());
+        let b = e.morning_briefing();
+        assert!(
+            b.is_empty() || (b.starts_with("Guten Morgen.") && b.ends_with("Keine Panik.")),
+            "{b}"
+        );
+    }
+
+    pub(crate) fn engine() -> (Arc<MailEngine>, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
         (
             MailEngine::open(dir.path().to_string_lossy().into_owned()).unwrap(),
@@ -5501,8 +6384,9 @@ mod tests {
             focus.count
         );
         assert!(focus.cards.len() <= 6);
-        assert_eq!(home.widgets.len(), 9);
+        assert_eq!(home.widgets.len(), 10);
         assert!(home.widgets.iter().any(|w| w.kind == "calendar"));
+        assert!(home.widgets.iter().any(|w| w.kind == "news"));
         assert_eq!(home.available.len(), 2);
         assert!(!focus.faces.is_empty() && !focus.people.is_empty());
         e.set_home_tile_image("drafts".into(), "C:\\Bilder\\stift.png".into())
@@ -5906,12 +6790,13 @@ mod tests {
                 .count
         };
         assert_eq!(counter("smart:waiting"), 1);
-        assert_eq!(counter("all-inboxes") as usize, inbox.len());
-        let inbox_tile = home.widgets.iter().find(|w| w.kind == "inbox").unwrap();
+        // Der Posteingang zählt nur die ungelesenen Mails, nicht alle.
         assert_eq!(
-            inbox_tile.hint,
-            format!("{} ungelesen", inbox.iter().filter(|m| m.unread).count())
+            counter("all-inboxes") as usize,
+            inbox.iter().filter(|m| m.unread).count()
         );
+        let inbox_tile = home.widgets.iter().find(|w| w.kind == "inbox").unwrap();
+        assert_eq!(inbox_tile.caption, "ungelesen");
         assert_eq!(
             counter("flagged") as usize,
             e.messages("flagged".into(), None).unwrap().len()
@@ -6151,13 +7036,13 @@ mod tests {
         assert_eq!(home.widgets[0].size, HomeSize::Medium);
         assert!(home.widgets[0].cards.len() <= 3);
         assert!(home.widgets[1].cards.is_empty());
-        assert_eq!(home.available.len(), 9);
+        assert_eq!(home.available.len(), 10);
 
         // Auch eine leere Seite bleibt leer, bis man zurücksetzt.
         e.set_home_layout(vec![]).unwrap();
         assert!(e.home(false).unwrap().widgets.is_empty());
         e.reset_home_layout().unwrap();
-        assert_eq!(e.home(false).unwrap().widgets.len(), 9);
+        assert_eq!(e.home(false).unwrap().widgets.len(), 10);
     }
 
     #[test]
@@ -6445,6 +7330,55 @@ mod tests {
         e.set_work_state(vec![mail.id], WorkState::Open).unwrap();
         assert_eq!(e.team_members().unwrap(), vec!["Simone Müller"]);
         assert!(e.assign_messages(vec![mail.id], "  ".into()).is_err());
+    }
+
+    #[test]
+    fn a_mail_chain_reads_like_a_chat() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let rows = e
+            .store()
+            .list(&crate::store::MessageFilter::Everything, None, 100)
+            .unwrap();
+        let id = rows
+            .iter()
+            .find(|m| m.subject == "Re: Wartungstermin Alarmanlage")
+            .unwrap()
+            .id;
+        let view = e.chat_view(id).unwrap().expect("Kette");
+        let texts: Vec<(&str, bool)> = view
+            .bubbles
+            .iter()
+            .map(|b| (b.full.as_str(), b.mine))
+            .collect();
+        assert_eq!(texts.len(), 3, "{texts:?}");
+        assert!(texts[0].0.starts_with("wann steht") && !texts[0].1);
+        assert!(texts[1].0.starts_with("wir würden") && texts[1].1);
+        assert!(texts[2].0.starts_with("der kommende Dienstag") && !texts[2].1);
+        assert_eq!(view.reply_to, id);
+        assert_eq!(view.title, "Markus Becker");
+        let d = e.chat_reply(id, "Ja, 7 Uhr passt.".into()).unwrap();
+        assert!(
+            d.body.starts_with("Hallo Markus,\n\nJa, 7 Uhr passt."),
+            "{}",
+            d.body
+        );
+        assert!(d.subject.to_lowercase().contains("wartungstermin"));
+        // Einzelmails und Newsletter bleiben normal.
+        let news = rows.iter().find(|m| m.is_newsletter).unwrap().id;
+        assert!(e.chat_view(news).unwrap().is_none());
+    }
+
+    #[test]
+    fn own_addresses_include_confirmed_and_gmail_twins() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        assert!(e.add_own_address("kein text".into()).is_err());
+        e.add_own_address("Jemand@GMail.com".into()).unwrap();
+        e.add_own_address("jemand@gmail.com".into()).unwrap();
+        let own = e.store().own_addresses().unwrap();
+        assert!(own.contains("jemand@gmail.com") && own.contains("jemand@googlemail.com"));
+        assert_eq!(e.store().setting("own_extra").unwrap(), "jemand@gmail.com");
     }
 
     #[test]
@@ -6746,5 +7680,191 @@ mod speed_probe {
                 t.elapsed()
             );
         }
+    }
+
+    /// Ein nachgebauter Firmen-Postfach-Server mit Anmeldung nach MCP-Spezifikation: 401 mit
+    /// `WWW-Authenticate`, Beschreibungen unter `.well-known`, Registrierung, Schlüssel mit PKCE und
+    /// `resource`, Erneuerung mit neuem dauerhaftem Schlüssel.
+    #[test]
+    fn big_thought_signs_in_to_a_protected_mcp_server() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let url = format!("{origin}/mcp");
+        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        {
+            let origin = origin.clone();
+            let seen = seen.clone();
+            std::thread::spawn(move || loop {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    return;
+                };
+                let mut buf = Vec::new();
+                let mut chunk = [0u8; 8192];
+                loop {
+                    let n = stream.read(&mut chunk).unwrap_or(0);
+                    buf.extend_from_slice(&chunk[..n]);
+                    let text = String::from_utf8_lossy(&buf).to_string();
+                    if let Some(end) = text.find("\r\n\r\n") {
+                        let len = text
+                            .lines()
+                            .find_map(|l| {
+                                l.to_lowercase()
+                                    .strip_prefix("content-length:")
+                                    .map(|v| v.trim().parse::<usize>().unwrap())
+                            })
+                            .unwrap_or(0);
+                        if buf.len() >= end + 4 + len {
+                            break;
+                        }
+                    }
+                    if n == 0 {
+                        break;
+                    }
+                }
+                let request = String::from_utf8_lossy(&buf).to_string();
+                seen.lock().unwrap().push(request.clone());
+                let first = request.lines().next().unwrap_or("").to_string();
+                let lower = request.to_lowercase();
+                let body = request.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+                let json = |v: serde_json::Value| {
+                    ("200 OK", "application/json", v.to_string(), String::new())
+                };
+                let (status, ctype, answer, extra) = if first.starts_with("POST /mcp") {
+                    if lower.contains("authorization: bearer a1")
+                        || lower.contains("authorization: bearer a2")
+                    {
+                        let call: serde_json::Value = serde_json::from_str(&body).unwrap();
+                        match call["method"].as_str().unwrap() {
+                            "initialize" => json(
+                                serde_json::json!({"jsonrpc":"2.0","id":call["id"],"result":{"protocolVersion":"2025-06-18"}}),
+                            ),
+                            "notifications/initialized" => (
+                                "202 Accepted",
+                                "application/json",
+                                String::new(),
+                                String::new(),
+                            ),
+                            _ => json(
+                                serde_json::json!({"jsonrpc":"2.0","id":call["id"],"result":{"tools":[{"name":"search_emails","inputSchema":{"type":"object"}},{"name":"read_email","inputSchema":{"type":"object"}}]}}),
+                            ),
+                        }
+                    } else {
+                        ("401 Unauthorized", "application/json", "{}".into(), format!("WWW-Authenticate: Bearer resource_metadata=\"{origin}/.well-known/oauth-protected-resource/mcp\", scope=\"mail\"\r\n"))
+                    }
+                } else if first.starts_with("GET /.well-known/oauth-protected-resource/mcp") {
+                    json(
+                        serde_json::json!({"resource": format!("{origin}/mcp"), "authorization_servers": [origin.clone()]}),
+                    )
+                } else if first.starts_with("GET /.well-known/oauth-authorization-server ") {
+                    json(serde_json::json!({
+                        "issuer": origin.clone(),
+                        "authorization_endpoint": format!("{origin}/authorize"),
+                        "token_endpoint": format!("{origin}/token"),
+                        "registration_endpoint": format!("{origin}/register"),
+                        "code_challenge_methods_supported": ["S256"],
+                    }))
+                } else if first.starts_with("POST /register") {
+                    assert!(body.contains("http://127.0.0.1:"), "{body}");
+                    (
+                        "201 Created",
+                        "application/json",
+                        serde_json::json!({"client_id":"mail42-client"}).to_string(),
+                        String::new(),
+                    )
+                } else if first.starts_with("POST /token") {
+                    if body.contains("grant_type=authorization_code") {
+                        assert!(
+                            body.contains("code=der-code")
+                                && body.contains("code_verifier=")
+                                && body.contains("resource="),
+                            "{body}"
+                        );
+                        json(
+                            serde_json::json!({"access_token":"A1","refresh_token":"R1","expires_in":3600}),
+                        )
+                    } else {
+                        assert!(
+                            body.contains("refresh_token=R1") && body.contains("resource="),
+                            "{body}"
+                        );
+                        json(
+                            serde_json::json!({"access_token":"A2","refresh_token":"R2","expires_in":3600}),
+                        )
+                    }
+                } else {
+                    ("404 Not Found", "text/plain", String::new(), String::new())
+                };
+                let reply = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+                    answer.len()
+                );
+                let _ = stream.write_all(reply.as_bytes());
+            });
+        }
+
+        let (e, _dir) = crate::engine::tests::engine();
+        // Ohne Anmeldung: klare Bitte, sich anzumelden.
+        e.set_mcp_setup(url.clone(), String::new()).unwrap();
+        let err = e.mcp_check().unwrap_err().to_string();
+        assert!(err.contains("Anmelden"), "{err}");
+
+        let browser = e.mcp_sign_in_begin(url.clone()).unwrap();
+        assert!(browser.starts_with(&format!("{origin}/authorize?")));
+        assert!(browser.contains("code_challenge_method=S256"));
+        assert!(browser.contains("client_id=mail42-client"));
+        assert!(browser.contains(&format!("resource={}", crate::oauth::url_encode(&url))));
+        assert!(browser.contains("scope=mail"));
+        let param = |name: &str| {
+            browser
+                .split(['?', '&'])
+                .find_map(|kv| kv.strip_prefix(&format!("{name}=")))
+                .unwrap()
+                .to_string()
+        };
+        let redirect = param("redirect_uri")
+            .replace("%3A", ":")
+            .replace("%2F", "/");
+        let state = param("state");
+        // Der „Browser“ liefert den Code ab.
+        let deliver = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            let address = redirect
+                .trim_start_matches("http://")
+                .split('/')
+                .next()
+                .unwrap()
+                .to_string();
+            let mut stream = std::net::TcpStream::connect(address).unwrap();
+            write!(
+                stream,
+                "GET /callback?code=der-code&state={state} HTTP/1.1\r\nHost: x\r\n\r\n"
+            )
+            .unwrap();
+            let mut page = String::new();
+            let _ = stream.read_to_string(&mut page);
+            page
+        });
+        let setup = e.mcp_sign_in_finish().unwrap();
+        assert!(setup.signed_in && !setup.has_token);
+        assert!(deliver.join().unwrap().contains("Anmeldung abgeschlossen"));
+        assert_eq!(
+            e.mcp_check().unwrap(),
+            "Verbunden. Big Thought kann 2 Werkzeuge benutzen."
+        );
+
+        // Kurzlebiger Schlüssel abgelaufen: Mail42 erneuert ihn und merkt sich den neuen dauerhaften.
+        crate::mcp_auth::forget();
+        assert!(e.mcp_check().is_ok());
+        let saved = crate::mcp_auth::load(&e.store()).unwrap();
+        assert_eq!(saved.refresh, "R2");
+        assert!(seen
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|r| r.to_lowercase().contains("authorization: bearer a2")));
+
+        // Abmelden löscht die Anmeldung vom Gerät.
+        assert!(!e.mcp_sign_out().signed_in);
     }
 }

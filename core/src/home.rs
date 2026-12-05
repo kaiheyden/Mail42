@@ -17,8 +17,8 @@ use crate::store::{MessageFilter, MsgRow, Store};
 const DAY: i64 = 86_400;
 
 fn sender(m: &MsgRow) -> String {
-    if m.from_name.is_empty() {
-        m.from_email.clone()
+    if m.from_name.trim().is_empty() || m.from_name.contains('@') {
+        crate::format::name_from_email(&m.from_email)
     } else {
         m.from_name.clone()
     }
@@ -34,6 +34,24 @@ pub(crate) fn important(store: &Store) -> Result<Vec<MsgRow>> {
         .filter(|m| m.date >= since && !m.is_newsletter)
         .filter(|m| m.flagged || (!m.seen && known.contains(&m.from_email)))
         .collect())
+}
+
+/// „Neu und wichtig“: ungelesene Mails im Eingang ohne Newsletter, dazu die wichtigen, neueste zuerst.
+pub(crate) fn news(store: &Store) -> Result<Vec<MsgRow>> {
+    let mut rows: Vec<MsgRow> = store
+        .list(&MessageFilter::Unread, None, 200)?
+        .into_iter()
+        .filter(|m| !m.is_newsletter)
+        .collect();
+    let have: HashSet<i64> = rows.iter().map(|m| m.id).collect();
+    rows.extend(
+        important(store)?
+            .into_iter()
+            .filter(|m| !have.contains(&m.id)),
+    );
+    rows.sort_by(|a, b| b.date.cmp(&a.date));
+    rows.truncate(60);
+    Ok(rows)
 }
 
 /// Braucht deine Antwort: Mails von Kontakten der letzten 14 Tage, noch nicht beantwortet.
@@ -108,8 +126,9 @@ fn cards(rows: &[MsgRow], now: chrono::DateTime<Local>, sent: bool, max: usize) 
         .take(max)
         .map(|m| HomeCard {
             message_id: m.id,
+            account_id: m.account_id,
             sender: if sent {
-                format!("An {}", m.to_list.split(',').next().unwrap_or("").trim())
+                format!("An {}", first_recipient(m))
             } else {
                 sender(m)
             },
@@ -119,7 +138,10 @@ fn cards(rows: &[MsgRow], now: chrono::DateTime<Local>, sent: bool, max: usize) 
             } else {
                 m.subject.clone()
             },
-            line: m.preview.chars().take(140).collect(),
+            line: crate::mime::tidy_preview(&m.preview)
+                .chars()
+                .take(140)
+                .collect(),
         })
         .collect()
 }
@@ -146,7 +168,13 @@ fn brief(reply: usize, unread: usize) -> String {
 }
 
 /// Alle Kacheln, die es gibt: Art, Titel, Postfach, Text wenn leer.
-const KINDS: [(&str, &str, &str, &str); 11] = [
+const KINDS: [(&str, &str, &str, &str); 12] = [
+    (
+        "news",
+        "Neu und wichtig",
+        "unread",
+        "Nichts Neues. Keine Panik.",
+    ),
     (
         "reply",
         "Wichtig",
@@ -218,6 +246,7 @@ pub(crate) fn default_layout() -> Vec<HomeLayoutItem> {
         item("invoices", HomeSize::Small),
         item("invites", HomeSize::Small),
         item("newsletters", HomeSize::Small),
+        item("news", HomeSize::Medium),
     ]
 }
 
@@ -264,8 +293,21 @@ pub(crate) fn layout(store: &Store) -> Vec<HomeLayoutItem> {
         }
         let _ = store.set_setting(CALENDAR_ADDED_KEY, "1");
     }
+    // „Neu und wichtig“ (wie im Leitstand) kam am 5.12.2026 dazu: einmalig unten anfügen, auch bei eigener Anordnung.
+    if store.setting(NEWS_ADDED_KEY).as_deref() != Some("1") {
+        if !out.iter().any(|i| i.kind == "news") {
+            out.push(HomeLayoutItem {
+                kind: "news".into(),
+                size: HomeSize::Medium,
+            });
+            let _ = save_layout(store, &out);
+        }
+        let _ = store.set_setting(NEWS_ADDED_KEY, "1");
+    }
     out
 }
+
+const NEWS_ADDED_KEY: &str = "home_news_added";
 
 const CALENDAR_ADDED_KEY: &str = "home_calendar_added";
 
@@ -278,7 +320,8 @@ pub(crate) fn save_layout(store: &Store, items: &[HomeLayoutItem]) -> Result<()>
         .collect::<Vec<_>>()
         .join(",");
     store.set_setting(LAYOUT_KEY, &text)?;
-    // Wer selbst anordnet, hat entschieden: die Kalender-Kachel nicht mehr von allein einfügen.
+    // Wer selbst anordnet, hat entschieden: neue Kacheln nicht mehr von allein einfügen.
+    store.set_setting(NEWS_ADDED_KEY, "1")?;
     store.set_setting(CALENDAR_ADDED_KEY, "1")
 }
 
@@ -325,6 +368,7 @@ fn rows_for(store: &Store, kind: &str) -> Result<Vec<MsgRow>> {
         "reply" => needs_reply(store)?,
         "inbox" => store.list(&MessageFilter::AllInboxes, None, 1000)?,
         "unread" => store.list(&MessageFilter::Unread, None, 1000)?,
+        "news" => news(store)?,
         "waiting" => awaiting(store)?,
         "drafts" => drafts(store)?.1,
         "flagged" => store.list(&MessageFilter::Flagged, None, 1000)?,
@@ -336,8 +380,15 @@ fn rows_for(store: &Store, kind: &str) -> Result<Vec<MsgRow>> {
     })
 }
 
+/// Der erste Empfänger als Name (wie überall: nie eine nackte Adresse).
 fn first_recipient(m: &MsgRow) -> String {
-    m.to_list.split(',').next().unwrap_or("").trim().to_string()
+    let first = m.to_list.split(',').next().unwrap_or("").trim();
+    match first.split_once('<') {
+        Some((name, _)) if !name.trim().trim_matches('"').is_empty() => {
+            name.trim().trim_matches('"').to_string()
+        }
+        _ => crate::format::name_from_email(first.trim_matches(['<', '>'])),
+    }
 }
 
 fn subject(m: &MsgRow) -> String {
@@ -386,14 +437,8 @@ fn hint(kind: &str, rows: &[MsgRow], now: chrono::DateTime<Local>) -> String {
         return String::new();
     };
     match kind {
-        "inbox" => {
-            let unread = rows.iter().filter(|m| !m.seen).count();
-            if unread == 0 {
-                "alles gelesen".into()
-            } else {
-                format!("{unread} ungelesen")
-            }
-        }
+        // Beim Posteingang sind `rows` schon nur die ungelesenen (siehe `build`).
+        "inbox" => format!("zuletzt {}", sender(first)),
         "waiting" => {
             // Die Mail, die am längsten ohne Antwort ist.
             let oldest = rows.iter().min_by_key(|m| m.date).unwrap_or(first);
@@ -426,6 +471,7 @@ fn hint(kind: &str, rows: &[MsgRow], now: chrono::DateTime<Local>) -> String {
 
 fn caption(kind: &str, count: usize) -> String {
     match (kind, count) {
+        ("inbox", _) => "ungelesen".into(),
         ("reply", 1) => "Mail braucht dich".into(),
         ("reply", _) => "Mails brauchen dich".into(),
         ("waiting", _) => "ohne Antwort".into(),
@@ -520,7 +566,11 @@ pub(crate) fn build(store: &Store, settings: &AppSettings) -> Result<HomeScreen>
             });
             continue;
         }
-        let rows = rows_for(store, kind.0)?;
+        let mut rows = rows_for(store, kind.0)?;
+        // Posteingang: Kai will nicht „1000 Mails“ sehen, sondern nur, was ungelesen ist.
+        if kind.0 == "inbox" {
+            rows.retain(|m| !m.seen);
+        }
         let max = match item.size {
             HomeSize::Small => 0,
             HomeSize::Medium => 3,
@@ -537,8 +587,17 @@ pub(crate) fn build(store: &Store, settings: &AppSettings) -> Result<HomeScreen>
                 kind.2.into()
             },
             count: rows.len() as u32,
-            cards: cards(&rows, now, kind.0 == "waiting", max),
-            empty_text: kind.3.into(),
+            cards: cards(
+                &rows,
+                now,
+                kind.0 == "waiting",
+                if kind.0 == "news" { 60 } else { max },
+            ),
+            empty_text: if kind.0 == "inbox" {
+                "Alles gelesen. Keine Panik.".into()
+            } else {
+                kind.3.into()
+            },
             hint: hint(kind.0, &rows, now),
             faces,
             people,

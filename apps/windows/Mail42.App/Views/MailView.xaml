@@ -176,7 +176,7 @@
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="ListViewHeaderItem">
-                                            <ContentPresenter Margin="10,12,10,4" Content="{TemplateBinding Content}"
+                                            <ContentPresenter Content="{TemplateBinding Content}"
                                                               ContentTemplate="{TemplateBinding ContentTemplate}" />
                                         </ControlTemplate>
                                     </Setter.Value>
@@ -185,8 +185,8 @@
                         </GroupStyle.HeaderContainerStyle>
                         <GroupStyle.HeaderTemplate>
                             <DataTemplate x:DataType="vm:MessageGroup">
-                                <TextBlock CharacterSpacing="40" FontSize="11" FontWeight="SemiBold"
-                                           Foreground="{ThemeResource M42TextTertiary}" Text="{x:Bind Title}" />
+                                <TextBlock Margin="10,12,10,4" CharacterSpacing="40" FontSize="11" FontWeight="SemiBold"
+                                           Foreground="{ThemeResource M42TextTertiary}" Text="{x:Bind Title}" Visibility="{x:Bind TitleVisibility}" />
                             </DataTemplate>
                         </GroupStyle.HeaderTemplate>
                     </GroupStyle>
@@ -211,12 +211,9 @@
                                     <ScalarTransition Duration="0:0:0.28" />
                                 </Border.OpacityTransition>
                             </Border>
-                            <!-- Angeheftete Mails sind leicht grau hinterlegt. -->
-                            <Border Background="{ThemeResource M42TextPrimary}" CornerRadius="10" IsHitTestVisible="False"
-                                    Opacity="{x:Bind PinnedTint}" />
                             <!-- Feine Trennlinie zwischen den Mails: dünn, dunkel und mittig, an beiden Seiten gleich weit eingerückt. -->
-                            <Border Height="1" Margin="22,0,22,0" VerticalAlignment="Bottom" Background="{ThemeResource M42TextPrimary}"
-                                    IsHitTestVisible="False" Opacity="0.2" />
+                            <Border Height="1" Margin="16,0,16,0" VerticalAlignment="Bottom" Background="{ThemeResource M42TextPrimary}"
+                                    IsHitTestVisible="False" Opacity="0.12" />
                             <!-- Ältere Mails einer Unterhaltung: eingerückt, mit einem feinen Strich davor. -->
                             <Border Width="2" Margin="30,10,0,10" HorizontalAlignment="Left" Background="{ThemeResource M42Separator}"
                                     CornerRadius="1" IsHitTestVisible="False" Visibility="{x:Bind ThreadLineVisibility, Mode=OneWay}" />
@@ -227,8 +224,8 @@
                             </Grid.ColumnDefinitions>
                             <Ellipse Width="8" Height="8" Margin="0,6,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
                                      Fill="{ThemeResource M42UnreadDot}" Opacity="{x:Bind UnreadDotOpacity, Mode=OneWay}" />
-                            <!-- Kleines Handtuch zum Markieren (statt eines Kreises): zart sichtbar, kräftig beim Überfahren, blau gefüllt
-                                 wenn markiert. Gezeichnet im 14er-Raster wie unter Android und auf dem Mac. -->
+                            <!-- Markieren wie unter Android: ein kleiner zarter Kreis im Rand, so groß wie der Ungelesen-Punkt.
+                                 Markiert = kleiner roter Punkt, der sanft pulsiert. -->
                             <!-- Die Trefferfläche ist deutlich größer als der Kreis, damit der Klick sicher ankommt. -->
                             <Button Grid.ColumnSpan="2" Width="32" Height="36" MinWidth="0" MinHeight="0" Margin="-11,-8,0,0" Padding="0" HorizontalAlignment="Left"
                                     VerticalAlignment="Top" AutomationProperties.Name="Mail markieren" Background="Transparent" Canvas.ZIndex="1"
@@ -237,23 +234,12 @@
                                 <Button.OpacityTransition>
                                     <ScalarTransition Duration="0:0:0.22" />
                                 </Button.OpacityTransition>
-                                <Viewbox Width="16" Height="16">
-                                    <Canvas Width="14" Height="14">
-                                        <Canvas Opacity="{x:Bind TowelEmptyOpacity, Mode=OneWay}">
-                                            <Rectangle Width="14" Height="1.6" Fill="{ThemeResource M42TextSecondary}" RadiusX="0.8" RadiusY="0.8" />
-                                            <Rectangle Canvas.Left="2.5" Canvas.Top="2.1" Width="9" Height="11" RadiusX="2" RadiusY="2"
-                                                       Stroke="{ThemeResource M42TextSecondary}" StrokeThickness="1" />
-                                            <Rectangle Canvas.Left="4" Canvas.Top="7.9" Width="6" Height="1" Fill="{ThemeResource M42TextSecondary}" />
-                                            <Rectangle Canvas.Left="4" Canvas.Top="10.5" Width="6" Height="1" Fill="{ThemeResource M42TextSecondary}" />
-                                        </Canvas>
-                                        <Canvas Opacity="{x:Bind CheckMarkOpacity, Mode=OneWay}">
-                                            <Rectangle Width="14" Height="1.6" Fill="{ThemeResource M42Accent}" RadiusX="0.8" RadiusY="0.8" />
-                                            <Rectangle Canvas.Left="2" Canvas.Top="1.6" Width="10" Height="12" Fill="{ThemeResource M42Accent}" RadiusX="2" RadiusY="2" />
-                                            <Rectangle Canvas.Left="3" Canvas.Top="7.9" Width="8" Height="1" Fill="#E6FFFFFF" />
-                                            <Rectangle Canvas.Left="3" Canvas.Top="10.5" Width="8" Height="1" Fill="#E6FFFFFF" />
-                                        </Canvas>
-                                    </Canvas>
-                                </Viewbox>
+                                <Grid Width="16" Height="16">
+                                    <Ellipse Width="9" Height="9" Opacity="{x:Bind TowelEmptyOpacity, Mode=OneWay}" Stroke="{ThemeResource M42TextTertiary}" StrokeThickness="1.2" />
+                                    <Grid Opacity="{x:Bind CheckMarkOpacity, Mode=OneWay}">
+                                        <Ellipse Width="9" Height="9" Fill="{ThemeResource M42Danger}" Loaded="MarkDot_Loaded" />
+                                    </Grid>
+                                </Grid>
                             </Button>
                             <StackPanel Grid.Column="1" Margin="{x:Bind ThreadMargin, Mode=OneWay}" Spacing="2">
                                 <Grid ColumnSpacing="6">
@@ -281,7 +267,7 @@
                                     <FontIcon Grid.Column="2" FontSize="11" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE723;"
                                               Visibility="{x:Bind AttachmentVisibility}" ToolTipService.ToolTip="Anhang" />
                                     <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6">
-                                        <FontIcon FontSize="11" Foreground="{ThemeResource M42Accent}" Glyph="&#xE718;"
+                                        <FontIcon FontSize="11" Foreground="{ThemeResource M42Brand}" Glyph="&#xE718;"
                                                   Visibility="{x:Bind PinVisibility}" ToolTipService.ToolTip="Angeheftet" />
                                         <FontIcon FontSize="11" Foreground="{ThemeResource M42Flag}" Glyph="&#xE7C1;"
                                                   Visibility="{x:Bind FlagVisibility, Mode=OneWay}" />

@@ -158,9 +158,9 @@ public sealed class MessageItem : INotifyPropertyChanged
         OnChanged(nameof(ExpandOpacity));
         OnChanged(nameof(UnreadDotOpacity));
     }
-    public FontWeight StrongWeight => _unread ? FontWeights.SemiBold : FontWeights.Normal;
+    public FontWeight StrongWeight => FontWeights.Normal;
     /// <summary>Die erste Zeile (Absender) ungelesener Mails ist fett, auf allen Plattformen gleich.</summary>
-    public FontWeight SenderWeight => _unread ? FontWeights.Bold : FontWeights.Normal;
+    public FontWeight SenderWeight => _unread ? FontWeights.SemiBold : FontWeights.Medium;
     public Visibility FlagVisibility => Ui.Visible(_flagged);
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -168,7 +168,7 @@ public sealed class MessageItem : INotifyPropertyChanged
     // ---------- Ansicht der Liste: Vorschau und Unterhaltungen ----------
 
     /// <summary>So viele Zeilen Vorschau zeigt die Liste unter dem Betreff (0 = nur der Betreff). Gilt für alle Zeilen.</summary>
-    public static int PreviewLineCount { get; set; } = 2;
+    public static int PreviewLineCount { get; set; } = 1;
 
     /// <summary>
     /// Kompakte Liste (Einstellungen): zwei Zeilen je Mail. Oben Absender und Uhrzeit, darunter
@@ -256,4 +256,5 @@ public sealed class MessageGroup : List<MessageItem>
 
     public string Key { get; }
     public string Title { get; }
+    public Microsoft.UI.Xaml.Visibility TitleVisibility => Title.Length > 0 ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
 }

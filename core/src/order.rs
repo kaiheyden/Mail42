@@ -207,6 +207,7 @@ pub(crate) fn send(url: &str, token: &str, d: &OrderDraft, app_version: &str) ->
     let tls = native_tls::TlsConnector::new()
         .map_err(|e| Mail42Error::Connection(format!("Verschlüsselung: {e}")))?;
     let agent = ureq::AgentBuilder::new()
+        .user_agent(crate::USER_AGENT)
         .tls_connector(Arc::new(tls))
         .timeout(Duration::from_secs(30))
         .redirects(0)

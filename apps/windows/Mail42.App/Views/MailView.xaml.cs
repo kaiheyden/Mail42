@@ -20,7 +20,8 @@ public sealed partial class MailView : UserControl
     private readonly DispatcherQueueTimer _markReadDelay;
     private string _key = "all-inboxes";
     private string? _search;
-    private string _filter = "all";
+    // Ein Postfach öffnet immer auf „Alle“ (Kai, 2026-12-05), nie auf einem gemerkten Filter.
+    private string _filter = "everything";
     private List<MessageItem> _all = new();
     private List<MessageItem> _items = new();
     private string _sort = "newest";
@@ -56,14 +57,28 @@ public sealed partial class MailView : UserControl
         FocusToggle.IsChecked = AppCore.Engine.UiState("focus") != "0";
         MessageItem.Compact = ThemeService.Settings.density == Density.Compact;
         MessageItem.Medium = ThemeService.Settings.density == Density.Medium;
-        MessageItem.PreviewLineCount = int.TryParse(AppCore.Engine.UiState("preview_lines"), out var lines) && lines is >= 0 and <= 3 ? lines : 2;
-        (MessageItem.PreviewLineCount switch { 0 => Preview0, 1 => Preview1, 3 => Preview3, _ => Preview2 }).IsChecked = true;
+        MessageItem.PreviewLineCount = int.TryParse(AppCore.Engine.UiState("preview_lines"), out var lines) && lines is >= 0 and <= 3 ? lines : 1;
+        (MessageItem.PreviewLineCount switch { 0 => Preview0, 2 => Preview2, 3 => Preview3, _ => Preview1 }).IsChecked = true;
         // Auch dann mithören, wenn die Zeile den Druck schon selbst verarbeitet hat.
         List.AddHandler(PointerPressedEvent, new PointerEventHandler(List_PointerPressed), true);
         Reader.ActionRequested += (action, anchor) => _ = RunActionAsync(action, anchor);
         Loaded += (_, _) => UpdateChips();
         // Die Zeilen sollen beim Neuaufbau nicht einzeln hereinspringen (das wirkt wie ein Blitzen).
         List.ItemContainerTransitions = new Microsoft.UI.Xaml.Media.Animation.TransitionCollection();
+    }
+
+    /// <summary>Der rote Punkt einer markierten Mail pulsiert sanft (im seriösen Modus steht er still).</summary>
+    private void MarkDot_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (!Ui.Playful || sender is not UIElement dot) return;
+        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(dot);
+        var pulse = visual.Compositor.CreateScalarKeyFrameAnimation();
+        pulse.InsertKeyFrame(0f, 1f);
+        pulse.InsertKeyFrame(0.5f, 0.45f);
+        pulse.InsertKeyFrame(1f, 1f);
+        pulse.Duration = TimeSpan.FromMilliseconds(1400);
+        pulse.IterationBehavior = Microsoft.UI.Composition.AnimationIterationBehavior.Forever;
+        visual.StartAnimation("Opacity", pulse);
     }
 
     /// <summary>Postfach zeigen. <paramref name="search"/> kommt aus dem Suchfeld der Titelleiste.</summary>
@@ -73,7 +88,7 @@ public sealed partial class MailView : UserControl
         if (other)
         {
             _fadeNext = true;
-            _filter = "all";
+            _filter = "everything";
             UpdateChips();
             _listSearchDelay?.Stop();
             _settingListSearch = true;
@@ -219,7 +234,8 @@ public sealed partial class MailView : UserControl
         {
             // Angeheftete bleiben oben, darunter alles nach Datum.
             _items = _items.OrderByDescending(i => i.Pinned).ThenByDescending(i => i.Row.timestamp).ToList();
-            section = i => i.Pinned ? "Angeheftet" : DateGroup(i.Row.timestamp);
+            // Ohne Überschriften wie im Leitstand: Die orange Nadel zeigt, was angeheftet ist, das Datum steht in der Zeile.
+            section = _ => string.Empty;
         }
         switch (_sort)
         {

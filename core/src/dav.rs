@@ -282,6 +282,7 @@ impl Http {
             .map_err(|e| Mail42Error::Connection(format!("Verschlüsselung: {e}")))?;
         Ok(Http {
             agent: ureq::AgentBuilder::new()
+                .user_agent(crate::USER_AGENT)
                 .tls_connector(Arc::new(tls))
                 .timeout(Duration::from_secs(40))
                 .redirects(0)

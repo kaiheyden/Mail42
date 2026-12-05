@@ -134,15 +134,20 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.blackHoleMist(spin:
     // Kern: im Dunkeln ein tiefes Schwarz, im Hellen nur ein Hauch Rauch.
     drawOval(
         Brush.radialGradient(
-            0f to Color.Black.copy(alpha = if (dark) 0.55f else 0.06f), 0.55f to Color.Black.copy(alpha = if (dark) 0.25f else 0.02f), 1f to Color.Transparent,
+            0f to Color.Black.copy(alpha = if (dark) 0.65f else 0.08f), 0.55f to Color.Black.copy(alpha = if (dark) 0.32f else 0.03f), 1f to Color.Transparent,
             center = c, radius = rx * 0.9f,
         ),
         topLeft = Offset(c.x - rx * 0.9f, c.y - ry * 0.75f), size = androidx.compose.ui.geometry.Size(rx * 1.8f, ry * 1.5f),
     )
+    // Ein dichter, warmer Dunst direkt um den Schriftzug, der leicht mitatmet.
+    drawOval(
+        Brush.radialGradient(listOf(Ember.copy(alpha = 0.10f * breathe * k), Amber.copy(alpha = 0.05f * k), Color.Transparent), center = c, radius = rx * 1.1f),
+        topLeft = Offset(c.x - rx * 1.1f, c.y - ry * 0.9f), size = androidx.compose.ui.geometry.Size(rx * 2.2f, ry * 1.8f),
+    )
     // Der Nebelrand: Schwaden auf einer gekippten Ellipse, die sich drehen.
     val tilt = Math.toRadians(-8.0)
-    for (i in 0 until 9) {
-        val phase = i * 40f
+    for (i in 0 until 14) {
+        val phase = i * (360f / 14)
         val ang = Math.toRadians((spin + phase).toDouble())
         val wob = 1f + 0.12f * sin(Math.toRadians((spin * 3 + i * 77).toDouble())).toFloat()
         val x = rx * wob * cos(ang)
@@ -150,9 +155,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.blackHoleMist(spin:
         val p = c + Offset((x * cos(tilt) - y * sin(tilt)).toFloat(), (x * sin(tilt) + y * cos(tilt)).toFloat())
         // Vorne (unten) heller, hinten (oben) schwächer: wirkt wie eine Scheibe im Raum.
         val front = (0.55f + 0.45f * sin(ang).toFloat()).coerceIn(0.15f, 1f)
-        val rr = size.height * (0.85f + 0.25f * ((i * 37) % 5) / 5f) * (0.9f + 0.1f * breathe)
+        val rr = size.height * (1.0f + 0.35f * ((i * 37) % 5) / 5f) * (0.9f + 0.1f * breathe)
         val col = when (i % 3) { 0 -> Ember; 1 -> Amber; else -> DeepRed }
-        drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.16f * front * breathe * k), Color.Transparent), p, rr), rr, p)
+        drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.26f * front * breathe * k), Color.Transparent), p, rr), rr, p)
     }
     // Ein feiner, heller Lichtbogen am Rand (die „Photonensphäre“), nur angedeutet.
     val arc = androidx.compose.ui.graphics.Path()
@@ -163,7 +168,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.blackHoleMist(spin:
         val py = (x * sin(tilt) + y * cos(tilt)).toFloat() + c.y
         if (j == 0) arc.moveTo(px, py) else arc.lineTo(px, py)
     }
-    drawPath(arc, Brush.linearGradient(listOf(Color.Transparent, Amber.copy(alpha = 0.45f * breathe * k), Color.Transparent), start = Offset(c.x - rx, c.y), end = Offset(c.x + rx, c.y)), style = Stroke(1.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+    drawPath(arc, Brush.linearGradient(listOf(Color.Transparent, Amber.copy(alpha = 0.55f * breathe * k), Color.Transparent), start = Offset(c.x - rx, c.y), end = Offset(c.x + rx, c.y)), style = Stroke(1.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
 }
 
 /** Das Zeichen: glühender Kern, eine schräge Umlaufbahn und ein kleiner Gedankenfunke darauf. */

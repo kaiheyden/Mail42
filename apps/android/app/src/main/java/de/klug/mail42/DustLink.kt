@@ -87,17 +87,23 @@ fun DustLink(text: String, icon: ImageVector, strong: Boolean = false, onClick: 
     }
 }
 
+private val dustGrains by lazy { List(320) { FloatArray(4) { Random.nextFloat() } } }
+
 /**
  * Lässt einen Bereich (z. B. eine Mailzeile beim Löschen) von links nach rechts zu Pixelstaub zerfallen,
  * der nach oben weht. Wird [active] wieder falsch, steht der Inhalt sofort wieder da.
  */
 @Composable
 fun Modifier.dissolve(active: Boolean, color: androidx.compose.ui.graphics.Color): Modifier {
+    // Beim Scrollen kommt jede Zeile neu dazu: deshalb hier nichts anlegen, solange sie nicht zerfällt.
+    // Die Körnchen sind für alle Zeilen dieselben (einmal ausgewürfelt).
     val progress = remember { Animatable(0f) }
-    val grains = remember { List(320) { FloatArray(4) { Random.nextFloat() } } }
-    androidx.compose.runtime.LaunchedEffect(active) {
-        if (active) progress.animateTo(1f, tween(620, easing = LinearEasing)) else progress.snapTo(0f)
+    if (active || progress.value > 0f) {
+        androidx.compose.runtime.LaunchedEffect(active) {
+            if (active) progress.animateTo(1f, tween(620, easing = LinearEasing)) else progress.snapTo(0f)
+        }
     }
+    val grains = dustGrains
     return this.drawWithContent {
         val t = progress.value
         if (t <= 0f) {

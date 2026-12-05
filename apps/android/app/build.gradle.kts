@@ -74,6 +74,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // Sorgt dafür, dass die mitgelieferten Baseline-Profile von Compose beim Installieren vorab übersetzt
+    // werden: weniger Ruckeln beim ersten Scrollen, weil der Code nicht erst zur Laufzeit übersetzt wird.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     // Die Kotlin-Brücke zum Rust-Kern spricht über JNA mit der Bibliothek.
     implementation("net.java.dev.jna:jna:5.15.0@aar")
 }

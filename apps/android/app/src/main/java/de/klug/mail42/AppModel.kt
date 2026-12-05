@@ -101,8 +101,15 @@ class AppModel : ViewModel() {
     /** Newsletter und Werbung im geöffneten Ordner (für „Sonstige“). */
     val otherCount: Int get() = allRows.count { it.bulk && it.id !in hidden }
 
-    val rows: List<MessageRow>
-        get() {
+    /**
+     * Die sichtbaren Zeilen. Einmal berechnet und gemerkt, bis sich Ordner, Filter oder ausgeblendete
+     * Zeilen ändern: Vorher lief das Filtern und Sortieren von bis zu 1000 Mails bei jedem Zugriff,
+     * auch mitten im Scrollen.
+     */
+    val rows: List<MessageRow> get() = rowsState.value
+    private val rowsState = androidx.compose.runtime.derivedStateOf { computeRows() }
+
+    private fun computeRows(): List<MessageRow> {
             val other = otherCount
             val f = if (other == 0 && filter == ListFilter.OTHER) ListFilter.ALL else filter
             val list = allRows.filter { r ->
@@ -121,7 +128,7 @@ class AppModel : ViewModel() {
             // Angeheftete Mails bleiben oben, in jeder Ansicht (der Kern sortiert sie schon nach vorn).
             if (sorted.none { it.pinned }) return sorted
             return sorted.filter { it.pinned }.map { it.copy(section = "Angeheftet") } + sorted.filter { !it.pinned }
-        }
+    }
 
     private val focusSections = setOf("Wichtig", "Newsletter und Werbung", "Braucht dich", "Alles andere")
 

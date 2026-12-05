@@ -206,8 +206,12 @@ fun MailListScreen(model: AppModel) {
                         }
                         }
                     } else {
+                        // Einmal für die ganze Liste statt einer eigenen Animation in jeder Zeile.
+                        val lead = androidx.compose.animation.core.animateDpAsState(
+                            if (model.selecting) 44.dp else 18.dp, androidx.compose.animation.core.tween(220), label = "markieren",
+                        )
                         LazyColumn(Modifier.fillMaxSize()) {
-                            item(key = "bedienung") {
+                            item(key = "bedienung", contentType = "bedienung") {
                                 if (!model.selecting) ListControls(model, onFolders = { scope.launch { drawer.open() } }) else FilterRow(model)
                             }
                             var lastSection = ""
@@ -216,19 +220,19 @@ fun MailListScreen(model: AppModel) {
                                 val divider = row.section == lastSection
                                 if (row.section != lastSection && row.section.isNotEmpty()) {
                                     val title = row.section
-                                    item(key = "s-$title-${row.id}") {
+                                    item(key = "s-$title-${row.id}", contentType = "abschnitt") {
                                         Caps(title, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp), color = p.text3)
                                     }
                                 }
                                 lastSection = row.section
-                                item(key = row.id) {
+                                item(key = row.id, contentType = "mail") {
                                     Column {
                                         if (divider) Box(Modifier.fillMaxWidth().background(p.list).background(if (row.pinned) p.text.copy(alpha = 0.045f) else Color.Transparent).padding(horizontal = 22.dp).height(0.7.dp).background(p.text.copy(alpha = 0.28f)))
-                                        SwipeRow(model, row)
+                                        SwipeRow(model, row, lead)
                                     }
                                 }
                             }
-                            item { Spacer(Modifier.height(96.dp).navigationBarsPadding()) }
+                            item(contentType = "ende") { Spacer(Modifier.height(96.dp).navigationBarsPadding()) }
                         }
                     }
                 }
@@ -550,15 +554,16 @@ private fun FilterRow(model: AppModel) {
 }
 
 @Composable
-private fun SwipeRow(model: AppModel, row: MessageRow) {
+private fun SwipeRow(model: AppModel, row: MessageRow, lead: androidx.compose.runtime.State<androidx.compose.ui.unit.Dp>) {
     val p = P
     // Löschen und Archivieren nur mit deutlichem Ziehen über die halbe Breite. Ein kurzer Schubs
     // (auch ein schneller) zählt nicht.
-    var widthPx by remember { mutableStateOf(0f) }
+    // Breite nur merken, nicht als Zustand: sonst wird jede neu hereinscrollende Zeile zweimal aufgebaut.
+    val width = remember { FloatArray(1) }
     val holder = remember { arrayOfNulls<androidx.compose.material3.SwipeToDismissBoxState>(1) }
     fun farEnough(): Boolean {
         val off = runCatching { holder[0]!!.requireOffset() }.getOrDefault(0f)
-        return widthPx > 0f && kotlin.math.abs(off) >= widthPx * 0.5f
+        return width[0] > 0f && kotlin.math.abs(off) >= width[0] * 0.5f
     }
     val state = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
@@ -574,13 +579,13 @@ private fun SwipeRow(model: AppModel, row: MessageRow) {
     holder[0] = state
     SwipeToDismissBox(
         state = state,
-        modifier = Modifier.onSizeChanged { widthPx = it.width.toFloat() },
+        modifier = Modifier.onSizeChanged { width[0] = it.width.toFloat() },
         enableDismissFromStartToEnd = !model.selecting,
         enableDismissFromEndToStart = !model.selecting,
         backgroundContent = {
             // Farbe und Schrift kommen erst, wenn man wirklich zieht, und werden kräftiger, je weiter es geht.
             val off = runCatching { state.requireOffset() }.getOrDefault(0f)
-            val frac = if (widthPx > 0f) kotlin.math.abs(off) / widthPx else 0f
+            val frac = if (width[0] > 0f) kotlin.math.abs(off) / width[0] else 0f
             val strength = ((frac - 0.12f) / 0.38f).coerceIn(0f, 1f)
             val toArchive = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd && strength > 0f
             val toDelete = state.dismissDirection == SwipeToDismissBoxValue.EndToStart && strength > 0f
@@ -603,7 +608,7 @@ private fun SwipeRow(model: AppModel, row: MessageRow) {
             }
         },
     ) {
-        MessageRowView(model, row)
+        MessageRowView(model, row, lead)
     }
 }
 
@@ -642,7 +647,7 @@ fun TowelMark(checked: Boolean, modifier: Modifier = Modifier, faint: Boolean = 
 }
 
 @Composable
-private fun MessageRowView(model: AppModel, row: MessageRow) {
+private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx.compose.runtime.State<androidx.compose.ui.unit.Dp>) {
     val p = P
     val selected = row.id in model.selection
     val density = model.settings?.density ?: Density.COMFORTABLE
@@ -666,9 +671,7 @@ private fun MessageRowView(model: AppModel, row: MessageRow) {
     ) {
         // Normal nutzt die Mail die ganze Breite (Kai). Erst beim Markieren (lange drücken) fährt vorn
         // für alle Zeilen das Handtuch herein. Ungelesen zeigt ein Punkt vor dem Absender.
-        val lead by androidx.compose.animation.core.animateDpAsState(
-            if (model.selecting) 44.dp else 18.dp, androidx.compose.animation.core.tween(220), label = "markieren",
-        )
+        val lead = leadState.value
         Box(
             Modifier.width(lead).height(if (compact) 36.dp else 40.dp)
                 .then(if (model.selecting) Modifier.clickable { model.toggleSelect(row.id) } else Modifier),

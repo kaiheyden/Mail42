@@ -1,0 +1,603 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Fenster zum Schreiben: neue Mail, Antwort oder Weiterleitung. Dateien lassen sich hineinziehen.
+@MainActor
+final class ComposeModel: ObservableObject {
+    @Published var draft: Draft
+    let accounts: [Account]
+    @Published var accountId: Int64
+    @Published var to: String
+    @Published var cc: String
+    @Published var bcc: String
+    @Published var subject: String
+    @Published var body: String
+    @Published var attachments: [DraftAttachment]
+    @Published var showCopies: Bool
+    @Published var busy = false
+    @Published var error: String?
+    @Published var saveLabel = "Entwurf sichern"
+    @Published var suggestions: [String] = []
+    @Published var suggestFor: String?
+    private var initial = ""
+    var done = false
+    weak var window: NSWindow?
+
+    init(draft: Draft, accounts: [Account]) {
+        self.draft = draft
+        self.accounts = accounts
+        accountId = accounts.contains(where: { $0.id == draft.accountId }) ? draft.accountId : (accounts.first?.id ?? draft.accountId)
+        to = draft.to
+        cc = draft.cc
+        bcc = draft.bcc
+        subject = draft.subject
+        body = draft.body
+        attachments = draft.attachments
+        showCopies = !(draft.cc.isEmpty && draft.bcc.isEmpty)
+        initial = fingerprint
+    }
+
+    var title: String {
+        let s = subject.trimmingCharacters(in: .whitespaces)
+        if !s.isEmpty { return s }
+        switch draft.kind {
+        case .forward: return "Weiterleiten"
+        case .reply, .replyAll: return "Antwort"
+        default: return "Neue Mail"
+        }
+    }
+
+    /// Zum Erkennen, ob etwas geschrieben wurde.
+    var fingerprint: String {
+        [to, cc, bcc, subject, body, attachments.map { $0.name + $0.path }.joined(separator: "|")].joined(separator: "\u{1}")
+    }
+
+    var dirty: Bool { !done && fingerprint != initial }
+
+    func collect() -> Draft {
+        var d = draft
+        d.accountId = accountId
+        d.to = to
+        d.cc = cc
+        d.bcc = bcc
+        d.subject = subject
+        d.body = body
+        d.attachments = attachments
+        return d
+    }
+
+    // ---------- Empfänger vorschlagen ----------
+
+    /// Adressen aus Adressbuch und bisherigem Mailverkehr, passend zum zuletzt getippten Empfänger.
+    /// Gesucht wird neben der Oberfläche, damit das Tippen nie hakt. Kommt eine ältere Antwort nach
+    /// einer neueren an, wird sie verworfen.
+    private var suggestRound = 0
+    func suggest(_ field: String, text: String) {
+        let last = text.components(separatedBy: CharacterSet(charactersIn: ",;")).last?.trimmingCharacters(in: .whitespaces) ?? ""
+        suggestRound += 1
+        let round = suggestRound
+        guard !last.isEmpty else {
+            suggestions = []
+            return
+        }
+        Task {
+            let found = (try? await AppCore.run { $0.suggestContacts(query: last) }) ?? []
+            guard round == self.suggestRound else { return }
+            self.suggestions = found
+            self.suggestFor = field
+        }
+    }
+
+    func choose(_ address: String) {
+        func replaceLast(_ text: String) -> String {
+            var parts = text.components(separatedBy: CharacterSet(charactersIn: ",;")).map { $0.trimmingCharacters(in: .whitespaces) }
+            if parts.isEmpty { parts = [""] }
+            parts[parts.count - 1] = address
+            return parts.filter { !$0.isEmpty }.joined(separator: ", ") + ", "
+        }
+        switch suggestFor {
+        case "cc": cc = replaceLast(cc)
+        case "bcc": bcc = replaceLast(bcc)
+        default: to = replaceLast(to)
+        }
+        suggestions = []
+    }
+
+    // ---------- Anhänge ----------
+
+    func attach() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK else { return }
+        for url in panel.urls { add(url) }
+    }
+
+    func add(_ url: URL) {
+        let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 0
+        attachments.append(DraftAttachment(name: url.lastPathComponent, path: url.path, originalIndex: -1, sizeLabel: Self.sizeLabel(size)))
+    }
+
+    static func sizeLabel(_ bytes: Int64) -> String {
+        switch bytes {
+        case ..<1024: return "\(bytes) B"
+        case ..<(1024 * 1024): return "\(bytes / 1024) KB"
+        default: return String(format: "%.1f MB", Double(bytes) / 1_048_576).replacingOccurrences(of: ".", with: ",")
+        }
+    }
+
+    // ---------- Sichern und Senden ----------
+
+    /// Sichert den Stand im Ordner „Entwürfe“ des Kontos. Das Fenster bleibt offen.
+    @discardableResult
+    func saveDraft() async -> Bool {
+        if busy { return false }
+        busy = true
+        error = nil
+        defer { busy = false }
+        let d = collect()
+        do {
+            draft = try await AppCore.run { try $0.saveDraft(draft: d) }
+            initial = fingerprint
+            saveLabel = "Gesichert"
+            Task { await AppModel.shared.afterDraftSaved() }
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                if self?.done == false { self?.saveLabel = "Entwurf sichern" }
+            }
+            return true
+        } catch {
+            Log.write("Entwurf sichern: \(error.text)")
+            self.error = "Der Entwurf ließ sich nicht sichern: \(error.text)"
+            return false
+        }
+    }
+
+    /// Diktat: Big Thought macht aus dem Gesprochenen eine saubere Mail. Sie kommt über die Signatur.
+    func polishDictation(_ spoken: String) async -> Bool {
+        let original = draft.originalId
+        busy = true
+        defer { busy = false }
+        do {
+            let a = try await AppCore.run { try $0.aiDictation(originalId: original, spoken: spoken) }
+            let rest = body.drop(while: { $0 == "\n" || $0 == "\r" })
+            let mine = a.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            body = rest.isEmpty ? mine + "\n" : mine + "\n\n" + rest
+            if !a.note.isEmpty { AppModel.shared.showToast(a.note, seconds: 4) }
+            return true
+        } catch {
+            Log.write("Diktat: \(error.text)")
+            self.error = error.text
+            return false
+        }
+    }
+
+    /// Senden. Mit Bedenkzeit oder Zeitpunkt wartet die Mail im Postausgang, sonst geht sie sofort raus.
+    func send(laterAt: Int64 = 0) async {
+        if busy { return }
+        let d = collect()
+        if d.subject.trimmingCharacters(in: .whitespaces).isEmpty {
+            let alert = NSAlert()
+            alert.messageText = "Ohne Betreff senden?"
+            alert.addButton(withTitle: "Abbrechen")
+            alert.addButton(withTitle: "Senden")
+            if alert.runModal() != .alertSecondButtonReturn { return }
+        }
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            var wait: UInt32 = 0
+            if laterAt == 0 { wait = try await AppCore.run { $0.undoSendSeconds() } }
+            if laterAt != 0 || wait > 0 {
+                let entry = try await AppCore.run { e in
+                    try (laterAt != 0 ? e.sendLater(draft: d, at: laterAt) : e.sendWithUndo(draft: d))
+                }
+                done = true
+                Task { await AppModel.shared.afterQueued(entry) }
+            } else {
+                let outcome = try await AppCore.run { try $0.send(draft: d) }
+                done = true
+                Task { await AppModel.shared.afterSent(outcome) }
+            }
+            window?.close()
+        } catch {
+            Log.write("Senden: \(error.text)")
+            self.error = error.text
+        }
+    }
+}
+
+struct ComposeView: View {
+    @ObservedObject var model: ComposeModel
+    @ObservedObject var app = AppModel.shared
+    @State private var dropTarget = false
+    /// Verlauf ganz zeigen (sonst nur die ersten Zeilen, Rest hinter „···“).
+    @State private var wholeHistory = false
+
+    /// Zitat nur für die Anzeige aufräumen: Links in Klammern weg, nackte Links auf die Domain kürzen, Leerblöcke raus.
+    static func tidyQuote(_ text: String) -> String {
+        var t = text.replacingOccurrences(of: "\r", with: "")
+        func sub(_ pattern: String, _ with: String) {
+            t = t.replacingOccurrences(of: pattern, with: with, options: .regularExpression)
+        }
+        sub("\\s*\\(\\s*https?://[^)\\s]+\\s*\\)", "")
+        sub("<https?://[^>\\s]+>", "")
+        sub("https?://(www\\.)?([^/\\s)]+)[^\\s)]*", "$2")
+        t = t.components(separatedBy: "\n").map {
+            $0.replacingOccurrences(of: "[ \\t\u{00A0}]+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        }.joined(separator: "\n")
+        sub("\n{3,}", "\n\n")
+        return t.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    @FocusState private var focus: Field?
+
+    enum Field { case to, cc, bcc, subject, body }
+
+    var body: some View {
+        let p = app.modePalette
+        VStack(alignment: .leading, spacing: 0) {
+            // Senden, Anhang, Absender
+            HStack(spacing: 8) {
+                Button { Task { await model.send() } } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "paperplane.fill").font(.system(size: 13))
+                        Text("Senden").font(Fonts.ui(13, .semibold))
+                    }
+                    .foregroundColor(p.onBrand)
+                    .padding(.horizontal, 14).padding(.trailing, 2).frame(height: 34)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(p.brand))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(model.busy)
+                .keyboardShortcut(.return, modifiers: .command)
+                .help("Senden (⌘↩)")
+                LaterMenu(model: model)
+                Button { model.attach() } label: {
+                    Label("Anhängen", systemImage: "paperclip").font(Fonts.ui(13))
+                }
+                .buttonStyle(SoftButtonStyle(palette: p))
+                .help("Datei anhängen. Dateien lassen sich auch ins Fenster ziehen.")
+                SnippetMenu(model: model)
+                DictateButton(model: model, palette: p)
+                Button { Task { await model.saveDraft() } } label: {
+                    Label(model.saveLabel, systemImage: "square.and.arrow.down").font(Fonts.ui(13))
+                }
+                .buttonStyle(SoftButtonStyle(palette: p))
+                .keyboardShortcut("s", modifiers: .command)
+                .help("Als Entwurf sichern (⌘S). Der Entwurf liegt dann im Ordner „Entwürfe“.")
+                if model.busy { ProgressView().controlSize(.small).padding(.leading, 6) }
+                Spacer()
+                if model.accounts.count > 1 {
+                    Picker("", selection: $model.accountId) {
+                        ForEach(model.accounts, id: \.id) { a in
+                            Text(a.kind == .demo ? a.label : "\(a.label) · \(a.email)").tag(a.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(minWidth: 240)
+                    .help("Konto, von dem gesendet wird")
+                }
+            }
+            .padding(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20))
+
+            if let error = model.error {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "xmark.octagon.fill").foregroundColor(p.danger)
+                    Text(error).font(Fonts.ui(13)).foregroundColor(p.textPrimary).fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button { model.error = nil } label: { Image(systemName: "xmark").font(.system(size: 10)) }.buttonStyle(.plain)
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: p.raw.danger, alpha: 0.1)))
+                .padding(.horizontal, 20).padding(.bottom, 8)
+            }
+
+            // Empfänger und Betreff
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+                GridRow {
+                    label("An", p)
+                    recipientField($model.to, field: .to, key: "to", placeholder: "Name oder Adresse", p)
+                    if !model.showCopies {
+                        LinkButton(title: "Kopie, Blindkopie", palette: p) { model.showCopies = true }
+                    }
+                }
+                if model.showCopies {
+                    GridRow {
+                        label("Kopie", p)
+                        recipientField($model.cc, field: .cc, key: "cc", placeholder: "", p).gridCellColumns(2)
+                    }
+                    GridRow {
+                        label("Blindkopie", p)
+                        recipientField($model.bcc, field: .bcc, key: "bcc", placeholder: "", p).gridCellColumns(2)
+                    }
+                }
+                GridRow {
+                    label("Betreff", p)
+                    field($model.subject, placeholder: "", p).focused($focus, equals: .subject).gridCellColumns(2)
+                }
+            }
+            .padding(EdgeInsets(top: 0, leading: 20, bottom: 10, trailing: 20))
+
+            if !model.suggestions.isEmpty {
+                // Bis zu 20 Vorschläge: sieben sind sofort zu sehen, der Rest per Scrollen.
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(model.suggestions, id: \.self) { s in
+                            Button { model.choose(s) } label: {
+                                Text(s).font(Fonts.ui(13)).foregroundColor(p.textPrimary).lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 10).frame(height: 26).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(height: min(CGFloat(model.suggestions.count), 7) * 26)
+                .background(RoundedRectangle(cornerRadius: 8).fill(p.surface))
+                .padding(.leading, 104).padding(.trailing, 20).padding(.bottom, 8)
+            }
+
+            Rectangle().fill(p.separator).frame(height: 1)
+
+            // Text, Anhänge und der bisherige Verlauf
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if !model.attachments.isEmpty {
+                        FlowLayout(spacing: 6) {
+                            ForEach(Array(model.attachments.enumerated()), id: \.offset) { i, a in
+                                HStack(spacing: 10) {
+                                    Image(systemName: "doc").font(.system(size: 13)).foregroundColor(p.textSecondary)
+                                    Text(a.name).font(Fonts.ui(13)).foregroundColor(p.textPrimary).lineLimit(1)
+                                    Text(a.sizeLabel).font(Fonts.ui(12)).foregroundColor(p.textSecondary)
+                                    Button { model.attachments.remove(at: i) } label: {
+                                        Image(systemName: "xmark").font(.system(size: 9)).foregroundColor(p.textSecondary).frame(width: 22, height: 22)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help("Anhang entfernen")
+                                }
+                                .padding(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 6))
+                                .background(RoundedRectangle(cornerRadius: 8).fill(p.surface))
+                            }
+                        }
+                    }
+                    ZStack(alignment: .topLeading) {
+                        if model.body.isEmpty {
+                            Text("Schreib deine Nachricht …").font(Fonts.ui(14.5)).foregroundColor(p.textSecondary)
+                                .padding(.leading, 5).allowsHitTesting(false)
+                        }
+                        TextEditor(text: $model.body)
+                            .font(Fonts.ui(14.5))
+                            .foregroundColor(p.textPrimary)
+                            .scrollContentBackground(.hidden)
+                            .scrollDisabled(true)
+                            .focused($focus, equals: .body)
+                            .frame(minHeight: 160)
+                    }
+                    if !model.draft.historyLabel.isEmpty {
+                        // Der Verlauf geht beim Senden vollständig und im Original mit. Hier nur ruhig angezeigt
+                        // (wie Android): ohne lange Links und Leerblöcke, erst nach Klick auf „···“ ganz.
+                        let clean = Self.tidyQuote(model.draft.historyText)
+                        let lines = clean.components(separatedBy: "\n")
+                        let shown = wholeHistory || lines.count <= 6 ? clean : lines.prefix(6).joined(separator: "\n")
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(model.draft.historyLabel).font(Fonts.ui(12)).foregroundColor(p.textTertiary)
+                            HStack(alignment: .top, spacing: 10) {
+                                Rectangle().fill(p.separator).frame(width: 2)
+                                Text(shown).font(Fonts.ui(13)).foregroundColor(p.textSecondary).lineSpacing(3)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .textSelection(.enabled)
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
+                            if !wholeHistory && lines.count > 6 {
+                                Button { withAnimation(.easeOut(duration: 0.3)) { wholeHistory = true } } label: {
+                                    Text("···").font(Fonts.ui(16, .semibold)).foregroundColor(p.textTertiary)
+                                        .padding(.horizontal, 12).padding(.vertical, 2).contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .help("Ganzen Verlauf zeigen")
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 6)
+                    }
+                }
+                .padding(EdgeInsets(top: 14, leading: 20, bottom: 24, trailing: 20))
+            }
+        }
+        .background(p.background)
+        .overlay(dropTarget ? RoundedRectangle(cornerRadius: 6).stroke(p.link, lineWidth: 2) : nil)
+        .onDrop(of: [UTType.fileURL], isTargeted: $dropTarget) { providers in
+            for provider in providers {
+                _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                    guard let url else { return }
+                    Task { @MainActor in model.add(url) }
+                }
+            }
+            return true
+        }
+        .environment(\.colorScheme, app.isDark ? .dark : .light)
+        .onAppear {
+            // Beim Antworten gleich losschreiben, sonst zuerst den Empfänger eintragen.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                focus = model.to.trimmingCharacters(in: .whitespaces).isEmpty ? .to : .body
+            }
+        }
+        .onChange(of: model.subject) { _ in model.window?.title = model.title + " · Mail42" }
+    }
+
+    private func label(_ text: String, _ p: Palette) -> some View {
+        Text(text).font(Fonts.ui(13)).foregroundColor(p.textSecondary).frame(width: 72, alignment: .leading)
+    }
+
+    private func field(_ text: Binding<String>, placeholder: String, _ p: Palette) -> some View {
+        TextField(placeholder, text: text)
+            .textFieldStyle(.plain)
+            .font(Fonts.ui(13.5))
+            .foregroundColor(p.textPrimary)
+            .padding(.horizontal, 10).frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 6).fill(p.surface))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.separator))
+    }
+
+    private func recipientField(_ text: Binding<String>, field f: Field, key: String, placeholder: String, _ p: Palette) -> some View {
+        field(text, placeholder: placeholder, p)
+            .focused($focus, equals: f)
+            .onChange(of: text.wrappedValue) { value in model.suggest(key, text: value) }
+            .onSubmit { if let first = model.suggestions.first { model.choose(first) } }
+    }
+}
+
+/// Hält die Fenster zum Schreiben und fragt vor dem Schließen, ob ein Entwurf gesichert werden soll.
+final class ComposeWindow: NSObject, NSWindowDelegate {
+    private static var open: [ComposeWindow] = []
+    private let window: NSWindow
+    private let model: ComposeModel
+
+    @MainActor
+    static func open(draft: Draft, accounts: [Account]) {
+        let c = ComposeWindow(draft: draft, accounts: accounts)
+        open.append(c)
+        c.window.makeKeyAndOrderFront(nil)
+    }
+
+    @MainActor
+    private init(draft: Draft, accounts: [Account]) {
+        model = ComposeModel(draft: draft, accounts: accounts)
+        let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1200, height: 900)
+        let size = NSSize(width: min(920, screen.width * 0.9), height: min(780, screen.height * 0.9))
+        window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                          backing: .buffered, defer: false)
+        super.init()
+        window.title = model.title + " · Mail42"
+        window.titlebarAppearsTransparent = true
+        window.isReleasedWhenClosed = false
+        window.minSize = NSSize(width: 560, height: 420)
+        window.contentView = NSHostingView(rootView: ComposeView(model: model).padding(.top, 28))
+        window.delegate = self
+        window.center()
+        model.window = window
+    }
+
+    /// Nicht versehentlich Geschriebenes verlieren.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        MainActor.assumeIsolated {
+            guard model.dirty else { return true }
+            let alert = NSAlert()
+            alert.messageText = "Als Entwurf sichern?"
+            alert.informativeText = "Die Mail ist noch nicht gesendet. Als Entwurf liegt sie im Ordner „Entwürfe“ und du kannst später weiterschreiben."
+            alert.addButton(withTitle: "Entwurf sichern")
+            alert.addButton(withTitle: "Weiter schreiben")
+            alert.addButton(withTitle: "Verwerfen")
+            alert.beginSheetModal(for: sender) { [weak self] answer in
+                guard let self else { return }
+                switch answer {
+                case .alertFirstButtonReturn:
+                    Task { @MainActor in
+                        if await self.model.saveDraft() {
+                            self.model.done = true
+                            sender.close()
+                        }
+                    }
+                case .alertThirdButtonReturn:
+                    self.model.done = true
+                    sender.close()
+                default:
+                    break
+                }
+            }
+            return false
+        }
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        ComposeWindow.open.removeAll { $0 === self }
+    }
+}
+
+/// Uhr-Knopf neben „Senden“: die Mail zu einem späteren Zeitpunkt senden.
+struct LaterMenu: View {
+    @ObservedObject var model: ComposeModel
+    @ObservedObject var app = AppModel.shared
+    @State private var options: [LaterOption] = []
+
+    var body: some View {
+        let p = app.modePalette
+        Menu {
+            ForEach(options, id: \.at) { o in
+                Button(o.label) { Task { await model.send(laterAt: o.at) } }
+            }
+        } label: {
+            Image(systemName: "clock").font(.system(size: 14))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .frame(width: 38, height: 30)
+        .background(RoundedRectangle(cornerRadius: 8).fill(p.surface))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.separator))
+        .disabled(model.busy)
+        .help("Später senden: zu einem Zeitpunkt deiner Wahl")
+        .accessibilityLabel("Später senden")
+        // Die Vorschläge hängen von der Uhrzeit ab: bei jedem Öffnen des Fensters und jede Minute neu.
+        .task {
+            while !Task.isCancelled {
+                options = AppCore.engine.sendLaterOptions()
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+            }
+        }
+    }
+}
+
+/// Diktieren: ein Feld, in das die Diktierfunktion des Mac schreibt; „Übernehmen“ lässt Big Thought
+/// daraus eine saubere Mail machen (wie auf Android). Gesendet wird nur auf Knopfdruck.
+private struct DictateButton: View {
+    @ObservedObject var model: ComposeModel
+    let palette: Palette
+    @State private var open = false
+    @State private var spoken = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let p = palette
+        Button { open = true } label: {
+            Label("Diktieren", systemImage: "mic").font(Fonts.ui(13))
+        }
+        .buttonStyle(SoftButtonStyle(palette: p))
+        .help("Mail sprechen, Big Thought macht daraus eine saubere Mail")
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Sprich deine Mail").font(Fonts.ui(14, .semibold))
+                Text("Die Diktierfunktion des Mac schreibt mit. Big Thought macht daraus eine saubere Mail mit Anrede und Gruß.")
+                    .font(Fonts.ui(12)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                TextEditor(text: $spoken).font(Fonts.ui(13)).focused($focused)
+                    .frame(height: 120)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.3)))
+                HStack {
+                    Button("Neu zuhören") { listen() }
+                    Spacer()
+                    Button("Abbrechen") { open = false; spoken = "" }
+                    Button("Übernehmen") {
+                        let text = spoken.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !text.isEmpty else { return }
+                        Task { if await model.polishDictation(text) { open = false; spoken = "" } }
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(model.busy || spoken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .padding(16).frame(width: 380)
+            .onAppear { listen() }
+        }
+    }
+
+    private func listen() {
+        focused = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil)
+        }
+    }
+}

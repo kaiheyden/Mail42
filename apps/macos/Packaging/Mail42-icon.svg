@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="bg" cx="512" cy="512" r="470" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0B1E4A"/>
+      <stop offset="0.5" stop-color="#143A8C"/>
+      <stop offset="1" stop-color="#58B4FF"/>
+    </radialGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="14"/></filter>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity="0.28"/></filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)" filter="url(#shadow)"/>
+  <g transform="translate(128 128) scale(4.8)" fill="none">
+    <circle cx="80" cy="80" r="53" stroke="#FF8A1F" stroke-opacity="0.35" stroke-width="9" filter="url(#glow)" style="filter:blur(2.5px)"/>
+    <circle cx="80" cy="80" r="53" stroke="#FF8A1F" stroke-opacity="0.25" stroke-width="9"/>
+    <circle cx="80" cy="80" r="53" stroke="#FFB05A" stroke-width="2.5"/>
+    <path d="M56,58h48a7,7 0,0 1,7 7v30a7,7 0,0 1,-7 7h-48a7,7 0,0 1,-7 -7v-30a7,7 0,0 1,7 -7z" stroke="#FFFFFF" stroke-width="4.5"/>
+    <path d="M52,63L80,83L108,63" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="117.5" cy="42.5" r="11" fill="#FF8A1F" opacity="0.35" style="filter:blur(3px)"/>
+    <circle cx="117.5" cy="42.5" r="7.5" fill="#FF8A1F"/>
+  </g>
+</svg>

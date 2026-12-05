@@ -407,8 +407,12 @@ pub struct MoveOutcome {
 pub struct SyncReport {
     pub accounts_synced: u32,
     pub new_messages: u32,
-    /// Ein Eintrag pro Konto, das nicht abgeglichen werden konnte.
+    /// Ein Eintrag pro Konto, das nicht abgeglichen werden konnte und bei dem man etwas tun muss
+    /// (Passwort, Anmeldung abgelaufen, Einstellungen).
     pub errors: Vec<String>,
+    /// Konten, die gerade nur nicht erreichbar waren (Netz weg, Server kurz still). Die Oberfläche
+    /// meldet das erst, wenn es länger so bleibt.
+    pub offline: Vec<String>,
 }
 
 /// Eine Karte in einer Spalte der Startseite: eine Mail, die etwas von dir will.

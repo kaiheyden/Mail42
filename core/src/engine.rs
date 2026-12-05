@@ -680,6 +680,7 @@ impl MailEngine {
                     accounts_synced: 0,
                     new_messages: 0,
                     errors: vec![e.to_string()],
+                    offline: vec![],
                 }
             }
         };
@@ -687,19 +688,38 @@ impl MailEngine {
             accounts_synced: 0,
             new_messages: 0,
             errors: vec![],
+            offline: vec![],
         };
         for a in accounts.iter().filter(|a| a.kind == AccountKind::Imap) {
-            match imap_sync::sync_account(&self.store, a) {
+            // Direkt nach dem Aufwachen ist das Netz oft noch nicht da: Verbindungsfehler noch
+            // zweimal kurz versuchen, bevor er zählt.
+            let mut result = imap_sync::sync_account(&self.store, a);
+            for wait in [1500, 4000] {
+                if !matches!(result, Err(Mail42Error::Connection(_))) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(wait));
+                result = imap_sync::sync_account(&self.store, a);
+            }
+            match result {
                 Ok(n) => {
                     report.accounts_synced += 1;
                     report.new_messages += n;
                 }
+                Err(Mail42Error::Connection(e)) => report.offline.push(format!("{}: {e}", a.name)),
                 Err(e) => report.errors.push(format!("{}: {e}", a.name)),
             }
         }
         // Kalender und Adressbücher von Servern gleich mit abgleichen.
         let (_, errors) = crate::dav::sync_all(&self.store);
-        report.errors.extend(errors);
+        for e in errors {
+            let l = e.to_lowercase();
+            if l.contains("verbindung") || l.contains("erreichbar") || l.contains("timed out") {
+                report.offline.push(e);
+            } else {
+                report.errors.push(e);
+            }
+        }
         report
     }
 
@@ -4680,6 +4700,7 @@ impl MailEngine {
             accounts_synced: 0,
             new_messages: 0,
             errors: vec![],
+            offline: vec![],
         };
         let accounts = self.store().accounts().unwrap_or_default();
         let due = chrono::Utc::now().timestamp() - grace;

@@ -11766,15 +11766,26 @@ class FfiConverterTypeSignatureAnswers: FfiConverterRustBuffer<SignatureAnswers>
 
 
 /// <param name="errors">
-/// Ein Eintrag pro Konto, das nicht abgeglichen werden konnte.
+/// Ein Eintrag pro Konto, das nicht abgeglichen werden konnte und bei dem man etwas tun muss
+/// (Passwort, Anmeldung abgelaufen, Einstellungen).
+/// </param>
+/// <param name="offline">
+/// Konten, die gerade nur nicht erreichbar waren (Netz weg, Server kurz still). Die Oberfläche
+/// meldet das erst, wenn es länger so bleibt.
 /// </param>
 public record SyncReport (
     uint @accountsSynced, 
     uint @newMessages, 
     /// <summary>
-    /// Ein Eintrag pro Konto, das nicht abgeglichen werden konnte.
+    /// Ein Eintrag pro Konto, das nicht abgeglichen werden konnte und bei dem man etwas tun muss
+    /// (Passwort, Anmeldung abgelaufen, Einstellungen).
     /// </summary>
-    List<string> @errors
+    List<string> @errors, 
+    /// <summary>
+    /// Konten, die gerade nur nicht erreichbar waren (Netz weg, Server kurz still). Die Oberfläche
+    /// meldet das erst, wenn es länger so bleibt.
+    /// </summary>
+    List<string> @offline
 ) {
 }
 
@@ -11785,7 +11796,8 @@ class FfiConverterTypeSyncReport: FfiConverterRustBuffer<SyncReport> {
         return new SyncReport(
             @accountsSynced: FfiConverterUInt32.INSTANCE.Read(stream),
             @newMessages: FfiConverterUInt32.INSTANCE.Read(stream),
-            @errors: FfiConverterSequenceString.INSTANCE.Read(stream)
+            @errors: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @offline: FfiConverterSequenceString.INSTANCE.Read(stream)
         );
     }
 
@@ -11793,13 +11805,15 @@ class FfiConverterTypeSyncReport: FfiConverterRustBuffer<SyncReport> {
         return 0
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.@accountsSynced)
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.@newMessages)
-            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@errors);
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@errors)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@offline);
     }
 
     public override void Write(SyncReport value, BigEndianStream stream) {
             FfiConverterUInt32.INSTANCE.Write(value.@accountsSynced, stream);
             FfiConverterUInt32.INSTANCE.Write(value.@newMessages, stream);
             FfiConverterSequenceString.INSTANCE.Write(value.@errors, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@offline, stream);
     }
 }
 

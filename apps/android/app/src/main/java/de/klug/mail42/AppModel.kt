@@ -319,10 +319,10 @@ class AppModel : ViewModel() {
             }
             // Holt regelmäßig neue Mails, solange die App offen ist.
             launch {
-                if (accounts.isNotEmpty() && !options.demo) sync()
+                if (accounts.isNotEmpty() && !options.demo) sync(manual = false)
                 while (isActive) {
                     delay(60_000)
-                    if (accounts.isNotEmpty() && System.currentTimeMillis() - lastSync > 3 * 60_000) sync()
+                    if (accounts.isNotEmpty() && System.currentTimeMillis() - lastSync > 3 * 60_000) sync(manual = false)
                     status = statusLine()
                 }
             }
@@ -510,7 +510,17 @@ class AppModel : ViewModel() {
 
     // ---------------------------------------------------------------- Abgleich
 
-    fun sync() {
+    /** Seit wann der Server nicht erreichbar ist (0 = alles gut) und ob das schon gesagt wurde. */
+    private var offlineSince = 0L
+    private var offlineTold = false
+
+    /**
+     * Abgleich. Ist der Server nur kurz nicht erreichbar (typisch direkt nach dem Öffnen, wenn das Netz
+     * noch aufwacht), bleibt es still: Die Mails stehen ja da, der nächste Abgleich holt es nach. Erst
+     * wenn es länger als 15 Minuten so bleibt, kommt ein Hinweis. Wer selbst abgleicht (Knopf, nach
+     * unten ziehen), erfährt es gleich. Fehler, bei denen man handeln muss (Passwort, Anmeldung), immer.
+     */
+    fun sync(manual: Boolean = true) {
         if (syncing) return
         viewModelScope.launch {
             syncing = true
@@ -522,7 +532,18 @@ class AppModel : ViewModel() {
                 val n = r.newMessages.toInt()
                 if (n > 0) toast(if (n == 1) "Keine Panik. 1 neue Mail." else "Keine Panik. $n neue Mails.")
                 r.errors.firstOrNull()?.let { toast(it) }
-            }.onFailure { toast(it.message ?: "Abgleich fehlgeschlagen") }
+                if (r.offline.isEmpty()) {
+                    offlineSince = 0L; offlineTold = false
+                } else {
+                    val now = System.currentTimeMillis()
+                    if (offlineSince == 0L) offlineSince = now
+                    val long = now - offlineSince > 15 * 60_000
+                    if (manual || (long && !offlineTold)) {
+                        offlineTold = true
+                        toast(if (long) "Der Mailserver ist seit einer Weile nicht erreichbar. Mail42 versucht es weiter." else "Gerade keine Verbindung zum Mailserver. Mail42 versucht es gleich noch einmal.")
+                    }
+                }
+            }.onFailure { if (manual) toast(it.message ?: "Abgleich fehlgeschlagen") }
             refreshNow()
         }
     }

@@ -261,6 +261,25 @@ pub struct MessageRow {
     pub handler: String,
     /// Ob man selbst diese Person ist.
     pub handled_by_me: bool,
+    /// Kennungen der Filter-Chips, in die diese Mail gehört (siehe `list_chips`).
+    pub chips: Vec<String>,
+}
+
+/// Ein Filter-Chip über der Mailliste. „Alle“ ist kein Chip und steht immer zuerst.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ListChip {
+    /// „unread“, „important“, „werbung“, „rechnungen“, „bestellungen“ oder „eigenN“.
+    pub id: String,
+    pub name: String,
+    /// Vordefiniert: lässt sich ausblenden, aber nicht löschen.
+    pub builtin: bool,
+    pub visible: bool,
+    /// Absender-Adressen oder Domains (z. B. „amazon.de“), die hineingehören.
+    pub senders: Vec<String>,
+    /// Stichwörter im Betreff (klein geschrieben).
+    pub keywords: Vec<String>,
+    /// Absender-Adressen oder Domains, die nie hineingehören.
+    pub excluded: Vec<String>,
 }
 
 /// Bearbeitungsstand einer Mail in einem gemeinsamen Postfach.

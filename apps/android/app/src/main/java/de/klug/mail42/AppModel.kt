@@ -112,9 +112,10 @@ class AppModel : ViewModel() {
 
     private fun computeRows(): List<MessageRow> {
             val other = otherCount
-            val f = if (other == 0 && filter == ListFilter.OTHER) ListFilter.ALL else filter
+            val chosen = chip
+            val f = if (chosen != null) ListFilter.EVERYTHING else if (other == 0 && filter == ListFilter.OTHER) ListFilter.ALL else filter
             val list = allRows.filter { r ->
-            r.id !in hidden && when (f) {
+            r.id !in hidden && (chosen == null || chosen in r.chips) && when (f) {
                 ListFilter.EVERYTHING -> true
                 ListFilter.ALL -> other == 0 || !r.bulk
                 ListFilter.OTHER -> r.bulk
@@ -192,6 +193,7 @@ class AppModel : ViewModel() {
                 swipeRight = runCatching { e.uiState("swipe_right") }.getOrDefault("").ifEmpty { "archive" }
                 swipeLeft = runCatching { e.uiState("swipe_left") }.getOrDefault("").ifEmpty { "delete" }
                 previewLines = if (runCatching { e.uiState("preview_lines") }.getOrDefault("") == "2") 2 else 1
+                chips = e.listChips()
                 when (options.density) {
                     "compact" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.COMPACT))
                     "medium" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.MEDIUM))
@@ -247,6 +249,7 @@ class AppModel : ViewModel() {
                 rows.getOrNull(1)?.let { teamDialog = listOf(it.id) }
             }
             "settings" -> stack.add(Screen.Settings)
+            "filter" -> { stack.add(Screen.Mail); chipEditor = true } // Bildschirmfoto: Filter oben bestimmen
             "settings-open" -> { settingsOpen = "Mails"; stack.add(Screen.Settings) } // Bildschirmfoto: ein Bereich aufgeklappt
             "calendar" -> stack.add(Screen.Calendar)
             "syncing" -> { stack.add(Screen.Mail); syncing = true } // Bildschirmfoto: die 42 glüht beim Abholen
@@ -347,7 +350,7 @@ class AppModel : ViewModel() {
 
     fun go(s: Screen) {
         if (s is Screen.Mail && stack.lastOrNull() is Screen.Mail) return
-        if (s is Screen.Mail) filter = ListFilter.EVERYTHING
+        if (s is Screen.Mail) { filter = ListFilter.EVERYTHING; chip = null }
         stack.add(s)
     }
 
@@ -876,6 +879,55 @@ class AppModel : ViewModel() {
         private set
     var swipeLeft by mutableStateOf("delete")
         private set
+
+    /** Filter-Chips über der Liste (Kai: frei wählbar). Regeln und Zuordnung macht der Kern. */
+    var chips by mutableStateOf<List<de.klug.mail42.core.ListChip>>(emptyList())
+        private set
+
+    /** Gewählter Chip; null = „Alle“ (bzw. Fokus/Sonstige über [filter]). */
+    var chip by mutableStateOf<String?>(null)
+
+    var chipEditor by mutableStateOf(false)
+
+    /** Für markierte Mails: Dialog „In Filter aufnehmen“. */
+    var chipPicker by mutableStateOf<List<Long>?>(null)
+
+    private suspend fun chipsChanged() {
+        Core.call { it.listChips() }.onSuccess { chips = it }
+        if (chip != null && chips.none { it.id == chip && it.visible }) chip = null
+        loadRows()
+    }
+
+    fun saveChips(list: List<de.klug.mail42.core.ListChip>) {
+        chips = list
+        viewModelScope.launch { Core.call { it.saveChips(list) }.onFailure { toast(it.message ?: "Das ging nicht") }; chipsChanged() }
+    }
+
+    fun addChip(name: String, senders: List<String>, keywords: List<String>, ids: List<Long> = emptyList()) {
+        viewModelScope.launch {
+            val mails = allRows.filter { it.id in ids }.map { it.senderEmail }.distinct()
+            Core.call { e ->
+                val c = e.addChip(name, senders, keywords)
+                for (m in mails) runCatching { e.chipSender(c.id, m, true) }
+                c
+            }.onSuccess { c -> toast("Filter „${c.name}“ angelegt") }
+                .onFailure { toast(it.message ?: "Das ging nicht") }
+            endSelection()
+            chipsChanged()
+        }
+    }
+
+    /** Absender der Mails in einen Chip aufnehmen oder dort nicht mehr zeigen. */
+    fun chipSenders(chipId: String, ids: List<Long>, include: Boolean) {
+        val mails = allRows.filter { it.id in ids }.map { it.senderEmail }.filter { it.isNotBlank() }.distinct()
+        val name = chips.firstOrNull { it.id == chipId }?.name ?: ""
+        viewModelScope.launch {
+            val keys = mails.mapNotNull { m -> Core.call { it.chipSender(chipId, m, include) }.getOrNull() }.distinct()
+            if (keys.isNotEmpty()) toast(if (include) "${keys.joinToString()} kommt in „$name“" else "${keys.joinToString()} nicht mehr in „$name“")
+            endSelection()
+            chipsChanged()
+        }
+    }
 
     /** Zeilen der Textvorschau in der Mailliste (Kai: Standard 1, wahlweise 2). */
     var previewLines by mutableStateOf(1)

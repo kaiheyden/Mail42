@@ -79,6 +79,8 @@ import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.FilterListOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
@@ -209,7 +211,7 @@ fun MailListScreen(model: AppModel) {
                     } else {
                         // Einmal für die ganze Liste statt einer eigenen Animation in jeder Zeile.
                         val lead = androidx.compose.animation.core.animateDpAsState(
-                            if (model.selecting) 46.dp else 32.dp, androidx.compose.animation.core.tween(Motion.MS), label = "markieren",
+                            32.dp, androidx.compose.animation.core.tween(Motion.MS), label = "markieren",
                         )
                         LazyColumn(Modifier.fillMaxSize()) {
                             item(key = "bedienung", contentType = "bedienung") {
@@ -273,6 +275,8 @@ fun MailListScreen(model: AppModel) {
       }
     }
 
+    if (model.chipEditor) ChipEditor(model) { model.chipEditor = false }
+    model.chipPicker?.let { ids -> ChipPicker(model, ids) { model.chipPicker = null } }
     model.teamDialog?.let { ids -> TeamDialog(model, ids, onDismiss = { model.teamDialog = null; model.endSelection() }) }
     moving?.let { ids ->
         MoveDialog(ids, onDismiss = { moving = null }) { key ->
@@ -582,7 +586,14 @@ private fun SelectionBar(model: AppModel, onMove: () -> Unit, onTeam: () -> Unit
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = { model.endSelection() }) { Icon(Icons.Outlined.Close, "Auswahl beenden", tint = p.text) }
-        T(markedText(ids.size, LocalPlayful.current), size = 18f, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        T(markedText(ids.size, LocalPlayful.current), size = 18f, weight = FontWeight.SemiBold, maxLines = 1)
+        // Alle auf einmal markieren (Kai); noch einmal tippen hebt alles auf.
+        val all = model.rows.isNotEmpty() && model.selection.size == model.rows.size
+        T(
+            if (all) "Keine" else "Alle", size = 14f, weight = FontWeight.Medium, color = p.link,
+            modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(8.dp)).clickable { model.selectAll() }.padding(horizontal = 8.dp, vertical = 6.dp),
+        )
+        Spacer(Modifier.weight(1f))
         IconButton(onClick = { model.archive(ids) }) { Icon(Icons.Outlined.Archive, "Archivieren", tint = p.text) }
         IconButton(onClick = { model.deleteWithDust(ids) }) { Icon(Icons.Outlined.Delete, "Löschen", tint = p.text) }
         val allPinned = rows.isNotEmpty() && rows.all { it.pinned }
@@ -600,7 +611,10 @@ private fun SelectionBar(model: AppModel, onMove: () -> Unit, onTeam: () -> Unit
                 MenuItem(if (anyFlagged) "Markierung entfernen" else "Markieren", Icons.Outlined.Flag) { more = false; model.setFlagged(ids, !anyFlagged) }
                 MenuItem("Verschieben …", Icons.Outlined.DriveFileMove) { more = false; onMove() }
                 MenuItem("Bearbeitung und Kategorie …", Icons.Outlined.Category) { more = false; onTeam() }
-                MenuItem("Alle auswählen", Icons.Outlined.SelectAll) { more = false; model.selectAll() }
+                MenuItem("In Filter aufnehmen …", Icons.Outlined.FilterList) { more = false; model.chipPicker = ids }
+                model.chips.firstOrNull { it.id == model.chip && it.id !in setOf("unread", "important") }?.let { c ->
+                    MenuItem("Nicht mehr in „${c.name}“", Icons.Outlined.FilterListOff) { more = false; model.chipSenders(c.id, ids, false) }
+                }
             }
         }
     }
@@ -621,23 +635,40 @@ private fun FilterRow(model: AppModel) {
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         val other = model.otherCount
-        // Ohne Newsletter gibt es nur „Alle“; sonst Alle · Fokus · Sonstige N wie auf dem Mac.
-        val chips = if (other > 0) ListFilter.entries.map { it to if (it == ListFilter.OTHER) "Sonstige $other" else it.title }
-        else listOf(ListFilter.EVERYTHING to "Alle", ListFilter.UNREAD to "Ungelesen", ListFilter.IMPORTANT to "Wichtig")
-        for ((f, title) in chips) {
-            val on = model.filter == f || (other == 0 && f == ListFilter.EVERYTHING && model.filter in setOf(ListFilter.ALL, ListFilter.OTHER))
+        @Composable
+        fun Chip(title: String, on: Boolean, onClick: () -> Unit) {
             Box(
                 // Wie im Leitstand: eckiger, der aktive Filter schwarz gefüllt, die anderen weiß mit feinem Rand.
                 Modifier.height(34.dp).clip(RoundedCornerShape(9.dp))
                     .background(if (on) p.text else p.card)
                     .border(1.dp, if (on) Color.Transparent else p.separator, RoundedCornerShape(9.dp))
-                    .clickable { model.filter = f }
+                    .combinedClickable(onClick = onClick, onLongClick = { model.chipEditor = true })
                     .padding(horizontal = 13.dp),
                 contentAlignment = Alignment.Center,
-            ) { T(title, size = 14f, weight = FontWeight.Medium, color = if (on) p.list else p.text) }
+            ) { T(title, size = 14f, weight = FontWeight.Medium, color = if (on) p.list else p.text, maxLines = 1) }
         }
+        val chip = model.chip
+        // „Alle“ immer zuerst. Mit Fokus-Posteingang danach „Fokus“ und „Sonstige N“, dann Kais eigene Auswahl.
+        Chip("Alle", chip == null && (model.filter == ListFilter.EVERYTHING || other == 0 && model.filter in setOf(ListFilter.ALL, ListFilter.OTHER))) {
+            model.chip = null; model.filter = ListFilter.EVERYTHING
+        }
+        if (other > 0) {
+            Chip("Fokus", chip == null && model.filter == ListFilter.ALL) { model.chip = null; model.filter = ListFilter.ALL }
+            Chip("Sonstige $other", chip == null && model.filter == ListFilter.OTHER) { model.chip = null; model.filter = ListFilter.OTHER }
+        }
+        for (c in model.chips) {
+            if (!c.visible) continue
+            Chip(c.name, chip == c.id) { model.chip = if (chip == c.id) null else c.id }
+        }
+        // Filter selbst bestimmen: kleines „+“ am Ende (auch langes Drücken auf einen Chip).
+        Box(
+            Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).border(1.dp, p.separator, RoundedCornerShape(9.dp))
+                .clickable { model.chipEditor = true },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Outlined.Add, "Filter bestimmen", tint = p.text2, modifier = Modifier.size(18.dp)) }
     }
 }
 
@@ -711,6 +742,28 @@ private fun SwipeRow(model: AppModel, row: MessageRow, lead: androidx.compose.ru
     }
 }
 
+/** Kleiner Markier-Kreis: leer ein feiner Ring, markiert ein roter Punkt mit sanft pulsierendem Hof. */
+@Composable
+fun SelectDot(checked: Boolean, modifier: Modifier = Modifier) {
+    val p = P
+    val red = p.danger
+    val pulse = if (checked && LocalPlayful.current) {
+        androidx.compose.animation.core.rememberInfiniteTransition(label = "puls").animateFloat(
+            0f, 1f,
+            androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1300, easing = Motion.easing)),
+            label = "puls",
+        ).value
+    } else 0f
+    val grow = androidx.compose.animation.core.animateFloatAsState(if (checked) 1f else 0f, Motion.spec(), label = "punkt").value
+    androidx.compose.foundation.Canvas(modifier.size(12.dp)) {
+        val c = center
+        val r = 4.5.dp.toPx()
+        if (pulse > 0f) drawCircle(red.copy(alpha = 0.35f * (1f - pulse)), radius = r * (1f + 0.9f * pulse), center = c)
+        drawCircle(p.text3.copy(alpha = 0.55f * (1f - grow)), radius = r, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
+        if (grow > 0f) drawCircle(red, radius = r * grow, center = c)
+    }
+}
+
 /** „3 markiert“, bei 42 mit der Antwort auf alles (wie auf dem Mac). */
 fun markedText(n: Int, playful: Boolean = true) = if (n == 42 && playful) "42 markiert · die Antwort" else "$n markiert"
 
@@ -767,7 +820,7 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
             .padding(end = 20.dp, top = pad, bottom = pad),
     ) {
         // Normal nutzt die Mail die ganze Breite (Kai). Erst beim Markieren (lange drücken) fährt vorn
-        // für alle Zeilen das Handtuch herein. Ungelesen zeigt wie im Leitstand ein Punkt im linken Rand,
+        // im Rand ein kleiner Kreis statt des Ungelesen-Punkts. Ungelesen zeigt wie im Leitstand ein Punkt im linken Rand,
         // der Text bleibt dabei bündig (Kai: orange statt rot).
         val lead = leadState.value
         Box(
@@ -775,8 +828,10 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
                 .then(if (model.selecting) Modifier.clickable { model.toggleSelect(row.id) } else Modifier),
             contentAlignment = Alignment.TopCenter,
         ) {
-            if (lead > 36.dp) {
-                TowelMark(checked = selected, modifier = Modifier.padding(top = 3.dp).alpha(((lead - 32.dp) / 14.dp).coerceIn(0f, 1f)))
+            if (model.selecting) {
+                // Markieren (Kai): kein Handtuch mehr, sondern ein kleiner Kreis im Rand, so groß wie der
+                // Ungelesen-Punkt. Markiert wird er rot und pulsiert leicht (Rot = gleich weg).
+                SelectDot(selected, Modifier.padding(top = 5.dp))
             } else if (row.unread) {
                 Box(Modifier.padding(top = 7.dp).size(8.dp).clip(CircleShape).background(p.unread))
             }

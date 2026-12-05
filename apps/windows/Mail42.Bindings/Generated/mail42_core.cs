@@ -1109,6 +1109,14 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1142,6 +1150,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_accounts(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_add_chip(IntPtr @ptr,RustBuffer @name,RustBuffer @senders,RustBuffer @keywords,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1273,6 +1285,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_chip_sender(IntPtr @ptr,RustBuffer @chipId,RustBuffer @senderEmail,sbyte @include,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_connect_account_calendar(IntPtr @ptr,long @accountId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1386,6 +1402,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern sbyte uniffi_mail42_core_fn_method_mailengine_is_draft(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_list_chips(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1590,6 +1610,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_save_account_signature(IntPtr @ptr,long @accountId,RustBuffer @answers,RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_save_chips(IntPtr @ptr,RustBuffer @chips,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2105,6 +2129,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_add_chip(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_add_dav_connection(
     );
 
@@ -2233,6 +2261,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_chip_sender(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_connect_account_calendar(
     );
 
@@ -2346,6 +2378,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_is_draft(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_list_chips(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2550,6 +2586,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_save_account_signature(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_save_chips(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2865,6 +2905,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_add_chip();
+            if (checksum != 6845) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_add_chip` checksum `6845`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_add_dav_connection();
             if (checksum != 51491) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_add_dav_connection` checksum `51491`, library returned `{checksum}`");
@@ -3057,6 +3103,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_chip_sender();
+            if (checksum != 51707) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_chip_sender` checksum `51707`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_connect_account_calendar();
             if (checksum != 59543) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_connect_account_calendar` checksum `59543`, library returned `{checksum}`");
@@ -3228,6 +3280,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_is_draft();
             if (checksum != 44929) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_is_draft` checksum `44929`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_list_chips();
+            if (checksum != 43113) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_list_chips` checksum `43113`, library returned `{checksum}`");
             }
         }
         {
@@ -3534,6 +3592,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_save_account_signature();
             if (checksum != 58696) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_save_account_signature` checksum `58696`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_save_chips();
+            if (checksum != 33604) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_save_chips` checksum `33604`, library returned `{checksum}`");
             }
         }
         {
@@ -4193,6 +4257,11 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     List<Account> Accounts();
     /// <summary>
+    /// Legt einen eigenen Chip an (sichtbar, ans Ende) und gibt ihn zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    ListChip AddChip(string @name, List<string> @senders, List<string> @keywords);
+    /// <summary>
     /// Verbindet einen Server: prüft die Anmeldung, findet Kalender und Adressbücher und holt alles einmal.
     /// `url` ist die Adresse des Servers, z. B. `cloud.firma.de` oder die volle Adresse aus dessen Einstellungen.
     /// </summary>
@@ -4362,6 +4431,13 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     UpdateInfo CheckUpdate(string @currentVersion);
     /// <summary>
+    /// Absender dieser Mail in einen Chip aufnehmen (`include`) oder dort nie mehr zeigen.
+    /// Gemerkt wird die Domain (amazon.de), bei Gmail, GMX und Co. die Adresse.
+    /// Gibt zurück, was gemerkt wurde.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string ChipSender(string @chipId, string @senderEmail, bool @include);
+    /// <summary>
     /// Verbindet Kalender und Kontakte eines Mailkontos über dessen Anmeldung und holt alles einmal.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -4501,6 +4577,10 @@ public interface IMailEngine {
     /// Liegt diese Nachricht im Ordner „Entwürfe“? Dann öffnet ein Doppelklick sie zum Weiterschreiben.
     /// </summary>
     bool IsDraft(long @messageId);
+    /// <summary>
+    /// Alle Chips in ihrer Reihenfolge, auch ausgeblendete. „Alle“ gehört nicht dazu.
+    /// </summary>
+    List<ListChip> ListChips();
     /// <summary>
     /// Titel für die Kopfzeile über der Liste.
     /// </summary>
@@ -4753,6 +4833,11 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     void SaveAccountSignature(long @accountId, SignatureAnswers @answers, string @text);
+    /// <summary>
+    /// Speichert Reihenfolge, Sichtbarkeit und Regeln. Danach die Liste neu laden.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void SaveChips(List<ListChip> @chips);
     /// <summary>
     /// Legt den Kontakt an (`id` 0) oder ändert ihn, und gibt ihn fertig beschriftet zurück.
     /// </summary>
@@ -5199,6 +5284,18 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Legt einen eigenen Chip an (sichtbar, ans Ende) und gibt ihn zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public ListChip AddChip(string @name, List<string> @senders, List<string> @keywords) {
+        return CallWithPointer(thisPtr => FfiConverterTypeListChip.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_add_chip(thisPtr, FfiConverterString.INSTANCE.Lower(@name), FfiConverterSequenceString.INSTANCE.Lower(@senders), FfiConverterSequenceString.INSTANCE.Lower(@keywords), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Verbindet einen Server: prüft die Anmeldung, findet Kalender und Adressbücher und holt alles einmal.
     /// `url` ist die Adresse des Servers, z. B. `cloud.firma.de` oder die volle Adresse aus dessen Einstellungen.
     /// </summary>
@@ -5593,6 +5690,20 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Absender dieser Mail in einen Chip aufnehmen (`include`) oder dort nie mehr zeigen.
+    /// Gemerkt wird die Domain (amazon.de), bei Gmail, GMX und Co. die Adresse.
+    /// Gibt zurück, was gemerkt wurde.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string ChipSender(string @chipId, string @senderEmail, bool @include) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_chip_sender(thisPtr, FfiConverterString.INSTANCE.Lower(@chipId), FfiConverterString.INSTANCE.Lower(@senderEmail), FfiConverterBoolean.INSTANCE.Lower(@include), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Verbindet Kalender und Kontakte eines Mailkontos über dessen Anmeldung und holt alles einmal.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -5937,6 +6048,17 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_is_draft(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Alle Chips in ihrer Reihenfolge, auch ausgeblendete. „Alle“ gehört nicht dazu.
+    /// </summary>
+    public List<ListChip> ListChips() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeListChip.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_list_chips(thisPtr,  ref _status)
 )));
     }
     
@@ -6553,6 +6675,19 @@ public class MailEngine : IMailEngine, IDisposable {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_save_account_signature(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), FfiConverterTypeSignatureAnswers.INSTANCE.Lower(@answers), FfiConverterString.INSTANCE.Lower(@text), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Speichert Reihenfolge, Sichtbarkeit und Regeln. Danach die Liste neu laden.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void SaveChips(List<ListChip> @chips) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_save_chips(thisPtr, FfiConverterSequenceTypeListChip.INSTANCE.Lower(@chips), ref _status)
 ));
     }
     
@@ -10707,6 +10842,89 @@ class FfiConverterTypeLaterOption: FfiConverterRustBuffer<LaterOption> {
 
 
 /// <summary>
+/// Ein Filter-Chip über der Mailliste. „Alle“ ist kein Chip und steht immer zuerst.
+/// </summary>
+/// <param name="id">
+/// „unread“, „important“, „werbung“, „rechnungen“, „bestellungen“ oder „eigenN“.
+/// </param>
+/// <param name="builtin">
+/// Vordefiniert: lässt sich ausblenden, aber nicht löschen.
+/// </param>
+/// <param name="senders">
+/// Absender-Adressen oder Domains (z. B. „amazon.de“), die hineingehören.
+/// </param>
+/// <param name="keywords">
+/// Stichwörter im Betreff (klein geschrieben).
+/// </param>
+/// <param name="excluded">
+/// Absender-Adressen oder Domains, die nie hineingehören.
+/// </param>
+public record ListChip (
+    /// <summary>
+    /// „unread“, „important“, „werbung“, „rechnungen“, „bestellungen“ oder „eigenN“.
+    /// </summary>
+    string @id, 
+    string @name, 
+    /// <summary>
+    /// Vordefiniert: lässt sich ausblenden, aber nicht löschen.
+    /// </summary>
+    bool @builtin, 
+    bool @visible, 
+    /// <summary>
+    /// Absender-Adressen oder Domains (z. B. „amazon.de“), die hineingehören.
+    /// </summary>
+    List<string> @senders, 
+    /// <summary>
+    /// Stichwörter im Betreff (klein geschrieben).
+    /// </summary>
+    List<string> @keywords, 
+    /// <summary>
+    /// Absender-Adressen oder Domains, die nie hineingehören.
+    /// </summary>
+    List<string> @excluded
+) {
+}
+
+class FfiConverterTypeListChip: FfiConverterRustBuffer<ListChip> {
+    public static FfiConverterTypeListChip INSTANCE = new FfiConverterTypeListChip();
+
+    public override ListChip Read(BigEndianStream stream) {
+        return new ListChip(
+            @id: FfiConverterString.INSTANCE.Read(stream),
+            @name: FfiConverterString.INSTANCE.Read(stream),
+            @builtin: FfiConverterBoolean.INSTANCE.Read(stream),
+            @visible: FfiConverterBoolean.INSTANCE.Read(stream),
+            @senders: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @keywords: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @excluded: FfiConverterSequenceString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(ListChip value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@id)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@name)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@builtin)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@visible)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@senders)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@keywords)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@excluded);
+    }
+
+    public override void Write(ListChip value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@id, stream);
+            FfiConverterString.INSTANCE.Write(value.@name, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@builtin, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@visible, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@senders, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@keywords, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@excluded, stream);
+    }
+}
+
+
+
+/// <summary>
 /// Zugang zum Postfach-Server (MCP), über den Big Thought Mails suchen und lesen kann.
 /// </summary>
 /// <param name="url">
@@ -10977,6 +11195,9 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
 /// <param name="handled_by_me">
 /// Ob man selbst diese Person ist.
 /// </param>
+/// <param name="chips">
+/// Kennungen der Filter-Chips, in die diese Mail gehört (siehe `list_chips`).
+/// </param>
 public record MessageRow (
     long @id, 
     long @accountId, 
@@ -11032,7 +11253,11 @@ public record MessageRow (
     /// <summary>
     /// Ob man selbst diese Person ist.
     /// </summary>
-    bool @handledByMe
+    bool @handledByMe, 
+    /// <summary>
+    /// Kennungen der Filter-Chips, in die diese Mail gehört (siehe `list_chips`).
+    /// </summary>
+    List<string> @chips
 ) {
 }
 
@@ -11063,7 +11288,8 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             @pinned: FfiConverterBoolean.INSTANCE.Read(stream),
             @workState: FfiConverterTypeWorkState.INSTANCE.Read(stream),
             @handler: FfiConverterString.INSTANCE.Read(stream),
-            @handledByMe: FfiConverterBoolean.INSTANCE.Read(stream)
+            @handledByMe: FfiConverterBoolean.INSTANCE.Read(stream),
+            @chips: FfiConverterSequenceString.INSTANCE.Read(stream)
         );
     }
 
@@ -11091,7 +11317,8 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@pinned)
             + FfiConverterTypeWorkState.INSTANCE.AllocationSize(value.@workState)
             + FfiConverterString.INSTANCE.AllocationSize(value.@handler)
-            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@handledByMe);
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@handledByMe)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@chips);
     }
 
     public override void Write(MessageRow value, BigEndianStream stream) {
@@ -11118,6 +11345,7 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             FfiConverterTypeWorkState.INSTANCE.Write(value.@workState, stream);
             FfiConverterString.INSTANCE.Write(value.@handler, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@handledByMe, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@chips, stream);
     }
 }
 
@@ -15352,6 +15580,48 @@ class FfiConverterSequenceTypeLaterOption: FfiConverterRustBuffer<List<LaterOpti
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeLaterOption.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeListChip: FfiConverterRustBuffer<List<ListChip>> {
+    public static FfiConverterSequenceTypeListChip INSTANCE = new FfiConverterSequenceTypeListChip();
+
+    public override List<ListChip> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<ListChip>(length);
+        var readFn = FfiConverterTypeListChip.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<ListChip> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeListChip.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<ListChip> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeListChip.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

@@ -22,6 +22,7 @@ mod bt_calendar;
 mod bt_suggest;
 mod calendar;
 mod chat;
+mod chips;
 mod clean;
 mod compose;
 mod contacts;

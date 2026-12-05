@@ -57,6 +57,7 @@ WAIT=8 shot mail --es view message --es theme light
 shot schreiben --es view compose --es theme light
 shot team --es view team --es theme light
 shot einstellungen --es view settings --es theme light
+shot filter --es view filter --es theme light
 shot einstellungen-offen --es view settings-open --es theme light
 shot kalender --es view calendar --es theme light
 shot kalender-dunkel --es view calendar --es theme dark

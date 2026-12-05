@@ -192,6 +192,7 @@ impl MailEngine {
             work_state: crate::team::read(&m.keywords).0,
             handler: crate::team::read(&m.keywords).1,
             handled_by_me: false,
+            chips: vec![],
         }
     }
 }
@@ -1305,6 +1306,7 @@ impl MailEngine {
             home::needs_reply(&s)?.iter().map(|m| m.id).collect();
         needs_you.extend(home::important(&s)?.iter().map(|m| m.id));
         let threads = crate::threads::assign(&rows);
+        let chips = crate::chips::load(&s);
         let mut out: Vec<MessageRow> = rows
             .iter()
             .zip(threads)
@@ -1312,6 +1314,16 @@ impl MailEngine {
                 let mut row = self.row(m, &palette, now);
                 row.important = m.flagged || needs_you.contains(&m.id);
                 row.thread_id = thread;
+                row.chips = crate::chips::chips_for(
+                    &chips,
+                    &crate::chips::Facts {
+                        email: &m.from_email,
+                        subject: &m.subject,
+                        unread: row.unread,
+                        important: row.important,
+                        newsletter: m.is_newsletter,
+                    },
+                );
                 row
             })
             .collect();
@@ -2832,6 +2844,84 @@ impl MailEngine {
 
     pub fn set_ui_state(&self, key: String, value: String) -> Result<()> {
         self.store().set_setting(&format!("ui.{key}"), &value)
+    }
+
+    // ---------- Filter-Chips über der Mailliste ----------
+
+    /// Alle Chips in ihrer Reihenfolge, auch ausgeblendete. „Alle“ gehört nicht dazu.
+    pub fn list_chips(&self) -> Vec<ListChip> {
+        crate::chips::load(&self.store())
+    }
+
+    /// Speichert Reihenfolge, Sichtbarkeit und Regeln. Danach die Liste neu laden.
+    pub fn save_chips(&self, chips: Vec<ListChip>) -> Result<()> {
+        crate::chips::save(&self.store(), &chips)
+    }
+
+    /// Legt einen eigenen Chip an (sichtbar, ans Ende) und gibt ihn zurück.
+    pub fn add_chip(
+        &self,
+        name: String,
+        senders: Vec<String>,
+        keywords: Vec<String>,
+    ) -> Result<ListChip> {
+        if name.trim().is_empty() {
+            return Err(Mail42Error::InvalidInput(
+                "Der Filter braucht einen Namen".into(),
+            ));
+        }
+        let s = self.store();
+        let mut chips = crate::chips::load(&s);
+        let chip = ListChip {
+            id: crate::chips::new_id(&chips),
+            name,
+            builtin: false,
+            visible: true,
+            senders,
+            keywords,
+            excluded: vec![],
+        };
+        chips.push(chip.clone());
+        crate::chips::save(&s, &chips)?;
+        Ok(crate::chips::load(&s)
+            .into_iter()
+            .find(|c| c.id == chip.id)
+            .unwrap_or(chip))
+    }
+
+    /// Absender dieser Mail in einen Chip aufnehmen (`include`) oder dort nie mehr zeigen.
+    /// Gemerkt wird die Domain (amazon.de), bei Gmail, GMX und Co. die Adresse.
+    /// Gibt zurück, was gemerkt wurde.
+    pub fn chip_sender(
+        &self,
+        chip_id: String,
+        sender_email: String,
+        include: bool,
+    ) -> Result<String> {
+        let key = crate::chips::sender_key(&sender_email);
+        if key.is_empty() {
+            return Err(Mail42Error::InvalidInput("Kein Absender".into()));
+        }
+        let s = self.store();
+        let mut chips = crate::chips::load(&s);
+        let Some(chip) = chips.iter_mut().find(|c| c.id == chip_id) else {
+            return Err(Mail42Error::InvalidInput(
+                "Diesen Filter gibt es nicht".into(),
+            ));
+        };
+        let (add, remove) = if include {
+            (&mut chip.senders, &mut chip.excluded)
+        } else {
+            (&mut chip.excluded, &mut chip.senders)
+        };
+        remove.retain(|r| {
+            r != &key && !(key.contains('@') && r == key.rsplit('@').next().unwrap_or(""))
+        });
+        if !add.contains(&key) {
+            add.push(key.clone());
+        }
+        crate::chips::save(&s, &chips)?;
+        Ok(key)
     }
 
     // ---------- Firmenlogos der Absender (BIMI) ----------

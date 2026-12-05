@@ -17,6 +17,10 @@ on:
       - 'apps/android/**'
       - '.github/workflows/android.yml'
       - 'docs/ANDROID.md'
+      # Ebenso die iPhone-App (ios.yml).
+      - 'apps/ios/**'
+      - '.github/workflows/ios.yml'
+      - 'docs/IOS.md'
   workflow_dispatch:
 
 concurrency:

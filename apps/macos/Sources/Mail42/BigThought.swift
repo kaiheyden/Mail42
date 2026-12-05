@@ -192,52 +192,67 @@ struct BlackHoleMist: View {
     var body: some View {
         TimelineView(.animation(paused: !moving || !animationsEnabled)) { time in
             Canvas { ctx, size in
-                let t = moving ? time.date.timeIntervalSinceReferenceDate : 0
-                let spin = (t / 26).truncatingRemainder(dividingBy: 1) * 360 + (moving ? 0 : 40)
-                let breathe = moving ? 0.875 + 0.125 * sin(t * 2 * .pi / 7.6) : 0.9
-                let c = CGPoint(x: size.width / 2, y: size.height / 2)
-                // Ränder: Platz für den Nebel um den Schriftzug (das Feld ist ringsum größer).
-                let rx = (size.width - 52) * 0.62, ry = (size.height - 36) * 0.95
-                let emberC = Color(hex: "#FF7A1A"), amber = Color(hex: "#FFB347"), deep = Color(hex: "#C2410C")
-                func oval(_ cx: Double, _ cy: Double, _ w: Double, _ h: Double) -> Path {
-                    Path(ellipseIn: CGRect(x: c.x - cx, y: c.y - cy, width: w, height: h))
-                }
-                ctx.fill(oval(rx * 0.9, ry * 0.75, rx * 1.8, ry * 1.5),
-                         with: .radialGradient(Gradient(stops: [.init(color: .black.opacity(0.65), location: 0),
-                                                                .init(color: .black.opacity(0.32), location: 0.55),
-                                                                .init(color: .clear, location: 1)]),
-                                               center: c, startRadius: 0, endRadius: rx * 0.9))
-                ctx.fill(oval(rx * 1.1, ry * 0.9, rx * 2.2, ry * 1.8),
-                         with: .radialGradient(Gradient(colors: [emberC.opacity(0.10 * breathe), amber.opacity(0.05), .clear]),
-                                               center: c, startRadius: 0, endRadius: rx * 1.1))
-                let tilt = -8.0 * .pi / 180
-                var mist = ctx
-                mist.addFilter(.blur(radius: 2))
-                for i in 0..<14 {
-                    let ang = (spin + Double(i) * 360 / 14) * .pi / 180
-                    let wob = 1 + 0.12 * sin((spin * 3 + Double(i) * 77) * .pi / 180)
-                    let x = rx * wob * cos(ang), y = ry * 0.55 * wob * sin(ang)
-                    let p = CGPoint(x: c.x + x * cos(tilt) - y * sin(tilt), y: c.y + x * sin(tilt) + y * cos(tilt))
-                    let front = min(1, max(0.15, 0.55 + 0.45 * sin(ang)))
-                    let rr = (size.height - 36) * (1.0 + 0.35 * Double((i * 37) % 5) / 5) * (0.9 + 0.1 * breathe)
-                    let col = i % 3 == 0 ? emberC : i % 3 == 1 ? amber : deep
-                    mist.fill(Path(ellipseIn: CGRect(x: p.x - rr, y: p.y - rr, width: rr * 2, height: rr * 2)),
-                              with: .radialGradient(Gradient(colors: [col.opacity(0.26 * front * breathe), .clear]),
-                                                    center: p, startRadius: 0, endRadius: rr))
-                }
-                var arc = Path()
-                for j in 0...40 {
-                    let th = (spin * 1.4 + Double(j) * 4.5) * .pi / 180
-                    let x = rx * 0.98 * cos(th), y = ry * 0.5 * sin(th)
-                    let pt = CGPoint(x: x * cos(tilt) - y * sin(tilt) + c.x, y: x * sin(tilt) + y * cos(tilt) + c.y)
-                    if j == 0 { arc.move(to: pt) } else { arc.addLine(to: pt) }
-                }
-                ctx.stroke(arc, with: .linearGradient(Gradient(colors: [.clear, amber.opacity(0.55 * breathe), .clear]),
-                                                      startPoint: CGPoint(x: c.x - rx, y: c.y), endPoint: CGPoint(x: c.x + rx, y: c.y)),
-                           style: StrokeStyle(lineWidth: 1, lineCap: .round))
+                let t: Double = moving ? time.date.timeIntervalSinceReferenceDate : 0
+                BlackHoleMist.draw(ctx, size: size, t: t, moving: moving)
             }
         }
         .allowsHitTesting(false)
+    }
+
+    private static func pt(_ c: CGPoint, _ x: Double, _ y: Double, _ tilt: Double) -> CGPoint {
+        let ct: Double = Foundation.cos(tilt), st: Double = Foundation.sin(tilt)
+        return CGPoint(x: Double(c.x) + x * ct - y * st, y: Double(c.y) + x * st + y * ct)
+    }
+
+    private static func circle(_ p: CGPoint, _ r: Double) -> Path {
+        Path(ellipseIn: CGRect(x: Double(p.x) - r, y: Double(p.y) - r, width: r * 2, height: r * 2))
+    }
+
+    static func draw(_ ctx: GraphicsContext, size: CGSize, t: Double, moving: Bool) {
+        let w = Double(size.width), h = Double(size.height)
+        let spin: Double = (t / 26).truncatingRemainder(dividingBy: 1) * 360 + (moving ? 0 : 40)
+        let breathe: Double = moving ? 0.875 + 0.125 * Foundation.sin(t * 2 * Double.pi / 7.6) : 0.9
+        let c = CGPoint(x: w / 2, y: h / 2)
+        let rx: Double = (w - 52) * 0.62
+        let ry: Double = (h - 36) * 0.95
+        let emberC = Color(hex: "#FF7A1A"), amber = Color(hex: "#FFB347"), deep = Color(hex: "#C2410C")
+        let core = Path(ellipseIn: CGRect(x: w / 2 - rx * 0.9, y: h / 2 - ry * 0.75, width: rx * 1.8, height: ry * 1.5))
+        let coreStops: [Gradient.Stop] = [.init(color: .black.opacity(0.65), location: 0),
+                                          .init(color: .black.opacity(0.32), location: 0.55),
+                                          .init(color: .clear, location: 1)]
+        ctx.fill(core, with: .radialGradient(Gradient(stops: coreStops), center: c, startRadius: 0, endRadius: CGFloat(rx * 0.9)))
+        let haze = Path(ellipseIn: CGRect(x: w / 2 - rx * 1.1, y: h / 2 - ry * 0.9, width: rx * 2.2, height: ry * 1.8))
+        let hazeColors: [Color] = [emberC.opacity(0.10 * breathe), amber.opacity(0.05), .clear]
+        ctx.fill(haze, with: .radialGradient(Gradient(colors: hazeColors), center: c, startRadius: 0, endRadius: CGFloat(rx * 1.1)))
+        let tilt: Double = -8.0 * Double.pi / 180
+        var mist = ctx
+        mist.addFilter(.blur(radius: 2))
+        for i in 0..<14 {
+            let di = Double(i)
+            let ang: Double = (spin + di * 360 / 14) * Double.pi / 180
+            let wob: Double = 1 + 0.12 * Foundation.sin((spin * 3 + di * 77) * Double.pi / 180)
+            let x: Double = rx * wob * Foundation.cos(ang)
+            let y: Double = ry * 0.55 * wob * Foundation.sin(ang)
+            let p = pt(c, x, y, tilt)
+            let front: Double = min(1, max(0.15, 0.55 + 0.45 * Foundation.sin(ang)))
+            let size5: Double = Double((i * 37) % 5) / 5
+            let rr: Double = (h - 36) * (1.0 + 0.35 * size5) * (0.9 + 0.1 * breathe)
+            let col: Color = i % 3 == 0 ? emberC : (i % 3 == 1 ? amber : deep)
+            let colors: [Color] = [col.opacity(0.26 * front * breathe), .clear]
+            mist.fill(circle(p, rr), with: .radialGradient(Gradient(colors: colors), center: p, startRadius: 0, endRadius: CGFloat(rr)))
+        }
+        var arc = Path()
+        for j in 0...40 {
+            let th: Double = (spin * 1.4 + Double(j) * 4.5) * Double.pi / 180
+            let x: Double = rx * 0.98 * Foundation.cos(th)
+            let y: Double = ry * 0.5 * Foundation.sin(th)
+            let q = pt(c, x, y, tilt)
+            if j == 0 { arc.move(to: q) } else { arc.addLine(to: q) }
+        }
+        let arcColors: [Color] = [.clear, amber.opacity(0.55 * breathe), .clear]
+        ctx.stroke(arc, with: .linearGradient(Gradient(colors: arcColors),
+                                              startPoint: CGPoint(x: w / 2 - rx, y: h / 2), endPoint: CGPoint(x: w / 2 + rx, y: h / 2)),
+                   style: StrokeStyle(lineWidth: 1, lineCap: .round))
     }
 }
 

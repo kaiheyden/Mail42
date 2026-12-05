@@ -783,6 +783,25 @@ pub struct CalendarWeek {
     pub now_minute: u32,
 }
 
+/// Inhalt des Widgets auf dem Handy-Startbildschirm: Ungelesene und die nächsten Termine.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct WidgetSummary {
+    pub unread: u32,
+    /// Die neuesten ungelesenen Mails (höchstens vier).
+    pub mails: Vec<HomeCard>,
+    /// Die nächsten Termine (höchstens drei).
+    pub events: Vec<WidgetEvent>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct WidgetEvent {
+    /// „Heute“, „Morgen“ …
+    pub day: String,
+    /// „10:00“ oder „ganztägig“
+    pub time: String,
+    pub title: String,
+}
+
 /// Ein Tag in der Liste „Als Nächstes“.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct AgendaDay {

@@ -53,6 +53,20 @@ class Mail42App : Application() {
                 .build()
             WorkManager.getInstance(context)
                 .enqueueUniquePeriodicWork("abgleich", ExistingPeriodicWorkPolicy.KEEP, request)
+            scheduleBriefing(context)
+        }
+
+        /** Big Thought als Morgenbriefing: jeden Morgen gegen 7:30 Uhr eine kurze Meldung, was heute ansteht. */
+        fun scheduleBriefing(context: Context) {
+            val now = java.time.ZonedDateTime.now()
+            var next = now.withHour(7).withMinute(30).withSecond(0).withNano(0)
+            if (!next.isAfter(now)) next = next.plusDays(1)
+            val delay = java.time.Duration.between(now, next).toMinutes()
+            val request = PeriodicWorkRequestBuilder<BriefingWorker>(24, TimeUnit.HOURS)
+                .setInitialDelay(delay, TimeUnit.MINUTES)
+                .build()
+            WorkManager.getInstance(context)
+                .enqueueUniquePeriodicWork("morgenbriefing", ExistingPeriodicWorkPolicy.KEEP, request)
         }
     }
 }
@@ -68,6 +82,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val report = engine.syncAll()
             engine.pushChanges()
             Reminders.schedule(ctx) // Termine können sich beim Abgleich geändert haben
+            MailWidget.update(ctx)
             // Nur Wichtiges meldet sich (Kai): keine Newsletter, kein „noreply“, nichts doppelt.
             val worth = engine.mailsToNotify()
             if (worth.isNotEmpty() && !Mail42App.visible && engine.settings().notifications) {
@@ -139,5 +154,43 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         } catch (e: SecurityException) {
             Core.log("Benachrichtigung: ${e.message}")
         }
+    }
+}
+
+/** Das Morgenbriefing von Big Thought als Meldung, mit „Vorlesen“. Abschaltbar in den Einstellungen. */
+class BriefingWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val ctx = applicationContext
+        try {
+            val engine = Core.open(ctx)
+            if (engine.accounts().isEmpty() || !engine.settings().notifications) return Result.success()
+            if (runCatching { engine.uiState("briefing") }.getOrDefault("") == "0") return Result.success()
+            // Erst kurz abgleichen, damit das Briefing aktuell ist.
+            runCatching { engine.syncInbox() }
+            val text = engine.morningBriefing()
+            if (text.isEmpty()) return Result.success()
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) return Result.success()
+            fun intent(code: Int, speak: Boolean) = PendingIntent.getActivity(
+                ctx, code,
+                Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .putExtra("noIntro", true).apply { if (speak) putExtra("speak", text) },
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val notification = NotificationCompat.Builder(ctx, Mail42App.CHANNEL)
+                .setSmallIcon(R.drawable.ic_launcher_monochrome)
+                .setContentTitle("Big Thought · Dein Morgen")
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setContentIntent(intent(20, false))
+                .addAction(0, "Vorlesen", intent(21, true))
+                .setAutoCancel(true)
+                .build()
+            NotificationManagerCompat.from(ctx).notify(4243, notification)
+        } catch (e: Exception) {
+            Core.log("Morgenbriefing: ${e.message}")
+        }
+        return Result.success()
     }
 }

@@ -274,6 +274,7 @@ fun SettingsScreen(model: AppModel) {
                 val swipes = listOf("archive" to "Archiv", "delete" to "Löschen", "later" to "Später", "pin" to "Heften", "read" to "Gelesen")
                 Choice("Wischen nach rechts", swipes, model.swipeRight) { model.changeSwipe(false, it) }
                 Choice("Wischen nach links", swipes, model.swipeLeft) { model.changeSwipe(true, it) }
+                SwitchRow("Morgenbriefing", "Big Thought sagt um 7:30, was heute ansteht", model.briefing) { model.changeBriefing(it) }
                 SwitchRow("Neue Mails melden", "Nur Wichtiges, keine Newsletter", s.notifications) {
                     model.saveSettings(s.copy(notifications = it))
                 }

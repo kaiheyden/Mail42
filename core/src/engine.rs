@@ -901,6 +901,164 @@ impl MailEngine {
             .collect()
     }
 
+    /// Big Thought als Morgenbriefing: was heute ansteht, in wenigen ruhigen Sätzen (ohne KI, ohne Kosten).
+    /// Leer, wenn es nichts zu sagen gibt (keine Termine, nichts Offenes).
+    pub fn morning_briefing(&self) -> String {
+        let events: Vec<CalendarEvent> = self
+            .calendar_agenda(1)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|d| d.title == "Heute")
+            .flat_map(|d| d.events)
+            .collect();
+        let (reply, news) = {
+            let s = self.store();
+            (
+                crate::home::needs_reply(&s).unwrap_or_default(),
+                crate::home::news(&s).unwrap_or_default(),
+            )
+        };
+        let name = |m: &MsgRow| {
+            if m.from_name.trim().is_empty() || m.from_name.contains('@') {
+                format::name_from_email(&m.from_email)
+            } else {
+                m.from_name.clone()
+            }
+        };
+        let mut parts: Vec<String> = vec![];
+        match events.len() {
+            0 => {}
+            1 => parts.push(format!(
+                "Heute steht ein Termin an: {} {}.",
+                events[0].title,
+                if events[0].all_day {
+                    "ganztägig".to_string()
+                } else {
+                    format!(
+                        "um {}",
+                        events[0]
+                            .time_label
+                            .split(['–', '-'])
+                            .next()
+                            .unwrap_or("")
+                            .trim()
+                    )
+                }
+            )),
+            n => parts.push(format!(
+                "Heute stehen {n} Termine an, der erste: {} {}.",
+                events[0].title,
+                if events[0].all_day {
+                    "ganztägig".to_string()
+                } else {
+                    format!(
+                        "um {}",
+                        events[0]
+                            .time_label
+                            .split(['–', '-'])
+                            .next()
+                            .unwrap_or("")
+                            .trim()
+                    )
+                }
+            )),
+        }
+        match reply.len() {
+            0 => {}
+            1 => parts.push(format!(
+                "Eine Mail wartet auf deine Antwort, von {}.",
+                name(&reply[0])
+            )),
+            n => parts.push(format!(
+                "{n} Mails warten auf deine Antwort, zum Beispiel von {}.",
+                name(&reply[0])
+            )),
+        }
+        let fresh = news.iter().filter(|m| !m.seen).count();
+        if fresh > 0 {
+            parts.push(if fresh == 1 {
+                format!(
+                    "Neu ist eine Mail von {}: „{}“.",
+                    name(&news[0]),
+                    news[0].subject
+                )
+            } else {
+                format!(
+                    "Neu und wichtig sind {fresh} Mails, die neueste von {}.",
+                    name(&news[0])
+                )
+            });
+        }
+        if parts.is_empty() {
+            return String::new();
+        }
+        format!("Guten Morgen. {} Keine Panik.", parts.join(" "))
+    }
+
+    /// Für das Widget auf dem Handy-Startbildschirm: ungelesene Mails im Posteingang und die nächsten Termine.
+    pub fn widget_summary(&self) -> WidgetSummary {
+        let now = Local::now();
+        let (unread, mails) = {
+            let s = self.store();
+            let mut rows = s
+                .list(&MessageFilter::AllInboxes, None, 1000)
+                .unwrap_or_default();
+            rows.retain(|m| !m.seen);
+            let mails = rows
+                .iter()
+                .take(4)
+                .map(|m| HomeCard {
+                    message_id: m.id,
+                    account_id: m.account_id,
+                    sender: if m.from_name.trim().is_empty() || m.from_name.contains('@') {
+                        format::name_from_email(&m.from_email)
+                    } else {
+                        m.from_name.clone()
+                    },
+                    time: format::list_date(m.date, now),
+                    title: if m.subject.is_empty() {
+                        "(Kein Betreff)".into()
+                    } else {
+                        m.subject.clone()
+                    },
+                    line: crate::mime::tidy_preview(&m.preview)
+                        .chars()
+                        .take(120)
+                        .collect(),
+                })
+                .collect();
+            (rows.len() as u32, mails)
+        };
+        let ts = now.timestamp();
+        let events = self
+            .calendar_agenda(7)
+            .unwrap_or_default()
+            .into_iter()
+            .flat_map(|d| d.events.into_iter().map(move |e| (d.title.clone(), e)))
+            .filter(|(_, e)| e.end > ts)
+            .take(3)
+            .map(|(day, e)| WidgetEvent {
+                day,
+                time: if e.all_day {
+                    "ganztägig".into()
+                } else {
+                    e.time_label
+                        .split(['–', '-'])
+                        .next()
+                        .unwrap_or("")
+                        .trim()
+                        .to_string()
+                },
+                title: e.title,
+            })
+            .collect();
+        WidgetSummary {
+            unread,
+            mails,
+            events,
+        }
+    }
+
     /// Beendet [`Self::wait_for_mail`] (etwa wenn die App in den Hintergrund geht).
     pub fn stop_waiting(&self) {
         self.idle_stop
@@ -1475,6 +1633,18 @@ impl MailEngine {
 
     /// Verschickt alles, was im Postausgang fällig ist. Die App ruft das alle paar Sekunden auf,
     /// solange etwas wartet, und einmal beim Start.
+    /// Das Netz ist zurück: alles, was ohne Verbindung im Postausgang gewartet hat, ist sofort dran.
+    pub fn network_back(&self) -> OutboxReport {
+        let now = Local::now().timestamp();
+        for w in crate::outbox::all(&self.store()) {
+            if !w.error.is_empty() && !w.undo {
+                let _ = crate::outbox::hurry(&self.store(), w.id, now);
+            }
+        }
+        let _ = self.push_changes();
+        self.send_due()
+    }
+
     pub fn send_due(&self) -> OutboxReport {
         let now = Local::now().timestamp();
         let due = crate::outbox::due(&self.store(), now);
@@ -1485,6 +1655,17 @@ impl MailEngine {
                 Ok(outcome) => {
                     let _ = crate::outbox::done(&self.store(), waiting.id);
                     report.sent.push(outcome.message);
+                }
+                // Offline nutzbar: Ohne Netz wartet die Mail still im Postausgang und geht von selbst
+                // raus, sobald die Verbindung zurück ist. Gesagt wird das nur einmal.
+                Err(e @ Mail42Error::Connection(_)) => {
+                    let first = waiting.error.is_empty();
+                    let _ = crate::outbox::offline(&self.store(), waiting.id, &e.to_string(), now);
+                    if first {
+                        report.failed.push(format!(
+                            "Gerade keine Verbindung. Die Mail an {who} wartet im Postausgang und geht von selbst raus, sobald das Netz wieder da ist."
+                        ));
+                    }
                 }
                 Err(e) => {
                     let text = e.to_string();
@@ -5649,6 +5830,24 @@ mod tests {
         for id in [microsoft, plain] {
             e.remove_account(id).unwrap();
         }
+    }
+
+    #[test]
+    fn widget_shows_unread_mails() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let w = e.widget_summary();
+        assert!(w.unread > 0);
+        assert!(!w.mails.is_empty() && w.mails.len() <= 4);
+        assert!(w.mails.iter().all(|m| !m.sender.contains('@')));
+        // Die erste Meldung merkt sich nur den Stand, danach kommt erst Neues.
+        assert!(e.mails_to_notify().is_empty());
+        assert!(e.mails_to_notify().is_empty());
+        let b = e.morning_briefing();
+        assert!(
+            b.is_empty() || (b.starts_with("Guten Morgen.") && b.ends_with("Keine Panik.")),
+            "{b}"
+        );
     }
 
     pub(crate) fn engine() -> (Arc<MailEngine>, tempfile::TempDir) {

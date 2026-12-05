@@ -188,6 +188,7 @@ class AppModel : ViewModel() {
                 showAccountName = runCatching { e.uiState("header_name") }.getOrDefault("") == "1"
                 showAddresses = runCatching { e.uiState("header_addresses") }.getOrDefault("") == "1"
                 chatView = runCatching { e.uiState("chat_view") }.getOrDefault("") != "0"
+                briefing = runCatching { e.uiState("briefing") }.getOrDefault("") != "0"
                 swipeRight = runCatching { e.uiState("swipe_right") }.getOrDefault("").ifEmpty { "archive" }
                 swipeLeft = runCatching { e.uiState("swipe_left") }.getOrDefault("").ifEmpty { "delete" }
                 when (options.density) {
@@ -551,6 +552,7 @@ class AppModel : ViewModel() {
      */
     fun startPush() {
         if (options.demo || idleJob?.isActive == true) return
+        watchNetwork()
         idleJob = viewModelScope.launch {
             var quiet = 0
             while (isActive && Mail42App.visible) {
@@ -567,7 +569,32 @@ class AppModel : ViewModel() {
         }
     }
 
+    /** Meldet, wenn das Netz zurück ist: dann geht Wartendes sofort raus und der Eingang wird abgeglichen. */
+    private var netCallback: android.net.ConnectivityManager.NetworkCallback? = null
+
+    private fun watchNetwork() {
+        if (netCallback != null || options.demo) return
+        val cm = Mail42App.app.getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        var first = true
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                // Der erste Aufruf kommt sofort beim Anmelden, auch wenn das Netz nie weg war.
+                if (first) { first = false; return }
+                viewModelScope.launch {
+                    Core.call { it.networkBack() }.onSuccess { r -> r.sent.forEach { toast(it) } }
+                    offlineSince = 0L; offlineTold = false
+                    pushSync()
+                }
+            }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(cb); netCallback = cb }
+    }
+
     fun stopPush() {
+        netCallback?.let { cb ->
+            runCatching { Mail42App.app.getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
+        }
+        netCallback = null
         idleJob?.cancel()
         idleJob = null
         Thread { runCatching { Core.e.stopWaiting() } }.start()
@@ -844,6 +871,15 @@ class AppModel : ViewModel() {
         private set
     var swipeLeft by mutableStateOf("delete")
         private set
+
+    /** Morgenbriefing von Big Thought (Meldung um 7:30, auf Wunsch vorgelesen). */
+    var briefing by mutableStateOf(true)
+        private set
+
+    fun changeBriefing(on: Boolean) {
+        briefing = on
+        viewModelScope.launch { Core.quiet("Briefing") { it.setUiState("briefing", if (on) "1" else "0") } }
+    }
 
     fun changeSwipe(left: Boolean, action: String) {
         if (left) swipeLeft = action else swipeRight = action

@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
             )
         )
         handleMailto(intent)
+        handleSpeak(intent)
         Mail42App.scheduleBackgroundSync(applicationContext)
         if (Build.VERSION.SDK_INT >= 33 && !intent.getBooleanExtra("demo", false)) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
@@ -84,6 +85,14 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleMailto(intent)
+        handleSpeak(intent)
+    }
+
+    /** „Vorlesen“ aus dem Morgenbriefing. */
+    private fun handleSpeak(intent: Intent?) {
+        val text = intent?.getStringExtra("speak") ?: return
+        intent.removeExtra("speak")
+        model.speakText(text)
     }
 
     private fun handleMailto(intent: Intent?) {
@@ -102,6 +111,7 @@ class MainActivity : ComponentActivity() {
         Mail42App.visible = false
         model.stopPush()
         model.flush()
+        MailWidget.refresh(this)
     }
 
 }

@@ -231,7 +231,16 @@ fun MailListScreen(model: AppModel) {
                                 }
                                 lastSection = row.section
                                 item(key = row.id, contentType = "mail") {
-                                    Column {
+                                    // Weich nachrücken: Wird eine Mail gelöscht oder archiviert, blendet sie aus
+                                    // und die Zeilen darunter gleiten sanft (ohne Federn) nach oben.
+                                    Column(Modifier.animateItem(
+                                        fadeInSpec = androidx.compose.animation.core.tween(Motion.MS),
+                                        placementSpec = androidx.compose.animation.core.spring(
+                                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                            stiffness = 260f,
+                                        ),
+                                        fadeOutSpec = androidx.compose.animation.core.tween(220),
+                                    )) {
                                         // Wie im Leitstand: feine Haarlinie mit Rand links und rechts.
                                         if (divider) Box(Modifier.fillMaxWidth().background(p.list).padding(horizontal = 16.dp).height(1.dp).background(p.separator))
                                         SwipeRow(model, row, lead)

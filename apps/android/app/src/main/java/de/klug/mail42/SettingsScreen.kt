@@ -21,6 +21,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -116,38 +119,59 @@ private fun Section(
             )
         }
         if (open) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.7.dp).background(p.separator))
-            Column(Modifier.padding(vertical = 4.dp)) { content() }
+            // Innen dieselbe Ruhe wie die Übersicht: kompakte Zeilen, jede mit feiner Linie darüber.
+            Column(Modifier.padding(bottom = 2.dp)) { content() }
         }
     }
 }
 
+/** Feine Linie über einer Zeile innerhalb eines Bereichs (eingerückt wie die Texte). */
+@Composable
+private fun RowLine() {
+    Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(0.7.dp).background(P.separator))
+}
+
+/** Eine Zeile mit Schalter: nur der Titel, kompakt wie in den Systemeinstellungen. */
 @Composable
 private fun SwitchRow(title: String, hint: String = "", on: Boolean, onChange: (Boolean) -> Unit) {
-    val p = P
-    Row(Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            T(title, size = 15.5f)
-            if (hint.isNotEmpty()) T(hint, size = 12.5f, color = p.text3)
-        }
+    RowLine()
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 50.dp).clickable { onChange(!on) }.padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        T(title, size = 15f, maxLines = 2, modifier = Modifier.weight(1f))
         SlimSwitch(checked = on, onCheckedChange = onChange, modifier = Modifier.padding(start = 12.dp))
     }
 }
 
-/** Mehrere Möglichkeiten nebeneinander, eine ist gewählt. */
+/** Eine Auswahl als Zeile: links der Titel, rechts der gewählte Wert; Tippen öffnet ein kleines Menü. */
 @Composable
 private fun <V> Choice(title: String, options: List<Pair<V, String>>, value: V, onPick: (V) -> Unit) {
     val p = P
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-        T(title, size = 15.5f)
-        Row(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).background(p.surface).padding(3.dp)) {
+    var menu by remember { mutableStateOf(false) }
+    RowLine()
+    Box {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 50.dp).clickable { menu = true }.padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            T(title, size = 15f, maxLines = 1, modifier = Modifier.weight(1f))
+            T(options.firstOrNull { it.first == value }?.second ?: "", size = 15f, color = p.text2, maxLines = 1)
+            Icon(Icons.Outlined.UnfoldMore, null, tint = p.text3, modifier = Modifier.padding(start = 4.dp).size(16.dp))
+        }
+        androidx.compose.material3.DropdownMenu(
+            expanded = menu,
+            onDismissRequest = { menu = false },
+            offset = androidx.compose.ui.unit.DpOffset(x = 180.dp, y = 0.dp),
+            shape = RoundedCornerShape(12.dp),
+            containerColor = p.card,
+        ) {
             for ((v, label) in options) {
-                val on = v == value
-                Box(
-                    Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(8.dp)).background(if (on) p.card else Color.Transparent)
-                        .clickable { onPick(v) },
-                    contentAlignment = Alignment.Center,
-                ) { T(label, size = 13.5f, weight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) p.text else p.text2) }
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { T(label, size = 15f, weight = if (v == value) FontWeight.SemiBold else FontWeight.Normal) },
+                    trailingIcon = if (v == value) { { Icon(Icons.Outlined.Check, null, tint = p.text, modifier = Modifier.size(18.dp)) } } else null,
+                    onClick = { menu = false; onPick(v) },
+                )
             }
         }
     }
@@ -214,7 +238,7 @@ fun SettingsScreen(model: AppModel) {
         // Zwei Stufen wie auf Windows und Mac: Normal ist bewusst knapp, Pro zeigt alles (Schlüssel, Server, Stimme).
         var pro by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { pro = Core.call { it.uiState("settings_pro") }.getOrDefault("") == "1" }
-        val openSection = remember { mutableStateOf<String?>(null) }
+        val openSection = remember { mutableStateOf<String?>(model.settingsOpen.also { model.settingsOpen = null }) }
         androidx.compose.runtime.CompositionLocalProvider(OpenSection provides openSection) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             Choice("Einstellungen", listOf(false to "Normal", true to "Pro"), pro) { on ->
@@ -223,29 +247,35 @@ fun SettingsScreen(model: AppModel) {
             }
             Section("Konten", model.accounts.joinToString(" · ") { it.label }.ifEmpty { "Noch kein Konto" }, androidx.compose.material.icons.Icons.Outlined.AccountCircle) {
                 for (a in model.accounts) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable {
-                            logoFor = a
-                            logoPicker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }) { ProviderMark(a, 34.dp) }
+                    // Kompakt: Zeichen, Name und Adresse; alles Weitere hinter „…“.
+                    var more by remember { mutableStateOf(false) }
+                    fun pickLogo() {
+                        logoFor = a
+                        logoPicker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                    RowLine()
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ProviderMark(a, 28.dp)
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            T(a.label, size = 15.5f, weight = FontWeight.Medium)
-                            T(a.email, size = 12.5f, color = p.text3)
-                            Row {
-                                T(if (a.logo.isEmpty()) "Logo wählen" else "Logo ändern", size = 12.5f, color = p.link, modifier = Modifier.clickable {
-                                    logoFor = a
-                                    logoPicker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                }.padding(top = 4.dp, end = 12.dp))
-                                if (a.logo.isNotEmpty()) T("Logo entfernen", size = 12.5f, color = p.text3, modifier = Modifier.clickable {
+                            T(a.label, size = 15f, maxLines = 1)
+                            T(a.email, size = 12.5f, color = p.text3, maxLines = 1)
+                        }
+                        Box {
+                            IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreHoriz, "Mehr", tint = p.text2) }
+                            androidx.compose.material3.DropdownMenu(expanded = more, onDismissRequest = { more = false }, shape = RoundedCornerShape(12.dp), containerColor = p.card) {
+                                androidx.compose.material3.DropdownMenuItem(text = { T(if (a.logo.isEmpty()) "Logo wählen" else "Logo ändern", size = 15f) }, onClick = { more = false; pickLogo() })
+                                if (a.logo.isNotEmpty()) androidx.compose.material3.DropdownMenuItem(text = { T("Logo entfernen", size = 15f) }, onClick = {
+                                    more = false
                                     scope.launch { Core.call { it.setAccountLook(a.id, a.label, "") }.onSuccess { model.refreshAll() } }
-                                }.padding(top = 4.dp))
+                                })
+                                androidx.compose.material3.DropdownMenuItem(text = { T("Konto entfernen", size = 15f, color = p.danger) }, onClick = { more = false; removing = a })
                             }
                         }
-                        T("Entfernen", size = 13.5f, color = p.danger, modifier = Modifier.clickable { removing = a }.padding(8.dp))
                     }
                 }
-                Row(Modifier.fillMaxWidth().clickable { model.go(Screen.AddAccount) }.padding(16.dp)) {
-                    T("+ Konto hinzufügen", size = 15.5f, color = p.link)
+                RowLine()
+                Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clickable { model.go(Screen.AddAccount) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    T("Konto hinzufügen", size = 15f, color = p.link)
                 }
             }
             Section("Aussehen und Start", "Hell oder dunkel, Schrift, Liste, Intro", androidx.compose.material.icons.Icons.Outlined.Palette) {
@@ -271,7 +301,7 @@ fun SettingsScreen(model: AppModel) {
                 SwitchRow("42-Intro zeigen", "Mit Start-Knopf", s.showIntro) { model.saveSettings(s.copy(showIntro = it)) }
             }
             Section("Mails", "Wischen, Mitteilungen, Signatur, Senden rückgängig", androidx.compose.material.icons.Icons.Outlined.MailOutline) {
-                val swipes = listOf("archive" to "Archiv", "delete" to "Löschen", "later" to "Später", "pin" to "Heften", "read" to "Gelesen")
+                val swipes = listOf("archive" to "Archivieren", "delete" to "Löschen", "later" to "Später", "pin" to "Anheften", "read" to "Gelesen")
                 Choice("Wischen nach rechts", swipes, model.swipeRight) { model.changeSwipe(false, it) }
                 Choice("Wischen nach links", swipes, model.swipeLeft) { model.changeSwipe(true, it) }
                 SwitchRow("Morgenbriefing", "Big Thought sagt um 7:30, was heute ansteht", model.briefing) { model.changeBriefing(it) }
@@ -291,8 +321,9 @@ fun SettingsScreen(model: AppModel) {
                     "Nur bei echten Absendern, lädt Logos aus dem Netz",
                     model.senderLogos,
                 ) { model.changeSenderLogos(it) }
-                Column(Modifier.padding(16.dp)) {
-                    T("Signatur", size = 15.5f)
+                RowLine()
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    T("Signatur", size = 15f)
                     OutlinedTextField(
                         value = signature,
                         onValueChange = { signature = it },
@@ -302,7 +333,8 @@ fun SettingsScreen(model: AppModel) {
                     )
                     T("Wird unter jede neue Mail gesetzt.", size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 4.dp))
                 }
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                RowLine()
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                     Labeled("Dein Name in gemeinsamen Postfächern", teamName) { teamName = it.take(30) }
                     T("Steht an Mails, die du übernimmst. Leer = Name des Kontos.", size = 12.5f, color = p.text3)
                 }
@@ -315,8 +347,9 @@ fun SettingsScreen(model: AppModel) {
             if (pro) Section("Anmeldung über Microsoft und Google", "Für Konten mit moderner Anmeldung", androidx.compose.material.icons.Icons.Outlined.Key) { OAuthSetupRows(model) }
             Section("Über Mail42", "Version und Datenschutz", androidx.compose.material.icons.Icons.Outlined.Info) {
                 val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
-                Column(Modifier.padding(16.dp)) {
-                    T("Mail42 für Android $version", size = 15.5f)
+                RowLine()
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    T("Mail42 für Android $version", size = 15f)
                     T("Gleicher Kern wie unter Windows und auf dem Mac. Deine Mails bleiben auf diesem Telefon und deinem Mailserver.", size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 4.dp))
                     if (LocalPlayful.current) {
                         T("Keine Panik spielen", size = 15.5f, color = p.link, modifier = Modifier.padding(top = 12.dp).clickable { model.openGame() })

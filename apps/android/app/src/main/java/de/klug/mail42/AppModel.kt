@@ -246,6 +246,7 @@ class AppModel : ViewModel() {
                 rows.getOrNull(1)?.let { teamDialog = listOf(it.id) }
             }
             "settings" -> stack.add(Screen.Settings)
+            "settings-open" -> { settingsOpen = "Mails"; stack.add(Screen.Settings) } // Bildschirmfoto: ein Bereich aufgeklappt
             "calendar" -> stack.add(Screen.Calendar)
             "syncing" -> { stack.add(Screen.Mail); syncing = true } // Bildschirmfoto: die 42 glüht beim Abholen
             "drawer" -> stack.add(Screen.Mail) // die Liste öffnet dann die Seitenleiste
@@ -713,6 +714,9 @@ class AppModel : ViewModel() {
     }
 
     fun delete(ids: List<Long>) = remove(ids) { e -> e.deleteMessages(ids) }
+
+    /** Nur für Bildschirmfotos: dieser Einstellungsbereich ist beim Öffnen schon aufgeklappt. */
+    var settingsOpen: String? = null
 
     /** Mails, die gerade zu Pixelstaub zerfallen, bevor sie gelöscht werden. */
     val dusting = androidx.compose.runtime.mutableStateListOf<Long>()

@@ -127,9 +127,54 @@ class AppModel : ViewModel() {
             // zeigen jede Mail schlicht nach Datum (Heute, Gestern, Diese Woche, Früher), wie auf dem Mac.
             val sorted = if (f == ListFilter.ALL || f == ListFilter.OTHER || list.none { it.section in focusSections }) list
             else list.sortedByDescending { it.timestamp }.map { it.copy(section = if (it.pinned) it.section else dateGroup(it.timestamp)) }
+            // Nach Wochen (Kai): leise Überschriften, ältere Wochen lassen sich einklappen.
+            val weekly = if (weekGroups && f != ListFilter.ALL && f != ListFilter.OTHER && mailboxKey != "smart:snoozed")
+                sorted.sortedByDescending { it.timestamp }.map { if (it.pinned) it else it.copy(section = weekSection(it.timestamp)) }
+            else sorted
             // Angeheftete Mails bleiben oben, in jeder Ansicht (der Kern sortiert sie schon nach vorn).
-            if (sorted.none { it.pinned }) return sorted
-            return sorted.filter { it.pinned }.map { it.copy(section = "Angeheftet") } + sorted.filter { !it.pinned }
+            if (weekly.none { it.pinned }) return weekly
+            return weekly.filter { it.pinned }.map { it.copy(section = "Angeheftet") } + weekly.filter { !it.pinned }
+    }
+
+    /** „W:2026-48|Diese Woche“: Schlüssel der Woche (ISO) und die leise Überschrift dazu. */
+    private fun weekSection(ts: Long): String {
+        val zone = java.time.ZoneId.systemDefault()
+        val day = java.time.Instant.ofEpochSecond(ts).atZone(zone).toLocalDate()
+        val wf = java.time.temporal.WeekFields.ISO
+        val monday = day.with(java.time.DayOfWeek.MONDAY)
+        val thisMonday = java.time.LocalDate.now(zone).with(java.time.DayOfWeek.MONDAY)
+        val key = "${day.get(wf.weekBasedYear())}-${day.get(wf.weekOfWeekBasedYear())}"
+        val weeksAgo = java.time.temporal.ChronoUnit.WEEKS.between(monday, thisMonday)
+        val label = when {
+            weeksAgo <= 0L -> "Diese Woche"
+            weeksAgo == 1L -> "Letzte Woche"
+            else -> {
+                val sunday = monday.plusDays(6)
+                val m = java.time.format.DateTimeFormatter.ofPattern("d. MMM", java.util.Locale.GERMAN)
+                val from = if (monday.month == sunday.month) "${monday.dayOfMonth}." else monday.format(m)
+                "KW ${day.get(wf.weekOfWeekBasedYear())} · $from–${sunday.format(m)}" +
+                    if (monday.year != java.time.LocalDate.now(zone).year) " ${monday.year}" else ""
+            }
+        }
+        return "W:$key|$label"
+    }
+
+    /** Mailliste nach Wochen gruppieren (UiState „week_groups“, Standard an). */
+    var weekGroups by mutableStateOf(true)
+        private set
+
+    fun changeWeekGroups(on: Boolean) {
+        weekGroups = on
+        viewModelScope.launch { Core.quiet("Wochen") { it.setUiState("week_groups", if (on) "1" else "0") } }
+    }
+
+    /** Eingeklappte Wochen (Schlüssel wie „2026-47“), gemerkt in UiState „weeks_closed“. */
+    val closedWeeks = androidx.compose.runtime.mutableStateListOf<String>()
+
+    fun toggleWeek(key: String) {
+        if (key in closedWeeks) closedWeeks.remove(key) else closedWeeks.add(key)
+        val v = closedWeeks.takeLast(60).joinToString(",")
+        viewModelScope.launch { Core.quiet("Wochen") { it.setUiState("weeks_closed", v) } }
     }
 
     private val focusSections = setOf("Wichtig", "Newsletter und Werbung", "Braucht dich", "Alles andere")
@@ -195,6 +240,8 @@ class AppModel : ViewModel() {
                 previewLines = if (runCatching { e.uiState("preview_lines") }.getOrDefault("") == "2") 2 else 1
                 chips = e.listChips()
                 aiTidy = runCatching { e.uiState("ai_tidy") }.getOrDefault("") != "0"
+                weekGroups = runCatching { e.uiState("week_groups") }.getOrDefault("") != "0"
+                closedWeeks.addAll(runCatching { e.uiState("weeks_closed") }.getOrDefault("").split(',').filter { it.isNotBlank() })
                 when (options.density) {
                     "compact" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.COMPACT))
                     "medium" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.MEDIUM))

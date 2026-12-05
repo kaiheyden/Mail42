@@ -295,6 +295,7 @@ fun SettingsScreen(model: AppModel) {
                     s.density,
                 ) { model.saveSettings(s.copy(density = it)) }
                 Choice("Vorschau", listOf(1 to "1 Zeile", 2 to "2 Zeilen"), model.previewLines) { model.changePreviewLines(it) }
+                SwitchRow("Nach Wochen gruppieren", "", model.weekGroups) { model.changeWeekGroups(it) }
                 SwitchRow("Startseite immer dunkel", "Wie im Leitstand", s.homeDark) { model.saveSettings(s.copy(homeDark = it)) }
                 SwitchRow("Mailketten als Chat", "Antworten als Sprechblasen", model.chatView) { model.changeChatView(it) }
                 SwitchRow("Panik-Modus", "Pixelstaub, Spiel und 42-Witze", model.playful) { if (it != model.playful) model.togglePlayful() }

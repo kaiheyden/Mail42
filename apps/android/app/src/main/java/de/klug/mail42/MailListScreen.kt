@@ -80,6 +80,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FilterListOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
@@ -220,18 +221,31 @@ fun MailListScreen(model: AppModel) {
                             // Beim Laden ruhige, kurz schimmernde Platzhalterzeilen statt leerer Fläche.
                             if (rows.isEmpty()) item(key = "platzhalter", contentType = "platzhalter") { PlaceholderRows() }
                             var lastSection = ""
+                            val perSection = rows.groupingBy { it.section }.eachCount()
                             for (row in rows) {
                                 // Dünner, dezenter Strich zwischen zwei Mails derselben Gruppe, eingerückt bis zum Text.
                                 val divider = row.section == lastSection || (row.section in NO_HEADER && lastSection in NO_HEADER && lastSection.isNotEmpty())
                                 // Angeheftete Mails sind normale Zeilen mit Nadel, ohne eigenen grauen Block.
                                 // Wie im Leitstand ohne Datums-Überschriften („Heute“, „Gestern“ …); echte Bereiche bleiben.
+                                val week = row.section.takeIf { it.startsWith("W:") }
+                                val weekKey = week?.substringAfter("W:")?.substringBefore('|')
                                 if (row.section != lastSection && row.section.isNotEmpty() && row.section !in NO_HEADER) {
                                     val title = row.section
-                                    item(key = "s-$title-${row.id}", contentType = "abschnitt") {
+                                    if (week != null) {
+                                        val label = week.substringAfter('|')
+                                        val current = label == "Diese Woche"
+                                        val count = perSection[row.section] ?: 0
+                                        item(key = "w-$weekKey", contentType = "woche") {
+                                            WeekHeader(label, count, open = current || weekKey !in model.closedWeeks, foldable = !current) { model.toggleWeek(weekKey!!) }
+                                        }
+                                    } else item(key = "s-$title-${row.id}", contentType = "abschnitt") {
                                         Caps(title, modifier = Modifier.padding(start = 32.dp, top = 16.dp, bottom = 6.dp), color = p.text3)
                                     }
                                 }
+                                val firstOfWeek = week != null && row.section != lastSection
                                 lastSection = row.section
+                                // Eingeklappte Woche: nur die Überschrift bleibt stehen.
+                                if (week != null && weekKey in model.closedWeeks && week.substringAfter('|') != "Diese Woche") continue
                                 item(key = row.id, contentType = "mail") {
                                     // Weich nachrücken: Wird eine Mail gelöscht oder archiviert, blendet sie aus
                                     // und die Zeilen darunter gleiten sanft (ohne Federn) nach oben.
@@ -244,7 +258,7 @@ fun MailListScreen(model: AppModel) {
                                         fadeOutSpec = androidx.compose.animation.core.tween(220),
                                     )) {
                                         // Wie im Leitstand: feine Haarlinie mit Rand links und rechts.
-                                        if (divider) Box(Modifier.fillMaxWidth().background(p.list).padding(horizontal = 16.dp).height(1.dp).background(p.separator))
+                                        if (divider && !firstOfWeek) Box(Modifier.fillMaxWidth().background(p.list).padding(horizontal = 16.dp).height(1.dp).background(p.separator))
                                         SwipeRow(model, row, lead)
                                     }
                                 }
@@ -368,6 +382,24 @@ fun ProviderMark(account: Account?, size: Dp = 26.dp) {
 
 /** Ein einzelner kräftiger Buchstabe als Zeichen, ohne Kreis. */
 /** Abschnitte, die keine eigene Überschrift bekommen (Datum wie im Leitstand nur rechts in der Zeile). */
+/** Leise Wochen-Überschrift wie im Leitstand: grau, klein, rechts die Anzahl und ein kleiner Pfeil. */
+@Composable
+private fun WeekHeader(label: String, count: Int, open: Boolean, foldable: Boolean, onToggle: () -> Unit) {
+    val p = P
+    val turn = androidx.compose.animation.core.animateFloatAsState(if (open) 0f else -90f, Motion.spec(), label = "pfeil").value
+    Row(
+        Modifier.fillMaxWidth().background(p.list)
+            .then(if (foldable) Modifier.clickable(onClick = onToggle) else Modifier)
+            .padding(start = 32.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        T(label, size = 13f, color = p.text3, weight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, exact = true)
+        if (!open) T("$count", size = 13f, color = p.text3, modifier = Modifier.padding(end = 6.dp), exact = true)
+        if (foldable) Icon(Icons.Outlined.ExpandMore, if (open) "Einklappen" else "Aufklappen", tint = p.text3,
+            modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = turn })
+    }
+}
+
 private val NO_HEADER = setOf("Angeheftet", "Heute", "Gestern", "Diese Woche", "Früher")
 
 /** Graue Platzhalter in Form der Mailzeilen, über die ein sanfter Lichtschimmer läuft (ruhig in „Seriös“). */

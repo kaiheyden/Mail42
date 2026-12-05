@@ -17,8 +17,22 @@
     </UserControl.Resources>
 
     <ScrollViewer Background="{ThemeResource M42Background}">
-        <StackPanel MaxWidth="760" Padding="48,24,48,48" HorizontalAlignment="Left">
+        <StackPanel x:Name="SettingsPanel" MaxWidth="760" Padding="48,24,48,48" HorizontalAlignment="Left">
             <TextBlock FontSize="{StaticResource M42Display}" FontWeight="SemiBold" Foreground="{ThemeResource M42TextPrimary}" Text="Einstellungen" />
+            <Border Margin="0,16,0,0" Style="{StaticResource Card}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Foreground="{ThemeResource M42TextPrimary}" FontWeight="SemiBold" Text="Pro-Einstellungen" />
+                        <TextBlock x:Name="ProHint" FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="ProToggle" Grid.Column="1" MinWidth="0" VerticalAlignment="Center" AutomationProperties.AutomationId="SettingsProToggle"
+                                  AutomationProperties.Name="Pro-Einstellungen" OffContent="Aus" OnContent="Ein" Toggled="Pro_Toggled" />
+                </Grid>
+            </Border>
 
             <TextBlock Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="Darstellung" />
             <Border Style="{StaticResource Card}">
@@ -28,27 +42,180 @@
                         <x:String>Hell</x:String>
                         <x:String>Dunkel</x:String>
                     </RadioButtons>
-                    <ComboBox x:Name="FontChoice" MinWidth="260" Header="Schrift" SelectionChanged="Selection_Changed" />
+                    <ComboBox x:Name="FontChoice" Tag="pro" MinWidth="260" Header="Schrift" SelectionChanged="Selection_Changed" />
                     <ComboBox x:Name="SizeChoice" MinWidth="260" Header="Schriftgröße" SelectionChanged="Selection_Changed">
                         <x:String>Klein</x:String>
                         <x:String>Mittel</x:String>
                         <x:String>Groß</x:String>
                     </ComboBox>
-                    <ToggleSwitch x:Name="CompactToggle" Header="Kompakte Liste (mehr Mails auf einen Blick, ohne Absender-Kreise)" Toggled="Toggle_Changed" />
-                    <ToggleSwitch x:Name="HomeToggle" Header="Beim Start die Übersicht zeigen" Toggled="Toggle_Changed" />
+                    <ComboBox x:Name="DensityChoice" MinWidth="260" AutomationProperties.AutomationId="DensityChoice" Header="Abstand in der Mailliste" SelectionChanged="Selection_Changed">
+                        <x:String>Luftig</x:String>
+                        <x:String>Mittel</x:String>
+                        <x:String>Kompakt</x:String>
+                    </ComboBox>
+                    <ToggleSwitch x:Name="FunModeToggle" AutomationProperties.AutomationId="FunModeToggle" AutomationProperties.Name="Panik-Modus"
+                                  Header="Panik-Modus (Intro, Pixelstaub und kleine Spiele; aus = seriös ohne Effekte)" OffContent="Aus" OnContent="Ein"
+                                  Toggled="FunMode_Toggled" />
+                    <ToggleSwitch x:Name="HeaderAddressesToggle" AutomationProperties.AutomationId="HeaderAddressesToggle" AutomationProperties.Name="Adressen im Mailkopf"
+                                  Header="Adressen im Mailkopf (aus = nur Namen; ein Klick auf den Absender zeigt die Adressen trotzdem)" OffContent="Aus" OnContent="Ein"
+                                  Toggled="HeaderAddresses_Toggled" />
+                    <ToggleSwitch OffContent="Aus" OnContent="Ein" x:Name="HomeToggle" Tag="pro" Header="Nach dem Start die Startseite zeigen" Toggled="Toggle_Changed" />
+                    <ToggleSwitch OffContent="Aus" OnContent="Ein" x:Name="IntroToggle" Tag="pro" Header="Beim Start das kurze 42-Intro zeigen" Toggled="Toggle_Changed" />
+                    <ComboBox x:Name="UndoSendChoice" Tag="pro" MinWidth="260" AutomationProperties.AutomationId="UndoSendChoice"
+                              Header="Bedenkzeit nach „Senden“ (so lange lässt sich das Senden zurücknehmen)" SelectionChanged="UndoSend_Changed">
+                        <ComboBoxItem Content="Keine, sofort senden" Tag="0" />
+                        <ComboBoxItem Content="5 Sekunden" Tag="5" />
+                        <ComboBoxItem Content="10 Sekunden" Tag="10" />
+                        <ComboBoxItem Content="20 Sekunden" Tag="20" />
+                        <ComboBoxItem Content="30 Sekunden" Tag="30" />
+                    </ComboBox>
+                    <ToggleSwitch x:Name="NotifyToggle" Header="Bei neuer Mail benachrichtigen (wenn Mail42 nicht im Vordergrund ist)" OffContent="Aus" OnContent="Ein" Toggled="Toggle_Changed" />
+                    <ToggleSwitch x:Name="EventHintToggle" Tag="pro" AutomationProperties.AutomationId="EventHintToggle"
+                                  Header="Bei Mails mit einem Termin fragen, ob er in den Kalender soll" OffContent="Aus" OnContent="Ein"
+                                  Toggled="EventHint_Toggled" />
                 </StackPanel>
             </Border>
 
-            <TextBlock Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="KI" />
+            <TextBlock Tag="pro" Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="Startseite und Firma" />
+            <Border Tag="pro" Style="{StaticResource Card}">
+                <StackPanel Spacing="16">
+                    <ToggleSwitch x:Name="HomeDarkToggle" Header="Startseite immer dunkel zeigen" OffContent="Aus" OnContent="Ein" Toggled="Toggle_Changed" />
+                    <TextBox x:Name="CompanyBox" MaxWidth="360" HorizontalAlignment="Left" MinWidth="260" Header="Firmenname (steht oben neben MAIL42)"
+                             LostFocus="Signature_LostFocus" PlaceholderText="Zum Beispiel Sicherheitstechnik Klug" />
+                    <StackPanel Spacing="8">
+                        <TextBlock Foreground="{ThemeResource M42TextPrimary}" Text="Firmenlogo auf der Startseite" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="CompanyLogoChoose" Click="CompanyLogoChoose_Click" Content="Logo wählen …" />
+                            <Button x:Name="CompanyLogoClear" Click="CompanyLogoClear_Click" Content="Logo entfernen" />
+                        </StackPanel>
+                        <TextBlock x:Name="CompanyLogoText" FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap"
+                               Text="Die Kacheln der Startseite stellst du direkt dort über „Anpassen“ zusammen: hinzufügen, entfernen, verschieben und in der Größe ändern." />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="Schreiben" />
             <Border Style="{StaticResource Card}">
+                <StackPanel Spacing="8">
+                    <TextBox x:Name="SignatureBox" MinHeight="96" AcceptsReturn="True" Header="Allgemeine Signatur" LostFocus="Signature_LostFocus"
+                             PlaceholderText="Viele Grüße&#x0a;Vorname Nachname&#x0a;Firma, Telefon" TextWrapping="Wrap" />
+                    <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap"
+                               Text="Gilt für Konten ohne eigene Signatur. Eine eigene Signatur pro Konto erstellst du oben bei den Konten über „Signatur“: ein paar Fragen, und Mail42 baut sie für dich." />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Foreground="{ThemeResource M42TextPrimary}" Text="Textbausteine" />
+                        <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap"
+                                   Text="Häufige Antworten einmal schreiben und beim Verfassen über „Textbaustein“ einfügen." />
+                    </StackPanel>
+                    <Button Grid.Column="1" VerticalAlignment="Center" AutomationProperties.AutomationId="SnippetsManage" Click="Snippets_Click" Content="Bearbeiten …" />
+                </Grid>
+            </Border>
+
+            <TextBlock Tag="pro" Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="KI · Big Thought" />
+            <Border Tag="pro" Style="{StaticResource Card}">
                 <StackPanel Spacing="12">
+                    <ToggleSwitch x:Name="SuggestionsToggle" AutomationProperties.AutomationId="SuggestionsToggle" AutomationProperties.Name="Vorschläge von Big Thought"
+                                  Header="Vorschläge von Big Thought (Termine aus Mails und offene Antworten auf der Startseite; nach festen Regeln, ohne KI)"
+                                  OffContent="Aus" OnContent="Ein" Toggled="Suggestions_Toggled" />
+                    <ToggleSwitch x:Name="BriefingToggle" AutomationProperties.AutomationId="BriefingToggle" AutomationProperties.Name="Morgenbriefing"
+                                  Header="Morgenbriefing von Big Thought (ab 7:30 Uhr eine Meldung, was heute ansteht; nach festen Regeln, ohne KI)"
+                                  OffContent="Aus" OnContent="Ein" Toggled="Briefing_Toggled" />
                     <ToggleSwitch x:Name="AiToggle" Header="KI-Funktionen" OffContent="Aus" OnContent="Ein" Toggled="Toggle_Changed" />
+                    <ToggleSwitch x:Name="AiAutoToggle" AutomationProperties.AutomationId="AiAutoToggle" AutomationProperties.Name="KI liest von selbst mit"
+                                  Header="KI liest von selbst mit (über langen Verläufen „Worum geht's“ in einem Satz und drei Antwort-Bausteine unter jeder Mail; mit eigener KI an, mit Claude kostet es je Mail)"
+                                  OffContent="Aus" OnContent="Ein" Toggled="AiAuto_Toggled" />
                     <ComboBox x:Name="AiProviderChoice" MinWidth="260" Header="Anbieter" SelectionChanged="Selection_Changed">
                         <x:String>Claude</x:String>
                         <x:String>Eigene KI im Firmennetz</x:String>
                     </ComboBox>
+                    <StackPanel x:Name="AiLocalPanel" Spacing="10">
+                        <TextBox x:Name="AiLocalUrl" MaxWidth="460" HorizontalAlignment="Left" MinWidth="460" Header="Adresse der eigenen KI"
+                                 PlaceholderText="http://server:11434/v1" />
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBox x:Name="AiLocalModel" Width="224" Header="Modell" PlaceholderText="z. B. llama3.1" />
+                            <PasswordBox x:Name="AiLocalKey" Width="224" Header="Schlüssel (nur falls nötig)" />
+                        </StackPanel>
+                    </StackPanel>
+                    <PasswordBox x:Name="AiClaudeKey" Width="460" HorizontalAlignment="Left" Header="Schlüssel für Claude (von console.anthropic.com)" />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Button x:Name="AiSave" Click="AiSave_Click" Content="KI-Verbindung speichern" />
+                        <TextBlock x:Name="AiSetupHint" VerticalAlignment="Center" FontSize="{StaticResource M42Caption}"
+                                   Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap" />
+                    </StackPanel>
                     <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap"
-                               Text="Zusammenfassungen auf der Übersicht und Antwortvorschläge kommen in einer späteren Version. Ist die KI aus, verlässt keine Mail das Gerät." />
+                               Text="Oben rechts unter „KI“ fasst Mail42 die offene Mail zusammen oder schlägt eine Antwort vor. Nur diese eine Mail geht dafür an die gewählte KI, und nur, wenn du es anstößt. Mit der eigenen KI bleibt alles im Haus. Den Eingang sortiert Mail42 nach festen Regeln auf diesem Gerät. Ist die KI aus, verlässt keine Mail das Gerät." />
+                </StackPanel>
+            </Border>
+
+            <!-- Postfach für Big Thought: Adresse und Schlüssel des eigenen Postfach-Servers. Beides bleibt nur auf diesem Rechner. -->
+            <Border Tag="pro" Margin="0,10,0,0" Style="{StaticResource Card}">
+                <StackPanel Spacing="12">
+                    <TextBlock FontWeight="SemiBold" Foreground="{ThemeResource M42TextPrimary}" Text="Postfach für Big Thought" />
+                    <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap"
+                               Text="Über euren Postfach-Server (MCP) kann Big Thought Mails suchen, lesen und Entwürfe anlegen. Senden, Löschen und Verschieben fragt Big Thought immer vorher. Adresse und Schlüssel bleiben auf diesem Rechner." />
+                    <TextBox x:Name="McpUrlBox" Width="460" HorizontalAlignment="Left" AutomationProperties.AutomationId="McpUrl" Header="Adresse des Postfach-Servers"
+                             PlaceholderText="https://…/mcp" />
+                    <PasswordBox x:Name="McpTokenBox" Width="460" HorizontalAlignment="Left" AutomationProperties.AutomationId="McpToken" Header="Zugangsschlüssel" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="McpSaveButton" AutomationProperties.AutomationId="McpSave" Click="McpSave_Click" Content="Speichern" />
+                        <Button x:Name="McpCheckButton" AutomationProperties.AutomationId="McpCheck" Click="McpCheck_Click" Content="Verbindung prüfen" />
+                    </StackPanel>
+                    <TextBlock x:Name="McpStatus" AutomationProperties.AutomationId="McpStatus" FontSize="{StaticResource M42Caption}"
+                               Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <!-- Stimme von Big Thought: eingebaute Stimme von Windows (kostenlos) oder eine natürliche Stimme aus dem Netz
+                 (OpenAI oder ElevenLabs, mit eigenem Schlüssel). Der Schlüssel bleibt verschlüsselt auf diesem Rechner. -->
+            <Border Tag="pro" Margin="0,10,0,0" Style="{StaticResource Card}">
+                <StackPanel Spacing="12">
+                    <TextBlock FontWeight="SemiBold" Foreground="{ThemeResource M42TextPrimary}" Text="Stimme von Big Thought" />
+                    <ToggleSwitch x:Name="VoiceToggle" AutomationProperties.AutomationId="VoiceToggle" AutomationProperties.Name="Big Thought spricht"
+                                  Header="Big Thought spricht (Antworten laut vorlesen)" OffContent="Aus" OnContent="Ein" Toggled="Voice_Toggled" />
+                    <ComboBox x:Name="VoiceProviderChoice" MinWidth="260" AutomationProperties.AutomationId="VoiceProvider" Header="Stimme" SelectionChanged="VoiceProvider_Changed">
+                        <x:String>Stimme von Windows</x:String>
+                        <x:String>OpenAI</x:String>
+                        <x:String>ElevenLabs</x:String>
+                    </ComboBox>
+                    <PasswordBox x:Name="VoiceKeyBox" Width="460" HorizontalAlignment="Left" AutomationProperties.AutomationId="VoiceKey" Header="Schlüssel" Visibility="Collapsed" />
+                    <TextBox x:Name="VoiceNameBox" Width="460" HorizontalAlignment="Left" AutomationProperties.AutomationId="VoiceName" Header="Stimme" Visibility="Collapsed" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button AutomationProperties.AutomationId="VoiceSave" Click="VoiceSave_Click" Content="Speichern" />
+                        <Button AutomationProperties.AutomationId="VoiceTry" Click="VoiceTry_Click" Content="Probehören" />
+                    </StackPanel>
+                    <TextBlock x:Name="VoiceStatus" AutomationProperties.AutomationId="VoiceStatus" FontSize="{StaticResource M42Caption}"
+                               Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Tag="pro" Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="Gemeinsame Postfächer" />
+            <Border Tag="pro" Style="{StaticResource Card}">
+                <StackPanel Spacing="10">
+                    <TextBox x:Name="TeamNameBox" MaxWidth="360" HorizontalAlignment="Left" MinWidth="260" Header="Dein Name im Team"
+                             LostFocus="TeamName_LostFocus" MaxLength="30" PlaceholderText="z. B. Simone" />
+                    <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap"
+                               Text="In einem Postfach wie info@, das mehrere nutzen, zeigt Mail42 an jeder Mail, wer sie bearbeitet oder erledigt hat (Rechtsklick, „Bearbeitung“). Der Stand liegt auf dem Mailserver, alle sehen dasselbe. Ohne Namen steht dort der Name des Kontos." />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Tag="pro" Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="Verschlüsselung" />
+            <Border Tag="pro" Style="{StaticResource Card}">
+                <StackPanel Spacing="12">
+                    <!-- Die Zeilen baut SettingsView.xaml.cs: ein Schlüssel je Konto, darunter die Schlüssel von Kontakten. -->
+                    <StackPanel x:Name="PgpList" Spacing="10" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button AutomationProperties.AutomationId="PgpImport" Click="PgpImport_Click" Content="Schlüssel eines Kontakts aufnehmen …" />
+                    </StackPanel>
+                    <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap"
+                               Text="Mit einem Schlüssel (OpenPGP) kann dir jemand Mails schicken, die nur du lesen kannst. Gib dafür deinen öffentlichen Schlüssel weiter. Der geheime Teil bleibt im Schlüsselbund von Windows. Mail42 öffnet verschlüsselte Mails beim Lesen von selbst und zeigt ein Schloss. Verschlüsselt senden kommt als Nächstes." />
                 </StackPanel>
             </Border>
 
@@ -58,8 +225,36 @@
                     <StackPanel x:Name="AccountList" Spacing="10" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button Click="AddAccount_Click" Content="Konto hinzufügen" Style="{StaticResource AccentButtonStyle}" />
-                        <Button x:Name="DemoButton" Click="AddDemo_Click" Content="Demo-Postfach hinzufügen" />
+                        <Button x:Name="DemoButton" Tag="pro" Click="AddDemo_Click" Content="Demo-Postfach hinzufügen" />
                     </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Tag="pro" Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="Anmeldung über Microsoft und Google" />
+            <Border Tag="pro" Style="{StaticResource Card}">
+                <StackPanel Spacing="12">
+                    <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap"
+                               Text="Für Postfächer bei Microsoft 365 oder Google meldet man sich im Browser an statt mit einem Passwort in Mail42. Dafür trägt die Firma Mail42 einmalig beim Anbieter ein und bekommt eine Kennung, die hier hineingehört. Für den eigenen Mailserver ist das nicht nötig. Solange ein Feld leer ist, bietet Mail42 diesen Weg nicht an." />
+                    <StackPanel x:Name="OAuthSetupList" Spacing="12" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="Updates" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel Spacing="12">
+                    <TextBlock Tag="pro" FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap"
+                               Text="Mail42 holt neue Versionen vom eigenen Server der Firma. Jede Version ist unterschrieben und wird vor dem Einspielen geprüft. Ist der Server nicht erreichbar, läuft Mail42 normal weiter." />
+                    <TextBox x:Name="UpdateUrlBox" Tag="pro" MaxWidth="460" HorizontalAlignment="Left" MinWidth="360" Header="Adresse des Update-Ordners"
+                             LostFocus="UpdateSetup_Changed" PlaceholderText="https://…" />
+                    <ComboBox x:Name="UpdateChannelChoice" Tag="pro" MinWidth="260" Header="Dieser Rechner bekommt" SelectionChanged="UpdateChannel_Changed">
+                        <x:String>Freigegebene Versionen</x:String>
+                        <x:String>Testversionen zuerst (Testrechner)</x:String>
+                    </ComboBox>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="UpdateCheckButton" Click="UpdateCheck_Click" Content="Jetzt nach Updates suchen" />
+                        <Button x:Name="UpdateInstallButton" Click="UpdateInstall_Click" Content="Installieren und neu starten" Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed" />
+                    </StackPanel>
+                    <TextBlock x:Name="UpdateStatus" Foreground="{ThemeResource M42TextPrimary}" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
 
@@ -67,7 +262,7 @@
             <Border Style="{StaticResource Card}">
                 <StackPanel Spacing="4">
                     <TextBlock x:Name="VersionText" Foreground="{ThemeResource M42TextPrimary}" />
-                    <TextBlock x:Name="DataDirText" FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}"
+                    <TextBlock x:Name="DataDirText" Tag="pro" FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}"
                                IsTextSelectionEnabled="True" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>

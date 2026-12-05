@@ -21,6 +21,9 @@ pub enum Density {
     Compact,
     /// Standard: luftig.
     Comfortable,
+    /// Dazwischen: etwas dichter als luftig, mit einer Zeile Vorschau. Steht absichtlich am Ende,
+    /// damit die Nummern der anderen Werte für ältere Oberflächen gleich bleiben.
+    Medium,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -41,6 +44,18 @@ pub struct AppSettings {
     pub ai_provider: AiProvider,
     /// Beim Start den Homescreen statt des Posteingangs zeigen.
     pub start_on_home: bool,
+    /// Den kurzen „42“-Startbildschirm zeigen.
+    pub show_intro: bool,
+    /// Signatur, die unter jede neue Mail gesetzt wird (leer = keine).
+    pub signature: String,
+    /// Bei neuer Mail eine Windows-Benachrichtigung zeigen (nur wenn Mail42 nicht im Vordergrund ist).
+    pub notifications: bool,
+    /// Die Startseite ist wie im Leitstand immer dunkel, auch wenn der Rest hell ist.
+    pub home_dark: bool,
+    /// Name der Firma für die Titelleiste, leer = keiner.
+    pub company_name: String,
+    /// Pfad zum Firmenlogo für die Startseite, leer = keins.
+    pub company_logo: String,
 }
 
 impl Default for AppSettings {
@@ -53,6 +68,12 @@ impl Default for AppSettings {
             ai_enabled: false,
             ai_provider: AiProvider::Claude,
             start_on_home: true,
+            show_intro: true,
+            signature: String::new(),
+            notifications: true,
+            home_dark: true,
+            company_name: String::new(),
+            company_logo: String::new(),
         }
     }
 }
@@ -84,6 +105,7 @@ impl AppSettings {
                 match self.density {
                     Density::Compact => "compact",
                     Density::Comfortable => "comfortable",
+                    Density::Medium => "medium",
                 }
                 .into(),
             ),
@@ -100,6 +122,15 @@ impl AppSettings {
                 "start_on_home",
                 if self.start_on_home { "1" } else { "0" }.into(),
             ),
+            ("show_intro", if self.show_intro { "1" } else { "0" }.into()),
+            ("signature", self.signature.clone()),
+            (
+                "notifications",
+                if self.notifications { "1" } else { "0" }.into(),
+            ),
+            ("home_dark", if self.home_dark { "1" } else { "0" }.into()),
+            ("company_name", self.company_name.clone()),
+            ("company_logo", self.company_logo.clone()),
         ]
     }
 
@@ -119,6 +150,7 @@ impl AppSettings {
             },
             density: match get("density").as_deref() {
                 Some("compact") => Density::Compact,
+                Some("medium") => Density::Medium,
                 _ => d.density,
             },
             ai_enabled: get("ai_enabled").map(|v| v == "1").unwrap_or(d.ai_enabled),
@@ -129,6 +161,14 @@ impl AppSettings {
             start_on_home: get("start_on_home")
                 .map(|v| v == "1")
                 .unwrap_or(d.start_on_home),
+            show_intro: get("show_intro").map(|v| v == "1").unwrap_or(d.show_intro),
+            signature: get("signature").unwrap_or(d.signature),
+            notifications: get("notifications")
+                .map(|v| v == "1")
+                .unwrap_or(d.notifications),
+            home_dark: get("home_dark").map(|v| v == "1").unwrap_or(d.home_dark),
+            company_name: get("company_name").unwrap_or(d.company_name),
+            company_logo: get("company_logo").unwrap_or(d.company_logo),
         }
     }
 }

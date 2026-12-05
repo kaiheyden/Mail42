@@ -10,9 +10,81 @@ public sealed partial class AccountDialog : ContentDialog
 {
     private string _suggestedFor = string.Empty;
 
+    private bool _waitingForBrowser;
+
     public AccountDialog()
     {
         InitializeComponent();
+        try
+        {
+            foreach (var setup in AppCore.Engine.OauthSetups())
+            {
+                if (string.IsNullOrWhiteSpace(setup.clientId)) continue;
+                (setup.provider == OAuthProvider.Google ? OAuthGoogle : OAuthMicrosoft).Visibility = Visibility.Visible;
+                OAuthPanel.Visibility = Visibility.Visible;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Anmeldewege: " + ex.Message);
+        }
+        // Wer den Dialog schließt, während der Browser offen ist, bricht die Anmeldung ab.
+        Closing += (_, _) =>
+        {
+            if (_waitingForBrowser) AppCore.Engine.OauthCancel();
+        };
+    }
+
+    /// <summary>Anmeldung im Browser (Microsoft 365, Google): Mail42 wartet, bis sie dort abgeschlossen ist.</summary>
+    private async void OAuth_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string which } || _waitingForBrowser) return;
+        var provider = which == "google" ? OAuthProvider.Google : OAuthProvider.Microsoft;
+        var email = EmailBox.Text.Trim();
+        var name = NameBox.Text.Trim();
+        ErrorText.Visibility = Visibility.Collapsed;
+        if (!email.Contains('@'))
+        {
+            ShowError("Bitte zuerst die E-Mail-Adresse eingeben.");
+            return;
+        }
+
+        _waitingForBrowser = true;
+        IsPrimaryButtonEnabled = false;
+        OAuthMicrosoft.IsEnabled = OAuthGoogle.IsEnabled = false;
+        BusyText.Text = "Warte auf die Anmeldung im Browser …";
+        BusyPanel.Visibility = Visibility.Visible;
+        try
+        {
+            var url = await AppCore.Run(en => en.OauthBegin(provider, email));
+            if (!Shell.Open(url))
+            {
+                AppCore.Engine.OauthCancel();
+                ShowError("Der Browser ließ sich nicht öffnen.");
+                return;
+            }
+            CreatedAccountId = await AppCore.Run(en => en.OauthFinish(name, email));
+            _waitingForBrowser = false;
+            App.Window?.Activate();
+            Hide();
+        }
+        catch (Mail42Exception ex)
+        {
+            ShowError(ex.Message);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Anmeldung im Browser: " + ex);
+            ShowError(ex.Message);
+        }
+        finally
+        {
+            _waitingForBrowser = false;
+            IsPrimaryButtonEnabled = true;
+            OAuthMicrosoft.IsEnabled = OAuthGoogle.IsEnabled = true;
+            BusyText.Text = "Verbindung wird geprüft …";
+            BusyPanel.Visibility = Visibility.Collapsed;
+        }
     }
 
     public long CreatedAccountId { get; private set; }

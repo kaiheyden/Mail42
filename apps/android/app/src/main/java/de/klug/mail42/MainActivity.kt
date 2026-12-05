@@ -94,11 +94,13 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         Mail42App.visible = true
+        model.startPush()
     }
 
     override fun onStop() {
         super.onStop()
         Mail42App.visible = false
+        model.stopPush()
         model.flush()
     }
 
@@ -125,6 +127,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
     fun darkFor(sc: Screen?) = dark || (sc is Screen.Home && s?.homeDark == true) || sc is Screen.Intro || sc is Screen.Game || sc is Screen.BigThought
     val screenDark = darkFor(screen)
     val palette = if (screenDark) palettes.second else palettes.first
+    model.readerDark = darkFor(Screen.Reader(0L))
 
     SideEffect {
         val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
@@ -156,27 +159,24 @@ private fun Root(model: AppModel, activity: MainActivity) {
     M42Theme(palette) {
         CompositionLocalProvider(LocalPlayful provides model.playful) {
         val behind by androidx.compose.animation.animateColorAsState(
-            if (screen is Screen.Intro) hex("#04060D") else palette.background, tween(320), label = "grund",
+            if (screen is Screen.Intro) hex("#04060D") else palette.background, Motion.spec(), label = "grund",
         )
         Box(Modifier.fillMaxSize().background(behind)) {
             AnimatedContent(
                 targetState = screen,
                 transitionSpec = {
-                    // Mail öffnen: das Lesefenster gleitet weich von rechts herein, die Liste weicht leicht zurück.
-                    // Zurück geht es spiegelbildlich. Alles andere blendet ruhig über.
-                    val ease = tween<androidx.compose.ui.unit.IntOffset>(320, easing = FastOutSlowInEasing)
+                    // Alle Seitenwechsel gleich lang und gleich weich (Motion in Ui.kt). Mail öffnen: das Lesefenster
+                    // gleitet von rechts herein, die Liste weicht leicht zurück; zurück spiegelbildlich. Sonst ruhiges
+                    // Überblenden, die neue Seite wächst kaum merklich heran.
                     val opening = targetState is Screen.Reader && initialState is Screen.Mail
                     val closing = targetState is Screen.Mail && initialState is Screen.Reader
                     when {
-                        opening -> (slideInHorizontally(ease) { it / 3 } + fadeIn(tween(260, easing = FastOutSlowInEasing))) togetherWith
-                            (slideOutHorizontally(ease) { -it / 8 } + fadeOut(tween(260)))
-                        closing -> (slideInHorizontally(ease) { -it / 8 } + fadeIn(tween(260, easing = FastOutSlowInEasing))) togetherWith
-                            (slideOutHorizontally(ease) { it / 3 } + fadeOut(tween(220)))
-                        // Startseite und Postfach: weich überblenden, die neue Seite wächst kaum merklich heran.
-                        else -> (fadeIn(tween(320, delayMillis = 40, easing = FastOutSlowInEasing)) +
-                            androidx.compose.animation.scaleIn(tween(360, easing = FastOutSlowInEasing), initialScale = 0.97f)) togetherWith
-                            (fadeOut(tween(240, easing = FastOutSlowInEasing)) +
-                                androidx.compose.animation.scaleOut(tween(300, easing = FastOutSlowInEasing), targetScale = 1.02f))
+                        opening -> (slideInHorizontally(Motion.spec()) { it / 3 } + fadeIn(Motion.spec())) togetherWith
+                            (slideOutHorizontally(Motion.spec()) { -it / 8 } + fadeOut(Motion.spec()))
+                        closing -> (slideInHorizontally(Motion.spec()) { -it / 8 } + fadeIn(Motion.spec())) togetherWith
+                            (slideOutHorizontally(Motion.spec()) { it / 3 } + fadeOut(Motion.spec()))
+                        else -> (fadeIn(Motion.spec()) + androidx.compose.animation.scaleIn(Motion.spec(), initialScale = 0.97f)) togetherWith
+                            (fadeOut(Motion.spec()) + androidx.compose.animation.scaleOut(Motion.spec(), targetScale = 1.02f))
                     }
                 },
                 contentKey = { it?.let { s -> s::class } },

@@ -33,6 +33,8 @@ pub struct MailEngine {
     /// Eine Anmeldung beim Postfach-Server (MCP), auf deren Antwort Mail42 gerade wartet.
     mcp_pending: Mutex<Option<crate::mcp_auth::Pending>>,
     mcp_cancel: Mutex<Option<Arc<std::sync::atomic::AtomicBool>>>,
+    /// Setzt [`Engine::stop_waiting`]: beendet das Warten auf neue Mails (IDLE).
+    idle_stop: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl MailEngine {
@@ -265,6 +267,7 @@ impl MailEngine {
             logo_domains: Mutex::new(Default::default()),
             mcp_pending: Mutex::new(None),
             mcp_cancel: Mutex::new(None),
+            idle_stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         }))
     }
 
@@ -787,6 +790,123 @@ impl MailEngine {
         report
     }
 
+    /// Push statt Abholen: wartet höchstens `max_seconds`, bis bei einem Konto eine neue Mail ankommt (IMAP
+    /// IDLE, alle Konten gleichzeitig). `true` heißt: jetzt [`Self::sync_inbox`] aufrufen. Konten ohne IDLE
+    /// oder ohne Netz melden sich nach höchstens zwei Minuten mit `true`, damit die App dort selbst nachsieht.
+    /// [`Self::stop_waiting`] beendet das Warten nach spätestens 20 Sekunden.
+    pub fn wait_for_mail(&self, max_seconds: u32) -> bool {
+        use std::sync::atomic::Ordering;
+        self.idle_stop.store(false, Ordering::Relaxed);
+        let accounts: Vec<_> = match self.store().accounts() {
+            Ok(a) => a
+                .into_iter()
+                .filter(|a| a.kind == AccountKind::Imap)
+                .collect(),
+            Err(_) => return false,
+        };
+        if accounts.is_empty() {
+            return false;
+        }
+        let max = std::time::Duration::from_secs(max_seconds.clamp(30, 29 * 60) as u64);
+        let store = &self.store;
+        // Meldet ein Konto etwas, hören die anderen auf zu warten.
+        let any = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stop = &self.idle_stop;
+        std::thread::scope(|scope| {
+            for a in &accounts {
+                let any = any.clone();
+                scope.spawn(move || {
+                    let local = std::sync::atomic::AtomicBool::new(false);
+                    let watch = |flag: &std::sync::atomic::AtomicBool| {
+                        flag.load(Ordering::Relaxed) || any.load(Ordering::Relaxed)
+                    };
+                    let result = std::thread::scope(|inner| {
+                        let waiter =
+                            inner.spawn(|| imap_sync::wait_for_inbox(store, a, max, &local));
+                        while !waiter.is_finished() {
+                            if watch(stop) {
+                                local.store(true, Ordering::Relaxed);
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(250));
+                        }
+                        waiter.join().unwrap_or(Ok(false))
+                    });
+                    match result {
+                        Ok(true) => any.store(true, Ordering::Relaxed),
+                        Ok(false) => {}
+                        // Kein IDLE oder kein Netz: kurz warten, dann soll die App selbst nachsehen.
+                        Err(_) => {
+                            let until = std::time::Instant::now()
+                                + max.min(std::time::Duration::from_secs(120));
+                            while std::time::Instant::now() < until && !watch(stop) {
+                                std::thread::sleep(std::time::Duration::from_millis(500));
+                            }
+                            if !stop.load(Ordering::Relaxed) {
+                                any.store(true, Ordering::Relaxed);
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        any.load(Ordering::Relaxed) && !self.idle_stop.load(Ordering::Relaxed)
+    }
+
+    /// Neue Mails, die eine Benachrichtigung wert sind (Kai: nur Wichtiges): ungelesen im Posteingang,
+    /// seit der letzten Meldung angekommen, keine Newsletter, keine Absender wie „noreply“. Merkt sich, bis
+    /// wohin gemeldet wurde; beim allerersten Aufruf meldet es nichts (sonst käme der ganze Altbestand).
+    pub fn mails_to_notify(&self) -> Vec<MessageRow> {
+        const KEY: &str = "notified_upto";
+        let s = self.store();
+        let Ok(rows) = s.list(&crate::store::MessageFilter::Unread, None, 200) else {
+            return vec![];
+        };
+        let newest = rows.iter().map(|m| m.id).max().unwrap_or(0);
+        let Some(upto) = s.setting(KEY).and_then(|v| v.parse::<i64>().ok()) else {
+            let _ = s.set_setting(KEY, &newest.to_string());
+            return vec![];
+        };
+        if newest > upto {
+            let _ = s.set_setting(KEY, &newest.to_string());
+        }
+        let own: std::collections::HashSet<String> = s.own_addresses().unwrap_or_default();
+        let palette = crate::theme::category_palette();
+        let now = Local::now();
+        rows.iter()
+            .filter(|m| m.id > upto && !m.is_newsletter && !own.contains(&m.from_email))
+            .filter(|m| {
+                let local = m.from_email.split('@').next().unwrap_or("").to_lowercase();
+                ![
+                    "noreply",
+                    "no-reply",
+                    "no_reply",
+                    "donotreply",
+                    "do-not-reply",
+                    "mailer-daemon",
+                    "notification",
+                    "notifications",
+                    "newsletter",
+                    "news",
+                    "marketing",
+                ]
+                .iter()
+                .any(|w| {
+                    local == *w
+                        || local.starts_with(&format!("{w}."))
+                        || local.starts_with(&format!("{w}-"))
+                })
+            })
+            .take(10)
+            .map(|m| self.row(m, &palette, now))
+            .collect()
+    }
+
+    /// Beendet [`Self::wait_for_mail`] (etwa wenn die App in den Hintergrund geht).
+    pub fn stop_waiting(&self) {
+        self.idle_stop
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
     /// Der schnelle Abgleich beim Öffnen: nur die Posteingänge aller Konten, gleichzeitig. Die App
     /// zeigt das Ergebnis sofort und ruft danach leise [`Self::sync_all`] für den Rest auf.
     pub fn sync_inbox(&self) -> SyncReport {
@@ -1175,8 +1295,8 @@ impl MailEngine {
                 safety::warnings(&m, html.as_deref(), &own_names, &own_addresses)
             })
             .unwrap_or_default();
-        let sender = if row.from_name.is_empty() {
-            row.from_email.clone()
+        let sender = if row.from_name.trim().is_empty() || row.from_name.contains('@') {
+            format::name_from_email(&row.from_email)
         } else {
             row.from_name.clone()
         };

@@ -68,8 +68,10 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val report = engine.syncAll()
             engine.pushChanges()
             Reminders.schedule(ctx) // Termine können sich beim Abgleich geändert haben
-            if (report.newMessages > 0u && !Mail42App.visible && engine.settings().notifications) {
-                notifyNew(ctx, report.newMessages.toInt())
+            // Nur Wichtiges meldet sich (Kai): keine Newsletter, kein „noreply“, nichts doppelt.
+            val worth = engine.mailsToNotify()
+            if (worth.isNotEmpty() && !Mail42App.visible && engine.settings().notifications) {
+                notifyNew(ctx, worth)
             }
             if (!Mail42App.visible && engine.settings().notifications) notifySuggestion(ctx, engine)
             Result.success()
@@ -109,7 +111,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
     }
 
-    private fun notifyNew(ctx: Context, count: Int) {
+    private fun notifyNew(ctx: Context, mails: List<de.klug.mail42.core.MessageRow>) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -119,11 +121,16 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 .putExtra("view", "list"),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val text = if (count == 1) "Keine Panik. 1 neue Mail." else "Keine Panik. $count neue Mails."
+        val first = mails.first()
+        val title = if (mails.size == 1) first.sender else "${mails.size} neue Mails"
+        val text = if (mails.size == 1) first.subject else mails.joinToString(", ") { it.sender }
+        val style = if (mails.size == 1) NotificationCompat.BigTextStyle().bigText(listOf(first.subject, first.preview).filter { it.isNotBlank() }.joinToString("\n"))
+        else NotificationCompat.InboxStyle().also { st -> mails.take(6).forEach { m -> st.addLine("${m.sender}: ${m.subject}") } }
         val notification = NotificationCompat.Builder(ctx, Mail42App.CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle("Mail42")
+            .setContentTitle(title)
             .setContentText(text)
+            .setStyle(style)
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()

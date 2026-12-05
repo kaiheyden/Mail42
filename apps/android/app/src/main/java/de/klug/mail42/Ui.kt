@@ -63,6 +63,13 @@ fun hex(value: String, fallback: Color = Color.Gray): Color {
 }
 
 /** Die Schriften: Inter für alles, Jost für den Schriftzug, Space Grotesk für die 42 und das Spiel. */
+/** Eine Bewegung für alle Übergänge: gleich lang, gleich weich (Kai, 2026-12-05). */
+object Motion {
+    const val MS = 300
+    val easing = androidx.compose.animation.core.FastOutSlowInEasing
+    fun <T> spec(delay: Int = 0) = androidx.compose.animation.core.tween<T>(MS, delayMillis = delay, easing = easing)
+}
+
 object Fonts {
     private fun variable(res: Int) = FontFamily(
         listOf(300, 400, 500, 600, 700).map { w ->
@@ -198,6 +205,22 @@ fun M42Theme(palette: Palette, content: @Composable () -> Unit) {
     }
 }
 
+/**
+ * Wie im Leitstand nur drei Textgrößen (Kai, 2026-12-05): klein für Zeit und Hinweise, normal für Text,
+ * betont für Namen und Zeilentitel. Überschriften, Großbuchstaben-Etiketten und Zierschriften bleiben, wie sie sind.
+ */
+object TypeScale {
+    const val SMALL = 12.5f
+    const val TEXT = 14f
+    const val EMPHASIS = 15.5f
+    fun snap(size: Float, family: FontFamily): Float = when {
+        family != Fonts.ui || size < 12f || size >= 17f -> size
+        size < 13f -> SMALL
+        size < 15f -> TEXT
+        else -> EMPHASIS
+    }
+}
+
 /** Text in der Schrift der App, mit der eingestellten Schriftgröße. */
 @Composable
 fun T(
@@ -216,7 +239,7 @@ fun T(
         text = text,
         modifier = modifier,
         color = color,
-        fontSize = (size * P.scale).sp,
+        fontSize = (TypeScale.snap(size, family) * P.scale).sp,
         fontWeight = weight,
         fontFamily = family,
         letterSpacing = spacing,

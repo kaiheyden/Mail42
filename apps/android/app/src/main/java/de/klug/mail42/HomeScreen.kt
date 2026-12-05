@@ -96,7 +96,7 @@ fun OrbitLogo(active: Boolean, size: Dp = 30.dp, color: Color = P.text, onClick:
         0.55f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "glut",
     )
     // Holt Mail42 gerade Mails, dreht sich der Kreis und glüht leicht rot (wie Deep Thought beim Rechnen).
-    val glow by animateFloatAsState(if (active) 1f else 0f, tween(400), label = "an")
+    val glow by animateFloatAsState(if (active) 1f else 0f, tween(Motion.MS), label = "an")
     Box(
         Modifier.size(size).drawBehind {
             if (glow > 0f) {
@@ -408,7 +408,7 @@ private fun Tile(model: AppModel, w: HomeWidget, modifier: Modifier, editing: Bo
     // Leises Wackeln beim Bearbeiten, damit man sieht: jetzt lässt sich alles verschieben.
     val wobble = if (editing && LocalPlayful.current) {
         val t = rememberInfiniteTransition(label = "wackeln")
-        t.animateFloat(-0.6f, 0.6f, infiniteRepeatable(tween(260, easing = LinearEasing), RepeatMode.Reverse), label = "w").value
+        t.animateFloat(-0.6f, 0.6f, infiniteRepeatable(tween(Motion.MS, easing = LinearEasing), RepeatMode.Reverse), label = "w").value
     } else 0f
     Box(
         modifier.height(height).graphicsLayer { rotationZ = wobble }.clip(shape).background(p.card)

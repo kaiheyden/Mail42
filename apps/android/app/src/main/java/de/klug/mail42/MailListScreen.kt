@@ -185,12 +185,12 @@ fun MailListScreen(model: AppModel) {
             // Die Liste verschwindet sauber an der runden weißen Kante unter dem schwarzen Streifen.
             Box(
                 Modifier.weight(1f).background(if (model.selecting) p.list else Color.Black)
-                    .clip(RoundedCornerShape(topStart = if (model.selecting) 0.dp else 22.dp, topEnd = if (model.selecting) 0.dp else 22.dp))
+                    .clip(RoundedCornerShape(topStart = if (model.selecting) 0.dp else p.tileRadius, topEnd = if (model.selecting) 0.dp else p.tileRadius))
                     .background(p.list),
             ) {
                 PullToRefreshBox(isRefreshing = model.syncing, onRefresh = { model.sync() }, modifier = Modifier.fillMaxSize()) {
                     val rows = model.rows
-                    if (rows.isEmpty() && !model.loadingList) {
+                    if (rows.isEmpty() && !model.loadingList && !model.syncing) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                         if (!model.selecting) ListControls(model, onFolders = { scope.launch { drawer.open() } }) else FilterRow(model)
                         Column(
@@ -208,12 +208,14 @@ fun MailListScreen(model: AppModel) {
                     } else {
                         // Einmal für die ganze Liste statt einer eigenen Animation in jeder Zeile.
                         val lead = androidx.compose.animation.core.animateDpAsState(
-                            if (model.selecting) 44.dp else 26.dp, androidx.compose.animation.core.tween(220), label = "markieren",
+                            if (model.selecting) 44.dp else 26.dp, androidx.compose.animation.core.tween(Motion.MS), label = "markieren",
                         )
                         LazyColumn(Modifier.fillMaxSize()) {
                             item(key = "bedienung", contentType = "bedienung") {
                                 if (!model.selecting) ListControls(model, onFolders = { scope.launch { drawer.open() } }) else FilterRow(model)
                             }
+                            // Beim Laden ruhige, kurz schimmernde Platzhalterzeilen statt leerer Fläche.
+                            if (rows.isEmpty()) item(key = "platzhalter", contentType = "platzhalter") { PlaceholderRows() }
                             var lastSection = ""
                             for (row in rows) {
                                 // Dünner, dezenter Strich zwischen zwei Mails derselben Gruppe, eingerückt bis zum Text.
@@ -350,6 +352,46 @@ fun ProviderMark(account: Account?, size: Dp = 26.dp) {
 }
 
 /** Ein einzelner kräftiger Buchstabe als Zeichen, ohne Kreis. */
+/** Graue Platzhalter in Form der Mailzeilen, über die ein sanfter Lichtschimmer läuft (ruhig in „Seriös“). */
+@Composable
+fun PlaceholderRows(count: Int = 7) {
+    val p = P
+    val playful = LocalPlayful.current
+    val shift = if (playful) {
+        val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "schimmer")
+        t.animateFloat(
+            -1f, 2f,
+            androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1300, easing = androidx.compose.animation.core.LinearEasing)),
+            label = "schimmer",
+        )
+    } else null
+    val base = p.text.copy(alpha = 0.07f)
+    val light = p.text.copy(alpha = 0.13f)
+    Column {
+        repeat(count) { i ->
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(p.separator))
+            Column(Modifier.fillMaxWidth().padding(start = 26.dp, end = 20.dp, top = 15.dp, bottom = 15.dp)) {
+                val widths = listOf(0.42f, 0.7f, 0.9f)
+                widths.forEachIndexed { j, w ->
+                    Box(
+                        Modifier.padding(top = if (j == 0) 0.dp else 8.dp).fillMaxWidth(w - (i % 3) * 0.06f).height(if (j == 0) 13.dp else 10.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .drawBehind {
+                                val x = (shift?.value ?: -1f) * size.width
+                                drawRect(
+                                    androidx.compose.ui.graphics.Brush.linearGradient(
+                                        listOf(base, light, base),
+                                        start = Offset(x - size.width * 0.5f, 0f), end = Offset(x + size.width * 0.5f, 0f),
+                                    ),
+                                )
+                            },
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** Das Brief-Zeichen aus dem App-Icon, klein: feiner oranger Ring mit Punkt, darin ein Briefumschlag. */
 @Composable
 fun Mail42Mark(size: Dp = 26.dp) {
@@ -492,7 +534,7 @@ private fun FolderButton(onOpen: () -> Unit) {
         if (opening) 1.3f else 1f,
         androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f), label = "ordner",
     )
-    val tilt by androidx.compose.animation.core.animateFloatAsState(if (opening) -14f else 0f, androidx.compose.animation.core.tween(220), label = "kippen")
+    val tilt by androidx.compose.animation.core.animateFloatAsState(if (opening) -14f else 0f, androidx.compose.animation.core.tween(Motion.MS), label = "kippen")
     Box(
         Modifier.clip(CircleShape).clickable {
             if (!playful) { onOpen(); return@clickable }
@@ -774,8 +816,8 @@ fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
             val playful = LocalPlayful.current
             androidx.compose.animation.AnimatedVisibility(
                 visibleState = shown,
-                enter = if (playful) androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(420, delayMillis = 140)) +
-                    androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(460, delayMillis = 140, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -it / 3 }
+                enter = if (playful) androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(Motion.MS, delayMillis = 140)) +
+                    androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(Motion.MS, delayMillis = 140, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -it / 3 }
                 else androidx.compose.animation.EnterTransition.None,
                 exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)),
             ) {
@@ -977,9 +1019,9 @@ private fun AccountSheet(model: AppModel, open: Boolean, onClose: () -> Unit) {
     BackHandler(open) { onClose() }
     androidx.compose.animation.AnimatedVisibility(
         open,
-        enter = if (playful) androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -it }
+        enter = if (playful) androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(Motion.MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -it }
         else androidx.compose.animation.EnterTransition.None,
-        exit = if (playful) androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(220)) { -it }
+        exit = if (playful) androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(Motion.MS)) { -it }
         else androidx.compose.animation.ExitTransition.None,
     ) {
         val current = currentAccount(model)

@@ -155,7 +155,10 @@ fun ReaderScreen(model: AppModel, id: Long) {
             model.editDraft(id)
             return@LaunchedEffect
         }
-        Core.call { it.messageDetail(id, p.dark, images) }.onSuccess { d ->
+        // Vorgeladen? Dann steht die Mail sofort da, ohne Warten.
+        val ready = if (!images) model.preparedDetail(id, p.dark) else null
+        model.forgetPrepared(id)
+        (if (ready != null) Result.success(ready) else Core.call { it.messageDetail(id, p.dark, images) }).onSuccess { d ->
             detail = d
             if (d.unread) {
                 Core.quiet("Gelesen") { it.setRead(id, true) }
@@ -179,7 +182,7 @@ fun ReaderScreen(model: AppModel, id: Long) {
             }
         }
     }
-    val hide by androidx.compose.animation.core.animateFloatAsState(if (barsHidden && scroll.value > 0) 1f else 0f, tween(220), label = "leisten")
+    val hide by androidx.compose.animation.core.animateFloatAsState(if (barsHidden && scroll.value > 0) 1f else 0f, tween(Motion.MS), label = "leisten")
 
     // Seitlich wischen: nächste (nach links) oder vorige Mail (nach rechts) aus der Liste.
     val slide = remember { Animatable(0f) }
@@ -193,7 +196,7 @@ fun ReaderScreen(model: AppModel, id: Long) {
     // Im Chat steht die neueste Nachricht unten: dorthin springen, sobald er da ist.
     LaunchedEffect(c, pending.size) { if (c != null) { kotlinx.coroutines.delay(60); scroll.animateScrollTo(scroll.maxValue) } }
     // Inhalt blendet weich ein, sobald er da ist, statt hart aufzuspringen.
-    val shown by androidx.compose.animation.core.animateFloatAsState(if (d == null) 0f else 1f, tween(240), label = "inhalt")
+    val shown by androidx.compose.animation.core.animateFloatAsState(if (d == null) 0f else 1f, tween(Motion.MS), label = "inhalt")
     BoxWithConstraints(Modifier.fillMaxSize().background(p.background)) {
         val widthPx = constraints.maxWidth.toFloat()
         Column(
@@ -208,15 +211,15 @@ fun ReaderScreen(model: AppModel, id: Long) {
                                 else -> null
                             }
                             scope.launch {
-                                if (target == null) { slide.animateTo(0f, tween(200)); return@launch }
+                                if (target == null) { slide.animateTo(0f, tween(Motion.MS)); return@launch }
                                 val dir = if (slide.value < 0) -1f else 1f
                                 slide.animateTo(dir * widthPx, tween(160))
                                 model.showMessage(target)
                                 slide.snapTo(-dir * widthPx * 0.35f)
-                                slide.animateTo(0f, tween(240))
+                                slide.animateTo(0f, tween(Motion.MS))
                             }
                         },
-                        onDragCancel = { scope.launch { slide.animateTo(0f, tween(200)) } },
+                        onDragCancel = { scope.launch { slide.animateTo(0f, tween(Motion.MS)) } },
                     ) { change, dx ->
                         change.consume()
                         // Gibt es in die Richtung keine Mail mehr, gibt die Seite nur leicht nach.
@@ -229,8 +232,8 @@ fun ReaderScreen(model: AppModel, id: Long) {
         ) {
             Spacer(Modifier.statusBarsPadding().height(56.dp))
             if (d != null) {
-                Column(Modifier.padding(horizontal = 18.dp)) {
-                    T(d.subject.ifEmpty { "(kein Betreff)" }, size = 19f, weight = FontWeight.SemiBold, lineHeight = 25.sp, modifier = Modifier.padding(top = 2.dp))
+                Column(Modifier.padding(horizontal = 22.dp)) {
+                    T(d.subject.ifEmpty { "(kein Betreff)" }, size = 19f, weight = FontWeight.SemiBold, lineHeight = 25.sp, modifier = Modifier.padding(top = 4.dp, bottom = 2.dp))
                     if (c != null) {
                         if (c.title.isNotEmpty()) T("Chat mit ${c.title}", size = 12.5f, color = p.text3, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
                     } else MailHead(model, id, d)
@@ -475,12 +478,13 @@ private fun MailHead(model: AppModel, id: Long, d: MessageDetail) {
                 )
             }
             val line = buildAnnotatedString {
-                withStyle(SpanStyle(color = p.text, fontWeight = FontWeight.SemiBold)) { append(d.sender.ifEmpty { d.senderEmail }) }
+                // Nur der Betreff ist fett, der Absender ruhig (wie in der Liste).
+                withStyle(SpanStyle(color = p.text, fontWeight = FontWeight.Medium)) { append(d.sender.ifEmpty { d.senderEmail }) }
                 if (toLine.isNotEmpty() && level == 0) withStyle(SpanStyle(color = p.text2)) { append("  ·  $toLine") }
             }
             androidx.compose.material3.Text(
                 line, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                fontSize = (13.5f * p.scale).sp, fontFamily = Fonts.ui, modifier = Modifier.weight(1f),
+                fontSize = (TypeScale.TEXT * p.scale).sp, fontFamily = Fonts.ui, modifier = Modifier.weight(1f),
             )
             if (d.flagged) Icon(Icons.Outlined.Flag, "Markiert", tint = p.flag, modifier = Modifier.padding(start = 6.dp).size(15.dp))
             T(time.ifEmpty { d.dateLong }, size = 12.5f, color = p.text3, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
@@ -628,8 +632,8 @@ private fun EventHintCard(model: AppModel, id: Long, h: de.klug.mail42.core.Even
     shown.targetState = true
     androidx.compose.animation.AnimatedVisibility(
         visibleState = shown,
-        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(380, delayMillis = 250)) +
-            androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(380, delayMillis = 250)),
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(Motion.MS, delayMillis = 250)) +
+            androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(Motion.MS, delayMillis = 250)),
     ) {
     Column(
         Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(14.dp))

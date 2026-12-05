@@ -441,6 +441,8 @@ class AppModel : ViewModel() {
         loadSuggestions()
         loadRows()
         status = statusLine()
+        // Was man bei offener App schon gesehen hat, meldet der Hintergrund später nicht noch einmal.
+        if (Mail42App.visible && !options.demo) Core.quiet("Meldungen") { it.mailsToNotify() }
     }
 
     // ---------- Big Thought schlägt vor (Startseite) ----------
@@ -496,9 +498,88 @@ class AppModel : ViewModel() {
                 hidden.retainAll(list.map { it.id }.toSet())
                 selection.retainAll(list.map { it.id }.toSet())
                 loadLogos()
+                preload()
             }
         }.onFailure { toast(it.message ?: "Die Liste ließ sich nicht laden") }
         loadingList = false
+    }
+
+    // ---------------------------------------------------------------- Vorladen
+
+    /** Fertig aufbereitete Mails (nach Id und hell/dunkel), damit sie sich ohne Warten öffnen. */
+    private val prepared = java.util.concurrent.ConcurrentHashMap<String, de.klug.mail42.core.MessageDetail>()
+    /** Ob das Lesefenster gerade dunkel ist (setzt die Oberfläche). */
+    @Volatile var readerDark = false
+    private var preloadJob: Job? = null
+
+    fun preparedDetail(id: Long, dark: Boolean): de.klug.mail42.core.MessageDetail? = prepared["$id:$dark"]
+
+    /** Ist eine Mail geöffnet oder geändert worden, gilt die vorbereitete Fassung nicht mehr. */
+    fun forgetPrepared(id: Long) {
+        prepared.remove("$id:true"); prepared.remove("$id:false")
+    }
+
+    /** Die obersten 20 Mails der Liste leise vorbereiten (Inhalt holen und aufbereiten), eine nach der anderen. */
+    private fun preload() {
+        if (options.demo && options.view.isNotEmpty()) return
+        preloadJob?.cancel()
+        preloadJob = viewModelScope.launch {
+            delay(700) // erst die Liste zeigen und ruhig scrollen lassen
+            val dark = readerDark
+            val wanted = rows.take(20).map { it.id }
+            for (id in wanted) {
+                if (!isActive) break
+                val key = "$id:$dark"
+                if (prepared.containsKey(key)) continue
+                Core.call { it.messageDetail(id, dark, false) }.onSuccess { prepared[key] = it }
+            }
+            // Nicht unbegrenzt wachsen lassen.
+            if (prepared.size > 80) prepared.keys.filter { k -> wanted.none { k.startsWith("$it:") } }.forEach { prepared.remove(it) }
+        }
+    }
+
+    // ---------------------------------------------------------------- Push
+
+    private var pushJob: Job? = null
+
+    /**
+     * Push statt Abholen, solange die App offen ist: Der Kern wartet per IMAP IDLE, bis der Server eine
+     * neue Mail meldet, dann wird nur der Posteingang leise abgeglichen (ohne Anzeige oben). Im Hintergrund
+     * übernimmt der Abgleich alle 15 Minuten; eine dauernde Verbindung dort würde den Akku leeren.
+     */
+    fun startPush() {
+        if (options.demo || pushJob?.isActive == true) return
+        pushJob = viewModelScope.launch {
+            var quiet = 0
+            while (isActive && Mail42App.visible) {
+                if (accounts.isEmpty()) { delay(5_000); continue }
+                val changed = Core.call { it.waitForMail(25u * 60u) }.getOrDefault(false)
+                if (!Mail42App.visible || !isActive) break
+                if (changed) {
+                    quiet = 0
+                    pushSync()
+                } else if (++quiet > 3) {
+                    delay(30_000) // Server ohne Verbindung: nicht im Kreis drehen
+                }
+            }
+        }
+    }
+
+    fun stopPush() {
+        pushJob?.cancel()
+        pushJob = null
+        Thread { runCatching { Core.e.stopWaiting() } }.start()
+    }
+
+    private suspend fun pushSync() {
+        if (syncing) return
+        val report = Core.call { it.syncInbox() }.getOrNull() ?: return
+        lastSync = System.currentTimeMillis()
+        val n = report.newMessages.toInt()
+        if (n > 0) {
+            toast(if (n == 1) "Keine Panik. 1 neue Mail." else "Keine Panik. $n neue Mails.")
+            refreshNow()
+        }
     }
 
     private var searchJob: Job? = null

@@ -170,6 +170,59 @@ fn conn_err(e: imap::Error) -> Mail42Error {
     Mail42Error::Connection(e.to_string())
 }
 
+/// Push statt Abholen: wartet per IMAP IDLE, bis der Server im Posteingang eine Änderung meldet
+/// (`Ok(true)`), höchstens `max` lang oder bis `stop` gesetzt wird (`Ok(false)`). Gewartet wird in kurzen
+/// Abschnitten, damit das Aufhören schnell geht; die Verbindung bleibt dabei offen und kostet kaum Akku.
+/// Kann der Server kein IDLE, kommt `Unsupported` zurück, und die App fragt in Abständen selbst nach.
+pub(crate) fn wait_for_inbox(
+    store: &Mutex<Store>,
+    account: &AccountRow,
+    max: std::time::Duration,
+    stop: &std::sync::atomic::AtomicBool,
+) -> Result<bool> {
+    use std::sync::atomic::Ordering;
+    let inbox = store
+        .lock()
+        .unwrap()
+        .folders(account.id)?
+        .into_iter()
+        .find(|f| f.role == FolderRole::Inbox)
+        .map(|f| f.path)
+        .unwrap_or_else(|| "INBOX".into());
+    let mut session = connect_account(store, account)?;
+    let caps = session.capabilities().map_err(conn_err)?;
+    if !caps.has_str("IDLE") {
+        let _ = session.logout();
+        return Err(Mail42Error::InvalidInput(
+            "Der Server kann kein IDLE".into(),
+        ));
+    }
+    session.examine(&inbox).map_err(conn_err)?;
+    let started = std::time::Instant::now();
+    let slice = std::time::Duration::from_secs(20);
+    let mut changed = false;
+    while !stop.load(Ordering::Relaxed) && started.elapsed() < max {
+        let outcome = session
+            .idle()
+            .timeout(slice)
+            .keepalive(false)
+            .wait_while(imap::extensions::idle::stop_on_any);
+        match outcome {
+            Ok(imap::extensions::idle::WaitOutcome::MailboxChanged) => {
+                changed = true;
+                break;
+            }
+            Ok(imap::extensions::idle::WaitOutcome::TimedOut) => {}
+            Err(e) => {
+                let _ = session.logout();
+                return Err(conn_err(e));
+            }
+        }
+    }
+    let _ = session.logout();
+    Ok(changed)
+}
+
 /// Nur den Posteingang eines Kontos abgleichen (plus ausstehende Änderungen hochschicken). Das ist der
 /// schnelle erste Schritt beim Öffnen; die übrigen Ordner folgen danach leise mit [`sync_account`].
 /// Kennt Mail42 die Ordner des Kontos noch nicht, wird gleich alles abgeglichen.

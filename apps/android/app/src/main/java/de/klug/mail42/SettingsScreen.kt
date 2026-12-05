@@ -92,7 +92,7 @@ private fun Section(
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(p.card)
             .border(1.dp, p.separator, RoundedCornerShape(14.dp))
-            .animateContentSize(androidx.compose.animation.core.tween(220)),
+            .animateContentSize(androidx.compose.animation.core.tween(Motion.MS)),
     ) {
         Row(
             Modifier.fillMaxWidth().clickable { openState.value = if (open) null else title }.padding(horizontal = 16.dp, vertical = 13.dp),

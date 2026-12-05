@@ -601,7 +601,7 @@ fn wrap_document(
         (
             t.reading.to_string(),
             "1.55",
-            "4px 28px 48px 28px",
+            "4px 22px 48px 22px",
             "table{max-width:100%;}",
         )
     };

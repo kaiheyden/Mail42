@@ -191,6 +191,7 @@ class AppModel : ViewModel() {
                 briefing = runCatching { e.uiState("briefing") }.getOrDefault("") != "0"
                 swipeRight = runCatching { e.uiState("swipe_right") }.getOrDefault("").ifEmpty { "archive" }
                 swipeLeft = runCatching { e.uiState("swipe_left") }.getOrDefault("").ifEmpty { "delete" }
+                previewLines = if (runCatching { e.uiState("preview_lines") }.getOrDefault("") == "2") 2 else 1
                 when (options.density) {
                     "compact" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.COMPACT))
                     "medium" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.MEDIUM))
@@ -875,6 +876,15 @@ class AppModel : ViewModel() {
         private set
     var swipeLeft by mutableStateOf("delete")
         private set
+
+    /** Zeilen der Textvorschau in der Mailliste (Kai: Standard 1, wahlweise 2). */
+    var previewLines by mutableStateOf(1)
+        private set
+
+    fun changePreviewLines(n: Int) {
+        previewLines = n
+        viewModelScope.launch { Core.quiet("Vorschau") { it.setUiState("preview_lines", n.toString()) } }
+    }
 
     /** Morgenbriefing von Big Thought (Meldung um 7:30, auf Wunsch vorgelesen). */
     var briefing by mutableStateOf(true)

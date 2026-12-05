@@ -811,7 +811,7 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
             } else {
                 T(row.subject, size = 14.5f, weight = FontWeight.Normal, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
                 // Wie im Leitstand bis zu zwei Zeilen Vorschau, eng gesetzt.
-                if (row.preview.isNotEmpty()) T(row.preview, size = 13.5f, color = p.text2, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
+                if (row.preview.isNotEmpty()) T(row.preview, size = 13.5f, color = p.text2, maxLines = model.previewLines, modifier = Modifier.padding(top = 2.dp))
                 if (row.categories.isNotEmpty() || workLabel(row).isNotEmpty()) {
                     Row(Modifier.padding(top = if (medium) 4.dp else 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         WorkBadge(row)

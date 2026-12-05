@@ -534,9 +534,9 @@ private fun FilterRow(model: AppModel) {
         val other = model.otherCount
         // Ohne Newsletter gibt es nur „Alle“; sonst Alle · Fokus · Sonstige N wie auf dem Mac.
         val chips = if (other > 0) ListFilter.entries.map { it to if (it == ListFilter.OTHER) "Sonstige $other" else it.title }
-        else listOf(ListFilter.ALL to "Alle", ListFilter.UNREAD to "Ungelesen", ListFilter.IMPORTANT to "Wichtig")
+        else listOf(ListFilter.EVERYTHING to "Alle", ListFilter.UNREAD to "Ungelesen", ListFilter.IMPORTANT to "Wichtig")
         for ((f, title) in chips) {
-            val on = model.filter == f || (other == 0 && f == ListFilter.ALL && model.filter in setOf(ListFilter.EVERYTHING, ListFilter.OTHER))
+            val on = model.filter == f || (other == 0 && f == ListFilter.EVERYTHING && model.filter in setOf(ListFilter.ALL, ListFilter.OTHER))
             Box(
                 Modifier.height(32.dp).clip(RoundedCornerShape(50))
                     .background(if (on) p.selection else Color.Transparent)

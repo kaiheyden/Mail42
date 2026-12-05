@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
@@ -85,23 +86,84 @@ fun snapshotOf(view: View): ImageBitmap? = runCatching {
 }.getOrNull()
 
 /**
- * Knopf für Big Thought auf der Startseite: ein kleiner orangener Gedankenkern mit einer Umlaufbahn.
+ * Knopf für Big Thought. Auf der Startseite (groß) steht nur der Schriftzug, umgeben von einem leisen
+ * Nebel wie um ein schwarzes Loch: dunkler Kern, ein orangener Nebelrand, der sich langsam dreht und
+ * wabert, als wäre man in Big Thought drin. Im seriösen Modus steht der Nebel still.
+ * Klein (in anderen Leisten) bleibt das Zeichen mit Kern und Umlaufbahn.
  */
 @Composable
 fun BigThoughtButton(model: AppModel, onBlack: Boolean = false, large: Boolean = false) {
     val view = androidx.compose.ui.platform.LocalView.current
     val t = rememberInfiniteTransition(label = "bt")
-    val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(5200, easing = LinearEasing)), label = "spin")
-    val breathe by t.animateFloat(0.75f, 1f, infiniteRepeatable(tween(1600), RepeatMode.Reverse), label = "breathe")
+    val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(if (large) 26000 else 5200, easing = LinearEasing)), label = "spin")
+    val breathe by t.animateFloat(0.75f, 1f, infiniteRepeatable(tween(if (large) 3800 else 1600), RepeatMode.Reverse), label = "breathe")
+    val open = { model.openBigThought(if (model.playful) snapshotOf(view) else null) }
+    if (large) {
+        val moving = model.playful
+        val dark = P.dark || onBlack
+        Box(
+            Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { open() }
+                .padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 14.dp)
+                .drawBehind { blackHoleMist(if (moving) spin else 40f, if (moving) breathe else 0.9f, dark) },
+        ) {
+            T("Big Thought", size = 17f, color = if (onBlack) Color.White.copy(alpha = 0.92f) else P.text, weight = FontWeight.SemiBold, maxLines = 1, spacing = 0.3.sp)
+        }
+        return
+    }
     Row(
         Modifier.clip(RoundedCornerShape(50))
-            .clickable { model.openBigThought(if (model.playful) snapshotOf(view) else null) }
+            .clickable { open() }
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BigThoughtMark(Modifier.size(if (large) 36.dp else 24.dp), spin, breathe)
-        T("Big Thought", size = if (large) 16f else 12.5f, color = if (onBlack) Color.White.copy(alpha = 0.85f) else if (large) P.text else P.text2, weight = if (large) FontWeight.SemiBold else FontWeight.Medium, modifier = Modifier.padding(start = if (large) 9.dp else 6.dp), maxLines = 1)
+        BigThoughtMark(Modifier.size(24.dp), spin, breathe)
+        T("Big Thought", size = 12.5f, color = if (onBlack) Color.White.copy(alpha = 0.85f) else P.text2, weight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp), maxLines = 1)
     }
+}
+
+/**
+ * Der Nebel um den Schriftzug: ein flaches, gekipptes Ringfeld aus weichen Schwaden in Orange und
+ * Bernstein, das sich langsam dreht; innen ein dunkler Kern, der das Licht schluckt. Die Schwaden
+ * wabern einzeln (Größe und Abstand atmen gegeneinander), damit es lebendig wirkt, aber leise bleibt.
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.blackHoleMist(spin: Float, breathe: Float, dark: Boolean) {
+    val c = center
+    val rx = size.width * 0.62f
+    val ry = size.height * 0.95f
+    val k = if (dark) 1f else 0.7f
+    // Kern: im Dunkeln ein tiefes Schwarz, im Hellen nur ein Hauch Rauch.
+    drawOval(
+        Brush.radialGradient(
+            0f to Color.Black.copy(alpha = if (dark) 0.55f else 0.06f), 0.55f to Color.Black.copy(alpha = if (dark) 0.25f else 0.02f), 1f to Color.Transparent,
+            center = c, radius = rx * 0.9f,
+        ),
+        topLeft = Offset(c.x - rx * 0.9f, c.y - ry * 0.75f), size = androidx.compose.ui.geometry.Size(rx * 1.8f, ry * 1.5f),
+    )
+    // Der Nebelrand: Schwaden auf einer gekippten Ellipse, die sich drehen.
+    val tilt = Math.toRadians(-8.0)
+    for (i in 0 until 9) {
+        val phase = i * 40f
+        val ang = Math.toRadians((spin + phase).toDouble())
+        val wob = 1f + 0.12f * sin(Math.toRadians((spin * 3 + i * 77).toDouble())).toFloat()
+        val x = rx * wob * cos(ang)
+        val y = ry * 0.55f * wob * sin(ang)
+        val p = c + Offset((x * cos(tilt) - y * sin(tilt)).toFloat(), (x * sin(tilt) + y * cos(tilt)).toFloat())
+        // Vorne (unten) heller, hinten (oben) schwächer: wirkt wie eine Scheibe im Raum.
+        val front = (0.55f + 0.45f * sin(ang).toFloat()).coerceIn(0.15f, 1f)
+        val rr = size.height * (0.85f + 0.25f * ((i * 37) % 5) / 5f) * (0.9f + 0.1f * breathe)
+        val col = when (i % 3) { 0 -> Ember; 1 -> Amber; else -> DeepRed }
+        drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.16f * front * breathe * k), Color.Transparent), p, rr), rr, p)
+    }
+    // Ein feiner, heller Lichtbogen am Rand (die „Photonensphäre“), nur angedeutet.
+    val arc = androidx.compose.ui.graphics.Path()
+    for (j in 0..40) {
+        val th = Math.toRadians((spin * 1.4 + j * 4.5).toDouble())
+        val x = rx * 0.98 * cos(th); val y = ry * 0.5 * sin(th)
+        val px = (x * cos(tilt) - y * sin(tilt)).toFloat() + c.x
+        val py = (x * sin(tilt) + y * cos(tilt)).toFloat() + c.y
+        if (j == 0) arc.moveTo(px, py) else arc.lineTo(px, py)
+    }
+    drawPath(arc, Brush.linearGradient(listOf(Color.Transparent, Amber.copy(alpha = 0.45f * breathe * k), Color.Transparent), start = Offset(c.x - rx, c.y), end = Offset(c.x + rx, c.y)), style = Stroke(1.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
 }
 
 /** Das Zeichen: glühender Kern, eine schräge Umlaufbahn und ein kleiner Gedankenfunke darauf. */

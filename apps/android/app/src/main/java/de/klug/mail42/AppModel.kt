@@ -88,7 +88,8 @@ class AppModel : ViewModel() {
     var mailboxTitle by mutableStateOf("Eingang")
         private set
     private var allRows by mutableStateOf<List<MessageRow>>(emptyList())
-    var filter by mutableStateOf(ListFilter.ALL)
+    // Kai: Wer in den Posteingang kommt, landet immer auf „Alle“.
+    var filter by mutableStateOf(ListFilter.EVERYTHING)
     var search by mutableStateOf("")
         private set
     var loadingList by mutableStateOf(false)
@@ -332,6 +333,7 @@ class AppModel : ViewModel() {
 
     fun go(s: Screen) {
         if (s is Screen.Mail && stack.lastOrNull() is Screen.Mail) return
+        if (s is Screen.Mail) filter = ListFilter.EVERYTHING
         stack.add(s)
     }
 
@@ -371,7 +373,7 @@ class AppModel : ViewModel() {
 
     fun openMailbox(key: String) {
         endSelection()
-        filter = ListFilter.ALL
+        filter = ListFilter.EVERYTHING
         search = ""
         mailboxKey = key
         viewModelScope.launch {

@@ -135,7 +135,7 @@ fun OrbitLogo(active: Boolean, size: Dp = 30.dp, color: Color = P.text, onClick:
 @Composable
 fun BrandBar(model: AppModel, actions: @Composable () -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 8.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Links sitzt Big Thought, etwas größer; rechts nur Abgleichen und Einstellungen.

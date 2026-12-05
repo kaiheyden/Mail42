@@ -104,7 +104,7 @@ object Reminders {
         )
         val text = listOf(r.whenLabel, r.location).filter { it.isNotEmpty() }.joinToString(" · ")
         val n = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(r.title.ifEmpty { "Termin" })
             .setContentText("${r.distance.replaceFirstChar { it.uppercase() }} · $text")
             .setStyle(NotificationCompat.BigTextStyle().bigText("${r.distance.replaceFirstChar { it.uppercase() }}\n$text"))

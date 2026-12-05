@@ -95,7 +95,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val notification = NotificationCompat.Builder(ctx, Mail42App.CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle("Big Thought: ${fresh.title}")
             .setContentText(fresh.detail)
             .setStyle(NotificationCompat.BigTextStyle().bigText(fresh.detail))
@@ -121,7 +121,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         )
         val text = if (count == 1) "Keine Panik. 1 neue Mail." else "Keine Panik. $count neue Mails."
         val notification = NotificationCompat.Builder(ctx, Mail42App.CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle("Mail42")
             .setContentText(text)
             .setContentIntent(open)

@@ -103,7 +103,7 @@ fun BigThoughtButton(model: AppModel, onBlack: Boolean = false, large: Boolean =
         val dark = P.dark || onBlack
         Box(
             Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { open() }
-                .padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 14.dp)
+                .padding(start = 22.dp, top = 8.dp, bottom = 8.dp, end = 14.dp)
                 .drawBehind { blackHoleMist(if (moving) spin else 40f, if (moving) breathe else 0.9f, dark) },
         ) {
             T("Big Thought", size = 17f, color = if (onBlack) Color.White.copy(alpha = 0.92f) else P.text, weight = FontWeight.SemiBold, maxLines = 1, spacing = 0.3.sp)

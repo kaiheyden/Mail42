@@ -175,21 +175,21 @@ public static class BigThoughtMist
         }
         var black = Microsoft.UI.Colors.Black;
         Oval(rx * 1.8, ry * 1.5, Ember.Radial((0, Ember.With(black, dark ? 0.65 : 0.08)), (0.55, Ember.With(black, dark ? 0.32 : 0.03)), (1, Ember.With(black, 0))));
-        var haze = Oval(rx * 2.2, ry * 1.8, Ember.Radial((0, Ember.With(Ember.Orange, 0.10 * k)), (0.5, Ember.With(Ember.Amber, 0.05 * k)), (1, Ember.With(Ember.Orange, 0))));
+        var haze = Oval(rx * 2.2, ry * 1.8, Ember.Radial((0, Ember.With(Ember.Orange, 0.06 * k)), (0.5, Ember.With(Ember.Amber, 0.03 * k)), (1, Ember.With(Ember.Orange, 0))));
 
         const int count = 14;
         var tilt = -8 * Math.PI / 180;
         var puffs = new (Ellipse Shape, TranslateTransform Move, double Size)[count];
         for (var i = 0; i < count; i++)
         {
-            var radius = height * (1.0 + 0.35 * ((i * 37) % 5) / 5.0);
+            var radius = height * (0.55 + 0.25 * ((i * 37) % 5) / 5.0);
             var color = (i % 3) switch { 0 => Ember.Orange, 1 => Ember.Amber, _ => Ember.DeepRed };
             var move = new TranslateTransform();
             var puff = new Ellipse
             {
                 Width = radius * 2,
                 Height = radius * 2,
-                Fill = Ember.Radial((0, Ember.With(color, 0.26 * k)), (1, Ember.With(color, 0))),
+                Fill = Ember.Radial((0, Ember.With(color, 0.12 * k)), (1, Ember.With(color, 0))),
                 RenderTransform = move,
             };
             Canvas.SetLeft(puff, cx - radius);

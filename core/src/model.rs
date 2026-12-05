@@ -1159,6 +1159,18 @@ pub struct AiAnswer {
     pub action_text: String,
 }
 
+/// KI-aufbereitete Fassung einer Mail zum Lesen; „Original“ zeigt die Mail unverändert.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct AiTidy {
+    /// Ein Satz zur Einordnung. Leer = keiner.
+    pub gist: String,
+    /// Der eigentliche Text, Absätze mit Leerzeile getrennt.
+    pub text: String,
+    /// „Claude“, „Eigene KI“, „Beispiel“ oder „gemerkt“.
+    pub source: String,
+    pub note: String,
+}
+
 /// Zugang zum Postfach-Server (MCP), über den Big Thought Mails suchen und lesen kann.
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct McpSetup {

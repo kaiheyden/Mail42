@@ -1117,6 +1117,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1206,6 +1208,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_ai_summary(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_ai_tidy(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2185,6 +2191,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ai_tidy(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_answer_invitation(
     );
 
@@ -2986,6 +2996,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ai_summary();
             if (checksum != 52643) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_summary` checksum `52643`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ai_tidy();
+            if (checksum != 41973) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_tidy` checksum `41973`, library returned `{checksum}`");
             }
         }
         {
@@ -4335,6 +4351,12 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     AiAnswer AiSummary(long @messageId);
     /// <summary>
+    /// Aufbereitete Fassung der Mail (Kai: wie in der Zentrale). Ein KI-Aufruf pro Mail, danach gemerkt.
+    /// Fehler (KI aus, nicht erreichbar) heißen für die App: einfach die normale Ansicht zeigen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    AiTidy AiTidy(long @messageId);
+    /// <summary>
     /// Antwortet auf die Einladung in dieser Mail: Der Termin kommt in den Kalender (oder verschwindet
     /// bei einer Absage), und der Einladende bekommt die Antwort als Mail.
     /// </summary>
@@ -5456,6 +5478,19 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeAiAnswer.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_ai_summary(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Aufbereitete Fassung der Mail (Kai: wie in der Zentrale). Ein KI-Aufruf pro Mail, danach gemerkt.
+    /// Fehler (KI aus, nicht erreichbar) heißen für die App: einfach die normale Ansicht zeigen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public AiTidy AiTidy(long @messageId) {
+        return CallWithPointer(thisPtr => FfiConverterTypeAiTidy.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_ai_tidy(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
 )));
     }
     
@@ -7885,6 +7920,65 @@ class FfiConverterTypeAiSetup: FfiConverterRustBuffer<AiSetup> {
             FfiConverterBoolean.INSTANCE.Write(value.@hasClaudeKey, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@ready, stream);
             FfiConverterString.INSTANCE.Write(value.@hint, stream);
+    }
+}
+
+
+
+/// <summary>
+/// KI-aufbereitete Fassung einer Mail zum Lesen; „Original“ zeigt die Mail unverändert.
+/// </summary>
+/// <param name="gist">
+/// Ein Satz zur Einordnung. Leer = keiner.
+/// </param>
+/// <param name="text">
+/// Der eigentliche Text, Absätze mit Leerzeile getrennt.
+/// </param>
+/// <param name="source">
+/// „Claude“, „Eigene KI“, „Beispiel“ oder „gemerkt“.
+/// </param>
+public record AiTidy (
+    /// <summary>
+    /// Ein Satz zur Einordnung. Leer = keiner.
+    /// </summary>
+    string @gist, 
+    /// <summary>
+    /// Der eigentliche Text, Absätze mit Leerzeile getrennt.
+    /// </summary>
+    string @text, 
+    /// <summary>
+    /// „Claude“, „Eigene KI“, „Beispiel“ oder „gemerkt“.
+    /// </summary>
+    string @source, 
+    string @note
+) {
+}
+
+class FfiConverterTypeAiTidy: FfiConverterRustBuffer<AiTidy> {
+    public static FfiConverterTypeAiTidy INSTANCE = new FfiConverterTypeAiTidy();
+
+    public override AiTidy Read(BigEndianStream stream) {
+        return new AiTidy(
+            @gist: FfiConverterString.INSTANCE.Read(stream),
+            @text: FfiConverterString.INSTANCE.Read(stream),
+            @source: FfiConverterString.INSTANCE.Read(stream),
+            @note: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(AiTidy value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@gist)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@text)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@source)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@note);
+    }
+
+    public override void Write(AiTidy value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@gist, stream);
+            FfiConverterString.INSTANCE.Write(value.@text, stream);
+            FfiConverterString.INSTANCE.Write(value.@source, stream);
+            FfiConverterString.INSTANCE.Write(value.@note, stream);
     }
 }
 

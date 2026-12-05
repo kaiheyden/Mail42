@@ -3929,6 +3929,25 @@ impl MailEngine {
         Ok(answer)
     }
 
+    /// Aufbereitete Fassung der Mail (Kai: wie in der Zentrale). Ein KI-Aufruf pro Mail, danach gemerkt.
+    /// Fehler (KI aus, nicht erreichbar) heißen für die App: einfach die normale Ansicht zeigen.
+    pub fn ai_tidy(&self, message_id: i64) -> Result<AiTidy> {
+        let key = format!("ai.tidy.{message_id}");
+        if let Some(raw) = self.store().setting(&key).filter(|t| !t.is_empty()) {
+            let (gist, text) = crate::ai::parse_tidy(&raw);
+            return Ok(AiTidy { gist, text, source: "gemerkt".into(), note: String::new() });
+        }
+        let answer = self.ask_ai(crate::ai::Task::Tidy, message_id)?;
+        let (gist, text) = crate::ai::parse_tidy(&answer.text);
+        if text.trim().is_empty() {
+            return Err(Mail42Error::InvalidInput("Die KI hat nichts Lesbares geliefert.".into()));
+        }
+        if answer.source != "Beispiel" {
+            self.store().set_setting(&key, &answer.text)?;
+        }
+        Ok(AiTidy { gist, text, source: answer.source, note: answer.note })
+    }
+
     /// Drei kurze Antwort-Bausteine zur Mail. Antippen öffnet die Antwort mit diesem Text.
     pub fn ai_reply_options(&self, message_id: i64) -> Result<Vec<ReplyOption>> {
         let key = format!("ai.opts.{message_id}");
@@ -5562,6 +5581,11 @@ impl MailEngine {
                 Task::Gist => format!(
                     "Beispiel: {who} und du klärt „{}“; mit einer verbundenen KI steht hier der Stand in einem Satz.",
                     row.subject.trim_start_matches("Re: ").trim_start_matches("AW: ")
+                ),
+                Task::Tidy => format!(
+                    "KURZ: Beispiel: {who} schreibt zu „{}“; mit einer verbundenen KI steht hier die Einordnung.\n---\n{}",
+                    row.subject,
+                    text.trim()
                 ),
                 Task::Options => r#"[{"label":"Bestätigen","text":"Hallo,\n\ndas passt so, vielen Dank. Ich bestätige [Termin].\n\nViele Grüße"},{"label":"Rückruf anbieten","text":"Hallo,\n\ndanke für die Nachricht. Ich rufe Sie dazu kurz an, wann passt es Ihnen am besten?\n\nViele Grüße"},{"label":"Angebot folgt","text":"Hallo,\n\nvielen Dank, das Angebot schicke ich Ihnen bis [Datum].\n\nViele Grüße"}]"#.to_string(),
             };

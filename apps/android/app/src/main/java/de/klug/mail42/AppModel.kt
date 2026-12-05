@@ -194,6 +194,7 @@ class AppModel : ViewModel() {
                 swipeLeft = runCatching { e.uiState("swipe_left") }.getOrDefault("").ifEmpty { "delete" }
                 previewLines = if (runCatching { e.uiState("preview_lines") }.getOrDefault("") == "2") 2 else 1
                 chips = e.listChips()
+                aiTidy = runCatching { e.uiState("ai_tidy") }.getOrDefault("") != "0"
                 when (options.density) {
                     "compact" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.COMPACT))
                     "medium" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.MEDIUM))
@@ -239,6 +240,13 @@ class AppModel : ViewModel() {
                 }
                 if (view == "message" && first != null) stack.add(Screen.Reader(first.id))
                 if (view == "compose") newMail()
+            }
+            "aufbereitet" -> {
+                // Bildschirmfoto: KI an (Beispielkonto antwortet ohne echte KI), Mail aufbereitet.
+                Core.call { e -> e.saveSettings(e.settings().copy(aiEnabled = true)) }
+                settings = Core.call { it.settings() }.getOrNull() ?: settings
+                stack.add(Screen.Mail)
+                rows.getOrNull(1)?.let { stack.add(Screen.Reader(it.id)) }
             }
             "team" -> {
                 // Beispiel für gemeinsame Postfächer: eine Mail in Arbeit, eine erledigt, Auswahl offen.
@@ -1276,6 +1284,15 @@ class AppModel : ViewModel() {
             aiAuto = Core.call { it.aiAuto() }.getOrDefault(false)
             if (on && !aiAuto) toast("Erst die KI einrichten, dann geht das automatisch")
         }
+    }
+
+    /** Mails beim Öffnen von der KI aufbereitet zeigen (Kai, in Pro abschaltbar; „Original“ zeigt sie unverändert). */
+    var aiTidy by mutableStateOf(true)
+        private set
+
+    fun changeAiTidy(on: Boolean) {
+        aiTidy = on
+        viewModelScope.launch { Core.quiet("KI") { it.setUiState("ai_tidy", if (on) "1" else "0") } }
     }
 
     fun forward(id: Long) {

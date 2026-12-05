@@ -54,6 +54,7 @@ shot liste-mittel --es view list --es theme light --es density medium
 shot liste-kompakt --es view list --es theme light --es density compact
 shot auswahl-kompakt --es view selection --es theme dark --es density compact
 WAIT=8 shot mail --es view message --es theme light
+WAIT=8 shot aufbereitet --es view aufbereitet --es theme light
 shot schreiben --es view compose --es theme light
 shot team --es view team --es theme light
 shot einstellungen --es view settings --es theme light

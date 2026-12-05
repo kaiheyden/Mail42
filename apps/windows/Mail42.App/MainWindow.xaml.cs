@@ -161,6 +161,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             CloseGame(); // sonst hielte das Spielfenster die App am Leben
+            StopPush();
             Notifier.Stop();
             try
             {
@@ -394,6 +395,7 @@ public sealed partial class MainWindow : Window
             Navigate(ThemeService.Settings.startOnHome || _introShown ? "home" : "all-inboxes");
             _started = true;
             _syncTimer.Start();
+            StartPush();
             _outboxTimer.Start(); // holt nach, was beim letzten Mal noch wartete
             _ = OfferUpdateAsync();
             await SyncAsync();
@@ -1895,6 +1897,7 @@ public sealed partial class MainWindow : Window
                 else if (Nav.Content == _mailView && _mailView != null) await _mailView.RefreshAsync();
             }
             if (!_syncFailed) _ = NotifySuggestionAsync();
+            if (!_syncFailed && report.newMessages == 0) _ = NotifyNewMailsAsync(0);
             if (!_syncFailed)
             {
                 if (report.newMessages > 0) await AnnounceNewMailsAsync(report.newMessages);
@@ -1948,17 +1951,132 @@ public sealed partial class MainWindow : Window
     {
         try
         {
+            // Der Kern merkt sich, bis wohin gemeldet wurde, und lässt Newsletter und „noreply“ weg (nur Wichtiges).
+            // Er wird immer gefragt, damit der Merker auch dann weiterläuft, wenn Mail42 gerade vorn ist.
+            var fresh = await AppCore.Run(e => e.MailsToNotify());
             if (_active || !ThemeService.Settings.notifications) return;
-            // Sehr viele auf einmal sind der erste Abgleich eines Kontos, keine Neuigkeit.
-            if (count > 25) return;
-            var fresh = (await AppCore.Run(e => e.Messages("all-inboxes", null))).Where(r => r.unread).Take((int)count).ToList();
-            if (fresh.Count == 0) return;
+            if (fresh.Count == 0 || fresh.Count > 25) return;
             if (fresh.Count == 1) Notifier.Show(fresh[0].sender, fresh[0].subject);
             else Notifier.Show($"{fresh.Count} neue Mails", string.Join(", ", fresh.Select(r => r.sender).Distinct().Take(4)));
         }
         catch (Exception ex)
         {
             Log.Write("Neue Mails melden: " + ex.Message);
+        }
+    }
+
+    // ---------- Push, Netzwechsel, Briefing ----------
+
+    private bool _pushRunning;
+    private bool _wasOnline = true;
+
+    /// <summary>
+    /// Push statt Abholen: Der Kern wartet per IMAP IDLE auf neue Mails und meldet sich sofort. Der Abgleich alle drei
+    /// Minuten bleibt als Netz darunter. Dazu: Kommt das Netz zurück, geht der Postausgang sofort raus.
+    /// </summary>
+    private void StartPush()
+    {
+        if (_pushRunning || LaunchOptions.Current.Demo) return;
+        _pushRunning = true;
+        Task.Run(async () =>
+        {
+            while (_pushRunning)
+            {
+                var hit = false;
+                try
+                {
+                    hit = AppCore.Engine.WaitForMail(240);
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("Push: " + ex.Message);
+                }
+                if (!_pushRunning) break;
+                if (hit) DispatcherQueue.TryEnqueue(() => _ = SyncAsync());
+                // Ohne Konto oder nach einem Treffer kurz Luft holen, damit nichts im Kreis läuft.
+                await Task.Delay(hit ? 3000 : 20000);
+            }
+        });
+        try
+        {
+            Windows.Networking.Connectivity.NetworkInformation.NetworkStatusChanged += OnNetworkChanged;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Netzwechsel: " + ex.Message);
+        }
+        var briefing = DispatcherQueue.CreateTimer();
+        briefing.Interval = TimeSpan.FromMinutes(1);
+        briefing.Tick += (_, _) => _ = BriefingAsync();
+        briefing.Start();
+        _ = BriefingAsync();
+    }
+
+    private void StopPush()
+    {
+        _pushRunning = false;
+        try
+        {
+            Windows.Networking.Connectivity.NetworkInformation.NetworkStatusChanged -= OnNetworkChanged;
+            AppCore.Engine.StopWaiting();
+        }
+        catch
+        {
+            // beim Beenden egal
+        }
+    }
+
+    private void OnNetworkChanged(object? sender)
+    {
+        var online = false;
+        try
+        {
+            online = Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile()?.GetNetworkConnectivityLevel()
+                == Windows.Networking.Connectivity.NetworkConnectivityLevel.InternetAccess;
+        }
+        catch
+        {
+            return;
+        }
+        var back = online && !_wasOnline;
+        _wasOnline = online;
+        if (!back) return;
+        DispatcherQueue.TryEnqueue(async () =>
+        {
+            try
+            {
+                await AppCore.Run(e => e.NetworkBack());
+                _outboxTimer.Start();
+                await SendDueAsync();
+                await SyncAsync();
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Netz zurück: " + ex.Message);
+            }
+        });
+    }
+
+    /// <summary>
+    /// Morgenbriefing von Big Thought: ab 7:30 Uhr einmal am Tag eine ruhige Windows-Meldung, was heute ansteht
+    /// (nach festen Regeln, ohne KI). Abschaltbar in den Einstellungen (UiState „briefing“).
+    /// </summary>
+    private async Task BriefingAsync()
+    {
+        try
+        {
+            var now = DateTime.Now;
+            if (now.TimeOfDay < new TimeSpan(7, 30, 0) || now.Hour >= 12) return;
+            var today = now.ToString("yyyy-MM-dd");
+            if (AppCore.Engine.UiState("briefing") == "0" || AppCore.Engine.UiState("briefing_day") == today) return;
+            AppCore.Engine.SetUiState("briefing_day", today);
+            var text = await AppCore.Run(e => e.MorningBriefing());
+            if (text.Length == 0 || !ThemeService.Settings.notifications) return;
+            Notifier.Show("Big Thought", text);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Briefing: " + ex.Message);
         }
     }
 

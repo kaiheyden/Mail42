@@ -125,6 +125,9 @@
                     <ToggleSwitch x:Name="SuggestionsToggle" AutomationProperties.AutomationId="SuggestionsToggle" AutomationProperties.Name="Vorschläge von Big Thought"
                                   Header="Vorschläge von Big Thought (Termine aus Mails und offene Antworten auf der Startseite; nach festen Regeln, ohne KI)"
                                   OffContent="Aus" OnContent="Ein" Toggled="Suggestions_Toggled" />
+                    <ToggleSwitch x:Name="BriefingToggle" AutomationProperties.AutomationId="BriefingToggle" AutomationProperties.Name="Morgenbriefing"
+                                  Header="Morgenbriefing von Big Thought (ab 7:30 Uhr eine Meldung, was heute ansteht; nach festen Regeln, ohne KI)"
+                                  OffContent="Aus" OnContent="Ein" Toggled="Briefing_Toggled" />
                     <ToggleSwitch x:Name="AiToggle" Header="KI-Funktionen" OffContent="Aus" OnContent="Ein" Toggled="Toggle_Changed" />
                     <ToggleSwitch x:Name="AiAutoToggle" AutomationProperties.AutomationId="AiAutoToggle" AutomationProperties.Name="KI liest von selbst mit"
                                   Header="KI liest von selbst mit (über langen Verläufen „Worum geht's“ in einem Satz und drei Antwort-Bausteine unter jeder Mail; mit eigener KI an, mit Claude kostet es je Mail)"

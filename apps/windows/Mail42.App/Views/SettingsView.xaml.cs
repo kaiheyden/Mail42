@@ -45,6 +45,7 @@ public sealed partial class SettingsView : UserControl
         FunModeToggle.IsOn = Ui.Playful;
         SuggestionsToggle.IsOn = AppCore.Engine.UiState("bt_suggestions") != "0";
         AiAutoToggle.IsOn = AppCore.Engine.AiAuto();
+        BriefingToggle.IsOn = AppCore.Engine.UiState("briefing") != "0";
         HeaderAddressesToggle.IsOn = AppCore.Engine.UiState("header_addresses") == "1";
         ShowMcpSetup(AppCore.Engine.McpSetup(), string.Empty);
         VoiceToggle.IsOn = Voice.On;
@@ -832,6 +833,12 @@ public sealed partial class SettingsView : UserControl
             AiAutoToggle.IsOn = false;
             _loading = false;
         }
+    }
+
+    private void Briefing_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        AppCore.Engine.SetUiState("briefing", BriefingToggle.IsOn ? "1" : "0");
     }
 
     // ---------- Stimme von Big Thought ----------

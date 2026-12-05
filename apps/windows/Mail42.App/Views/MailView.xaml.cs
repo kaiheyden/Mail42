@@ -270,6 +270,7 @@ public sealed partial class MailView : UserControl
             }
             groups[^1].Add(item);
         }
+        PreloadSoon();
         _restoring = true;
         try
         {
@@ -681,6 +682,40 @@ public sealed partial class MailView : UserControl
         ChipEdit.Background = Ui.Brush(colors.list);
         ChipEdit.BorderBrush = Ui.Brush(colors.separator);
         ChipEdit.Foreground = Ui.Brush(colors.textSecondary);
+    }
+
+    // ---------- Vorladen ----------
+
+    private readonly HashSet<long> _preloaded = new();
+    private int _preloadRound;
+
+    /// <summary>
+    /// Die obersten 20 Mails leise vorbereiten (Inhalt holen und aufbereiten), damit das Öffnen sofort geht.
+    /// Jede Mail nur einmal; ein neuer Listenstand löst den alten Durchlauf ab.
+    /// </summary>
+    private void PreloadSoon()
+    {
+        var ids = _items.Take(20).Select(i => i.Id).Where(id => !_preloaded.Contains(id)).ToList();
+        if (ids.Count == 0) return;
+        var round = ++_preloadRound;
+        var dark = ActualTheme == ElementTheme.Dark;
+        foreach (var id in ids) _preloaded.Add(id);
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(600);
+            foreach (var id in ids)
+            {
+                if (round != _preloadRound) return;
+                try
+                {
+                    AppCore.Engine.Message(id, dark);
+                }
+                catch
+                {
+                    // Vorladen ist nur Komfort: Beim Öffnen wird ohnehin noch einmal geladen.
+                }
+            }
+        });
     }
 
     // ---------- Frei bestimmbare Filter über der Liste ----------

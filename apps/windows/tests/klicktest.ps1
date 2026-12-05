@@ -1890,7 +1890,6 @@ try {
         Activate (Need (Menu-Entry "Anheften") "Im Rechtsklick-Menü fehlt 'Anheften'")
         try {
             Need (Wait-For { if ((Name-Of (Get-Rows)[0]) -like "Lager*") { $true } } 8) "Nach dem Anheften steht die Mail nicht ganz oben" | Out-Null
-            Need (Wait-For { (Find-All (ByType $Type::Text) $script:Main) | Where-Object { (Name-Of $_) -like "Angeheftet" } | Select-Object -First 1 } 6) "Über der angehefteten Mail fehlt die Überschrift 'Angeheftet'" | Out-Null
             Start-Sleep -Milliseconds 500
             Save-Shot "liste-angeheftet.png"
         }

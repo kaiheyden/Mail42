@@ -1126,6 +1126,8 @@ pub struct McpSetup {
     pub url: String,
     /// Ob ein Zugangsschlüssel gespeichert ist (der Schlüssel selbst verlässt den Kern nie).
     pub has_token: bool,
+    /// Ob Mail42 über die Anmeldung im Browser beim Server angemeldet ist.
+    pub signed_in: bool,
 }
 
 /// Ein OpenPGP-Schlüssel, wie ihn die Einstellungen zeigen.

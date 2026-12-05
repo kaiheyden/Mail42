@@ -17,7 +17,7 @@ use crate::error::{Mail42Error, Result};
 pub(crate) const URL_SETTING: &str = "mcp_url";
 /// Schlüsselbund-Platz für den Zugangsschlüssel des Postfach-Servers.
 pub(crate) const SECRET_ID: i64 = -1_000_000_045;
-const PROTOCOL_VERSION: &str = "2025-06-18";
+pub(crate) const PROTOCOL_VERSION: &str = "2025-06-18";
 /// So viel Text eines Werkzeug-Ergebnisses geht höchstens an die KI.
 const MAX_RESULT_CHARS: usize = 40_000;
 

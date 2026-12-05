@@ -27,6 +27,7 @@ mod game;
 mod home;
 mod imap_sync;
 mod mcp;
+mod mcp_auth;
 mod mime;
 mod model;
 mod oauth;

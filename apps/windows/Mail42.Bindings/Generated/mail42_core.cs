@@ -1089,6 +1089,14 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1378,6 +1386,22 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_mcp_setup(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_mcp_sign_in_begin(IntPtr @ptr,RustBuffer @url,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_mcp_sign_in_cancel(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_mcp_sign_in_finish(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_mcp_sign_out(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2301,6 +2325,22 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_mcp_sign_in_begin(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_mcp_sign_in_cancel(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_mcp_sign_in_finish(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_mcp_sign_out(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_message(
     );
 
@@ -3146,6 +3186,30 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_mcp_setup();
             if (checksum != 41604) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_mcp_setup` checksum `41604`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_mcp_sign_in_begin();
+            if (checksum != 57001) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_mcp_sign_in_begin` checksum `57001`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_mcp_sign_in_cancel();
+            if (checksum != 8350) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_mcp_sign_in_cancel` checksum `8350`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_mcp_sign_in_finish();
+            if (checksum != 1854) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_mcp_sign_in_finish` checksum `1854`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_mcp_sign_out();
+            if (checksum != 21895) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_mcp_sign_out` checksum `21895`, library returned `{checksum}`");
             }
         }
         {
@@ -4354,6 +4418,23 @@ public interface IMailEngine {
     /// Adresse des Postfach-Servers (MCP) und ob ein Schlüssel gespeichert ist.
     /// </summary>
     McpSetup McpSetup();
+    /// <summary>
+    /// Anmeldung beim Postfach-Server im Browser beginnen (für Server, die das verlangen, wie der eigene
+    /// Firmenserver). Speichert die Adresse und liefert die Seite, die die App im Browser öffnet. Danach
+    /// `mcp_sign_in_finish` aufrufen (im Hintergrund, es wartet auf den Browser).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string McpSignInBegin(string @url);
+    void McpSignInCancel();
+    /// <summary>
+    /// Wartet (bis zu 5 Minuten) auf die Anmeldung im Browser und speichert sie sicher auf dem Gerät.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    McpSetup McpSignInFinish();
+    /// <summary>
+    /// Abmelden: die gespeicherte Anmeldung vom Gerät löschen.
+    /// </summary>
+    McpSetup McpSignOut();
     /// <summary>
     /// Öffnet eine Nachricht. Große Mails werden bei Bedarf vom Server nachgeladen.
     /// </summary>
@@ -5766,6 +5847,52 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeMcpSetup.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_mcp_setup(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Anmeldung beim Postfach-Server im Browser beginnen (für Server, die das verlangen, wie der eigene
+    /// Firmenserver). Speichert die Adresse und liefert die Seite, die die App im Browser öffnet. Danach
+    /// `mcp_sign_in_finish` aufrufen (im Hintergrund, es wartet auf den Browser).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string McpSignInBegin(string @url) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_mcp_sign_in_begin(thisPtr, FfiConverterString.INSTANCE.Lower(@url), ref _status)
+)));
+    }
+    
+    
+    public void McpSignInCancel() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_mcp_sign_in_cancel(thisPtr,  ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Wartet (bis zu 5 Minuten) auf die Anmeldung im Browser und speichert sie sicher auf dem Gerät.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public McpSetup McpSignInFinish() {
+        return CallWithPointer(thisPtr => FfiConverterTypeMcpSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_mcp_sign_in_finish(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Abmelden: die gespeicherte Anmeldung vom Gerät löschen.
+    /// </summary>
+    public McpSetup McpSignOut() {
+        return CallWithPointer(thisPtr => FfiConverterTypeMcpSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_mcp_sign_out(thisPtr,  ref _status)
 )));
     }
     
@@ -10383,6 +10510,9 @@ class FfiConverterTypeLaterOption: FfiConverterRustBuffer<LaterOption> {
 /// <param name="has_token">
 /// Ob ein Zugangsschlüssel gespeichert ist (der Schlüssel selbst verlässt den Kern nie).
 /// </param>
+/// <param name="signed_in">
+/// Ob Mail42 über die Anmeldung im Browser beim Server angemeldet ist.
+/// </param>
 public record McpSetup (
     /// <summary>
     /// Adresse des Servers, leer = nicht eingerichtet.
@@ -10391,7 +10521,11 @@ public record McpSetup (
     /// <summary>
     /// Ob ein Zugangsschlüssel gespeichert ist (der Schlüssel selbst verlässt den Kern nie).
     /// </summary>
-    bool @hasToken
+    bool @hasToken, 
+    /// <summary>
+    /// Ob Mail42 über die Anmeldung im Browser beim Server angemeldet ist.
+    /// </summary>
+    bool @signedIn
 ) {
 }
 
@@ -10401,19 +10535,22 @@ class FfiConverterTypeMcpSetup: FfiConverterRustBuffer<McpSetup> {
     public override McpSetup Read(BigEndianStream stream) {
         return new McpSetup(
             @url: FfiConverterString.INSTANCE.Read(stream),
-            @hasToken: FfiConverterBoolean.INSTANCE.Read(stream)
+            @hasToken: FfiConverterBoolean.INSTANCE.Read(stream),
+            @signedIn: FfiConverterBoolean.INSTANCE.Read(stream)
         );
     }
 
     public override int AllocationSize(McpSetup value) {
         return 0
             + FfiConverterString.INSTANCE.AllocationSize(value.@url)
-            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@hasToken);
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@hasToken)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@signedIn);
     }
 
     public override void Write(McpSetup value, BigEndianStream stream) {
             FfiConverterString.INSTANCE.Write(value.@url, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@hasToken, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@signedIn, stream);
     }
 }
 

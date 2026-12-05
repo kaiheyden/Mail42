@@ -121,14 +121,14 @@ pub(crate) struct Tokens {
     pub expires_in: u64,
 }
 
-fn random_token(bytes: usize) -> Result<String> {
+pub(crate) fn random_token(bytes: usize) -> Result<String> {
     let mut buf = vec![0u8; bytes];
     getrandom::getrandom(&mut buf)
         .map_err(|e| Mail42Error::Credentials(format!("Kein Zufall verfügbar ({e})")))?;
     Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(buf))
 }
 
-fn challenge(verifier: &str) -> String {
+pub(crate) fn challenge(verifier: &str) -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
 }
 
@@ -269,13 +269,44 @@ div{{background:#fff;border-radius:16px;padding:40px 48px;max-width:420px;box-sh
 
 /// Wartet auf die Antwort aus dem Browser und tauscht sie gegen die Schlüssel.
 pub(crate) fn finish(pending: Pending, timeout: Duration) -> Result<Tokens> {
+    let p = &pending;
+    let tokens = wait_for_code(&p.listener, &p.state, &p.cancelled, timeout, |code| {
+        token_request(
+            &p.endpoints.token,
+            &[
+                ("grant_type", "authorization_code"),
+                ("code", code),
+                ("redirect_uri", &p.redirect),
+                ("client_id", p.app.id.trim()),
+                ("code_verifier", &p.verifier),
+            ],
+            &p.app.secret,
+        )
+    })?;
+    if tokens.refresh.is_none() {
+        return Err(Mail42Error::Authentication(
+            "Der Anbieter hat keinen dauerhaften Schlüssel mitgegeben. Bitte die Einrichtung der Anmeldung prüfen.".into(),
+        ));
+    }
+    Ok(tokens)
+}
+
+/// Wartet auf die Weiterleitung aus dem Browser (nur die mit dem passenden `state` zählt), tauscht den
+/// Code mit `exchange` und zeigt im Browser eine kurze Seite, ob es geklappt hat.
+pub(crate) fn wait_for_code(
+    listener: &TcpListener,
+    state: &str,
+    cancelled: &AtomicBool,
+    timeout: Duration,
+    exchange: impl FnOnce(&str) -> Result<Tokens>,
+) -> Result<Tokens> {
+    let mut exchange = Some(exchange);
     let deadline = Instant::now() + timeout;
-    pending
-        .listener
+    listener
         .set_nonblocking(true)
         .map_err(|e| Mail42Error::Connection(e.to_string()))?;
     loop {
-        if pending.cancelled.load(Ordering::Relaxed) {
+        if cancelled.load(Ordering::Relaxed) {
             return Err(Mail42Error::Authentication(
                 "Die Anmeldung wurde abgebrochen.".into(),
             ));
@@ -285,7 +316,7 @@ pub(crate) fn finish(pending: Pending, timeout: Duration) -> Result<Tokens> {
                 "Die Anmeldung im Browser wurde nicht abgeschlossen.".into(),
             ));
         }
-        let mut stream = match pending.listener.accept() {
+        let mut stream = match listener.accept() {
             Ok((stream, _)) => stream,
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                 std::thread::sleep(Duration::from_millis(150));
@@ -313,7 +344,7 @@ pub(crate) fn finish(pending: Pending, timeout: Duration) -> Result<Tokens> {
             continue;
         }
         // Nur die Antwort auf genau diese Anmeldung zählt.
-        if params.get("state") != Some(&pending.state) {
+        if params.get("state") != Some(&state.to_string()) {
             let _ = stream.write_all(
                 answer_page(false, "Diese Antwort gehört nicht zur laufenden Anmeldung.")
                     .as_bytes(),
@@ -339,17 +370,7 @@ pub(crate) fn finish(pending: Pending, timeout: Duration) -> Result<Tokens> {
             }));
         }
         let code = params.get("code").cloned().unwrap_or_default();
-        let result = token_request(
-            &pending.endpoints.token,
-            &[
-                ("grant_type", "authorization_code"),
-                ("code", &code),
-                ("redirect_uri", &pending.redirect),
-                ("client_id", pending.app.id.trim()),
-                ("code_verifier", &pending.verifier),
-            ],
-            &pending.app.secret,
-        );
+        let result = (exchange.take().expect("nur einmal"))(&code);
         let page = match &result {
             Ok(_) => answer_page(
                 true,
@@ -362,13 +383,7 @@ pub(crate) fn finish(pending: Pending, timeout: Duration) -> Result<Tokens> {
         };
         let _ = stream.write_all(page.as_bytes());
         let _ = stream.flush();
-        let tokens = result?;
-        if tokens.refresh.is_none() {
-            return Err(Mail42Error::Authentication(
-                "Der Anbieter hat keinen dauerhaften Schlüssel mitgegeben. Bitte die Einrichtung der Anmeldung prüfen.".into(),
-            ));
-        }
-        return Ok(tokens);
+        return result;
     }
 }
 
@@ -398,7 +413,7 @@ fn agent() -> Result<ureq::Agent> {
         .build())
 }
 
-fn token_request(url: &str, form: &[(&str, &str)], secret: &str) -> Result<Tokens> {
+pub(crate) fn token_request(url: &str, form: &[(&str, &str)], secret: &str) -> Result<Tokens> {
     let mut body: Vec<(&str, &str)> = form.to_vec();
     if !secret.trim().is_empty() {
         body.push(("client_secret", secret.trim()));

@@ -581,27 +581,55 @@ private fun VoiceSetupRows(model: AppModel) {
 private fun McpSetupRows(model: AppModel) {
     val p = P
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var setup by remember { mutableStateOf<de.klug.mail42.core.McpSetup?>(null) }
     var url by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) { Core.call { it.mcpSetup() }.onSuccess { setup = it; url = it.url } }
+    var signingIn by remember { mutableStateOf(false) }
+    var withKey by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { Core.call { it.mcpSetup() }.onSuccess { setup = it; url = it.url; withKey = it.hasToken } }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (signingIn) Thread { runCatching { Core.e.mcpSignInCancel() } }.start() } }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         T("Postfach für Big Thought", size = 15.5f, weight = FontWeight.SemiBold)
         T("Über euren Postfach-Server (MCP) kann Big Thought Mails suchen, lesen und Entwürfe anlegen. Senden, Löschen und Verschieben fragt Big Thought immer vorher.", size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
         Labeled("Adresse des Postfach-Servers (https://…)", url, KeyboardType.Uri) { url = it.trim() }
-        Labeled(if (setup?.hasToken == true) "Zugangsschlüssel (gespeichert, neu eintragen zum Ändern)" else "Zugangsschlüssel", token, secret = true) { token = it.trim() }
+        val s = setup
+        if (s?.signedIn == true && s.url == url) {
+            T("Angemeldet. Big Thought kann ins Postfach schauen.", size = 13f, color = p.text2, modifier = Modifier.padding(bottom = 4.dp))
+        }
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            T("Speichern", size = 15f, color = p.link, weight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
-                scope.launch {
-                    Core.call { it.setMcpSetup(url, token) }
-                        .onSuccess { setup = it; token = ""; status = if (it.url.isEmpty()) "Postfach-Zugriff ist aus." else "Gespeichert." }
-                        .onFailure { status = it.message ?: "Ließ sich nicht speichern" }
-                }
-            }.padding(vertical = 6.dp))
+            if (s?.signedIn == true && s.url == url) {
+                T("Abmelden", size = 15f, color = p.link, weight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                    scope.launch { Core.call { it.mcpSignOut() }.onSuccess { setup = it; status = "Abgemeldet." } }
+                }.padding(vertical = 6.dp))
+            } else if (!signingIn) {
+                // Anmelden im Browser: Adresse eintragen, tippen, im Browser anmelden, fertig.
+                T("Anmelden", size = 15f, color = p.link, weight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                    status = "Frage den Server …"
+                    scope.launch {
+                        Core.call { it.mcpSignInBegin(url) }.onSuccess { page ->
+                            signingIn = true
+                            status = "Bitte im Browser anmelden. Danach geht es hier von selbst weiter."
+                            runCatching {
+                                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(page)))
+                            }
+                            Core.call { it.mcpSignInFinish() }
+                                .onSuccess { setup = it; token = ""; withKey = false; status = "Angemeldet. Big Thought ist verbunden." }
+                                .onFailure { status = it.message ?: "Anmeldung nicht abgeschlossen" }
+                            signingIn = false
+                        }.onFailure { status = it.message ?: "Anmeldung kann nicht starten" }
+                    }
+                }.padding(vertical = 6.dp))
+            } else {
+                T("Abbrechen", size = 15f, color = p.link, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                    Thread { runCatching { Core.e.mcpSignInCancel() } }.start()
+                }.padding(vertical = 6.dp))
+            }
             T("Verbindung prüfen", size = 15f, color = p.link, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
                 status = "Prüfe …"
                 scope.launch {
+                    if (url != setup?.url) Core.call { it.setMcpSetup(url, "") }.onSuccess { setup = it }
                     Core.call { it.mcpCheck() }
                         .onSuccess { status = it }
                         .onFailure { status = it.message ?: "Keine Verbindung" }
@@ -609,6 +637,19 @@ private fun McpSetupRows(model: AppModel) {
             }.padding(vertical = 6.dp))
         }
         if (status.isNotEmpty()) T(status, size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 4.dp))
+        // Für Server ohne Anmeldung im Browser: fester Zugangsschlüssel.
+        T(if (withKey) "Fester Zugangsschlüssel" else "Stattdessen festen Zugangsschlüssel verwenden", size = 13.5f, color = if (withKey) p.text else p.link,
+            modifier = Modifier.padding(top = 12.dp).clip(RoundedCornerShape(8.dp)).clickable { withKey = !withKey }.padding(vertical = 6.dp))
+        if (withKey) {
+            Labeled(if (setup?.hasToken == true) "Zugangsschlüssel (gespeichert, neu eintragen zum Ändern)" else "Zugangsschlüssel", token, secret = true) { token = it.trim() }
+            T("Speichern", size = 15f, color = p.link, weight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                scope.launch {
+                    Core.call { it.setMcpSetup(url, token) }
+                        .onSuccess { setup = it; token = ""; status = if (it.url.isEmpty()) "Postfach-Zugriff ist aus." else "Gespeichert." }
+                        .onFailure { status = it.message ?: "Ließ sich nicht speichern" }
+                }
+            }.padding(vertical = 6.dp))
+        }
     }
 }
 

@@ -2,10 +2,15 @@ name: iPhone
 
 # Baut die iPhone-App (SwiftUI über dem gemeinsamen Rust-Kern), macht Bildschirmfotos im Simulator
 # und lädt sie, sobald die App-Store-Connect-Schlüssel als Secrets hinterlegt sind, zu TestFlight hoch.
-# Mac-Minuten sind teuer, deshalb nur von Hand: Actions › iPhone › „Run workflow“
-# oder `gh api -X POST repos/<repo>/actions/workflows/ios.yml/dispatches -f ref=<zweig>`. Änderungen gebündelt bauen.
+# Von Hand: Actions › iPhone › „Run workflow“ oder `gh api -X POST repos/<repo>/actions/workflows/ios.yml/dispatches -f ref=<zweig>`. Änderungen gebündelt bauen.
 # Anleitung: docs/IOS.md
 on:
+  # Läuft bei Pushes, die die iPhone-App betreffen (Änderungen daher gebündelt pushen), und von Hand.
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - 'apps/ios/**'
+      - '.github/workflows/ios.yml'
   workflow_dispatch:
     inputs:
       testflight:

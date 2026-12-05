@@ -30,6 +30,8 @@ struct SettingsView: View {
     @State private var mcpToken = ""
     @State private var mcpHint = ""
     @State private var mcpBusy = false
+    @State private var mcpSigningIn = false
+    @State private var mcpWithKey = false
     @State private var btSuggestions = AppCore.engine.uiState(key: "bt_suggestions") != "0"
     @State private var pro = AppCore.engine.uiState(key: "settings_pro") == "1"
     /// Stimme von Big Thought (nur Pro): Gerät, OpenAI oder ElevenLabs.
@@ -65,7 +67,7 @@ struct SettingsView: View {
                         withAnimation(.easeOut(duration: 0.15)) { pro = on }
                         Task { await AppCore.quiet("Pro-Einstellungen") { try $0.setUiState(key: "settings_pro", value: on ? "1" : "0") } }
                     }))
-                    .toggleStyle(.switch).labelsHidden()
+                    .toggleStyle(SlimSwitchStyle()).labelsHidden()
                 }
                 .padding(EdgeInsets(top: 16, leading: 20, bottom: 16, trailing: 20))
                 .background(RoundedRectangle(cornerRadius: 12).fill(p.surface))
@@ -109,9 +111,9 @@ struct SettingsView: View {
                            Binding(get: { app.playful }, set: { on in if on != app.playful { app.togglePlayful() } }), p)
                     toggle("Mailketten als Chat (Antworten hin und her als Sprechblasen; gesendet wird eine normale Mail)",
                            Binding(get: { app.chatView }, set: { app.setChatView($0) }), p)
-                    toggle("Adressen im Mailkopf", Binding(get: { app.headerAddresses }, set: { app.setHeaderAddresses($0) }), p)
-                    note("Aus = nur Namen. Ein Klick auf den Absender zeigt die Adressen trotzdem.", p)
                     if pro {
+                    toggle("Firmenlogos der Absender (BIMI): nur bei Mails, die der Mailserver als echt bestätigt hat. Fragt dafür das Logo im Netz ab",
+                           Binding(get: { app.senderLogos }, set: { app.setSenderLogos($0) }), p)
                     toggle("Nach dem Start die Startseite zeigen", bind(\.startOnHome), p)
                     toggle("Beim Start das kurze 42-Intro zeigen", bind(\.showIntro), p)
                     field("Bedenkzeit nach „Senden“ (so lange lässt sich das Senden zurücknehmen)", p) {
@@ -224,16 +226,41 @@ struct SettingsView: View {
                         field("Adresse des Servers", p) {
                             TextField("https://…/mcp", text: $mcpUrl).textFieldStyle(.roundedBorder).frame(width: 460)
                         }
-                        field("Zugangsschlüssel", p) {
-                            SecureField(mcpSetup?.hasToken == true ? "Hinterlegt (leer lassen = unverändert)" : "", text: $mcpToken)
-                                .textFieldStyle(.roundedBorder).frame(width: 460)
+                        let signedIn = mcpSetup?.signedIn == true && mcpSetup?.url == mcpUrl.trimmingCharacters(in: .whitespaces)
+                        if signedIn {
+                            note("Angemeldet. Big Thought kann ins Postfach schauen.", p)
                         }
                         HStack(spacing: 12) {
-                            Button("Speichern") { Task { await saveMcp() } }.buttonStyle(SoftButtonStyle(palette: p))
+                            if signedIn {
+                                Button("Abmelden") {
+                                    Task {
+                                        mcpSetup = await AppCore.quiet("Abmelden") { $0.mcpSignOut() }
+                                        mcpHint = "Abgemeldet."
+                                    }
+                                }.buttonStyle(SoftButtonStyle(palette: p))
+                            } else if !mcpSigningIn {
+                                // Anmelden im Browser: Adresse eintragen, klicken, im Browser anmelden, fertig.
+                                Button("Im Browser anmelden") { Task { await signInMcp() } }.buttonStyle(SoftButtonStyle(palette: p))
+                                    .disabled(mcpUrl.trimmingCharacters(in: .whitespaces).isEmpty)
+                            } else {
+                                Button("Abbrechen") { Task.detached { AppCore.engine.mcpSignInCancel() } }.buttonStyle(SoftButtonStyle(palette: p))
+                            }
                             Button("Verbindung prüfen") { Task { await checkMcp() } }.buttonStyle(SoftButtonStyle(palette: p))
-                                .disabled(mcpBusy || (mcpSetup?.url ?? "").isEmpty)
-                            if mcpBusy { ProgressView().controlSize(.small) }
+                                .disabled(mcpBusy || mcpUrl.trimmingCharacters(in: .whitespaces).isEmpty)
+                            if mcpBusy || mcpSigningIn { ProgressView().controlSize(.small) }
                             Text(mcpHint).font(Fonts.ui(12)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                        // Für Server ohne Anmeldung im Browser: fester Zugangsschlüssel.
+                        Button(mcpWithKey ? "Fester Zugangsschlüssel" : "Stattdessen festen Zugangsschlüssel verwenden") {
+                            withAnimation(.easeOut(duration: 0.15)) { mcpWithKey.toggle() }
+                        }
+                        .buttonStyle(.plain).font(Fonts.ui(12.5)).foregroundColor(mcpWithKey ? p.textPrimary : p.link)
+                        if mcpWithKey {
+                            field("Zugangsschlüssel", p) {
+                                SecureField(mcpSetup?.hasToken == true ? "Hinterlegt (leer lassen = unverändert)" : "", text: $mcpToken)
+                                    .textFieldStyle(.roundedBorder).frame(width: 460)
+                            }
+                            Button("Speichern") { Task { await saveMcp() } }.buttonStyle(SoftButtonStyle(palette: p))
                         }
                     }
                     note("Oben rechts unter „KI“ fasst Mail42 die offene Mail zusammen oder schlägt eine Antwort vor. Nur diese eine Mail geht dafür an die gewählte KI, und nur, wenn du es anstößt. Mit der eigenen KI bleibt alles im Haus. Den Eingang sortiert Mail42 nach festen Regeln auf diesem Gerät. Ist die KI aus, verlässt keine Mail das Gerät.", p)
@@ -390,6 +417,7 @@ struct SettingsView: View {
             showAiSetup(AppCore.engine.aiSetup())
             let mcp = AppCore.engine.mcpSetup()
             mcpSetup = mcp
+            mcpWithKey = mcp.hasToken
             mcpUrl = mcp.url
             oauth = AppCore.engine.oauthSetups()
             let s = AppCore.engine.undoSendSeconds()
@@ -442,9 +470,34 @@ struct SettingsView: View {
         }
     }
 
+    private func signInMcp() async {
+        let url = mcpUrl.trimmingCharacters(in: .whitespaces)
+        mcpHint = "Frage den Server …"
+        do {
+            let page = try await AppCore.run { try $0.mcpSignInBegin(url: url) }
+            mcpSigningIn = true
+            mcpHint = "Bitte im Browser anmelden. Danach geht es hier von selbst weiter."
+            if let link = URL(string: page) { NSWorkspace.shared.open(link) }
+            do {
+                let setup = try await AppCore.run { try $0.mcpSignInFinish() }
+                mcpSetup = setup
+                mcpToken = ""
+                mcpWithKey = false
+                mcpHint = "Angemeldet. Big Thought ist verbunden."
+            } catch {
+                mcpHint = error.text
+            }
+            mcpSigningIn = false
+        } catch {
+            mcpHint = error.text
+        }
+    }
+
     private func checkMcp() async {
         mcpBusy = true
         defer { mcpBusy = false }
+        let url = mcpUrl.trimmingCharacters(in: .whitespaces)
+        if url != mcpSetup?.url, let setup = try? await AppCore.run({ try $0.setMcpSetup(url: url, token: "") }) { mcpSetup = setup }
         do {
             mcpHint = try await AppCore.run { try $0.mcpCheck() }
         } catch {
@@ -552,7 +605,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(header).font(Fonts.ui(13)).foregroundColor(p.textPrimary)
             HStack(spacing: 10) {
-                Toggle("", isOn: value).toggleStyle(.switch).labelsHidden()
+                Toggle("", isOn: value).toggleStyle(SlimSwitchStyle()).labelsHidden()
                 Text(value.wrappedValue ? "Ein" : "Aus").font(Fonts.ui(13)).foregroundColor(p.textSecondary)
             }
         }

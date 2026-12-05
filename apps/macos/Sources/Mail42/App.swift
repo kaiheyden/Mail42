@@ -110,7 +110,7 @@ private struct Mail42Commands: Commands {
             Button("In allen Konten suchen") { run { $0.focusSearch += 1 } }.keyboardShortcut("k", modifiers: .command)
         }
         CommandMenu("Postfach") {
-            Button("Neue Mails abrufen") { run { app in Task { await app.sync() } } }.keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("Neue Mails abrufen") { run { app in Task { await app.sync(manual: true) } } }.keyboardShortcut("n", modifiers: [.command, .shift])
             Divider()
             Button("Startseite") { run { $0.navigate("home") } }.keyboardShortcut("1", modifiers: .command)
             Button("Alle Eingänge") { run { $0.navigate("all-inboxes") } }.keyboardShortcut("2", modifiers: .command)

@@ -268,7 +268,7 @@ struct MailListView: View {
                     .foregroundColor(p.textSecondary).lineLimit(1)
                 Spacer(minLength: 0)
                 IconButton(icon: "arrow.clockwise", tip: "Neue Mails abrufen (⇧⌘N)", palette: p) {
-                    Task { await app.sync() }
+                    Task { await app.sync(manual: true) }
                 }
                 .disabled(model.busy)
                 Menu {
@@ -304,7 +304,7 @@ struct MailListView: View {
                         chip("Fokus", "all", p).help("Ohne Newsletter und Werbung")
                         chip("Sonstige \(model.otherCount)", "other", p).help("Newsletter und Werbung")
                     } else {
-                        chip("Alle", "all", p)
+                        chip("Alle", "everything", p)
                     }
                     chip("Ungelesen", "unread", p)
                     chip("Wichtig", "important", p)
@@ -527,6 +527,10 @@ struct MailRowView: View {
             }
             VStack(alignment: .leading, spacing: compact ? 3 : 2) {
                 HStack(spacing: 6) {
+                    if let logo = model.logos[r.id] {
+                        Image(nsImage: logo).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                            .frame(width: 16, height: 16).clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    }
                     Text(r.sender).font(Fonts.ui(CGFloat(typo.body), row.unread ? .bold : .regular))
                         .foregroundColor(p.textPrimary).lineLimit(1)
                     Spacer(minLength: 0)

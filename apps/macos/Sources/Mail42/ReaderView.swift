@@ -230,7 +230,7 @@ struct ReaderView: View {
     }
 
     /// Ruhiger Kopf: „Absender · an dich + 2“, Uhrzeit rechts. Klick zeigt die Empfänger mit Namen,
-    /// ein zweiter Klick die Adressen (mit „Adressen im Mailkopf“ gleich die Adressen).
+    /// ein zweiter Klick die Adressen.
     @ViewBuilder
     private func head(_ d: MessageDetail, _ p: Palette) -> some View {
         let level = headFor == d.id ? headLevel : 0
@@ -247,13 +247,21 @@ struct ReaderView: View {
         let people = d.to + d.cc
         let first = people.first(where: { own.contains(mail($0)) }) ?? people.first
         let toLine = first.map { own.contains(mail($0)) ? "an dich" : "an \(short($0))" }.map { $0 + (people.count > 1 ? " + \(people.count - 1)" : "") } ?? ""
-        let addresses = level == 2 || (level == 1 && app.headerAddresses)
+        let addresses = level == 2
         HStack(alignment: .top, spacing: 12) {
             ZStack {
                 Circle().fill(Color(hex: d.avatarColor))
                 Text(d.initials).font(Fonts.ui(14, .semibold)).foregroundColor(.white)
             }
             .frame(width: 40, height: 40)
+            .overlay(alignment: .bottomTrailing) {
+                // Firmenlogo (BIMI), nur bei bestätigtem Absender und mit der Pro-Einstellung.
+                if let logo = app.mail.logos[d.id] {
+                    Image(nsImage: logo).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                        .frame(width: 40, height: 40).background(Color.white)
+                        .clipShape(Circle())
+                }
+            }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
                     Text(d.sender.isEmpty ? d.senderEmail : d.sender).font(Fonts.ui(CGFloat(app.lightTheme.typography.body), .semibold))

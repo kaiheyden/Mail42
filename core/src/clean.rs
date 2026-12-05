@@ -19,6 +19,7 @@ pub(crate) struct CleanMail {
 
 /// Zerlegt den Text einer Mail. `None`, wenn kein Verlauf drin ist (dann bleibt die Mail, wie sie ist).
 pub(crate) fn split(text: &str) -> Option<CleanMail> {
+    let text = tidy(text);
     let lines: Vec<String> = text
         .replace("\r\n", "\n")
         .split('\n')
@@ -71,12 +72,15 @@ fn header_at(lines: &[&str], i: usize) -> Option<(String, String, usize)> {
         || lower.starts_with("----- original")
         || lower.starts_with("-----ursprüngliche")
         || lower.starts_with("----- ursprüngliche")
+        || forward_marker(&lower)
         || (l.len() >= 10 && l.chars().all(|c| c == '_'));
     let start = if rule { i + 1 } else { i };
     if let Some(block) = outlook_block(lines, start) {
         return Some((block.0, block.1, block.2 + (start - i)));
     }
-    if rule && lower.contains("nachricht") || lower.starts_with("-----original") {
+    if rule && (lower.contains("nachricht") || lower.contains("message"))
+        || lower.starts_with("-----original")
+    {
         return Some((String::new(), String::new(), 1));
     }
     // Zwei Zeilen zusammen prüfen: lange Einleitungen brechen oft um.
@@ -295,20 +299,94 @@ fn cut_signature(lines: &[&str]) -> (String, String) {
     (join(&lines), String::new())
 }
 
-/// Das HTML für den Lesebereich (wird wie eine Textmail in die Seite gesetzt).
-pub(crate) fn to_html(c: &CleanMail, linkify: impl Fn(&str) -> String) -> String {
+/// Zeile, mit der eine Weiterleitung beginnt („---------- Forwarded message ---------“,
+/// „-------- Weitergeleitete Nachricht --------“, „Anfang der weitergeleiteten Nachricht:“).
+fn forward_marker(lower: &str) -> bool {
+    let l = lower.trim_matches(|c: char| c == '-' || c == ' ' || c == ':');
+    l == "forwarded message"
+        || l == "weitergeleitete nachricht"
+        || l == "begin forwarded message"
+        || l == "anfang der weitergeleiteten nachricht"
+        || l == "original message" && lower.starts_with('-')
+}
+
+/// Ist die Mail eine Weiterleitung? Am Betreff („WG:“, „Fwd:“) oder an der Einleitungszeile.
+pub(crate) fn is_forward(subject: &str, text: &str) -> bool {
+    let s = subject.trim_start().to_lowercase();
+    ["wg:", "fw:", "fwd:", "wtr:", "tr:"]
+        .iter()
+        .any(|p| s.starts_with(p))
+        || text
+            .lines()
+            .take(80)
+            .any(|l| forward_marker(&l.trim().to_lowercase()))
+}
+
+/// Linkreste aus Textmails weg: „<tel:0049…>“, „<mailto:a@b>“, „<https://…>“ stehen meist
+/// neben dem sichtbaren Text und stören nur.
+pub(crate) fn tidy(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(lt) = rest.find('<') {
+        out.push_str(&rest[..lt]);
+        let after = &rest[lt + 1..];
+        let lower: String = after.chars().take(8).collect::<String>().to_lowercase();
+        let link = ["tel:", "mailto:", "http://", "https://", "sip:", "callto:"]
+            .iter()
+            .any(|p| lower.starts_with(p));
+        match (link, after.find('>')) {
+            (true, Some(gt)) if !after[..gt].contains(char::is_whitespace) => {
+                rest = &after[gt + 1..];
+                // Ein Leerzeichen davor reicht, nicht zwei.
+                if out.ends_with(' ') && rest.starts_with(' ') {
+                    rest = &rest[1..];
+                }
+            }
+            _ => {
+                out.push('<');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Das HTML für den Lesebereich (wird wie eine Textmail in die Seite gesetzt). Bei einer
+/// Weiterleitung steht die weitergeleitete Mail offen als ruhige Karte unter der Notiz.
+pub(crate) fn to_html(c: &CleanMail, forward: bool, linkify: impl Fn(&str) -> String) -> String {
     let text = |s: &str| linkify(&html_escape::encode_text(s));
     let mut out = format!("<div class=\"m42-text\">{}</div>", text(&c.body));
-    let n = c.earlier.len();
+    let mut earlier: &[Earlier] = &c.earlier;
+    if forward {
+        if let Some(e) = earlier.first() {
+            out.push_str("<div class=\"m42-fwd\"><div class=\"m42-msg-h\">Weitergeleitet");
+            if !e.who.is_empty() {
+                out.push_str(&format!(" · <b>{}</b>", html_escape::encode_text(&e.who)));
+            }
+            if !e.when.is_empty() {
+                out.push_str(&format!(" · {}", html_escape::encode_text(&e.when)));
+            }
+            out.push_str(&format!(
+                "</div><div class=\"m42-text\">{}</div></div>",
+                text(&e.body)
+            ));
+            earlier = &earlier[1..];
+        }
+        if earlier.is_empty() && c.signature.is_empty() {
+            return out;
+        }
+    }
+    let n = earlier.len();
     let mut label = vec![];
     if !c.signature.is_empty() {
         label.push("Signatur".to_string());
     }
-    label.push(if n == 1 {
-        "1 frühere Nachricht".to_string()
-    } else {
-        format!("{n} frühere Nachrichten")
-    });
+    if n == 1 {
+        label.push("1 frühere Nachricht".to_string());
+    } else if n > 1 {
+        label.push(format!("{n} frühere Nachrichten"));
+    }
     out.push_str(&format!(
         "<details class=\"m42-more m42-thread\"><summary>··· {}</summary>",
         label.join(" und ")
@@ -319,7 +397,7 @@ pub(crate) fn to_html(c: &CleanMail, linkify: impl Fn(&str) -> String) -> String
             text(&c.signature)
         ));
     }
-    for e in &c.earlier {
+    for e in earlier {
         out.push_str("<div class=\"m42-msg\"><div class=\"m42-msg-h\">");
         let who = if e.who.is_empty() {
             "Frühere Nachricht"
@@ -366,7 +444,7 @@ mod tests {
         );
         assert_eq!(c.earlier[2].who, "k.heyden");
         assert!(c.earlier[2].body.contains("Techniker"));
-        assert!(!to_html(&c, |s| s.to_string()).contains("&gt;"));
+        assert!(!to_html(&c, false, |s| s.to_string()).contains("&gt;"));
     }
 
     #[test]
@@ -390,5 +468,24 @@ mod tests {
         // Ohne Verlauf oder ohne eigenen Text: keine aufgeräumte Ansicht.
         assert!(split("Nur Text.\n\nGruß Kai").is_none());
         assert!(split("> nur zitiert").is_none());
+    }
+
+    #[test]
+    fn forwards_show_the_forwarded_mail_as_a_card() {
+        let t = "anbei zur Info.\n\nKomm. Körfer\n\nBeste Grüße\nMatthias\n\n---------- Forwarded message ---------\nFrom: i-Alarm Vertrieb <v@i.example>\nDate: Mi., 2. Dez. 2026 um 10:12\nSubject: Auftragsbestätigung\nTo: <m@k.example>\n\nherzlichen Dank für Ihren Auftrag.\n\nMit freundlichen Grüßen / Kind regards,\n\nMaria Moros\nSales\n<tel:0049211> +49 211\n";
+        assert!(is_forward("WG: Auftragsbestätigung", ""));
+        assert!(is_forward("Auftrag", t));
+        assert!(!is_forward("AW: Auftrag", "Hallo"));
+        let c = split(t).unwrap();
+        assert_eq!(c.earlier[0].who, "i-Alarm Vertrieb");
+        let html = to_html(&c, true, |s| s.to_string());
+        assert!(
+            html.contains("m42-fwd") && html.contains("Weitergeleitet · <b>i-Alarm Vertrieb</b>")
+        );
+        assert!(!html.contains("tel:"));
+        assert_eq!(
+            tidy("Ruf an <tel:0049> +49 oder <mailto:a@b> a@b, a < b"),
+            "Ruf an +49 oder a@b, a < b"
+        );
     }
 }

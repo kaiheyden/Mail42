@@ -162,3 +162,29 @@ func categoryText(_ hex: String, dark: Bool) -> Color {
     func mix(_ v: CGFloat) -> CGFloat { dark ? v + (1 - v) * 0.55 : v * 0.62 }
     return Color(.sRGB, red: mix(c.redComponent), green: mix(c.greenComponent), blue: mix(c.blueComponent))
 }
+
+/// Schlanker Schalter (Kai, 05.12.2026: nicht so fett, dezentes Hellblau). Schmale Bahn, kleiner Knopf,
+/// an = helles Blau, aus = zartes Grau. Wie auf Android.
+struct SlimSwitchStyle: ToggleStyle {
+    @Environment(\.colorScheme) private var scheme
+
+    func makeBody(configuration: Configuration) -> some View {
+        let dark = scheme == .dark
+        let on = dark ? Color(hex: "#7FA8E0") : Color(hex: "#9CC3F5")
+        let off = dark ? Color.white.opacity(0.16) : Color.black.opacity(0.12)
+        return HStack(spacing: 8) {
+            configuration.label
+            ZStack(alignment: configuration.isOn ? .trailing : .leading) {
+                Capsule().fill(configuration.isOn ? on : off)
+                Circle().fill(Color.white).frame(width: 14, height: 14)
+                    .shadow(color: .black.opacity(0.15), radius: 1, y: 0.5)
+                    .padding(3)
+            }
+            .frame(width: 36, height: 20)
+            .contentShape(Capsule())
+            .onTapGesture { withAnimation(.easeOut(duration: 0.16)) { configuration.isOn.toggle() } }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityValue(configuration.isOn ? "Ein" : "Aus")
+        }
+    }
+}

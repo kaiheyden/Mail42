@@ -43,10 +43,10 @@ cp "$bin" "$app/Contents/MacOS/Mail42"
 sed -e "s/__VERSION__/$version/" -e "s/__BUILD__/$build/" "$mac/Packaging/Info.plist" > "$app/Contents/Info.plist"
 cp apps/windows/Mail42.App/Assets/Fonts/*.ttf apps/windows/Mail42.App/Assets/Fonts/*.txt "$app/Contents/Resources/Fonts/"
 
-# Programmsymbol aus dem gleichen Bild wie unter Windows
+# Programmsymbol (Kai, 05.12.2026): blauer Grund, oranger Ring mit Punkt, schlichter Brief; Quelle Packaging/Mail42-icon.svg
 iconset="$(mktemp -d)/Mail42.iconset"
 mkdir -p "$iconset"
-src=apps/windows/Mail42.App/Assets/Mail42.png
+src=apps/macos/Packaging/Mail42.png
 for size in 16 32 128 256 512; do
   sips -z $size $size "$src" --out "$iconset/icon_${size}x${size}.png" >/dev/null
   double=$((size * 2))

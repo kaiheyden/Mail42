@@ -157,6 +157,8 @@ final class AppModel: ObservableObject {
     @Published var headerAddresses = false
     /// Mailketten als Chat (Sprechblasen). Auf dem Mac Standard aus (UiState „chat_view“ = „1“ schaltet ein).
     @Published var chatView = false
+    /// Firmenlogos der Absender (BIMI), Pro-Einstellung, Standard aus (UiState „sender_logos“).
+    @Published var senderLogos = false
     /// Die KI liest von selbst mit („Worum geht's“, Antwort-Bausteine). Kern entscheidet: eigene KI an, Claude nur nach Wahl.
     @Published var aiAuto = false
     /// Das versteckte Mini-Spiel hinter der 42 (nil, solange es zu ist).
@@ -205,6 +207,7 @@ final class AppModel: ObservableObject {
         headerAddresses = engine.uiState(key: "header_addresses") == "1"
         chatView = engine.uiState(key: "chat_view") == "1" || options.view == "chat"
         aiAuto = engine.aiAuto()
+        senderLogos = engine.uiState(key: "sender_logos") == "1"
         Voice.shared.load()
         headerName = engine.uiState(key: "header_name") == "1"
         introShown = options.view == "intro" || (!options.noIntro && settings.showIntro)
@@ -494,7 +497,7 @@ final class AppModel: ObservableObject {
             navigate("all-inboxes", select: letter?.id ?? 0)
         case "settings", "updates", "settings-pro":
             openSettings()
-        case "game":
+        case "game", "spiel-boss", "spiel-warp":
             navigate("home")
             try? await Task.sleep(nanoseconds: 500_000_000)
             openGame(demo: true)
@@ -529,6 +532,15 @@ final class AppModel: ObservableObject {
         Task {
             await AppCore.quiet("Ansicht") { try $0.setUiState(key: "chat_view", value: value) }
             await mail.reader.loadChat()
+        }
+    }
+
+    func setSenderLogos(_ on: Bool) {
+        senderLogos = on
+        let value = on ? "1" : "0"
+        Task {
+            await AppCore.quiet("Firmenlogos") { try $0.setUiState(key: "sender_logos", value: value) }
+            if on { mail.loadLogos() } else { mail.logos = [:] }
         }
     }
 
@@ -593,11 +605,23 @@ final class AppModel: ObservableObject {
     func openGame(demo: Bool = false) {
         if introShown || (!playful && !demo) { return }
         if game != nil { GameWindow.focus(); return }
-        let model = GameModel(spec: AppCore.engine.game(), demo: demo)
+        let level = LaunchOptions.current.view == "spiel-boss" ? 4 : 0
+        let model = GameModel(spec: AppCore.engine.game(), demo: demo, demoLevel: level)
+        // Übergang ins Spiel: das Bild der Mails zerfällt im Spielfenster zu einem Pixel-Strudel.
+        if animationsEnabled && (!demo || LaunchOptions.current.view == "spiel-warp") { model.warpImage = Self.windowImage() }
         model.onClose = { Task { @MainActor in AppModel.shared.closeGame() } }
         game = model
         // Das Spiel läuft in einem eigenen, handlichen Fenster neben den Mails.
         GameWindow.show(model)
+    }
+
+    /// Bild des Hauptfensters (für den Pixel-Strudel ins Spiel).
+    static func windowImage() -> CGImage? {
+        guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" }) ?? NSApp.keyWindow,
+              let view = window.contentView, view.bounds.width > 10,
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        return rep.cgImage
     }
 
     func closeGame() {
@@ -669,6 +693,8 @@ final class AppModel: ObservableObject {
             withAnimation(.easeOut(duration: 0.17)) { page = key == "calendar" ? .calendar : .contacts }
             return
         }
+        // Kai: Wer in den Posteingang kommt, landet immer auf „Alle“.
+        if page != .mail { mail.filter = "everything" }
         withAnimation(.easeOut(duration: 0.17)) { page = .mail }
         let search = key == "everything" ? searchText.trimmingCharacters(in: .whitespaces) : nil
         Task { await mail.load(key, select: select, search: search) }
@@ -799,7 +825,16 @@ final class AppModel: ObservableObject {
 
     // ---------- Abgleich und „Deep Thought“ ----------
 
-    func sync() async {
+    /// Seit wann der Server nicht erreichbar ist (nil = alles gut) und ob das schon gesagt wurde.
+    private var offlineSince: Date?
+    private var offlineTold = false
+    /// Läuft gerade der leise Abgleich der übrigen Ordner, Kalender und Kontakte?
+    private var restSyncing = false
+
+    /// Abgleich wie auf Android: erst nur die Posteingänge (alle Konten gleichzeitig, dafür läuft die
+    /// Anzeige), danach leise der Rest. Ist der Server nur kurz weg, bleibt es still; ein Hinweis kommt
+    /// erst nach 15 Minuten oder gleich, wenn man selbst abgleicht. Fehler zum Handeln (Passwort) immer.
+    func sync(manual: Bool = false) async {
         if syncing || accountsCount == 0 { return }
         syncing = true
         retryTimer?.invalidate()
@@ -810,18 +845,37 @@ final class AppModel: ObservableObject {
             mail.busy = false
         }
         let began = Date()
-        guard let report = try? await AppCore.run({ $0.syncAll() }) else { return }
-        Log.write(String(format: "Abgleich: %d neue Mails in %.1f s%@", Int(report.newMessages), Date().timeIntervalSince(began),
-                         report.errors.isEmpty ? "" : ", Fehler: " + report.errors.joined(separator: " | ")))
+        guard let report = try? await AppCore.run({ $0.syncInbox() }) else { return }
+        Log.write(String(format: "Abgleich Posteingang: %d neue Mails in %.1f s%@%@", Int(report.newMessages), Date().timeIntervalSince(began),
+                         report.errors.isEmpty ? "" : ", Fehler: " + report.errors.joined(separator: " | "),
+                         report.offline.isEmpty ? "" : ", nicht erreichbar: " + report.offline.joined(separator: " | ")))
         syncFailed = !report.errors.isEmpty
-        if syncFailed {
-            setStatus(.error, "Deep Thought kommt nicht durch. Neuer Versuch in 30 s.", report.errors.joined(separator: "\n"))
-            retryTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: false) { [weak self] _ in
-                Task { @MainActor in await self?.sync() }
+        var offlineNote: String?
+        if report.offline.isEmpty {
+            offlineSince = nil
+            offlineTold = false
+        } else {
+            let now = Date()
+            if offlineSince == nil { offlineSince = now }
+            let long = now.timeIntervalSince(offlineSince!) > 15 * 60
+            if manual || (long && !offlineTold) {
+                offlineTold = true
+                offlineNote = long ? "Der Mailserver ist seit einer Weile nicht erreichbar. Mail42 versucht es weiter."
+                                   : "Gerade keine Verbindung zum Mailserver. Mail42 versucht es gleich noch einmal."
             }
+        }
+        if syncFailed {
+            setStatus(.error, "Deep Thought kommt nicht durch.", report.errors.joined(separator: "\n"))
         } else {
             lastSync = Date()
         }
+        if !report.offline.isEmpty {
+            // Still neu versuchen, die Mails stehen ja da.
+            retryTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: false) { [weak self] _ in
+                Task { @MainActor in await self?.sync() }
+            }
+        }
+        if let offlineNote { showToast(offlineNote, seconds: 5) }
         if report.newMessages > 0 || !syncFailed {
             await refreshSidebar()
             if page == .home { await home.load() } else if page == .mail { await mail.refresh() }
@@ -829,6 +883,21 @@ final class AppModel: ObservableObject {
         if !syncFailed {
             if report.newMessages > 0 { await announceNewMails(report.newMessages) } else { showIdleStatus(force: true) }
             await notifySuggestion()
+        }
+        if !restSyncing {
+            restSyncing = true
+            let told = syncFailed
+            Task {
+                let rest = try? await AppCore.run { $0.syncAll() }
+                restSyncing = false
+                if let rest {
+                    if !told, let first = rest.errors.first { Log.write("Abgleich Rest: \(first)") ; showToast(first, seconds: 5) }
+                    if rest.newMessages > 0 {
+                        await refreshSidebar()
+                        if page == .home { await home.load() } else if page == .mail { await mail.refresh() }
+                    }
+                }
+            }
         }
     }
 

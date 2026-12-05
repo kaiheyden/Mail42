@@ -29,6 +29,20 @@ pub struct GameSound {
     pub square: bool,
 }
 
+/// Ein Extra, das getroffene Gegner manchmal fallen lassen.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct GamePowerUp {
+    /// `cannons` (links und rechts je eine Kanone dazu), `spread` (Fächer), `rapid` (Dauerfeuer),
+    /// `shield` (Schutz), `improbable` (alles wird verrückt).
+    pub kind: String,
+    pub name: String,
+    /// Kurzer Spruch beim Einsammeln.
+    pub message: String,
+    pub color: String,
+    /// So lange hält es (Sekunden).
+    pub seconds: u32,
+}
+
 /// Alles, was das Spiel braucht.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct GameSpec {
@@ -65,6 +79,33 @@ pub struct GameSpec {
     pub max_lives: u32,
     /// Sekunden zwischen zwei Handtüchern.
     pub towel_seconds: u32,
+    /// Namen der Level (Abteilungen); danach geht es von vorn los, nur schneller.
+    pub level_names: Vec<String>,
+    /// Jedes so-vielte Level kommt ein Endgegner.
+    pub boss_every: u32,
+    /// Die Endgegner, der Reihe nach.
+    pub boss_names: Vec<String>,
+    /// `{name}` wird durch den Namen des Endgegners ersetzt.
+    pub boss_message: String,
+    pub boss_down_message: String,
+    pub power_ups: Vec<GamePowerUp>,
+    /// Was im Unwahrscheinlichkeitsfeld aus den Gegnern wird.
+    pub improbable_things: Vec<String>,
+    /// Zuruf bei Kombos (`{n}` = Faktor).
+    pub combo_message: String,
+    pub highscore_title: String,
+    pub new_record_message: String,
+    /// Der Bonus-Gast: ein dickes Alien mit Rüssel, das ab und zu quer durchs Bild hüpft.
+    pub bonus_name: String,
+    /// Kommt es, steht kurz das hier da.
+    pub bonus_hello: String,
+    /// Getroffen: `{n}` = Punkte.
+    pub bonus_message: String,
+    pub bonus_points: u32,
+    /// Ungefähr alle so vielen Sekunden.
+    pub bonus_seconds: u32,
+    /// So oft (Sekunden) fällt das Kanonen-Extra von oben ins Bild, auch ohne Treffer.
+    pub cannons_seconds: u32,
 }
 
 fn s(v: &str) -> String {
@@ -137,6 +178,77 @@ pub(crate) fn spec() -> GameSpec {
         lives: 3,
         max_lives: 5,
         towel_seconds: 18,
+        level_names: vec![
+            s("Poststelle"),
+            s("Abteilung für Formblätter"),
+            s("Referat Stempel und Siegel"),
+            s("Amt für Umgehungsstraßen"),
+            s("Hyperraum-Bauaufsicht"),
+            s("Beschwerdestelle (geschlossen)"),
+            s("Archiv im Keller, Tür mit Leopard"),
+            s("Ministerium für Unwahrscheinliches"),
+        ],
+        boss_every: 4,
+        boss_names: vec![
+            s("Oberamtsrat Brzlwft"),
+            s("Die Dichterkönigin"),
+            s("Der Abrissbagger von Planet 7"),
+        ],
+        boss_message: s("Achtung: {name} persönlich!"),
+        boss_down_message: s("Bescheid zugestellt. Widerspruch zwecklos."),
+        power_ups: vec![
+            GamePowerUp {
+                kind: s("cannons"),
+                name: s("Kanonen vom Amt"),
+                message: s("Zwei Kanonen dazu! Links, Mitte, rechts: genehmigt."),
+                color: s("#5BD1FF"),
+                seconds: 14,
+            },
+            GamePowerUp {
+                kind: s("spread"),
+                name: s("Dreifachstempel"),
+                message: s("Dreifachstempel! In dreifacher Ausfertigung."),
+                color: s("#FF5FA2"),
+                seconds: 10,
+            },
+            GamePowerUp {
+                kind: s("rapid"),
+                name: s("Turbotinte"),
+                message: s("Turbotinte! Der Füller glüht."),
+                color: s("#FFC34D"),
+                seconds: 9,
+            },
+            GamePowerUp {
+                kind: s("shield"),
+                name: s("Babelfisch"),
+                message: s("Babelfisch im Ohr. Formulare prallen ab."),
+                color: s("#4DE0C3"),
+                seconds: 8,
+            },
+            GamePowerUp {
+                kind: s("improbable"),
+                name: s("Unwahrscheinlichkeitsdrive"),
+                message: s("Unwahrscheinlichkeitsdrive! Alles ist jetzt etwas anders."),
+                color: s("#B98CFF"),
+                seconds: 6,
+            },
+        ],
+        improbable_things: vec![
+            s("Petunie"),
+            s("Pottwal"),
+            s("Teetasse"),
+            s("Sofa"),
+            s("Gummiente"),
+        ],
+        combo_message: s("Kombo x{n}!"),
+        highscore_title: s("BESTENLISTE"),
+        new_record_message: s("Neuer Rekord! Bitte drei Durchschläge abheften."),
+        bonus_name: s("Rüsselrudi vom Planeten Plumps"),
+        bonus_hello: s("Böing! Rüsselrudi hüpft vorbei."),
+        bonus_message: s("Rüsselrudi getroffen! +{n}. Er nimmt es sportlich."),
+        bonus_points: 42,
+        bonus_seconds: 22,
+        cannons_seconds: 20,
     }
 }
 
@@ -157,5 +269,11 @@ mod tests {
         }
         assert!(!g.poem_words.is_empty() && !g.form_labels.is_empty() && !g.over_lines.is_empty());
         assert!(g.wave_message.contains("{n}"));
+        assert!(g.bonus_points > 0 && g.bonus_seconds > 0 && g.bonus_message.contains("{n}"));
+        assert!(g.level_names.len() >= 4 && g.boss_every >= 2 && !g.boss_names.is_empty());
+        assert!(g.boss_message.contains("{name}") && g.combo_message.contains("{n}"));
+        for kind in ["cannons", "spread", "rapid", "shield", "improbable"] {
+            assert!(g.power_ups.iter().any(|p| p.kind == kind && p.seconds > 0));
+        }
     }
 }

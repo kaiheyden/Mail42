@@ -170,6 +170,37 @@ fn conn_err(e: imap::Error) -> Mail42Error {
     Mail42Error::Connection(e.to_string())
 }
 
+/// Nur den Posteingang eines Kontos abgleichen (plus ausstehende Änderungen hochschicken). Das ist der
+/// schnelle erste Schritt beim Öffnen; die übrigen Ordner folgen danach leise mit [`sync_account`].
+/// Kennt Mail42 die Ordner des Kontos noch nicht, wird gleich alles abgeglichen.
+pub(crate) fn sync_inbox(store: &Mutex<Store>, account: &AccountRow) -> Result<u32> {
+    let inbox = store
+        .lock()
+        .unwrap()
+        .folders(account.id)?
+        .into_iter()
+        .find(|f| f.role == FolderRole::Inbox);
+    let Some(inbox) = inbox else {
+        return sync_account(store, account);
+    };
+    let mut session = connect_account(store, account)?;
+    enable_condstore(&mut session);
+    let result = (|| {
+        push_pending_flags(store, account, &mut session)?;
+        push_pending_moves(store, account, &mut session, UNDO_SECONDS)?;
+        sync_folder(
+            store,
+            account,
+            &mut session,
+            inbox.id,
+            &inbox.path,
+            FolderRole::Inbox,
+        )
+    })();
+    let _ = session.logout();
+    result
+}
+
 /// Gleicht ein Konto ab und liefert die Zahl neuer Mails.
 pub(crate) fn sync_account(store: &Mutex<Store>, account: &AccountRow) -> Result<u32> {
     let mut session = connect_account(store, account)?;
@@ -184,11 +215,24 @@ pub(crate) fn sync_account(store: &Mutex<Store>, account: &AccountRow) -> Result
     result
 }
 
+/// CONDSTORE einschalten, wo der Server es kann: dann meldet jeder Ordner beim Öffnen seinen
+/// HIGHESTMODSEQ, und unveränderte Ordner lassen sich ganz überspringen.
+fn enable_condstore(session: &mut Session<Conn>) {
+    let can = session
+        .capabilities()
+        .map(|c| c.has_str("CONDSTORE") && c.has_str("ENABLE"))
+        .unwrap_or(false);
+    if can {
+        let _ = session.run_command_and_check_ok("ENABLE CONDSTORE");
+    }
+}
+
 fn sync_with_session(
     store: &Mutex<Store>,
     account: &AccountRow,
     session: &mut Session<Conn>,
 ) -> Result<u32> {
+    enable_condstore(session);
     push_pending_flags(store, account, session)?;
     push_pending_moves(store, account, session, UNDO_SECONDS)?;
 
@@ -249,6 +293,22 @@ fn sync_folder(
     {
         let s = store.lock().unwrap();
         s.reset_folder_if_uidvalidity_changed(folder_id, mailbox.uid_validity.unwrap_or(0))?;
+    }
+    // Hat sich am Ordner seit dem letzten Mal nichts getan, ist hier Schluss. Das spart bei jedem
+    // Abgleich das Durchsehen von Tausenden Mails je Ordner.
+    let state_key = format!("imap_state:{folder_id}");
+    let now = chrono::Utc::now().timestamp();
+    let local_count = store.lock().unwrap().known_uids(folder_id)?.len();
+    let signature = folder_signature(&mailbox, local_count);
+    if let Some(sig) = &signature {
+        let saved = store
+            .lock()
+            .unwrap()
+            .setting(&state_key)
+            .unwrap_or_default();
+        if unchanged(&saved, sig, mailbox.highest_mod_seq.is_some(), now) {
+            return Ok(0);
+        }
     }
     let server_uids: BTreeSet<u32> = if mailbox.exists == 0 {
         BTreeSet::new()
@@ -365,7 +425,39 @@ fn sync_folder(
     for chunk in older.chunks(200) {
         new_total += fetch_headers(store, account, session, folder_id, chunk, false)?;
     }
+    if signature.is_some() {
+        let s = store.lock().unwrap();
+        let local_count = s.known_uids(folder_id)?.len();
+        if let Some(sig) = folder_signature(&mailbox, local_count) {
+            s.set_setting(&state_key, &format!("{sig}|{now}"))?;
+        }
+    }
     Ok(new_total)
+}
+
+/// Fingerabdruck eines Ordners: ändert sich, sobald eine Mail dazukommt oder verschwindet (UIDNEXT,
+/// EXISTS), und mit CONDSTORE auch, sobald sich nur ein Lese- oder Markierungsstatus ändert
+/// (HIGHESTMODSEQ). Ohne UIDNEXT vom Server gibt es keinen, dann wird immer abgeglichen.
+fn folder_signature(mailbox: &imap::types::Mailbox, local_count: usize) -> Option<String> {
+    let next = mailbox.uid_next?;
+    Some(format!(
+        "{}:{}:{}:{}:{}",
+        mailbox.uid_validity.unwrap_or(0),
+        next,
+        mailbox.exists,
+        mailbox.highest_mod_seq.unwrap_or(0),
+        local_count
+    ))
+}
+
+/// Ohne HIGHESTMODSEQ sieht man geänderte Lese-Markierungen nicht am Fingerabdruck: dann trotzdem
+/// spätestens alle 10 Minuten den Status auffrischen.
+fn unchanged(saved: &str, signature: &str, has_modseq: bool, now: i64) -> bool {
+    let Some((sig, at)) = saved.split_once('|') else {
+        return false;
+    };
+    let at: i64 = at.parse().unwrap_or(0);
+    sig == signature && (has_modseq || now - at < 600)
 }
 
 /// Nur den Kopf holen: der Inhalt wird beim Öffnen vom Server nachgeladen.
@@ -974,5 +1066,22 @@ mod password_hint_tests {
         assert!(t.contains("App-Passwort"));
         assert!(t.contains("Invalid credentials"));
         assert_eq!(password_hint("mail.example.de", "nope"), "nope");
+    }
+}
+
+#[cfg(test)]
+mod skip_tests {
+    use super::unchanged;
+
+    #[test]
+    fn unchanged_folders_are_skipped() {
+        // Gleicher Fingerabdruck mit HIGHESTMODSEQ: überspringen, egal wie alt.
+        assert!(unchanged("1:50:49:7:49|100", "1:50:49:7:49", true, 100_000));
+        // Ohne HIGHESTMODSEQ höchstens 10 Minuten.
+        assert!(unchanged("1:50:49:0:49|100", "1:50:49:0:49", false, 500));
+        assert!(!unchanged("1:50:49:0:49|100", "1:50:49:0:49", false, 800));
+        // Neue Mail (UIDNEXT) oder noch nie abgeglichen: abgleichen.
+        assert!(!unchanged("1:50:49:7:49|100", "1:51:50:8:49", true, 200));
+        assert!(!unchanged("", "1:50:49:7:49", true, 200));
     }
 }

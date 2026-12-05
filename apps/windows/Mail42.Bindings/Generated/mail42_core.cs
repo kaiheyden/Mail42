@@ -1085,6 +1085,18 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1377,6 +1389,22 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_mcp_sign_in_begin(IntPtr @ptr,RustBuffer @url,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_mcp_sign_in_cancel(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_mcp_sign_in_finish(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_mcp_sign_out(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_message(IntPtr @ptr,long @messageId,sbyte @dark,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1597,6 +1625,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_sender_logos(IntPtr @ptr,RustBuffer @messageIds,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_set_account_look(IntPtr @ptr,long @accountId,RustBuffer @label,RustBuffer @logo,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1726,6 +1758,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_sync_calendars(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_sync_inbox(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2289,6 +2325,22 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_mcp_sign_in_begin(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_mcp_sign_in_cancel(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_mcp_sign_in_finish(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_mcp_sign_out(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_message(
     );
 
@@ -2509,6 +2561,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_sender_logos(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_account_look(
     );
 
@@ -2638,6 +2694,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_sync_calendars(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_sync_inbox(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3129,6 +3189,30 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_mcp_sign_in_begin();
+            if (checksum != 57001) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_mcp_sign_in_begin` checksum `57001`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_mcp_sign_in_cancel();
+            if (checksum != 8350) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_mcp_sign_in_cancel` checksum `8350`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_mcp_sign_in_finish();
+            if (checksum != 1854) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_mcp_sign_in_finish` checksum `1854`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_mcp_sign_out();
+            if (checksum != 21895) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_mcp_sign_out` checksum `21895`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_message();
             if (checksum != 34878) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_message` checksum `34878`, library returned `{checksum}`");
@@ -3459,6 +3543,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_sender_logos();
+            if (checksum != 48222) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_sender_logos` checksum `48222`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_account_look();
             if (checksum != 22070) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_account_look` checksum `22070`, library returned `{checksum}`");
@@ -3654,6 +3744,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_sync_calendars();
             if (checksum != 62832) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_sync_calendars` checksum `62832`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_sync_inbox();
+            if (checksum != 2385) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_sync_inbox` checksum `2385`, library returned `{checksum}`");
             }
         }
         {
@@ -4323,6 +4419,23 @@ public interface IMailEngine {
     /// </summary>
     McpSetup McpSetup();
     /// <summary>
+    /// Anmeldung beim Postfach-Server im Browser beginnen (für Server, die das verlangen, wie der eigene
+    /// Firmenserver). Speichert die Adresse und liefert die Seite, die die App im Browser öffnet. Danach
+    /// `mcp_sign_in_finish` aufrufen (im Hintergrund, es wartet auf den Browser).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string McpSignInBegin(string @url);
+    void McpSignInCancel();
+    /// <summary>
+    /// Wartet (bis zu 5 Minuten) auf die Anmeldung im Browser und speichert sie sicher auf dem Gerät.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    McpSetup McpSignInFinish();
+    /// <summary>
+    /// Abmelden: die gespeicherte Anmeldung vom Gerät löschen.
+    /// </summary>
+    McpSetup McpSignOut();
+    /// <summary>
     /// Öffnet eine Nachricht. Große Mails werden bei Bedarf vom Server nachgeladen.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -4601,6 +4714,12 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     OutboxEntry SendWithUndo(Draft @draft);
     /// <summary>
+    /// Firmenlogos zu diesen Mails, nur wenn in den Pro-Einstellungen eingeschaltet (UiState
+    /// `sender_logos` = "1") und nur für Mails, die der Empfangsserver als echt bestätigt hat. Holt fehlende
+    /// Logos aus dem Netz (dauert dann ein paar Sekunden): darum im Hintergrund aufrufen.
+    /// </summary>
+    List<SenderLogo> SenderLogos(List<long> @messageIds);
+    /// <summary>
     /// Anzeigename und Logo eines Kontos ändern. Ein leerer Name stellt den Namen des Anbieters wieder her.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -4747,6 +4866,11 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     string SyncCalendars();
+    /// <summary>
+    /// Der schnelle Abgleich beim Öffnen: nur die Posteingänge aller Konten, gleichzeitig. Die App
+    /// zeigt das Ergebnis sofort und ruft danach leise [`Self::sync_all`] für den Rest auf.
+    /// </summary>
+    SyncReport SyncInbox();
     /// <summary>
     /// Kolleginnen und Kollegen, denen man eine Mail zuweisen kann: alle Namen, die schon an
     /// einer Mail stehen, und alle, denen von diesem Rechner aus schon etwas zugewiesen wurde.
@@ -5728,6 +5852,52 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Anmeldung beim Postfach-Server im Browser beginnen (für Server, die das verlangen, wie der eigene
+    /// Firmenserver). Speichert die Adresse und liefert die Seite, die die App im Browser öffnet. Danach
+    /// `mcp_sign_in_finish` aufrufen (im Hintergrund, es wartet auf den Browser).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string McpSignInBegin(string @url) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_mcp_sign_in_begin(thisPtr, FfiConverterString.INSTANCE.Lower(@url), ref _status)
+)));
+    }
+    
+    
+    public void McpSignInCancel() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_mcp_sign_in_cancel(thisPtr,  ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Wartet (bis zu 5 Minuten) auf die Anmeldung im Browser und speichert sie sicher auf dem Gerät.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public McpSetup McpSignInFinish() {
+        return CallWithPointer(thisPtr => FfiConverterTypeMcpSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_mcp_sign_in_finish(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Abmelden: die gespeicherte Anmeldung vom Gerät löschen.
+    /// </summary>
+    public McpSetup McpSignOut() {
+        return CallWithPointer(thisPtr => FfiConverterTypeMcpSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_mcp_sign_out(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Öffnet eine Nachricht. Große Mails werden bei Bedarf vom Server nachgeladen.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -6400,6 +6570,19 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Firmenlogos zu diesen Mails, nur wenn in den Pro-Einstellungen eingeschaltet (UiState
+    /// `sender_logos` = "1") und nur für Mails, die der Empfangsserver als echt bestätigt hat. Holt fehlende
+    /// Logos aus dem Netz (dauert dann ein paar Sekunden): darum im Hintergrund aufrufen.
+    /// </summary>
+    public List<SenderLogo> SenderLogos(List<long> @messageIds) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeSenderLogo.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_sender_logos(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@messageIds), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Anzeigename und Logo eines Kontos ändern. Ein leerer Name stellt den Namen des Anbieters wieder her.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -6788,6 +6971,18 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_sync_calendars(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Der schnelle Abgleich beim Öffnen: nur die Posteingänge aller Konten, gleichzeitig. Die App
+    /// zeigt das Ergebnis sofort und ruft danach leise [`Self::sync_all`] für den Rest auf.
+    /// </summary>
+    public SyncReport SyncInbox() {
+        return CallWithPointer(thisPtr => FfiConverterTypeSyncReport.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_sync_inbox(thisPtr,  ref _status)
 )));
     }
     
@@ -9195,6 +9390,71 @@ class FfiConverterTypeGameEnemy: FfiConverterRustBuffer<GameEnemy> {
 
 
 /// <summary>
+/// Ein Extra, das getroffene Gegner manchmal fallen lassen.
+/// </summary>
+/// <param name="kind">
+/// `cannons` (links und rechts je eine Kanone dazu), `spread` (Fächer), `rapid` (Dauerfeuer),
+/// `shield` (Schutz), `improbable` (alles wird verrückt).
+/// </param>
+/// <param name="message">
+/// Kurzer Spruch beim Einsammeln.
+/// </param>
+/// <param name="seconds">
+/// So lange hält es (Sekunden).
+/// </param>
+public record GamePowerUp (
+    /// <summary>
+    /// `cannons` (links und rechts je eine Kanone dazu), `spread` (Fächer), `rapid` (Dauerfeuer),
+    /// `shield` (Schutz), `improbable` (alles wird verrückt).
+    /// </summary>
+    string @kind, 
+    string @name, 
+    /// <summary>
+    /// Kurzer Spruch beim Einsammeln.
+    /// </summary>
+    string @message, 
+    string @color, 
+    /// <summary>
+    /// So lange hält es (Sekunden).
+    /// </summary>
+    uint @seconds
+) {
+}
+
+class FfiConverterTypeGamePowerUp: FfiConverterRustBuffer<GamePowerUp> {
+    public static FfiConverterTypeGamePowerUp INSTANCE = new FfiConverterTypeGamePowerUp();
+
+    public override GamePowerUp Read(BigEndianStream stream) {
+        return new GamePowerUp(
+            @kind: FfiConverterString.INSTANCE.Read(stream),
+            @name: FfiConverterString.INSTANCE.Read(stream),
+            @message: FfiConverterString.INSTANCE.Read(stream),
+            @color: FfiConverterString.INSTANCE.Read(stream),
+            @seconds: FfiConverterUInt32.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(GamePowerUp value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@kind)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@name)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@message)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@color)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@seconds);
+    }
+
+    public override void Write(GamePowerUp value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@kind, stream);
+            FfiConverterString.INSTANCE.Write(value.@name, stream);
+            FfiConverterString.INSTANCE.Write(value.@message, stream);
+            FfiConverterString.INSTANCE.Write(value.@color, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@seconds, stream);
+    }
+}
+
+
+
+/// <summary>
 /// Ein kurzer Ton: gleitet von `from_hz` nach `to_hz`.
 /// </summary>
 /// <param name="name">
@@ -9278,6 +9538,39 @@ class FfiConverterTypeGameSound: FfiConverterRustBuffer<GameSound> {
 /// <param name="towel_seconds">
 /// Sekunden zwischen zwei Handtüchern.
 /// </param>
+/// <param name="level_names">
+/// Namen der Level (Abteilungen); danach geht es von vorn los, nur schneller.
+/// </param>
+/// <param name="boss_every">
+/// Jedes so-vielte Level kommt ein Endgegner.
+/// </param>
+/// <param name="boss_names">
+/// Die Endgegner, der Reihe nach.
+/// </param>
+/// <param name="boss_message">
+/// `{name}` wird durch den Namen des Endgegners ersetzt.
+/// </param>
+/// <param name="improbable_things">
+/// Was im Unwahrscheinlichkeitsfeld aus den Gegnern wird.
+/// </param>
+/// <param name="combo_message">
+/// Zuruf bei Kombos (`{n}` = Faktor).
+/// </param>
+/// <param name="bonus_name">
+/// Der Bonus-Gast: ein dickes Alien mit Rüssel, das ab und zu quer durchs Bild hüpft.
+/// </param>
+/// <param name="bonus_hello">
+/// Kommt es, steht kurz das hier da.
+/// </param>
+/// <param name="bonus_message">
+/// Getroffen: `{n}` = Punkte.
+/// </param>
+/// <param name="bonus_seconds">
+/// Ungefähr alle so vielen Sekunden.
+/// </param>
+/// <param name="cannons_seconds">
+/// So oft (Sekunden) fällt das Kanonen-Extra von oben ins Bild, auch ohne Treffer.
+/// </param>
 public record GameSpec (
     string @title, 
     string @subtitle, 
@@ -9327,7 +9620,56 @@ public record GameSpec (
     /// <summary>
     /// Sekunden zwischen zwei Handtüchern.
     /// </summary>
-    uint @towelSeconds
+    uint @towelSeconds, 
+    /// <summary>
+    /// Namen der Level (Abteilungen); danach geht es von vorn los, nur schneller.
+    /// </summary>
+    List<string> @levelNames, 
+    /// <summary>
+    /// Jedes so-vielte Level kommt ein Endgegner.
+    /// </summary>
+    uint @bossEvery, 
+    /// <summary>
+    /// Die Endgegner, der Reihe nach.
+    /// </summary>
+    List<string> @bossNames, 
+    /// <summary>
+    /// `{name}` wird durch den Namen des Endgegners ersetzt.
+    /// </summary>
+    string @bossMessage, 
+    string @bossDownMessage, 
+    List<GamePowerUp> @powerUps, 
+    /// <summary>
+    /// Was im Unwahrscheinlichkeitsfeld aus den Gegnern wird.
+    /// </summary>
+    List<string> @improbableThings, 
+    /// <summary>
+    /// Zuruf bei Kombos (`{n}` = Faktor).
+    /// </summary>
+    string @comboMessage, 
+    string @highscoreTitle, 
+    string @newRecordMessage, 
+    /// <summary>
+    /// Der Bonus-Gast: ein dickes Alien mit Rüssel, das ab und zu quer durchs Bild hüpft.
+    /// </summary>
+    string @bonusName, 
+    /// <summary>
+    /// Kommt es, steht kurz das hier da.
+    /// </summary>
+    string @bonusHello, 
+    /// <summary>
+    /// Getroffen: `{n}` = Punkte.
+    /// </summary>
+    string @bonusMessage, 
+    uint @bonusPoints, 
+    /// <summary>
+    /// Ungefähr alle so vielen Sekunden.
+    /// </summary>
+    uint @bonusSeconds, 
+    /// <summary>
+    /// So oft (Sekunden) fällt das Kanonen-Extra von oben ins Bild, auch ohne Treffer.
+    /// </summary>
+    uint @cannonsSeconds
 ) {
 }
 
@@ -9360,7 +9702,23 @@ class FfiConverterTypeGameSpec: FfiConverterRustBuffer<GameSpec> {
             @columns: FfiConverterUInt32.INSTANCE.Read(stream),
             @lives: FfiConverterUInt32.INSTANCE.Read(stream),
             @maxLives: FfiConverterUInt32.INSTANCE.Read(stream),
-            @towelSeconds: FfiConverterUInt32.INSTANCE.Read(stream)
+            @towelSeconds: FfiConverterUInt32.INSTANCE.Read(stream),
+            @levelNames: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @bossEvery: FfiConverterUInt32.INSTANCE.Read(stream),
+            @bossNames: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @bossMessage: FfiConverterString.INSTANCE.Read(stream),
+            @bossDownMessage: FfiConverterString.INSTANCE.Read(stream),
+            @powerUps: FfiConverterSequenceTypeGamePowerUp.INSTANCE.Read(stream),
+            @improbableThings: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @comboMessage: FfiConverterString.INSTANCE.Read(stream),
+            @highscoreTitle: FfiConverterString.INSTANCE.Read(stream),
+            @newRecordMessage: FfiConverterString.INSTANCE.Read(stream),
+            @bonusName: FfiConverterString.INSTANCE.Read(stream),
+            @bonusHello: FfiConverterString.INSTANCE.Read(stream),
+            @bonusMessage: FfiConverterString.INSTANCE.Read(stream),
+            @bonusPoints: FfiConverterUInt32.INSTANCE.Read(stream),
+            @bonusSeconds: FfiConverterUInt32.INSTANCE.Read(stream),
+            @cannonsSeconds: FfiConverterUInt32.INSTANCE.Read(stream)
         );
     }
 
@@ -9390,7 +9748,23 @@ class FfiConverterTypeGameSpec: FfiConverterRustBuffer<GameSpec> {
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.@columns)
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.@lives)
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.@maxLives)
-            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@towelSeconds);
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@towelSeconds)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@levelNames)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@bossEvery)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@bossNames)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@bossMessage)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@bossDownMessage)
+            + FfiConverterSequenceTypeGamePowerUp.INSTANCE.AllocationSize(value.@powerUps)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@improbableThings)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@comboMessage)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@highscoreTitle)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@newRecordMessage)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@bonusName)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@bonusHello)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@bonusMessage)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@bonusPoints)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@bonusSeconds)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@cannonsSeconds);
     }
 
     public override void Write(GameSpec value, BigEndianStream stream) {
@@ -9419,6 +9793,22 @@ class FfiConverterTypeGameSpec: FfiConverterRustBuffer<GameSpec> {
             FfiConverterUInt32.INSTANCE.Write(value.@lives, stream);
             FfiConverterUInt32.INSTANCE.Write(value.@maxLives, stream);
             FfiConverterUInt32.INSTANCE.Write(value.@towelSeconds, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@levelNames, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@bossEvery, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@bossNames, stream);
+            FfiConverterString.INSTANCE.Write(value.@bossMessage, stream);
+            FfiConverterString.INSTANCE.Write(value.@bossDownMessage, stream);
+            FfiConverterSequenceTypeGamePowerUp.INSTANCE.Write(value.@powerUps, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@improbableThings, stream);
+            FfiConverterString.INSTANCE.Write(value.@comboMessage, stream);
+            FfiConverterString.INSTANCE.Write(value.@highscoreTitle, stream);
+            FfiConverterString.INSTANCE.Write(value.@newRecordMessage, stream);
+            FfiConverterString.INSTANCE.Write(value.@bonusName, stream);
+            FfiConverterString.INSTANCE.Write(value.@bonusHello, stream);
+            FfiConverterString.INSTANCE.Write(value.@bonusMessage, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@bonusPoints, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@bonusSeconds, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@cannonsSeconds, stream);
     }
 }
 
@@ -10120,6 +10510,9 @@ class FfiConverterTypeLaterOption: FfiConverterRustBuffer<LaterOption> {
 /// <param name="has_token">
 /// Ob ein Zugangsschlüssel gespeichert ist (der Schlüssel selbst verlässt den Kern nie).
 /// </param>
+/// <param name="signed_in">
+/// Ob Mail42 über die Anmeldung im Browser beim Server angemeldet ist.
+/// </param>
 public record McpSetup (
     /// <summary>
     /// Adresse des Servers, leer = nicht eingerichtet.
@@ -10128,7 +10521,11 @@ public record McpSetup (
     /// <summary>
     /// Ob ein Zugangsschlüssel gespeichert ist (der Schlüssel selbst verlässt den Kern nie).
     /// </summary>
-    bool @hasToken
+    bool @hasToken, 
+    /// <summary>
+    /// Ob Mail42 über die Anmeldung im Browser beim Server angemeldet ist.
+    /// </summary>
+    bool @signedIn
 ) {
 }
 
@@ -10138,19 +10535,22 @@ class FfiConverterTypeMcpSetup: FfiConverterRustBuffer<McpSetup> {
     public override McpSetup Read(BigEndianStream stream) {
         return new McpSetup(
             @url: FfiConverterString.INSTANCE.Read(stream),
-            @hasToken: FfiConverterBoolean.INSTANCE.Read(stream)
+            @hasToken: FfiConverterBoolean.INSTANCE.Read(stream),
+            @signedIn: FfiConverterBoolean.INSTANCE.Read(stream)
         );
     }
 
     public override int AllocationSize(McpSetup value) {
         return 0
             + FfiConverterString.INSTANCE.AllocationSize(value.@url)
-            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@hasToken);
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@hasToken)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@signedIn);
     }
 
     public override void Write(McpSetup value, BigEndianStream stream) {
             FfiConverterString.INSTANCE.Write(value.@url, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@hasToken, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@signedIn, stream);
     }
 }
 
@@ -11361,6 +11761,39 @@ class FfiConverterTypeSendOutcome: FfiConverterRustBuffer<SendOutcome> {
 
 
 
+/// <summary>
+/// Das Firmenlogo (BIMI) zu einer Mail: ein PNG auf dem Gerät.
+/// </summary>
+public record SenderLogo (
+    long @messageId, 
+    string @path
+) {
+}
+
+class FfiConverterTypeSenderLogo: FfiConverterRustBuffer<SenderLogo> {
+    public static FfiConverterTypeSenderLogo INSTANCE = new FfiConverterTypeSenderLogo();
+
+    public override SenderLogo Read(BigEndianStream stream) {
+        return new SenderLogo(
+            @messageId: FfiConverterInt64.INSTANCE.Read(stream),
+            @path: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(SenderLogo value) {
+        return 0
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@messageId)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@path);
+    }
+
+    public override void Write(SenderLogo value, BigEndianStream stream) {
+            FfiConverterInt64.INSTANCE.Write(value.@messageId, stream);
+            FfiConverterString.INSTANCE.Write(value.@path, stream);
+    }
+}
+
+
+
 /// <param name="key">
 /// Schlüssel für [`crate::MailEngine::messages`], z. B. `home`, `all-inboxes`, `folder:12`.
 /// </param>
@@ -11583,15 +12016,26 @@ class FfiConverterTypeSignatureAnswers: FfiConverterRustBuffer<SignatureAnswers>
 
 
 /// <param name="errors">
-/// Ein Eintrag pro Konto, das nicht abgeglichen werden konnte.
+/// Ein Eintrag pro Konto, das nicht abgeglichen werden konnte und bei dem man etwas tun muss
+/// (Passwort, Anmeldung abgelaufen, Einstellungen).
+/// </param>
+/// <param name="offline">
+/// Konten, die gerade nur nicht erreichbar waren (Netz weg, Server kurz still). Die Oberfläche
+/// meldet das erst, wenn es länger so bleibt.
 /// </param>
 public record SyncReport (
     uint @accountsSynced, 
     uint @newMessages, 
     /// <summary>
-    /// Ein Eintrag pro Konto, das nicht abgeglichen werden konnte.
+    /// Ein Eintrag pro Konto, das nicht abgeglichen werden konnte und bei dem man etwas tun muss
+    /// (Passwort, Anmeldung abgelaufen, Einstellungen).
     /// </summary>
-    List<string> @errors
+    List<string> @errors, 
+    /// <summary>
+    /// Konten, die gerade nur nicht erreichbar waren (Netz weg, Server kurz still). Die Oberfläche
+    /// meldet das erst, wenn es länger so bleibt.
+    /// </summary>
+    List<string> @offline
 ) {
 }
 
@@ -11602,7 +12046,8 @@ class FfiConverterTypeSyncReport: FfiConverterRustBuffer<SyncReport> {
         return new SyncReport(
             @accountsSynced: FfiConverterUInt32.INSTANCE.Read(stream),
             @newMessages: FfiConverterUInt32.INSTANCE.Read(stream),
-            @errors: FfiConverterSequenceString.INSTANCE.Read(stream)
+            @errors: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @offline: FfiConverterSequenceString.INSTANCE.Read(stream)
         );
     }
 
@@ -11610,13 +12055,15 @@ class FfiConverterTypeSyncReport: FfiConverterRustBuffer<SyncReport> {
         return 0
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.@accountsSynced)
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.@newMessages)
-            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@errors);
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@errors)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@offline);
     }
 
     public override void Write(SyncReport value, BigEndianStream stream) {
             FfiConverterUInt32.INSTANCE.Write(value.@accountsSynced, stream);
             FfiConverterUInt32.INSTANCE.Write(value.@newMessages, stream);
             FfiConverterSequenceString.INSTANCE.Write(value.@errors, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@offline, stream);
     }
 }
 
@@ -14276,6 +14723,48 @@ class FfiConverterSequenceTypeGameEnemy: FfiConverterRustBuffer<List<GameEnemy>>
 
 
 
+class FfiConverterSequenceTypeGamePowerUp: FfiConverterRustBuffer<List<GamePowerUp>> {
+    public static FfiConverterSequenceTypeGamePowerUp INSTANCE = new FfiConverterSequenceTypeGamePowerUp();
+
+    public override List<GamePowerUp> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<GamePowerUp>(length);
+        var readFn = FfiConverterTypeGamePowerUp.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<GamePowerUp> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeGamePowerUp.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<GamePowerUp> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeGamePowerUp.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
 class FfiConverterSequenceTypeGameSound: FfiConverterRustBuffer<List<GameSound>> {
     public static FfiConverterSequenceTypeGameSound INSTANCE = new FfiConverterSequenceTypeGameSound();
 
@@ -14857,6 +15346,48 @@ class FfiConverterSequenceTypeReplyOption: FfiConverterRustBuffer<List<ReplyOpti
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeReplyOption.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeSenderLogo: FfiConverterRustBuffer<List<SenderLogo>> {
+    public static FfiConverterSequenceTypeSenderLogo INSTANCE = new FfiConverterSequenceTypeSenderLogo();
+
+    public override List<SenderLogo> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<SenderLogo>(length);
+        var readFn = FfiConverterTypeSenderLogo.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<SenderLogo> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeSenderLogo.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<SenderLogo> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeSenderLogo.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

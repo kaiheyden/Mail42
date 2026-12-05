@@ -386,14 +386,8 @@ fn hint(kind: &str, rows: &[MsgRow], now: chrono::DateTime<Local>) -> String {
         return String::new();
     };
     match kind {
-        "inbox" => {
-            let unread = rows.iter().filter(|m| !m.seen).count();
-            if unread == 0 {
-                "alles gelesen".into()
-            } else {
-                format!("{unread} ungelesen")
-            }
-        }
+        // Beim Posteingang sind `rows` schon nur die ungelesenen (siehe `build`).
+        "inbox" => format!("zuletzt {}", sender(first)),
         "waiting" => {
             // Die Mail, die am längsten ohne Antwort ist.
             let oldest = rows.iter().min_by_key(|m| m.date).unwrap_or(first);
@@ -426,6 +420,7 @@ fn hint(kind: &str, rows: &[MsgRow], now: chrono::DateTime<Local>) -> String {
 
 fn caption(kind: &str, count: usize) -> String {
     match (kind, count) {
+        ("inbox", _) => "ungelesen".into(),
         ("reply", 1) => "Mail braucht dich".into(),
         ("reply", _) => "Mails brauchen dich".into(),
         ("waiting", _) => "ohne Antwort".into(),
@@ -520,7 +515,11 @@ pub(crate) fn build(store: &Store, settings: &AppSettings) -> Result<HomeScreen>
             });
             continue;
         }
-        let rows = rows_for(store, kind.0)?;
+        let mut rows = rows_for(store, kind.0)?;
+        // Posteingang: Kai will nicht „1000 Mails“ sehen, sondern nur, was ungelesen ist.
+        if kind.0 == "inbox" {
+            rows.retain(|m| !m.seen);
+        }
         let max = match item.size {
             HomeSize::Small => 0,
             HomeSize::Medium => 3,
@@ -538,7 +537,11 @@ pub(crate) fn build(store: &Store, settings: &AppSettings) -> Result<HomeScreen>
             },
             count: rows.len() as u32,
             cards: cards(&rows, now, kind.0 == "waiting", max),
-            empty_text: kind.3.into(),
+            empty_text: if kind.0 == "inbox" {
+                "Alles gelesen. Keine Panik.".into()
+            } else {
+                kind.3.into()
+            },
             hint: hint(kind.0, &rows, now),
             faces,
             people,

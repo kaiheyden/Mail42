@@ -31,7 +31,7 @@ struct MailGroup: Identifiable {
 final class MailListModel: ObservableObject {
     @Published var key = "all-inboxes"
     @Published var title = ""
-    @Published var filter = "all"
+    @Published var filter = "everything"
     @Published var groups: [MailGroup] = []
     @Published var selection: Set<Int64> = []
     /// Mails, die gerade gelöscht werden und dabei in Pixelstaub zerfallen (nur im Panik-Modus).
@@ -60,6 +60,10 @@ final class MailListModel: ObservableObject {
     let reader = ReaderModel()
 
     private(set) var all: [MailRow] = []
+    /// Firmenlogos der Absender (BIMI) je Mail; nur mit der Pro-Einstellung „Firmenlogos der Absender“.
+    @Published var logos: [Int64: NSImage] = [:]
+    private var logoFiles: [String: NSImage] = [:]
+    private var logoBusy = false
     /// Die angezeigten Mails in der Reihenfolge der Liste.
     private(set) var items: [MailRow] = []
     private var search: String?
@@ -148,7 +152,7 @@ final class MailListModel: ObservableObject {
     func load(_ key: String, select: Int64 = 0, search: String? = nil) async {
         let other = key != self.key
         if other {
-            filter = "all"
+            filter = "everything"
             localSearchTask?.cancel()
             localSearch = ""
         }
@@ -184,12 +188,31 @@ final class MailListModel: ObservableObject {
                 return
             }
             all = rows.map(MailRow.init)
+            loadLogos()
             await loadMoveTargets()
             await loadMenuNames()
             showItems(keep: keep)
         } catch {
             Log.write("Liste: \(error.text)")
             countLabel = error.text
+        }
+    }
+
+    /// Logos zu den sichtbaren Mails im Hintergrund holen (der Kern lädt fehlende aus dem Netz).
+    func loadLogos(extra: [Int64] = []) {
+        guard AppModel.shared.senderLogos, !logoBusy else { return }
+        let ids = Array(Set(all.prefix(400).map(\.id) + extra)).filter { logos[$0] == nil }
+        if ids.isEmpty { return }
+        logoBusy = true
+        Task {
+            let found = await AppCore.quiet("Firmenlogos") { $0.senderLogos(messageIds: ids) } ?? []
+            var add: [Int64: NSImage] = [:]
+            for l in found {
+                if logoFiles[l.path] == nil, let img = NSImage(contentsOfFile: l.path) { logoFiles[l.path] = img }
+                if let img = logoFiles[l.path] { add[l.messageId] = img }
+            }
+            if !add.isEmpty { logos.merge(add) { $1 } }
+            logoBusy = false
         }
     }
 
@@ -828,6 +851,7 @@ final class ReaderModel: ObservableObject {
                 shownId = d.id
             }
             if !same {
+                AppModel.shared.mail.loadLogos(extra: [d.id])
                 await loadChat(version: v)
                 startAi(d, version: v)
                 await loadPictures(d, version: v)

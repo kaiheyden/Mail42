@@ -407,8 +407,12 @@ pub struct MoveOutcome {
 pub struct SyncReport {
     pub accounts_synced: u32,
     pub new_messages: u32,
-    /// Ein Eintrag pro Konto, das nicht abgeglichen werden konnte.
+    /// Ein Eintrag pro Konto, das nicht abgeglichen werden konnte und bei dem man etwas tun muss
+    /// (Passwort, Anmeldung abgelaufen, Einstellungen).
     pub errors: Vec<String>,
+    /// Konten, die gerade nur nicht erreichbar waren (Netz weg, Server kurz still). Die Oberfläche
+    /// meldet das erst, wenn es länger so bleibt.
+    pub offline: Vec<String>,
 }
 
 /// Eine Karte in einer Spalte der Startseite: eine Mail, die etwas von dir will.
@@ -1122,6 +1126,8 @@ pub struct McpSetup {
     pub url: String,
     /// Ob ein Zugangsschlüssel gespeichert ist (der Schlüssel selbst verlässt den Kern nie).
     pub has_token: bool,
+    /// Ob Mail42 über die Anmeldung im Browser beim Server angemeldet ist.
+    pub signed_in: bool,
 }
 
 /// Ein OpenPGP-Schlüssel, wie ihn die Einstellungen zeigen.
@@ -1156,4 +1162,11 @@ pub struct BtSuggestion {
     pub message_id: i64,
     /// Beschriftung der Hauptaktion: „Eintragen“ oder „Antworten“.
     pub action_label: String,
+}
+
+/// Das Firmenlogo (BIMI) zu einer Mail: ein PNG auf dem Gerät.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SenderLogo {
+    pub message_id: i64,
+    pub path: String,
 }

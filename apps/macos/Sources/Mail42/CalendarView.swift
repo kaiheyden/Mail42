@@ -532,7 +532,7 @@ struct EventSheet: View {
                 timeRow("Beginn", $start, p)
                 timeRow("Ende", $end, p)
                 HStack(spacing: 18) {
-                    Toggle("Ganztägig", isOn: $allDay).toggleStyle(.switch).controlSize(.small)
+                    Toggle("Ganztägig", isOn: $allDay).toggleStyle(SlimSwitchStyle()).controlSize(.small)
                     Spacer(minLength: 0)
                     Text("Erinnerung").foregroundColor(p.textSecondary)
                     Picker("", selection: $reminder) {

@@ -28,9 +28,104 @@ pub struct MailEngine {
     /// Eine Anmeldung im Browser, auf deren Antwort Mail42 gerade wartet.
     oauth_pending: Mutex<Option<oauth::Pending>>,
     oauth_cancel: Mutex<Option<Arc<std::sync::atomic::AtomicBool>>>,
+    /// Bestätigte Absender-Domain je Mail (für Firmenlogos), damit der Kopf nur einmal gelesen wird.
+    logo_domains: Mutex<std::collections::HashMap<i64, Option<String>>>,
+    /// Eine Anmeldung beim Postfach-Server (MCP), auf deren Antwort Mail42 gerade wartet.
+    mcp_pending: Mutex<Option<crate::mcp_auth::Pending>>,
+    mcp_cancel: Mutex<Option<Arc<std::sync::atomic::AtomicBool>>>,
 }
 
 impl MailEngine {
+    /// Verbindung zum Postfach-Server (MCP), `None` wenn keiner eingetragen ist. Ein fester Schlüssel geht
+    /// vor; sonst die Anmeldung im Browser, deren kurzlebiger Schlüssel bei Bedarf erneuert wird.
+    fn mcp_client(&self) -> Result<Option<crate::mcp::Client>> {
+        let (url, token) = {
+            let s = self.store();
+            (
+                s.setting(crate::mcp::URL_SETTING).unwrap_or_default(),
+                secrets::password(&s, crate::mcp::SECRET_ID).unwrap_or_default(),
+            )
+        };
+        if url.trim().is_empty() {
+            return Ok(None);
+        }
+        if !token.trim().is_empty() {
+            return crate::mcp::Client::connect(&url, &token).map(Some);
+        }
+        let Some(access) = crate::mcp_auth::access_token(&self.store, &url)? else {
+            return crate::mcp::Client::connect(&url, "").map_err(|e| match e {
+                Mail42Error::Authentication(_) => Mail42Error::Authentication(
+                    "Der Postfach-Server verlangt eine Anmeldung. Bitte in den Einstellungen unter „Postfach-Server“ auf „Anmelden“ tippen.".into(),
+                ),
+                other => other,
+            }).map(Some);
+        };
+        match crate::mcp::Client::connect(&url, &access) {
+            // Der Schlüssel kann vorzeitig ungültig werden: einmal frisch holen.
+            Err(Mail42Error::Authentication(_)) => {
+                crate::mcp_auth::forget();
+                let access = crate::mcp_auth::access_token(&self.store, &url)?.unwrap_or_default();
+                crate::mcp::Client::connect(&url, &access).map(Some)
+            }
+            other => other.map(Some),
+        }
+    }
+
+    /// Alle IMAP-Konten gleichzeitig abgleichen, jedes über seine eigene Verbindung.
+    fn sync_accounts(
+        &self,
+        sync: fn(&Mutex<Store>, &crate::store::AccountRow) -> Result<u32>,
+    ) -> SyncReport {
+        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
+        let mut report = SyncReport {
+            accounts_synced: 0,
+            new_messages: 0,
+            errors: vec![],
+            offline: vec![],
+        };
+        let accounts = match self.store().accounts() {
+            Ok(a) => a,
+            Err(e) => {
+                report.errors.push(e.to_string());
+                return report;
+            }
+        };
+        let store = &self.store;
+        let results: Vec<(String, Result<u32>)> = std::thread::scope(|scope| {
+            let jobs: Vec<_> = accounts
+                .iter()
+                .filter(|a| a.kind == AccountKind::Imap)
+                .map(|a| {
+                    scope.spawn(move || {
+                        // Direkt nach dem Aufwachen ist das Netz oft noch nicht da: Verbindungsfehler
+                        // noch zweimal kurz versuchen, bevor er zählt.
+                        let mut result = sync(store, a);
+                        for wait in [1500, 4000] {
+                            if !matches!(result, Err(Mail42Error::Connection(_))) {
+                                break;
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(wait));
+                            result = sync(store, a);
+                        }
+                        (a.name.clone(), result)
+                    })
+                })
+                .collect();
+            jobs.into_iter().filter_map(|j| j.join().ok()).collect()
+        });
+        for (name, result) in results {
+            match result {
+                Ok(n) => {
+                    report.accounts_synced += 1;
+                    report.new_messages += n;
+                }
+                Err(Mail42Error::Connection(e)) => report.offline.push(format!("{name}: {e}")),
+                Err(e) => report.errors.push(format!("{name}: {e}")),
+            }
+        }
+        report
+    }
+
     /// Senden über den Postausgang. Hat Mail42 dabei eine andere Kombination aus Port und
     /// Verschlüsselung gefunden, die funktioniert, wird sie für das Konto gespeichert.
     fn send_over_smtp(
@@ -166,6 +261,9 @@ impl MailEngine {
             data_dir: dir,
             oauth_pending: Mutex::new(None),
             oauth_cancel: Mutex::new(None),
+            logo_domains: Mutex::new(Default::default()),
+            mcp_pending: Mutex::new(None),
+            mcp_cancel: Mutex::new(None),
         }))
     }
 
@@ -672,35 +770,24 @@ impl MailEngine {
     /// Gleicht alle Konten ab. Fehler einzelner Konten stehen im Bericht,
     /// die anderen Konten werden trotzdem abgeglichen.
     pub fn sync_all(&self) -> SyncReport {
-        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
-        let accounts = match self.store().accounts() {
-            Ok(a) => a,
-            Err(e) => {
-                return SyncReport {
-                    accounts_synced: 0,
-                    new_messages: 0,
-                    errors: vec![e.to_string()],
-                }
-            }
-        };
-        let mut report = SyncReport {
-            accounts_synced: 0,
-            new_messages: 0,
-            errors: vec![],
-        };
-        for a in accounts.iter().filter(|a| a.kind == AccountKind::Imap) {
-            match imap_sync::sync_account(&self.store, a) {
-                Ok(n) => {
-                    report.accounts_synced += 1;
-                    report.new_messages += n;
-                }
-                Err(e) => report.errors.push(format!("{}: {e}", a.name)),
-            }
-        }
+        let mut report = self.sync_accounts(imap_sync::sync_account);
         // Kalender und Adressbücher von Servern gleich mit abgleichen.
         let (_, errors) = crate::dav::sync_all(&self.store);
-        report.errors.extend(errors);
+        for e in errors {
+            let l = e.to_lowercase();
+            if l.contains("verbindung") || l.contains("erreichbar") || l.contains("timed out") {
+                report.offline.push(e);
+            } else {
+                report.errors.push(e);
+            }
+        }
         report
+    }
+
+    /// Der schnelle Abgleich beim Öffnen: nur die Posteingänge aller Konten, gleichzeitig. Die App
+    /// zeigt das Ergebnis sofort und ruft danach leise [`Self::sync_all`] für den Rest auf.
+    pub fn sync_inbox(&self) -> SyncReport {
+        self.sync_accounts(imap_sync::sync_inbox)
     }
 
     // ---------- Seitenleiste und Listen ----------
@@ -1129,6 +1216,7 @@ impl MailEngine {
             html_document: rendered.html_document,
             clean_document: mime::clean_document(
                 &rendered.plain_text,
+                crate::clean::is_forward(&row.subject, &rendered.plain_text),
                 &theme.colors,
                 &theme.typography,
                 dark,
@@ -2442,6 +2530,93 @@ impl MailEngine {
         self.store().set_setting(&format!("ui.{key}"), &value)
     }
 
+    // ---------- Firmenlogos der Absender (BIMI) ----------
+
+    /// Firmenlogos zu diesen Mails, nur wenn in den Pro-Einstellungen eingeschaltet (UiState
+    /// `sender_logos` = "1") und nur für Mails, die der Empfangsserver als echt bestätigt hat. Holt fehlende
+    /// Logos aus dem Netz (dauert dann ein paar Sekunden): darum im Hintergrund aufrufen.
+    pub fn sender_logos(&self, message_ids: Vec<i64>) -> Vec<SenderLogo> {
+        if self.ui_state("sender_logos".into()) != "1" {
+            return vec![];
+        }
+        // 1. Welche Mail kommt von welcher bestätigten Domain?
+        let mut by_message: Vec<(i64, String)> = vec![];
+        for id in message_ids {
+            let known = self.logo_domains.lock().unwrap().get(&id).cloned();
+            let domain = match known {
+                Some(d) => d,
+                None => {
+                    let raw = self.store().raw(id).ok().flatten();
+                    let d = raw.and_then(|r| crate::bimi::verified_domain(&r));
+                    self.logo_domains.lock().unwrap().insert(id, d.clone());
+                    d
+                }
+            };
+            if let Some(d) = domain {
+                by_message.push((id, d));
+            }
+        }
+        // 2. Logo je Domain: aus dem Zwischenspeicher oder neu holen (höchstens 30 auf einmal, je 6 gleichzeitig).
+        let now = chrono::Utc::now().timestamp();
+        let mut domains: Vec<String> = by_message.iter().map(|(_, d)| d.clone()).collect();
+        domains.sort();
+        domains.dedup();
+        let mut paths: std::collections::HashMap<String, String> = Default::default();
+        let mut missing = vec![];
+        for d in domains {
+            let saved = self
+                .store()
+                .setting(&format!("bimi:{d}"))
+                .unwrap_or_default();
+            if let Some(at) = saved.strip_prefix("-|") {
+                if now - at.parse::<i64>().unwrap_or(0) < crate::bimi::RETRY_SECONDS {
+                    continue;
+                }
+            } else if !saved.is_empty() && std::path::Path::new(&saved).exists() {
+                paths.insert(d, saved);
+                continue;
+            }
+            missing.push(d);
+        }
+        let dir = self.data_dir.join("logos");
+        for group in missing.iter().take(30).collect::<Vec<_>>().chunks(6) {
+            let found: Vec<(String, Result<Option<String>>)> = std::thread::scope(|scope| {
+                let jobs: Vec<_> = group
+                    .iter()
+                    .map(|d| {
+                        let dir = &dir;
+                        scope.spawn(move || ((*d).clone(), crate::bimi::fetch_logo(dir, d)))
+                    })
+                    .collect();
+                jobs.into_iter().filter_map(|j| j.join().ok()).collect()
+            });
+            for (d, result) in found {
+                match result {
+                    Ok(Some(path)) => {
+                        let _ = self.store().set_setting(&format!("bimi:{d}"), &path);
+                        paths.insert(d, path);
+                    }
+                    Ok(None) => {
+                        let _ = self
+                            .store()
+                            .set_setting(&format!("bimi:{d}"), &format!("-|{now}"));
+                    }
+                    // Netzfehler: beim nächsten Mal noch einmal versuchen.
+                    Err(_) => {}
+                }
+            }
+        }
+        by_message
+            .into_iter()
+            .filter_map(|(id, d)| {
+                paths.get(&d).map(|p| SenderLogo {
+                    message_id: id,
+                    path: p.clone(),
+                })
+            })
+            .collect()
+    }
+
     // ---------- Homescreen ----------
 
     pub fn home(&self, dark: bool) -> Result<HomeScreen> {
@@ -3587,6 +3762,10 @@ impl MailEngine {
             if row.is_newsletter || row.is_invoice || row.has_invite {
                 return Ok(None);
             }
+            // Weiterleitungen sind kein Gespräch: Sie bleiben in der aufgeräumten Ansicht.
+            if crate::clean::is_forward(&row.subject, "") {
+                return Ok(None);
+            }
             let own = s.own_addresses()?;
             let own_names: std::collections::HashSet<String> = s
                 .accounts()?
@@ -3641,7 +3820,12 @@ impl MailEngine {
             if !mine {
                 reply_to = m.id;
             }
-            if let Some(c) = crate::clean::split(&text) {
+            let forward = crate::clean::is_forward(&m.subject, &text);
+            if m.id == message_id && forward {
+                return Ok(None);
+            }
+            // Was jemand nur weitergeleitet hat, gehört nicht ins Gespräch.
+            if let Some(c) = crate::clean::split(&text).filter(|_| !forward) {
                 if !c.earlier.is_empty() {
                     quoted = c.earlier;
                 }
@@ -3660,7 +3844,13 @@ impl MailEngine {
             });
         }
         let said = crate::chat::assemble(stored, quoted, is_me);
-        if said.len() < 2 {
+        // Chat nur bei echtem Hin und Her: mindestens zwei, die sich abwechseln, und entweder
+        // eine eigene Nachricht dabei oder mindestens drei Nachrichten.
+        let turns = said
+            .windows(2)
+            .filter(|w| w[0].who != w[1].who || w[0].mine != w[1].mine)
+            .count();
+        if said.len() < 2 || turns == 0 || (!said.iter().any(|s| s.mine) && said.len() < 3) {
             return Ok(None);
         }
         let now = Local::now();
@@ -3934,7 +4124,7 @@ impl MailEngine {
                 "Es fehlt noch eine Frage.".into(),
             ));
         }
-        let (local_url, local_model, local_key, claude_key, mcp_url, mcp_token) = {
+        let (local_url, local_model, local_key, claude_key, mcp_url) = {
             let s = self.store();
             (
                 s.setting(crate::ai::LOCAL_URL_SETTING).unwrap_or_default(),
@@ -3943,7 +4133,6 @@ impl MailEngine {
                 secrets::password(&s, crate::ai::LOCAL_SECRET_ID).unwrap_or_default(),
                 secrets::password(&s, crate::ai::CLAUDE_SECRET_ID).unwrap_or_default(),
                 s.setting(crate::mcp::URL_SETTING).unwrap_or_default(),
-                secrets::password(&s, crate::mcp::SECRET_ID).unwrap_or_default(),
             )
         };
         let system = crate::ai::BIG_THOUGHT_SYSTEM;
@@ -3973,13 +4162,15 @@ impl MailEngine {
                 let mut note = String::new();
                 let mut client = None;
                 if !mcp_url.trim().is_empty() {
-                    match crate::mcp::Client::connect(&mcp_url, &mcp_token)
-                        .and_then(|mut c| c.tools().map(|t| (c, t)))
+                    match self
+                        .mcp_client()
+                        .and_then(|c| c.map(|mut c| c.tools().map(|t| (c, t))).transpose())
                     {
-                        Ok((c, t)) => {
+                        Ok(Some((c, t))) => {
                             tools.extend(t);
                             client = Some(c);
                         }
+                        Ok(None) => {}
                         Err(e) => note = format!("Ohne Postfach geantwortet: {e}"),
                     }
                 }
@@ -4087,14 +4278,9 @@ impl MailEngine {
             return crate::bt_calendar::run(self, tool, &parsed["args"])
                 .map_err(Mail42Error::InvalidInput);
         }
-        let (url, token) = {
-            let s = self.store();
-            (
-                s.setting(crate::mcp::URL_SETTING).unwrap_or_default(),
-                secrets::password(&s, crate::mcp::SECRET_ID).unwrap_or_default(),
-            )
-        };
-        let mut client = crate::mcp::Client::connect(&url, &token)?;
+        let mut client = self.mcp_client()?.ok_or_else(|| {
+            Mail42Error::InvalidInput("Der Postfach-Server ist noch nicht eingetragen.".into())
+        })?;
         let (text, error) = client.call(tool, &parsed["args"])?;
         let short: String = text.trim().chars().take(600).collect();
         if error {
@@ -4130,7 +4316,64 @@ impl MailEngine {
             has_token: secrets::password(&s, crate::mcp::SECRET_ID)
                 .map(|t| !t.is_empty())
                 .unwrap_or(false),
+            signed_in: crate::mcp_auth::load(&s).is_some(),
         }
+    }
+
+    /// Anmeldung beim Postfach-Server im Browser beginnen (für Server, die das verlangen, wie der eigene
+    /// Firmenserver). Speichert die Adresse und liefert die Seite, die die App im Browser öffnet. Danach
+    /// `mcp_sign_in_finish` aufrufen (im Hintergrund, es wartet auf den Browser).
+    pub fn mcp_sign_in_begin(&self, url: String) -> Result<String> {
+        self.mcp_sign_in_cancel();
+        let (browser, pending) = crate::mcp_auth::begin(&url)?;
+        self.store()
+            .set_setting(crate::mcp::URL_SETTING, url.trim())?;
+        *self.mcp_cancel.lock().unwrap() = Some(pending.cancelled.clone());
+        *self.mcp_pending.lock().unwrap() = Some(pending);
+        Ok(browser)
+    }
+
+    /// Wartet (bis zu 5 Minuten) auf die Anmeldung im Browser und speichert sie sicher auf dem Gerät.
+    pub fn mcp_sign_in_finish(&self) -> Result<McpSetup> {
+        let pending =
+            self.mcp_pending.lock().unwrap().take().ok_or_else(|| {
+                Mail42Error::InvalidInput("Es läuft gerade keine Anmeldung.".into())
+            })?;
+        let result = crate::mcp_auth::finish(pending, std::time::Duration::from_secs(300));
+        *self.mcp_cancel.lock().unwrap() = None;
+        let (saved, tokens) = result?;
+        if saved.refresh.is_empty() {
+            // Ohne dauerhaften Schlüssel hielte die Anmeldung nur kurz: dann wenigstens für diese Sitzung.
+            crate::mcp_auth::remember(&saved.server, &tokens);
+            return Err(Mail42Error::Authentication(
+                "Angemeldet, aber der Server gibt keinen dauerhaften Schlüssel heraus. Nach einem Neustart ist eine neue Anmeldung nötig.".into(),
+            ));
+        }
+        {
+            let s = self.store();
+            secrets::set_password(&s, crate::mcp_auth::SECRET_ID, &saved.to_json())?;
+            // Die Anmeldung ersetzt einen alten festen Schlüssel.
+            secrets::delete_password(&s, crate::mcp::SECRET_ID);
+        }
+        crate::mcp_auth::remember(&saved.server, &tokens);
+        Ok(self.mcp_setup())
+    }
+
+    pub fn mcp_sign_in_cancel(&self) {
+        if let Some(flag) = self.mcp_cancel.lock().unwrap().take() {
+            flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.mcp_pending.lock().unwrap().take();
+    }
+
+    /// Abmelden: die gespeicherte Anmeldung vom Gerät löschen.
+    pub fn mcp_sign_out(&self) -> McpSetup {
+        {
+            let s = self.store();
+            secrets::delete_password(&s, crate::mcp_auth::SECRET_ID);
+        }
+        crate::mcp_auth::forget();
+        self.mcp_setup()
     }
 
     /// Speichert Adresse und Schlüssel des Postfach-Servers. Schlüssel leer = unverändert, „-“ löscht ihn.
@@ -4151,14 +4394,9 @@ impl MailEngine {
 
     /// Prüft die Verbindung zum Postfach-Server und sagt in einem Satz, was er anbietet.
     pub fn mcp_check(&self) -> Result<String> {
-        let (url, token) = {
-            let s = self.store();
-            (
-                s.setting(crate::mcp::URL_SETTING).unwrap_or_default(),
-                secrets::password(&s, crate::mcp::SECRET_ID).unwrap_or_default(),
-            )
-        };
-        let mut client = crate::mcp::Client::connect(&url, &token)?;
+        let mut client = self.mcp_client()?.ok_or_else(|| {
+            Mail42Error::InvalidInput("Der Postfach-Server ist noch nicht eingetragen.".into())
+        })?;
         let tools = client.tools()?;
         Ok(match tools.len() {
             0 => "Verbunden, aber der Server bietet keine Werkzeuge an.".into(),
@@ -4664,6 +4902,7 @@ impl MailEngine {
             accounts_synced: 0,
             new_messages: 0,
             errors: vec![],
+            offline: vec![],
         };
         let accounts = self.store().accounts().unwrap_or_default();
         let due = chrono::Utc::now().timestamp() - grace;
@@ -5289,7 +5528,7 @@ mod tests {
         }
     }
 
-    fn engine() -> (Arc<MailEngine>, tempfile::TempDir) {
+    pub(crate) fn engine() -> (Arc<MailEngine>, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
         (
             MailEngine::open(dir.path().to_string_lossy().into_owned()).unwrap(),
@@ -6138,12 +6377,13 @@ mod tests {
                 .count
         };
         assert_eq!(counter("smart:waiting"), 1);
-        assert_eq!(counter("all-inboxes") as usize, inbox.len());
-        let inbox_tile = home.widgets.iter().find(|w| w.kind == "inbox").unwrap();
+        // Der Posteingang zählt nur die ungelesenen Mails, nicht alle.
         assert_eq!(
-            inbox_tile.hint,
-            format!("{} ungelesen", inbox.iter().filter(|m| m.unread).count())
+            counter("all-inboxes") as usize,
+            inbox.iter().filter(|m| m.unread).count()
         );
+        let inbox_tile = home.widgets.iter().find(|w| w.kind == "inbox").unwrap();
+        assert_eq!(inbox_tile.caption, "ungelesen");
         assert_eq!(
             counter("flagged") as usize,
             e.messages("flagged".into(), None).unwrap().len()
@@ -7027,5 +7267,191 @@ mod speed_probe {
                 t.elapsed()
             );
         }
+    }
+
+    /// Ein nachgebauter Firmen-Postfach-Server mit Anmeldung nach MCP-Spezifikation: 401 mit
+    /// `WWW-Authenticate`, Beschreibungen unter `.well-known`, Registrierung, Schlüssel mit PKCE und
+    /// `resource`, Erneuerung mit neuem dauerhaftem Schlüssel.
+    #[test]
+    fn big_thought_signs_in_to_a_protected_mcp_server() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let url = format!("{origin}/mcp");
+        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        {
+            let origin = origin.clone();
+            let seen = seen.clone();
+            std::thread::spawn(move || loop {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    return;
+                };
+                let mut buf = Vec::new();
+                let mut chunk = [0u8; 8192];
+                loop {
+                    let n = stream.read(&mut chunk).unwrap_or(0);
+                    buf.extend_from_slice(&chunk[..n]);
+                    let text = String::from_utf8_lossy(&buf).to_string();
+                    if let Some(end) = text.find("\r\n\r\n") {
+                        let len = text
+                            .lines()
+                            .find_map(|l| {
+                                l.to_lowercase()
+                                    .strip_prefix("content-length:")
+                                    .map(|v| v.trim().parse::<usize>().unwrap())
+                            })
+                            .unwrap_or(0);
+                        if buf.len() >= end + 4 + len {
+                            break;
+                        }
+                    }
+                    if n == 0 {
+                        break;
+                    }
+                }
+                let request = String::from_utf8_lossy(&buf).to_string();
+                seen.lock().unwrap().push(request.clone());
+                let first = request.lines().next().unwrap_or("").to_string();
+                let lower = request.to_lowercase();
+                let body = request.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+                let json = |v: serde_json::Value| {
+                    ("200 OK", "application/json", v.to_string(), String::new())
+                };
+                let (status, ctype, answer, extra) = if first.starts_with("POST /mcp") {
+                    if lower.contains("authorization: bearer a1")
+                        || lower.contains("authorization: bearer a2")
+                    {
+                        let call: serde_json::Value = serde_json::from_str(&body).unwrap();
+                        match call["method"].as_str().unwrap() {
+                            "initialize" => json(
+                                serde_json::json!({"jsonrpc":"2.0","id":call["id"],"result":{"protocolVersion":"2025-06-18"}}),
+                            ),
+                            "notifications/initialized" => (
+                                "202 Accepted",
+                                "application/json",
+                                String::new(),
+                                String::new(),
+                            ),
+                            _ => json(
+                                serde_json::json!({"jsonrpc":"2.0","id":call["id"],"result":{"tools":[{"name":"search_emails","inputSchema":{"type":"object"}},{"name":"read_email","inputSchema":{"type":"object"}}]}}),
+                            ),
+                        }
+                    } else {
+                        ("401 Unauthorized", "application/json", "{}".into(), format!("WWW-Authenticate: Bearer resource_metadata=\"{origin}/.well-known/oauth-protected-resource/mcp\", scope=\"mail\"\r\n"))
+                    }
+                } else if first.starts_with("GET /.well-known/oauth-protected-resource/mcp") {
+                    json(
+                        serde_json::json!({"resource": format!("{origin}/mcp"), "authorization_servers": [origin.clone()]}),
+                    )
+                } else if first.starts_with("GET /.well-known/oauth-authorization-server ") {
+                    json(serde_json::json!({
+                        "issuer": origin.clone(),
+                        "authorization_endpoint": format!("{origin}/authorize"),
+                        "token_endpoint": format!("{origin}/token"),
+                        "registration_endpoint": format!("{origin}/register"),
+                        "code_challenge_methods_supported": ["S256"],
+                    }))
+                } else if first.starts_with("POST /register") {
+                    assert!(body.contains("http://127.0.0.1:"), "{body}");
+                    (
+                        "201 Created",
+                        "application/json",
+                        serde_json::json!({"client_id":"mail42-client"}).to_string(),
+                        String::new(),
+                    )
+                } else if first.starts_with("POST /token") {
+                    if body.contains("grant_type=authorization_code") {
+                        assert!(
+                            body.contains("code=der-code")
+                                && body.contains("code_verifier=")
+                                && body.contains("resource="),
+                            "{body}"
+                        );
+                        json(
+                            serde_json::json!({"access_token":"A1","refresh_token":"R1","expires_in":3600}),
+                        )
+                    } else {
+                        assert!(
+                            body.contains("refresh_token=R1") && body.contains("resource="),
+                            "{body}"
+                        );
+                        json(
+                            serde_json::json!({"access_token":"A2","refresh_token":"R2","expires_in":3600}),
+                        )
+                    }
+                } else {
+                    ("404 Not Found", "text/plain", String::new(), String::new())
+                };
+                let reply = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+                    answer.len()
+                );
+                let _ = stream.write_all(reply.as_bytes());
+            });
+        }
+
+        let (e, _dir) = crate::engine::tests::engine();
+        // Ohne Anmeldung: klare Bitte, sich anzumelden.
+        e.set_mcp_setup(url.clone(), String::new()).unwrap();
+        let err = e.mcp_check().unwrap_err().to_string();
+        assert!(err.contains("Anmelden"), "{err}");
+
+        let browser = e.mcp_sign_in_begin(url.clone()).unwrap();
+        assert!(browser.starts_with(&format!("{origin}/authorize?")));
+        assert!(browser.contains("code_challenge_method=S256"));
+        assert!(browser.contains("client_id=mail42-client"));
+        assert!(browser.contains(&format!("resource={}", crate::oauth::url_encode(&url))));
+        assert!(browser.contains("scope=mail"));
+        let param = |name: &str| {
+            browser
+                .split(['?', '&'])
+                .find_map(|kv| kv.strip_prefix(&format!("{name}=")))
+                .unwrap()
+                .to_string()
+        };
+        let redirect = param("redirect_uri")
+            .replace("%3A", ":")
+            .replace("%2F", "/");
+        let state = param("state");
+        // Der „Browser“ liefert den Code ab.
+        let deliver = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            let address = redirect
+                .trim_start_matches("http://")
+                .split('/')
+                .next()
+                .unwrap()
+                .to_string();
+            let mut stream = std::net::TcpStream::connect(address).unwrap();
+            write!(
+                stream,
+                "GET /callback?code=der-code&state={state} HTTP/1.1\r\nHost: x\r\n\r\n"
+            )
+            .unwrap();
+            let mut page = String::new();
+            let _ = stream.read_to_string(&mut page);
+            page
+        });
+        let setup = e.mcp_sign_in_finish().unwrap();
+        assert!(setup.signed_in && !setup.has_token);
+        assert!(deliver.join().unwrap().contains("Anmeldung abgeschlossen"));
+        assert_eq!(
+            e.mcp_check().unwrap(),
+            "Verbunden. Big Thought kann 2 Werkzeuge benutzen."
+        );
+
+        // Kurzlebiger Schlüssel abgelaufen: Mail42 erneuert ihn und merkt sich den neuen dauerhaften.
+        crate::mcp_auth::forget();
+        assert!(e.mcp_check().is_ok());
+        let saved = crate::mcp_auth::load(&e.store()).unwrap();
+        assert_eq!(saved.refresh, "R2");
+        assert!(seen
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|r| r.to_lowercase().contains("authorization: bearer a2")));
+
+        // Abmelden löscht die Anmeldung vom Gerät.
+        assert!(!e.mcp_sign_out().signed_in);
     }
 }

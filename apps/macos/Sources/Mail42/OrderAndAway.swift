@@ -160,7 +160,7 @@ struct OutOfOfficeSheet: View {
                 } else if state != nil {
                     HStack(spacing: 10) {
                         Text("Automatisch antworten").font(Fonts.ui(13))
-                        Toggle("", isOn: $active).toggleStyle(.switch).labelsHidden()
+                        Toggle("", isOn: $active).toggleStyle(SlimSwitchStyle()).labelsHidden()
                         Text(active ? "Ein" : "Aus").font(Fonts.ui(13)).foregroundColor(p.textSecondary)
                     }
                     labeled("Betreff") { TextField("Abwesenheitsnotiz", text: $subject).textFieldStyle(.roundedBorder) }

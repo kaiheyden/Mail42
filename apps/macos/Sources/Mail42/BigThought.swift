@@ -155,7 +155,7 @@ struct BigThoughtButton: View {
                 Text("Big Thought").font(Fonts.ui(15, .semibold)).tracking(0.3)
                     .foregroundColor(.white.opacity(hover ? 1 : 0.92))
                     .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(BlackHoleMist(moving: app.playful).padding(.horizontal, -26).padding(.vertical, -18))
+                    .background(BlackHoleMist(moving: app.playful).padding(.horizontal, -34).padding(.vertical, -10))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -196,6 +196,11 @@ struct BlackHoleMist: View {
                 BlackHoleMist.draw(ctx, size: size, t: t, moving: moving)
             }
         }
+        // Weich nach außen auslaufen lassen, sonst sieht man den Rand des Zeichenfelds als Kasten.
+        .mask(EllipticalGradient(stops: [.init(color: .black, location: 0),
+                                         .init(color: .black.opacity(0.85), location: 0.55),
+                                         .init(color: .clear, location: 1)],
+                                 center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5))
         .allowsHitTesting(false)
     }
 

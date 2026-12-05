@@ -4496,6 +4496,22 @@ impl MailEngine {
         }
     }
 
+    /// Stimmen aus dem ElevenLabs-Konto zum Auswählen. `key` leer = den gespeicherten Schlüssel nehmen.
+    pub fn eleven_voices(&self, key: String) -> Result<Vec<VoiceChoice>> {
+        let key = if key.trim().is_empty() {
+            secrets::password(&self.store(), crate::voice::ELEVEN_SECRET_ID).unwrap_or_default()
+        } else {
+            key.trim().to_string()
+        };
+        if key.is_empty() {
+            return Err(Mail42Error::InvalidInput("Bitte zuerst den ElevenLabs-Schlüssel eintragen.".into()));
+        }
+        Ok(crate::voice::eleven_voices(crate::voice::ELEVEN_URL, &key)?
+            .into_iter()
+            .map(|(id, name, description)| VoiceChoice { id, name, description })
+            .collect())
+    }
+
     /// Stimme einstellen. Schlüssel leer = unverändert, „-“ löscht ihn.
     pub fn set_voice_setup(
         &self,

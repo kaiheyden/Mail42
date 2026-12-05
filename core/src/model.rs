@@ -1159,6 +1159,15 @@ pub struct AiAnswer {
     pub action_text: String,
 }
 
+/// Eine Stimme aus dem ElevenLabs-Konto.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct VoiceChoice {
+    pub id: String,
+    pub name: String,
+    /// z. B. „male, british“; leer = keine Angabe.
+    pub description: String,
+}
+
 /// KI-Zeile für die Mailliste (statt der Vorschau): kurze Einordnung wie im Leitstand.
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct ListLine {

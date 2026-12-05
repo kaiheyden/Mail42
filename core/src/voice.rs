@@ -90,7 +90,11 @@ fn audio(result: std::result::Result<ureq::Response, ureq::Error>, who: &str) ->
 /// model_not_found; die Originalmeldung hängt immer kurz dran.
 pub(crate) fn voice_error(who: &str, code: u16, body: &str) -> Mail42Error {
     let parsed: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
-    let kind = parsed["error"]["code"].as_str().or_else(|| parsed["error"]["type"].as_str()).unwrap_or("");
+    let kind = parsed["error"]["code"]
+        .as_str()
+        .or_else(|| parsed["error"]["type"].as_str())
+        .or_else(|| parsed["detail"]["status"].as_str())
+        .unwrap_or("");
     let original: String = parsed["error"]["message"]
         .as_str()
         .or_else(|| parsed["detail"]["message"].as_str())
@@ -103,6 +107,10 @@ pub(crate) fn voice_error(who: &str, code: u16, body: &str) -> Mail42Error {
         (429, "insufficient_quota") => format!(
             "{who} meldet „kein Guthaben“ für das Projekt dieses Schlüssels. Liegt das Guthaben in einer anderen Organisation, oder hat das Projekt ein Ausgabenlimit (Settings > Limits), lehnt {who} ab, obwohl Guthaben angezeigt wird. Am einfachsten: im selben Konto unter API keys einen neuen Schlüssel im Projekt mit dem Guthaben anlegen."
         ),
+        (_, "quota_exceeded") => format!("Das Zeichen-Kontingent bei {who} ist für diesen Monat aufgebraucht. Im {who}-Konto unter Subscription nachsehen oder aufstocken."),
+        (_, "invalid_api_key") => format!("{who} kennt diesen Schlüssel nicht (abgelaufen, gelöscht oder unvollständig kopiert)."),
+        (_, "missing_permissions") => format!("Dem Schlüssel fehlen bei {who} Rechte. Beim Anlegen „Text to Speech“ und „Voices: Read“ erlauben."),
+        (_, "voice_not_found") => format!("Diese Stimme gibt es im {who}-Konto nicht. Bitte eine Stimme aus der Liste wählen."),
         (429, _) => format!("{who} meldet zu viele Anfragen in kurzer Zeit. Bitte gleich noch einmal versuchen."),
         (401, _) => format!("{who} kennt diesen Schlüssel nicht (abgelaufen, gelöscht oder unvollständig kopiert)."),
         (403, _) | (404, "model_not_found") => format!(
@@ -153,6 +161,56 @@ pub(crate) fn speak_eleven(base: &str, key: &str, voice: &str, text: &str) -> Re
         .set("Content-Type", "application/json")
         .send_string(&body.to_string());
     audio(r, "ElevenLabs")
+}
+
+/// Die Stimmen im ElevenLabs-Konto: (Kennung, Name, kurze Beschreibung).
+pub(crate) fn eleven_voices(base: &str, key: &str) -> Result<Vec<(String, String, String)>> {
+    let r = crate::ai::agent()?
+        .get(&format!("{}/v1/voices", base.trim_end_matches('/')))
+        .set("xi-api-key", key.trim())
+        .call();
+    let body = match r {
+        Ok(r) => r.into_string().map_err(|e| Mail42Error::Connection(format!("ElevenLabs: {e}")))?,
+        Err(ureq::Error::Status(code, response)) => {
+            return Err(voice_error("ElevenLabs", code, &response.into_string().unwrap_or_default()))
+        }
+        Err(_) => return Err(Mail42Error::Connection("ElevenLabs ist nicht erreichbar. Bitte die Internetverbindung prüfen.".into())),
+    };
+    Ok(parse_eleven_voices(&body))
+}
+
+pub(crate) fn parse_eleven_voices(body: &str) -> Vec<(String, String, String)> {
+    let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+    v["voices"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| {
+                    let id = x["voice_id"].as_str()?.to_string();
+                    let name = x["name"].as_str().unwrap_or(&id).to_string();
+                    let l = &x["labels"];
+                    let desc = [l["gender"].as_str(), l["accent"].as_str(), l["description"].as_str(), l["language"].as_str()]
+                        .into_iter()
+                        .flatten()
+                        .filter(|t| !t.is_empty())
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    Some((id, name, desc))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod voices_tests {
+    #[test]
+    fn reads_voice_list() {
+        let v = super::parse_eleven_voices(r#"{"voices":[{"voice_id":"abc123","name":"George","labels":{"gender":"male","accent":"british"}}]}"#);
+        assert_eq!(v, vec![("abc123".into(), "George".into(), "male, british".into())]);
+        let t = super::voice_error("ElevenLabs", 401, r#"{"detail":{"status":"quota_exceeded","message":"This request exceeds your quota"}}"#).to_string();
+        assert!(t.contains("Kontingent"), "{t}");
+    }
 }
 
 #[cfg(test)]

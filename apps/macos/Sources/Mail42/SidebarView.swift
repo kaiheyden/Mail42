@@ -422,7 +422,7 @@ struct SidebarAccountHeader: View {
                 AccountMark(title: now.title, color: now.color, logo: now.logo, email: email,
                             brand: app.accountBrands[now.accountId] ?? "", size: 22)
             } else {
-                Image(systemName: "tray.2").font(.system(size: 14)).foregroundColor(p.textSecondary).frame(width: 22)
+                Mail42Mark(size: 22)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text((now?.title ?? "Alle Konten").uppercased())

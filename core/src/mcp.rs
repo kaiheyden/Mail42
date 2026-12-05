@@ -155,6 +155,7 @@ impl Client {
         let tls = native_tls::TlsConnector::new()
             .map_err(|e| Mail42Error::Connection(format!("Verschlüsselung: {e}")))?;
         let agent = ureq::AgentBuilder::new()
+            .user_agent(crate::USER_AGENT)
             .tls_connector(Arc::new(tls))
             .timeout_connect(Duration::from_secs(15))
             .timeout(Duration::from_secs(90))
@@ -286,20 +287,30 @@ impl Client {
         }
         let response = match request.send_string(&body.to_string()) {
             Ok(r) => r,
-            Err(ureq::Error::Status(401 | 403, _)) => {
-                return Err(Mail42Error::Authentication(
-                    "Der Postfach-Server hat den Schlüssel abgelehnt. Bitte in den Einstellungen prüfen.".into(),
-                ))
+            Err(ureq::Error::Status(code @ (401 | 403), r)) => {
+                let detail = crate::mcp_auth::describe_status(code, r);
+                return Err(Mail42Error::Authentication(if self.token.is_empty() {
+                    format!("Der Postfach-Server lässt Mail42 nicht hinein ({detail}).")
+                } else {
+                    format!("Der Postfach-Server lehnt den Schlüssel ab ({detail}). Ein alter fester Schlüssel lässt sich in den Einstellungen löschen.")
+                }));
             }
             Err(ureq::Error::Status(404, _)) if self.session.is_some() => {
-                return Err(Mail42Error::Connection("Die Sitzung beim Postfach-Server ist abgelaufen. Bitte noch einmal fragen.".into()))
+                return Err(Mail42Error::Connection(
+                    "Die Sitzung beim Postfach-Server ist abgelaufen. Bitte noch einmal fragen."
+                        .into(),
+                ))
             }
-            Err(ureq::Error::Status(code, _)) => {
-                return Err(Mail42Error::Connection(format!("Der Postfach-Server antwortet mit Fehler {code}.")))
+            Err(ureq::Error::Status(code, r)) => {
+                return Err(Mail42Error::Connection(format!(
+                    "Der Postfach-Server antwortet mit {}.",
+                    crate::mcp_auth::describe_status(code, r)
+                )))
             }
             Err(_) => {
                 return Err(Mail42Error::Connection(
-                    "Der Postfach-Server ist nicht erreichbar. Bitte Adresse und Internet prüfen.".into(),
+                    "Der Postfach-Server ist nicht erreichbar. Bitte Adresse und Internet prüfen."
+                        .into(),
                 ))
             }
         };

@@ -264,7 +264,7 @@ struct ReaderView: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    Text(d.sender.isEmpty ? d.senderEmail : d.sender).font(Fonts.ui(CGFloat(app.lightTheme.typography.body), .semibold))
+                    Text(d.sender.isEmpty ? d.senderEmail : d.sender).font(Fonts.ui(CGFloat(app.lightTheme.typography.body), .medium))
                         .foregroundColor(p.textPrimary).lineLimit(1)
                     if level == 0 && !toLine.isEmpty {
                         Text("  ·  \(toLine)").font(Fonts.ui(13)).foregroundColor(p.textSecondary).lineLimit(1)

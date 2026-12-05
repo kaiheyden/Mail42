@@ -181,10 +181,20 @@ pub(crate) fn done(store: &Store, id: i64) -> Result<()> {
 }
 
 pub(crate) fn failed(store: &Store, id: i64, error: &str, now: i64) -> Result<()> {
+    retry_in(store, id, error, now + RETRY_SECONDS)
+}
+
+/// Kein Netz: Die Mail bleibt im Postausgang und ist in einer Minute wieder dran (oder sofort, wenn die App
+/// merkt, dass das Netz zurück ist).
+pub(crate) fn offline(store: &Store, id: i64, error: &str, now: i64) -> Result<()> {
+    retry_in(store, id, error, now + 60)
+}
+
+fn retry_in(store: &Store, id: i64, error: &str, due: i64) -> Result<()> {
     let mut list = all(store);
     if let Some(w) = list.iter_mut().find(|w| w.id == id) {
         w.error = error.to_string();
-        w.due = now + RETRY_SECONDS;
+        w.due = due;
         w.undo = false;
     }
     write(store, &list)

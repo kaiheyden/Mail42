@@ -34,6 +34,9 @@ struct SettingsView: View {
     @State private var mcpWithKey = false
     @State private var btSuggestions = AppCore.engine.uiState(key: "bt_suggestions") != "0"
     @State private var pro = AppCore.engine.uiState(key: "settings_pro") == "1"
+    /// Welcher Bereich gerade offen ist (immer nur einer, wie bei einem Akkordeon; Kai: übersichtlich).
+    @State private var openSection: String?
+    @State private var briefing = AppCore.engine.uiState(key: "briefing") != "0"
     /// Stimme von Big Thought (nur Pro): Gerät, OpenAI oder ElevenLabs.
     @State private var voiceSetup: VoiceSetup?
     @State private var voiceProvider = ""
@@ -106,13 +109,21 @@ struct SettingsView: View {
                         }
                         .labelsHidden().frame(width: 260)
                     }
+                    field("Vorschau in der Mailliste", p) {
+                        Picker("", selection: Binding(get: { app.mail.previewLines }, set: { app.mail.setPreviewLines($0) })) {
+                            Text("Nur Betreff").tag(0)
+                            Text("1 Zeile").tag(1)
+                            Text("2 Zeilen").tag(2)
+                        }
+                        .labelsHidden().frame(width: 260)
+                    }
                     // Der Schalter saß früher oben rechts auf der Startseite; dort ist jetzt Big Thought (Kai, 03.12.2026).
-                    toggle("Panik-Modus (Intro, Pixelstaub und kleine Spiele; aus = seriös ohne Effekte)",
+                    toggle("Panik-Modus (Pixelstaub, Spiel und 42-Witze)",
                            Binding(get: { app.playful }, set: { on in if on != app.playful { app.togglePlayful() } }), p)
-                    toggle("Mailketten als Chat (Antworten hin und her als Sprechblasen; gesendet wird eine normale Mail)",
+                    toggle("Mailketten als Chat (Antworten als Sprechblasen)",
                            Binding(get: { app.chatView }, set: { app.setChatView($0) }), p)
                     if pro {
-                    toggle("Firmenlogos der Absender (BIMI): nur bei Mails, die der Mailserver als echt bestätigt hat. Fragt dafür das Logo im Netz ab",
+                    toggle("Firmenlogos der Absender (nur bei echten Absendern, lädt Logos aus dem Netz)",
                            Binding(get: { app.senderLogos }, set: { app.setSenderLogos($0) }), p)
                     toggle("Nach dem Start die Startseite zeigen", bind(\.startOnHome), p)
                     toggle("Beim Start das kurze 42-Intro zeigen", bind(\.showIntro), p)
@@ -133,7 +144,11 @@ struct SettingsView: View {
                         .labelsHidden().frame(width: 260)
                     }
                     }
-                    toggle("Bei neuer Mail benachrichtigen (wenn Mail42 nicht im Vordergrund ist)", bind(\.notifications), p)
+                    toggle("Neue Mails melden (nur Wichtiges, keine Newsletter)", bind(\.notifications), p)
+                    toggle("Morgenbriefing (Big Thought sagt um 7:30, was heute ansteht)", Binding(get: { briefing }, set: { on in
+                        briefing = on
+                        Task { await AppCore.quiet("Briefing") { try $0.setUiState(key: "briefing", value: on ? "1" : "0") } }
+                    }), p)
                 }
 
                 if pro {
@@ -208,9 +223,9 @@ struct SettingsView: View {
                         Button("KI-Verbindung speichern") { Task { await saveAiSetup() } }.buttonStyle(SoftButtonStyle(palette: p))
                         Text(aiHint).font(Fonts.ui(12)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
                     }
-                    toggle("KI liest von selbst mit („Worum geht's“ über langen Verläufen, drei Antwort-Bausteine unter jeder Mail). Mit eigener KI an; mit Claude kostet es je Mail",
+                    toggle("KI liest von selbst mit („Worum geht's“ und Antwort-Bausteine; mit Claude kostet es je Mail)",
                            Binding(get: { app.aiAuto }, set: { app.setAiAuto($0) }), p)
-                    toggle("Vorschläge von Big Thought (Startseite und Mitteilung)", Binding(
+                    toggle("Vorschläge von Big Thought (Termine und offene Antworten)", Binding(
                         get: { btSuggestions },
                         set: { on in
                             btSuggestions = on
@@ -222,7 +237,7 @@ struct SettingsView: View {
                         }), p)
                     if app.settings.aiProvider == .claude {
                         Text("Postfach für Big Thought").font(Fonts.ui(13, .semibold)).foregroundColor(p.textPrimary).padding(.top, 8)
-                        note("Über den Mail-Server der Firma (MCP) kann Big Thought deine Mails lesen, suchen und Entwürfe anlegen. Senden, Löschen oder Verschieben macht Big Thought nur, wenn du im Chat ausdrücklich „Ja, ausführen“ drückst. Adresse und Schlüssel bleiben auf diesem Gerät.", p)
+                        note("Big Thought sucht und liest Mails über euren Server (MCP). Senden und Löschen nur nach Rückfrage.", p)
                         field("Adresse des Servers", p) {
                             TextField("https://…/mcp", text: $mcpUrl).textFieldStyle(.roundedBorder).frame(width: 460)
                         }
@@ -255,6 +270,19 @@ struct SettingsView: View {
                             withAnimation(.easeOut(duration: 0.15)) { mcpWithKey.toggle() }
                         }
                         .buttonStyle(.plain).font(Fonts.ui(12.5)).foregroundColor(mcpWithKey ? p.textPrimary : p.link)
+                        if mcpSetup?.hasToken == true {
+                            Button("Gespeicherten Schlüssel löschen") {
+                                Task {
+                                    let url = mcpUrl.trimmingCharacters(in: .whitespaces)
+                                    if let s = try? await AppCore.run({ try $0.setMcpSetup(url: url, token: "-") }) {
+                                        mcpSetup = s
+                                        mcpToken = ""
+                                        mcpHint = "Fester Schlüssel gelöscht. Jetzt „Im Browser anmelden“."
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain).font(Fonts.ui(12.5)).foregroundColor(p.danger)
+                        }
                         if mcpWithKey {
                             field("Zugangsschlüssel", p) {
                                 SecureField(mcpSetup?.hasToken == true ? "Hinterlegt (leer lassen = unverändert)" : "", text: $mcpToken)
@@ -424,7 +452,9 @@ struct SettingsView: View {
             undoSeconds = s == 0 ? 0 : s <= 5 ? 5 : s <= 10 ? 10 : s <= 20 ? 20 : 30
             showUpdateSetup(AppCore.engine.updateSetup())
             if LaunchOptions.current.view == "updates" || LaunchOptions.current.view == "settings-pro" { pro = true }
+            if LaunchOptions.current.view == "settings-pro" { openSection = "Darstellung" }
             if LaunchOptions.current.view == "updates" {
+                openSection = "Updates"
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { scroller.scrollTo("updates", anchor: .top) }
             }
         }
@@ -583,15 +613,54 @@ struct SettingsView: View {
 
     // ---------- Bausteine ----------
 
+    /// Symbol und kurze Zusammenfassung je Bereich (zugeklappt sichtbar).
+    private static let sectionInfo: [String: (String, String)] = [
+        "Darstellung": ("paintpalette", "Hell oder dunkel, Schrift, Liste, Mitteilungen"),
+        "Startseite und Firma": ("house", "Dunkle Startseite, Firmenname und Logo"),
+        "Schreiben": ("square.and.pencil", "Signatur und Textbausteine"),
+        "KI": ("sparkles", "Anbieter, Big Thought, Postfach-Server"),
+        "Stimme von Big Thought": ("waveform", "Vorlesen und Gespräch"),
+        "Konten": ("person.crop.circle", "Konten, Logos, Server"),
+        "Gemeinsame Postfächer": ("person.2", "Dein Name im Team"),
+        "Anmeldung über Microsoft und Google": ("key", "Für Konten mit moderner Anmeldung"),
+        "Updates": ("arrow.down.circle", "Neue Versionen vom Firmenserver"),
+        "Über Mail42": ("info.circle", "Version und Datenschutz"),
+    ]
+
+    /// Ein Bereich als ruhige Zeile mit Symbol, Titel und Zusammenfassung; ein Klick klappt ihn auf (wie Android).
     private func section<Content: View>(_ title: String, _ p: Palette, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(Fonts.ui(15, .semibold)).foregroundColor(p.textPrimary)
-                .padding(.top, 28)
-            VStack(alignment: .leading, spacing: 16) { content() }
-                .padding(EdgeInsets(top: 16, leading: 20, bottom: 16, trailing: 20))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 12).fill(p.surface))
+        let open = openSection == title
+        let info = Self.sectionInfo[title] ?? ("gearshape", "")
+        let summary = title == "Konten" && !accounts.isEmpty ? accounts.map(\.label).joined(separator: " · ") : info.1
+        return VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.easeOut(duration: 0.3)) { openSection = open ? nil : title }
+            } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: info.0).font(.system(size: 15)).foregroundColor(open ? p.link : p.textSecondary).frame(width: 22)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title).font(Fonts.ui(14, open ? .semibold : .medium)).foregroundColor(p.textPrimary)
+                        if !open && !summary.isEmpty {
+                            Text(summary).font(Fonts.ui(12)).foregroundColor(p.textTertiary).lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundColor(p.textTertiary)
+                        .rotationEffect(.degrees(open ? 90 : 0))
+                }
+                .padding(.horizontal, 18).padding(.vertical, 12)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if open {
+                Rectangle().fill(p.separator).frame(height: 1).padding(.leading, 18)
+                VStack(alignment: .leading, spacing: 14) { content() }
+                    .padding(EdgeInsets(top: 14, leading: 20, bottom: 16, trailing: 20))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
+        .background(RoundedRectangle(cornerRadius: 12).fill(p.surface))
+        .padding(.top, 8)
     }
 
     private func field<Content: View>(_ header: String, _ p: Palette, @ViewBuilder _ content: () -> Content) -> some View {
@@ -601,13 +670,12 @@ struct SettingsView: View {
         }
     }
 
+    /// Eine Zeile mit Schalter: Titel links, Schalter rechts, kompakt wie in den Systemeinstellungen.
     private func toggle(_ header: String, _ value: Binding<Bool>, _ p: Palette) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(header).font(Fonts.ui(13)).foregroundColor(p.textPrimary)
-            HStack(spacing: 10) {
-                Toggle("", isOn: value).toggleStyle(SlimSwitchStyle()).labelsHidden()
-                Text(value.wrappedValue ? "Ein" : "Aus").font(Fonts.ui(13)).foregroundColor(p.textSecondary)
-            }
+        HStack(spacing: 16) {
+            Text(header).font(Fonts.ui(13)).foregroundColor(p.textPrimary).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 12)
+            Toggle("", isOn: value).toggleStyle(SlimSwitchStyle()).labelsHidden()
         }
     }
 

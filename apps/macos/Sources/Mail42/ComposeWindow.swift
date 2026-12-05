@@ -213,6 +213,24 @@ struct ComposeView: View {
     @ObservedObject var model: ComposeModel
     @ObservedObject var app = AppModel.shared
     @State private var dropTarget = false
+    /// Verlauf ganz zeigen (sonst nur die ersten Zeilen, Rest hinter „···“).
+    @State private var wholeHistory = false
+
+    /// Zitat nur für die Anzeige aufräumen: Links in Klammern weg, nackte Links auf die Domain kürzen, Leerblöcke raus.
+    static func tidyQuote(_ text: String) -> String {
+        var t = text.replacingOccurrences(of: "\r", with: "")
+        func sub(_ pattern: String, _ with: String) {
+            t = t.replacingOccurrences(of: pattern, with: with, options: .regularExpression)
+        }
+        sub("\\s*\\(\\s*https?://[^)\\s]+\\s*\\)", "")
+        sub("<https?://[^>\\s]+>", "")
+        sub("https?://(www\\.)?([^/\\s)]+)[^\\s)]*", "$2")
+        t = t.components(separatedBy: "\n").map {
+            $0.replacingOccurrences(of: "[ \\t\u{00A0}]+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        }.joined(separator: "\n")
+        sub("\n{3,}", "\n\n")
+        return t.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
     @FocusState private var focus: Field?
 
     enum Field { case to, cc, bcc, subject, body }
@@ -356,20 +374,34 @@ struct ComposeView: View {
                             .scrollContentBackground(.hidden)
                             .scrollDisabled(true)
                             .focused($focus, equals: .body)
-                            .frame(minHeight: 220)
+                            .frame(minHeight: 160)
                     }
                     if !model.draft.historyLabel.isEmpty {
-                        // Der Verlauf wird beim Senden vollständig und im Original angehängt. Hier nur zur Ansicht.
+                        // Der Verlauf geht beim Senden vollständig und im Original mit. Hier nur ruhig angezeigt
+                        // (wie Android): ohne lange Links und Leerblöcke, erst nach Klick auf „···“ ganz.
+                        let clean = Self.tidyQuote(model.draft.historyText)
+                        let lines = clean.components(separatedBy: "\n")
+                        let shown = wholeHistory || lines.count <= 6 ? clean : lines.prefix(6).joined(separator: "\n")
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(model.draft.historyLabel).font(Fonts.ui(12, .semibold)).foregroundColor(p.textSecondary)
-                            Text(model.draft.historyText.trimmingCharacters(in: .whitespacesAndNewlines))
-                                .font(Fonts.ui(13)).foregroundColor(p.textSecondary).lineSpacing(3).lineLimit(14)
-                            Text("Der bisherige Verlauf wird beim Senden vollständig angehängt, mit Bildern und Formatierung.")
-                                .font(Fonts.ui(12)).foregroundColor(p.textTertiary)
+                            Text(model.draft.historyLabel).font(Fonts.ui(12)).foregroundColor(p.textTertiary)
+                            HStack(alignment: .top, spacing: 10) {
+                                Rectangle().fill(p.separator).frame(width: 2)
+                                Text(shown).font(Fonts.ui(13)).foregroundColor(p.textSecondary).lineSpacing(3)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .textSelection(.enabled)
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
+                            if !wholeHistory && lines.count > 6 {
+                                Button { withAnimation(.easeOut(duration: 0.3)) { wholeHistory = true } } label: {
+                                    Text("···").font(Fonts.ui(16, .semibold)).foregroundColor(p.textTertiary)
+                                        .padding(.horizontal, 12).padding(.vertical, 2).contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .help("Ganzen Verlauf zeigen")
+                            }
                         }
-                        .padding(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14))
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(p.separator))
+                        .padding(.top, 6)
                     }
                 }
                 .padding(EdgeInsets(top: 14, leading: 20, bottom: 24, trailing: 20))

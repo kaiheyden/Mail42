@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import Network
 import SwiftUI
 
 enum Page: Equatable {
@@ -232,7 +233,10 @@ final class AppModel: ObservableObject {
             Task { @MainActor in self?.showIdleStatus() }
         }
         reminderTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            Task { @MainActor in await self?.checkReminders() }
+            Task { @MainActor in
+                await self?.checkReminders()
+                await self?.checkBriefing()
+            }
         }
         Task { await startAsync() }
     }
@@ -258,6 +262,7 @@ final class AppModel: ObservableObject {
             Task { await offerUpdate() }
             startOutbox() // holt nach, was beim letzten Mal noch wartete
             await sync()
+            startPush()
         } catch {
             Log.write("Start: \(error.text)")
             setStatus(.error, error.text)
@@ -694,7 +699,7 @@ final class AppModel: ObservableObject {
             return
         }
         // Kai: Wer in den Posteingang kommt, landet immer auf „Alle“.
-        if page != .mail { mail.filter = "everything" }
+        if page != .mail { mail.filter = "everything"; mail.chip = nil }
         withAnimation(.easeOut(duration: 0.17)) { page = .mail }
         let search = key == "everything" ? searchText.trimmingCharacters(in: .whitespaces) : nil
         Task { await mail.load(key, select: select, search: search) }
@@ -934,7 +939,11 @@ final class AppModel: ObservableObject {
 
     /// Die Zahl neuer Mails „rechnet“ kurz, dann steht sie fest. Dazu eine kleine Meldung unten rechts.
     private func announceNewMails(_ count: UInt32) async {
-        Notifier.newMails(count)
+        // Nur Wichtiges meldet sich (Kai): keine Newsletter, kein „noreply“, nichts doppelt. Ist Mail42 vorn,
+        // gilt alles als gesehen und wird später nicht noch einmal gemeldet.
+        if LaunchOptions.current.view == nil, let worth = await AppCore.quiet("Meldungen", { $0.mailsToNotify() }) {
+            if !NSApp.isActive { Notifier.mails(worth) }
+        }
         orbit = .idle
         statusDetail = nil
         if animationsEnabled {
@@ -979,6 +988,111 @@ final class AppModel: ObservableObject {
     /// Fällige Erinnerungen, die älteste zuerst. Die Karte unten rechts zeigt die erste.
     @Published var reminders: [Reminder] = []
     private var reminderTimer: Timer?
+
+    // ---------- Push (IMAP IDLE) und Netz ----------
+
+    private var pushRunning = false
+    private var pathMonitor: NWPathMonitor?
+    private var netWasDown = false
+
+    /// Push statt Abholen (wie Android): Der Kern wartet per IMAP IDLE, bis der Server eine neue Mail meldet,
+    /// dann wird nur der Posteingang leise abgeglichen. Der Abgleich alle drei Minuten bleibt als Netz darunter.
+    func startPush() {
+        if pushRunning || LaunchOptions.current.view != nil { return }
+        pushRunning = true
+        watchNetwork()
+        Task { [weak self] in
+            var quiet = 0
+            while let self, self.pushRunning {
+                if self.accountsCount == 0 {
+                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                    continue
+                }
+                let changed = await Self.waitForMail(seconds: 25 * 60)
+                if !self.pushRunning { break }
+                if changed {
+                    quiet = 0
+                    await self.pushSync()
+                } else {
+                    quiet += 1
+                    if quiet > 3 { try? await Task.sleep(nanoseconds: 30_000_000_000) } // Server ohne IDLE: nicht im Kreis drehen
+                }
+            }
+        }
+    }
+
+    /// Wartet auf einem eigenen Faden (das Warten blockiert bis zu 25 Minuten).
+    nonisolated private static func waitForMail(seconds: UInt32) async -> Bool {
+        await withCheckedContinuation { done in
+            Thread.detachNewThread {
+                let changed = AppCore.engine.waitForMail(maxSeconds: seconds)
+                done.resume(returning: changed)
+            }
+        }
+    }
+
+    func stopPush() {
+        pushRunning = false
+        pathMonitor?.cancel()
+        pathMonitor = nil
+        Thread.detachNewThread { AppCore.engine.stopWaiting() }
+    }
+
+    /// Meldet, wenn das Netz zurück ist: Wartendes im Postausgang geht sofort raus, der Eingang wird abgeglichen.
+    private func watchNetwork() {
+        guard pathMonitor == nil else { return }
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            let up = path.status == .satisfied
+            Task { @MainActor in
+                guard let self else { return }
+                if !up { self.netWasDown = true; return }
+                guard self.netWasDown else { return }
+                self.netWasDown = false
+                if let r = await AppCore.quiet("Postausgang", { $0.networkBack() }) {
+                    for line in r.sent { self.showToast(line) }
+                }
+                self.offlineSince = nil
+                self.offlineTold = false
+                await self.pushSync()
+            }
+        }
+        monitor.start(queue: DispatchQueue(label: "mail42.netz"))
+        pathMonitor = monitor
+    }
+
+    /// Nur den Posteingang leise abgleichen (ohne „Deep Thought holt …“ oben).
+    private func pushSync() async {
+        if syncing { return }
+        guard let report = try? await AppCore.run({ $0.syncInbox() }) else { return }
+        if report.errors.isEmpty && report.offline.isEmpty { lastSync = Date() }
+        if report.newMessages > 0 {
+            await refreshSidebar()
+            if page == .home { await home.load() } else if page == .mail { await mail.refresh() }
+            await announceNewMails(report.newMessages)
+        }
+    }
+
+    // ---------- Morgenbriefing ----------
+
+    /// Big Thought als Morgenbriefing (wie Android): einmal am Tag zwischen 7:30 und 11 Uhr eine Mitteilung,
+    /// was heute ansteht. Abschaltbar in den Einstellungen (UiState „briefing“ = „0“).
+    func checkBriefing() async {
+        guard LaunchOptions.current.view == nil, accountsCount > 0, settings.notifications else { return }
+        let now = Date()
+        let cal = Calendar.current
+        let minutes = cal.component(.hour, from: now) * 60 + cal.component(.minute, from: now)
+        guard minutes >= 7 * 60 + 30, minutes < 11 * 60 else { return }
+        let e = AppCore.engine!
+        guard e.uiState(key: "briefing") != "0" else { return }
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        let today = f.string(from: now)
+        guard e.uiState(key: "briefing_last") != today else { return }
+        _ = await AppCore.quiet("Briefing") { try $0.setUiState(key: "briefing_last", value: today) }
+        let text = await AppCore.quiet("Briefing") { $0.morningBriefing() } ?? ""
+        if !text.isEmpty { Notifier.briefing(text) }
+    }
 
     func checkReminders() async {
         let due = (try? await AppCore.run { try $0.dueReminders() }) ?? []

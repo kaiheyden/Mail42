@@ -133,17 +133,30 @@ pub(crate) fn summarize(raw: &[u8], fallback_date: i64) -> Parsed {
 }
 
 fn preview_text(m: &Message<'_>) -> String {
-    let text = m.body_text(0).map(|t| t.into_owned()).unwrap_or_default();
+    // Nur HTML: selbst in Text umwandeln, damit Absätze getrennt bleiben („…Sicherheitstechnik Die Woche“
+    // statt „SicherheitstechnikDie Woche“) und Kopf, Stile und Skripte sicher wegfallen.
+    let html_only = m
+        .text_body
+        .first()
+        .and_then(|&i| m.parts.get(i as usize))
+        .map(|p| matches!(p.body, mail_parser::PartType::Html(_)))
+        .unwrap_or(false);
+    let text = if html_only {
+        m.body_html(0).map(|h| html_text(&h)).unwrap_or_default()
+    } else {
+        m.body_text(0).map(|t| t.into_owned()).unwrap_or_default()
+    };
     // Verschlüsselte Mails zeigen in der Liste keinen Buchstabensalat.
     if mail_parser::MimeHeaders::is_content_type(m, "multipart", "encrypted")
         || text.contains("-----BEGIN PGP MESSAGE-----")
     {
         return "Verschlüsselte Mail".into();
     }
+    let text = tidy_text(&text);
     let mut out = String::new();
     for line in text.lines() {
         let l = line.trim();
-        if l.is_empty() || l.starts_with('>') {
+        if l.is_empty() || l.starts_with('>') || !l.chars().any(char::is_alphanumeric) {
             continue;
         }
         // Zitat-Einleitung („Am … schrieb …:“) beendet die Vorschau.
@@ -163,6 +176,207 @@ fn preview_text(m: &Message<'_>) -> String {
     }
     let collapsed: String = out.split_whitespace().collect::<Vec<_>>().join(" ");
     collapsed.chars().take(180).collect()
+}
+
+/// HTML grob in Text: Kopf, Stile, Skripte und Kommentare weg, Blöcke als Zeilen, übrige Marken weg.
+/// Zeichen-Codes löst danach [`tidy_text`] auf.
+fn html_text(html: &str) -> String {
+    let lower = html.to_ascii_lowercase();
+    let mut out = String::with_capacity(html.len() / 2);
+    let mut i = 0;
+    let bytes = html.as_bytes();
+    while i < bytes.len() {
+        if bytes[i] == b'<' {
+            // Inhalt ganzer Bereiche überspringen.
+            let mut skipped = false;
+            for (open, close) in [
+                ("<head", "</head>"),
+                ("<style", "</style>"),
+                ("<script", "</script>"),
+                ("<title", "</title>"),
+                ("<!--", "-->"),
+            ] {
+                if lower[i..].starts_with(open) {
+                    i = lower[i..]
+                        .find(close)
+                        .map(|e| i + e + close.len())
+                        .unwrap_or(bytes.len());
+                    skipped = true;
+                    break;
+                }
+            }
+            if skipped {
+                continue;
+            }
+            let end = lower[i..]
+                .find('>')
+                .map(|e| i + e + 1)
+                .unwrap_or(bytes.len());
+            let tag = lower[i + 1..end.saturating_sub(1).max(i + 1)]
+                .trim_start_matches('/')
+                .split(|c: char| c.is_whitespace() || c == '/' || c == '>')
+                .next()
+                .unwrap_or("");
+            if matches!(
+                tag,
+                "p" | "div"
+                    | "br"
+                    | "tr"
+                    | "td"
+                    | "li"
+                    | "h1"
+                    | "h2"
+                    | "h3"
+                    | "h4"
+                    | "h5"
+                    | "h6"
+                    | "table"
+                    | "blockquote"
+                    | "section"
+                    | "article"
+                    | "header"
+                    | "footer"
+            ) {
+                out.push('\n');
+            } else {
+                out.push(' ');
+            }
+            i = end;
+        } else {
+            let next = lower[i..].find('<').map(|e| i + e).unwrap_or(bytes.len());
+            out.push_str(&html[i..next]);
+            i = next;
+        }
+    }
+    out
+}
+
+/// Ob eine gespeicherte Vorschau noch Reste aus Newslettern enthält (CSS, &zwnj;, unsichtbare Zeichen).
+pub(crate) fn preview_needs_tidy(s: &str) -> bool {
+    s.contains('{')
+        || s.contains('&')
+        || s.contains('[')
+        || s.contains("http")
+        || s.chars().any(invisible)
+}
+
+/// Vorschau für die Liste aufräumen, auch für schon gespeicherte: wie im Leitstand nur lesbarer Text.
+pub(crate) fn tidy_preview(s: &str) -> String {
+    if !preview_needs_tidy(s) {
+        return s.to_string();
+    }
+    tidy_text(s)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Zeichen, die man nicht sieht, die Newsletter aber massenhaft in den Vorspann stopfen.
+fn invisible(c: char) -> bool {
+    matches!(c, '\u{00AD}' | '\u{034F}' | '\u{200B}'..='\u{200F}' | '\u{2060}'..='\u{2064}' | '\u{FEFF}' | '\u{180E}')
+}
+
+/// Text ohne HTML-Reste: Zeichen-Codes („&zwnj;“, „&#8203;“) auflösen, unsichtbare Zeichen, CSS-Blöcke,
+/// Bild-Beschriftungen in eckigen Klammern („[Logo]“) und nackte Links entfernen.
+fn tidy_text(text: &str) -> String {
+    let decoded = if text.contains('&') {
+        html_escape::decode_html_entities(text).into_owned()
+    } else {
+        text.to_string()
+    };
+    let mut s: String = decoded
+        .chars()
+        .filter(|c| !invisible(*c))
+        .map(|c| if c == '\u{00A0}' { ' ' } else { c })
+        .collect();
+    // Abgeschnittene Zeichen-Codes am Ende („&#8“) und übrig gebliebene wie „&zwnj“ ohne Semikolon.
+    s = strip_entity_rests(&s);
+    s = strip_css(&s);
+    s = strip_brackets_and_links(&s);
+    s
+}
+
+fn strip_entity_rests(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find('&') {
+        out.push_str(&rest[..i]);
+        let tail = &rest[i + 1..];
+        let word: usize = tail
+            .char_indices()
+            .take_while(|(_, c)| c.is_ascii_alphanumeric() || *c == '#')
+            .map(|(i, c)| i + c.len_utf8())
+            .last()
+            .unwrap_or(0);
+        if word > 0 && (tail.starts_with('#') || word >= 3) {
+            rest = tail[word..].strip_prefix(';').unwrap_or(&tail[word..]);
+        } else {
+            out.push('&');
+            rest = tail;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// CSS aus Newslettern („@media only screen … { .x { width:100% } }“) samt Selektor davor entfernen.
+fn strip_css(s: &str) -> String {
+    if !s.contains('{') {
+        return s.to_string();
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut depth = 0usize;
+    for c in s.chars() {
+        match c {
+            '{' => {
+                if depth == 0 {
+                    // Der Selektor steht vor der Klammer: bis zum letzten Zeilenende oder Blockende zurück.
+                    let cut = out.rfind(['\n', '}']).map(|i| i + 1).unwrap_or(0);
+                    out.truncate(cut);
+                }
+                depth += 1;
+            }
+            '}' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    out.push('\n');
+                }
+            }
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
+fn strip_brackets_and_links(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    // „[Logo]“, „[image: Banner]“: kurze Klammern sind Bild-Beschriftungen.
+    while let Some(i) = rest.find('[') {
+        match rest[i..].find(']') {
+            Some(j) if j < 60 && !rest[i..i + j].contains('\n') => {
+                out.push_str(&rest[..i]);
+                rest = &rest[i + j + 1..];
+            }
+            _ => {
+                out.push_str(&rest[..=i]);
+                rest = &rest[i + 1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    if !out.contains("http") && !out.contains('<') {
+        return out;
+    }
+    out.split_inclusive(char::is_whitespace)
+        .filter(|w| {
+            let t = w.trim().trim_matches(['<', '>', '(', ')']);
+            !(t.starts_with("http://") || t.starts_with("https://") || t.starts_with("www."))
+        })
+        .collect::<String>()
+        .replace("<>", "")
+        .replace("()", "")
 }
 
 pub(crate) struct Rendered {
@@ -472,7 +686,7 @@ fn wrap_document(
         (
             t.reading.to_string(),
             "1.55",
-            "4px 28px 48px 28px",
+            "4px 22px 48px 22px",
             "table{max-width:100%;}",
         )
     };
@@ -539,6 +753,26 @@ anbei die Rechnung.\r\n\
         assert!(h.ends_with("alt\n</blockquote></details></div>"));
         // Nur ein Zitat ohne eigenen Text: nichts einklappen.
         assert!(!text_to_html("> nur zitiert").contains("details"));
+    }
+
+    #[test]
+    fn previews_are_clean_text() {
+        let raw = b"From: Shop <news@shop.example>\r\nSubject: Angebot\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n@media only screen and (max-width:600px) { .x { width:100% !important } }\r\n&zwnj; &nbsp; &#8203;&zwnj;\r\n[Shop Logo]\r\nHallo Kai, unser Winterverkauf startet &amp; endet bald. https://shop.example/x?y=1\r\n";
+        let p = summarize(raw, 0);
+        assert_eq!(
+            p.preview,
+            "Hallo Kai, unser Winterverkauf startet & endet bald."
+        );
+        assert_eq!(
+            tidy_preview("Vorspann &zwnj;&nbsp;&zwnj; \u{034F}Text &#8"),
+            "Vorspann Text"
+        );
+        assert_eq!(tidy_preview("Müller & Söhne"), "Müller & Söhne");
+        let html = b"From: a@b.example\r\nSubject: x\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><head><title>T</title><style>p{color:red}</style></head><body><h1>Sicherheitstechnik</h1><p>Die Woche &amp; mehr</p><!-- x --><img alt=\"Logo\" src=\"x\"></body></html>";
+        assert_eq!(
+            summarize(html, 0).preview,
+            "Sicherheitstechnik Die Woche & mehr"
+        );
     }
 
     #[test]

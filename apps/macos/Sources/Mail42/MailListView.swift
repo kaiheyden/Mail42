@@ -222,6 +222,9 @@ struct MailListView: View {
     @EnvironmentObject var app: AppModel
     @State private var searchAccounts: [Account] = []
 
+    /// Abschnitte ohne eigene Überschrift (das Datum steht wie im Leitstand nur rechts in der Zeile).
+    static let noHeader: Set<String> = ["ANGEHEFTET", "HEUTE", "GESTERN", "DIESE WOCHE", "FRÜHER"]
+
     var body: some View {
         let p = app.palette
         VStack(alignment: .leading, spacing: 0) {
@@ -231,7 +234,9 @@ struct MailListView: View {
                     ScrollView(.vertical) {
                         LazyVStack(alignment: .leading, spacing: 1, pinnedViews: []) {
                             ForEach(model.groups) { group in
-                                if !group.title.isEmpty {
+                                // Wie im Leitstand ohne Datums-Überschriften („Heute“, „Gestern“ …) und ohne
+                                // eigenen Block für Angeheftetes; echte Bereiche (Wichtig, Newsletter) bleiben.
+                                if !group.title.isEmpty && !Self.noHeader.contains(group.title) {
                                     Text(group.title)
                                         .font(Fonts.ui(11, .semibold)).tracking(0.44)
                                         .foregroundColor(p.textTertiary)
@@ -241,10 +246,14 @@ struct MailListView: View {
                                     MailRowView(row: row, model: model, palette: p)
                                         .modifier(RowDust(active: model.dissolving.contains(row.id), seed: row.id, color: p.textSecondary))
                                         .id(row.id)
+                                        .transition(.opacity)
                                 }
                             }
                         }
                         .padding(EdgeInsets(top: 0, leading: 8, bottom: 12, trailing: 8))
+                        // Weich nachrücken: Wird eine Mail gelöscht oder archiviert, blendet sie aus und
+                        // die Zeilen darunter gleiten sanft (ohne Federn) nach oben.
+                        .animation(animationsEnabled ? .easeOut(duration: 0.3) : nil, value: model.itemIds)
                     }
                     .onChange(of: model.scrollTarget) { target in
                         guard let target else { return }
@@ -257,6 +266,9 @@ struct MailListView: View {
             }
         }
         .background(p.list)
+        .sheet(isPresented: $model.chipEditor) {
+            ChipEditorView(model: model, ids: model.chipEditorIds).environmentObject(app)
+        }
     }
 
     private func header(_ p: Palette) -> some View {
@@ -298,17 +310,33 @@ struct MailListView: View {
             }
             if model.key != "everything" { listSearch(p) }
             ScrollView(.horizontal, showsIndicators: false) {
+                // „Alle“ immer zuerst; mit Fokus-Posteingang danach „Fokus“ und „Sonstige N“, dann die
+                // frei gewählten Filter (Kai, 05.12.2026). Das „+“ am Ende bestimmt sie.
                 HStack(spacing: 6) {
+                    chip("Alle", active: model.chip == nil && (model.filter == "everything" || model.otherCount == 0), p) { model.setFilter("everything") }
+                        .help("Alle Mails, auch Newsletter und Werbung")
                     if model.otherCount > 0 {
-                        chip("Alle", "everything", p).help("Alle Mails, auch Newsletter und Werbung")
-                        chip("Fokus", "all", p).help("Ohne Newsletter und Werbung")
-                        chip("Sonstige \(model.otherCount)", "other", p).help("Newsletter und Werbung")
-                    } else {
-                        chip("Alle", "everything", p)
+                        chip("Fokus", active: model.chip == nil && model.filter == "all", p) { model.setFilter("all") }
+                            .help("Ohne Newsletter und Werbung")
+                        chip("Sonstige \(model.otherCount)", active: model.chip == nil && model.filter == "other", p) { model.setFilter("other") }
+                            .help("Newsletter und Werbung")
                     }
-                    chip("Ungelesen", "unread", p)
-                    chip("Wichtig", "important", p)
+                    ForEach(model.chips.filter(\.visible), id: \.id) { c in
+                        chip(c.name, active: model.chip == c.id, p) { model.setChip(model.chip == c.id ? nil : c.id) }
+                    }
+                    Button {
+                        model.chipEditorIds = []
+                        model.chipEditor = true
+                    } label: {
+                        Image(systemName: "plus").font(.system(size: 11, weight: .medium)).foregroundColor(p.textSecondary)
+                            .frame(width: 28, height: 28)
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(p.separator))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Filter oben bestimmen: zeigen, ausblenden, verschieben, eigene anlegen")
                 }
+                .padding(.vertical, 1)
             }
             if model.searching { searchFilters(p) }
             // Mehrere Mails markieren: Kreis vorn an jeder Mail (erscheint beim Überfahren),
@@ -318,8 +346,8 @@ struct MailListView: View {
             HStack(spacing: 2) {
                 Button { model.selectAll() } label: {
                     HStack(spacing: 8) {
-                        TowelMark(checked: allSelected, palette: p).frame(width: 16)
-                        Text(multi ? Self.markedText(model.selection.count) : "Alle auswählen")
+                        SelectDot(checked: allSelected, palette: p).frame(width: 16)
+                        Text(multi ? Self.markedText(model.selection.count) : "Alle markieren")
                             .font(Fonts.ui(12)).foregroundColor(p.textSecondary)
                     }
                     .padding(.horizontal, 4).frame(height: 26).contentShape(Rectangle())
@@ -429,17 +457,22 @@ struct MailListView: View {
             .contentShape(Capsule())
     }
 
-    private func chip(_ title: String, _ filter: String, _ p: Palette) -> some View {
-        let active = model.filter == filter
-        return Button { model.setFilter(filter) } label: {
-            Text(title).font(Fonts.ui(12, active ? .semibold : .regular))
-                .foregroundColor(active ? p.textPrimary : p.textSecondary)
-                .padding(.horizontal, 12).frame(height: 26)
-                .background(Capsule().fill(active ? p.surfaceStrong : p.list))
-                .overlay(Capsule().stroke(active ? p.surfaceStrong : p.separator))
-                .contentShape(Capsule())
+    /// Wie im Leitstand: eckiger, der aktive Filter dunkel gefüllt, die anderen hell mit feinem Rand.
+    private func chip(_ title: String, active: Bool, _ p: Palette, _ action: @escaping () -> Void) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        return Button(action: action) {
+            Text(title).font(Fonts.ui(12.5, .medium))
+                .foregroundColor(active ? p.list : p.textPrimary)
+                .lineLimit(1).fixedSize()
+                .padding(.horizontal, 11).frame(height: 28)
+                .background(shape.fill(active ? p.textPrimary : p.surface))
+                .overlay(shape.stroke(active ? Color.clear : p.separator))
+                .contentShape(shape)
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button("Filter bestimmen …") { model.chipEditorIds = []; model.chipEditor = true }
+        }
     }
 }
 
@@ -458,35 +491,32 @@ private struct MenuChip: ViewModifier {
     }
 }
 
-/// Zum Markieren: ein kleines Handtuch statt eines Kreises. Wer weiß, wo sein Handtuch ist, hat alles im Griff.
-/// Leer ist es nur ein feiner Umriss mit zwei Streifen, markiert ist es in der Akzentfarbe gefüllt.
-struct TowelMark: View {
+/// Markieren (Kai, 05.12.2026, wie Android): kein Handtuch mehr, sondern ein kleiner Kreis im Rand, so groß
+/// wie der Ungelesen-Punkt. Leer ein feiner Ring, markiert ein roter Punkt mit sanft pulsierendem Hof
+/// (Rot = gleich weg). Im Modus „Seriös“ pulsiert nichts.
+struct SelectDot: View {
     let checked: Bool
     let palette: Palette
 
     var body: some View {
         let p = palette
-        let color = checked ? p.link : p.textTertiary
-        let stripe = checked ? Color.white.opacity(0.9) : p.textTertiary
-        // Eine kleine Stange, darüber hängt das Handtuch mit zwei Streifen.
-        VStack(spacing: 0) {
-            Capsule().fill(color).frame(width: 14, height: 1.6)
-            ZStack {
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(checked ? p.link : Color.clear)
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .strokeBorder(color, lineWidth: 1)
-                VStack(spacing: 1.6) {
-                    Spacer(minLength: 0)
-                    Rectangle().fill(stripe).frame(height: 1)
-                    Rectangle().fill(stripe).frame(height: 1)
+        ZStack {
+            if checked && AppModel.shared.playful && animationsEnabled {
+                TimelineView(.animation) { time in
+                    let t = time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.3) / 1.3
+                    Circle().fill(p.danger.opacity(0.35 * (1 - t)))
+                        .frame(width: 9 * (1 + 0.9 * t), height: 9 * (1 + 0.9 * t))
                 }
-                .padding(EdgeInsets(top: 0, leading: 1, bottom: 2.6, trailing: 1))
             }
-            .frame(width: 10, height: 12)
+            Circle().strokeBorder(p.textTertiary.opacity(0.55), lineWidth: 1.2)
+                .frame(width: 9, height: 9)
+                .opacity(checked ? 0 : 1)
+            Circle().fill(p.danger)
+                .frame(width: 9, height: 9)
+                .scaleEffect(checked ? 1 : 0.01)
         }
-        .frame(width: 14, height: 14)
-        .animation(.easeOut(duration: 0.15), value: checked)
+        .frame(width: 16, height: 16)
+        .animation(.easeOut(duration: 0.3), value: checked)
     }
 }
 
@@ -516,7 +546,7 @@ struct MailRowView: View {
             // Volle Breite für die Mail (Kai, 04.12.2026, wie Android): Die Spalte mit dem Handtuch fährt
             // erst im Markier-Modus herein. Sonst sitzen Punkt und Handtuch (beim Überfahren) im Rand.
             if multi {
-                TowelMark(checked: selected, palette: p)
+                SelectDot(checked: selected, palette: p)
                     .frame(width: 22, height: 26, alignment: .center)
                     .contentShape(Rectangle())
                     .highPriorityGesture(TapGesture().onEnded { model.toggle(row) })
@@ -531,10 +561,11 @@ struct MailRowView: View {
                         Image(nsImage: logo).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                             .frame(width: 16, height: 16).clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                     }
-                    Text(r.sender).font(Fonts.ui(CGFloat(typo.body), row.unread ? .bold : .regular))
+                    // Wie im Leitstand: nur der Absender ist kräftig, halbfett wenn ungelesen, sonst mittel.
+                    Text(r.sender).font(Fonts.ui(CGFloat(typo.body) + 0.5, row.unread ? .semibold : .medium))
                         .foregroundColor(p.textPrimary).lineLimit(1)
                     Spacer(minLength: 0)
-                    if r.pinned { smallIcon("pin.fill", p.link).help("Angeheftet") }
+                    if r.pinned { smallIcon("pin.fill", p.unreadDot).rotationEffect(.degrees(35)).help("Angeheftet") }
                     if r.answered { smallIcon("arrowshape.turn.up.left", p.textSecondary).help("Beantwortet") }
                     if r.hasAttachments { smallIcon("paperclip", p.textSecondary).help("Anhang") }
                     if row.flagged { smallIcon("flag.fill", p.flag) }
@@ -561,16 +592,16 @@ struct MailRowView: View {
                     }
                 }
                 if compact && !expanded && !r.preview.isEmpty {
-                    (Text(r.subject).font(Fonts.ui(CGFloat(typo.body), row.unread ? .semibold : .regular)).foregroundColor(p.textPrimary)
-                     + Text("  ·  " + r.preview).font(Fonts.ui(12.5)).foregroundColor(p.textSecondary))
+                    (Text(r.subject).font(Fonts.ui(CGFloat(typo.body))).foregroundColor(p.textPrimary)
+                     + Text("  ·  " + r.preview).font(Fonts.ui(12.5)).foregroundColor(p.textTertiary))
                         .lineLimit(1)
                 } else {
-                    Text(r.subject).font(Fonts.ui(CGFloat(typo.body), row.unread ? .semibold : .regular))
-                        .foregroundColor(p.textPrimary).lineLimit(1)
+                    Text(r.subject).font(Fonts.ui(CGFloat(typo.body)))
+                        .foregroundColor(p.textPrimary).lineLimit(1).padding(.top, 1)
                 }
                 if compact ? expanded : model.previewLines > 0 {
-                    Text(r.preview).font(Fonts.ui(12.5)).foregroundColor(p.textSecondary)
-                        .lineLimit(compact ? 4 : medium ? 1 : model.previewLines).lineSpacing(2.5)
+                    Text(r.preview).font(Fonts.ui(12.5)).foregroundColor(p.textTertiary)
+                        .lineLimit(compact ? 4 : medium ? 1 : model.previewLines).lineSpacing(1.5)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 let chips = Self.chips(r)
@@ -594,9 +625,9 @@ struct MailRowView: View {
         .overlay(alignment: .topLeading) {
             if !multi {
                 ZStack {
-                    Circle().fill(p.unreadDot).frame(width: 6, height: 6)
+                    Circle().fill(p.unreadDot).frame(width: 7, height: 7)
                         .opacity(row.unread && !hover ? 1 : 0)
-                    TowelMark(checked: false, palette: p)
+                    SelectDot(checked: false, palette: p)
                         .opacity(hover ? 1 : 0.001)
                         .help("Markieren")
                 }
@@ -609,17 +640,14 @@ struct MailRowView: View {
         .animation(.easeOut(duration: 0.22), value: multi)
         .background(
             ZStack {
-                // Angeheftete Mails: leicht grau hinterlegt (wie Android).
-                if r.pinned && !selected { RoundedRectangle(cornerRadius: 10).fill(p.textPrimary.opacity(0.045)) }
                 RoundedRectangle(cornerRadius: 10).fill(p.rowHover).opacity(hover ? 1 : 0)
                     .animation(.easeOut(duration: 0.28), value: hover)
                 if selected { RoundedRectangle(cornerRadius: 10).fill(p.rowSelected) }
             }
         )
         .overlay(alignment: .bottom) {
-            // Haarfeine, dezente Trennlinie zwischen den Mails (Kai: gilt auf allen Plattformen).
-            // Kai, 03.12.2026: dünn, aber dunkler, mittig mit gleichem Abstand links und rechts.
-            Rectangle().fill(p.textPrimary).frame(height: 0.7).opacity(0.28).padding(.horizontal, 22)
+            // Wie im Leitstand: feine Haarlinie mit Rand links und rechts (gilt auf allen Plattformen).
+            Rectangle().fill(p.separator).frame(height: 1).padding(.horizontal, 14)
         }
         .overlay(alignment: .leading) {
             // Ältere Mails einer Unterhaltung: eingerückt, mit einem feinen Strich davor.
@@ -687,6 +715,20 @@ struct MailRowView: View {
         Button(anyUnread ? "Als gelesen markieren" : "Als ungelesen markieren") { Task { await model.run("toggle-read", only: rows) } }
         Button(anyUnflagged ? "Markieren" : "Markierung entfernen") { Task { await model.run("toggle-flag", only: rows) } }
         Button(rows.contains(where: { !$0.row.pinned }) ? "Anheften" : "Lösen") { Task { await model.run("toggle-pin", only: rows) } }
+        // Filter oben (Kai, 05.12.2026): Absender in einen Filter aufnehmen oder dort nicht mehr zeigen.
+        Menu("In Filter aufnehmen") {
+            ForEach(model.chips.filter { !["unread", "important"].contains($0.id) }, id: \.id) { c in
+                Button(c.visible ? c.name : c.name + " (ausgeblendet)") { Task { await model.chipSenders(c.id, rows, include: true) } }
+            }
+            Divider()
+            Button("Neuer Filter …") {
+                model.chipEditorIds = rows.map(\.id)
+                model.chipEditor = true
+            }
+        }
+        if let c = model.chips.first(where: { $0.id == model.chip && !["unread", "important"].contains($0.id) }) {
+            Button("Nicht mehr in „\(c.name)“") { Task { await model.chipSenders(c.id, rows, include: false) } }
+        }
         Divider()
         // Kategorien und Bearbeitungsstand liegen auf dem Server, alle im Team sehen sie.
         Menu("Kategorie") {

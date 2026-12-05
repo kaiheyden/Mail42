@@ -33,6 +33,8 @@ pub struct MailEngine {
     /// Eine Anmeldung beim Postfach-Server (MCP), auf deren Antwort Mail42 gerade wartet.
     mcp_pending: Mutex<Option<crate::mcp_auth::Pending>>,
     mcp_cancel: Mutex<Option<Arc<std::sync::atomic::AtomicBool>>>,
+    /// Setzt [`Engine::stop_waiting`]: beendet das Warten auf neue Mails (IDLE).
+    idle_stop: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl MailEngine {
@@ -54,9 +56,9 @@ impl MailEngine {
         }
         let Some(access) = crate::mcp_auth::access_token(&self.store, &url)? else {
             return crate::mcp::Client::connect(&url, "").map_err(|e| match e {
-                Mail42Error::Authentication(_) => Mail42Error::Authentication(
-                    "Der Postfach-Server verlangt eine Anmeldung. Bitte in den Einstellungen unter „Postfach-Server“ auf „Anmelden“ tippen.".into(),
-                ),
+                Mail42Error::Authentication(e) => Mail42Error::Authentication(format!(
+                    "{e} Falls er eine Anmeldung verlangt: in den Einstellungen unter „Postfach für Big Thought“ auf „Anmelden“ tippen."
+                )),
                 other => other,
             }).map(Some);
         };
@@ -145,8 +147,9 @@ impl MailEngine {
     }
 
     fn row(&self, m: &MsgRow, palette: &[String], now: chrono::DateTime<Local>) -> MessageRow {
-        let sender = if m.from_name.is_empty() {
-            m.from_email.clone()
+        // Wie im Leitstand steht dort immer ein Name, nie eine nackte Adresse.
+        let sender = if m.from_name.trim().is_empty() || m.from_name.contains('@') {
+            format::name_from_email(&m.from_email)
         } else {
             m.from_name.clone()
         };
@@ -173,7 +176,7 @@ impl MailEngine {
             } else {
                 m.subject.clone()
             },
-            preview: m.preview.clone(),
+            preview: crate::mime::tidy_preview(&m.preview),
             date_label: format::list_date(m.date, now),
             timestamp: m.date,
             unread: !m.seen,
@@ -189,6 +192,7 @@ impl MailEngine {
             work_state: crate::team::read(&m.keywords).0,
             handler: crate::team::read(&m.keywords).1,
             handled_by_me: false,
+            chips: vec![],
         }
     }
 }
@@ -264,6 +268,7 @@ impl MailEngine {
             logo_domains: Mutex::new(Default::default()),
             mcp_pending: Mutex::new(None),
             mcp_cancel: Mutex::new(None),
+            idle_stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         }))
     }
 
@@ -771,6 +776,8 @@ impl MailEngine {
     /// die anderen Konten werden trotzdem abgeglichen.
     pub fn sync_all(&self) -> SyncReport {
         let mut report = self.sync_accounts(imap_sync::sync_account);
+        // Alte Vorschauen mit Newsletter-Resten nach und nach neu bilden.
+        let _ = self.store().refresh_previews(400);
         // Kalender und Adressbücher von Servern gleich mit abgleichen.
         let (_, errors) = crate::dav::sync_all(&self.store);
         for e in errors {
@@ -782,6 +789,281 @@ impl MailEngine {
             }
         }
         report
+    }
+
+    /// Push statt Abholen: wartet höchstens `max_seconds`, bis bei einem Konto eine neue Mail ankommt (IMAP
+    /// IDLE, alle Konten gleichzeitig). `true` heißt: jetzt [`Self::sync_inbox`] aufrufen. Konten ohne IDLE
+    /// oder ohne Netz melden sich nach höchstens zwei Minuten mit `true`, damit die App dort selbst nachsieht.
+    /// [`Self::stop_waiting`] beendet das Warten nach spätestens 20 Sekunden.
+    pub fn wait_for_mail(&self, max_seconds: u32) -> bool {
+        use std::sync::atomic::Ordering;
+        self.idle_stop.store(false, Ordering::Relaxed);
+        let accounts: Vec<_> = match self.store().accounts() {
+            Ok(a) => a
+                .into_iter()
+                .filter(|a| a.kind == AccountKind::Imap)
+                .collect(),
+            Err(_) => return false,
+        };
+        if accounts.is_empty() {
+            return false;
+        }
+        let max = std::time::Duration::from_secs(max_seconds.clamp(30, 29 * 60) as u64);
+        let store = &self.store;
+        // Meldet ein Konto etwas, hören die anderen auf zu warten.
+        let any = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stop = &self.idle_stop;
+        std::thread::scope(|scope| {
+            for a in &accounts {
+                let any = any.clone();
+                scope.spawn(move || {
+                    let local = std::sync::atomic::AtomicBool::new(false);
+                    let watch = |flag: &std::sync::atomic::AtomicBool| {
+                        flag.load(Ordering::Relaxed) || any.load(Ordering::Relaxed)
+                    };
+                    let result = std::thread::scope(|inner| {
+                        let waiter =
+                            inner.spawn(|| imap_sync::wait_for_inbox(store, a, max, &local));
+                        while !waiter.is_finished() {
+                            if watch(stop) {
+                                local.store(true, Ordering::Relaxed);
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(250));
+                        }
+                        waiter.join().unwrap_or(Ok(false))
+                    });
+                    match result {
+                        Ok(true) => any.store(true, Ordering::Relaxed),
+                        Ok(false) => {}
+                        // Kein IDLE oder kein Netz: kurz warten, dann soll die App selbst nachsehen.
+                        Err(_) => {
+                            let until = std::time::Instant::now()
+                                + max.min(std::time::Duration::from_secs(120));
+                            while std::time::Instant::now() < until && !watch(stop) {
+                                std::thread::sleep(std::time::Duration::from_millis(500));
+                            }
+                            if !stop.load(Ordering::Relaxed) {
+                                any.store(true, Ordering::Relaxed);
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        any.load(Ordering::Relaxed) && !self.idle_stop.load(Ordering::Relaxed)
+    }
+
+    /// Neue Mails, die eine Benachrichtigung wert sind (Kai: nur Wichtiges): ungelesen im Posteingang,
+    /// seit der letzten Meldung angekommen, keine Newsletter, keine Absender wie „noreply“. Merkt sich, bis
+    /// wohin gemeldet wurde; beim allerersten Aufruf meldet es nichts (sonst käme der ganze Altbestand).
+    pub fn mails_to_notify(&self) -> Vec<MessageRow> {
+        const KEY: &str = "notified_upto";
+        let s = self.store();
+        let Ok(rows) = s.list(&crate::store::MessageFilter::Unread, None, 200) else {
+            return vec![];
+        };
+        let newest = rows.iter().map(|m| m.id).max().unwrap_or(0);
+        let Some(upto) = s.setting(KEY).and_then(|v| v.parse::<i64>().ok()) else {
+            let _ = s.set_setting(KEY, &newest.to_string());
+            return vec![];
+        };
+        if newest > upto {
+            let _ = s.set_setting(KEY, &newest.to_string());
+        }
+        let own: std::collections::HashSet<String> = s.own_addresses().unwrap_or_default();
+        let palette = crate::theme::category_palette();
+        let now = Local::now();
+        rows.iter()
+            .filter(|m| m.id > upto && !m.is_newsletter && !own.contains(&m.from_email))
+            .filter(|m| {
+                let local = m.from_email.split('@').next().unwrap_or("").to_lowercase();
+                ![
+                    "noreply",
+                    "no-reply",
+                    "no_reply",
+                    "donotreply",
+                    "do-not-reply",
+                    "mailer-daemon",
+                    "notification",
+                    "notifications",
+                    "newsletter",
+                    "news",
+                    "marketing",
+                ]
+                .iter()
+                .any(|w| {
+                    local == *w
+                        || local.starts_with(&format!("{w}."))
+                        || local.starts_with(&format!("{w}-"))
+                })
+            })
+            .take(10)
+            .map(|m| self.row(m, &palette, now))
+            .collect()
+    }
+
+    /// Big Thought als Morgenbriefing: was heute ansteht, in wenigen ruhigen Sätzen (ohne KI, ohne Kosten).
+    /// Leer, wenn es nichts zu sagen gibt (keine Termine, nichts Offenes).
+    pub fn morning_briefing(&self) -> String {
+        let events: Vec<CalendarEvent> = self
+            .calendar_agenda(1)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|d| d.title == "Heute")
+            .flat_map(|d| d.events)
+            .collect();
+        let (reply, news) = {
+            let s = self.store();
+            (
+                crate::home::needs_reply(&s).unwrap_or_default(),
+                crate::home::news(&s).unwrap_or_default(),
+            )
+        };
+        let name = |m: &MsgRow| {
+            if m.from_name.trim().is_empty() || m.from_name.contains('@') {
+                format::name_from_email(&m.from_email)
+            } else {
+                m.from_name.clone()
+            }
+        };
+        let mut parts: Vec<String> = vec![];
+        match events.len() {
+            0 => {}
+            1 => parts.push(format!(
+                "Heute steht ein Termin an: {} {}.",
+                events[0].title,
+                if events[0].all_day {
+                    "ganztägig".to_string()
+                } else {
+                    format!(
+                        "um {}",
+                        events[0]
+                            .time_label
+                            .split(['–', '-'])
+                            .next()
+                            .unwrap_or("")
+                            .trim()
+                    )
+                }
+            )),
+            n => parts.push(format!(
+                "Heute stehen {n} Termine an, der erste: {} {}.",
+                events[0].title,
+                if events[0].all_day {
+                    "ganztägig".to_string()
+                } else {
+                    format!(
+                        "um {}",
+                        events[0]
+                            .time_label
+                            .split(['–', '-'])
+                            .next()
+                            .unwrap_or("")
+                            .trim()
+                    )
+                }
+            )),
+        }
+        match reply.len() {
+            0 => {}
+            1 => parts.push(format!(
+                "Eine Mail wartet auf deine Antwort, von {}.",
+                name(&reply[0])
+            )),
+            n => parts.push(format!(
+                "{n} Mails warten auf deine Antwort, zum Beispiel von {}.",
+                name(&reply[0])
+            )),
+        }
+        let fresh = news.iter().filter(|m| !m.seen).count();
+        if fresh > 0 {
+            parts.push(if fresh == 1 {
+                format!(
+                    "Neu ist eine Mail von {}: „{}“.",
+                    name(&news[0]),
+                    news[0].subject
+                )
+            } else {
+                format!(
+                    "Neu und wichtig sind {fresh} Mails, die neueste von {}.",
+                    name(&news[0])
+                )
+            });
+        }
+        if parts.is_empty() {
+            return String::new();
+        }
+        format!("Guten Morgen. {} Keine Panik.", parts.join(" "))
+    }
+
+    /// Für das Widget auf dem Handy-Startbildschirm: ungelesene Mails im Posteingang und die nächsten Termine.
+    pub fn widget_summary(&self) -> WidgetSummary {
+        let now = Local::now();
+        let (unread, mails) = {
+            let s = self.store();
+            let mut rows = s
+                .list(&MessageFilter::AllInboxes, None, 1000)
+                .unwrap_or_default();
+            rows.retain(|m| !m.seen);
+            let mails = rows
+                .iter()
+                .take(4)
+                .map(|m| HomeCard {
+                    message_id: m.id,
+                    account_id: m.account_id,
+                    sender: if m.from_name.trim().is_empty() || m.from_name.contains('@') {
+                        format::name_from_email(&m.from_email)
+                    } else {
+                        m.from_name.clone()
+                    },
+                    time: format::list_date(m.date, now),
+                    title: if m.subject.is_empty() {
+                        "(Kein Betreff)".into()
+                    } else {
+                        m.subject.clone()
+                    },
+                    line: crate::mime::tidy_preview(&m.preview)
+                        .chars()
+                        .take(120)
+                        .collect(),
+                })
+                .collect();
+            (rows.len() as u32, mails)
+        };
+        let ts = now.timestamp();
+        let events = self
+            .calendar_agenda(7)
+            .unwrap_or_default()
+            .into_iter()
+            .flat_map(|d| d.events.into_iter().map(move |e| (d.title.clone(), e)))
+            .filter(|(_, e)| e.end > ts)
+            .take(3)
+            .map(|(day, e)| WidgetEvent {
+                day,
+                time: if e.all_day {
+                    "ganztägig".into()
+                } else {
+                    e.time_label
+                        .split(['–', '-'])
+                        .next()
+                        .unwrap_or("")
+                        .trim()
+                        .to_string()
+                },
+                title: e.title,
+            })
+            .collect();
+        WidgetSummary {
+            unread,
+            mails,
+            events,
+        }
+    }
+
+    /// Beendet [`Self::wait_for_mail`] (etwa wenn die App in den Hintergrund geht).
+    pub fn stop_waiting(&self) {
+        self.idle_stop
+            .store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Der schnelle Abgleich beim Öffnen: nur die Posteingänge aller Konten, gleichzeitig. Die App
@@ -1024,6 +1306,7 @@ impl MailEngine {
             home::needs_reply(&s)?.iter().map(|m| m.id).collect();
         needs_you.extend(home::important(&s)?.iter().map(|m| m.id));
         let threads = crate::threads::assign(&rows);
+        let chips = crate::chips::load(&s);
         let mut out: Vec<MessageRow> = rows
             .iter()
             .zip(threads)
@@ -1031,6 +1314,16 @@ impl MailEngine {
                 let mut row = self.row(m, &palette, now);
                 row.important = m.flagged || needs_you.contains(&m.id);
                 row.thread_id = thread;
+                row.chips = crate::chips::chips_for(
+                    &chips,
+                    &crate::chips::Facts {
+                        email: &m.from_email,
+                        subject: &m.subject,
+                        unread: row.unread,
+                        important: row.important,
+                        newsletter: m.is_newsletter,
+                    },
+                );
                 row
             })
             .collect();
@@ -1172,8 +1465,8 @@ impl MailEngine {
                 safety::warnings(&m, html.as_deref(), &own_names, &own_addresses)
             })
             .unwrap_or_default();
-        let sender = if row.from_name.is_empty() {
-            row.from_email.clone()
+        let sender = if row.from_name.trim().is_empty() || row.from_name.contains('@') {
+            format::name_from_email(&row.from_email)
         } else {
             row.from_name.clone()
         };
@@ -1352,6 +1645,18 @@ impl MailEngine {
 
     /// Verschickt alles, was im Postausgang fällig ist. Die App ruft das alle paar Sekunden auf,
     /// solange etwas wartet, und einmal beim Start.
+    /// Das Netz ist zurück: alles, was ohne Verbindung im Postausgang gewartet hat, ist sofort dran.
+    pub fn network_back(&self) -> OutboxReport {
+        let now = Local::now().timestamp();
+        for w in crate::outbox::all(&self.store()) {
+            if !w.error.is_empty() && !w.undo {
+                let _ = crate::outbox::hurry(&self.store(), w.id, now);
+            }
+        }
+        let _ = self.push_changes();
+        self.send_due()
+    }
+
     pub fn send_due(&self) -> OutboxReport {
         let now = Local::now().timestamp();
         let due = crate::outbox::due(&self.store(), now);
@@ -1362,6 +1667,17 @@ impl MailEngine {
                 Ok(outcome) => {
                     let _ = crate::outbox::done(&self.store(), waiting.id);
                     report.sent.push(outcome.message);
+                }
+                // Offline nutzbar: Ohne Netz wartet die Mail still im Postausgang und geht von selbst
+                // raus, sobald die Verbindung zurück ist. Gesagt wird das nur einmal.
+                Err(e @ Mail42Error::Connection(_)) => {
+                    let first = waiting.error.is_empty();
+                    let _ = crate::outbox::offline(&self.store(), waiting.id, &e.to_string(), now);
+                    if first {
+                        report.failed.push(format!(
+                            "Gerade keine Verbindung. Die Mail an {who} wartet im Postausgang und geht von selbst raus, sobald das Netz wieder da ist."
+                        ));
+                    }
                 }
                 Err(e) => {
                     let text = e.to_string();
@@ -2528,6 +2844,84 @@ impl MailEngine {
 
     pub fn set_ui_state(&self, key: String, value: String) -> Result<()> {
         self.store().set_setting(&format!("ui.{key}"), &value)
+    }
+
+    // ---------- Filter-Chips über der Mailliste ----------
+
+    /// Alle Chips in ihrer Reihenfolge, auch ausgeblendete. „Alle“ gehört nicht dazu.
+    pub fn list_chips(&self) -> Vec<ListChip> {
+        crate::chips::load(&self.store())
+    }
+
+    /// Speichert Reihenfolge, Sichtbarkeit und Regeln. Danach die Liste neu laden.
+    pub fn save_chips(&self, chips: Vec<ListChip>) -> Result<()> {
+        crate::chips::save(&self.store(), &chips)
+    }
+
+    /// Legt einen eigenen Chip an (sichtbar, ans Ende) und gibt ihn zurück.
+    pub fn add_chip(
+        &self,
+        name: String,
+        senders: Vec<String>,
+        keywords: Vec<String>,
+    ) -> Result<ListChip> {
+        if name.trim().is_empty() {
+            return Err(Mail42Error::InvalidInput(
+                "Der Filter braucht einen Namen".into(),
+            ));
+        }
+        let s = self.store();
+        let mut chips = crate::chips::load(&s);
+        let chip = ListChip {
+            id: crate::chips::new_id(&chips),
+            name,
+            builtin: false,
+            visible: true,
+            senders,
+            keywords,
+            excluded: vec![],
+        };
+        chips.push(chip.clone());
+        crate::chips::save(&s, &chips)?;
+        Ok(crate::chips::load(&s)
+            .into_iter()
+            .find(|c| c.id == chip.id)
+            .unwrap_or(chip))
+    }
+
+    /// Absender dieser Mail in einen Chip aufnehmen (`include`) oder dort nie mehr zeigen.
+    /// Gemerkt wird die Domain (amazon.de), bei Gmail, GMX und Co. die Adresse.
+    /// Gibt zurück, was gemerkt wurde.
+    pub fn chip_sender(
+        &self,
+        chip_id: String,
+        sender_email: String,
+        include: bool,
+    ) -> Result<String> {
+        let key = crate::chips::sender_key(&sender_email);
+        if key.is_empty() {
+            return Err(Mail42Error::InvalidInput("Kein Absender".into()));
+        }
+        let s = self.store();
+        let mut chips = crate::chips::load(&s);
+        let Some(chip) = chips.iter_mut().find(|c| c.id == chip_id) else {
+            return Err(Mail42Error::InvalidInput(
+                "Diesen Filter gibt es nicht".into(),
+            ));
+        };
+        let (add, remove) = if include {
+            (&mut chip.senders, &mut chip.excluded)
+        } else {
+            (&mut chip.excluded, &mut chip.senders)
+        };
+        remove.retain(|r| {
+            r != &key && !(key.contains('@') && r == key.rsplit('@').next().unwrap_or(""))
+        });
+        if !add.contains(&key) {
+            add.push(key.clone());
+        }
+        crate::chips::save(&s, &chips)?;
+        Ok(key)
     }
 
     // ---------- Firmenlogos der Absender (BIMI) ----------
@@ -5528,6 +5922,24 @@ mod tests {
         }
     }
 
+    #[test]
+    fn widget_shows_unread_mails() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let w = e.widget_summary();
+        assert!(w.unread > 0);
+        assert!(!w.mails.is_empty() && w.mails.len() <= 4);
+        assert!(w.mails.iter().all(|m| !m.sender.contains('@')));
+        // Die erste Meldung merkt sich nur den Stand, danach kommt erst Neues.
+        assert!(e.mails_to_notify().is_empty());
+        assert!(e.mails_to_notify().is_empty());
+        let b = e.morning_briefing();
+        assert!(
+            b.is_empty() || (b.starts_with("Guten Morgen.") && b.ends_with("Keine Panik.")),
+            "{b}"
+        );
+    }
+
     pub(crate) fn engine() -> (Arc<MailEngine>, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
         (
@@ -5972,8 +6384,9 @@ mod tests {
             focus.count
         );
         assert!(focus.cards.len() <= 6);
-        assert_eq!(home.widgets.len(), 9);
+        assert_eq!(home.widgets.len(), 10);
         assert!(home.widgets.iter().any(|w| w.kind == "calendar"));
+        assert!(home.widgets.iter().any(|w| w.kind == "news"));
         assert_eq!(home.available.len(), 2);
         assert!(!focus.faces.is_empty() && !focus.people.is_empty());
         e.set_home_tile_image("drafts".into(), "C:\\Bilder\\stift.png".into())
@@ -6623,13 +7036,13 @@ mod tests {
         assert_eq!(home.widgets[0].size, HomeSize::Medium);
         assert!(home.widgets[0].cards.len() <= 3);
         assert!(home.widgets[1].cards.is_empty());
-        assert_eq!(home.available.len(), 9);
+        assert_eq!(home.available.len(), 10);
 
         // Auch eine leere Seite bleibt leer, bis man zurücksetzt.
         e.set_home_layout(vec![]).unwrap();
         assert!(e.home(false).unwrap().widgets.is_empty());
         e.reset_home_layout().unwrap();
-        assert_eq!(e.home(false).unwrap().widgets.len(), 9);
+        assert_eq!(e.home(false).unwrap().widgets.len(), 10);
     }
 
     #[test]

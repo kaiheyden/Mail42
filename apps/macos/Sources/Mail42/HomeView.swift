@@ -445,10 +445,15 @@ struct HomeTile: View {
         let p = palette
         let empty = widget.count == 0
         let card = ZStack(alignment: .topLeading) {
-            if widget.kind == "reply" && widget.size == .large && !empty {
-                Glow(color: p.brandGlow)
+            // Der Halo oben rechts wie im Leitstand, aber in Orange: taucht ab und zu auf und atmet sanft.
+            if (widget.size == .large && !empty) || widget.kind == "news" {
+                OrangeHalo(phase: widget.kind == "news" ? 0.5 : 0)
             }
-            content(p, empty: empty)
+            if widget.kind == "news" {
+                NewsTile(widget: widget, palette: p, editing: model.editing)
+            } else {
+                content(p, empty: empty)
+            }
             if let image = tileImage {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
                     .frame(width: 34, height: 34).clipShape(RoundedRectangle(cornerRadius: 9))
@@ -588,6 +593,109 @@ struct HomeTile: View {
         .opacity(enabled ? 1 : 0.4)
         .help(tip)
         .accessibilityLabel(tip)
+    }
+}
+
+/// Weicher oranger Schein oben rechts (Vorlage: das Glühen im Leitstand, wie Android). Er taucht alle paar
+/// Sekunden auf, atmet kurz und verschwindet wieder. Im Modus „Seriös“ steht er still und ganz leise da.
+struct OrangeHalo: View {
+    var phase: Double = 0
+    @EnvironmentObject var app: AppModel
+
+    var body: some View {
+        let moving = app.playful && animationsEnabled
+        TimelineView(.animation(paused: !moving)) { time in
+            Canvas { ctx, size in
+                let a = moving ? Self.level(time.date.timeIntervalSinceReferenceDate + phase * 9) : 0.35
+                if a <= 0.01 { return }
+                let w = Double(size.width), h = Double(size.height)
+                let c = CGPoint(x: w * 0.86, y: h * 0.08)
+                let r: Double = min(h * 0.95, w * 0.55)
+                let orange = Color(hex: "#FF8A1F")
+                let colors: [Color] = [orange.opacity(0.24 * a), orange.opacity(0.08 * a), .clear]
+                ctx.fill(Path(ellipseIn: CGRect(x: Double(c.x) - r, y: Double(c.y) - r, width: r * 2, height: r * 2)),
+                         with: .radialGradient(Gradient(colors: colors), center: c, startRadius: 0, endRadius: CGFloat(r)))
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// Verlauf über 9 Sekunden: still, langsam an (bis 4,2 s), kurz halten, wieder aus (bis 8,4 s).
+    static func level(_ t: Double) -> Double {
+        let x = t.truncatingRemainder(dividingBy: 9)
+        func ease(_ u: Double) -> Double { u * u * (3 - 2 * u) }
+        switch x {
+        case ..<1.2: return 0
+        case ..<4.2: return ease((x - 1.2) / 3)
+        case ..<5.2: return 1 - 0.2 * ((x - 4.2) / 1)
+        case ..<8.4: return 0.8 * (1 - ease((x - 5.2) / 3.2))
+        default: return 0
+        }
+    }
+}
+
+/// „Neu und wichtig“ wie im Leitstand (wie Android): oben „KONTO · NEU & WICHTIG“ mit Punkten zum Blättern je
+/// Konto, darunter ein paar Zeilen mit Konto-Zeichen, Absender kräftig, Betreff und Uhrzeit. Klick öffnet die Mail.
+struct NewsTile: View {
+    let widget: HomeWidget
+    let palette: Palette
+    var editing = false
+    @EnvironmentObject var app: AppModel
+    @State private var page = 0
+
+    var body: some View {
+        let p = palette
+        let accounts = app.sections.filter { s in s.accountId != 0 && widget.cards.contains { $0.accountId == s.accountId } }
+        let pages: [SidebarSection?] = accounts.count > 1 ? [nil] + accounts.map { Optional($0) } : (accounts.isEmpty ? [nil] : accounts.map { Optional($0) })
+        let current = pages.indices.contains(page) ? pages[page] : nil
+        let cards = widget.cards.filter { current == nil || $0.accountId == current!.accountId }
+        let rows = widget.size == .large ? 5 : widget.size == .medium ? 2 : 1
+        let label = current?.title ?? (accounts.count == 1 ? accounts[0].title : "")
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 4) {
+                Text((label.isEmpty ? "Neu & wichtig" : "\(label) · Neu & wichtig").uppercased())
+                    .font(Fonts.ui(11, .medium)).tracking(0.9).foregroundColor(p.textSecondary).lineLimit(1)
+                Spacer(minLength: 0)
+                if pages.count > 1 && !editing {
+                    ForEach(pages.indices, id: \.self) { i in
+                        Button { page = i } label: {
+                            Circle().fill(i == page ? p.textPrimary : p.textTertiary.opacity(0.5)).frame(width: 6, height: 6)
+                                .frame(width: 16, height: 16).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .frame(height: 22)
+            .padding(.top, editing && widget.size == .small ? 30 : 0)
+            if cards.isEmpty {
+                Spacer(minLength: 0)
+                Text(widget.emptyText).font(Fonts.ui(13)).foregroundColor(p.textSecondary).lineLimit(1)
+                Spacer(minLength: 0)
+            } else {
+                ForEach(cards.prefix(rows), id: \.messageId) { c in
+                    Rectangle().fill(p.separator).frame(height: 1)
+                    Button { app.navigate("all-inboxes", select: c.messageId) } label: {
+                        HStack(spacing: 10) {
+                            if let s = app.sections.first(where: { $0.accountId == c.accountId }) {
+                                AccountMark(title: s.title, color: s.color, logo: s.logo,
+                                            email: app.accountEmails[s.accountId] ?? "", brand: app.accountBrands[s.accountId] ?? "", size: 18)
+                            }
+                            (Text(c.sender).font(Fonts.ui(13, .semibold)).foregroundColor(p.textPrimary)
+                             + Text("  ·  " + c.title).font(Fonts.ui(13)).foregroundColor(p.textSecondary))
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text(c.time).font(Fonts.ui(12)).foregroundColor(p.textTertiary).lineLimit(1)
+                        }
+                        .frame(height: 34).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(EdgeInsets(top: 16, leading: 20, bottom: 8, trailing: 20))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 

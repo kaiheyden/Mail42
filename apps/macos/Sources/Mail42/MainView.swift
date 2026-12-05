@@ -228,7 +228,7 @@ struct AccountSwitcher: View {
                     AccountMark(title: now.title, color: now.color, logo: now.logo,
                                 email: app.accountEmails[now.accountId] ?? "", brand: app.accountBrands[now.accountId] ?? "", size: 20)
                 } else {
-                    Image(systemName: "envelope").font(.system(size: 13)).foregroundColor(p.textSecondary)
+                    Mail42Mark(size: 20)
                 }
             }
             .frame(width: 30, height: 30).contentShape(Rectangle())
@@ -269,6 +269,38 @@ final class ActionItem: NSMenuItem {
     required init(coder: NSCoder) { fatalError("nicht benutzt") }
 
     @objc private func fire() { run() }
+}
+
+/// Das Brief-Zeichen aus dem App-Icon, klein (wie Android, für „Alle Konten“): feiner oranger Ring mit
+/// Punkt, darin ein Briefumschlag in hellem Blau.
+struct Mail42Mark: View {
+    var size: CGFloat = 20
+
+    var body: some View {
+        Canvas { ctx, area in
+            let w: Double = Double(min(area.width, area.height))
+            let c = CGPoint(x: w / 2, y: w / 2)
+            let r: Double = w * 0.44
+            let orange = Color(hex: "#FFB05A")
+            let ring = Path(ellipseIn: CGRect(x: w / 2 - r, y: w / 2 - r, width: r * 2, height: r * 2))
+            ctx.stroke(ring, with: .color(Color(hex: "#FF8A1F").opacity(0.25)), lineWidth: w * 0.11)
+            ctx.stroke(ring, with: .color(orange), lineWidth: w * 0.045)
+            let env = Color(hex: "#58B4FF")
+            let bw: Double = w * 0.46, bh: Double = w * 0.32, sw: Double = w * 0.06
+            let tl = CGPoint(x: w / 2 - bw / 2, y: w / 2 - bh / 2)
+            ctx.stroke(Path(roundedRect: CGRect(x: tl.x, y: tl.y, width: bw, height: bh), cornerRadius: sw), with: .color(env), lineWidth: sw)
+            var flap = Path()
+            flap.move(to: CGPoint(x: Double(tl.x) + sw, y: Double(tl.y) + sw))
+            flap.addLine(to: CGPoint(x: Double(c.x), y: Double(c.y) + bh * 0.12))
+            flap.addLine(to: CGPoint(x: Double(tl.x) + bw - sw, y: Double(tl.y) + sw))
+            ctx.stroke(flap, with: .color(env), style: StrokeStyle(lineWidth: sw, lineCap: .round, lineJoin: .round))
+            let a: Double = -Double.pi / 4
+            let dr: Double = w * 0.075
+            let dx: Double = w / 2 + r * Foundation.cos(a), dy: Double = w / 2 + r * Foundation.sin(a)
+            ctx.fill(Path(ellipseIn: CGRect(x: dx - dr, y: dy - dr, width: dr * 2, height: dr * 2)), with: .color(orange))
+        }
+        .frame(width: size, height: size)
+    }
 }
 
 /// Zeichen eines Kontos: das selbst gewählte Logo (Einstellungen, „Name und Logo“) hat Vorrang. Sonst

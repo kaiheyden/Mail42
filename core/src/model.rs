@@ -261,6 +261,25 @@ pub struct MessageRow {
     pub handler: String,
     /// Ob man selbst diese Person ist.
     pub handled_by_me: bool,
+    /// Kennungen der Filter-Chips, in die diese Mail gehört (siehe `list_chips`).
+    pub chips: Vec<String>,
+}
+
+/// Ein Filter-Chip über der Mailliste. „Alle“ ist kein Chip und steht immer zuerst.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ListChip {
+    /// „unread“, „important“, „werbung“, „rechnungen“, „bestellungen“ oder „eigenN“.
+    pub id: String,
+    pub name: String,
+    /// Vordefiniert: lässt sich ausblenden, aber nicht löschen.
+    pub builtin: bool,
+    pub visible: bool,
+    /// Absender-Adressen oder Domains (z. B. „amazon.de“), die hineingehören.
+    pub senders: Vec<String>,
+    /// Stichwörter im Betreff (klein geschrieben).
+    pub keywords: Vec<String>,
+    /// Absender-Adressen oder Domains, die nie hineingehören.
+    pub excluded: Vec<String>,
 }
 
 /// Bearbeitungsstand einer Mail in einem gemeinsamen Postfach.
@@ -419,6 +438,8 @@ pub struct SyncReport {
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct HomeCard {
     pub message_id: i64,
+    /// Konto der Mail (für das kleine Konto-Zeichen und das Blättern je Konto).
+    pub account_id: i64,
     pub sender: String,
     pub time: String,
     pub title: String,
@@ -779,6 +800,25 @@ pub struct CalendarWeek {
     pub last_minute: u32,
     /// Die Uhrzeit jetzt in Minuten ab Mitternacht, für die Linie am heutigen Tag.
     pub now_minute: u32,
+}
+
+/// Inhalt des Widgets auf dem Handy-Startbildschirm: Ungelesene und die nächsten Termine.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct WidgetSummary {
+    pub unread: u32,
+    /// Die neuesten ungelesenen Mails (höchstens vier).
+    pub mails: Vec<HomeCard>,
+    /// Die nächsten Termine (höchstens drei).
+    pub events: Vec<WidgetEvent>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct WidgetEvent {
+    /// „Heute“, „Morgen“ …
+    pub day: String,
+    /// „10:00“ oder „ganztägig“
+    pub time: String,
+    pub title: String,
 }
 
 /// Ein Tag in der Liste „Als Nächstes“.

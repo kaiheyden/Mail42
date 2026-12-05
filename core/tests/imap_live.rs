@@ -622,4 +622,36 @@ fn sync_against_real_server() {
         "{on_server:?}"
     );
     let _ = imap.logout();
+
+    // Push: Während Mail42 wartet (IDLE), kommt eine Mail an. Das Warten endet sofort mit „ja“.
+    let engine = std::sync::Arc::new(engine);
+    let waiter = {
+        let engine = engine.clone();
+        std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            (engine.wait_for_mail(120), started.elapsed())
+        })
+    };
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    let mut imap = session(&s);
+    imap.append(
+        "INBOX",
+        &mail("Push <push@kunde.example>", &s.user, "Sofort da", "Hallo"),
+    )
+    .finish()
+    .unwrap();
+    let (changed, took) = waiter.join().unwrap();
+    assert!(changed);
+    assert!(took < std::time::Duration::from_secs(30), "{took:?}");
+    // Und aufhören lässt es sich auch.
+    let waiter = {
+        let engine = engine.clone();
+        std::thread::spawn(move || engine.wait_for_mail(120))
+    };
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    let stopped = std::time::Instant::now();
+    engine.stop_waiting();
+    assert!(!waiter.join().unwrap());
+    assert!(stopped.elapsed() < std::time::Duration::from_secs(25));
+    let _ = imap.logout();
 }

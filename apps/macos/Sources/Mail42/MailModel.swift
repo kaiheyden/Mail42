@@ -32,6 +32,16 @@ final class MailListModel: ObservableObject {
     @Published var key = "all-inboxes"
     @Published var title = ""
     @Published var filter = "everything"
+    /// Frei wählbare Filter-Chips über der Liste (Kai, 05.12.2026; Regeln und Zuordnung macht der Kern).
+    @Published var chips: [ListChip] = []
+    /// Gewählter Chip; nil = „Alle“ (bzw. Fokus/Sonstige über `filter`).
+    @Published var chip: String?
+    /// „Filter oben bestimmen“ ist offen; `chipEditorIds` = markierte Mails für einen neuen Filter.
+    @Published var chipEditor = false
+    var chipEditorIds: [Int64] = []
+    /// Vorgeladene Mails (Id und hell/dunkel), damit sie sich ohne Warten öffnen (wie Android).
+    var prepared: [String: MessageDetail] = [:]
+    private var preloadTask: Task<Void, Never>?
     @Published var groups: [MailGroup] = []
     @Published var selection: Set<Int64> = []
     /// Mails, die gerade gelöscht werden und dabei in Pixelstaub zerfallen (nur im Panik-Modus).
@@ -66,6 +76,8 @@ final class MailListModel: ObservableObject {
     private var logoBusy = false
     /// Die angezeigten Mails in der Reihenfolge der Liste.
     private(set) var items: [MailRow] = []
+    /// Reihenfolge der sichtbaren Mails (für das weiche Nachrücken der Liste).
+    var itemIds: [Int64] { items.map(\.id) }
     private var search: String?
     var searching: Bool { search != nil }
     /// Suchfeld über der Liste: sucht nur in diesem Ordner.
@@ -132,10 +144,11 @@ final class MailListModel: ObservableObject {
         sort = savedSort.isEmpty ? "newest" : savedSort
         threads = e.uiState(key: "threads") == "1"
         focus = e.uiState(key: "focus") != "0"
-        if let lines = Int(e.uiState(key: "preview_lines")), (0...3).contains(lines) { previewLines = lines } else { previewLines = 2 }
+        if let lines = Int(e.uiState(key: "preview_lines")), (0...3).contains(lines) { previewLines = lines } else { previewLines = 1 }
         let standard = e.theme(dark: false).metrics.listWidth
         if let saved = Double(e.uiState(key: "list_width")), saved >= Self.minListWidth { listWidth = saved } else { listWidth = standard }
         reader.onAction = { [weak self] action in Task { await self?.run(action) } }
+        chips = (try? e.listChips()) ?? []
     }
 
     var selectedRows: [MailRow] { items.filter { selection.contains($0.id) } }
@@ -153,6 +166,7 @@ final class MailListModel: ObservableObject {
         let other = key != self.key
         if other {
             filter = "everything"
+            chip = nil
             localSearchTask?.cancel()
             localSearch = ""
         }
@@ -189,6 +203,7 @@ final class MailListModel: ObservableObject {
             }
             all = rows.map(MailRow.init)
             loadLogos()
+            preload()
             await loadMoveTargets()
             await loadMenuNames()
             showItems(keep: keep)
@@ -216,6 +231,90 @@ final class MailListModel: ObservableObject {
         }
     }
 
+    /// Die obersten 20 Mails leise vorbereiten (Inhalt holen und aufbereiten), eine nach der anderen.
+    private func preload() {
+        if LaunchOptions.current.view != nil { return }
+        preloadTask?.cancel()
+        let dark = AppModel.shared.isDark
+        let wanted = items.isEmpty ? Array(all.prefix(20).map(\.id)) : Array(items.prefix(20).map(\.id))
+        preloadTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 700_000_000) // erst die Liste zeigen und ruhig scrollen lassen
+            for id in wanted {
+                if Task.isCancelled { return }
+                let key = "\(id):\(dark)"
+                if self?.prepared[key] != nil { continue }
+                if let d = try? await AppCore.run({ try $0.message(messageId: id, dark: dark) }) {
+                    self?.prepared[key] = d
+                }
+            }
+            guard let self else { return }
+            if self.prepared.count > 80 {
+                for k in self.prepared.keys where !wanted.contains(where: { k.hasPrefix("\($0):") }) { self.prepared.removeValue(forKey: k) }
+            }
+        }
+    }
+
+    /// Vorbereitete Fassung holen und vergessen (sie gilt nach dem Öffnen nicht mehr).
+    func takePrepared(_ id: Int64, dark: Bool) -> MessageDetail? {
+        let d = prepared["\(id):\(dark)"]
+        prepared.removeValue(forKey: "\(id):true")
+        prepared.removeValue(forKey: "\(id):false")
+        return d
+    }
+
+    // ---------- Filter-Chips ----------
+
+    func loadChips() {
+        chips = (try? AppCore.engine.listChips()) ?? []
+        if let c = chip, !chips.contains(where: { $0.id == c && $0.visible }) { chip = nil }
+    }
+
+    func setChip(_ id: String?) {
+        chip = id
+        showItems()
+    }
+
+    func saveChips(_ list: [ListChip]) async {
+        chips = list
+        _ = await AppCore.quiet("Filter") { try $0.saveChips(chips: list) }
+        loadChips()
+        await refresh(rebuild: true)
+    }
+
+    func addChip(name: String, senders: [String], keywords: [String], ids: [Int64]) async {
+        let mails = Array(Set(all.filter { ids.contains($0.id) }.map(\.row.senderEmail).filter { !$0.isEmpty }))
+        do {
+            let c = try await AppCore.run { e -> ListChip in
+                let c = try e.addChip(name: name, senders: senders, keywords: keywords)
+                for m in mails { _ = try? e.chipSender(chipId: c.id, senderEmail: m, include: true) }
+                return c
+            }
+            AppModel.shared.showToast("Filter „\(c.name)“ angelegt")
+        } catch {
+            AppModel.shared.showToast(error.text, seconds: 4)
+        }
+        clearSelection()
+        loadChips()
+        await refresh(rebuild: true)
+    }
+
+    /// Absender der Mails in einen Chip aufnehmen oder dort nicht mehr zeigen.
+    func chipSenders(_ chipId: String, _ rows: [MailRow], include: Bool) async {
+        let mails = Array(Set(rows.map(\.row.senderEmail).filter { !$0.isEmpty }))
+        let name = chips.first(where: { $0.id == chipId })?.name ?? ""
+        var keys: [String] = []
+        for m in mails {
+            if let k = try? await AppCore.run({ try $0.chipSender(chipId: chipId, senderEmail: m, include: include) }), !keys.contains(k) { keys.append(k) }
+        }
+        if !keys.isEmpty {
+            let who = keys.joined(separator: ", ")
+            AppModel.shared.showToast(include ? "\(who) kommt in „\(name)“" : "\(who) nicht mehr in „\(name)“")
+        }
+        clearSelection()
+        loadChips()
+        await refresh(rebuild: true)
+    }
+
     /// Wie im Kern: „Heute“, „Gestern“, „Diese Woche“, „Früher“.
     static func dateGroup(_ ts: Int64, now: Date) -> String {
         let cal = Calendar.current
@@ -234,6 +333,7 @@ final class MailListModel: ObservableObject {
             && r.section == i.row.section && r.dateLabel == i.row.dateLabel && r.important == i.row.important && r.bulk == i.row.bulk
             && r.categories.map(\.name) == i.row.categories.map(\.name)
             && r.workState == i.row.workState && r.handler == i.row.handler && r.handledByMe == i.row.handledByMe
+            && r.pinned == i.row.pinned && r.chips == i.row.chips && r.preview == i.row.preview
     }
 
     private func loadMoveTargets() async {
@@ -254,17 +354,20 @@ final class MailListModel: ObservableObject {
         let other = all.filter(\.row.bulk).count
         otherCount = other
         if filter == "other" && other == 0 { filter = "all" }
-        switch filter {
+        switch chip ?? filter {
         case "unread": list = all.filter(\.unread)
         case "important": list = all.filter(\.row.important)
         case "other": list = all.filter(\.row.bulk)
         case "everything": list = all
-        default: list = other > 0 ? all.filter { !$0.row.bulk } : all
+        case "all": list = other > 0 ? all.filter { !$0.row.bulk } : all
+        default:
+            let c = chip ?? ""
+            list = all.filter { $0.row.chips.contains(c) }
         }
         var section: (MailRow) -> String = { $0.row.section }
         // Nur „Fokus“ teilt in „Wichtig“, Datum und „Newsletter und Werbung“. „Alle“, „Ungelesen“ und
         // „Wichtig“ zeigen jede Mail schlicht nach Datum, damit nichts in einem eigenen Bereich verschwindet.
-        let focusView = filter == "all" && other > 0
+        let focusView = chip == nil && filter == "all" && other > 0
         let coreSections: Set<String> = ["Wichtig", "Newsletter und Werbung", "Braucht dich", "Alles andere"]
         if !focusView && search == nil && list.contains(where: { coreSections.contains($0.row.section) }) {
             list.sort { $0.row.timestamp > $1.row.timestamp }
@@ -322,8 +425,9 @@ final class MailListModel: ObservableObject {
             countLabel = unread > 0 ? "\(unread) ungelesen" : ""
         }
         emptyLabel = search != nil ? "Keine Treffer"
-            : filter == "unread" ? "Alles gelesen"
-            : filter == "important" ? "Nichts Wichtiges"
+            : (chip ?? filter) == "unread" ? "Alles gelesen"
+            : (chip ?? filter) == "important" ? "Nichts Wichtiges"
+            : chip != nil ? "Hier ist gerade nichts"
             : "Keine Nachrichten"
         select(ids: keep)
     }
@@ -374,8 +478,9 @@ final class MailListModel: ObservableObject {
     // ---------- Ansicht ----------
 
     func setFilter(_ f: String) {
-        guard f != filter else { return }
+        guard f != filter || chip != nil else { return }
         filter = f
+        chip = nil
         showItems()
     }
 
@@ -831,8 +936,13 @@ final class ReaderModel: ObservableObject {
         let dark = AppModel.shared.isDark
         error = nil
         do {
-            let d = try await AppCore.run { e in
-                try (withImages ? e.messageWithImages(messageId: id, dark: dark) : e.message(messageId: id, dark: dark))
+            // Vorgeladen? Dann steht die Mail sofort da, ohne Warten.
+            let ready = withImages ? nil : AppModel.shared.mail.takePrepared(id, dark: dark)
+            let d: MessageDetail
+            if let ready { d = ready } else {
+                d = try await AppCore.run { e in
+                    try (withImages ? e.messageWithImages(messageId: id, dark: dark) : e.message(messageId: id, dark: dark))
+                }
             }
             if v != version { return }
             let same = detail?.id == d.id

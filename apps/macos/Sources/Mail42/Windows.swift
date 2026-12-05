@@ -362,6 +362,43 @@ enum Notifier {
         }
     }
 
+    /// Neue wichtige Mails (wie Android): eine Mail mit Absender und Betreff, mehrere mit ihren Absendern.
+    @MainActor
+    static func mails(_ mails: [MessageRow]) {
+        guard let first = mails.first, AppModel.shared.settings.notifications, Bundle.main.bundleIdentifier != nil else { return }
+        let content = UNMutableNotificationContent()
+        if mails.count == 1 {
+            content.title = first.sender
+            content.body = [first.subject, first.preview].filter { !$0.isEmpty }.joined(separator: "\n")
+        } else {
+            content.title = "\(mails.count) neue Mails"
+            content.body = mails.prefix(6).map { "\($0.sender): \($0.subject)" }.joined(separator: "\n")
+        }
+        content.sound = .default
+        post(content)
+    }
+
+    /// Das Morgenbriefing von Big Thought.
+    @MainActor
+    static func briefing(_ text: String) {
+        guard Bundle.main.bundleIdentifier != nil else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Big Thought · Dein Morgen"
+        content.body = text
+        post(content)
+    }
+
+    @MainActor
+    private static func post(_ content: UNMutableNotificationContent) {
+        let center = UNUserNotificationCenter.current()
+        let send = { center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)) }
+        if asked { send(); return }
+        asked = true
+        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            if granted { send() }
+        }
+    }
+
     @MainActor
     static func newMails(_ count: UInt32) {
         guard count > 0, AppModel.shared.settings.notifications, !NSApp.isActive,

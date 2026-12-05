@@ -31,6 +31,61 @@ pub struct MailEngine {
 }
 
 impl MailEngine {
+    /// Alle IMAP-Konten gleichzeitig abgleichen, jedes über seine eigene Verbindung.
+    fn sync_accounts(
+        &self,
+        sync: fn(&Mutex<Store>, &crate::store::AccountRow) -> Result<u32>,
+    ) -> SyncReport {
+        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
+        let mut report = SyncReport {
+            accounts_synced: 0,
+            new_messages: 0,
+            errors: vec![],
+            offline: vec![],
+        };
+        let accounts = match self.store().accounts() {
+            Ok(a) => a,
+            Err(e) => {
+                report.errors.push(e.to_string());
+                return report;
+            }
+        };
+        let store = &self.store;
+        let results: Vec<(String, Result<u32>)> = std::thread::scope(|scope| {
+            let jobs: Vec<_> = accounts
+                .iter()
+                .filter(|a| a.kind == AccountKind::Imap)
+                .map(|a| {
+                    scope.spawn(move || {
+                        // Direkt nach dem Aufwachen ist das Netz oft noch nicht da: Verbindungsfehler
+                        // noch zweimal kurz versuchen, bevor er zählt.
+                        let mut result = sync(store, a);
+                        for wait in [1500, 4000] {
+                            if !matches!(result, Err(Mail42Error::Connection(_))) {
+                                break;
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(wait));
+                            result = sync(store, a);
+                        }
+                        (a.name.clone(), result)
+                    })
+                })
+                .collect();
+            jobs.into_iter().filter_map(|j| j.join().ok()).collect()
+        });
+        for (name, result) in results {
+            match result {
+                Ok(n) => {
+                    report.accounts_synced += 1;
+                    report.new_messages += n;
+                }
+                Err(Mail42Error::Connection(e)) => report.offline.push(format!("{name}: {e}")),
+                Err(e) => report.errors.push(format!("{name}: {e}")),
+            }
+        }
+        report
+    }
+
     /// Senden über den Postausgang. Hat Mail42 dabei eine andere Kombination aus Port und
     /// Verschlüsselung gefunden, die funktioniert, wird sie für das Konto gespeichert.
     fn send_over_smtp(
@@ -672,44 +727,7 @@ impl MailEngine {
     /// Gleicht alle Konten ab. Fehler einzelner Konten stehen im Bericht,
     /// die anderen Konten werden trotzdem abgeglichen.
     pub fn sync_all(&self) -> SyncReport {
-        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
-        let accounts = match self.store().accounts() {
-            Ok(a) => a,
-            Err(e) => {
-                return SyncReport {
-                    accounts_synced: 0,
-                    new_messages: 0,
-                    errors: vec![e.to_string()],
-                    offline: vec![],
-                }
-            }
-        };
-        let mut report = SyncReport {
-            accounts_synced: 0,
-            new_messages: 0,
-            errors: vec![],
-            offline: vec![],
-        };
-        for a in accounts.iter().filter(|a| a.kind == AccountKind::Imap) {
-            // Direkt nach dem Aufwachen ist das Netz oft noch nicht da: Verbindungsfehler noch
-            // zweimal kurz versuchen, bevor er zählt.
-            let mut result = imap_sync::sync_account(&self.store, a);
-            for wait in [1500, 4000] {
-                if !matches!(result, Err(Mail42Error::Connection(_))) {
-                    break;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(wait));
-                result = imap_sync::sync_account(&self.store, a);
-            }
-            match result {
-                Ok(n) => {
-                    report.accounts_synced += 1;
-                    report.new_messages += n;
-                }
-                Err(Mail42Error::Connection(e)) => report.offline.push(format!("{}: {e}", a.name)),
-                Err(e) => report.errors.push(format!("{}: {e}", a.name)),
-            }
-        }
+        let mut report = self.sync_accounts(imap_sync::sync_account);
         // Kalender und Adressbücher von Servern gleich mit abgleichen.
         let (_, errors) = crate::dav::sync_all(&self.store);
         for e in errors {
@@ -721,6 +739,12 @@ impl MailEngine {
             }
         }
         report
+    }
+
+    /// Der schnelle Abgleich beim Öffnen: nur die Posteingänge aller Konten, gleichzeitig. Die App
+    /// zeigt das Ergebnis sofort und ruft danach leise [`Self::sync_all`] für den Rest auf.
+    pub fn sync_inbox(&self) -> SyncReport {
+        self.sync_accounts(imap_sync::sync_inbox)
     }
 
     // ---------- Seitenleiste und Listen ----------

@@ -1085,6 +1085,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1726,6 +1728,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_sync_calendars(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_sync_inbox(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2638,6 +2644,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_sync_calendars(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_sync_inbox(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3654,6 +3664,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_sync_calendars();
             if (checksum != 62832) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_sync_calendars` checksum `62832`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_sync_inbox();
+            if (checksum != 2385) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_sync_inbox` checksum `2385`, library returned `{checksum}`");
             }
         }
         {
@@ -4747,6 +4763,11 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     string SyncCalendars();
+    /// <summary>
+    /// Der schnelle Abgleich beim Öffnen: nur die Posteingänge aller Konten, gleichzeitig. Die App
+    /// zeigt das Ergebnis sofort und ruft danach leise [`Self::sync_all`] für den Rest auf.
+    /// </summary>
+    SyncReport SyncInbox();
     /// <summary>
     /// Kolleginnen und Kollegen, denen man eine Mail zuweisen kann: alle Namen, die schon an
     /// einer Mail stehen, und alle, denen von diesem Rechner aus schon etwas zugewiesen wurde.
@@ -6788,6 +6809,18 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_sync_calendars(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Der schnelle Abgleich beim Öffnen: nur die Posteingänge aller Konten, gleichzeitig. Die App
+    /// zeigt das Ergebnis sofort und ruft danach leise [`Self::sync_all`] für den Rest auf.
+    /// </summary>
+    public SyncReport SyncInbox() {
+        return CallWithPointer(thisPtr => FfiConverterTypeSyncReport.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_sync_inbox(thisPtr,  ref _status)
 )));
     }
     

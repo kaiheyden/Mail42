@@ -527,14 +527,28 @@ class AppModel : ViewModel() {
      * wenn es länger als 15 Minuten so bleibt, kommt ein Hinweis. Wer selbst abgleicht (Knopf, nach
      * unten ziehen), erfährt es gleich. Fehler, bei denen man handeln muss (Passwort, Anmeldung), immer.
      */
+    /** Läuft gerade der leise Abgleich der übrigen Ordner? */
+    private var restSyncing = false
+
     fun sync(manual: Boolean = true) {
         if (syncing) return
         viewModelScope.launch {
             syncing = true
             status = statusLine()
-            val report = Core.call { it.syncAll() }
+            // Erst nur die Posteingänge (schnell, alle Konten gleichzeitig): dafür läuft die Anzeige oben.
+            // Die übrigen Ordner, Kalender und Kontakte folgen danach leise im Hintergrund.
+            val report = Core.call { it.syncInbox() }
             lastSync = System.currentTimeMillis()
             syncing = false
+            if (!restSyncing) {
+                restSyncing = true
+                val told = report.getOrNull()?.errors?.isNotEmpty() == true
+                viewModelScope.launch {
+                    Core.call { it.syncAll() }.onSuccess { r -> if (!told) r.errors.firstOrNull()?.let { toast(it) } }
+                    restSyncing = false
+                    refreshNow()
+                }
+            }
             report.onSuccess { r ->
                 val n = r.newMessages.toInt()
                 if (n > 0) toast(if (n == 1) "Keine Panik. 1 neue Mail." else "Keine Panik. $n neue Mails.")

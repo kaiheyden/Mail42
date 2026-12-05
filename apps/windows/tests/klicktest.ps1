@@ -382,6 +382,7 @@ try {
         Open-Row (Get-Rows)[0] | Out-Null
         Click (Need (Find-One (ById "ActionReply") $script:Main) "Knopf 'Antworten' fehlt")
         $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 }) "Das Schreibfenster ist nicht aufgegangen"
+        Need (Find-One (ById "DictateButton") $window) "Im Schreibfenster fehlt der Knopf 'Diktieren'" | Out-Null
         Click (Need (Find-One (ById "SnippetButton") $window) "Im Schreibfenster fehlt der Knopf 'Textbaustein'")
         $entry = Need (Menu-Entry "Danke*") "Das Menü mit den Textbausteinen ist nicht aufgegangen"
         Need (Menu-Entry "Textbausteine bearbeiten*") "Im Menü fehlt 'Textbausteine bearbeiten'" | Out-Null
@@ -2174,6 +2175,7 @@ try {
             Start-Sleep -Milliseconds 500
             Save-Shot "big-thought-frage.png"
             # Lautsprecher: schaltet das Vorlesen ein und wieder aus (bleibt für die folgenden Tests aus).
+            Need (Find-One (ById "BigThoughtMic") $script:Main) "Im Chat fehlt der Mikrofon-Knopf" | Out-Null
             $voice = Need (Find-One (ById "BigThoughtVoice") $script:Main) "Im Chat fehlt der Lautsprecher-Knopf"
             if ((Name-Of $voice) -ne "Vorlesen an") { throw "Der Lautsprecher heißt '$(Name-Of $voice)', erwartet war 'Vorlesen an'" }
             Click $voice

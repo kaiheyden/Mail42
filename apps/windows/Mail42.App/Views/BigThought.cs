@@ -376,6 +376,8 @@ public sealed class BigThoughtView : UserControl
     private readonly Button _send;
     private readonly Button _clear;
     private readonly Button _voice;
+    private readonly Button _mic;
+    private bool _talking;
     private readonly TextBlock _status;
     private readonly TextBlock _noteLabel;
     private readonly StackPanel _cards = new() { Spacing = 8, MaxWidth = 720 };
@@ -447,17 +449,36 @@ public sealed class BigThoughtView : UserControl
         Voice.Changed += UpdateVoice;
         Unloaded += (_, _) => Voice.Changed -= UpdateVoice;
         UpdateVoice();
+        // Mikrofon: Gespräch. Frage sprechen, Big Thought antwortet laut und hört danach wieder zu, bis man abbricht.
+        _mic = QuietButton("\uE720", "Sprechen", "BigThoughtMic");
+        _mic.Click += (_, _) =>
+        {
+            if (_talking)
+            {
+                _talking = false;
+                Listen.Stop();
+                Voice.Stop();
+                UpdateMic();
+            }
+            else
+            {
+                _ = ListenAsync();
+            }
+        };
         var head = new Grid { Margin = new Thickness(14, 0, 14, 0), ColumnSpacing = 8 };
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.Children.Add(back);
         Grid.SetColumn(title, 1);
         head.Children.Add(title);
-        Grid.SetColumn(_voice, 2);
+        Grid.SetColumn(_mic, 2);
+        head.Children.Add(_mic);
+        Grid.SetColumn(_voice, 3);
         head.Children.Add(_voice);
-        Grid.SetColumn(_clear, 3);
+        Grid.SetColumn(_clear, 4);
         head.Children.Add(_clear);
         Grid.SetRow(head, 1);
         root.Children.Add(head);
@@ -616,6 +637,45 @@ public sealed class BigThoughtView : UserControl
     {
         var problem = await Voice.SpeakAsync(text);
         if (problem.Length > 0) App.Window?.ShowMessage(problem);
+        // Im Gespräch: nach der Antwort wieder zuhören (nicht, solange eine Rückfrage offen ist).
+        if (!_talking) return;
+        while (Voice.Speaking && _talking) await Task.Delay(200);
+        if (_talking && _pending == null)
+        {
+            await Task.Delay(350);
+            if (_talking) await ListenAsync();
+        }
+    }
+
+    private void UpdateMic()
+    {
+        var name = _talking ? "Gespräch beenden" : "Sprechen";
+        _mic.Content = new FontIcon { Glyph = "\uE720", FontSize = 15, Foreground = new SolidColorBrush(_talking ? Ember.Orange : Ember.With(Microsoft.UI.Colors.White, 0.8)) };
+        AutomationProperties.SetName(_mic, name);
+        ToolTipService.SetToolTip(_mic, name);
+    }
+
+    private async Task ListenAsync()
+    {
+        if (_thinking || Listen.Busy) return;
+        Voice.Stop();
+        _talking = true;
+        UpdateMic();
+        var (text, problem) = await Listen.OnceAsync();
+        if (text.Length == 0)
+        {
+            _talking = false;
+            UpdateMic();
+            if (problem.Length > 0) App.Window?.ShowMessage(problem);
+            return;
+        }
+        if (!Voice.On)
+        {
+            Voice.On = true;
+            UpdateVoice();
+        }
+        _input.Text = text;
+        await AskAsync();
     }
 
     private void StopFrames()
@@ -627,6 +687,8 @@ public sealed class BigThoughtView : UserControl
 
     public void Close()
     {
+        _talking = false;
+        Listen.Stop();
         Voice.Stop();
         StopFrames();
         _lineTimer.Stop();

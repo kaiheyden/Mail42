@@ -848,7 +848,7 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
                 // Wie im Leitstand: Absender kaum größer als der Betreff, nur etwas kräftiger.
                 T(row.sender, size = 15f, weight = if (row.unread) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f), exact = true)
                 if (row.flagged) Icon(Icons.Outlined.Flag, "Markiert", tint = p.flag, modifier = Modifier.padding(start = 6.dp).size(15.dp))
-                if (row.pinned) Icon(Icons.Filled.PushPin, "Angeheftet", tint = p.text3, modifier = Modifier.padding(start = 6.dp).size(13.dp).graphicsLayer { rotationZ = 35f })
+                if (row.pinned) Icon(Icons.Filled.PushPin, "Angeheftet", tint = p.unread, modifier = Modifier.padding(start = 6.dp).size(15.dp).graphicsLayer { rotationZ = 35f })
                 if (row.hasAttachments) Icon(Icons.Outlined.AttachFile, "Anhang", tint = p.text3, modifier = Modifier.padding(start = 4.dp).size(14.dp))
                 if (row.answered) Icon(Icons.AutoMirrored.Outlined.Reply, "Beantwortet", tint = p.text3, modifier = Modifier.padding(start = 4.dp).size(14.dp))
                 T(row.dateLabel, size = 13f, color = p.text3, modifier = Modifier.padding(start = 8.dp), maxLines = 1, exact = true)

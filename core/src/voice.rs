@@ -78,20 +78,40 @@ fn audio(result: std::result::Result<ureq::Response, ureq::Error>, who: &str) ->
             }
             Ok(data)
         }
-        Err(ureq::Error::Status(401 | 403, _)) => Err(Mail42Error::Authentication(format!(
-            "{who} hat den Schlüssel für die Stimme abgelehnt. Bitte in den Einstellungen prüfen."
-        ))),
-        Err(ureq::Error::Status(429, _)) => Err(Mail42Error::Connection(format!(
-            "{who} ist gerade ausgelastet oder das Guthaben ist aufgebraucht."
-        ))),
-        Err(ureq::Error::Status(code, response)) => Err(Mail42Error::Connection(format!(
-            "{who} hat nicht vorgelesen (Fehler {code}). {}",
-            crate::ai::detail(response)
-        ))),
+        Err(ureq::Error::Status(code, response)) => Err(voice_error(who, code, &response.into_string().unwrap_or_default())),
         Err(_) => Err(Mail42Error::Connection(format!(
             "{who} ist nicht erreichbar. Bitte die Internetverbindung prüfen."
         ))),
     }
+}
+
+/// Fehler des Sprachdienstes in einen Satz mit dem echten Grund übersetzen (Kai: „keine Credits“, obwohl
+/// Guthaben da ist). OpenAI schickt `error.code`, z. B. insufficient_quota, rate_limit_exceeded,
+/// model_not_found; die Originalmeldung hängt immer kurz dran.
+pub(crate) fn voice_error(who: &str, code: u16, body: &str) -> Mail42Error {
+    let parsed: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+    let kind = parsed["error"]["code"].as_str().or_else(|| parsed["error"]["type"].as_str()).unwrap_or("");
+    let original: String = parsed["error"]["message"]
+        .as_str()
+        .or_else(|| parsed["detail"]["message"].as_str())
+        .or_else(|| parsed["error"].as_str())
+        .unwrap_or(body)
+        .chars()
+        .take(220)
+        .collect();
+    let why = match (code, kind) {
+        (429, "insufficient_quota") => format!(
+            "{who} meldet „kein Guthaben“ für das Projekt dieses Schlüssels. Liegt das Guthaben in einer anderen Organisation, oder hat das Projekt ein Ausgabenlimit (Settings > Limits), lehnt {who} ab, obwohl Guthaben angezeigt wird. Am einfachsten: im selben Konto unter API keys einen neuen Schlüssel im Projekt mit dem Guthaben anlegen."
+        ),
+        (429, _) => format!("{who} meldet zu viele Anfragen in kurzer Zeit. Bitte gleich noch einmal versuchen."),
+        (401, _) => format!("{who} kennt diesen Schlüssel nicht (abgelaufen, gelöscht oder unvollständig kopiert)."),
+        (403, _) | (404, "model_not_found") => format!(
+            "Der Schlüssel darf das Sprachmodell nicht nutzen. Im Projekt des Schlüssels unter Limits > Model usage das Modell gpt-4o-mini-tts erlauben oder einen Schlüssel mit allen Rechten (Permissions: All) anlegen."
+        ),
+        _ => format!("{who} hat nicht vorgelesen (Fehler {code})."),
+    };
+    let text = if original.trim().is_empty() { why } else { format!("{why} Meldung von {who}: {}", original.trim()) };
+    if code == 401 || code == 403 { Mail42Error::Authentication(text) } else { Mail42Error::Connection(text) }
 }
 
 /// OpenAI: Text zu MP3.
@@ -189,5 +209,17 @@ mod tests {
         assert!(req.starts_with("POST /v1/audio/speech "));
         assert!(req.to_lowercase().contains("authorization: bearer sk-test"));
         assert!(req.contains("\"voice\":\"onyx\"") && req.contains("Hallo Kai"));
+    }
+}
+
+#[cfg(test)]
+mod error_tests {
+    #[test]
+    fn names_the_real_reason() {
+        let e = super::voice_error("OpenAI", 429, r#"{"error":{"message":"You exceeded your current quota","type":"insufficient_quota","code":"insufficient_quota"}}"#);
+        let t = e.to_string();
+        assert!(t.contains("Projekt") && t.contains("You exceeded your current quota"), "{t}");
+        let t = super::voice_error("OpenAI", 403, r#"{"error":{"message":"Project does not have access to model gpt-4o-mini-tts","code":"model_not_found"}}"#).to_string();
+        assert!(t.contains("gpt-4o-mini-tts erlauben"), "{t}");
     }
 }

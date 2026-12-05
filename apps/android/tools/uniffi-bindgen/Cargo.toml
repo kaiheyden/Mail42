@@ -1,0 +1,13 @@
+# Erzeugt die Kotlin-Brücke für die Android-App (apps/android/generate-bindings.sh).
+# Eigener kleiner Arbeitsbereich, damit der Kern und Cargo.lock des Hauptprojekts unberührt bleiben.
+[package]
+name = "uniffi-bindgen"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+# Muss zur uniffi-Version des Kerns passen (core/Cargo.toml).
+uniffi = { version = "=0.28.3", features = ["cli"] }
+
+[workspace]

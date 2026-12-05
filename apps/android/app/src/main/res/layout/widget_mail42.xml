@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget auf dem Handy-Startbildschirm: ungelesene Mails und die nächsten Termine (Kai, 2026-12-05). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/widget_bg"
+    android:padding="16dp">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_launcher_monochrome"
+            android:tint="#FFB05A" android:layout_marginEnd="8dp" />
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="MAIL42" android:textColor="#F2F2EF" android:textSize="12sp" android:letterSpacing="0.2" android:textStyle="bold" />
+        <TextView android:id="@+id/unread" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#FF9A3C" android:textSize="22sp" android:textStyle="bold" />
+        <TextView android:id="@+id/unread_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text=" ungelesen" android:textColor="#A3A39E" android:textSize="12sp" />
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/mail0" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="6dp" android:visibility="gone">
+        <ImageView android:layout_width="7dp" android:layout_height="7dp" android:src="@drawable/widget_dot" android:layout_marginEnd="9dp" />
+        <TextView android:id="@+id/mail0_text" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:textColor="#F2F2EF" android:textSize="13.5sp" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/mail0_time" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#8F8F8A" android:textSize="12sp" android:layout_marginStart="8dp" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/mail1" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="6dp" android:visibility="gone">
+        <ImageView android:layout_width="7dp" android:layout_height="7dp" android:src="@drawable/widget_dot" android:layout_marginEnd="9dp" />
+        <TextView android:id="@+id/mail1_text" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:textColor="#F2F2EF" android:textSize="13.5sp" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/mail1_time" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#8F8F8A" android:textSize="12sp" android:layout_marginStart="8dp" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/mail2" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="6dp" android:visibility="gone">
+        <ImageView android:layout_width="7dp" android:layout_height="7dp" android:src="@drawable/widget_dot" android:layout_marginEnd="9dp" />
+        <TextView android:id="@+id/mail2_text" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:textColor="#F2F2EF" android:textSize="13.5sp" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/mail2_time" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#8F8F8A" android:textSize="12sp" android:layout_marginStart="8dp" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/mail3" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="6dp" android:visibility="gone">
+        <ImageView android:layout_width="7dp" android:layout_height="7dp" android:src="@drawable/widget_dot" android:layout_marginEnd="9dp" />
+        <TextView android:id="@+id/mail3_text" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:textColor="#F2F2EF" android:textSize="13.5sp" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/mail3_time" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#8F8F8A" android:textSize="12sp" android:layout_marginStart="8dp" />
+    </LinearLayout>
+
+    <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Alles gelesen. Keine Panik." android:textColor="#A3A39E" android:textSize="13.5sp" android:paddingTop="8dp" android:visibility="gone" />
+
+    <View android:id="@+id/events_line" android:layout_width="match_parent" android:layout_height="1dp" android:background="#262624"
+        android:layout_marginTop="10dp" android:layout_marginBottom="4dp" android:visibility="gone" />
+
+    <TextView android:id="@+id/event0" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="#A3A39E" android:textSize="12.5sp" android:maxLines="1" android:ellipsize="end" android:paddingTop="4dp" android:visibility="gone" />
+    <TextView android:id="@+id/event1" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="#A3A39E" android:textSize="12.5sp" android:maxLines="1" android:ellipsize="end" android:paddingTop="4dp" android:visibility="gone" />
+    <TextView android:id="@+id/event2" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="#A3A39E" android:textSize="12.5sp" android:maxLines="1" android:ellipsize="end" android:paddingTop="4dp" android:visibility="gone" />
+</LinearLayout>

@@ -37,7 +37,8 @@ public sealed partial class HomeView : UserControl
         var first = ThemeService.For(ActualTheme).colors;
         Quiet(MailsButton, first, strong: true);
         foreach (var quiet in new[] { NewMailButton, SettingsButton, EditButton, ResetButton }) Quiet(quiet, first, strong: false);
-        BigThoughtMarkHost.Child = BigThoughtMark.Make(44);
+        BuildMist();
+        ActualThemeChanged += (_, _) => BuildMist();
         if (LaunchOptions.Current.TestHooks)
         {
             var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -391,6 +392,12 @@ public sealed partial class HomeView : UserControl
     }
 
     private void Edit_Click(object sender, RoutedEventArgs e) => SetEditing(!_editing);
+
+    /// <summary>Nebel hinter dem Schriftzug; im dunklen Bild kräftiger als im hellen.</summary>
+    private void BuildMist()
+    {
+        BigThoughtMarkHost.Child = BigThoughtMist.Make(132, 30, ActualTheme == ElementTheme.Dark);
+    }
 
     private void BigThought_Click(object sender, RoutedEventArgs e) => App.Window?.OpenBigThought();
 

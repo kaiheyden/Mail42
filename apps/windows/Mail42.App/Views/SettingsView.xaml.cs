@@ -1,6 +1,7 @@
 using Mail42.Core;
 using Mail42.Services;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Shapes;
 
@@ -19,6 +20,7 @@ public sealed partial class SettingsView : UserControl
     public SettingsView()
     {
         InitializeComponent();
+        BuildSections();
         foreach (var f in Fonts) FontChoice.Items.Add(f);
         Load();
         Loaded += async (_, _) => await LoadAccountsAsync();
@@ -664,6 +666,104 @@ public sealed partial class SettingsView : UserControl
     private void Signature_LostFocus(object sender, RoutedEventArgs e) => Save();
 
     private void Toggle_Changed(object sender, RoutedEventArgs e) => Save();
+
+    // ---------- Aufklappbare Bereiche ----------
+
+    /// <summary>Welcher Bereich offen ist; bleibt über das Neuaufbauen der Seite hinweg erhalten.</summary>
+    private static string _openSection = "Darstellung";
+    private readonly List<(string Title, Button Header, FontIcon Arrow, StackPanel Body)> _sectionParts = new();
+
+    private static bool AllSectionsOpen => AppCore.Engine.UiState("settings_all_open") == "1";
+
+    /// <summary>
+    /// Die Einstellungen als aufklappbare Bereiche wie unter Android: Jede Überschrift wird zur Zeile mit Pfeil, es ist
+    /// immer nur ein Bereich offen. „Alle aufklappen“ oben zeigt wieder alles auf einmal.
+    /// </summary>
+    private void BuildSections()
+    {
+        var titleStyle = (Style)Resources["SectionTitle"];
+        var children = SettingsPanel.Children.ToList();
+        StackPanel? body = null;
+        foreach (var child in children)
+        {
+            if (child is TextBlock { } title && ReferenceEquals(title.Style, titleStyle))
+            {
+                var at = SettingsPanel.Children.IndexOf(title);
+                SettingsPanel.Children.RemoveAt(at);
+                var name = title.Text;
+                var proOnly = title.Tag as string == "pro";
+                var arrow = new FontIcon { Glyph = "\uE70D", FontSize = 11, Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["M42TextSecondary"], VerticalAlignment = VerticalAlignment.Center };
+                var row = new Grid { ColumnSpacing = 10 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                title.Style = null;
+                title.FontSize = 15;
+                title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                title.Margin = new Thickness(0);
+                title.Tag = null;
+                row.Children.Add(title);
+                Grid.SetColumn(arrow, 1);
+                row.Children.Add(arrow);
+                var header = new Button
+                {
+                    Content = row,
+                    Tag = proOnly ? "pro" : null,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    Padding = new Thickness(4, 12, 6, 12),
+                    Margin = new Thickness(0, 8, 0, 0),
+                    BorderThickness = new Thickness(0),
+                    Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                };
+                AutomationProperties.SetAutomationId(header, "Section_" + name);
+                AutomationProperties.SetName(header, name);
+                header.Click += (_, _) =>
+                {
+                    if (AllSectionsOpen) return;
+                    _openSection = _openSection == name ? string.Empty : name;
+                    ShowSections();
+                };
+                body = new StackPanel { Margin = new Thickness(0, 2, 0, 6) };
+                SettingsPanel.Children.Insert(at, header);
+                SettingsPanel.Children.Insert(at + 1, body);
+                _sectionParts.Add((name, header, arrow, body));
+            }
+            else if (body != null && child is FrameworkElement element)
+            {
+                SettingsPanel.Children.Remove(element);
+                body.Children.Add(element);
+            }
+        }
+        var all = new HyperlinkButton { Padding = new Thickness(6, 2, 6, 3), Margin = new Thickness(-6, 12, 0, 0), FontSize = 12.5 };
+        AutomationProperties.SetAutomationId(all, "SettingsExpandAll");
+        all.Click += (_, _) =>
+        {
+            AppCore.Engine.SetUiState("settings_all_open", AllSectionsOpen ? "0" : "1");
+            ShowSections();
+        };
+        _expandAll = all;
+        SettingsPanel.Children.Insert(_sectionParts.Count > 0 ? SettingsPanel.Children.IndexOf(_sectionParts[0].Header) : SettingsPanel.Children.Count, all);
+        ShowSections();
+    }
+
+    private HyperlinkButton? _expandAll;
+
+    private void ShowSections()
+    {
+        var all = AllSectionsOpen;
+        if (_expandAll != null)
+        {
+            _expandAll.Content = all ? "Bereiche einzeln aufklappen" : "Alle Bereiche aufklappen";
+            AutomationProperties.SetName(_expandAll, (string)_expandAll.Content);
+        }
+        foreach (var (title, _, arrow, body) in _sectionParts)
+        {
+            var open = all || title == _openSection;
+            body.Visibility = Ui.Visible(open);
+            arrow.Glyph = open ? "\uE70E" : "\uE70D";
+            arrow.Visibility = Ui.Visible(!all);
+        }
+    }
 
     /// <summary>Seitenleiste in Schwarz: wirkt sofort, die übrige Darstellung bleibt, wie sie ist.</summary>
     /// <summary>Normal zeigt nur das, was jeder braucht. Pro blendet alles ein (alles mit Tag „pro“).</summary>

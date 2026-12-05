@@ -347,6 +347,21 @@ try {
         Open-Row $rows[0] | Out-Null
     }
 
+    Test "Einstellungen: Bereiche klappen einzeln auf, 'Alle aufklappen' zeigt alles" {
+        Open-Nav "settings"
+        Need (Wait-For { Find-One (ById "DensityChoice") $script:Main } 10) "Der Bereich 'Darstellung' ist beim Öffnen nicht aufgeklappt" | Out-Null
+        Start-Sleep -Milliseconds 400
+        Save-Shot "einstellungen-bereiche.png"
+        Click (Need (Find-One (ById "Section_Konten") $script:Main) "In den Einstellungen fehlt der Bereich 'Konten'")
+        Need (Wait-For { if (-not (Find-One (ById "DensityChoice") $script:Main)) { $true } } 6) "Beim Aufklappen von 'Konten' bleibt 'Darstellung' offen" | Out-Null
+        # Für die übrigen Tests (und wer es so mag): alles auf einmal zeigen.
+        $all = Need (Find-One (ById "SettingsExpandAll") $script:Main) "In den Einstellungen fehlt 'Alle Bereiche aufklappen'"
+        Click $all
+        Need (Wait-For { Find-One (ById "DensityChoice") $script:Main } 6) "'Alle Bereiche aufklappen' zeigt 'Darstellung' nicht wieder" | Out-Null
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Zurück im Eingang fehlt die Liste" | Out-Null
+    }
+
     foreach ($action in @(@("ActionReply", "Antworten"), @("ActionReplyAll", "Allen antworten"), @("ActionForward", "Weiterleiten"))) {
         Test $action[1] {
             $subject = Open-Row (Get-Rows)[0]

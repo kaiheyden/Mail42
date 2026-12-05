@@ -154,6 +154,91 @@ public static class BigThoughtMark
 }
 
 /// <summary>
+/// Der Nebel um den Schriftzug „Big Thought“ auf der Startseite: wie um ein schwarzes Loch ein flaches, gekipptes
+/// Ringfeld aus weichen Schwaden in Orange und Bernstein, das sich langsam dreht (eine Runde in 26 Sekunden) und
+/// leise atmet; innen ein dunkler Kern. Gleiche Formeln wie unter Android. Im seriösen Modus steht der Nebel still.
+/// </summary>
+public static class BigThoughtMist
+{
+    public static FrameworkElement Make(double width, double height, bool dark)
+    {
+        var canvas = new Canvas { Width = width, Height = height, IsHitTestVisible = false };
+        double cx = width / 2, cy = height / 2, rx = width * 0.62, ry = height * 0.95;
+        var k = dark ? 1.0 : 0.7;
+        Ellipse Oval(double w, double h, Brush fill)
+        {
+            var e = new Ellipse { Width = w, Height = h, Fill = fill };
+            Canvas.SetLeft(e, cx - w / 2);
+            Canvas.SetTop(e, cy - h / 2);
+            canvas.Children.Add(e);
+            return e;
+        }
+        var black = Microsoft.UI.Colors.Black;
+        Oval(rx * 1.8, ry * 1.5, Ember.Radial((0, Ember.With(black, dark ? 0.65 : 0.08)), (0.55, Ember.With(black, dark ? 0.32 : 0.03)), (1, Ember.With(black, 0))));
+        var haze = Oval(rx * 2.2, ry * 1.8, Ember.Radial((0, Ember.With(Ember.Orange, 0.10 * k)), (0.5, Ember.With(Ember.Amber, 0.05 * k)), (1, Ember.With(Ember.Orange, 0))));
+
+        const int count = 14;
+        var tilt = -8 * Math.PI / 180;
+        var puffs = new (Ellipse Shape, TranslateTransform Move, double Size)[count];
+        for (var i = 0; i < count; i++)
+        {
+            var radius = height * (1.0 + 0.35 * ((i * 37) % 5) / 5.0);
+            var color = (i % 3) switch { 0 => Ember.Orange, 1 => Ember.Amber, _ => Ember.DeepRed };
+            var move = new TranslateTransform();
+            var puff = new Ellipse
+            {
+                Width = radius * 2,
+                Height = radius * 2,
+                Fill = Ember.Radial((0, Ember.With(color, 0.26 * k)), (1, Ember.With(color, 0))),
+                RenderTransform = move,
+            };
+            Canvas.SetLeft(puff, cx - radius);
+            Canvas.SetTop(puff, cy - radius);
+            canvas.Children.Add(puff);
+            puffs[i] = (puff, move, radius);
+        }
+
+        void Place(double spin, double breathe)
+        {
+            haze.Opacity = breathe;
+            for (var i = 0; i < count; i++)
+            {
+                var angle = (spin + i * (360.0 / count)) * Math.PI / 180;
+                var wobble = 1 + 0.12 * Math.Sin((spin * 3 + i * 77) * Math.PI / 180);
+                var x = rx * wobble * Math.Cos(angle);
+                var y = ry * 0.55 * wobble * Math.Sin(angle);
+                puffs[i].Move.X = x * Math.Cos(tilt) - y * Math.Sin(tilt);
+                puffs[i].Move.Y = x * Math.Sin(tilt) + y * Math.Cos(tilt);
+                // Vorne (unten) heller, hinten (oben) schwächer: wirkt wie eine Scheibe im Raum.
+                puffs[i].Shape.Opacity = Math.Clamp(0.55 + 0.45 * Math.Sin(angle), 0.15, 1) * breathe;
+            }
+        }
+
+        Place(40, 0.9);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var running = false;
+        void Frame(object? sender, object e)
+        {
+            var t = clock.Elapsed.TotalSeconds;
+            Place(40 + t * 360 / 26, 0.875 + 0.125 * Math.Sin(t * 2 * Math.PI / 7.6));
+        }
+        canvas.Loaded += (_, _) =>
+        {
+            if (running || !Ui.AnimationsEnabled || !Ui.Playful) return;
+            running = true;
+            CompositionTarget.Rendering += Frame;
+        };
+        canvas.Unloaded += (_, _) =>
+        {
+            if (!running) return;
+            running = false;
+            CompositionTarget.Rendering -= Frame;
+        };
+        return canvas;
+    }
+}
+
+/// <summary>
 /// Der ganze Bildschirm zerfällt in Pixelblöcke, die von unten nach oben wegwehen und verglühen (1,25 Sekunden).
 /// Dafür wird das Fenster einmal grob gerastert aufgenommen; jeder Block bekommt die Farbe seiner Stelle.
 /// </summary>

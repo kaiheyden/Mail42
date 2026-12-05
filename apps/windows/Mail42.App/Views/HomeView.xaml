@@ -32,16 +32,16 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Bottom">
-                    <!-- Big Thought: groß oben links, mit dezentem Halo. Ein Klick lässt den Bildschirm in Pixel zerfallen
-                         und öffnet den Vollbild-Chat mit der KI (BigThought.cs). Keine Begrüßung mehr. -->
-                    <Button x:Name="BigThoughtButton" Margin="-10,0,0,8" Padding="10,7,16,7" HorizontalAlignment="Left"
+                    <!-- Big Thought: nur der Schriftzug, umgeben von einem leisen Nebel wie um ein schwarzes Loch (BigThoughtMist).
+                         Ein Klick lässt den Bildschirm in Pixel zerfallen und öffnet den Vollbild-Chat mit der KI. -->
+                    <Button x:Name="BigThoughtButton" Margin="-10,0,0,14" Padding="10,7,16,7" HorizontalAlignment="Left"
                             AutomationProperties.AutomationId="BigThought" AutomationProperties.Name="Big Thought" Background="Transparent"
                             BorderThickness="0" Click="BigThought_Click" CornerRadius="30" ToolTipService.ToolTip="Big Thought fragen">
-                        <StackPanel Orientation="Horizontal" Spacing="14">
-                            <Border x:Name="BigThoughtMarkHost" Width="44" Height="44" />
+                        <Grid>
+                            <Border x:Name="BigThoughtMarkHost" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
                             <TextBlock VerticalAlignment="Center" FontSize="21" FontWeight="SemiBold" Foreground="{ThemeResource M42TextPrimary}"
                                        Text="Big Thought" />
-                        </StackPanel>
+                        </Grid>
                     </Button>
                     <TextBlock x:Name="DateLabel" FontSize="13" Foreground="{ThemeResource M42TextSecondary}" />
                     <TextBlock x:Name="Brief" Margin="0,4,0,0" FontSize="15" Foreground="{ThemeResource M42TextSecondary}"

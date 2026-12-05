@@ -643,8 +643,8 @@ private fun SwipeRow(model: AppModel, row: MessageRow, lead: androidx.compose.ru
         confirmValueChange = { value ->
             if (value != SwipeToDismissBoxValue.Settled && !farEnough()) return@rememberSwipeToDismissBoxState false
             when (value) {
-                SwipeToDismissBoxValue.StartToEnd -> { model.archive(listOf(row.id)); true }
-                SwipeToDismissBoxValue.EndToStart -> { model.deleteWithDust(listOf(row.id)); !model.playful }
+                SwipeToDismissBoxValue.StartToEnd -> model.swipe(model.swipeRight, row)
+                SwipeToDismissBoxValue.EndToStart -> model.swipe(model.swipeLeft, row)
                 SwipeToDismissBoxValue.Settled -> false
             }
         },
@@ -661,22 +661,33 @@ private fun SwipeRow(model: AppModel, row: MessageRow, lead: androidx.compose.ru
             val off = runCatching { state.requireOffset() }.getOrDefault(0f)
             val frac = if (width[0] > 0f) kotlin.math.abs(off) / width[0] else 0f
             val strength = ((frac - 0.12f) / 0.38f).coerceIn(0f, 1f)
-            val toArchive = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd && strength > 0f
-            val toDelete = state.dismissDirection == SwipeToDismissBoxValue.EndToStart && strength > 0f
+            val right = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd && strength > 0f
+            val left = state.dismissDirection == SwipeToDismissBoxValue.EndToStart && strength > 0f
+            val action = if (right) model.swipeRight else model.swipeLeft
+            // Farben nach der Regel: Rot nur für Löschen, Orange für „Später“ und „Anheften“, Grün fürs Archiv.
+            val color = when (action) {
+                "delete" -> p.danger
+                "later", "pin" -> p.brand
+                "read" -> p.link
+                else -> p.success
+            }
+            val (icon, label) = when (action) {
+                "delete" -> Icons.Outlined.Delete to "Löschen"
+                "later" -> Icons.Outlined.Snooze to "Später"
+                "pin" -> Icons.Filled.PushPin to if (row.pinned) "Lösen" else "Anheften"
+                "read" -> Icons.Outlined.Drafts to if (row.unread) "Gelesen" else "Ungelesen"
+                else -> Icons.Outlined.Archive to "Archivieren"
+            }
             Box(
                 Modifier.fillMaxSize().background(
-                    when {
-                        toArchive -> p.success.copy(alpha = 0.35f + 0.65f * strength)
-                        toDelete -> p.danger.copy(alpha = 0.35f + 0.65f * strength)
-                        else -> Color.Transparent
-                    }
+                    if (right || left) color.copy(alpha = 0.35f + 0.65f * strength) else Color.Transparent
                 ).padding(horizontal = 24.dp),
-                contentAlignment = if (toArchive) Alignment.CenterStart else Alignment.CenterEnd,
+                contentAlignment = if (right) Alignment.CenterStart else Alignment.CenterEnd,
             ) {
-                if (toArchive || toDelete) {
+                if (right || left) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(if (toArchive) Icons.Outlined.Archive else Icons.Outlined.Delete, null, tint = Color.White)
-                        T(if (toArchive) "Archivieren" else "Löschen", size = 14f, color = Color.White, weight = FontWeight.SemiBold)
+                        Icon(icon, null, tint = Color.White)
+                        T(label, size = 14f, color = Color.White, weight = FontWeight.SemiBold)
                     }
                 }
             }

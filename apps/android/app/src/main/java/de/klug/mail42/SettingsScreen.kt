@@ -270,8 +270,11 @@ fun SettingsScreen(model: AppModel) {
                 SwitchRow("Mit der Startseite beginnen", "Sonst geht es direkt zum Eingang", s.startOnHome) { model.saveSettings(s.copy(startOnHome = it)) }
                 SwitchRow("42-Intro zeigen", "Mit Start-Knopf", s.showIntro) { model.saveSettings(s.copy(showIntro = it)) }
             }
-            Section("Mails", "Mitteilungen, Signatur, Senden rückgängig", androidx.compose.material.icons.Icons.Outlined.MailOutline) {
-                SwitchRow("Neue Mails melden", "Auch wenn Mail42 zu ist", s.notifications) {
+            Section("Mails", "Wischen, Mitteilungen, Signatur, Senden rückgängig", androidx.compose.material.icons.Icons.Outlined.MailOutline) {
+                val swipes = listOf("archive" to "Archiv", "delete" to "Löschen", "later" to "Später", "pin" to "Heften", "read" to "Gelesen")
+                Choice("Wischen nach rechts", swipes, model.swipeRight) { model.changeSwipe(false, it) }
+                Choice("Wischen nach links", swipes, model.swipeLeft) { model.changeSwipe(true, it) }
+                SwitchRow("Neue Mails melden", "Nur Wichtiges, keine Newsletter", s.notifications) {
                     model.saveSettings(s.copy(notifications = it))
                 }
                 Choice(

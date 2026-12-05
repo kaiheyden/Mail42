@@ -188,6 +188,8 @@ class AppModel : ViewModel() {
                 showAccountName = runCatching { e.uiState("header_name") }.getOrDefault("") == "1"
                 showAddresses = runCatching { e.uiState("header_addresses") }.getOrDefault("") == "1"
                 chatView = runCatching { e.uiState("chat_view") }.getOrDefault("") != "0"
+                swipeRight = runCatching { e.uiState("swipe_right") }.getOrDefault("").ifEmpty { "archive" }
+                swipeLeft = runCatching { e.uiState("swipe_left") }.getOrDefault("").ifEmpty { "delete" }
                 when (options.density) {
                     "compact" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.COMPACT))
                     "medium" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.MEDIUM))
@@ -540,7 +542,7 @@ class AppModel : ViewModel() {
 
     // ---------------------------------------------------------------- Push
 
-    private var pushJob: Job? = null
+    private var idleJob: Job? = null
 
     /**
      * Push statt Abholen, solange die App offen ist: Der Kern wartet per IMAP IDLE, bis der Server eine
@@ -548,8 +550,8 @@ class AppModel : ViewModel() {
      * übernimmt der Abgleich alle 15 Minuten; eine dauernde Verbindung dort würde den Akku leeren.
      */
     fun startPush() {
-        if (options.demo || pushJob?.isActive == true) return
-        pushJob = viewModelScope.launch {
+        if (options.demo || idleJob?.isActive == true) return
+        idleJob = viewModelScope.launch {
             var quiet = 0
             while (isActive && Mail42App.visible) {
                 if (accounts.isEmpty()) { delay(5_000); continue }
@@ -566,8 +568,8 @@ class AppModel : ViewModel() {
     }
 
     fun stopPush() {
-        pushJob?.cancel()
-        pushJob = null
+        idleJob?.cancel()
+        idleJob = null
         Thread { runCatching { Core.e.stopWaiting() } }.start()
     }
 
@@ -836,6 +838,44 @@ class AppModel : ViewModel() {
 
     /** Diese Mail beim Öffnen im Original zeigen (langes Drücken auf eine Sprechblase). */
     var openOriginal = 0L
+
+    /** Was Wischen nach rechts und links tut (Kai: selbst wählbar): archive, delete, later, pin, read. */
+    var swipeRight by mutableStateOf("archive")
+        private set
+    var swipeLeft by mutableStateOf("delete")
+        private set
+
+    fun changeSwipe(left: Boolean, action: String) {
+        if (left) swipeLeft = action else swipeRight = action
+        viewModelScope.launch { Core.quiet("Wischen") { it.setUiState(if (left) "swipe_left" else "swipe_right", action) } }
+    }
+
+    /** Führt eine Wisch-Aktion aus. `true`: Die Zeile verlässt die Liste (sonst springt sie zurück). */
+    fun swipe(action: String, row: MessageRow): Boolean = when (action) {
+        "delete" -> { deleteWithDust(listOf(row.id)); !playful }
+        "later" -> { snoozeTomorrow(listOf(row.id)); true }
+        "pin" -> { setPinned(listOf(row.id), !row.pinned); false }
+        "read" -> { setRead(listOf(row.id), row.unread); false }
+        else -> { archive(listOf(row.id)); true }
+    }
+
+    /** Später: Die Mail verschwindet bis morgen früh um 8 und kommt dann wieder nach oben. */
+    fun snoozeTomorrow(ids: List<Long>) {
+        val at = java.time.LocalDate.now().plusDays(1).atTime(8, 0)
+            .atZone(java.time.ZoneId.systemDefault()).toEpochSecond()
+        if (ids.isEmpty()) return
+        hidden.addAll(ids)
+        endSelection()
+        viewModelScope.launch {
+            Core.call { it.snoozeMessages(ids, at) }.onSuccess { msg ->
+                toast(msg.ifEmpty { "Bis morgen früh weggelegt." })
+                refreshNow()
+            }.onFailure {
+                hidden.removeAll(ids)
+                toast(it.message ?: "Das hat nicht geklappt")
+            }
+        }
+    }
 
     fun changeChatView(on: Boolean) {
         chatView = on

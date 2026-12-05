@@ -17,8 +17,8 @@ use crate::store::{MessageFilter, MsgRow, Store};
 const DAY: i64 = 86_400;
 
 fn sender(m: &MsgRow) -> String {
-    if m.from_name.is_empty() {
-        m.from_email.clone()
+    if m.from_name.trim().is_empty() || m.from_name.contains('@') {
+        crate::format::name_from_email(&m.from_email)
     } else {
         m.from_name.clone()
     }
@@ -128,7 +128,7 @@ fn cards(rows: &[MsgRow], now: chrono::DateTime<Local>, sent: bool, max: usize) 
             message_id: m.id,
             account_id: m.account_id,
             sender: if sent {
-                format!("An {}", m.to_list.split(',').next().unwrap_or("").trim())
+                format!("An {}", first_recipient(m))
             } else {
                 sender(m)
             },
@@ -380,8 +380,15 @@ fn rows_for(store: &Store, kind: &str) -> Result<Vec<MsgRow>> {
     })
 }
 
+/// Der erste Empfänger als Name (wie überall: nie eine nackte Adresse).
 fn first_recipient(m: &MsgRow) -> String {
-    m.to_list.split(',').next().unwrap_or("").trim().to_string()
+    let first = m.to_list.split(',').next().unwrap_or("").trim();
+    match first.split_once('<') {
+        Some((name, _)) if !name.trim().trim_matches('"').is_empty() => {
+            name.trim().trim_matches('"').to_string()
+        }
+        _ => crate::format::name_from_email(first.trim_matches(['<', '>'])),
+    }
 }
 
 fn subject(m: &MsgRow) -> String {

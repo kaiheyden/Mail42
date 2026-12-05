@@ -133,7 +133,19 @@ pub(crate) fn summarize(raw: &[u8], fallback_date: i64) -> Parsed {
 }
 
 fn preview_text(m: &Message<'_>) -> String {
-    let text = m.body_text(0).map(|t| t.into_owned()).unwrap_or_default();
+    // Nur HTML: selbst in Text umwandeln, damit Absätze getrennt bleiben („…Sicherheitstechnik Die Woche“
+    // statt „SicherheitstechnikDie Woche“) und Kopf, Stile und Skripte sicher wegfallen.
+    let html_only = m
+        .text_body
+        .first()
+        .and_then(|&i| m.parts.get(i as usize))
+        .map(|p| matches!(p.body, mail_parser::PartType::Html(_)))
+        .unwrap_or(false);
+    let text = if html_only {
+        m.body_html(0).map(|h| html_text(&h)).unwrap_or_default()
+    } else {
+        m.body_text(0).map(|t| t.into_owned()).unwrap_or_default()
+    };
     // Verschlüsselte Mails zeigen in der Liste keinen Buchstabensalat.
     if mail_parser::MimeHeaders::is_content_type(m, "multipart", "encrypted")
         || text.contains("-----BEGIN PGP MESSAGE-----")
@@ -164,6 +176,79 @@ fn preview_text(m: &Message<'_>) -> String {
     }
     let collapsed: String = out.split_whitespace().collect::<Vec<_>>().join(" ");
     collapsed.chars().take(180).collect()
+}
+
+/// HTML grob in Text: Kopf, Stile, Skripte und Kommentare weg, Blöcke als Zeilen, übrige Marken weg.
+/// Zeichen-Codes löst danach [`tidy_text`] auf.
+fn html_text(html: &str) -> String {
+    let lower = html.to_ascii_lowercase();
+    let mut out = String::with_capacity(html.len() / 2);
+    let mut i = 0;
+    let bytes = html.as_bytes();
+    while i < bytes.len() {
+        if bytes[i] == b'<' {
+            // Inhalt ganzer Bereiche überspringen.
+            let mut skipped = false;
+            for (open, close) in [
+                ("<head", "</head>"),
+                ("<style", "</style>"),
+                ("<script", "</script>"),
+                ("<title", "</title>"),
+                ("<!--", "-->"),
+            ] {
+                if lower[i..].starts_with(open) {
+                    i = lower[i..]
+                        .find(close)
+                        .map(|e| i + e + close.len())
+                        .unwrap_or(bytes.len());
+                    skipped = true;
+                    break;
+                }
+            }
+            if skipped {
+                continue;
+            }
+            let end = lower[i..]
+                .find('>')
+                .map(|e| i + e + 1)
+                .unwrap_or(bytes.len());
+            let tag = lower[i + 1..end.saturating_sub(1).max(i + 1)]
+                .trim_start_matches('/')
+                .split(|c: char| c.is_whitespace() || c == '/' || c == '>')
+                .next()
+                .unwrap_or("");
+            if matches!(
+                tag,
+                "p" | "div"
+                    | "br"
+                    | "tr"
+                    | "td"
+                    | "li"
+                    | "h1"
+                    | "h2"
+                    | "h3"
+                    | "h4"
+                    | "h5"
+                    | "h6"
+                    | "table"
+                    | "blockquote"
+                    | "section"
+                    | "article"
+                    | "header"
+                    | "footer"
+            ) {
+                out.push('\n');
+            } else {
+                out.push(' ');
+            }
+            i = end;
+        } else {
+            let next = lower[i..].find('<').map(|e| i + e).unwrap_or(bytes.len());
+            out.push_str(&html[i..next]);
+            i = next;
+        }
+    }
+    out
 }
 
 /// Ob eine gespeicherte Vorschau noch Reste aus Newslettern enthält (CSS, &zwnj;, unsichtbare Zeichen).
@@ -683,6 +768,11 @@ anbei die Rechnung.\r\n\
             "Vorspann Text"
         );
         assert_eq!(tidy_preview("Müller & Söhne"), "Müller & Söhne");
+        let html = b"From: a@b.example\r\nSubject: x\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><head><title>T</title><style>p{color:red}</style></head><body><h1>Sicherheitstechnik</h1><p>Die Woche &amp; mehr</p><!-- x --><img alt=\"Logo\" src=\"x\"></body></html>";
+        assert_eq!(
+            summarize(html, 0).preview,
+            "Sicherheitstechnik Die Woche & mehr"
+        );
     }
 
     #[test]

@@ -46,6 +46,9 @@ public sealed partial class SettingsView : UserControl
         SuggestionsToggle.IsOn = AppCore.Engine.UiState("bt_suggestions") != "0";
         AiAutoToggle.IsOn = AppCore.Engine.AiAuto();
         BriefingToggle.IsOn = AppCore.Engine.UiState("briefing") != "0";
+        WeekGroupsToggle.IsOn = AppCore.Engine.UiState("week_groups") != "0";
+        AiListToggle.IsOn = AppCore.Engine.UiState("ai_list") != "0";
+        AiTidyToggle.IsOn = AppCore.Engine.UiState("ai_tidy") != "0";
         HeaderAddressesToggle.IsOn = AppCore.Engine.UiState("header_addresses") == "1";
         ShowMcpSetup(AppCore.Engine.McpSetup(), string.Empty);
         VoiceToggle.IsOn = Voice.On;
@@ -743,11 +746,78 @@ public sealed partial class SettingsView : UserControl
             ShowSections();
         };
         _expandAll = all;
+        foreach (var part in _sectionParts) CompactRows(part.Body);
         SettingsPanel.Children.Insert(_sectionParts.Count > 0 ? SettingsPanel.Children.IndexOf(_sectionParts[0].Header) : SettingsPanel.Children.Count, all);
         ShowSections();
     }
 
     private HyperlinkButton? _expandAll;
+
+    /// <summary>
+    /// Kompakte Zeilen wie in der Übersicht (Kai, 5.12.2026): Titel links, Schalter oder Auswahl rechts, feine Linie
+    /// dazwischen, keine Erklärtexte. Der Hinweis aus der Klammer wandert in den Tooltip. Die Felder selbst bleiben
+    /// dieselben, sie werden nur in eine Zeile gesetzt; wird ein Feld ausgeblendet, verschwindet seine Zeile mit.
+    /// </summary>
+    private void CompactRows(DependencyObject parent)
+    {
+        if (parent is Border { Child: { } only })
+        {
+            CompactRows(only);
+            return;
+        }
+        if (parent is not Panel panel) return;
+        var line = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["M42Separator"];
+        var made = false;
+        foreach (var child in panel.Children.ToList())
+        {
+            string? header = child switch
+            {
+                ToggleSwitch { Header: string t } => t,
+                ComboBox { Header: string c } => c,
+                _ => null,
+            };
+            if (header == null || child is not Control control)
+            {
+                CompactRows(child);
+                continue;
+            }
+            var at = panel.Children.IndexOf(control);
+            panel.Children.RemoveAt(at);
+            var cut = header.IndexOf(" (", StringComparison.Ordinal);
+            var title = cut > 0 && header.EndsWith(')') ? header[..cut] : header;
+            var label = new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, FontSize = 14 };
+            var row = new Grid { ColumnSpacing = 16, MinHeight = 44, Padding = new Thickness(0, 4, 0, 4), BorderBrush = line, BorderThickness = new Thickness(0, 0, 0, 1), Tag = control.Tag };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(label);
+            if (title != header) ToolTipService.SetToolTip(row, header[(cut + 2)..^1]);
+            if (string.IsNullOrEmpty(AutomationProperties.GetName(control))) AutomationProperties.SetName(control, header);
+            switch (control)
+            {
+                case ToggleSwitch toggle:
+                    toggle.Header = null;
+                    toggle.OnContent = string.Empty;
+                    toggle.OffContent = string.Empty;
+                    toggle.MinWidth = 0;
+                    toggle.Margin = new Thickness(0, 0, -8, 0);
+                    break;
+                case ComboBox box:
+                    box.Header = null;
+                    box.MinWidth = 190;
+                    break;
+            }
+            control.Tag = null;
+            control.HorizontalAlignment = HorizontalAlignment.Right;
+            control.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(control, 1);
+            row.Children.Add(control);
+            row.Visibility = control.Visibility;
+            control.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => row.Visibility = control.Visibility);
+            panel.Children.Insert(at, row);
+            made = true;
+        }
+        if (made && panel is StackPanel stack) stack.Spacing = Math.Min(stack.Spacing, 6);
+    }
 
     private void ShowSections()
     {
@@ -833,6 +903,17 @@ public sealed partial class SettingsView : UserControl
             AiAutoToggle.IsOn = false;
             _loading = false;
         }
+    }
+
+    /// <summary>Wochen in der Liste, KI-Zeile statt Vorschau, aufbereitete Mailansicht: auf allen Plattformen dieselben Merker.</summary>
+    private void ListSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        AppCore.Engine.SetUiState("week_groups", WeekGroupsToggle.IsOn ? "1" : "0");
+        AppCore.Engine.SetUiState("ai_list", AiListToggle.IsOn ? "1" : "0");
+        AppCore.Engine.SetUiState("ai_tidy", AiTidyToggle.IsOn ? "1" : "0");
+        MailView.WeekGroups = WeekGroupsToggle.IsOn;
+        MailView.AiList = AiListToggle.IsOn;
     }
 
     private void Briefing_Toggled(object sender, RoutedEventArgs e)

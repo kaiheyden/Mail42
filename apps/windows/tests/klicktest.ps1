@@ -2160,6 +2160,31 @@ try {
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
     }
 
+    Test "Fehler melden: Käfer auf der Startseite fragt einmal nach der Adresse und öffnet die Mail" {
+        function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
+        Show-Home
+        Click-Home "bug"
+        try {
+            $address = Need (Wait-For { Find-One (ById "BugAddress") } 10) "Der Käfer fragt nicht nach der Adresse für Fehlerberichte"
+            Start-Sleep -Milliseconds 400
+            Save-Shot "fehler-melden.png"
+            Set-Value $address "fehler@example.com"
+            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Weiter"))) "Im Dialog 'Fehler melden' fehlt 'Weiter'")
+            $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 } 15) "Nach 'Weiter' geht kein Schreibfenster auf"
+            $subject = Need (Wait-For { Find-One (Both (ById "Subject") (ByType $Type::Edit)) $window } 15) "Im Schreibfenster fehlt der Betreff"
+            $value = $subject.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+            if ($value -notlike "Mail42 Fehler*") { throw "Der Betreff des Fehlerberichts ist '$value'" }
+            $body = Need (Wait-For { Find-One (Both (ById "Body") (ByType $Type::Edit)) $window } 20) "Im Schreibfenster fehlt das Textfeld"
+            $written = $body.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+            if ($written -notlike "Was ist passiert*Mail42 0.*") { throw "Im Fehlerbericht fehlen die Fragen oder die Version" }
+        }
+        finally {
+            Close-Compose
+            $cancel = Find-One (Both (ByType $Type::Button) (ByName "Abbrechen"))
+            if ($cancel) { Click $cancel }
+        }
+    }
+
     Test "Big Thought: Vollbild-Chat öffnen, fragen, schließen" {
         function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
         Show-Home

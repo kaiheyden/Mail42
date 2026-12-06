@@ -53,6 +53,8 @@
                         <x:String>Mittel</x:String>
                         <x:String>Kompakt</x:String>
                     </ComboBox>
+                    <ToggleSwitch x:Name="WeekGroupsToggle" AutomationProperties.AutomationId="WeekGroupsToggle" AutomationProperties.Name="Nach Wochen gruppieren"
+                                  Header="Mailliste nach Wochen gruppieren (ältere Wochen lassen sich einklappen)" OffContent="Aus" OnContent="Ein" Toggled="ListSwitch_Toggled" />
                     <ToggleSwitch x:Name="FunModeToggle" AutomationProperties.AutomationId="FunModeToggle" AutomationProperties.Name="Panik-Modus"
                                   Header="Panik-Modus (Intro, Pixelstaub und kleine Spiele; aus = seriös ohne Effekte)" OffContent="Aus" OnContent="Ein"
                                   Toggled="FunMode_Toggled" />
@@ -132,6 +134,10 @@
                     <ToggleSwitch x:Name="AiAutoToggle" AutomationProperties.AutomationId="AiAutoToggle" AutomationProperties.Name="KI liest von selbst mit"
                                   Header="KI liest von selbst mit (über langen Verläufen „Worum geht's“ in einem Satz und drei Antwort-Bausteine unter jeder Mail; mit eigener KI an, mit Claude kostet es je Mail)"
                                   OffContent="Aus" OnContent="Ein" Toggled="AiAuto_Toggled" />
+                    <ToggleSwitch x:Name="AiListToggle" Tag="pro" AutomationProperties.AutomationId="AiListToggle" AutomationProperties.Name="Liste mit KI vereinfachen"
+                                  Header="Liste mit KI vereinfachen (statt der Vorschau eine kurze Einordnung je Mail)" OffContent="Aus" OnContent="Ein" Toggled="ListSwitch_Toggled" />
+                    <ToggleSwitch x:Name="AiTidyToggle" Tag="pro" AutomationProperties.AutomationId="AiTidyToggle" AutomationProperties.Name="Mails aufbereitet anzeigen"
+                                  Header="Mails aufbereitet anzeigen (ein Satz zur Einordnung, dann der Text ohne Ballast; „Original“ zeigt die Mail unverändert)" OffContent="Aus" OnContent="Ein" Toggled="ListSwitch_Toggled" />
                     <ComboBox x:Name="AiProviderChoice" MinWidth="260" Header="Anbieter" SelectionChanged="Selection_Changed">
                         <x:String>Claude</x:String>
                         <x:String>Eigene KI im Firmennetz</x:String>

@@ -13,12 +13,23 @@ use imap::{ClientBuilder, ConnectionMode, Session, TlsKind};
 use crate::error::{Mail42Error, Result};
 use crate::mime;
 use crate::model::{FolderRole, Security};
+use crate::oauth::Credential;
 use crate::store::{AccountRow, NewMessage, Store};
 
 type Conn = imap::Connection;
 
 /// Wie viele der neuesten Mails pro Ordner offline gehalten werden.
 fn keep_count(role: FolderRole) -> usize {
+    match role {
+        FolderRole::Inbox | FolderRole::Sent => 5000,
+        FolderRole::Trash | FolderRole::Junk => 300,
+        _ => 3000,
+    }
+}
+
+/// Von den neuesten so vielen Mails wird beim Abgleich der ganze Inhalt geholt (für Vorschau und
+/// Suche im Text). Ältere kommen nur mit dem Kopf in die Liste, der Inhalt folgt beim Öffnen.
+fn full_count(role: FolderRole) -> usize {
     match role {
         FolderRole::Inbox | FolderRole::Sent => 500,
         FolderRole::Trash | FolderRole::Junk => 50,
@@ -35,7 +46,27 @@ pub(crate) struct ConnectParams<'a> {
     pub port: u16,
     pub security: Security,
     pub username: &'a str,
-    pub password: &'a str,
+    pub credential: &'a Credential,
+}
+
+/// Google und Microsoft lassen Programme nicht mehr mit dem normalen Passwort an das Postfach. Statt der
+/// knappen englischen Meldung des Servers sagt Mail42 dann, was zu tun ist.
+pub(crate) fn password_hint(host: &str, server_text: &str) -> String {
+    let host = host.trim().to_lowercase();
+    if host.ends_with("gmail.com") || host.ends_with("googlemail.com") {
+        return format!(
+            "Google lässt Mail-Programme nicht mit dem normalen Passwort hinein. Lege unter \
+             myaccount.google.com/apppasswords ein App-Passwort an (dafür muss die Bestätigung in zwei \
+             Schritten eingeschaltet sein) und gib dieses 16-stellige Passwort hier ein. ({server_text})"
+        );
+    }
+    if host.ends_with("office365.com") || host.ends_with("outlook.com") {
+        return format!(
+            "Microsoft lässt Mail-Programme meist nicht mit dem normalen Passwort hinein. Nutze die \
+             Anmeldung mit Microsoft oder ein App-Passwort aus deinem Microsoft-Konto. ({server_text})"
+        );
+    }
+    server_text.to_string()
 }
 
 pub(crate) fn connect(p: &ConnectParams<'_>) -> Result<Session<Conn>> {
@@ -44,12 +75,40 @@ pub(crate) fn connect(p: &ConnectParams<'_>) -> Result<Session<Conn>> {
     }
     // Erreichbarkeit vorab prüfen, damit falsche Server schnell auffallen.
     let addr = format!("{}:{}", p.host.trim(), p.port);
-    let sock = std::net::ToSocketAddrs::to_socket_addrs(&addr)
-        .map_err(|e| Mail42Error::Connection(format!("{} nicht gefunden ({e})", p.host)))?
-        .next()
-        .ok_or_else(|| Mail42Error::Connection(format!("{} nicht gefunden", p.host)))?;
-    TcpStream::connect_timeout(&sock, std::time::Duration::from_secs(10))
-        .map_err(|e| Mail42Error::Connection(format!("{addr} antwortet nicht ({e})")))?;
+    // Nach einem Netzwechsel (WLAN zu Mobilfunk) scheitert die Namensauflösung manchmal kurz: einmal nachfassen.
+    let lookup = || std::net::ToSocketAddrs::to_socket_addrs(&addr).map(|a| a.collect::<Vec<_>>());
+    let addrs = match lookup() {
+        Ok(a) if !a.is_empty() => a,
+        _ => {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            lookup().ok().filter(|a| !a.is_empty()).ok_or_else(|| {
+                Mail42Error::Connection(format!(
+                    "{} ist gerade nicht erreichbar. Hat das Gerät Netz? Mail42 versucht es beim nächsten Abgleich wieder.",
+                    p.host.trim()
+                ))
+            })?
+        }
+    };
+    // Alle Adressen probieren, IPv4 zuerst: manche Netze melden IPv6, leiten es aber nicht weiter.
+    let mut addrs = addrs;
+    addrs.sort_by_key(|a| a.is_ipv6());
+    let mut last = None;
+    let mut reached = false;
+    for sock in addrs.iter().take(4) {
+        match TcpStream::connect_timeout(sock, std::time::Duration::from_secs(8)) {
+            Ok(_) => {
+                reached = true;
+                break;
+            }
+            Err(e) => last = Some(e),
+        }
+    }
+    if !reached {
+        return Err(Mail42Error::Connection(format!(
+            "{addr} antwortet nicht ({})",
+            last.map(|e| e.to_string()).unwrap_or_default()
+        )));
+    }
 
     let mode = match p.security {
         Security::Tls => ConnectionMode::Tls,
@@ -61,27 +120,138 @@ pub(crate) fn connect(p: &ConnectParams<'_>) -> Result<Session<Conn>> {
         .tls_kind(TlsKind::Native)
         .connect()
         .map_err(|e| Mail42Error::Connection(e.to_string()))?;
-    client
-        .login(p.username, p.password)
-        .map_err(|(e, _)| Mail42Error::Authentication(e.to_string()))
+    match p.credential {
+        Credential::Password(password) => client
+            .login(p.username, password)
+            .map_err(|(e, _)| Mail42Error::Authentication(password_hint(p.host, &e.to_string()))),
+        Credential::Bearer(token) => client
+            .authenticate(
+                "XOAUTH2",
+                &crate::oauth::XOAuth2 {
+                    user: p.username.to_string(),
+                    token: token.clone(),
+                },
+            )
+            .map_err(|(e, _)| {
+                Mail42Error::Authentication(format!(
+                    "Der Mailserver nimmt die Anmeldung nicht an. Ist der Zugriff per IMAP für das Postfach erlaubt? ({e})"
+                ))
+            }),
+    }
 }
 
 pub(crate) fn connect_account(store: &Mutex<Store>, account: &AccountRow) -> Result<Session<Conn>> {
-    let password = {
-        let s = store.lock().unwrap();
-        crate::secrets::password(&s, account.id)?
+    let scope = store.lock().unwrap().scope();
+    let attempt = || {
+        let credential =
+            crate::oauth::credential(store, &scope, account.id, &crate::oauth::endpoints)
+                .map_err(|e| (e, false))?;
+        connect(&ConnectParams {
+            host: &account.imap_host,
+            port: account.imap_port,
+            security: account.imap_security,
+            username: &account.username,
+            credential: &credential,
+        })
+        .map_err(|e| (e, matches!(credential, Credential::Bearer(_))))
     };
-    connect(&ConnectParams {
-        host: &account.imap_host,
-        port: account.imap_port,
-        security: account.imap_security,
-        username: &account.username,
-        password: &password,
-    })
+    match attempt() {
+        Ok(session) => Ok(session),
+        // Ein kurzlebiger Schlüssel kann vorzeitig ungültig werden: einmal frisch holen.
+        Err((Mail42Error::Authentication(_), true)) => {
+            crate::oauth::forget(&scope, account.id);
+            attempt().map_err(|(e, _)| e)
+        }
+        Err((e, _)) => Err(e),
+    }
 }
 
 fn conn_err(e: imap::Error) -> Mail42Error {
     Mail42Error::Connection(e.to_string())
+}
+
+/// Push statt Abholen: wartet per IMAP IDLE, bis der Server im Posteingang eine Änderung meldet
+/// (`Ok(true)`), höchstens `max` lang oder bis `stop` gesetzt wird (`Ok(false)`). Gewartet wird in kurzen
+/// Abschnitten, damit das Aufhören schnell geht; die Verbindung bleibt dabei offen und kostet kaum Akku.
+/// Kann der Server kein IDLE, kommt `Unsupported` zurück, und die App fragt in Abständen selbst nach.
+pub(crate) fn wait_for_inbox(
+    store: &Mutex<Store>,
+    account: &AccountRow,
+    max: std::time::Duration,
+    stop: &std::sync::atomic::AtomicBool,
+) -> Result<bool> {
+    use std::sync::atomic::Ordering;
+    let inbox = store
+        .lock()
+        .unwrap()
+        .folders(account.id)?
+        .into_iter()
+        .find(|f| f.role == FolderRole::Inbox)
+        .map(|f| f.path)
+        .unwrap_or_else(|| "INBOX".into());
+    let mut session = connect_account(store, account)?;
+    let caps = session.capabilities().map_err(conn_err)?;
+    if !caps.has_str("IDLE") {
+        let _ = session.logout();
+        return Err(Mail42Error::InvalidInput(
+            "Der Server kann kein IDLE".into(),
+        ));
+    }
+    session.examine(&inbox).map_err(conn_err)?;
+    let started = std::time::Instant::now();
+    let slice = std::time::Duration::from_secs(10);
+    let mut changed = false;
+    while !stop.load(Ordering::Relaxed) && started.elapsed() < max {
+        let outcome = session
+            .idle()
+            .timeout(slice)
+            .keepalive(false)
+            .wait_while(imap::extensions::idle::stop_on_any);
+        match outcome {
+            Ok(imap::extensions::idle::WaitOutcome::MailboxChanged) => {
+                changed = true;
+                break;
+            }
+            Ok(imap::extensions::idle::WaitOutcome::TimedOut) => {}
+            Err(e) => {
+                let _ = session.logout();
+                return Err(conn_err(e));
+            }
+        }
+    }
+    let _ = session.logout();
+    Ok(changed)
+}
+
+/// Nur den Posteingang eines Kontos abgleichen (plus ausstehende Änderungen hochschicken). Das ist der
+/// schnelle erste Schritt beim Öffnen; die übrigen Ordner folgen danach leise mit [`sync_account`].
+/// Kennt Mail42 die Ordner des Kontos noch nicht, wird gleich alles abgeglichen.
+pub(crate) fn sync_inbox(store: &Mutex<Store>, account: &AccountRow) -> Result<u32> {
+    let inbox = store
+        .lock()
+        .unwrap()
+        .folders(account.id)?
+        .into_iter()
+        .find(|f| f.role == FolderRole::Inbox);
+    let Some(inbox) = inbox else {
+        return sync_account(store, account);
+    };
+    let mut session = connect_account(store, account)?;
+    enable_condstore(&mut session);
+    let result = (|| {
+        push_pending_flags(store, account, &mut session)?;
+        push_pending_moves(store, account, &mut session, UNDO_SECONDS)?;
+        sync_folder(
+            store,
+            account,
+            &mut session,
+            inbox.id,
+            &inbox.path,
+            FolderRole::Inbox,
+        )
+    })();
+    let _ = session.logout();
+    result
 }
 
 /// Gleicht ein Konto ab und liefert die Zahl neuer Mails.
@@ -98,12 +268,26 @@ pub(crate) fn sync_account(store: &Mutex<Store>, account: &AccountRow) -> Result
     result
 }
 
+/// CONDSTORE einschalten, wo der Server es kann: dann meldet jeder Ordner beim Öffnen seinen
+/// HIGHESTMODSEQ, und unveränderte Ordner lassen sich ganz überspringen.
+fn enable_condstore(session: &mut Session<Conn>) {
+    let can = session
+        .capabilities()
+        .map(|c| c.has_str("CONDSTORE") && c.has_str("ENABLE"))
+        .unwrap_or(false);
+    if can {
+        let _ = session.run_command_and_check_ok("ENABLE CONDSTORE");
+    }
+}
+
 fn sync_with_session(
     store: &Mutex<Store>,
     account: &AccountRow,
     session: &mut Session<Conn>,
 ) -> Result<u32> {
+    enable_condstore(session);
     push_pending_flags(store, account, session)?;
+    push_pending_moves(store, account, session, UNDO_SECONDS)?;
 
     // 1. Ordner
     let names = session.list(Some(""), Some("*")).map_err(conn_err)?;
@@ -132,7 +316,7 @@ fn sync_with_session(
         let id = store
             .lock()
             .unwrap()
-            .upsert_folder(account.id, &path, &display, role, depth)?;
+            .upsert_folder(account.id, &path, &display, role, depth, delim)?;
         folders.push((id, path, role));
     }
     folders.sort_by_key(|f| f.2.order());
@@ -140,155 +324,500 @@ fn sync_with_session(
     // 2. Mails pro Ordner
     let mut new_total = 0;
     for (folder_id, path, role) in folders {
-        let mailbox = match session.examine(&path) {
-            Ok(m) => m,
-            Err(_) => continue, // Ordner kann zwischenzeitlich gelöscht worden sein.
-        };
-        {
-            let s = store.lock().unwrap();
-            s.reset_folder_if_uidvalidity_changed(folder_id, mailbox.uid_validity.unwrap_or(0))?;
-        }
-        let server_uids: BTreeSet<u32> = if mailbox.exists == 0 {
-            BTreeSet::new()
-        } else {
-            session
-                .uid_search("ALL")
-                .map_err(conn_err)?
-                .into_iter()
-                .collect()
-        };
-        let keep: Vec<u32> = server_uids
-            .iter()
-            .rev()
-            .take(keep_count(role))
-            .copied()
-            .collect();
-        let keep_set: HashSet<u32> = keep.iter().copied().collect();
-        let known = store.lock().unwrap().known_uids(folder_id)?;
+        new_total += sync_folder(store, account, session, folder_id, &path, role)?;
+    }
+    Ok(new_total)
+}
 
-        // Auf dem Server gelöschte oder zu alte Mails lokal entfernen.
-        let gone: Vec<i64> = known
-            .iter()
-            .filter(|(uid, _)| !keep_set.contains(uid))
-            .map(|(_, id)| *id)
-            .collect();
-        if !gone.is_empty() {
-            store.lock().unwrap().delete_messages(&gone)?;
+/// Einen Ordner abgleichen: Gelöschtes entfernen, Status auffrischen, Neues holen.
+fn sync_folder(
+    store: &Mutex<Store>,
+    account: &AccountRow,
+    session: &mut Session<Conn>,
+    folder_id: i64,
+    path: &str,
+    role: FolderRole,
+) -> Result<u32> {
+    let mut new_total = 0;
+    let mailbox = match session.examine(path) {
+        Ok(m) => m,
+        Err(_) => return Ok(0), // Ordner kann zwischenzeitlich gelöscht worden sein.
+    };
+    {
+        let s = store.lock().unwrap();
+        s.reset_folder_if_uidvalidity_changed(folder_id, mailbox.uid_validity.unwrap_or(0))?;
+    }
+    // Hat sich am Ordner seit dem letzten Mal nichts getan, ist hier Schluss. Das spart bei jedem
+    // Abgleich das Durchsehen von Tausenden Mails je Ordner.
+    let state_key = format!("imap_state:{folder_id}");
+    let now = chrono::Utc::now().timestamp();
+    let local_count = store.lock().unwrap().known_uids(folder_id)?.len();
+    let signature = folder_signature(&mailbox, local_count);
+    if let Some(sig) = &signature {
+        let saved = store
+            .lock()
+            .unwrap()
+            .setting(&state_key)
+            .unwrap_or_default();
+        if unchanged(&saved, sig, mailbox.highest_mod_seq.is_some(), now) {
+            return Ok(0);
         }
+    }
+    let server_uids: BTreeSet<u32> = if mailbox.exists == 0 {
+        BTreeSet::new()
+    } else {
+        session
+            .uid_search("ALL")
+            .map_err(conn_err)?
+            .into_iter()
+            .collect()
+    };
+    // Die neuesten Mails, dazu immer alles Ungelesene und Markierte, egal wie alt.
+    let mut keep: Vec<u32> = server_uids
+        .iter()
+        .rev()
+        .take(keep_count(role))
+        .copied()
+        .collect();
+    if server_uids.len() > keep.len() {
+        let mut extra: BTreeSet<u32> = BTreeSet::new();
+        for query in ["UNSEEN", "FLAGGED"] {
+            if let Ok(found) = session.uid_search(query) {
+                extra.extend(found);
+            }
+        }
+        let have: HashSet<u32> = keep.iter().copied().collect();
+        keep.extend(extra.into_iter().rev().filter(|u| !have.contains(u)));
+        keep.sort_unstable_by(|a, b| b.cmp(a));
+    }
+    let full_set: HashSet<u32> = server_uids
+        .iter()
+        .rev()
+        .take(full_count(role))
+        .copied()
+        .collect();
+    let keep_set: HashSet<u32> = keep.iter().copied().collect();
+    let known = store.lock().unwrap().known_uids(folder_id)?;
 
-        // Status bekannter Mails auffrischen.
-        let known_keep: Vec<u32> = keep
+    // Auf dem Server gelöschte oder zu alte Mails lokal entfernen.
+    let gone: Vec<i64> = known
+        .iter()
+        .filter(|(uid, _)| !keep_set.contains(uid))
+        .map(|(_, id)| *id)
+        .collect();
+    if !gone.is_empty() {
+        store.lock().unwrap().delete_messages(&gone)?;
+    }
+
+    // Status bekannter Mails auffrischen.
+    let known_keep: Vec<u32> = keep
+        .iter()
+        .filter(|u| known.contains_key(u))
+        .copied()
+        .collect();
+    for chunk in known_keep.chunks(500) {
+        let fetches = session
+            .uid_fetch(uid_set(chunk), "(UID FLAGS)")
+            .map_err(conn_err)?;
+        let s = store.lock().unwrap();
+        let tx = s.conn.unchecked_transaction()?;
+        for f in fetches.iter() {
+            let Some(uid) = f.uid else { continue };
+            if let Some(id) = known.get(&uid) {
+                let fl = Flags::from(f.flags());
+                s.update_flags(*id, fl.seen, fl.flagged, fl.answered, &fl.keywords)?;
+            }
+        }
+        tx.commit()?;
+    }
+
+    // Neue Mails holen (neueste zuerst). Zerlegt wird außerhalb der Datenbanksperre, gespeichert
+    // in einem Rutsch, damit die Liste beim Durchklicken nie auf den Abgleich warten muss.
+    let new_uids: Vec<u32> = keep
+        .iter()
+        .filter(|u| !known.contains_key(u))
+        .copied()
+        .collect();
+    let (recent, older): (Vec<u32>, Vec<u32>) =
+        new_uids.into_iter().partition(|u| full_set.contains(u));
+    for chunk in recent.chunks(40) {
+        let sizes = session
+            .uid_fetch(uid_set(chunk), "(UID RFC822.SIZE)")
+            .map_err(conn_err)?;
+        #[allow(clippy::type_complexity)]
+        let (small, large): (Vec<(u32, u32)>, Vec<(u32, u32)>) = sizes
             .iter()
-            .filter(|u| known.contains_key(u))
-            .copied()
-            .collect();
-        for chunk in known_keep.chunks(500) {
+            .filter_map(|f| f.uid.map(|u| (u, f.size.unwrap_or(0))))
+            .partition(|(_, size)| *size <= FULL_FETCH_LIMIT);
+        let small: Vec<u32> = small.into_iter().map(|(u, _)| u).collect();
+        let large: Vec<u32> = large.into_iter().map(|(u, _)| u).collect();
+
+        if !small.is_empty() {
             let fetches = session
-                .uid_fetch(uid_set(chunk), "(UID FLAGS)")
+                .uid_fetch(uid_set(&small), "(UID FLAGS INTERNALDATE BODY.PEEK[])")
                 .map_err(conn_err)?;
-            let s = store.lock().unwrap();
-            for f in fetches.iter() {
-                let Some(uid) = f.uid else { continue };
-                if let Some(id) = known.get(&uid) {
-                    let fl = Flags::from(f.flags());
-                    s.update_flags(*id, fl.seen, fl.flagged, fl.answered, &fl.keywords)?;
-                }
-            }
-        }
-
-        // Neue Mails holen (neueste zuerst).
-        let new_uids: Vec<u32> = keep
-            .iter()
-            .filter(|u| !known.contains_key(u))
-            .copied()
-            .collect();
-        for chunk in new_uids.chunks(40) {
-            let sizes = session
-                .uid_fetch(uid_set(chunk), "(UID RFC822.SIZE)")
-                .map_err(conn_err)?;
-            #[allow(clippy::type_complexity)]
-            let (small, large): (Vec<(u32, u32)>, Vec<(u32, u32)>) = sizes
+            let parsed: Vec<(u32, Flags, mime::Parsed, &[u8])> = fetches
                 .iter()
-                .filter_map(|f| f.uid.map(|u| (u, f.size.unwrap_or(0))))
-                .partition(|(_, size)| *size <= FULL_FETCH_LIMIT);
-            let small: Vec<u32> = small.into_iter().map(|(u, _)| u).collect();
-            let large: Vec<u32> = large.into_iter().map(|(u, _)| u).collect();
-
-            if !small.is_empty() {
-                let fetches = session
-                    .uid_fetch(uid_set(&small), "(UID FLAGS INTERNALDATE BODY.PEEK[])")
-                    .map_err(conn_err)?;
-                let s = store.lock().unwrap();
-                for f in fetches.iter() {
-                    let (Some(uid), Some(body)) = (f.uid, f.body()) else {
-                        continue;
-                    };
-                    let fl = Flags::from(f.flags());
-                    let parsed = mime::summarize(
+                .filter_map(|f| {
+                    let (uid, body) = (f.uid?, f.body()?);
+                    let date = f.internal_date().map(|d| d.timestamp()).unwrap_or(0);
+                    Some((
+                        uid,
+                        Flags::from(f.flags()),
+                        mime::summarize(body, date),
                         body,
-                        f.internal_date().map(|d| d.timestamp()).unwrap_or(0),
-                    );
-                    s.insert_message(
-                        account.id,
-                        folder_id,
-                        &NewMessage {
-                            uid,
-                            parsed: &parsed,
-                            seen: fl.seen,
-                            flagged: fl.flagged,
-                            answered: fl.answered,
-                            keywords: &fl.keywords,
-                            raw: Some(body),
-                        },
-                    )?;
-                    new_total += 1;
-                }
-            }
-            if !large.is_empty() {
-                let fetches = session
-                    .uid_fetch(
-                        uid_set(&large),
-                        "(UID FLAGS INTERNALDATE BODY.PEEK[HEADER])",
-                    )
-                    .map_err(conn_err)?;
-                let s = store.lock().unwrap();
-                for f in fetches.iter() {
-                    let (Some(uid), Some(header)) = (f.uid, f.header()) else {
-                        continue;
-                    };
-                    let fl = Flags::from(f.flags());
-                    let mut parsed = mime::summarize(
-                        header,
-                        f.internal_date().map(|d| d.timestamp()).unwrap_or(0),
-                    );
-                    parsed.has_attachments = true;
-                    s.insert_message(
-                        account.id,
-                        folder_id,
-                        &NewMessage {
-                            uid,
-                            parsed: &parsed,
-                            seen: fl.seen,
-                            flagged: fl.flagged,
-                            answered: fl.answered,
-                            keywords: &fl.keywords,
-                            raw: None,
-                        },
-                    )?;
-                    new_total += 1;
-                }
-            }
+                    ))
+                })
+                .collect();
+            new_total += save_new(store, account, folder_id, &parsed, true)?;
+        }
+        if !large.is_empty() {
+            new_total += fetch_headers(store, account, session, folder_id, &large, true)?;
+        }
+    }
+    for chunk in older.chunks(200) {
+        new_total += fetch_headers(store, account, session, folder_id, chunk, false)?;
+    }
+    if signature.is_some() {
+        let s = store.lock().unwrap();
+        let local_count = s.known_uids(folder_id)?.len();
+        if let Some(sig) = folder_signature(&mailbox, local_count) {
+            s.set_setting(&state_key, &format!("{sig}|{now}"))?;
         }
     }
     Ok(new_total)
 }
 
-/// Nur lokale Änderungen hochladen, ohne neue Mails zu holen.
-pub(crate) fn push_only(store: &Mutex<Store>, account: &AccountRow) -> Result<()> {
+/// Fingerabdruck eines Ordners: ändert sich, sobald eine Mail dazukommt oder verschwindet (UIDNEXT,
+/// EXISTS), und mit CONDSTORE auch, sobald sich nur ein Lese- oder Markierungsstatus ändert
+/// (HIGHESTMODSEQ). Ohne UIDNEXT vom Server gibt es keinen, dann wird immer abgeglichen.
+fn folder_signature(mailbox: &imap::types::Mailbox, local_count: usize) -> Option<String> {
+    let next = mailbox.uid_next?;
+    Some(format!(
+        "{}:{}:{}:{}:{}",
+        mailbox.uid_validity.unwrap_or(0),
+        next,
+        mailbox.exists,
+        mailbox.highest_mod_seq.unwrap_or(0),
+        local_count
+    ))
+}
+
+/// Ohne HIGHESTMODSEQ sieht man geänderte Lese-Markierungen nicht am Fingerabdruck: dann trotzdem
+/// spätestens alle 10 Minuten den Status auffrischen.
+fn unchanged(saved: &str, signature: &str, has_modseq: bool, now: i64) -> bool {
+    let Some((sig, at)) = saved.split_once('|') else {
+        return false;
+    };
+    let at: i64 = at.parse().unwrap_or(0);
+    sig == signature && (has_modseq || now - at < 600)
+}
+
+/// Nur den Kopf holen: der Inhalt wird beim Öffnen vom Server nachgeladen.
+/// `large`: die Mail ist zu groß zum Vorladen (dann hat sie sehr wahrscheinlich Anhänge).
+fn fetch_headers(
+    store: &Mutex<Store>,
+    account: &AccountRow,
+    session: &mut Session<Conn>,
+    folder_id: i64,
+    uids: &[u32],
+    large: bool,
+) -> Result<u32> {
+    let fetches = session
+        .uid_fetch(uid_set(uids), "(UID FLAGS INTERNALDATE BODY.PEEK[HEADER])")
+        .map_err(conn_err)?;
+    let parsed: Vec<(u32, Flags, mime::Parsed, &[u8])> = fetches
+        .iter()
+        .filter_map(|f| {
+            let (uid, header) = (f.uid?, f.header()?);
+            let date = f.internal_date().map(|d| d.timestamp()).unwrap_or(0);
+            let mut p = mime::summarize(header, date);
+            if large {
+                p.has_attachments = true;
+            }
+            Some((uid, Flags::from(f.flags()), p, header))
+        })
+        .collect();
+    save_new(store, account, folder_id, &parsed, false)
+}
+
+/// Neue Mails in einem Rutsch speichern.
+fn save_new(
+    store: &Mutex<Store>,
+    account: &AccountRow,
+    folder_id: i64,
+    mails: &[(u32, Flags, mime::Parsed, &[u8])],
+    with_body: bool,
+) -> Result<u32> {
+    if mails.is_empty() {
+        return Ok(0);
+    }
+    let s = store.lock().unwrap();
+    let tx = s.conn.unchecked_transaction()?;
+    for (uid, fl, parsed, raw) in mails {
+        s.insert_message(
+            account.id,
+            folder_id,
+            &NewMessage {
+                uid: *uid,
+                parsed,
+                seen: fl.seen,
+                flagged: fl.flagged,
+                answered: fl.answered,
+                keywords: &fl.keywords,
+                raw: with_body.then_some(*raw),
+            },
+        )?;
+    }
+    tx.commit()?;
+    Ok(mails.len() as u32)
+}
+
+/// Nur lokale Änderungen hochladen, ohne neue Mails zu holen. Ordner, in die
+/// etwas verschoben wurde, werden gleich mit abgeglichen, damit die Mail dort
+/// mit ihrer echten Server-Nummer erscheint.
+pub(crate) fn push_only(store: &Mutex<Store>, account: &AccountRow, grace: i64) -> Result<()> {
     let mut session = connect_account(store, account)?;
-    let r = push_pending_flags(store, account, &mut session);
+    let r = push_pending_flags(store, account, &mut session).and_then(|_| {
+        let touched = push_pending_moves(store, account, &mut session, grace)?;
+        let folders = store.lock().unwrap().folders(account.id)?;
+        for f in folders.iter().filter(|f| touched.contains(&f.id)) {
+            sync_folder(store, account, &mut session, f.id, &f.path, f.role)?;
+        }
+        Ok(())
+    });
     let _ = session.logout();
     r
+}
+
+/// Nach dem Senden: Kopie in „Gesendet“ ablegen und die Ursprungsmail als beantwortet
+/// bzw. weitergeleitet kennzeichnen. `original` = (Ordnerpfad, UID, weitergeleitet).
+pub(crate) fn file_sent(
+    store: &Mutex<Store>,
+    account: &AccountRow,
+    message: &[u8],
+    original: Option<(String, u32, bool)>,
+    sync_sent: bool,
+) -> Result<()> {
+    let mut session = connect_account(store, account)?;
+    let r = (|| {
+        let folders = store.lock().unwrap().folders(account.id)?;
+        let sent = folders.iter().find(|f| f.role == FolderRole::Sent);
+        // Gmail legt die Kopie selbst ab, sonst läge sie doppelt da.
+        let host = account.smtp_host.to_lowercase();
+        let saves_itself = host.ends_with("gmail.com") || host.ends_with("googlemail.com");
+        if !saves_itself {
+            let path = sent
+                .map(|f| f.path.clone())
+                .unwrap_or_else(|| "Sent".into());
+            if sent.is_none() {
+                let _ = session.create(&path);
+                let _ = session.subscribe(&path);
+            }
+            session
+                .append(&path, message)
+                .flag(imap::types::Flag::Seen)
+                .finish()
+                .map_err(conn_err)?;
+        }
+        if let Some((path, uid, forwarded)) = original {
+            if uid > 0 && session.select(&path).is_ok() {
+                let flag = if forwarded {
+                    "+FLAGS.SILENT ($Forwarded)"
+                } else {
+                    "+FLAGS.SILENT (\\Answered)"
+                };
+                // Manche Server kennen $Forwarded nicht; das ist kein Grund für eine Fehlermeldung.
+                let _ = session.uid_store(uid.to_string(), flag);
+            }
+        }
+        if sync_sent {
+            if let Some(f) = sent {
+                sync_folder(store, account, &mut session, f.id, &f.path, f.role)?;
+            }
+        }
+        Ok(())
+    })();
+    let _ = session.logout();
+    r
+}
+
+/// Legt einen Entwurf im Ordner „Entwürfe“ ab, entfernt dort die vorige Fassung (`old_uid`)
+/// und gleicht den Ordner ab. Liefert den Ordner.
+pub(crate) fn store_draft(
+    store: &Mutex<Store>,
+    account: &AccountRow,
+    message: &[u8],
+    old_uid: Option<u32>,
+) -> Result<i64> {
+    let drafts = store
+        .lock()
+        .unwrap()
+        .folders(account.id)?
+        .into_iter()
+        .find(|f| f.role == FolderRole::Drafts)
+        .ok_or_else(|| {
+            Mail42Error::NotFound(
+                "Dieses Konto hat keinen Ordner für Entwürfe. Lege auf dem Server einen Ordner „Entwürfe“ an und gleiche neu ab.".into(),
+            )
+        })?;
+    let mut session = connect_account(store, account)?;
+    let r = (|| {
+        session
+            .append(&drafts.path, message)
+            .flag(imap::types::Flag::Draft)
+            .flag(imap::types::Flag::Seen)
+            .finish()
+            .map_err(conn_err)?;
+        if let Some(uid) = old_uid.filter(|u| *u > 0) {
+            expunge_uid(&mut session, &drafts.path, uid);
+        }
+        sync_folder(
+            store,
+            account,
+            &mut session,
+            drafts.id,
+            &drafts.path,
+            drafts.role,
+        )?;
+        Ok(drafts.id)
+    })();
+    let _ = session.logout();
+    r
+}
+
+/// Entfernt einen Entwurf endgültig vom Server (nach dem Senden).
+pub(crate) fn remove_draft(
+    store: &Mutex<Store>,
+    account: &AccountRow,
+    path: &str,
+    uid: u32,
+) -> Result<()> {
+    let mut session = connect_account(store, account)?;
+    expunge_uid(&mut session, path, uid);
+    let _ = session.logout();
+    Ok(())
+}
+
+/// Eine einzelne Nachricht endgültig löschen. Fehler sind hier nur ärgerlich, nicht schlimm.
+fn expunge_uid(session: &mut Session<Conn>, path: &str, uid: u32) {
+    if session.select(path).is_err() {
+        return;
+    }
+    let set = uid.to_string();
+    if session.uid_store(&set, "+FLAGS.SILENT (\\Deleted)").is_ok()
+        && session.uid_expunge(&set).is_err()
+    {
+        let _ = session.expunge();
+    }
+}
+
+/// Wie lange eine Verschiebung nur lokal bleibt, damit „Rückgängig“ sicher funktioniert.
+pub(crate) const UNDO_SECONDS: i64 = 7;
+
+/// Lokal verschobene oder gelöschte Mails auf dem Server nachziehen.
+/// Liefert die Ordner, in denen dadurch etwas Neues liegt.
+fn push_pending_moves(
+    store: &Mutex<Store>,
+    account: &AccountRow,
+    session: &mut Session<Conn>,
+    grace: i64,
+) -> Result<HashSet<i64>> {
+    let before = chrono::Utc::now().timestamp() - grace;
+    let pending = store.lock().unwrap().pending_moves(account.id, before)?;
+    let mut touched = HashSet::new();
+    if pending.is_empty() {
+        return Ok(touched);
+    }
+    let caps = session.capabilities().map_err(conn_err)?;
+    let can_move = caps.has_str("MOVE");
+    let uidplus = caps.has_str("UIDPLUS");
+    drop(caps);
+
+    // Gruppenweise: gleicher Quell- und Zielordner in einem Befehl.
+    let mut i = 0;
+    while i < pending.len() {
+        let first = &pending[i];
+        let mut j = i;
+        while j < pending.len()
+            && pending[j].source_path == first.source_path
+            && pending[j].target_path == first.target_path
+        {
+            j += 1;
+        }
+        let group = &pending[i..j];
+        i = j;
+        let uids: Vec<u32> = group.iter().map(|m| m.uid).filter(|u| *u > 0).collect();
+        let ids: Vec<i64> = group.iter().map(|m| m.id).collect();
+        // Ob der Server Nein gesagt hat (dann lokal zurücknehmen) oder nur die Leitung
+        // weg ist (dann bleibt alles vorgemerkt und geht beim nächsten Abgleich raus).
+        let refused = |e: &imap::Error| matches!(e, imap::Error::No(_) | imap::Error::Bad(_));
+        let source_gone = match session.select(&first.source_path) {
+            Ok(_) => false,
+            Err(e) if refused(&e) => true,
+            Err(e) => return Err(conn_err(e)),
+        };
+        if uids.is_empty() || source_gone {
+            // Quelle gibt es nicht mehr: lokal aufräumen, der nächste Abgleich zeigt den wahren Stand.
+            store.lock().unwrap().delete_messages(&ids)?;
+            continue;
+        }
+        let set = uid_set(&uids);
+        let delete_from_source = |session: &mut Session<Conn>| -> imap::Result<()> {
+            session.uid_store(&set, "+FLAGS.SILENT (\\Deleted)")?;
+            if uidplus {
+                session.uid_expunge(&set)?;
+            } else {
+                session.expunge()?;
+            }
+            Ok(())
+        };
+        let done = match &first.target_path {
+            None => delete_from_source(session),
+            Some(target) => {
+                let transfer = |session: &mut Session<Conn>| -> imap::Result<()> {
+                    if can_move {
+                        session.uid_mv(&set, target)
+                    } else {
+                        session.uid_copy(&set, target)?;
+                        delete_from_source(session)
+                    }
+                };
+                match transfer(session) {
+                    Err(e) if refused(&e) => {
+                        // Zielordner fehlt vielleicht noch (z. B. Archiv): anlegen und noch einmal.
+                        let _ = session.create(target);
+                        let _ = session.subscribe(target);
+                        session
+                            .select(&first.source_path)
+                            .and_then(|_| transfer(session))
+                    }
+                    other => other,
+                }
+            }
+        };
+        match done {
+            Ok(()) => {
+                // Die Platzhalter weichen den echten Mails, die der Abgleich des Zielordners holt.
+                store.lock().unwrap().delete_messages(&ids)?;
+                if first.target_path.is_some() {
+                    touched.insert(first.target_folder);
+                }
+            }
+            Err(e) if refused(&e) => {
+                // Nichts verlieren: Mails wieder dorthin legen, wo sie auf dem Server sind.
+                let s = store.lock().unwrap();
+                for id in &ids {
+                    s.undo_move(*id)?;
+                }
+                return Err(Mail42Error::Connection(format!(
+                    "Der Server hat das Verschieben abgelehnt, die Mails liegen wieder am alten Platz. ({e})"
+                )));
+            }
+            Err(e) => return Err(conn_err(e)),
+        }
+    }
+    Ok(touched)
 }
 
 /// Lokal geänderte Lese-/Markierungszustände zum Server schreiben.
@@ -320,6 +849,24 @@ fn push_pending_flags(
         session.uid_store(&set, seen_cmd).map_err(conn_err)?;
         session.uid_store(&set, flag_cmd).map_err(conn_err)?;
         store.lock().unwrap().clear_pending(id)?;
+    }
+    // Kategorien und Bearbeitungsstand. Lehnt der Server eigene Schlüsselwörter ab, bleibt es
+    // beim lokalen Stand bis zum nächsten Abgleich; hängen bleibt nichts.
+    let pending = store.lock().unwrap().pending_keywords(account.id)?;
+    for (id, path, uid, keyword, put) in pending {
+        if current.as_deref() != Some(path.as_str()) {
+            if session.select(&path).is_err() {
+                continue;
+            }
+            current = Some(path.clone());
+        }
+        let command = format!("{}FLAGS.SILENT ({keyword})", if put { '+' } else { '-' });
+        match session.uid_store(uid.to_string(), command) {
+            Ok(_) | Err(imap::Error::No(_)) | Err(imap::Error::Bad(_)) => {
+                store.lock().unwrap().clear_pending_keyword(id, &keyword)?;
+            }
+            Err(e) => return Err(conn_err(e)),
+        }
     }
     Ok(())
 }
@@ -398,7 +945,10 @@ fn category_keyword(k: &str) -> Option<String> {
     if k.starts_with('$') || lower == "nonjunk" || lower == "junk" || lower == "notjunk" {
         return None;
     }
-    Some(k.to_string())
+    if crate::team::is_internal(k) {
+        return Some(k.to_string());
+    }
+    Some(crate::team::decode(k))
 }
 
 /// UIDs als kompakte IMAP-Menge („1:5,9,12:14“).
@@ -556,5 +1106,35 @@ mod tests {
         assert_eq!(detect_role("Entw&APw-rfe", "/", &[]), FolderRole::Drafts);
         assert_eq!(detect_role("Projekte/Sent", "/", &[]), FolderRole::Other);
         assert_eq!(detect_role("Foo", "/", &["sent".into()]), FolderRole::Sent);
+    }
+}
+
+#[cfg(test)]
+mod password_hint_tests {
+    use super::password_hint;
+
+    #[test]
+    fn google_gets_app_password_hint() {
+        let t = password_hint("imap.gmail.com", "Invalid credentials");
+        assert!(t.contains("App-Passwort"));
+        assert!(t.contains("Invalid credentials"));
+        assert_eq!(password_hint("mail.example.de", "nope"), "nope");
+    }
+}
+
+#[cfg(test)]
+mod skip_tests {
+    use super::unchanged;
+
+    #[test]
+    fn unchanged_folders_are_skipped() {
+        // Gleicher Fingerabdruck mit HIGHESTMODSEQ: überspringen, egal wie alt.
+        assert!(unchanged("1:50:49:7:49|100", "1:50:49:7:49", true, 100_000));
+        // Ohne HIGHESTMODSEQ höchstens 10 Minuten.
+        assert!(unchanged("1:50:49:0:49|100", "1:50:49:0:49", false, 500));
+        assert!(!unchanged("1:50:49:0:49|100", "1:50:49:0:49", false, 800));
+        // Neue Mail (UIDNEXT) oder noch nie abgeglichen: abgleichen.
+        assert!(!unchanged("1:50:49:7:49|100", "1:51:50:8:49", true, 200));
+        assert!(!unchanged("", "1:50:49:7:49", true, 200));
     }
 }

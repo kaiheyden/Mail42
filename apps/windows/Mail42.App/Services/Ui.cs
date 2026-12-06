@@ -12,6 +12,12 @@ public static class Ui
 {
     public static bool ShowAvatars { get; set; } = true;
 
+    /// <summary>
+    /// Panik-Modus (verspielt: bewegtes Intro, Pixelstaub, Spiel hinter der 42, kleine Anspielungen) oder seriöser Modus
+    /// (alles davon aus). Gemeinsamer Wert im Kern unter „fun_mode“: „1“ oder „0“, Standard „1“.
+    /// </summary>
+    public static bool Playful { get; set; } = true;
+
     public static Visibility AvatarVisibility => ShowAvatars ? Visibility.Visible : Visibility.Collapsed;
 
     public static Color ParseColor(string hex)
@@ -28,6 +34,62 @@ public static class Ui
     }
 
     public static SolidColorBrush Brush(string hex) => new(ParseColor(hex));
+
+    /// <summary>Dieselbe Farbe, aber durchscheinend (0 = unsichtbar, 255 = deckend).</summary>
+    public static SolidColorBrush Brush(string hex, byte alpha)
+    {
+        var c = ParseColor(hex);
+        return new SolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B));
+    }
+
+    /// <summary>Hat der Nutzer in Windows „Animationen anzeigen“ eingeschaltet?</summary>
+    public static bool AnimationsEnabled
+    {
+        get
+        {
+            if (LaunchOptions.Current.ForceAnimations) return true;
+            try
+            {
+                return new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+            }
+            catch
+            {
+                return true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Weicher Übergang: das Element blendet kurz ein. Ohne Animationen in Windows erscheint es sofort.
+    /// </summary>
+    public static void FadeIn(UIElement? element, int milliseconds = 170)
+    {
+        if (element == null) return;
+        try
+        {
+            if (!AnimationsEnabled)
+            {
+                element.Opacity = 1;
+                return;
+            }
+            var fade = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+            {
+                From = 0,
+                To = 1,
+                Duration = new Duration(TimeSpan.FromMilliseconds(milliseconds)),
+                EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase { EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut },
+            };
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(fade, element);
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(fade, "Opacity");
+            var board = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+            board.Children.Add(fade);
+            board.Begin();
+        }
+        catch
+        {
+            element.Opacity = 1;
+        }
+    }
 
     public static Visibility Visible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
 
@@ -50,6 +112,12 @@ public static class Ui
         Mail42.Core.SidebarIcon.Trash => "\uE74D",
         Mail42.Core.SidebarIcon.Junk => "\uE730",
         Mail42.Core.SidebarIcon.Account => "\uE77B",
+        Mail42.Core.SidebarIcon.Waiting => "\uE823",
+        Mail42.Core.SidebarIcon.Category => "\uECCC",
+        Mail42.Core.SidebarIcon.Attachment => "\uE723",
+        Mail42.Core.SidebarIcon.Scheduled => "\uE916",
+        Mail42.Core.SidebarIcon.Calendar => "\uE787",
+        Mail42.Core.SidebarIcon.Contacts => "\uE716",
         _ => "\uE8B7",
     };
 }

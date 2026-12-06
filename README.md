@@ -2,7 +2,7 @@
 
 E-Mail-Client, der Outlook und Thunderbird im Firmenalltag ersetzen soll: gleiche Kernfunktionen, weniger Ballast, klar und ruhig gestaltet, optional mit KI.
 
-**Stand: Phase 0 (Prototyp für Windows).** IMAP-Postfach lesen, Homescreen mit Kacheln, Dark/Light Mode, Schriften und Dichte einstellbar, Demo-Postfach zum Ausprobieren.
+**Stand: Prototyp für Windows.** IMAP-Postfach lesen, Mails löschen, archivieren und verschieben (auch mehrere auf einmal, mit Rückgängig), Mails schreiben, beantworten und weiterleiten mit Anhängen, Startseite im Stil des Klug Leitstands mit frei wählbaren Kacheln (hinzufügen, entfernen, ziehen, Größe, eigenes Bild), Firmenname und Firmenlogo, Dark/Light Mode, Schriften und Dichte einstellbar, Demo-Postfach zum Ausprobieren. Wie es weitergeht, steht in `docs/FAHRPLAN.md`.
 
 ## Aufbau
 
@@ -36,3 +36,7 @@ dotnet publish apps/windows/Mail42.App/Mail42.App.csproj -c Release -r win-x64 -
 ```
 
 Ändert sich die Schnittstelle des Kerns, die C#-Brücke neu erzeugen: `scripts/generate-bindings.sh` (braucht `uniffi-bindgen-cs`, Version steht im Skript).
+
+## Lizenz
+
+Mail42 steht unter der GNU General Public License, Version 3 (siehe `LICENSE`). Jeder darf Mail42 nutzen, verändern und weitergeben, muss veränderte Fassungen aber ebenfalls unter dieser Lizenz offenlegen.

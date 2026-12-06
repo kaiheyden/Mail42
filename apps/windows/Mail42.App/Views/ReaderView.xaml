@@ -5,96 +5,259 @@
     xmlns:core="using:Mail42.Core">
 
     <Grid Background="{ThemeResource M42Background}">
-        <StackPanel x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Werkzeugleiste: gilt für die geöffnete Mail oder für alle ausgewählten. Nur, was schon funktioniert. -->
+        <!-- Wird es eng, zeigen die Knöpfe nur noch ihr Symbol (ReaderView.xaml.cs, UpdateToolbarLabels). -->
+        <Border x:Name="Toolbar" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,0,0,1" SizeChanged="Toolbar_SizeChanged" Visibility="Collapsed">
+            <StackPanel x:Name="ToolbarPanel" Height="48" Padding="16,0,16,0" Orientation="Horizontal" Spacing="2">
+                <!-- Antworten gibt es nur für genau eine Mail -->
+                <StackPanel x:Name="ReplyButtons" Orientation="Horizontal" Spacing="2">
+                    <Button Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
+                            Click="Action_Click" Tag="reply" AutomationProperties.AutomationId="ActionReply" AutomationProperties.Name="Antworten" ToolTipService.ToolTip="Antworten (Strg+R)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE97A;" />
+                            <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Antworten" />
+                        </StackPanel>
+                    </Button>
+                    <Button Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
+                            Click="Action_Click" Tag="reply-all" AutomationProperties.AutomationId="ActionReplyAll" AutomationProperties.Name="Allen antworten" ToolTipService.ToolTip="Allen antworten (Strg+Umschalt+R)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE8C2;" />
+                            <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Allen antworten" />
+                        </StackPanel>
+                    </Button>
+                    <Button Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
+                            Click="Action_Click" Tag="forward" AutomationProperties.AutomationId="ActionForward" AutomationProperties.Name="Weiterleiten" ToolTipService.ToolTip="Weiterleiten (Strg+Umschalt+F)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE89C;" />
+                            <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Weiterleiten" />
+                        </StackPanel>
+                    </Button>
+                    <Border Width="1" Height="20" Margin="8,0,8,0" VerticalAlignment="Center" Background="{ThemeResource M42Separator}" />
+                </StackPanel>
+                    <Button Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
+                            Click="Action_Click" Tag="archive" AutomationProperties.AutomationId="ActionArchive" AutomationProperties.Name="Archivieren" ToolTipService.ToolTip="Archivieren (Rücktaste)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE7B8;" />
+                            <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Archivieren" />
+                        </StackPanel>
+                    </Button>
+                    <Button Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
+                            Click="Action_Click" Tag="delete" AutomationProperties.AutomationId="ActionDelete" AutomationProperties.Name="Löschen" ToolTipService.ToolTip="Löschen (Entf)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE74D;" />
+                            <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Löschen" />
+                        </StackPanel>
+                    </Button>
+                    <Button Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
+                            Click="Action_Click" Tag="move" AutomationProperties.AutomationId="ActionMove" AutomationProperties.Name="Verschieben" ToolTipService.ToolTip="In einen Ordner verschieben (Strg+Umschalt+V)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE8DE;" />
+                            <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Verschieben" />
+                        </StackPanel>
+                    </Button>
+                    <Border Width="1" Height="20" Margin="8,0,8,0" Background="{ThemeResource M42Separator}" />
+                    <Button x:Name="UnreadButton" Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
+                            Click="Action_Click" Tag="toggle-read" AutomationProperties.Name="Gelesen oder ungelesen" ToolTipService.ToolTip="Als ungelesen markieren (Strg+U)">
+                        <Button.KeyboardAccelerators>
+                            <KeyboardAccelerator Key="U" Modifiers="Control" />
+                        </Button.KeyboardAccelerators>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon x:Name="UnreadIcon" FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE715;" />
+                            <TextBlock x:Name="UnreadLabel" FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Ungelesen" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="FlagButton" Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
+                            Click="Action_Click" Tag="toggle-flag" AutomationProperties.Name="Markieren" ToolTipService.ToolTip="Markieren (Strg+Umschalt+G)">
+                        <Button.KeyboardAccelerators>
+                            <KeyboardAccelerator Key="G" Modifiers="Control,Shift" />
+                        </Button.KeyboardAccelerators>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon x:Name="FlagIcon" FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE7C1;" />
+                            <TextBlock x:Name="FlagLabel" FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Markieren" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="EventButton" Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
+                            Click="Event_Click" AutomationProperties.AutomationId="ActionEvent" AutomationProperties.Name="Termin"
+                            ToolTipService.ToolTip="Aus dieser Mail einen Termin machen (das Datum im Text wird erkannt)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE787;" />
+                            <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Termin" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="OrderButton" Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
+                            Click="Order_Click" AutomationProperties.AutomationId="ActionOrder" AutomationProperties.Name="Auftrag"
+                            ToolTipService.ToolTip="Aus dieser Mail einen Auftrag machen (für den Leitstand oder ES Office)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE9D5;" />
+                            <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Auftrag" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="PrintButton" Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
+                            Click="Print_Click" AutomationProperties.Name="Drucken" ToolTipService.ToolTip="Drucken (Strg+P)">
+                        <Button.KeyboardAccelerators>
+                            <KeyboardAccelerator Key="P" Modifiers="Control" />
+                        </Button.KeyboardAccelerators>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE749;" />
+                            <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Drucken" />
+                        </StackPanel>
+                    </Button>
+                    <!-- Antwortketten zeigt Mail42 aufgeräumt; dieser Knopf schaltet auf die Mail im Original um und zurück. -->
+                    <Button x:Name="OriginalButton" Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0" Visibility="Collapsed"
+                            Click="Original_Click" AutomationProperties.AutomationId="OriginalButton" AutomationProperties.Name="Original anzeigen"
+                            ToolTipService.ToolTip="Zwischen der aufgeräumten Ansicht und der Mail im Original umschalten">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE8A5;" />
+                            <TextBlock x:Name="OriginalText" FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Original" />
+                        </StackPanel>
+                    </Button>
+            </StackPanel>
+        </Border>
+
+        <StackPanel x:Name="EmptyState" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
             <FontIcon FontSize="40" Foreground="{ThemeResource M42TextTertiary}" Glyph="&#xE715;" />
             <TextBlock Foreground="{ThemeResource M42TextTertiary}" Text="Keine Nachricht ausgewählt" />
         </StackPanel>
 
-        <Grid x:Name="Body" Visibility="Collapsed">
+        <!-- Mehrere Mails ausgewählt: Die Leiste oben gilt dann für alle. -->
+        <StackPanel x:Name="MultiState" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8"
+                    Visibility="Collapsed">
+            <FontIcon FontSize="40" Foreground="{ThemeResource M42TextTertiary}" Glyph="&#xE8B3;" />
+            <TextBlock x:Name="MultiText" HorizontalAlignment="Center" FontSize="18" FontWeight="SemiBold"
+                       Foreground="{ThemeResource M42TextPrimary}" />
+            <TextBlock HorizontalAlignment="Center" FontSize="13" Foreground="{ThemeResource M42TextSecondary}"
+                       Text="Die Knöpfe oben gelten für alle ausgewählten Mails." />
+        </StackPanel>
+
+        <Grid x:Name="Body" Grid.Row="1" Visibility="Collapsed">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- Werkzeugleiste -->
-            <StackPanel Padding="0,8,16,0" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="2">
-                <Button x:Name="UnreadButton" Width="36" Height="36" Padding="0" Background="Transparent" BorderThickness="0"
-                        Click="Unread_Click" ToolTipService.ToolTip="Als ungelesen markieren (Strg+U)">
-                    <Button.KeyboardAccelerators>
-                        <KeyboardAccelerator Key="U" Modifiers="Control" />
-                    </Button.KeyboardAccelerators>
-                    <FontIcon x:Name="UnreadIcon" FontSize="15" Glyph="&#xE91F;" />
-                </Button>
-                <Button x:Name="FlagButton" Width="36" Height="36" Padding="0" Background="Transparent" BorderThickness="0"
-                        Click="Flag_Click" ToolTipService.ToolTip="Markieren (Strg+Umschalt+G)">
-                    <Button.KeyboardAccelerators>
-                        <KeyboardAccelerator Key="G" Modifiers="Control,Shift" />
-                    </Button.KeyboardAccelerators>
-                    <FontIcon x:Name="FlagIcon" FontSize="15" Glyph="&#xE7C1;" />
-                </Button>
-            </StackPanel>
-
-            <!-- Kopf: Betreff, Absender, Datum, Empfänger -->
-            <StackPanel Grid.Row="1" Padding="28,0,28,12" Spacing="12">
-                <TextBlock x:Name="Subject" FontSize="{StaticResource M42Title}" FontWeight="SemiBold"
+            <!-- Kopf: Betreff, Absender, Empfänger, Datum -->
+            <StackPanel Grid.Row="0" MaxWidth="856" Padding="48,28,48,14" HorizontalAlignment="Left" Spacing="16">
+                <TextBlock x:Name="Subject" FontSize="24" FontWeight="SemiBold" LineHeight="30"
                            Foreground="{ThemeResource M42TextPrimary}" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
                 <Grid ColumnSpacing="12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Grid VerticalAlignment="Top">
                         <Ellipse x:Name="Avatar" Width="40" Height="40" />
                         <TextBlock x:Name="AvatarText" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14"
                                    FontWeight="SemiBold" Foreground="White" />
                     </Grid>
-                    <StackPanel Grid.Column="1" Spacing="1">
-                        <TextBlock x:Name="Sender" FontSize="{StaticResource M42Headline}" FontWeight="SemiBold"
-                                   Foreground="{ThemeResource M42TextPrimary}" IsTextSelectionEnabled="True" TextTrimming="CharacterEllipsis" />
-                        <TextBlock x:Name="SenderEmail" FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}"
-                                   IsTextSelectionEnabled="True" />
-                        <TextBlock x:Name="Recipients" FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}"
-                                   IsTextSelectionEnabled="True" TextWrapping="Wrap" />
+                    <!-- Kompakter Kopf: „Absender · an dich + 2“, rechts die Uhrzeit. Ein Klick klappt Adressen, Empfänger und
+                         das volle Datum auf (ReaderView.xaml.cs). -->
+                    <StackPanel x:Name="SenderBlock" Grid.Column="1" VerticalAlignment="Center" Background="Transparent" Spacing="3">
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="Sender" AutomationProperties.AutomationId="ReaderSender" FontSize="{StaticResource M42Body}" FontWeight="SemiBold"
+                                       Foreground="{ThemeResource M42TextPrimary}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="Recipients" Grid.Column="1" VerticalAlignment="Center" AutomationProperties.AutomationId="ReaderRecipients" FontSize="12.5"
+                                       Foreground="{ThemeResource M42TextSecondary}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="HeadTime" Grid.Column="2" VerticalAlignment="Center" AutomationProperties.AutomationId="ReaderTime" FontSize="12.5"
+                                       Foreground="{ThemeResource M42TextSecondary}" />
+                        </Grid>
+                        <TextBlock x:Name="HeadDetails" AutomationProperties.AutomationId="ReaderDetails" FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}"
+                                   IsTextSelectionEnabled="True" LineHeight="18" TextWrapping="Wrap" Visibility="Collapsed" />
                     </StackPanel>
-                    <TextBlock x:Name="DateText" Grid.Column="2" FontSize="{StaticResource M42Caption}"
-                               Foreground="{ThemeResource M42TextSecondary}" />
                 </Grid>
             </StackPanel>
 
             <!-- Anhänge -->
-            <ItemsControl x:Name="Attachments" Grid.Row="2" Margin="28,0,28,12">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <StackPanel Orientation="Horizontal" Spacing="8" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="core:Attachment">
-                        <Button Padding="10,6,12,6" Background="{ThemeResource M42Surface}" BorderThickness="0"
-                                Click="Attachment_Click" CornerRadius="{StaticResource M42Radius}" ToolTipService.ToolTip="Öffnen">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE8A5;" />
-                                <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextPrimary}" Text="{x:Bind name}" />
-                                <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextTertiary}" Text="{x:Bind sizeLabel}" />
-                            </StackPanel>
-                        </Button>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <!-- Die Kacheln baut ReaderView.xaml.cs: oben die Vorschau (Bild oder erste PDF-Seite), unten Name, Größe und
+                 Speichern. Am Ende steht „Alle speichern“: legt alle Anhänge in einen Ordner, den man einmal wählt. -->
+            <ScrollViewer x:Name="Attachments" Grid.Row="1" Margin="48,0,48,12" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto"
+                          VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled" Visibility="Collapsed">
+                <StackPanel x:Name="AttachmentList" Padding="0,0,0,4" Orientation="Horizontal" Spacing="8" />
+            </ScrollViewer>
 
-            <StackPanel x:Name="RemoteNote" Grid.Row="3" Margin="28,0,28,10" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
-                <FontIcon FontSize="12" Foreground="{ThemeResource M42TextTertiary}" Glyph="&#xE72E;" />
-                <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextTertiary}"
-                           Text="Bilder aus dem Internet wurden zu deinem Schutz nicht geladen." />
+            <StackPanel Grid.Row="2" Margin="48,0,48,10" Spacing="8">
+                <!-- Leise Zeile über der Mail: von der KI aufbereitet oder Original, ein Klick wechselt (ReaderView.xaml.cs). -->
+                <HyperlinkButton x:Name="TidyToggle" Padding="0,2,6,2" AutomationProperties.AutomationId="TidyToggle" Click="TidyToggle_Click"
+                                 FontSize="12.5" Foreground="{ThemeResource M42TextTertiary}" Visibility="Collapsed" />
+                <!-- „Worum geht's“: der Verlauf in einem Satz, nur wenn die KI von selbst mitlesen darf (ReaderView.xaml.cs). -->
+                <Border x:Name="GistBar" Padding="12,9,12,9" AutomationProperties.AutomationId="GistBar" Background="{ThemeResource M42AiBackground}" CornerRadius="12" Visibility="Collapsed">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Margin="0,2,0,0" VerticalAlignment="Top" FontSize="14" Foreground="{ThemeResource M42Brand}" Glyph="&#xE735;" />
+                        <TextBlock x:Name="GistText" Grid.Column="1" AutomationProperties.AutomationId="GistText" FontSize="13.5" Foreground="{ThemeResource M42TextPrimary}"
+                                   IsTextSelectionEnabled="True" LineHeight="19" TextWrapping="Wrap" />
+                    </Grid>
+                </Border>
+                <!-- Warnungen vor Täuschung; die Zeilen baut ReaderView.xaml.cs. -->
+                <!-- Schloss: Die Mail kam verschlüsselt an (ReaderView.xaml.cs füllt die Zeile). -->
+                <Border x:Name="ProtectionNote" Padding="12,9,12,10" AutomationProperties.AutomationId="ProtectionNote" BorderThickness="1" CornerRadius="8" Visibility="Collapsed" />
+                <StackPanel x:Name="Warnings" Spacing="6" Visibility="Collapsed" />
+                <!-- Termineinladung: Karte mit Zusagen, Vielleicht, Absagen (wird im Code gefüllt). -->
+                <Border x:Name="InviteCard" Padding="16,14,16,14" AutomationProperties.AutomationId="InviteCard" CornerRadius="12" Visibility="Collapsed" />
+                <!-- Die Mail handelt von einem Termin: schmale Leiste mit der Frage, ob er in den Kalender soll (wird im Code gefüllt). -->
+                <Border x:Name="EventHintBar" Padding="14,9,8,9" AutomationProperties.AutomationId="EventHintBar" CornerRadius="10" Visibility="Collapsed" />
+                <StackPanel x:Name="RemoteNote" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                    <FontIcon VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource M42TextTertiary}" Glyph="&#xE72E;" />
+                    <TextBlock x:Name="RemoteText" VerticalAlignment="Center" FontSize="{StaticResource M42Caption}"
+                               Foreground="{ThemeResource M42TextTertiary}" Text="Bilder aus dem Internet wurden zu deinem Schutz nicht geladen." />
+                    <HyperlinkButton x:Name="RemoteOnce" Padding="6,1,6,2" Click="RemoteOnce_Click" Content="Einmal laden"
+                                     FontSize="{StaticResource M42Caption}"
+                                     ToolTipService.ToolTip="Lädt die Bilder dieser Mail. Der Absender kann dadurch sehen, dass du sie geöffnet hast." />
+                    <HyperlinkButton x:Name="RemoteAlways" Padding="6,1,6,2" Click="RemoteAlways_Click" Content="Von diesem Absender immer laden"
+                                     FontSize="{StaticResource M42Caption}" />
+                </StackPanel>
+                <!-- Newsletter: abbestellen mit einem Klick (nutzt nur die Angaben des Absenders in den Kopfzeilen). -->
+                <StackPanel x:Name="UnsubscribeNote" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                    <FontIcon VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource M42TextTertiary}" Glyph="&#xE715;" />
+                    <TextBlock x:Name="UnsubscribeText" VerticalAlignment="Center" FontSize="{StaticResource M42Caption}"
+                               Foreground="{ThemeResource M42TextTertiary}" Text="Das ist ein Newsletter." />
+                    <HyperlinkButton x:Name="UnsubscribeButton" Padding="6,1,6,2" AutomationProperties.AutomationId="Unsubscribe"
+                                     Click="Unsubscribe_Click" Content="Abmelden" FontSize="{StaticResource M42Caption}" />
+                </StackPanel>
             </StackPanel>
 
-            <Rectangle Grid.Row="4" Height="1" Margin="28,0,28,0" VerticalAlignment="Top" Fill="{ThemeResource M42Separator}" />
-            <WebView2 x:Name="Web" Grid.Row="4" Margin="0,8,0,0" />
-            <TextBlock x:Name="ErrorText" Grid.Row="4" Margin="28,16" Foreground="{ThemeResource M42Danger}" TextWrapping="Wrap" Visibility="Collapsed" />
+            <!-- Antwort-Bausteine der KI unter der Mail: drei kurze Varianten, ein Klick öffnet die fertige Antwort.
+                 Liest die KI nicht von selbst mit, steht hier erst „Vorschläge holen“ (ReaderView.xaml.cs).
+                 Steht im Aufbau vor der Webansicht, damit Bedienhilfen und Klicktests die Knöpfe finden. -->
+            <StackPanel x:Name="ReplyOptions" Grid.Row="4" Padding="48,8,48,12" Spacing="8" Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource M42Brand}" Glyph="&#xE735;" />
+                    <TextBlock VerticalAlignment="Center" FontSize="12.5" Foreground="{ThemeResource M42TextTertiary}" Text="Antwort-Bausteine" />
+                </StackPanel>
+                <StackPanel x:Name="ReplyOptionList" Orientation="Horizontal" Spacing="8" />
+            </StackPanel>
+
+            <!-- KI-aufbereitete Fassung: ein Satz zur Einordnung, darunter der eigentliche Text ohne Ballast. Liegt über der Webansicht. -->
+            <ScrollViewer x:Name="TidyView" Grid.Row="3" AutomationProperties.AutomationId="TidyView" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel MaxWidth="760" Margin="48,4,48,28" HorizontalAlignment="Left" Spacing="16">
+                    <Border x:Name="TidyGistBox" Padding="14,11,14,12" Background="{ThemeResource M42AiBackground}" CornerRadius="12">
+                        <TextBlock x:Name="TidyGist" AutomationProperties.AutomationId="TidyGist" FontSize="14" Foreground="{ThemeResource M42TextPrimary}"
+                                   IsTextSelectionEnabled="True" LineHeight="20" TextWrapping="Wrap" />
+                    </Border>
+                    <TextBlock x:Name="TidyText" AutomationProperties.AutomationId="TidyText" FontSize="15" Foreground="{ThemeResource M42TextPrimary}"
+                               IsTextSelectionEnabled="True" LineHeight="23" TextWrapping="Wrap" />
+                    <TextBlock x:Name="TidyNote" FontSize="12" Foreground="{ThemeResource M42TextTertiary}" TextWrapping="Wrap" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <WebView2 x:Name="Web" Grid.Row="3" Margin="20,0,0,0" />
+
+            <TextBlock x:Name="ErrorText" Grid.Row="3" Margin="48,16" Foreground="{ThemeResource M42Danger}" TextWrapping="Wrap" Visibility="Collapsed" />
         </Grid>
     </Grid>
 </UserControl>

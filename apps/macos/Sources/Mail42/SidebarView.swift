@@ -67,14 +67,15 @@ struct SidebarView: View {
                     SidebarMoreRow().padding(.top, 10)
                     // Kai, 06.12.2026: unten ist jetzt Platz, dort stehen die Termine der kommenden 7 Tage.
                     SidebarWeek().padding(.top, 14)
-                    // Kai, 06.12.2026: darunter der Knopf zum Aufräumen mit KI, nur wenn eine KI an ist.
-                    if app.aiReady { CleanupButton().padding(.top, 18).padding(.horizontal, 2) }
                 }
                 .padding(.horizontal, 10)
                 .padding(.bottom, 12)
             }
 
             Spacer(minLength: 0)
+            // Kai, 06.12.2026: unter den Terminen der Knopf zum Aufräumen mit KI, nur wenn eine KI an ist.
+            // Er steht fest über der Fußzeile, damit er auch in einem kleinen Fenster nie abgeschnitten ist.
+            if app.aiReady { CleanupButton().padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4) }
             HStack(spacing: 18) {
                 Button { app.sheet = .addAccount } label: {
                     Text("+ Konto").font(Fonts.ui(12.5)).foregroundColor(p.textTertiary).contentShape(Rectangle())

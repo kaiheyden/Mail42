@@ -1095,20 +1095,11 @@ public sealed partial class MainWindow : Window
                 groups[groupKey] = group;
             }
         }
-        _agendaRows.Clear();
-        _calendarItem = null;
         if (calendar != null)
         {
             var nav = MakeItem(calendar, string.Empty);
             nav.Margin = new Thickness(0, 10, 0, 0);
-            if (!_sidebarCollapsed && nav.Content is Grid grid)
-            {
-                var span = AgendaSpanSwitch();
-                Grid.SetColumn(span, 1);
-                grid.Children.Add(span);
-            }
             _navItems[calendar.key] = nav;
-            _calendarItem = nav;
             Nav.MenuItems.Add(nav);
         }
         foreach (var (key, nav) in _navItems.Concat(groups))
@@ -1124,140 +1115,57 @@ public sealed partial class MainWindow : Window
         await RefreshAgendaAsync();
     }
 
-    // ---------- Kalender in der Seitenleiste ----------
+    // ---------- Kalender-Knopf neben der Suche ----------
 
-    private NavigationViewItem? _calendarItem;
-    private readonly List<NavigationViewItem> _agendaRows = new();
-    private uint _agendaDays;
     private int _agendaVersion;
 
-    /// <summary>Wie viele Tage die Vorschau zeigt: 3 oder 7. Gemeinsamer Wert im Kern unter „sidebar_agenda_days“.</summary>
-    private uint AgendaDays
-    {
-        get
-        {
-            if (_agendaDays == 0) _agendaDays = AppCore.Engine.UiState("sidebar_agenda_days") == "7" ? 7u : 3u;
-            return _agendaDays;
-        }
-    }
-
-    /// <summary>Kleiner Umschalter am Eintrag „Kalender“: Termine der nächsten 3 Tage oder der nächsten Woche.</summary>
-    private FrameworkElement AgendaSpanSwitch()
-    {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, -6, 0) };
-        foreach (var (label, days, tip) in new[] { ("3 T", 3u, "Termine der nächsten 3 Tage"), ("Woche", 7u, "Termine der nächsten Woche") })
-        {
-            var on = AgendaDays == days;
-            var text = new TextBlock { Text = label, FontSize = 10.5, FontWeight = Ui.Weight(on), Opacity = on ? 1 : 0.55 };
-            var fill = new SolidColorBrush(on ? Windows.UI.Color.FromArgb(36, 128, 128, 128) : Colors.Transparent);
-            var over = new SolidColorBrush(Windows.UI.Color.FromArgb(52, 128, 128, 128));
-            // Ein echter Knopf: Er behält den Klick für sich, sonst öffnete der zugleich den Kalender.
-            var button = new Button
-            {
-                Content = text,
-                Padding = new Thickness(7, 2, 7, 3),
-                MinHeight = 0,
-                MinWidth = 0,
-                BorderThickness = new Thickness(0),
-                CornerRadius = new CornerRadius(9),
-                Background = fill,
-                IsTabStop = false,
-            };
-            button.Resources["ButtonBackground"] = fill;
-            button.Resources["ButtonBackgroundPointerOver"] = over;
-            button.Resources["ButtonBackgroundPressed"] = over;
-            ToolTipService.SetToolTip(button, tip);
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(button, "AgendaSpan" + days);
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, tip);
-            button.Click += async (_, _) =>
-            {
-                if (_agendaDays == days) return;
-                _agendaDays = days;
-                var value = days.ToString();
-                _ = AppCore.Run(x => x.SetUiState("sidebar_agenda_days", value));
-                await RefreshSidebarAsync();
-            };
-            panel.Children.Add(button);
-        }
-        return panel;
-    }
-
     /// <summary>
-    /// Unter „Kalender“ stehen die anstehenden Termine, nach Tagen. Wird nach jedem Abgleich und nach Änderungen
-    /// im Kalender neu geholt; nur diese Zeilen werden ersetzt, der Rest der Seitenleiste bleibt stehen.
+    /// Kleiner Kalenderknopf neben der Suche (Kai, 6.12.2026, statt der Vorschau unten in der Seitenleiste):
+    /// Er zeigt, wann der nächste Termin ist (heute in Orange). Ein Klick klappt die Termine der nächsten
+    /// drei Tage auf; von dort geht es in den Kalender. Wird nach jedem Abgleich und nach Änderungen neu geholt.
     /// </summary>
     public async Task RefreshAgendaAsync()
     {
         var version = ++_agendaVersion;
         try
         {
-            if (_calendarItem == null) return;
-            var span = AgendaDays;
-            if (_sidebarCollapsed)
-            {
-                // In der schmalen Leiste steht nur das Symbol des Kalenders.
-                foreach (var old in _agendaRows) Nav.MenuItems.Remove(old);
-                _agendaRows.Clear();
-                return;
-            }
-            var days = await AppCore.Run(x => x.CalendarAgenda(span));
-            if (version != _agendaVersion || _calendarItem == null) return;
-            foreach (var old in _agendaRows) Nav.MenuItems.Remove(old);
-            _agendaRows.Clear();
-            var at = Nav.MenuItems.IndexOf(_calendarItem) + 1;
-            if (at <= 0) return;
-            void Add(NavigationViewItem row)
-            {
-                _agendaRows.Add(row);
-                Nav.MenuItems.Insert(at++, row);
-            }
-            NavigationViewItem Row(FrameworkElement content, string name, bool click)
-            {
-                var row = new NavigationViewItem { Content = content, SelectsOnInvoked = false, IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-                // Flacher als ein Postfach: Die Vorschau soll nicht mehr Raum einnehmen als die Ordner darüber.
-                row.Resources["NavigationViewItemOnLeftMinHeight"] = 24.0;
-                row.MinHeight = 24;
-                ApplyBlackLook(row);
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(row, name);
-                if (click) row.Tapped += (_, _) => Navigate("calendar");
-                else row.IsHitTestVisible = false;
-                return row;
-            }
+            var days = await AppCore.Run(x => x.CalendarAgenda(3));
+            if (version != _agendaVersion) return;
             var busy = days.Where(d => d.events.Count > 0).ToList();
-            if (busy.Count == 0)
-            {
-                var none = Row(new TextBlock { Text = span == 3 ? "Keine Termine in den nächsten 3 Tagen" : "Keine Termine in den nächsten 7 Tagen", FontSize = 12, Opacity = 0.55, TextTrimming = TextTrimming.CharacterEllipsis }, "Keine Termine", false);
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(none, "AgendaEmpty");
-                Add(none);
-                return;
-            }
-            var number = 0;
+            var first = busy.FirstOrDefault();
+            var next = first?.events.FirstOrDefault();
+            var today = first?.title == "Heute";
+            var label = next == null ? "" : today ? (next.allDay ? "Heute" : next.timeLabel.Split('–')[0].Trim()) : (first!.title.Length > 6 ? first.title.Substring(0, 6) : first.title);
+            CalendarPeekLabel.Text = label;
+            CalendarPeekLabel.Visibility = Ui.Visible(label.Length > 0);
+            var tint = today ? Ui.Brush("#FF9A3C") : Ui.Brush("#FFFFFF", 170);
+            CalendarPeekIcon.Foreground = tint;
+            CalendarPeekLabel.Foreground = tint;
+
+            var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
+            menu.Items.Add(new MenuFlyoutItem { Text = "Nächste Termine", IsEnabled = false });
+            if (busy.Count == 0) menu.Items.Add(new MenuFlyoutItem { Text = "Keine Termine in den nächsten 3 Tagen", IsEnabled = false });
             foreach (var day in busy)
             {
-                Add(Row(new TextBlock { Text = day.title, FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Opacity = 0.55, Margin = new Thickness(0, 4, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis }, day.title, false));
                 foreach (var ev in day.events)
                 {
-                    var line = new Grid { ColumnSpacing = 7 };
-                    line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                    line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(58) });
-                    line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                    line.Children.Add(new Ellipse { Width = 6, Height = 6, Fill = Ui.Brush(ev.color), VerticalAlignment = VerticalAlignment.Center });
-                    var time = new TextBlock { Text = ev.allDay ? "ganztägig" : ev.timeLabel.Split('–')[0], FontSize = 11.5, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center };
-                    Grid.SetColumn(time, 1);
-                    line.Children.Add(time);
-                    var title = new TextBlock { Text = ev.title, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-                    Grid.SetColumn(title, 2);
-                    line.Children.Add(title);
-                    var row = Row(line, $"{ev.title}, {day.title}, {ev.timeLabel}", true);
-                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(row, "Agenda" + number++);
-                    ToolTipService.SetToolTip(row, string.IsNullOrEmpty(ev.location) ? $"{ev.title}\n{ev.timeLabel}" : $"{ev.title}\n{ev.timeLabel} · {ev.location}");
-                    Add(row);
+                    var time = ev.allDay ? "ganztägig" : ev.timeLabel.Split('–')[0].Trim();
+                    var item = new MenuFlyoutItem { Text = $"{day.title} · {time}   {ev.title}" };
+                    ToolTipService.SetToolTip(item, string.IsNullOrEmpty(ev.location) ? ev.timeLabel : $"{ev.timeLabel} · {ev.location}");
+                    item.Click += (_, _) => Navigate("calendar");
+                    menu.Items.Add(item);
                 }
             }
+            menu.Items.Add(new MenuFlyoutSeparator());
+            var open = new MenuFlyoutItem { Text = "Kalender öffnen", Icon = new FontIcon { Glyph = "\uE787" } };
+            open.Click += (_, _) => Navigate("calendar");
+            menu.Items.Add(open);
+            CalendarPeekButton.Flyout = menu;
+            UpdateTitleBarLayout();
         }
         catch (Exception e)
         {
-            Log.Write("Kalender in der Seitenleiste: " + e.Message);
+            Log.Write("Kalender-Knopf: " + e.Message);
         }
     }
 
@@ -2309,6 +2217,59 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Käfer auf der Startseite: Mail an die Entwicklung mit Version und Windows, Platz für die Beschreibung.
+    /// Die Adresse merkt sich Mail42 auf diesem Gerät (UiState bug_address), sie steht nicht im öffentlichen Code.
+    /// </summary>
+    public async Task ReportBugAsync()
+    {
+        try
+        {
+            var accounts = await AppCore.Run(e => e.Accounts());
+            if (accounts.Count == 0)
+            {
+                ShowMessage("Richte zuerst ein Konto ein.");
+                return;
+            }
+            var address = (await AppCore.Run(e => e.UiState("bug_address"))).Trim();
+            if (!address.Contains('@'))
+            {
+                var box = new TextBox { PlaceholderText = "name@firma.de", Text = address };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(box, "BugAddress");
+                var panel = new StackPanel { Spacing = 12, Width = 380 };
+                panel.Children.Add(new TextBlock { Text = "An welche Adresse sollen Fehlerberichte gehen? Mail42 merkt sie sich auf diesem Gerät.", TextWrapping = TextWrapping.Wrap, Opacity = 0.75 });
+                panel.Children.Add(box);
+                var dialog = new ContentDialog
+                {
+                    Title = "Fehler melden",
+                    Content = panel,
+                    PrimaryButtonText = "Weiter",
+                    CloseButtonText = "Abbrechen",
+                    DefaultButton = ContentDialogButton.Primary,
+                    XamlRoot = Content.XamlRoot,
+                    RequestedTheme = ((FrameworkElement)Content).ActualTheme,
+                };
+                if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+                address = box.Text.Trim();
+                if (!address.Contains('@'))
+                {
+                    ShowMessage("Das ist keine Mail-Adresse.");
+                    return;
+                }
+                await AppCore.Run(e => e.SetUiState("bug_address", address));
+            }
+            var draft = await AppCore.Run(e => e.NewDraft(0));
+            var info = $"Mail42 {UpdateService.CurrentVersion} · Windows {Environment.OSVersion.Version}";
+            var text = "Was ist passiert?\n\n\nWas hast du davor gemacht?\n\n\n---\n" + info + "\n";
+            OpenCompose(draft with { to = address, subject = "Mail42 Fehler: ", body = text + draft.body }, accounts);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Fehler melden: " + ex);
+            ShowMessage(ex.Message);
+        }
+    }
+
     private void OpenCompose(Draft draft, List<Account> accounts)
     {
         var window = new ComposeWindow(draft, accounts);
@@ -2568,7 +2529,7 @@ public sealed partial class MainWindow : Window
             if (inset > 0) CaptionColumn.Width = new GridLength(inset);
 
             var rects = new List<RectInt32>();
-            foreach (var element in new FrameworkElement[] { SidebarButton, OrbitButton, WordmarkHost, AccountLogoButton, SearchBox, AiButton, OverviewButton, ThemeButton })
+            foreach (var element in new FrameworkElement[] { SidebarButton, OrbitButton, WordmarkHost, AccountLogoButton, SearchBox, CalendarPeekButton, AiButton, OverviewButton, ThemeButton })
             {
                 if (element.ActualWidth <= 0) continue;
                 var bounds = element.TransformToVisual(null)

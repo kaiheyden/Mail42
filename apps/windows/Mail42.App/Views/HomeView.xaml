@@ -74,6 +74,10 @@
                                 <TextBlock VerticalAlignment="Center" Text="Einstellungen" />
                             </StackPanel>
                         </Button>
+                        <Button x:Name="BugButton" AutomationProperties.AutomationId="HomeBug" AutomationProperties.Name="Fehler melden" Click="Bug_Click"
+                                Style="{StaticResource HomeAction}" ToolTipService.ToolTip="Fehler melden: öffnet eine Mail mit Version und Platz für die Beschreibung">
+                            <FontIcon FontSize="14" Glyph="&#xEBE8;" />
+                        </Button>
                         <Button x:Name="EditButton" AutomationProperties.AutomationId="HomeEdit" AutomationProperties.Name="Anpassen" Click="Edit_Click" Style="{StaticResource HomeAction}"
                                 ToolTipService.ToolTip="Kacheln hinzufügen, entfernen, verschieben und in der Größe ändern">
                             <StackPanel Orientation="Horizontal" Spacing="6">

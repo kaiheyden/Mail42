@@ -77,7 +77,21 @@
                            Foreground="{ThemeResource M42TextSecondary}" Text="" TextTrimming="CharacterEllipsis" />
             </StackPanel>
 
-            <TextBox x:Name="SearchBox" Grid.Column="1" Height="30" MinHeight="30" MaxWidth="420" Margin="16,0,16,0"
+            <Grid Grid.Column="1" MaxWidth="540" Margin="16,0,16,0" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <!-- Kalender als kleiner Knopf neben der Suche: zeigt den nächsten Termin, ein Klick klappt die nächsten drei Tage auf. -->
+                <Button x:Name="CalendarPeekButton" Grid.Column="1" Height="30" MinHeight="30" Padding="11,0,12,0"
+                        AutomationProperties.AutomationId="CalendarPeek" AutomationProperties.Name="Nächste Termine" Background="{ThemeResource M42Surface}"
+                        BorderThickness="0" CornerRadius="15" IsTabStop="False" ToolTipService.ToolTip="Nächste Termine">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon x:Name="CalendarPeekIcon" FontSize="14" Glyph="&#xE787;" />
+                        <TextBlock x:Name="CalendarPeekLabel" VerticalAlignment="Center" FontSize="12" FontWeight="Medium" Visibility="Collapsed" />
+                    </StackPanel>
+                </Button>
+            <TextBox x:Name="SearchBox" Height="30" MinHeight="30"
                      Padding="12,5,8,5" VerticalAlignment="Center" Background="{ThemeResource M42Surface}" BorderThickness="0" CornerRadius="15" FontSize="13"
                      KeyDown="SearchBox_KeyDown" PlaceholderText="Suchen in allen Konten   (Strg+K)" TextChanged="SearchBox_TextChanged">
                 <TextBox.KeyboardAccelerators>
@@ -85,6 +99,7 @@
                     <KeyboardAccelerator Key="F" Invoked="FocusSearch_Invoked" Modifiers="Control" />
                 </TextBox.KeyboardAccelerators>
             </TextBox>
+            </Grid>
 
             <StackPanel Grid.Column="2" Margin="0,0,8,0" VerticalAlignment="Center" Orientation="Horizontal" Spacing="6">
                 <Button x:Name="AiButton" Height="28" MinHeight="28" Padding="12,0,12,0" BorderBrush="{ThemeResource M42Separator}"

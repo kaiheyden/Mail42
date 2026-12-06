@@ -2401,30 +2401,20 @@ try {
         Need (Wait-For { if ([Math]::Abs((List-Width) - $before) -le 12) { $true } } 6) "Ziehen am Trenner (unten) bringt die Liste nicht zurück: $before, danach $(List-Width)" | Out-Null
     }
 
-    Test "Kalender in der Seitenleiste: Vorschau für 3 Tage oder die Woche" {
-        function Agenda-Shown { if ((Find-One (ById "Agenda0") $script:Main) -or (Find-One (ById "AgendaEmpty") $script:Main)) { $true } }
+    Test "Kalender-Knopf neben der Suche: nächste Termine, ein Klick öffnet den Kalender" {
         Open-Nav "all-inboxes"
         Need (Wait-For { Find-One (ById "Nav_calendar") $script:Main } 10) "In der Seitenleiste fehlt der Kalender" | Out-Null
-        Need (Wait-For { Agenda-Shown } 10) "Unter 'Kalender' steht keine Vorschau" | Out-Null
-        try {
-            Click (Need (Find-One (ById "AgendaSpan7") $script:Main) "Am Kalender fehlt der Umschalter 'Woche'")
-            # Der Umschalter öffnet nicht nebenbei den Kalender: Die Mailliste bleibt stehen.
-            Need (Wait-For { Find-One (ById "Agenda0") $script:Main } 10) "Die Vorschau für die Woche zeigt keinen Termin" | Out-Null
-            Need (Find-One (ById "List") $script:Main) "Der Umschalter 'Woche' hat die Mailliste verlassen" | Out-Null
-            Start-Sleep -Milliseconds 400
-            Save-Shot "seitenleiste-kalender.png"
-            # Ein Klick auf einen Termin führt in den Kalender.
-            $first = Find-One (ById "Agenda0") $script:Main
-            $r = $first.Current.BoundingRectangle
-            Click-Screen ([int]($r.X + $r.Width / 2)) ([int]($r.Y + $r.Height / 2))
-            Need (Wait-For { Find-One (ById "CalendarModeWeek") $script:Main } 10) "Ein Klick auf einen Termin der Vorschau öffnet den Kalender nicht" | Out-Null
-        }
-        finally {
-            $three = Find-One (ById "AgendaSpan3") $script:Main
-            if ($three) { Click $three; Start-Sleep -Milliseconds 600 }
-            Open-Nav "all-inboxes"
-        }
-        Need (Wait-For { Agenda-Shown } 10) "Nach dem Zurückschalten auf 3 Tage fehlt die Vorschau" | Out-Null
+        if (Find-One (ById "Agenda0") $script:Main) { throw "Unten in der Seitenleiste steht noch die Kalender-Vorschau" }
+        $peek = Need (Wait-For { Find-One (ById "CalendarPeek") $script:Main } 10) "Neben der Suche fehlt der Kalender-Knopf"
+        $r = $peek.Current.BoundingRectangle
+        Click-Screen ([int]($r.X + $r.Width / 2)) ([int]($r.Y + $r.Height / 2))
+        $open = Need (Menu-Entry "Kalender*ffnen") "Der Kalender-Knopf klappt keine Termine auf"
+        Need (Menu-Entry "N*chste Termine") "Im aufgeklappten Kalender-Knopf fehlt die Überschrift" | Out-Null
+        Start-Sleep -Milliseconds 400
+        Save-Shot "kalender-knopf.png"
+        Activate $open
+        Need (Wait-For { Find-One (ById "CalendarModeWeek") $script:Main } 10) "'Kalender öffnen' öffnet den Kalender nicht" | Out-Null
+        Open-Nav "all-inboxes"
     }
 
     Test "Server-Einstellungen eines Kontos öffnen" {

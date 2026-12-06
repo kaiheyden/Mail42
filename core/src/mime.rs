@@ -144,7 +144,9 @@ fn preview_text(m: &Message<'_>) -> String {
     let text = if html_only {
         m.body_html(0).map(|h| html_text(&h)).unwrap_or_default()
     } else {
-        m.body_text(0).map(|t| t.into_owned()).unwrap_or_default()
+        let t = m.body_text(0).map(|t| t.into_owned()).unwrap_or_default();
+        // Manche Absender (z. B. Apple) stecken HTML in den Textteil: dann wie HTML behandeln.
+        if looks_like_html(&t) { html_text(&t) } else { t }
     };
     // Verschlüsselte Mails zeigen in der Liste keinen Buchstabensalat.
     if mail_parser::MimeHeaders::is_content_type(m, "multipart", "encrypted")
@@ -261,7 +263,17 @@ pub(crate) fn preview_needs_tidy(s: &str) -> bool {
 }
 
 /// Vorschau für die Liste aufräumen, auch für schon gespeicherte: wie im Leitstand nur lesbarer Text.
+/// Text, der in Wahrheit HTML ist („<html xmlns=…“, „<!DOCTYPE …“).
+pub(crate) fn looks_like_html(s: &str) -> bool {
+    let t = s.trim_start().get(..200.min(s.trim_start().len())).unwrap_or("").to_ascii_lowercase();
+    t.starts_with("<html") || t.starts_with("<!doctype") || t.starts_with("<?xml") || t.starts_with("<head") || t.starts_with("<body")
+        || (t.starts_with('<') && (t.contains("<table") || t.contains("<div") || t.contains("xmlns")))
+}
+
 pub(crate) fn tidy_preview(s: &str) -> String {
+    if looks_like_html(s) {
+        return tidy_text(&html_text(s)).split_whitespace().collect::<Vec<_>>().join(" ");
+    }
     if !preview_needs_tidy(s) {
         return s.to_string();
     }

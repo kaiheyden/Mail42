@@ -405,6 +405,8 @@ public sealed partial class HomeView : UserControl
 
     private void NewMail_Click(object sender, RoutedEventArgs e) => _ = DustAsync(NewMailButton, () => App.Window?.NewMail());
 
+    private void Bug_Click(object sender, RoutedEventArgs e) => _ = App.Window?.ReportBugAsync();
+
     private void Settings_Click(object sender, RoutedEventArgs e) => _ = DustAsync(SettingsButton, () => App.Window?.OpenSettings());
 
     // ---------- Pixelstaub ----------
@@ -685,7 +687,8 @@ public sealed partial class HomeView : UserControl
         }
         Chips.Children.Clear();
         foreach (var chip in chips) Chips.Children.Add(chip);
-        ChipRow.Visibility = Ui.Visible(chips.Count > 0 && !_editing);
+        // Kai, 6.12.2026: keine „Alles andere“-Pillen mehr unter den Kacheln, die Startseite bleibt ruhig.
+        ChipRow.Visibility = Visibility.Collapsed;
     }
 
     /// <summary>Knöpfe auf der Startseite ändern beim Überfahren nur leicht die Fläche, nicht die Schriftfarbe.</summary>
@@ -743,6 +746,37 @@ public sealed partial class HomeView : UserControl
         };
         var hint = empty ? widget.emptyText : widget.hint;
 
+        // „Neu und wichtig“ wie im Leitstand: keine große Zahl, sondern die Mails selbst, so viele wie hineinpassen.
+        if (widget.kind == "news" && !empty && !_editing && widget.size != HomeSize.Small && widget.cards.Count > 0)
+        {
+            var total = new TextBlock { Text = widget.count.ToString(), FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Ui.Brush(colors.brand), HorizontalAlignment = HorizontalAlignment.Right };
+            content.Children.Add(total);
+            var room = (widget.size == HomeSize.Large ? RowHeight * 2 + 12 - 44 : RowHeight - 36) - 30;
+            var fit = Math.Max(1, (int)(room / 29));
+            var list = new StackPanel { Margin = new Thickness(0, 28, 0, 0), Spacing = 7 };
+            foreach (var mail in widget.cards.Take(fit))
+            {
+                var row = new Grid { ColumnSpacing = 10, Height = 22 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.Children.Add(new Ellipse { Width = 6, Height = 6, Fill = Ui.Brush(colors.brand), VerticalAlignment = VerticalAlignment.Center });
+                var who = new TextBlock { Text = mail.sender, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = primary, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(who, 1);
+                row.Children.Add(who);
+                var what = new TextBlock { Text = mail.title, FontSize = 13, Foreground = soft, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(what, 2);
+                row.Children.Add(what);
+                var when = new TextBlock { Text = mail.time, FontSize = 12, Foreground = soft, VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(when, 3);
+                row.Children.Add(when);
+                list.Children.Add(row);
+            }
+            content.Children.Add(list);
+            number.Visibility = Visibility.Collapsed;
+        }
+        else
         switch (widget.size)
         {
             case HomeSize.Large:

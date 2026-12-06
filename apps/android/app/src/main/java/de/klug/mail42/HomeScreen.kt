@@ -178,7 +178,6 @@ fun HomeScreen(model: AppModel) {
             ) {
                 DustLink("Mails", Icons.Outlined.Email, strong = true) { model.openMailbox("all-inboxes") }
                 DustLink("Neue Mail", Icons.Outlined.Edit) { model.newMail() }
-                DustLink("Kalender", Icons.Outlined.CalendarMonth) { model.go(Screen.Calendar) }
             }
 
             if (model.suggestionsOn && model.suggestions.isNotEmpty()) BigThoughtSuggestions(model)

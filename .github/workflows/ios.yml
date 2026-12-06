@@ -161,7 +161,10 @@ jobs:
           status=0
           xcodebuild -project apps/ios/Mail42.xcodeproj -scheme Mail42 -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Mail42.xcarchive" \
-            DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION=$build "${auth[@]}" archive > "$RUNNER_TEMP/archive.log" 2>&1 || status=$?
+            DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION=$build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive > "$RUNNER_TEMP/archive.log" 2>&1 || status=$?
+          # Das Archiv bleibt unsigniert (eine Entwickler-Signatur bräuchte ein registriertes Gerät).
+          # Signiert wird beim Export mit dem Verteilungszertifikat, das Xcode über den API-Schlüssel selbst anlegt.
           grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)|[Ss]igning|[Pp]rovisioning" "$RUNNER_TEMP/archive.log" | sort -u | head -200 || true
           if [ $status -ne 0 ]; then tail -60 "$RUNNER_TEMP/archive.log"; rm -f "$key"; exit $status; fi
           cat > "$RUNNER_TEMP/export.plist" <<PLIST

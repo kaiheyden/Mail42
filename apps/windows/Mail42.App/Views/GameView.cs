@@ -792,7 +792,7 @@ public sealed class GameView : UserControl
             _fireQueued = false;
             _cooldown = rapid ? 0.08 : 0.17;
             var spread = Has("spread");
-            var color = rapid ? Ui.Brush("#FFC34D") : spread ? Ui.Brush("#FF5FA2") : _accent;
+            var color = rapid ? Ui.Brush("#FFC34D") : spread ? Ui.Brush("#FF5FA2") : Ui.Brush("#8FB4FF");
             var barrels = Has("cannons") ? new[] { _px - 24, _px, _px + 24 } : new[] { _px };
             foreach (var x in barrels)
             {
@@ -1116,10 +1116,10 @@ public sealed class GameView : UserControl
         _drops.Add(drop);
     }
 
-    private void AddShot(double x, double vx, Brush color)
+    private void AddShot(double x, double vx, SolidColorBrush color)
     {
-        var at = Label("@", 16, color, bold: true);
-        var shot = new Shot { El = at, W = 12, H = 18, X = x, Y = PlayerY - 26, Vx = vx };
+        var at = LaserFigure(vx, color);
+        var shot = new Shot { El = at, W = 12, H = 26, X = x, Y = PlayerY - 30, Vx = vx };
         _field.Children.Add(at);
         Place(shot);
         _shots.Add(shot);
@@ -1401,16 +1401,77 @@ public sealed class GameView : UserControl
         canvas.Children.Add(element);
     }
 
-    /// <summary>Das Postschiff: ein Briefumschlag mit Düsen.</summary>
+    /// <summary>Das eigene Schiff: schlanker Pfeil mit gepfeilten Flügeln, leuchtender Kanzel und zwei Plasmadüsen.</summary>
     private Canvas ShipFigure()
     {
+        static LinearGradientBrush Fade(bool vertical, params (double At, string Hex)[] stops)
+        {
+            var brush = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = vertical ? new Point(0, 1) : new Point(1, 0) };
+            foreach (var (at, hex) in stops) brush.GradientStops.Add(new GradientStop { Offset = at, Color = Ui.ParseColor(hex) });
+            return brush;
+        }
+        var orange = Ui.Brush("#FF9A3C");
         var canvas = new Canvas { Width = 48, Height = 34, IsHitTestVisible = false };
-        Put(canvas, new Rectangle { Width = 6, Height = 7, RadiusX = 2, RadiusY = 2, Fill = Ui.Brush("#FFB347") }, 9, 27);
-        Put(canvas, new Rectangle { Width = 6, Height = 7, RadiusX = 2, RadiusY = 2, Fill = Ui.Brush("#FFB347") }, 33, 27);
-        Put(canvas, new Rectangle { Width = 4, Height = 8, RadiusX = 1, RadiusY = 1, Fill = _accent }, 22, -3);
-        Put(canvas, new Rectangle { Width = 44, Height = 26, RadiusX = 4, RadiusY = 4, Fill = _text }, 2, 4);
-        var flap = new Polyline { Stroke = Ui.Brush("#5C7FD6"), StrokeThickness = 2, Points = new PointCollection { new Point(3, 6), new Point(24, 20), new Point(45, 6) } };
-        Put(canvas, flap, 0, 0);
+        // Plasmaflammen der zwei Düsen mit weichem Schein
+        foreach (var x in new[] { 17.0, 31.0 })
+        {
+            Put(canvas, new Ellipse { Width = 11, Height = 20, Fill = Ui.Brush("#4FA8FF", 70) }, x - 5.5, 27);
+            Put(canvas, new Polygon
+            {
+                Fill = Fade(true, (0, "#FFFFFF"), (0.45, "#7CC8FF"), (1, "#104FA8FF")),
+                Points = new PointCollection { new Point(x - 3.2, 28), new Point(x, 41), new Point(x + 3.2, 28) },
+            }, 0, 0);
+        }
+        // Flügel: weit nach hinten gepfeilt, dunkler als der Rumpf
+        Put(canvas, new Polygon
+        {
+            Fill = Fade(true, (0, "#8E9BB8"), (1, "#3B4560")),
+            Points = new PointCollection { new Point(24, 6), new Point(47, 27), new Point(44, 30), new Point(30, 25), new Point(18, 25), new Point(4, 30), new Point(1, 27) },
+        }, 0, 0);
+        // Orange Streifen an den Flügelkanten
+        Put(canvas, new Line { X1 = 8, Y1 = 25.5, X2 = 18, Y2 = 20, Stroke = orange, StrokeThickness = 1.8, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round }, 0, 0);
+        Put(canvas, new Line { X1 = 40, Y1 = 25.5, X2 = 30, Y2 = 20, Stroke = orange, StrokeThickness = 1.8, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round }, 0, 0);
+        // Rumpf: spitze Nase, hell metallisch
+        var hull = new PathFigure { StartPoint = new Point(24, -6), IsClosed = true };
+        hull.Segments.Add(new BezierSegment { Point1 = new Point(28.5, 4), Point2 = new Point(31, 16), Point3 = new Point(31, 28) });
+        hull.Segments.Add(new LineSegment { Point = new Point(17, 28) });
+        hull.Segments.Add(new BezierSegment { Point1 = new Point(17, 16), Point2 = new Point(19.5, 4), Point3 = new Point(24, -6) });
+        var shape = new PathGeometry();
+        shape.Figures.Add(hull);
+        Put(canvas, new Microsoft.UI.Xaml.Shapes.Path { Data = shape, Fill = Fade(false, (0, "#9FAAC4"), (0.5, "#F2F5FF"), (1, "#7D88A6")) }, 0, 0);
+        // Düsenringe
+        foreach (var x in new[] { 17.0, 31.0 })
+        {
+            Put(canvas, new Rectangle { Width = 7, Height = 5, RadiusX = 1.5, RadiusY = 1.5, Fill = Ui.Brush("#2A3146") }, x - 3.5, 24);
+        }
+        // Kanzel: dunkles Glas mit türkisem Leuchten
+        Put(canvas, new Ellipse { Width = 9, Height = 14, Fill = Ui.Brush("#5BE3FF", 90) }, 19.5, 3);
+        Put(canvas, new Ellipse { Width = 6, Height = 10, Fill = Fade(true, (0, "#9BF0FF"), (1, "#16324F")) }, 21, 5);
+        Put(canvas, new Ellipse { Width = 1.8, Height = 3.5, Fill = Ui.Brush("#FFFFFF", 204) }, 22.2, 6.5);
+        // Positionslichter an den Flügelspitzen
+        Put(canvas, new Ellipse { Width = 3.4, Height = 3.4, Fill = Ui.Brush("#FF4D4D") }, 0.8, 25.8);
+        Put(canvas, new Ellipse { Width = 3.4, Height = 3.4, Fill = Ui.Brush("#4DFF9A") }, 43.8, 25.8);
+        return canvas;
+    }
+
+    /// <summary>Ein Laserstrahl: heller weißer Kern, farbiger Schein, in Flugrichtung geneigt.</summary>
+    private static Canvas LaserFigure(double vx, SolidColorBrush color)
+    {
+        var canvas = new Canvas { Width = 12, Height = 26, IsHitTestVisible = false };
+        var c = color.Color;
+        Line Beam(double width, byte alpha, double from, double to) => new()
+        {
+            X1 = 6, Y1 = from, X2 = 6, Y2 = to,
+            Stroke = new SolidColorBrush(Windows.UI.Color.FromArgb(alpha, c.R, c.G, c.B)),
+            StrokeThickness = width,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+        };
+        canvas.Children.Add(Beam(11, 46, 0, 26));
+        canvas.Children.Add(Beam(6, 115, 0, 26));
+        canvas.Children.Add(Beam(3.5, 255, 0, 26));
+        canvas.Children.Add(new Line { X1 = 6, Y1 = 1.5, X2 = 6, Y2 = 23.5, Stroke = new SolidColorBrush(Microsoft.UI.Colors.White), StrokeThickness = 1.6, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round });
+        if (vx != 0) canvas.RenderTransform = new RotateTransform { CenterX = 6, CenterY = 13, Angle = Math.Atan2(vx, 540) * 180 / Math.PI };
         return canvas;
     }
 

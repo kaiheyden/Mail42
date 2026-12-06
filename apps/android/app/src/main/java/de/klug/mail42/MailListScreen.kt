@@ -1033,8 +1033,7 @@ fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
                 onPick = onPick,
                 search = d != -1L,
             )
-            return@Column
-        }
+        } else {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
             for (key in MAIN_PLACES) {
                 val item = top.firstOrNull { it.key == key } ?: continue
@@ -1074,6 +1073,7 @@ fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { model.go(Screen.AddAccount) }.padding(horizontal = 10.dp, vertical = 12.dp))
             T("Einstellungen", size = 14f, color = Color(0xFF8A8A90),
                 modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).clickable { onPick("settings") }.padding(horizontal = 10.dp, vertical = 12.dp))
+        }
         }
     }
 }

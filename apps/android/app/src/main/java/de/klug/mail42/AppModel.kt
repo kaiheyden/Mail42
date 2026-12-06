@@ -293,6 +293,13 @@ class AppModel : ViewModel() {
                 if (view == "message" && first != null) stack.add(Screen.Reader(first.id))
                 if (view == "compose") newMail()
             }
+            "ki-mails" -> {
+                // Bildschirmfoto/Fehlersuche: KI an, Startseite, dann wie Kai zu den Mails.
+                Core.call { e -> e.saveSettings(e.settings().copy(aiEnabled = true)) }
+                settings = Core.call { it.settings() }.getOrNull() ?: settings
+                refreshCleanup()
+                viewModelScope.launch { kotlinx.coroutines.delay(3000); go(Screen.Mail) }
+            }
             "aufraeumen", "aufraeumen-start" -> {
                 // Bildschirmfoto: Aufräumen mit Beispielvorschlägen (Beispielkonto, ohne echte KI).
                 Core.call { e -> e.saveSettings(e.settings().copy(aiEnabled = true)) }

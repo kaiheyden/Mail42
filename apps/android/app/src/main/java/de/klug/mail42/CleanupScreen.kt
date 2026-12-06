@@ -106,7 +106,7 @@ fun CleanupButton(model: AppModel, modifier: Modifier = Modifier) {
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BigThoughtMark(Modifier.size(26.dp), if (moving) breathe * 360f else 40f, if (moving) breathe else 0.9f)
+            BigThoughtMark(Modifier.size(26.dp), if (moving) breathe * 360f else 40f, if (moving) 0.6f + 0.4f * breathe else 0.9f)
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
                 T("Mails mit KI aufräumen", size = 15f, color = Color.White.copy(alpha = 0.94f), weight = FontWeight.SemiBold, maxLines = 1)
                 T(hint?.text ?: "Vorschläge zum Löschen und Einsortieren", size = 12.5f, color = if (hint == null) Color(0xFF8A8A90) else GlutHell, maxLines = 2)
@@ -327,7 +327,7 @@ private fun Thinking(model: AppModel) {
         Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.Black).padding(vertical = 48.dp, horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        BigThoughtMark(Modifier.size(60.dp), if (model.playful) spin else 40f, if (model.playful) breathe else 0.9f)
+        BigThoughtMark(Modifier.size(60.dp), if (model.playful) spin else 40f, if (model.playful) 0.6f + 0.4f * breathe else 0.9f)
         T("Big Thought sieht sich den Eingang an …", size = 15f, weight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(top = 16.dp))
         T("Das dauert je nach Menge einen Moment. Noch wird nichts verändert.", size = 13f, color = Color(0xFF8A8A90), modifier = Modifier.padding(top = 6.dp))
     }

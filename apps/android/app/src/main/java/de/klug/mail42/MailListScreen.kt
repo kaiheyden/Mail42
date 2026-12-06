@@ -545,8 +545,9 @@ private fun ListControls(model: AppModel, onFolders: () -> Unit) {
                 FolderButton(onFolders)
                 T("Auswählen", size = 14f, color = p.text2, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { model.marking = true }.padding(horizontal = 8.dp, vertical = 6.dp))
             }
+            Row(Modifier.padding(top = 4.dp, end = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.padding(top = 4.dp, end = 8.dp).fillMaxWidth().height(40.dp)
+                Modifier.weight(1f).height(40.dp)
                     .border(1.dp, p.separator, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -569,8 +570,67 @@ private fun ListControls(model: AppModel, onFolders: () -> Unit) {
                     Icon(Icons.Outlined.Close, "Suche leeren", tint = p.text3, modifier = Modifier.size(19.dp).clickable { model.updateSearch("") })
                 }
             }
+            CalendarPeek(model)
+            }
         }
     FilterRow(model)
+}
+
+/**
+ * Kleiner Kalenderknopf neben der Suche: zeigt, wann der nächste Termin ist (heute orange).
+ * Antippen klappt die Termine der nächsten 3 Tage auf; von dort geht es in den Termin oder den Kalender.
+ */
+@Composable
+private fun CalendarPeek(model: AppModel) {
+    val p = P
+    var open by remember { mutableStateOf(false) }
+    var agenda by remember { mutableStateOf<List<de.klug.mail42.core.AgendaDay>>(emptyList()) }
+    LaunchedEffect(model.calendarVersion) {
+        agenda = Core.call { it.calendarAgenda(3u) }.getOrDefault(emptyList())
+    }
+    val days = agenda.filter { it.events.isNotEmpty() }
+    val firstDay = days.firstOrNull()
+    val next = firstDay?.events?.firstOrNull()
+    val today = firstDay?.title == "Heute"
+    val label = when {
+        next == null -> ""
+        today -> if (next.allDay) "Heute" else next.timeLabel.substringBefore('–').trim()
+        else -> firstDay!!.title.take(6)
+    }
+    Box(Modifier.padding(start = 8.dp)) {
+        Row(
+            Modifier.height(40.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, p.separator, RoundedCornerShape(12.dp))
+                .clickable { open = true }.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.CalendarMonth, "Nächste Termine", tint = if (today) p.brand else p.text2, modifier = Modifier.size(19.dp))
+            if (label.isNotEmpty()) T(label, size = 13f, exact = true, color = if (today) p.brand else p.text2, weight = FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = p.card, modifier = Modifier.width(280.dp)) {
+            T("Nächste Termine", size = 12.5f, color = p.text3, weight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 4.dp))
+            if (days.isEmpty()) T("Keine Termine in den nächsten 3 Tagen.", size = 14f, color = p.text2, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            var count = 0
+            for (d in days) {
+                if (count >= 8) break
+                T(d.title, size = 12f, color = if (d.title == "Heute") p.brand else p.text3, weight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 2.dp))
+                for (ev in d.events) {
+                    if (count >= 8) break
+                    count++
+                    Row(
+                        Modifier.fillMaxWidth().clickable { open = false; model.go(Screen.Calendar); model.openEvent(ev) }
+                            .padding(horizontal = 16.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(hex(ev.color)))
+                        T(if (ev.allDay) "Ganztägig" else ev.timeLabel.substringBefore('–').trim(), size = 13f, color = p.text2, maxLines = 1, modifier = Modifier.padding(start = 10.dp).width(64.dp))
+                        T(ev.title.ifEmpty { "(Ohne Titel)" }, size = 14f, maxLines = 1, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+            Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(0.7.dp).background(p.separator))
+            T("Kalender öffnen", size = 14f, color = p.link, modifier = Modifier.fillMaxWidth().clickable { open = false; model.go(Screen.Calendar) }.padding(horizontal = 16.dp, vertical = 11.dp))
+        }
+    }
 }
 
 /** Ordner-Symbol statt des Worts: beim Antippen springt der Ordner auf, dann gleitet die Ordnerliste herein. */
@@ -970,10 +1030,6 @@ fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
             }
         }
         Spacer(Modifier.height(16.dp))
-        SidebarRow(
-            SidebarItem("calendar", "Kalender", SidebarIcon.FOLDER, 0u, 0u, "", ""),
-            selected = false, hasChildren = false, open = false, onToggle = {}, icon = Icons.Outlined.CalendarMonth,
-        ) { onPick("calendar") }
         SidebarRow(
             SidebarItem("account", "Konto hinzufügen", SidebarIcon.ACCOUNT, 0u, 0u, "", ""),
             selected = false, hasChildren = false, open = false, onToggle = {}, icon = Icons.Outlined.Add,

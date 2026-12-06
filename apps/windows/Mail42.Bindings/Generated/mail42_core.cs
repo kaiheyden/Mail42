@@ -4028,8 +4028,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_wait_for_mail();
-            if (checksum != 10011) {
-                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_wait_for_mail` checksum `10011`, library returned `{checksum}`");
+            if (checksum != 35763) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_wait_for_mail` checksum `35763`, library returned `{checksum}`");
             }
         }
         {
@@ -5200,7 +5200,7 @@ public interface IMailEngine {
     /// Push statt Abholen: wartet höchstens `max_seconds`, bis bei einem Konto eine neue Mail ankommt (IMAP
     /// IDLE, alle Konten gleichzeitig). `true` heißt: jetzt [`Self::sync_inbox`] aufrufen. Konten ohne IDLE
     /// oder ohne Netz melden sich nach höchstens zwei Minuten mit `true`, damit die App dort selbst nachsieht.
-    /// [`Self::stop_waiting`] beendet das Warten nach spätestens 20 Sekunden.
+    /// [`Self::stop_waiting`] beendet das Warten nach spätestens 10 Sekunden.
     /// </summary>
     bool WaitForMail(uint @maxSeconds);
     /// <summary>
@@ -7556,7 +7556,7 @@ public class MailEngine : IMailEngine, IDisposable {
     /// Push statt Abholen: wartet höchstens `max_seconds`, bis bei einem Konto eine neue Mail ankommt (IMAP
     /// IDLE, alle Konten gleichzeitig). `true` heißt: jetzt [`Self::sync_inbox`] aufrufen. Konten ohne IDLE
     /// oder ohne Netz melden sich nach höchstens zwei Minuten mit `true`, damit die App dort selbst nachsieht.
-    /// [`Self::stop_waiting`] beendet das Warten nach spätestens 20 Sekunden.
+    /// [`Self::stop_waiting`] beendet das Warten nach spätestens 10 Sekunden.
     /// </summary>
     public bool WaitForMail(uint @maxSeconds) {
         return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(

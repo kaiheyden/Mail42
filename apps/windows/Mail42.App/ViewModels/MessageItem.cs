@@ -43,7 +43,18 @@ public sealed class MessageItem : INotifyPropertyChanged
     public string Sender => Row.sender;
     public string Initials => Row.initials;
     public string Subject => Row.subject;
-    public string Preview => Row.preview;
+    /// <summary>Die Vorschau; hat die KI die Mail eingeordnet (Liste mit KI vereinfachen), steht stattdessen ihre kurze Zeile da.</summary>
+    public string Preview => _aiLine.Length > 0 ? _aiLine : Row.preview;
+
+    private string _aiLine = string.Empty;
+
+    public void SetAiLine(string text)
+    {
+        if (_aiLine == text) return;
+        _aiLine = text;
+        OnChanged(nameof(Preview));
+        OnChanged(nameof(InlinePreview));
+    }
     public string Date => Row.dateLabel;
     public SolidColorBrush AvatarBrush { get; }
     public List<CategoryChip> Categories { get; }
@@ -248,13 +259,34 @@ public sealed record CategoryChip(string Name, SolidColorBrush Background, Solid
 /// <summary>Gruppe in der Nachrichtenliste mit Zwischenüberschrift („Heute“, „Braucht dich“ …).</summary>
 public sealed class MessageGroup : List<MessageItem>
 {
-    public MessageGroup(string key)
+    /// <param name="key">Abschnitt; Wochen kommen als „W:2026-48|Diese Woche“.</param>
+    /// <param name="count">So viele Mails gehören zur Woche (auch wenn sie eingeklappt ist).</param>
+    public MessageGroup(string key, int count = 0, bool closed = false)
     {
         Key = key;
-        Title = key.ToUpperInvariant();
+        if (key.StartsWith("W:") && key.Contains('|'))
+        {
+            WeekKey = key[2..key.IndexOf('|')];
+            Title = key[(key.IndexOf('|') + 1)..];
+            Foldable = Title != "Diese Woche";
+            Closed = closed && Foldable;
+            CountText = Closed ? count.ToString() : string.Empty;
+        }
+        else
+        {
+            Title = key.ToUpperInvariant();
+        }
     }
 
     public string Key { get; }
     public string Title { get; }
+    /// <summary>Leer, wenn die Gruppe keine Woche ist.</summary>
+    public string WeekKey { get; } = string.Empty;
+    public bool Foldable { get; }
+    public bool Closed { get; }
+    public string CountText { get; } = string.Empty;
+    public string Chevron => Closed ? "\uE76C" : "\uE70D";
+    public Microsoft.UI.Xaml.Visibility ChevronVisibility => Foldable ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+    public string HeaderName => WeekKey.Length > 0 ? "Woche: " + Title : Title;
     public Microsoft.UI.Xaml.Visibility TitleVisibility => Title.Length > 0 ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
 }

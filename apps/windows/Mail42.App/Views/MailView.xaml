@@ -173,7 +173,7 @@
                     </ItemsPanelTemplate>
                 </ListView.ItemsPanel>
                 <ListView.GroupStyle>
-                    <GroupStyle HidesIfEmpty="True">
+                    <GroupStyle HidesIfEmpty="False">
                         <GroupStyle.HeaderContainerStyle>
                             <Style TargetType="ListViewHeaderItem">
                                 <Setter Property="MinHeight" Value="0" />
@@ -191,8 +191,22 @@
                         </GroupStyle.HeaderContainerStyle>
                         <GroupStyle.HeaderTemplate>
                             <DataTemplate x:DataType="vm:MessageGroup">
-                                <TextBlock Margin="10,12,10,4" CharacterSpacing="40" FontSize="11" FontWeight="SemiBold"
-                                           Foreground="{ThemeResource M42TextTertiary}" Text="{x:Bind Title}" Visibility="{x:Bind TitleVisibility}" />
+                                <!-- Leise Überschrift; ältere Wochen lassen sich mit einem Klick ein- und ausklappen (MailView.xaml.cs). -->
+                                <Button Padding="16,12,12,5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{x:Bind HeaderName}"
+                                        Background="Transparent" BorderThickness="0" Click="WeekHeader_Click" IsHitTestVisible="{x:Bind Foldable}" IsTabStop="False"
+                                        Tag="{x:Bind WeekKey}" Visibility="{x:Bind TitleVisibility}">
+                                    <Grid ColumnSpacing="6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock FontSize="12" FontWeight="Medium" Foreground="{ThemeResource M42TextTertiary}" Text="{x:Bind Title}" />
+                                        <TextBlock Grid.Column="1" FontSize="12" Foreground="{ThemeResource M42TextTertiary}" Text="{x:Bind CountText}" />
+                                        <FontIcon Grid.Column="2" FontSize="10" Foreground="{ThemeResource M42TextTertiary}" Glyph="{x:Bind Chevron}"
+                                                  Visibility="{x:Bind ChevronVisibility}" />
+                                    </Grid>
+                                </Button>
                             </DataTemplate>
                         </GroupStyle.HeaderTemplate>
                     </GroupStyle>
@@ -294,7 +308,7 @@
                                     <Run Text="{x:Bind Subject}" /><Run FontSize="12.5" FontWeight="Normal" Foreground="{ThemeResource M42TextSecondary}" Text="{x:Bind InlinePreview, Mode=OneWay}" />
                                 </TextBlock>
                                 <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" LineHeight="17.5"
-                                           MaxLines="{x:Bind PreviewLines, Mode=OneWay}" Text="{x:Bind Preview}" TextTrimming="CharacterEllipsis"
+                                           MaxLines="{x:Bind PreviewLines, Mode=OneWay}" Text="{x:Bind Preview, Mode=OneWay}" TextTrimming="CharacterEllipsis"
                                            TextWrapping="Wrap" Visibility="{x:Bind PreviewVisibility, Mode=OneWay}" />
                                 <ItemsControl Margin="0,3,0,0" ItemsSource="{x:Bind Categories}" Visibility="{x:Bind CategoriesVisibility, Mode=OneWay}">
                                     <ItemsControl.ItemsPanel>

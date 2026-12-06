@@ -1795,6 +1795,16 @@ try {
         try {
             $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "Anna Schmidt*" } | Select-Object -First 1 } 10) "Mit KI steht die Mail von Anna Schmidt nicht mehr in der Liste"
             Open-Row $row | Out-Null
+            # Aufbereitete Fassung: liegt über der Mail, ein Klick auf die leise Zeile zeigt das Original und wieder zurück.
+            $tidy = Need (Wait-For { $t = Find-One (ById "TidyToggle") $script:Main; if ($t -and (Name-Of $t) -like "Aufbereitet*") { $t } } 15) "Mit KI erscheint die aufbereitete Fassung nicht"
+            Need (Find-One (ById "TidyText") $script:Main) "In der aufbereiteten Fassung fehlt der Text" | Out-Null
+            Start-Sleep -Milliseconds 400
+            Save-Shot "mail-aufbereitet.png"
+            Click $tidy
+            Need (Wait-For { $t = Find-One (ById "TidyToggle") $script:Main; if ($t -and (Name-Of $t) -like "Original*") { $t } } 8) "Ein Klick auf 'Original zeigen' wechselt nicht zum Original" | Out-Null
+            if (Find-One (ById "TidyText") $script:Main) { throw "Im Original steht noch die aufbereitete Fassung" }
+            Click (Find-One (ById "TidyToggle") $script:Main)
+            Need (Wait-For { Find-One (ById "TidyText") $script:Main } 8) "Zurück zur aufbereiteten Fassung geht nicht" | Out-Null
             Ai-Menu "Mail zusammenfassen"
             Need (Wait-For { $t = Find-One (ById "AiText") $script:Main; if ($t -and (Name-Of $t) -like "*Anna Schmidt*") { $t } } 15) "Die Zusammenfassung erscheint nicht" | Out-Null
             Need (Find-One (ById "AiSource") $script:Main) "Unter der Zusammenfassung fehlt, woher sie kommt" | Out-Null
@@ -2414,7 +2424,11 @@ try {
         Save-Shot "kalender-knopf.png"
         Activate $open
         Need (Wait-For { Find-One (ById "CalendarModeWeek") $script:Main } 10) "'Kalender öffnen' öffnet den Kalender nicht" | Out-Null
+        # Auf der Startseite steht der kleine Knopf nicht: Dort gibt es die große Kalenderkachel.
+        Open-Nav "home"
+        Need (Wait-For { if (-not (Find-One (ById "CalendarPeek") $script:Main)) { $true } } 8) "Auf der Startseite steht der kleine Kalender-Knopf" | Out-Null
         Open-Nav "all-inboxes"
+        Need (Wait-For { Find-One (ById "CalendarPeek") $script:Main } 8) "Zurück in der Mailliste fehlt der Kalender-Knopf" | Out-Null
     }
 
     Test "Server-Einstellungen eines Kontos öffnen" {

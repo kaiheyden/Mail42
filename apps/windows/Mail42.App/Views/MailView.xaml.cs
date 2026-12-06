@@ -57,6 +57,9 @@ public sealed partial class MailView : UserControl
         FocusToggle.IsChecked = AppCore.Engine.UiState("focus") != "0";
         MessageItem.Compact = ThemeService.Settings.density == Density.Compact;
         MessageItem.Medium = ThemeService.Settings.density == Density.Medium;
+        WeekGroups = AppCore.Engine.UiState("week_groups") != "0";
+        AiList = AppCore.Engine.UiState("ai_list") != "0";
+        if (ClosedWeeks.Count == 0) ClosedWeeks.AddRange(AppCore.Engine.UiState("weeks_closed").Split(',', StringSplitOptions.RemoveEmptyEntries));
         MessageItem.PreviewLineCount = int.TryParse(AppCore.Engine.UiState("preview_lines"), out var lines) && lines is >= 0 and <= 3 ? lines : 1;
         (MessageItem.PreviewLineCount switch { 0 => Preview0, 2 => Preview2, 3 => Preview3, _ => Preview1 }).IsChecked = true;
         // Auch dann mithören, wenn die Zeile den Druck schon selbst verarbeitet hat.
@@ -165,7 +168,11 @@ public sealed partial class MailView : UserControl
     /// (<paramref name="selectMessage"/>) oder die Auswahl soll ersetzt werden.
     /// </summary>
     /// <summary>Die KI wurde ein- oder ausgeschaltet: die Helfer an der offenen Mail anpassen.</summary>
-    public void RefreshSmart() => Reader.RefreshSmart();
+    public void RefreshSmart()
+    {
+        Reader.RefreshSmart();
+        _ = LoadAiLinesAsync();
+    }
 
     public async Task RefreshAsync(long selectMessage = 0, bool replaceSelection = false, bool rebuild = false)
     {
@@ -235,8 +242,10 @@ public sealed partial class MailView : UserControl
         {
             // Angeheftete bleiben oben, darunter alles nach Datum.
             _items = _items.OrderByDescending(i => i.Pinned).ThenByDescending(i => i.Row.timestamp).ToList();
-            // Ohne Überschriften wie im Leitstand: Die orange Nadel zeigt, was angeheftet ist, das Datum steht in der Zeile.
-            section = _ => string.Empty;
+            // Leise Wochen-Überschriften wie im Leitstand (abschaltbar): Angeheftete stehen ohne Überschrift oben,
+            // die orange Nadel zeigt sie. Ohne Wochen gibt es gar keine Überschriften, das Datum steht in der Zeile.
+            if (WeekGroups) section = i => i.Pinned ? string.Empty : WeekSection(i.Row.timestamp);
+            else section = _ => string.Empty;
         }
         switch (_sort)
         {
@@ -261,16 +270,24 @@ public sealed partial class MailView : UserControl
             foreach (var item in _all) item.SetThread(0, false);
         }
         var groups = new List<MessageGroup>();
+        var perSection = _items.GroupBy(section).ToDictionary(g => g.Key, g => g.Count());
+        var shown = new List<MessageItem>();
         foreach (var item in _items)
         {
             var key = section(item);
             if (groups.Count == 0 || groups[^1].Key != key)
             {
-                groups.Add(new MessageGroup(key));
+                var week = key.StartsWith("W:") && key.Contains('|') ? key[2..key.IndexOf('|')] : string.Empty;
+                groups.Add(new MessageGroup(key, perSection[key], week.Length > 0 && ClosedWeeks.Contains(week)));
             }
+            // Eingeklappte Woche: Nur die Überschrift bleibt stehen.
+            if (groups[^1].Closed) continue;
             groups[^1].Add(item);
+            shown.Add(item);
         }
+        _items = shown;
         PreloadSoon();
+        _ = LoadAiLinesAsync();
         _restoring = true;
         try
         {
@@ -289,8 +306,98 @@ public sealed partial class MailView : UserControl
             : _filter == "unread" ? "Alles gelesen"
             : _filter == "important" ? "Nichts Wichtiges"
             : "Keine Nachrichten";
-        EmptyLabel.Visibility = Ui.Visible(_items.Count == 0);
+        EmptyLabel.Visibility = Ui.Visible(groups.Count == 0);
         SelectIds(keep);
+    }
+
+    /// <summary>Mailliste nach Wochen gruppieren (UiState „week_groups“, Standard an; auf allen Plattformen gleich).</summary>
+    public static bool WeekGroups { get; set; } = true;
+
+    /// <summary>Eingeklappte Wochen (Schlüssel wie „2026-47“), gemerkt in UiState „weeks_closed“.</summary>
+    private static readonly List<string> ClosedWeeks = new();
+
+    /// <summary>„W:2026-48|Diese Woche“: Schlüssel der Woche (ISO) und die leise Überschrift dazu.</summary>
+    private static string WeekSection(long timestamp)
+    {
+        var day = DateTimeOffset.FromUnixTimeSeconds(timestamp).LocalDateTime.Date;
+        var monday = day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
+        var today = DateTime.Today;
+        var thisMonday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+        var number = System.Globalization.ISOWeek.GetWeekOfYear(day);
+        var key = $"{System.Globalization.ISOWeek.GetYear(day)}-{number}";
+        var weeksAgo = (int)Math.Round((thisMonday - monday).TotalDays / 7);
+        string label;
+        if (weeksAgo <= 0) label = "Diese Woche";
+        else if (weeksAgo == 1) label = "Letzte Woche";
+        else
+        {
+            var german = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+            var sunday = monday.AddDays(6);
+            var from = monday.Month == sunday.Month ? $"{monday.Day}." : monday.ToString("d. MMM", german);
+            label = $"KW {number} · {from}–{sunday.ToString("d. MMM", german)}" + (monday.Year != today.Year ? " " + monday.Year : string.Empty);
+        }
+        return $"W:{key}|{label}";
+    }
+
+    private void WeekHeader_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string week } || week.Length == 0) return;
+        if (!ClosedWeeks.Remove(week)) ClosedWeeks.Add(week);
+        while (ClosedWeeks.Count > 60) ClosedWeeks.RemoveAt(0);
+        var value = string.Join(",", ClosedWeeks);
+        _ = AppCore.Run(en => en.SetUiState("weeks_closed", value));
+        ShowItems(Selected.Select(i => i.Id).ToHashSet());
+    }
+
+    /// <summary>Liste mit KI vereinfachen (UiState „ai_list“, Standard an, Schalter in den Pro-Einstellungen).</summary>
+    public static bool AiList { get; set; } = true;
+
+    private int _aiLinesVersion;
+
+    /// <summary>
+    /// Statt der Vorschau eine kurze Einordnung der KI, wie im Leitstand. Gemerkte Zeilen kommen sofort; für die
+    /// obersten Mails ohne Zeile fragt der Kern die KI in wenigen Sammelaufrufen. Ohne KI bleibt die Vorschau.
+    /// </summary>
+    private async Task LoadAiLinesAsync()
+    {
+        var version = ++_aiLinesVersion;
+        try
+        {
+            if (!AiList || !ThemeService.Settings.aiEnabled)
+            {
+                foreach (var item in _all) item.SetAiLine(string.Empty);
+                return;
+            }
+            var top = _items.Take(60).ToList();
+            if (top.Count == 0) return;
+            var byId = top.ToDictionary(i => i.Id);
+            void Apply(List<ListLine> lines)
+            {
+                foreach (var line in lines)
+                {
+                    if (byId.TryGetValue(line.id, out var item)) item.SetAiLine(line.text);
+                }
+            }
+            var ids = top.Select(i => i.Id).ToList();
+            var known = await AppCore.Run(en => en.AiListLines(ids, false));
+            if (version != _aiLinesVersion) return;
+            Apply(known);
+            var have = known.Select(l => l.id).ToHashSet();
+            var missing = ids.Where(id => !have.Contains(id)).ToList();
+            for (var round = 0; round < 3 && missing.Count > 0; round++)
+            {
+                var batch = missing.Take(20).ToList();
+                missing = missing.Skip(20).ToList();
+                var got = await AppCore.Run(en => en.AiListLines(batch, true));
+                if (version != _aiLinesVersion) return;
+                if (got.Count == 0) break;
+                Apply(got);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write("KI-Zeilen der Liste: " + ex.Message);
+        }
     }
 
     private static readonly HashSet<string> FocusSections = new() { "Wichtig", "Newsletter und Werbung", "Braucht dich", "Alles andere" };

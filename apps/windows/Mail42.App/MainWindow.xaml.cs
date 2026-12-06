@@ -744,6 +744,8 @@ public sealed partial class MainWindow : Window
             var show = accounts.Count > 0 && _currentKey is not ("home" or "welcome");
             AccountHost.Visibility = Ui.Visible(show);
             WordmarkHost.Visibility = Ui.Visible(!show);
+            // Kai, 6.12.2026: Der kleine Kalender-Knopf gehört nur zur Mailliste. Die Startseite hat die große Kalenderkachel.
+            CalendarPeekButton.Visibility = Ui.Visible(_currentKey is not ("home" or "welcome" or "settings" or "calendar"));
             if (!show && _accountPanelOpen) SetAccountPanel(false);
             AccountSwitchLabel.Visibility = Ui.Visible(_accountPanelOpen);
             ShowCompany();

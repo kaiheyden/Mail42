@@ -188,6 +188,9 @@
             </ScrollViewer>
 
             <StackPanel Grid.Row="2" Margin="48,0,48,10" Spacing="8">
+                <!-- Leise Zeile über der Mail: von der KI aufbereitet oder Original, ein Klick wechselt (ReaderView.xaml.cs). -->
+                <HyperlinkButton x:Name="TidyToggle" Padding="0,2,6,2" AutomationProperties.AutomationId="TidyToggle" Click="TidyToggle_Click"
+                                 FontSize="12.5" Foreground="{ThemeResource M42TextTertiary}" Visibility="Collapsed" />
                 <!-- „Worum geht's“: der Verlauf in einem Satz, nur wenn die KI von selbst mitlesen darf (ReaderView.xaml.cs). -->
                 <Border x:Name="GistBar" Padding="12,9,12,9" AutomationProperties.AutomationId="GistBar" Background="{ThemeResource M42AiBackground}" CornerRadius="12" Visibility="Collapsed">
                     <Grid ColumnSpacing="8">
@@ -238,6 +241,19 @@
                 </StackPanel>
                 <StackPanel x:Name="ReplyOptionList" Orientation="Horizontal" Spacing="8" />
             </StackPanel>
+
+            <!-- KI-aufbereitete Fassung: ein Satz zur Einordnung, darunter der eigentliche Text ohne Ballast. Liegt über der Webansicht. -->
+            <ScrollViewer x:Name="TidyView" Grid.Row="3" AutomationProperties.AutomationId="TidyView" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel MaxWidth="760" Margin="48,4,48,28" HorizontalAlignment="Left" Spacing="16">
+                    <Border x:Name="TidyGistBox" Padding="14,11,14,12" Background="{ThemeResource M42AiBackground}" CornerRadius="12">
+                        <TextBlock x:Name="TidyGist" AutomationProperties.AutomationId="TidyGist" FontSize="14" Foreground="{ThemeResource M42TextPrimary}"
+                                   IsTextSelectionEnabled="True" LineHeight="20" TextWrapping="Wrap" />
+                    </Border>
+                    <TextBlock x:Name="TidyText" AutomationProperties.AutomationId="TidyText" FontSize="15" Foreground="{ThemeResource M42TextPrimary}"
+                               IsTextSelectionEnabled="True" LineHeight="23" TextWrapping="Wrap" />
+                    <TextBlock x:Name="TidyNote" FontSize="12" Foreground="{ThemeResource M42TextTertiary}" TextWrapping="Wrap" />
+                </StackPanel>
+            </ScrollViewer>
 
             <WebView2 x:Name="Web" Grid.Row="3" Margin="20,0,0,0" />
 

@@ -249,7 +249,7 @@ public sealed partial class ReaderView : UserControl
             if (version != _version) return;
             var theme = ThemeService.For(dark ? ElementTheme.Dark : ElementTheme.Light);
             Web.DefaultBackgroundColor = Ui.ParseColor(theme.colors.background);
-            Web.Visibility = Visibility.Visible;
+            Web.Visibility = _tidy != null && !_tidyOriginal && _shownId == detail.id ? Visibility.Collapsed : Visibility.Visible;
             if (_shownId != detail.id) _original = false;
             var clean = detail.cleanDocument.Length > 0;
             OriginalButton.Visibility = Ui.Visible(clean);
@@ -803,6 +803,9 @@ public sealed partial class ReaderView : UserControl
         GistBar.Visibility = Visibility.Collapsed;
         ReplyOptionList.Children.Clear();
         ReplyOptions.Visibility = Visibility.Collapsed;
+        _tidy = null;
+        _tidyOriginal = false;
+        ShowTidy();
         try
         {
             if (!ThemeService.Settings.aiEnabled) return;
@@ -811,6 +814,28 @@ public sealed partial class ReaderView : UserControl
             ReplyOptions.Visibility = Visibility.Visible;
             if (auto) _ = LoadReplyOptionsAsync(detail.id);
             else ReplyOptionList.Children.Add(Pill("Vorschläge holen", "ReplyOptionsLoad", () => _ = LoadReplyOptionsAsync(detail.id)));
+            // KI-aufbereitete Fassung (in Pro abschaltbar): ein Aufruf pro Mail, der Kern merkt sie sich.
+            // Geht es nicht, bleibt die normale Ansicht.
+            if (await AppCore.Run(e => e.UiState("ai_tidy")) != "0")
+            {
+                if (_detail?.id != detail.id) return;
+                TidyToggle.Content = "Wird aufbereitet …";
+                TidyToggle.IsEnabled = false;
+                TidyToggle.Visibility = Visibility.Visible;
+                AiTidy? tidy = null;
+                try
+                {
+                    tidy = await AppCore.Run(e => e.AiTidy(detail.id));
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("Aufbereiten: " + ex.Message);
+                }
+                if (_detail?.id != detail.id) return;
+                _tidy = tidy != null && !string.IsNullOrWhiteSpace(tidy.text) ? tidy : null;
+                ShowTidy();
+                if (_tidy != null) return; // die Einordnung steht schon über dem Text
+            }
             if (auto && detail.cleanDocument.Length > 0)
             {
                 var gist = await AppCore.Run(e => e.AiGist(detail.id));
@@ -876,6 +901,41 @@ public sealed partial class ReaderView : UserControl
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(pill, automationId);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pill, text);
         return pill;
+    }
+
+    private AiTidy? _tidy;
+    private bool _tidyOriginal;
+
+    /// <summary>Aufbereitete Fassung über die Webansicht legen oder wieder das Original zeigen.</summary>
+    private void ShowTidy()
+    {
+        var tidy = _tidy;
+        if (tidy == null)
+        {
+            TidyView.Visibility = Visibility.Collapsed;
+            TidyToggle.Visibility = Visibility.Collapsed;
+            if (_detail != null) Web.Visibility = Visibility.Visible;
+            return;
+        }
+        var show = !_tidyOriginal;
+        TidyGist.Text = tidy.gist.Trim();
+        TidyGistBox.Visibility = Ui.Visible(tidy.gist.Trim().Length > 0);
+        TidyText.Text = tidy.text;
+        TidyNote.Text = tidy.note;
+        TidyNote.Visibility = Ui.Visible(tidy.note.Length > 0);
+        TidyView.Visibility = Ui.Visible(show);
+        Web.Visibility = Ui.Visible(!show);
+        TidyToggle.Content = show ? "Aufbereitet · Original zeigen" : "Original · Aufbereitet zeigen";
+        TidyToggle.IsEnabled = true;
+        TidyToggle.Visibility = Visibility.Visible;
+        if (show) Ui.FadeIn(TidyView, 180);
+    }
+
+    private void TidyToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (_tidy == null) return;
+        _tidyOriginal = !_tidyOriginal;
+        ShowTidy();
     }
 
     /// <summary>Antwortketten aufgeräumt oder im Original zeigen.</summary>

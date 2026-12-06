@@ -120,6 +120,8 @@ jobs:
           shot ordner 6 --view=drawer --theme=light --no-intro
           shot mail 8 --view=message --theme=light --no-intro
           shot mail-dunkel 8 --view=message --theme=dark --no-intro
+          shot liste-ki 8 --view=liste-ki --theme=light --no-intro
+          shot aufbereitet 8 --view=aufbereitet --theme=light --no-intro
           shot schreiben 6 --view=compose --theme=light --no-intro
           shot einstellungen 6 --view=settings --theme=light --no-intro
           shot konto 6 --view=account --theme=light --no-intro

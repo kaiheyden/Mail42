@@ -31,24 +31,7 @@ struct HomeView: View {
                         .padding(.vertical, 12)
                         if model.suggestionsOn && !model.suggestions.isEmpty { suggestions }
                         tiles(home)
-                        if !home.chips.isEmpty && !editing {
-                            Caps("Alles andere").padding(.top, 10).padding(.bottom, 8)
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 8) {
-                                    ForEach(home.chips, id: \.mailboxKey) { c in
-                                        Button { model.openMailbox(c.mailboxKey) } label: {
-                                            HStack(spacing: 0) {
-                                                T(c.title, size: 13.5, weight: .semibold)
-                                                T("  \(c.count)", size: 13.5, color: p.text2)
-                                            }
-                                            .padding(.horizontal, 14).frame(height: 34)
-                                            .overlay(Capsule().stroke(p.separator, lineWidth: 1))
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                }
-                            }
-                        }
+                        // Die „Alles andere“-Pillen sind weg (Kai).
                         if !home.note.isEmpty {
                             T(home.note, size: 11.5, color: p.text3).padding(.top, 18).padding(.bottom, 24)
                         }
@@ -114,10 +97,11 @@ struct HomeView: View {
     private func tiles(_ home: HomeScreen) -> some View {
         let rows = Self.layout(home.widgets)
         VStack(spacing: 10) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+            ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                 HStack(spacing: 10) {
                     ForEach(row, id: \.kind) { w in
-                        HomeTileView(widget: w, editing: editing,
+                        // Die letzte Reihe etwas höher, damit die Seite unten ruhig abschließt (Kai). Nicht beim Bearbeiten.
+                        HomeTileView(widget: w, editing: editing, extra: !editing && i == rows.count - 1 ? 44 : 0,
                                      onRemove: { save(home.widgets.filter { $0.kind != w.kind }) },
                                      onResize: {
                                          save(home.widgets.map { x in
@@ -185,6 +169,7 @@ struct HomeView: View {
 struct HomeTileView: View {
     let widget: HomeWidget
     let editing: Bool
+    var extra: CGFloat = 0
     let onRemove: () -> Void
     let onResize: () -> Void
     @EnvironmentObject private var model: AppModel
@@ -238,7 +223,7 @@ struct HomeTileView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: large ? 210 : 128)
+        .frame(height: (large ? 210 : 128) + extra)
         .clipShape(RoundedRectangle(cornerRadius: p.tileRadius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: p.tileRadius, style: .continuous)
             .stroke(editing ? p.brand.opacity(0.45) : p.separator, lineWidth: 1))
@@ -258,7 +243,13 @@ private struct NewsTile: View {
     @Environment(\.palette) private var p
 
     var body: some View {
-        let rows = widget.size == .large ? 4 : 2
+        GeometryReader { geo in
+            // So viele Zeilen, wie in die Kachel passen (Kai: bis unten gefüllt).
+            content(rows: max(1, Int((geo.size.height - 18 - 24) / 38)))
+        }
+    }
+
+    private func content(rows: Int) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Caps("Neu & wichtig").frame(height: 24)
             if widget.cards.isEmpty {

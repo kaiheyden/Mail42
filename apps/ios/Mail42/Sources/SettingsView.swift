@@ -190,6 +190,9 @@ private struct ListSettings: View {
                 SettingsChoice(title: "Vorschau", options: [("1 Zeile", 1), ("2 Zeilen", 2)],
                                value: app.previewLines) { app.changePreviewLines($0) }
                 Divide()
+                SettingsToggle(title: "Nach Wochen gruppieren", note: "Ältere Wochen lassen sich einklappen",
+                               isOn: app.weekGroups) { app.changeWeekGroups($0) }
+                Divide()
                 SettingsToggle(title: "Adressen im Mailkopf", note: "Sonst nur Namen; ein Tipp auf den Absender zeigt sie",
                                isOn: app.showAddresses) { app.changeShowAddresses($0) }
             }
@@ -295,6 +298,12 @@ private struct AiSettings: View {
                     Divide()
                     SettingsToggle(title: "KI liest von selbst mit", note: "„Worum geht's“ und Antwortbausteine ohne Tipp",
                                    isOn: app.aiAuto) { app.changeAiAuto($0) }
+                    Divide()
+                    SettingsToggle(title: "Liste mit KI vereinfachen", note: "Kurze Einordnung statt der Vorschau",
+                                   isOn: app.aiList) { app.changeAiList($0) }
+                    Divide()
+                    SettingsToggle(title: "Mails aufbereitet anzeigen", note: "Ohne Werbung und Fußzeilen, „Original“ zeigt alles",
+                                   isOn: app.aiTidy) { app.changeAiTidy($0) }
                     Divide()
                     SettingsToggle(title: "Big Thought schlägt vor", note: "Hinweise aus Mails und Kalender auf der Übersicht",
                                    isOn: app.suggestionsOn) { app.changeSuggestionsOn($0) }

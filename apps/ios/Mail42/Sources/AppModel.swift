@@ -146,9 +146,104 @@ final class AppModel: ObservableObject {
                 return c
             }
         }
+        // Nach Wochen (Kai): leise Überschriften, ältere Wochen lassen sich einklappen.
+        if weekGroups && f != .focus && f != .other && mailboxKey != "smart:snoozed" {
+            sorted = sorted.sorted { $0.timestamp > $1.timestamp }.map { r in
+                var c = r
+                if !r.pinned { c.section = Self.weekSection(r.timestamp) }
+                return c
+            }
+        }
         if !sorted.contains(where: \.pinned) { return sorted }
         let pinned = sorted.filter(\.pinned).map { r -> MessageRow in var c = r; c.section = "Angeheftet"; return c }
         return pinned + sorted.filter { !$0.pinned }
+    }
+
+    /// „W:2026-48|Diese Woche“: Schlüssel der Woche (ISO) und die leise Überschrift dazu.
+    static func weekSection(_ ts: Int64) -> String {
+        var cal = Calendar(identifier: .iso8601)
+        cal.timeZone = .current
+        let date = Date(timeIntervalSince1970: TimeInterval(ts))
+        let monday = cal.dateInterval(of: .weekOfYear, for: date)?.start ?? date
+        let thisMonday = cal.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+        let week = cal.component(.weekOfYear, from: date)
+        let key = "\(cal.component(.yearForWeekOfYear, from: date))-\(week)"
+        let ago = cal.dateComponents([.weekOfYear], from: monday, to: thisMonday).weekOfYear ?? 0
+        let label: String
+        if ago <= 0 { label = "Diese Woche" }
+        else if ago == 1 { label = "Letzte Woche" }
+        else {
+            let sunday = cal.date(byAdding: .day, value: 6, to: monday) ?? monday
+            let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = "d. MMM"
+            let sameMonth = cal.component(.month, from: monday) == cal.component(.month, from: sunday)
+            let from = sameMonth ? "\(cal.component(.day, from: monday))." : f.string(from: monday)
+            let year = cal.component(.year, from: monday)
+            label = "KW \(week) · \(from)–\(f.string(from: sunday))" + (year != cal.component(.year, from: Date()) ? " \(year)" : "")
+        }
+        return "W:\(key)|\(label)"
+    }
+
+    /// Mailliste nach Wochen gruppieren (UiState „week_groups“, Standard an).
+    @Published private(set) var weekGroups = true
+    /// Eingeklappte Wochen (Schlüssel wie „2026-47“), gemerkt in UiState „weeks_closed“.
+    @Published private(set) var closedWeeks: [String] = []
+
+    func changeWeekGroups(_ on: Bool) {
+        weekGroups = on
+        Task { await AppCore.quiet("Wochen") { try $0.setUiState(key: "week_groups", value: on ? "1" : "0") } }
+    }
+
+    func toggleWeek(_ key: String) {
+        withAnimation(Motion.spec) {
+            if let i = closedWeeks.firstIndex(of: key) { closedWeeks.remove(at: i) } else { closedWeeks.append(key) }
+        }
+        let v = closedWeeks.suffix(60).joined(separator: ",")
+        Task { await AppCore.quiet("Wochen") { try $0.setUiState(key: "weeks_closed", value: v) } }
+    }
+
+    // ---------------------------------------------------------------- KI in Liste und Lesen
+
+    /// Mailliste mit KI vereinfacht (Kai): statt der Vorschau eine kurze Einordnung. In Pro abschaltbar.
+    @Published private(set) var aiList = true
+    @Published private(set) var aiLines: [Int64: String] = [:]
+    /// Mails beim Öffnen von der KI aufbereitet zeigen („Original“ zeigt sie unverändert).
+    @Published private(set) var aiTidy = true
+    private var aiLinesTask: Task<Void, Never>?
+
+    func listLine(_ row: MessageRow) -> String {
+        (aiList && (settings?.aiEnabled ?? false) ? aiLines[row.id] : nil) ?? row.preview
+    }
+
+    func changeAiList(_ on: Bool) {
+        aiList = on
+        Task { await AppCore.quiet("KI") { try $0.setUiState(key: "ai_list", value: on ? "1" : "0") } }
+        if on { loadAiLines() }
+    }
+
+    func changeAiTidy(_ on: Bool) {
+        aiTidy = on
+        Task { await AppCore.quiet("KI") { try $0.setUiState(key: "ai_tidy", value: on ? "1" : "0") } }
+    }
+
+    /// Gemerkte KI-Zeilen sofort, fehlende für die obersten Mails im Hintergrund (je 20 in einem Aufruf).
+    func loadAiLines() {
+        guard aiList, settings?.aiEnabled == true else { return }
+        aiLinesTask?.cancel()
+        let ids = allRows.prefix(300).map(\.id)
+        aiLinesTask = Task {
+            if let l = await AppCore.quiet("KI-Zeilen", { try $0.aiListLines(ids: Array(ids), fetchMissing: false) }) {
+                for x in l { aiLines[x.id] = x.text }
+            }
+            let missing = ids.prefix(60).filter { aiLines[$0] == nil }
+            var start = 0
+            while start < missing.count, !Task.isCancelled {
+                let batch = Array(missing[start..<min(start + 20, missing.count)])
+                start += 20
+                guard let got = await AppCore.quiet("KI-Zeilen", { try $0.aiListLines(ids: batch, fetchMissing: true) }),
+                      !got.isEmpty else { break }
+                for x in got { aiLines[x.id] = x.text }
+            }
+        }
     }
 
     static func dateGroup(_ ts: Int64) -> String {
@@ -212,6 +307,10 @@ final class AppModel: ObservableObject {
             swipeLeft = e.uiState(key: "swipe_left").isEmpty ? "delete" : e.uiState(key: "swipe_left")
             chips = e.listChips()
             aiAuto = e.aiAuto()
+            weekGroups = e.uiState(key: "week_groups") != "0"
+            closedWeeks = e.uiState(key: "weeks_closed").split(separator: ",").map(String.init).filter { !$0.isEmpty }
+            aiList = e.uiState(key: "ai_list") != "0"
+            aiTidy = e.uiState(key: "ai_tidy") != "0"
             await reloadSettings()
             await refreshNow()
             let first: Screen = accounts.isEmpty ? .welcome : ((settings?.startOnHome ?? true) ? .home : .mail)
@@ -237,6 +336,16 @@ final class AppModel: ObservableObject {
             }
             if view == "message", let first = rows.first { stack.append(.reader(first.id)) }
             if view == "compose" { newMail() }
+        case "liste-ki", "aufbereitet":
+            // Bildschirmfoto: KI an (das Beispielkonto antwortet ohne echte KI).
+            if var s = settings {
+                s.aiEnabled = true
+                await AppCore.quiet("KI") { [s] in try $0.saveSettings(settings: s) }
+                await reloadSettings()
+            }
+            stack.append(.mail)
+            loadAiLines()
+            if view == "aufbereitet", rows.count > 1 { stack.append(.reader(rows[1].id)) }
         case "settings": stack.append(.settings)
         case "bigthought":
             BigThoughtModel.shared.showExample()
@@ -463,6 +572,7 @@ final class AppModel: ObservableObject {
                 hidden = hidden.intersection(ids)
                 selection = selection.intersection(ids)
                 preload()
+                loadAiLines()
             }
         } catch {
             show(error.text)

@@ -17,6 +17,8 @@ struct ReaderView: View {
     @State private var moving = false
     @State private var preview: URL?
     @State private var reload = 0
+    @State private var tidy: AiTidy?
+    @State private var tidyBusy = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -26,10 +28,15 @@ struct ReaderView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         head(d).padding(.horizontal, 22)
                         if !d.attachments.isEmpty { attachments(d) }
-                        MailBody(html: !original && !d.cleanDocument.isEmpty ? d.cleanDocument : d.htmlDocument,
-                                 dark: p.dark, height: $bodyHeight)
-                            .frame(height: max(bodyHeight, 120))
-                            .padding(.top, 4)
+                        if tidyOn && (tidy != nil || tidyBusy) { tidySwitch }
+                        if let t = tidy, tidyOn, !original {
+                            TidyBody(t: t)
+                        } else {
+                            MailBody(html: !original && !d.cleanDocument.isEmpty ? d.cleanDocument : d.htmlDocument,
+                                     dark: p.dark, height: $bodyHeight)
+                                .frame(height: max(bodyHeight, 120))
+                                .padding(.top, 4)
+                        }
                         if model.settings?.aiEnabled == true { ReplyOptionsView(id: id, auto: model.aiAuto).padding(.horizontal, 18) }
                         Spacer(minLength: 90)
                     }
@@ -67,13 +74,35 @@ struct ReaderView: View {
             if let ready { d = ready } else { d = try await AppCore.run { try $0.messageDetail(messageId: id, dark: dark, images: imgs) } }
             withAnimation(Motion.spec) { detail = d }
             if d.unread { await AppCore.quiet("Gelesen") { try $0.setRead(messageId: id, read: true) } }
-            if !d.cleanDocument.isEmpty && model.aiAuto && gist == nil {
+            // KI-aufbereitete Fassung (Kai): ein Aufruf pro Mail, der Kern merkt sie sich. Geht es nicht, bleibt die normale Ansicht.
+            if tidyOn && tidy == nil {
+                tidyBusy = true
+                let t = await AppCore.quiet("Aufbereiten") { try $0.aiTidy(messageId: id) }
+                withAnimation(Motion.spec) { tidy = t; tidyBusy = false }
+            }
+            if !d.cleanDocument.isEmpty && model.aiAuto && gist == nil && tidy == nil {
                 gist = (await AppCore.quiet("Worum geht's") { try $0.aiGist(messageId: id) })?.text
             }
         } catch {
             model.show(error.text)
             model.back()
         }
+    }
+
+    private var tidyOn: Bool { model.aiTidy && model.settings?.aiEnabled == true }
+
+    /// Leise Zeile über der Mail: aufbereitet oder Original, ein Tipp wechselt.
+    private var tidySwitch: some View {
+        Button { if tidy != nil { withAnimation(Motion.spec) { original.toggle() } } } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles").font(.system(size: 13)).foregroundColor(p.brand)
+                T(tidy == nil ? "Wird aufbereitet …" : (original ? "Original · Aufbereitet zeigen" : "Aufbereitet · Original zeigen"),
+                  size: 12.5, color: p.text3)
+            }
+            .padding(.vertical, 6)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 22)
     }
 
     // ---------- Kopf ----------
@@ -546,4 +575,24 @@ struct MailBody: UIViewRepresentable {
       });
     })();
     """
+}
+
+/// Die aufbereitete Mail: ein Satz zur Einordnung, dann ruhiger Text in normaler Schrift.
+struct TidyBody: View {
+    let t: AiTidy
+    @Environment(\.palette) private var p
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !t.gist.trimmingCharacters(in: .whitespaces).isEmpty {
+                T(t.gist, size: 14)
+                    .padding(.horizontal, 12).padding(.vertical, 9)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(p.aiBackground))
+            }
+            Text(t.text).font(Fonts.ui(15.5)).foregroundColor(p.text).lineSpacing(5)
+                .textSelection(.enabled).padding(.top, 14)
+            if !t.note.isEmpty { T(t.note, size: 12, color: p.text3).padding(.top, 10) }
+        }
+        .padding(.horizontal, 22).padding(.top, 4).padding(.bottom, 32)
+    }
 }

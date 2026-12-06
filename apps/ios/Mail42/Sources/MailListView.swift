@@ -147,26 +147,41 @@ struct MailListView: View {
                     .listRowSeparator(.hidden).listRowBackground(p.list)
                 }
             }
+            let perSection = Dictionary(grouping: rows, by: \.section).mapValues(\.count)
             ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
                 let prev = i > 0 ? rows[i - 1].section : ""
-                let header = row.section != prev && !row.section.isEmpty && !Self.noHeader.contains(row.section)
-                let divider = i > 0 && !header
+                let first = row.section != prev
+                let week = row.section.hasPrefix("W:") ? row.section : nil
+                let weekKey = week.map { String($0.dropFirst(2).prefix { $0 != "|" }) } ?? ""
+                let weekLabel = week.map { String($0.split(separator: "|", maxSplits: 1).last ?? "") } ?? ""
+                let current = weekLabel == "Diese Woche"
+                let closed = week != nil && !current && model.closedWeeks.contains(weekKey)
+                let header = first && week == nil && !row.section.isEmpty && !Self.noHeader.contains(row.section)
+                let divider = i > 0 && !header && !(first && week != nil)
                 VStack(spacing: 0) {
+                    if first && week != nil {
+                        WeekHeader(label: weekLabel, count: perSection[row.section] ?? 0, open: !closed, foldable: !current) {
+                            model.toggleWeek(weekKey)
+                        }
+                    }
                     if header {
                         Caps(row.section, color: p.text3).frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.leading, 32).padding(.top, 16).padding(.bottom, 6)
                     }
-                    if divider { Rectangle().fill(p.separator).frame(height: 1).padding(.horizontal, 16) }
-                    MailRowView(row: row)
+                    // Eingeklappte Woche: nur die Überschrift bleibt stehen.
+                    if !closed {
+                        if divider { Rectangle().fill(p.separator).frame(height: 1).padding(.horizontal, 16) }
+                        MailRowView(row: row)
+                    }
                 }
                 .listRowInsets(EdgeInsets())
                 .listRowSeparator(.hidden)
                 .listRowBackground(model.selection.contains(row.id) ? p.selection : p.list)
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                    if !model.selecting { swipeButton(model.swipeRight, row) }
+                    if !model.selecting && !closed { swipeButton(model.swipeRight, row) }
                 }
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                    if !model.selecting { swipeButton(model.swipeLeft, row) }
+                    if !model.selecting && !closed { swipeButton(model.swipeLeft, row) }
                 }
             }
             Color.clear.frame(height: 90).listRowSeparator(.hidden).listRowBackground(p.list)
@@ -296,21 +311,25 @@ struct MailRowView: View {
             .frame(width: 32)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
-                    Text(row.sender).font(Fonts.ui(15.5, row.unread ? .semibold : .medium)).foregroundColor(p.text).lineLimit(1)
+                    // Wie im Leitstand: Absender kaum größer als der Betreff, nur etwas kräftiger.
+                    Text(row.sender).font(Fonts.ui(15, row.unread ? .semibold : .medium, exact: true)).foregroundColor(p.text).lineLimit(1)
                     Spacer(minLength: 4)
                     if row.flagged { Image(systemName: "flag.fill").font(.system(size: 11)).foregroundColor(p.flag) }
-                    if row.pinned { Image(systemName: "pin.fill").font(.system(size: 11)).foregroundColor(p.unread).rotationEffect(.degrees(35)) }
+                    if row.pinned { Image(systemName: "pin.fill").font(.system(size: 12)).foregroundColor(p.unread).rotationEffect(.degrees(35)) }
                     if row.hasAttachments { Image(systemName: "paperclip").font(.system(size: 12)).foregroundColor(p.text3) }
                     if row.answered { Image(systemName: "arrowshape.turn.up.left").font(.system(size: 11)).foregroundColor(p.text3) }
-                    T(row.dateLabel, size: 12.5, color: p.text3, lines: 1).padding(.leading, 4)
+                    Text(row.dateLabel).font(Fonts.ui(13, exact: true)).foregroundColor(p.text3).lineLimit(1).padding(.leading, 4)
                 }
                 if density == .compact {
                     (Text(row.subject).foregroundColor(p.text)
-                        + Text(row.preview.isEmpty ? "" : "  ·  " + row.preview).foregroundColor(p.text2))
+                        + Text(model.listLine(row).isEmpty ? "" : "  ·  " + model.listLine(row)).foregroundColor(p.text2))
                         .font(Fonts.ui(14)).lineLimit(1)
                 } else {
-                    T(row.subject, size: 14.5, lines: 1)
-                    if !row.preview.isEmpty { T(row.preview, size: 13.5, color: p.text2, lines: model.previewLines) }
+                    Text(row.subject).font(Fonts.ui(15, exact: true)).foregroundColor(p.text).lineLimit(1).padding(.top, 1)
+                    if !model.listLine(row).isEmpty {
+                        Text(model.listLine(row)).font(Fonts.ui(14, exact: true)).foregroundColor(p.text3)
+                            .lineLimit(model.previewLines).padding(.top, 1)
+                    }
                     if !row.categories.isEmpty || !workLabel(row).isEmpty {
                         HStack(spacing: 6) {
                             if !workLabel(row).isEmpty { badge(workLabel(row), p.link) }
@@ -598,5 +617,31 @@ struct MoveSheet: View {
             guard let first = ids.first else { return }
             targets = (await AppCore.quiet("Ordner") { try $0.moveTargets(messageId: first) }) ?? []
         }
+    }
+}
+
+/// Leise Wochen-Überschrift wie im Leitstand: grau, klein, rechts die Anzahl und ein kleiner Pfeil.
+struct WeekHeader: View {
+    let label: String
+    let count: Int
+    let open: Bool
+    let foldable: Bool
+    let onToggle: () -> Void
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(label).font(Fonts.ui(13, .medium, exact: true)).foregroundColor(p.text3).lineLimit(1)
+            Spacer()
+            if !open { Text("\(count)").font(Fonts.ui(13, exact: true)).foregroundColor(p.text3) }
+            if foldable {
+                Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundColor(p.text3)
+                    .rotationEffect(.degrees(open ? 0 : -90))
+            }
+        }
+        .padding(.leading, 32).padding(.trailing, 20).padding(.top, 14).padding(.bottom, 6)
+        .contentShape(Rectangle())
+        .onTapGesture { if foldable { Haptics.tap(); onToggle() } }
+        .accessibilityAddTraits(.isButton)
     }
 }

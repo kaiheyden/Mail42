@@ -140,8 +140,8 @@ enum Fonts {
         return 15.5
     }
 
-    static func ui(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        let s = snap(size) * scale
+    static func ui(_ size: CGFloat, _ weight: Font.Weight = .regular, exact: Bool = false) -> Font {
+        let s = (exact ? size : snap(size)) * scale
         return has("Inter") ? .custom("Inter", size: s).weight(weight) : .system(size: s, weight: weight)
     }
 

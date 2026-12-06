@@ -93,7 +93,7 @@ struct IntroView: View {
                 .multilineTextAlignment(.center)
                 .opacity(phase(t, 2.38, 1, ease: false))
                 .frame(width: 520)
-                .position(x: 720, y: 690 + 14 * (1 - phase(t, 2.38, 1)))
+                .position(x: 720, y: 640 + 14 * (1 - phase(t, 2.38, 1)))
             ZStack(alignment: .leading) {
                 Rectangle().fill(ringBlue.opacity(0.18))
                 Rectangle().fill(accent).frame(width: 200 * phase(t, 2.5, 3.1, ease: false))
@@ -101,7 +101,7 @@ struct IntroView: View {
             .frame(width: 200, height: 2)
             // Der Balken ist voll: Er macht dem Start-Knopf Platz.
             .opacity(phase(t, 2.38, 0.62, ease: false) * (1 - phase(t, 5.6, 0.3, ease: false)))
-            .position(x: 720, y: 743)
+            .position(x: 720, y: 760)
 
             // Der Start-Knopf erscheint dort, wo eben noch der Balken lief.
             let appear = phase(t, 5.7, 0.7)
@@ -112,14 +112,14 @@ struct IntroView: View {
                 .opacity(phase(t, 5.7, 0.7, ease: false))
                 .offset(y: 10 * (1 - appear))
                 .allowsHitTesting(t * 1000 >= Double(spec.durationMs))
-                .position(x: 720, y: 743)
+                .position(x: 720, y: 760)
 
             Text(spec.footer)
                 .font(Fonts.ui(18)).tracking(0.8).foregroundColor(Color(hex: "#8E9BC4"))
                 .multilineTextAlignment(.center)
                 .opacity(phase(t, 2.75, 0.88, ease: false))
                 .frame(width: 520)
-                .position(x: 720, y: 814)
+                .position(x: 720, y: 846)
         }
     }
 

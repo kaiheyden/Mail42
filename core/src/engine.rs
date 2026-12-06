@@ -794,7 +794,7 @@ impl MailEngine {
     /// Push statt Abholen: wartet höchstens `max_seconds`, bis bei einem Konto eine neue Mail ankommt (IMAP
     /// IDLE, alle Konten gleichzeitig). `true` heißt: jetzt [`Self::sync_inbox`] aufrufen. Konten ohne IDLE
     /// oder ohne Netz melden sich nach höchstens zwei Minuten mit `true`, damit die App dort selbst nachsieht.
-    /// [`Self::stop_waiting`] beendet das Warten nach spätestens 20 Sekunden.
+    /// [`Self::stop_waiting`] beendet das Warten nach spätestens 10 Sekunden.
     pub fn wait_for_mail(&self, max_seconds: u32) -> bool {
         use std::sync::atomic::Ordering;
         self.idle_stop.store(false, Ordering::Relaxed);

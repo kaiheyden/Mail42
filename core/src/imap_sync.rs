@@ -199,7 +199,7 @@ pub(crate) fn wait_for_inbox(
     }
     session.examine(&inbox).map_err(conn_err)?;
     let started = std::time::Instant::now();
-    let slice = std::time::Duration::from_secs(20);
+    let slice = std::time::Duration::from_secs(10);
     let mut changed = false;
     while !stop.load(Ordering::Relaxed) && started.elapsed() < max {
         let outcome = session

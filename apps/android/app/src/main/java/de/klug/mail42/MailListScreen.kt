@@ -25,9 +25,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.animation.animateContentSize
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -1008,133 +1005,39 @@ fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
                 }
             }
         }
-        // Ordnerleiste nach Kais Wahl (06.12.2026, Variante B, wie am Mac): oben vier Kacheln mit Zahl,
-        // darunter jedes Konto, die Kategorien und „Mehr“ als ruhige Karte; immer nur eine Karte offen.
         val expanded = remember { mutableStateOf(setOf<String>()) }
-        val sections = model.sidebar.map { it.copy(items = it.items.filter { i -> i.key != "calendar" }) }
-        val top = sections.firstOrNull { it.accountId == 0L && it.title.isEmpty() }?.items ?: emptyList()
-        fun count(key: String) = top.firstOrNull { it.key == key }?.unread
-        val draftsWidget = model.home?.widgets?.firstOrNull { it.kind == "drafts" }
-        val draftsKey = draftsWidget?.mailboxKey?.takeIf { it.isNotEmpty() }
-            ?: sections.flatMap { it.items }.firstOrNull { it.icon == SidebarIcon.DRAFTS }?.key ?: ""
-        val tiles = buildList {
-            add(SideTile("all-inboxes", "Eingang", count("all-inboxes"), true))
-            add(SideTile("flagged", "Markiert", count("flagged"), false))
-            add(SideTile("smart:waiting", "Wartet", count("smart:waiting"), false))
-            if (draftsKey.isNotEmpty()) add(SideTile(draftsKey, "Entwürfe", draftsWidget?.count, false))
-        }
-        val cards = buildList {
-            var more: List<SidebarItem> = emptyList()
-            for (section in sections) {
-                if (section.items.isEmpty()) continue
-                when {
-                    section.accountId != 0L -> {
-                        val inbox = section.items.firstOrNull { it.icon == SidebarIcon.INBOX }
-                        add(SideCard("account:${section.accountId}", section.title, section.color.ifEmpty { "#8E8E93" }, inbox?.unread ?: 0u, section.items, inbox?.key ?: ""))
-                    }
-                    section.title.isNotEmpty() -> add(SideCard("group:${section.title.lowercase()}", section.title, "#8A8A90", 0u, section.items, ""))
-                    else -> more = section.items.filter { it.key !in setOf("home", "all-inboxes", "flagged", "smart:waiting") }
+        // Der Kalender steht nicht zwischen den Ordnern, sondern unten unter den Postfächern (mit Vorschau).
+        for (section in model.sidebar.map { it.copy(items = it.items.filter { i -> i.key != "calendar" }) }) {
+            if (section.items.isEmpty()) continue
+            if (section.title.isNotEmpty()) {
+                Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (section.color.isNotEmpty()) Box(Modifier.size(8.dp).clip(CircleShape).background(hex(section.color)))
+                    Caps(section.title, modifier = Modifier.padding(start = if (section.color.isNotEmpty()) 8.dp else 0.dp))
                 }
             }
-            if (more.isNotEmpty()) add(SideCard("more", "Mehr", "", 0u, more, ""))
-        }
-        val scope = rememberCoroutineScope()
-        // Gespeichert wie am Mac: Karten-ID, „-“ = alle zu, leer = erste Karte offen.
-        var openCard by remember { mutableStateOf(runCatching { Core.e.uiState("sidebar_card") }.getOrDefault("")) }
-        val openId = when (openCard) { "-" -> null; "" -> cards.firstOrNull()?.id; else -> openCard }
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (pair in tiles.chunked(2)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (t in pair) SidebarTile(t, selected = model.mailboxKey == t.key, modifier = Modifier.weight(1f)) { onPick(t.key) }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-            for (card in cards) {
-                val isOpen = openId == card.id
-                SidebarCard(card, isOpen, onToggle = {
-                    openCard = if (isOpen) "-" else card.id
-                    val v = openCard
-                    scope.launch { Core.quiet("Seitenleiste") { it.setUiState("sidebar_card", v) } }
-                }) {
-                    val parents = card.items.map { it.parentKey }.filter { it.isNotEmpty() }.toSet()
-                    for (item in card.items) {
-                        // Unterordner des Posteingangs stehen auf derselben Ebene wie die übrigen Ordner.
-                        val underInbox = card.inboxKey.isNotEmpty() && item.parentKey == card.inboxKey
-                        if (item.parentKey.isNotEmpty() && !underInbox && item.parentKey !in expanded.value) continue
-                        QuietRow(
-                            item, depth = if (underInbox) 0 else item.depth.toInt(),
-                            selected = item.key == model.mailboxKey,
-                            hasChildren = item.key in parents && item.key != card.inboxKey,
-                            open = item.key in expanded.value,
-                            onToggle = { expanded.value = if (item.key in expanded.value) expanded.value - item.key else expanded.value + item.key },
-                        ) { onPick(item.key) }
-                    }
-                }
+            val parents = section.items.map { it.parentKey }.filter { it.isNotEmpty() }.toSet()
+            for (item in section.items) {
+                if (item.parentKey.isNotEmpty() && item.parentKey !in expanded.value) continue
+                SidebarRow(
+                    item,
+                    selected = item.key == model.mailboxKey,
+                    hasChildren = item.key in parents,
+                    open = item.key in expanded.value,
+                    onToggle = {
+                        expanded.value = if (item.key in expanded.value) expanded.value - item.key else expanded.value + item.key
+                    },
+                ) { onPick(item.key) }
             }
         }
-        Row(Modifier.padding(start = 24.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            T("+ Konto", size = 13.5f, color = Color(0xFF8A8A90), modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { model.go(Screen.AddAccount) }.padding(horizontal = 6.dp, vertical = 10.dp))
-            T("Einstellungen", size = 13.5f, color = Color(0xFF8A8A90), modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onPick("settings") }.padding(horizontal = 6.dp, vertical = 10.dp))
-        }
-    }
-}
-
-private class SideTile(val key: String, val title: String, val count: UInt?, val accent: Boolean)
-private class SideCard(val id: String, val title: String, val color: String, val count: UInt, val items: List<SidebarItem>, val inboxKey: String)
-
-/** Kleine Kachel oben in der Leiste: Titel in Versalien und die Zahl, wie auf der Startseite. */
-@Composable
-private fun SidebarTile(t: SideTile, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    Column(
-        modifier.height(68.dp).clip(shape)
-            .background(if (selected || t.accent) Color(0xFF1C1C1F) else Color(0xFF111113))
-            .border(1.dp, if (t.accent) Color(0xFF3A2A1C) else if (selected) Color.White.copy(alpha = 0.22f) else Color.Transparent, shape)
-            .clickable(onClick = onClick).padding(11.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        T(t.title.uppercase(), size = 10.5f, exact = true, weight = FontWeight.SemiBold, spacing = 1.1.sp, color = if (t.accent) Color(0xFFFF9A3C) else Color(0xFF8A8A90), maxLines = 1)
-        T(t.count?.toString() ?: " ", size = 22f, exact = true, weight = FontWeight.Medium, color = Color.White)
-    }
-}
-
-/** Ruhige dunkle Karte mit Farbpunkt, Name und Zahl; offen zeigt sie die Ordner eingerückt darunter. */
-@Composable
-private fun SidebarCard(card: SideCard, open: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF111113)).animateContentSize(Motion.spec())) {
-        Row(Modifier.fillMaxWidth().height(46.dp).clickable(onClick = onToggle).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(16.dp), contentAlignment = Alignment.Center) {
-                if (card.color.isEmpty()) T("···", size = 13f, color = Color(0xFF8A8A90))
-                else Box(Modifier.size(8.dp).clip(CircleShape).background(hex(card.color)))
-            }
-            T(card.title, size = 14.5f, weight = FontWeight.Medium, color = Color.White, maxLines = 1, modifier = Modifier.padding(start = 10.dp).weight(1f))
-            if (card.count > 0u) T(card.count.toString(), size = 13f, color = Color(0xFF8A8A90), modifier = Modifier.padding(end = 8.dp))
-            Icon(if (open) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown, null, tint = Color(0xFF8A8A90), modifier = Modifier.size(18.dp))
-        }
-        if (open) Column(Modifier.padding(bottom = 6.dp)) { content() }
-    }
-}
-
-/** Ordnerzeile in einer Karte: ohne Symbol, eingerückt, leiser (nur Kategorien behalten ihren Farbpunkt). */
-@Composable
-private fun QuietRow(item: SidebarItem, depth: Int, selected: Boolean, hasChildren: Boolean, open: Boolean, onToggle: () -> Unit, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(40.dp).clip(RoundedCornerShape(8.dp))
-            .background(if (selected) Color(0xFF1F1F23) else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(start = (30 + 14 * depth).dp, end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (item.icon == SidebarIcon.CATEGORY && item.color.isNotEmpty()) {
-            Box(Modifier.padding(end = 8.dp).size(8.dp).clip(CircleShape).background(hex(item.color)))
-        }
-        T(item.title, size = 14.5f, color = if (selected) Color.White else Color(0xFFA9A9AF), weight = if (selected) FontWeight.Medium else FontWeight.Normal, maxLines = 1, modifier = Modifier.weight(1f))
-        if (item.unread > 0u) T(item.unread.toString(), size = 12.5f, color = Color(0xFF8A8A90))
-        if (hasChildren) {
-            Box(Modifier.size(30.dp).clip(CircleShape).clickable(onClick = onToggle), contentAlignment = Alignment.Center) {
-                T(if (open) "−" else "+", size = 15f, color = Color(0xFF8A8A90))
-            }
-        }
+        Spacer(Modifier.height(16.dp))
+        SidebarRow(
+            SidebarItem("account", "Konto hinzufügen", SidebarIcon.ACCOUNT, 0u, 0u, "", ""),
+            selected = false, hasChildren = false, open = false, onToggle = {}, icon = Icons.Outlined.Add,
+        ) { model.go(Screen.AddAccount) }
+        SidebarRow(
+            SidebarItem("settings", "Einstellungen", SidebarIcon.FOLDER, 0u, 0u, "", ""),
+            selected = false, hasChildren = false, open = false, onToggle = {}, icon = Icons.Outlined.Settings,
+        ) { onPick("settings") }
     }
 }
 

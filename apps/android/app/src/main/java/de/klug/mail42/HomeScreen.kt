@@ -492,7 +492,9 @@ private fun NewsTile(model: AppModel, w: HomeWidget) {
     var page by remember(pages.size) { mutableStateOf(0) }
     val account = pages.getOrNull(page)
     val cards = w.cards.filter { account == null || it.accountId == account.id }
-    val rows = if (w.size == HomeSize.LARGE) 4 else 2
+    // So viele Zeilen, wie in die Kachel passen (Kai: bis unten gefüllt, nicht nur zwei).
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    val rows = ((maxHeight - 18.dp - 24.dp) / 38.dp).toInt().coerceAtLeast(1)
     Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(24.dp)) {
             val label = (account?.label ?: if (withNews.size == 1) withNews[0].label else "")
@@ -532,6 +534,7 @@ private fun NewsTile(model: AppModel, w: HomeWidget) {
                 T(c.time, size = 12.5f, color = p.text3, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
             }
         }
+    }
     }
 }
 

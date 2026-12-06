@@ -258,6 +258,9 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
     var fireHeld = false
 
     /** Linker Daumen: wischen verschiebt das Schiff um die Strecke, die der Finger fährt. */
+    /** Neigung des Handys, -1 (ganz links) bis 1 (ganz rechts); null = Neigen aus. */
+    var tilt: Double? = null
+
     fun nudge(dx: Double) {
         if (mode != Mode.PLAYING) return
         target = null
@@ -415,6 +418,8 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
             val maxStep = 900 * dt
             px += d.coerceIn(-maxStep, maxStep)
         }
+        // Neigen: je schräger, desto schneller, mit kleiner Ruhezone in der Mitte.
+        tilt?.let { t -> if (mode == Mode.PLAYING && abs(t) > 0.06) { target = null; px += t * 820 * dt } }
         px = px.coerceIn(30.0, width - 30)
         invulnerable -= dt
         for (k in active.keys.toList()) active[k] = (active[k] ?: 0.0) - dt
@@ -830,6 +835,41 @@ fun GameScreen(demo: String = "", intro: androidx.compose.ui.graphics.ImageBitma
     val soundOn = remember { androidx.compose.runtime.mutableStateOf(true) }
     var steered by remember { androidx.compose.runtime.mutableStateOf(false) }
     var fired by remember { androidx.compose.runtime.mutableStateOf(false) }
+    // Steuern durch Neigen des Handys (Kai, 06.12.2026), umschaltbar; gemerkt in UiState „game_tilt“.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val sensors = remember { context.getSystemService(android.content.Context.SENSOR_SERVICE) as? android.hardware.SensorManager }
+    val gravity = remember { sensors?.getDefaultSensor(android.hardware.Sensor.TYPE_GRAVITY) ?: sensors?.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER) }
+    val tiltOn = remember { androidx.compose.runtime.mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        tiltOn.value = gravity != null && withContext(Dispatchers.IO) { runCatching { Core.e.uiState("game_tilt") }.getOrDefault("") } == "1"
+    }
+    DisposableEffect(tiltOn.value, gravity) {
+        val sensor = gravity
+        if (!tiltOn.value || sensor == null || sensors == null) {
+            model.tilt = null
+            return@DisposableEffect onDispose {}
+        }
+        @Suppress("DEPRECATION")
+        val display = (context.getSystemService(android.content.Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay
+        val listener = object : android.hardware.SensorEventListener {
+            var smooth = 0.0
+            override fun onSensorChanged(e: android.hardware.SensorEvent) {
+                // Seitliche Neigung in Bildschirmrichtung, je nach Drehung des Geräts.
+                val side = when (display?.rotation ?: android.view.Surface.ROTATION_0) {
+                    android.view.Surface.ROTATION_90 -> e.values[1].toDouble()
+                    android.view.Surface.ROTATION_270 -> -e.values[1].toDouble()
+                    android.view.Surface.ROTATION_180 -> e.values[0].toDouble()
+                    else -> -e.values[0].toDouble()
+                }
+                val raw = (side / 4.5).coerceIn(-1.0, 1.0)
+                smooth += (raw - smooth) * 0.35
+                model.tilt = smooth
+            }
+            override fun onAccuracyChanged(s: android.hardware.Sensor?, a: Int) {}
+        }
+        sensors.registerListener(listener, sensor, android.hardware.SensorManager.SENSOR_DELAY_GAME)
+        onDispose { sensors.unregisterListener(listener); model.tilt = null }
+    }
 
     LaunchedEffect(model) {
         val stored = withContext(Dispatchers.IO) {
@@ -982,6 +1022,14 @@ fun GameScreen(demo: String = "", intro: androidx.compose.ui.graphics.ImageBitma
                 if (soundOn.value) audio.play("towel")
                 val v = if (soundOn.value) "1" else "0"
                 scope.launch { Core.quiet("Spielton") { it.setUiState("game_sound", v) } }
+            }
+            if (gravity != null) {
+                GamePill(if (tiltOn.value) "Neigen an" else "Neigen aus") {
+                    tiltOn.value = !tiltOn.value
+                    if (tiltOn.value) steered = true
+                    val v = if (tiltOn.value) "1" else "0"
+                    scope.launch { Core.quiet("Neigen") { it.setUiState("game_tilt", v) } }
+                }
             }
             GamePill("Zurück zu den Mails") { close() }
         }

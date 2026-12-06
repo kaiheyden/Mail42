@@ -801,9 +801,14 @@ struct DustLink: View {
                 .allowsHitTesting(false)
             }
         }
-        .onHover { hover = $0 }
         .onReceive(NotificationCenter.default.publisher(for: Self.testNote)) { _ in if strong { started = Date() } }
-        .onTapGesture {
+        .overlay(FirstClick(onHover: { hover = $0 }) { tap() })
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(title)
+    }
+
+    private func tap() {
             guard started == nil else { return }
             if !dust || !AppModel.shared.playful { action(); return }
             started = Date()
@@ -812,11 +817,39 @@ struct DustLink: View {
                 // Kurz warten, bis die Seite gewechselt hat, dann steht der Wegweiser wieder da.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { started = nil }
             }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel(title)
     }
+}
+
+/// Klickfläche aus AppKit, die schon den ersten Klick annimmt, auch wenn das Fenster noch nicht vorne ist.
+struct FirstClick: NSViewRepresentable {
+    var onHover: (Bool) -> Void = { _ in }
+    let action: () -> Void
+
+    final class ClickView: NSView {
+        var action: () -> Void = {}
+        var onHover: (Bool) -> Void = { _ in }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+        }
+        override func mouseEntered(with event: NSEvent) { onHover(true) }
+        override func mouseExited(with event: NSEvent) { onHover(false) }
+        override func mouseDown(with event: NSEvent) {}
+        override func mouseUp(with event: NSEvent) {
+            if bounds.contains(convert(event.locationInWindow, from: nil)) { action() }
+        }
+    }
+
+    func makeNSView(context: Context) -> ClickView {
+        let v = ClickView()
+        v.action = action
+        v.onHover = onHover
+        return v
+    }
+
+    func updateNSView(_ v: ClickView, context: Context) { v.action = action; v.onHover = onHover }
 }
 
 struct PillButtonStyle: ButtonStyle {

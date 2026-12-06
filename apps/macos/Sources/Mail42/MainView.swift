@@ -24,6 +24,8 @@ struct MainView: View {
                     }
                     if app.page == .home {
                         HomeView(model: app.home)
+                            // Fest obenauf, damit das Ausblenden sauber durchläuft und nicht als weiße Fläche hängen bleibt.
+                            .zIndex(1)
                             .transition(.opacity)
                     }
                     if app.accountPanel {
@@ -190,6 +192,8 @@ struct TitleBar: View {
                 .frame(width: 380, height: 30)
                 .background(Capsule().fill(Color.white.opacity(0.10)))
                 .onChange(of: app.focusSearch) { _ in searchFocused = true }
+
+                HeaderAgenda(palette: p).padding(.leading, 8)
 
                 HStack(spacing: 6) {
                     Spacer(minLength: 0)

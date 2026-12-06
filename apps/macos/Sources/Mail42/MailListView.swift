@@ -59,6 +59,8 @@ struct ListSplitView: NSViewRepresentable {
         var left: NSHostingView<AnyView>?
         var right: NSHostingView<AnyView>?
         var placed = false
+        var observer: NSObjectProtocol?
+        deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
 
         func splitView(_ splitView: NSSplitView, constrainMinCoordinate proposed: CGFloat, ofSubviewAt index: Int) -> CGFloat {
             max(proposed, CGFloat(MailListModel.minListWidth))
@@ -95,11 +97,39 @@ struct ListSplitView: NSViewRepresentable {
         context.coordinator.left = l
         context.coordinator.right = r
         update(split, context)
+        let c = context.coordinator, target = CGFloat(width)
+        Self.kick(split, c: c, target: target)
+        // Beim Wechsel von der Startseite zu den Mails frisch zeichnen.
+        c.observer = NotificationCenter.default.addObserver(forName: Self.shown, object: nil, queue: .main) { [weak split] _ in
+            if let split { MainActor.assumeIsolated { Self.kick(split, c: c, target: target) } }
+        }
         return split
     }
 
     func updateNSView(_ split: GripSplitView, context: Context) {
         update(split, context)
+    }
+
+    static let shown = Notification.Name("mail42.mails.shown")
+
+    /// Kai, 06.12.2026: von der Startseite kommend blieb die Fläche manchmal weiß, bis man nochmal klickte.
+    /// Darum ein paar Mal Anordnung und Zeichnen anstoßen und die gespeicherte Breite setzen.
+    @MainActor
+    static func kick(_ split: GripSplitView, c: Coordinator, target: CGFloat) {
+        for delay in [0.02, 0.12, 0.35, 0.8] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated {
+                guard split.window != nil else { return }
+                if !c.placed && split.bounds.width > 0 {
+                    c.placed = true
+                    split.setPosition(target, ofDividerAt: 0)
+                }
+                split.needsLayout = true
+                split.layoutSubtreeIfNeeded()
+                for v in split.arrangedSubviews { v.needsLayout = true; v.needsDisplay = true }
+                split.needsDisplay = true
+                split.displayIfNeeded()
+            } }
+        }
     }
 
     private func update(_ split: GripSplitView, _ context: Context) {

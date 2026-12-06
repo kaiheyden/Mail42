@@ -721,8 +721,10 @@ final class AppModel: ObservableObject {
             return
         }
         // Kai: Wer in den Posteingang kommt, landet immer auf „Alle“.
-        if page != .mail { mail.filter = "everything"; mail.chip = nil }
+        let fresh = page != .mail
+        if fresh { mail.filter = "everything"; mail.chip = nil }
         withAnimation(.easeOut(duration: 0.17)) { page = .mail }
+        if fresh { NotificationCenter.default.post(name: ListSplitView.shown, object: nil) }
         let search = key == "everything" ? searchText.trimmingCharacters(in: .whitespaces) : nil
         Task { await mail.load(key, select: select, search: search) }
     }

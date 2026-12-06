@@ -60,17 +60,15 @@ struct SidebarView: View {
                     ForEach(nodes) { node in
                         SidebarRow(node: node, depth: 0, palette: p)
                     }
-                    // Kalender unter den Postfächern, mit den anstehenden Terminen (3 Tage oder 1 Woche).
-                    if collapsed {
-                        SidebarRow(node: SidebarNode(id: "calendar", kind: .item, title: "Kalender", icon: "calendar", topMargin: 10), depth: 0, palette: p)
-                    } else {
-                        SidebarAgenda(palette: p).padding(.top, 14)
-                    }
+                    // Der Kalender sitzt jetzt oben im Kopf neben der Suche (Kai, 06.12.2026: „da unten bringt der nix“).
                 }
                 .padding(.horizontal, 4)
+                .padding(.bottom, 12)
             }
 
             Spacer(minLength: 0)
+            // Unten sauber abgegrenzt und mit Luft (Kai, 06.12.2026: „etwas gequetscht“).
+            Rectangle().fill(p.separator).frame(height: 1).padding(.horizontal, 14)
             if !collapsed {
                 Button { app.sheet = .addAccount } label: {
                     HStack(spacing: 8) {
@@ -81,11 +79,11 @@ struct SidebarView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .padding(EdgeInsets(top: 8, leading: 18, bottom: 8, trailing: 16))
+                .padding(EdgeInsets(top: 14, leading: 18, bottom: 8, trailing: 16))
             }
             SidebarRow(node: SidebarNode(id: "settings", kind: .item, title: "Einstellungen", icon: "gearshape"), depth: 0, palette: p)
                 .padding(.horizontal, 4)
-                .padding(.bottom, 8)
+                .padding(.bottom, 14)
         }
         .frame(width: collapsed ? Self.collapsedWidth : sidebarWidth)
         .background(black ? Color.black : p.sidebar)
@@ -145,6 +143,8 @@ struct SidebarView: View {
 /// Kalender in der Seitenleiste: Überschrift zum Öffnen, Umschalter 3 Tage / Woche, darunter die nächsten Termine.
 struct SidebarAgenda: View {
     let palette: Palette
+    /// Nach einer Wahl (z. B. im Kopf-Popover, das sich dann schließt).
+    var done: () -> Void = {}
     @EnvironmentObject var app: AppModel
     @State private var days: [AgendaDay] = []
     @State private var span: UInt32 = 3
@@ -155,7 +155,7 @@ struct SidebarAgenda: View {
         let selected = app.page == .calendar
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Button { app.navigate("calendar") } label: {
+                Button { done(); app.navigate("calendar") } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "calendar").font(.system(size: 13)).frame(width: 18)
                         Text("Kalender").font(Fonts.ui(13.5, selected ? .semibold : .regular))
@@ -186,7 +186,7 @@ struct SidebarAgenda: View {
                 Text(day.title).font(Fonts.ui(11, .semibold)).foregroundColor(p.textTertiary)
                     .padding(.leading, 40).padding(.top, 8).padding(.bottom, 2)
                 ForEach(Array(day.events.enumerated()), id: \.offset) { _, ev in
-                    Button { Task { await app.openEvent(ev) } } label: {
+                    Button { done(); Task { await app.openEvent(ev) } } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 7) {
                             Circle().fill(Color(hex: ev.color)).frame(width: 6, height: 6).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
                             Text(ev.allDay ? "ganztägig" : ev.timeLabel.components(separatedBy: "–").first ?? ev.timeLabel)
@@ -446,5 +446,54 @@ struct SidebarAccountHeader: View {
             }
         }
         .onDisappear { shown = false }
+    }
+}
+
+/// Kalender im Kopf neben der Suche (Kai, 06.12.2026): zeigt den nächsten Termin von heute,
+/// ein Klick öffnet die Termine der nächsten Tage.
+struct HeaderAgenda: View {
+    let palette: Palette
+    @EnvironmentObject var app: AppModel
+    @State private var next: String = ""
+    @State private var open = false
+    @State private var hover = false
+
+    var body: some View {
+        let p = palette
+        Button { open.toggle() } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "calendar").font(.system(size: 13))
+                if !next.isEmpty {
+                    Text(next).font(Fonts.ui(12)).lineLimit(1).frame(maxWidth: 190, alignment: .leading)
+                }
+            }
+            .foregroundColor(hover || open ? p.textPrimary : p.textSecondary)
+            .padding(.horizontal, 10).frame(height: 30)
+            .background(Capsule().fill(Color.white.opacity(hover || open ? 0.10 : 0)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help("Nächste Termine")
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            SidebarAgenda(palette: app.palette) { open = false }
+                .environmentObject(app)
+                .padding(.vertical, 10).padding(.horizontal, 6)
+                .frame(width: 320)
+                .background(app.palette.background)
+                .environment(\.colorScheme, app.isDark ? .dark : .light)
+        }
+        .task(id: "\(app.calendarVersion)-\(app.accountsVersion)") { await load() }
+        .onReceive(Timer.publish(every: 120, on: .main, in: .common).autoconnect()) { _ in Task { await load() } }
+    }
+
+    private func load() async {
+        let days = (try? await AppCore.run { try $0.calendarAgenda(days: 1) }) ?? []
+        // Nur was heute noch kommt oder gerade läuft; Vergangenes zählt nicht.
+        let now = Int64(Date().timeIntervalSince1970)
+        let today = days.first?.events.filter { $0.allDay || $0.end > now } ?? []
+        guard let ev = today.first(where: { !$0.allDay }) ?? today.first else { next = ""; return }
+        let time = ev.allDay ? "Heute" : (ev.timeLabel.components(separatedBy: "–").first ?? ev.timeLabel)
+        next = time.trimmingCharacters(in: .whitespaces) + "  " + ev.title
     }
 }

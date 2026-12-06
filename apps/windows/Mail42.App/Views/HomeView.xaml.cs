@@ -4,6 +4,7 @@ using Mail42.Services;
 using Microsoft.UI;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -27,7 +28,6 @@ public sealed partial class HomeView : UserControl
     private List<HomeChoice> _available = new();
     private List<HomeChip> _chips = new();
     private bool _editing;
-    private int _dragIndex = -1;
     private bool _shown;
 
     public HomeView()
@@ -37,6 +37,8 @@ public sealed partial class HomeView : UserControl
         var first = ThemeService.For(ActualTheme).colors;
         Quiet(MailsButton, first, strong: true);
         foreach (var quiet in new[] { NewMailButton, SettingsButton, EditButton, ResetButton }) Quiet(quiet, first, strong: false);
+        BuildMist();
+        ActualThemeChanged += (_, _) => BuildMist();
         if (LaunchOptions.Current.TestHooks)
         {
             var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -86,7 +88,14 @@ public sealed partial class HomeView : UserControl
             }
 
             var total = Math.Clamp(viewWidth, NarrowWidth, FullWidth);
+            // Im niedrigen Fenster zeigt Big Thought weniger Vorschläge (mindestens einen), damit die Kacheln im Bild bleiben.
+            for (var i = 1; i < SuggestionList.Children.Count; i++) SuggestionList.Children[i].Visibility = Visibility.Visible;
             var height = HeightAt(total);
+            for (var i = SuggestionList.Children.Count - 1; i >= 2 && viewHeight / height < SmallestScale; i--)
+            {
+                SuggestionList.Children[i].Visibility = Visibility.Collapsed;
+                height = HeightAt(total);
+            }
             var scale = Math.Clamp(Math.Min(viewWidth / total, viewHeight / height), SmallestScale, 1);
             if (scale < 1)
             {
@@ -142,7 +151,15 @@ public sealed partial class HomeView : UserControl
                 }
                 Add("page", Scroller);
                 Add("mails", MailsButton);
+                for (var i = 0; i < _tiles.Count && i < _widgets.Count; i++)
+                {
+                    if (_tiles[i] is Border edit) Add("edit:" + _widgets[i].kind, edit);
+                }
+                Add("bigthought", BigThoughtButton);
                 Add("settings", SettingsButton);
+                foreach (var (name, element) in _suggestionSpots) Add(name, element);
+                Add("edit", EditButton);
+                Add("reset", ResetButton);
                 foreach (var child in Tiles.Children)
                 {
                     if (child is Button { Tag: string key } tile) Add("tile:" + key, tile);
@@ -192,7 +209,6 @@ public sealed partial class HomeView : UserControl
         try
         {
             var home = await AppCore.Run(e => e.Home(false));
-            Greeting.Text = home.greeting;
             DateLabel.Text = home.dateLabel;
             Brief.Text = home.brief;
             Note.Text = home.note;
@@ -200,6 +216,7 @@ public sealed partial class HomeView : UserControl
             _available = home.available;
             _chips = home.chips;
             ShowLogo();
+            await LoadSuggestionsAsync();
             Build(rise: !_shown);
             _shown = true;
         }
@@ -207,6 +224,143 @@ public sealed partial class HomeView : UserControl
         {
             Log.Write("Startseite: " + ex);
             Note.Text = ex.Message;
+        }
+    }
+
+    // ---------- Big Thought schlägt vor ----------
+
+    private List<BtSuggestion> _suggestions = new();
+    private readonly List<(string name, FrameworkElement element)> _suggestionSpots = new();
+
+    private async Task LoadSuggestionsAsync()
+    {
+        try
+        {
+            _suggestions = await AppCore.Run(e => e.BigThoughtSuggestions(3));
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Vorschläge: " + ex.Message);
+            _suggestions = new();
+        }
+        ShowSuggestions();
+    }
+
+    /// <summary>Je Vorschlag eine Zeile: Klick auf den Text öffnet die Mail, der Knopf führt aus, das × blendet aus.</summary>
+    private void ShowSuggestions()
+    {
+        while (SuggestionList.Children.Count > 1) SuggestionList.Children.RemoveAt(1);
+        _suggestionSpots.Clear();
+        Suggestions.Visibility = Ui.Visible(_suggestions.Count > 0);
+        var palette = ThemeService.For(ActualTheme).colors;
+        var index = 0;
+        foreach (var suggestion in _suggestions)
+        {
+            var row = new Grid { ColumnSpacing = 8 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var texts = new StackPanel { Spacing = 1 };
+            texts.Children.Add(new TextBlock { Text = suggestion.title, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Ui.Brush(palette.textPrimary), TextTrimming = TextTrimming.CharacterEllipsis });
+            texts.Children.Add(new TextBlock { Text = suggestion.detail, FontSize = 12, Foreground = Ui.Brush(palette.textSecondary), TextTrimming = TextTrimming.CharacterEllipsis });
+            var open = new Button
+            {
+                Content = texts,
+                Padding = new Thickness(6, 4, 6, 4),
+                Margin = new Thickness(-6, 0, 0, 0),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                BorderThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(8),
+                IsEnabled = suggestion.messageId != 0,
+            };
+            AutomationProperties.SetAutomationId(open, "BtSuggestionOpen" + index);
+            AutomationProperties.SetName(open, suggestion.title + ". " + suggestion.detail);
+            ToolTipService.SetToolTip(open, "Mail öffnen");
+            open.Click += (_, _) => App.Window?.Navigate("all-inboxes", suggestion.messageId);
+            row.Children.Add(open);
+
+            var act = new Button
+            {
+                Content = suggestion.actionLabel,
+                FontSize = 12.5,
+                Padding = new Thickness(13, 5, 13, 6),
+                VerticalAlignment = VerticalAlignment.Center,
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                BorderBrush = Ui.Brush("#FF8A3D", 128),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(15),
+            };
+            AutomationProperties.SetAutomationId(act, "BtSuggestionAct" + index);
+            act.Click += async (_, _) => await ActOnSuggestionAsync(suggestion, act);
+            Grid.SetColumn(act, 1);
+            row.Children.Add(act);
+
+            var dismiss = new Button
+            {
+                Content = new FontIcon { Glyph = "\uE711", FontSize = 11 },
+                Width = 30,
+                Height = 30,
+                Padding = new Thickness(0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                BorderThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(15),
+                Foreground = Ui.Brush(palette.textSecondary),
+            };
+            AutomationProperties.SetAutomationId(dismiss, "BtSuggestionDismiss" + index);
+            AutomationProperties.SetName(dismiss, "Vorschlag ausblenden");
+            ToolTipService.SetToolTip(dismiss, "Ausblenden");
+            dismiss.Click += async (_, _) =>
+            {
+                _suggestions = _suggestions.Where(s => s.key != suggestion.key).ToList();
+                ShowSuggestions();
+                try
+                {
+                    await AppCore.Run(e => e.DismissSuggestion(suggestion.key));
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("Vorschlag ausblenden: " + ex.Message);
+                }
+                await LoadSuggestionsAsync();
+            };
+            Grid.SetColumn(dismiss, 2);
+            row.Children.Add(dismiss);
+
+            SuggestionList.Children.Add(row);
+            _suggestionSpots.Add(("suggest:act:" + suggestion.key, act));
+            _suggestionSpots.Add(("suggest:dismiss:" + suggestion.key, dismiss));
+            index++;
+        }
+        UpdateFit();
+    }
+
+    private async Task ActOnSuggestionAsync(BtSuggestion suggestion, Button button)
+    {
+        switch (suggestion.kind)
+        {
+            case "termin":
+                button.IsEnabled = false;
+                try
+                {
+                    await AppCore.Run(e => e.EnterEventHint(suggestion.messageId));
+                    App.Window?.ShowMessage("Im Kalender eingetragen");
+                }
+                catch (Exception ex)
+                {
+                    App.Window?.ShowMessage(ex.Message);
+                }
+                await LoadAsync();
+                break;
+            case "antwort":
+                if (App.Window is { } window) await window.ComposeAsync("reply", suggestion.messageId);
+                break;
+            default:
+                if (suggestion.messageId != 0) App.Window?.Navigate("all-inboxes", suggestion.messageId);
+                break;
         }
     }
 
@@ -239,6 +393,14 @@ public sealed partial class HomeView : UserControl
 
     private void Edit_Click(object sender, RoutedEventArgs e) => SetEditing(!_editing);
 
+    /// <summary>Nebel hinter dem Schriftzug; im dunklen Bild kräftiger als im hellen.</summary>
+    private void BuildMist()
+    {
+        BigThoughtMarkHost.Child = BigThoughtMist.Make(132, 30, ActualTheme == ElementTheme.Dark);
+    }
+
+    private void BigThought_Click(object sender, RoutedEventArgs e) => App.Window?.OpenBigThought();
+
     private void Mails_Click(object sender, RoutedEventArgs e) => _ = DustAsync(MailsButton, () => App.Window?.Navigate("all-inboxes"));
 
     private void NewMail_Click(object sender, RoutedEventArgs e) => _ = DustAsync(NewMailButton, () => App.Window?.NewMail());
@@ -259,7 +421,7 @@ public sealed partial class HomeView : UserControl
     private async Task DustAsync(Button button, Action then)
     {
         if (_dusting) return;
-        if (!Ui.AnimationsEnabled || button.ActualWidth <= 0 || button.Content is not UIElement label)
+        if (!Ui.AnimationsEnabled || !Ui.Playful || button.ActualWidth <= 0 || button.Content is not UIElement label)
         {
             then();
             return;
@@ -388,6 +550,29 @@ public sealed partial class HomeView : UserControl
         AddButton.Flyout = add;
 
         Tiles.Children.Clear();
+        _tiles.Clear();
+        for (var i = 0; i < _widgets.Count; i++)
+        {
+            var tile = MakeTile(_widgets[i], i, colors);
+            _tiles.Add(tile);
+            Tiles.Children.Add(tile);
+            if (rise) RiseIn(tile, i * 70);
+        }
+        Arrange();
+
+        BuildChips(colors);
+        UpdateFit();
+    }
+
+    /// <summary>Die Kacheln in der Reihenfolge von <see cref="_widgets"/>, eine je Eintrag.</summary>
+    private readonly List<FrameworkElement> _tiles = new();
+
+    /// <summary>
+    /// Verteilt die Kacheln auf die vier Spalten: jede an den ersten freien Platz, der zu ihrer Größe passt.
+    /// Beim Ziehen im Anpassen-Modus wird nur neu verteilt (nichts neu gebaut), und die Kacheln gleiten an ihre Plätze.
+    /// </summary>
+    private void Arrange()
+    {
         Tiles.RowDefinitions.Clear();
         var taken = new List<bool[]>();
         bool Free(int row, int column, int width, int height)
@@ -403,10 +588,9 @@ public sealed partial class HomeView : UserControl
             return true;
         }
 
-        for (var i = 0; i < _widgets.Count; i++)
+        for (var i = 0; i < _widgets.Count && i < _tiles.Count; i++)
         {
-            var widget = _widgets[i];
-            var (width, height) = Span(widget.size);
+            var (width, height) = Span(_widgets[i].size);
             var placed = false;
             for (var row = 0; !placed; row++)
             {
@@ -417,13 +601,11 @@ public sealed partial class HomeView : UserControl
                     {
                         for (var c = column; c < column + width; c++) taken[r][c] = true;
                     }
-                    var tile = MakeTile(widget, i, colors);
+                    var tile = _tiles[i];
                     Grid.SetRow(tile, row);
                     Grid.SetColumn(tile, column);
                     Grid.SetRowSpan(tile, height);
                     Grid.SetColumnSpan(tile, width);
-                    Tiles.Children.Add(tile);
-                    if (rise) RiseIn(tile, i * 70);
                     placed = true;
                 }
             }
@@ -431,9 +613,50 @@ public sealed partial class HomeView : UserControl
         // Nur so viele Zeilen, wie wirklich belegt sind.
         var rows = taken.FindLastIndex(r => r.Any(x => x)) + 1;
         for (var r = 0; r < rows; r++) Tiles.RowDefinitions.Add(new RowDefinition { Height = new GridLength(RowHeight) });
+    }
 
-        BuildChips(colors);
-        UpdateFit();
+    /// <summary>Die Kachel gleitet an ihren neuen Platz, statt zu springen (nur im Anpassen-Modus).</summary>
+    private static void Glide(UIElement tile)
+    {
+        try
+        {
+            if (!Ui.AnimationsEnabled) return;
+            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(tile);
+            var compositor = visual.Compositor;
+            var slide = compositor.CreateVector3KeyFrameAnimation();
+            slide.Target = "Offset";
+            slide.InsertExpressionKeyFrame(1f, "this.FinalValue");
+            slide.Duration = TimeSpan.FromMilliseconds(240);
+            var implicitAnimations = compositor.CreateImplicitAnimationCollection();
+            implicitAnimations["Offset"] = slide;
+            visual.ImplicitAnimations = implicitAnimations;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Kachel gleiten: " + ex.Message);
+        }
+    }
+
+    private FrameworkElement? _dragTile;
+    private bool _dragMoved;
+
+    /// <summary>
+    /// Beim Ziehen über eine andere Kachel rückt die gezogene sofort an deren Stelle, die anderen weichen aus
+    /// (wie Symbole auf dem Startbildschirm eines Telefons). Gespeichert wird beim Loslassen.
+    /// </summary>
+    private void DragOnto(FrameworkElement target)
+    {
+        if (_dragTile == null || ReferenceEquals(target, _dragTile)) return;
+        var from = _tiles.IndexOf(_dragTile);
+        var to = _tiles.IndexOf(target);
+        if (from < 0 || to < 0 || from == to || from >= _widgets.Count || to >= _widgets.Count) return;
+        var widget = _widgets[from];
+        _widgets.RemoveAt(from);
+        _widgets.Insert(to, widget);
+        _tiles.RemoveAt(from);
+        _tiles.Insert(to, _dragTile);
+        _dragMoved = true;
+        Arrange();
     }
 
     private void BuildChips(ThemeColors colors)
@@ -606,30 +829,36 @@ public sealed partial class HomeView : UserControl
                 CanDrag = true,
                 AllowDrop = true,
             };
+            // Erst nach dem ersten Anordnen, sonst flöge jede neue Kachel von oben links herein.
+            frame.Loaded += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Glide(frame));
             frame.DragStarting += (_, args) =>
             {
-                _dragIndex = index;
+                _dragTile = frame;
+                _dragMoved = false;
+                frame.Opacity = 0.45;
                 args.Data.SetText(widget.title);
                 args.Data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
             };
-            frame.DropCompleted += (_, _) => _dragIndex = -1;
+            frame.DropCompleted += async (_, _) =>
+            {
+                frame.Opacity = 1;
+                var moved = _dragMoved;
+                _dragTile = null;
+                _dragMoved = false;
+                if (moved) await SaveAsync(CurrentLayout());
+            };
+            frame.DragEnter += (_, args) =>
+            {
+                if (_dragTile == null) return;
+                args.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
+                DragOnto(frame);
+            };
             frame.DragOver += (_, args) =>
             {
-                if (_dragIndex < 0 || _dragIndex == index) return;
+                if (_dragTile == null) return;
                 args.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
-                args.DragUIOverride.Caption = "Hierhin verschieben";
+                args.DragUIOverride.IsCaptionVisible = false;
                 args.DragUIOverride.IsGlyphVisible = false;
-            };
-            frame.Drop += async (_, _) =>
-            {
-                var from = _dragIndex;
-                _dragIndex = -1;
-                var items = CurrentLayout();
-                if (from < 0 || from >= items.Count || index >= items.Count || from == index) return;
-                var moved = items[from];
-                items.RemoveAt(from);
-                items.Insert(index, moved);
-                await SaveAsync(items);
             };
             return frame;
         }

@@ -53,9 +53,12 @@
                         <x:String>Mittel</x:String>
                         <x:String>Kompakt</x:String>
                     </ComboBox>
-                    <ToggleSwitch x:Name="SidebarBlackToggle" AutomationProperties.AutomationId="SidebarBlackToggle"
-                                  Header="Seitenleiste in Schwarz (ruhiger, ideal für OLED-Bildschirme)" OffContent="Aus" OnContent="Ein"
-                                  Toggled="SidebarBlack_Toggled" />
+                    <ToggleSwitch x:Name="FunModeToggle" AutomationProperties.AutomationId="FunModeToggle" AutomationProperties.Name="Panik-Modus"
+                                  Header="Panik-Modus (Intro, Pixelstaub und kleine Spiele; aus = seriös ohne Effekte)" OffContent="Aus" OnContent="Ein"
+                                  Toggled="FunMode_Toggled" />
+                    <ToggleSwitch x:Name="HeaderAddressesToggle" AutomationProperties.AutomationId="HeaderAddressesToggle" AutomationProperties.Name="Adressen im Mailkopf"
+                                  Header="Adressen im Mailkopf (aus = nur Namen; ein Klick auf den Absender zeigt die Adressen trotzdem)" OffContent="Aus" OnContent="Ein"
+                                  Toggled="HeaderAddresses_Toggled" />
                     <ToggleSwitch OffContent="Aus" OnContent="Ein" x:Name="HomeToggle" Tag="pro" Header="Nach dem Start die Startseite zeigen" Toggled="Toggle_Changed" />
                     <ToggleSwitch OffContent="Aus" OnContent="Ein" x:Name="IntroToggle" Tag="pro" Header="Beim Start das kurze 42-Intro zeigen" Toggled="Toggle_Changed" />
                     <ComboBox x:Name="UndoSendChoice" Tag="pro" MinWidth="260" AutomationProperties.AutomationId="UndoSendChoice"
@@ -67,6 +70,9 @@
                         <ComboBoxItem Content="30 Sekunden" Tag="30" />
                     </ComboBox>
                     <ToggleSwitch x:Name="NotifyToggle" Header="Bei neuer Mail benachrichtigen (wenn Mail42 nicht im Vordergrund ist)" OffContent="Aus" OnContent="Ein" Toggled="Toggle_Changed" />
+                    <ToggleSwitch x:Name="EventHintToggle" Tag="pro" AutomationProperties.AutomationId="EventHintToggle"
+                                  Header="Bei Mails mit einem Termin fragen, ob er in den Kalender soll" OffContent="Aus" OnContent="Ein"
+                                  Toggled="EventHint_Toggled" />
                 </StackPanel>
             </Border>
 
@@ -113,10 +119,19 @@
                 </Grid>
             </Border>
 
-            <TextBlock Tag="pro" Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="KI" />
+            <TextBlock Tag="pro" Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="KI · Big Thought" />
             <Border Tag="pro" Style="{StaticResource Card}">
                 <StackPanel Spacing="12">
+                    <ToggleSwitch x:Name="SuggestionsToggle" AutomationProperties.AutomationId="SuggestionsToggle" AutomationProperties.Name="Vorschläge von Big Thought"
+                                  Header="Vorschläge von Big Thought (Termine aus Mails und offene Antworten auf der Startseite; nach festen Regeln, ohne KI)"
+                                  OffContent="Aus" OnContent="Ein" Toggled="Suggestions_Toggled" />
+                    <ToggleSwitch x:Name="BriefingToggle" AutomationProperties.AutomationId="BriefingToggle" AutomationProperties.Name="Morgenbriefing"
+                                  Header="Morgenbriefing von Big Thought (ab 7:30 Uhr eine Meldung, was heute ansteht; nach festen Regeln, ohne KI)"
+                                  OffContent="Aus" OnContent="Ein" Toggled="Briefing_Toggled" />
                     <ToggleSwitch x:Name="AiToggle" Header="KI-Funktionen" OffContent="Aus" OnContent="Ein" Toggled="Toggle_Changed" />
+                    <ToggleSwitch x:Name="AiAutoToggle" AutomationProperties.AutomationId="AiAutoToggle" AutomationProperties.Name="KI liest von selbst mit"
+                                  Header="KI liest von selbst mit (über langen Verläufen „Worum geht's“ in einem Satz und drei Antwort-Bausteine unter jeder Mail; mit eigener KI an, mit Claude kostet es je Mail)"
+                                  OffContent="Aus" OnContent="Ein" Toggled="AiAuto_Toggled" />
                     <ComboBox x:Name="AiProviderChoice" MinWidth="260" Header="Anbieter" SelectionChanged="Selection_Changed">
                         <x:String>Claude</x:String>
                         <x:String>Eigene KI im Firmennetz</x:String>
@@ -137,6 +152,47 @@
                     </StackPanel>
                     <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap"
                                Text="Oben rechts unter „KI“ fasst Mail42 die offene Mail zusammen oder schlägt eine Antwort vor. Nur diese eine Mail geht dafür an die gewählte KI, und nur, wenn du es anstößt. Mit der eigenen KI bleibt alles im Haus. Den Eingang sortiert Mail42 nach festen Regeln auf diesem Gerät. Ist die KI aus, verlässt keine Mail das Gerät." />
+                </StackPanel>
+            </Border>
+
+            <!-- Postfach für Big Thought: Adresse und Schlüssel des eigenen Postfach-Servers. Beides bleibt nur auf diesem Rechner. -->
+            <Border Tag="pro" Margin="0,10,0,0" Style="{StaticResource Card}">
+                <StackPanel Spacing="12">
+                    <TextBlock FontWeight="SemiBold" Foreground="{ThemeResource M42TextPrimary}" Text="Postfach für Big Thought" />
+                    <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap"
+                               Text="Über euren Postfach-Server (MCP) kann Big Thought Mails suchen, lesen und Entwürfe anlegen. Senden, Löschen und Verschieben fragt Big Thought immer vorher. Adresse und Schlüssel bleiben auf diesem Rechner." />
+                    <TextBox x:Name="McpUrlBox" Width="460" HorizontalAlignment="Left" AutomationProperties.AutomationId="McpUrl" Header="Adresse des Postfach-Servers"
+                             PlaceholderText="https://…/mcp" />
+                    <PasswordBox x:Name="McpTokenBox" Width="460" HorizontalAlignment="Left" AutomationProperties.AutomationId="McpToken" Header="Zugangsschlüssel" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="McpSaveButton" AutomationProperties.AutomationId="McpSave" Click="McpSave_Click" Content="Speichern" />
+                        <Button x:Name="McpCheckButton" AutomationProperties.AutomationId="McpCheck" Click="McpCheck_Click" Content="Verbindung prüfen" />
+                    </StackPanel>
+                    <TextBlock x:Name="McpStatus" AutomationProperties.AutomationId="McpStatus" FontSize="{StaticResource M42Caption}"
+                               Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <!-- Stimme von Big Thought: eingebaute Stimme von Windows (kostenlos) oder eine natürliche Stimme aus dem Netz
+                 (OpenAI oder ElevenLabs, mit eigenem Schlüssel). Der Schlüssel bleibt verschlüsselt auf diesem Rechner. -->
+            <Border Tag="pro" Margin="0,10,0,0" Style="{StaticResource Card}">
+                <StackPanel Spacing="12">
+                    <TextBlock FontWeight="SemiBold" Foreground="{ThemeResource M42TextPrimary}" Text="Stimme von Big Thought" />
+                    <ToggleSwitch x:Name="VoiceToggle" AutomationProperties.AutomationId="VoiceToggle" AutomationProperties.Name="Big Thought spricht"
+                                  Header="Big Thought spricht (Antworten laut vorlesen)" OffContent="Aus" OnContent="Ein" Toggled="Voice_Toggled" />
+                    <ComboBox x:Name="VoiceProviderChoice" MinWidth="260" AutomationProperties.AutomationId="VoiceProvider" Header="Stimme" SelectionChanged="VoiceProvider_Changed">
+                        <x:String>Stimme von Windows</x:String>
+                        <x:String>OpenAI</x:String>
+                        <x:String>ElevenLabs</x:String>
+                    </ComboBox>
+                    <PasswordBox x:Name="VoiceKeyBox" Width="460" HorizontalAlignment="Left" AutomationProperties.AutomationId="VoiceKey" Header="Schlüssel" Visibility="Collapsed" />
+                    <TextBox x:Name="VoiceNameBox" Width="460" HorizontalAlignment="Left" AutomationProperties.AutomationId="VoiceName" Header="Stimme" Visibility="Collapsed" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button AutomationProperties.AutomationId="VoiceSave" Click="VoiceSave_Click" Content="Speichern" />
+                        <Button AutomationProperties.AutomationId="VoiceTry" Click="VoiceTry_Click" Content="Probehören" />
+                    </StackPanel>
+                    <TextBlock x:Name="VoiceStatus" AutomationProperties.AutomationId="VoiceStatus" FontSize="{StaticResource M42Caption}"
+                               Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
 

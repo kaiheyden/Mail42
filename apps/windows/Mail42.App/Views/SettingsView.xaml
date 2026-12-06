@@ -187,6 +187,12 @@
                     </ComboBox>
                     <PasswordBox x:Name="VoiceKeyBox" Width="460" HorizontalAlignment="Left" AutomationProperties.AutomationId="VoiceKey" Header="Schlüssel" Visibility="Collapsed" />
                     <TextBox x:Name="VoiceNameBox" Width="460" HorizontalAlignment="Left" AutomationProperties.AutomationId="VoiceName" Header="Stimme" Visibility="Collapsed" />
+                    <!-- ElevenLabs: Stimmen aus dem eigenen Konto laden und aus der Liste wählen (SettingsView.xaml.cs). -->
+                    <StackPanel x:Name="VoiceListRow" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                        <Button x:Name="VoiceLoadButton" AutomationProperties.AutomationId="VoiceLoad" Click="VoiceLoad_Click" Content="Stimmen aus meinem Konto laden" />
+                        <ComboBox x:Name="VoiceList" MinWidth="280" AutomationProperties.AutomationId="VoiceList" PlaceholderText="Stimme wählen"
+                                  SelectionChanged="VoiceList_Changed" Visibility="Collapsed" />
+                    </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button AutomationProperties.AutomationId="VoiceSave" Click="VoiceSave_Click" Content="Speichern" />
                         <Button AutomationProperties.AutomationId="VoiceTry" Click="VoiceTry_Click" Content="Probehören" />

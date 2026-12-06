@@ -866,6 +866,7 @@ public sealed partial class SettingsView : UserControl
         var net = provider.Length > 0;
         VoiceKeyBox.Visibility = Ui.Visible(net);
         VoiceNameBox.Visibility = Ui.Visible(net);
+        VoiceListRow.Visibility = Ui.Visible(provider == "elevenlabs");
         if (!net) return;
         var openai = provider == "openai";
         var has = openai ? _voiceSetup?.hasOpenaiKey == true : _voiceSetup?.hasElevenKey == true;
@@ -902,6 +903,44 @@ public sealed partial class SettingsView : UserControl
         {
             VoiceStatus.Text = "Ließ sich nicht speichern: " + ex.Message;
         }
+    }
+
+    private List<VoiceChoice> _voices = new();
+
+    /// <summary>ElevenLabs: die Stimmen des eigenen Kontos holen. Der Schlüssel aus dem Feld gilt, sonst der hinterlegte.</summary>
+    private async void VoiceLoad_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            VoiceLoadButton.IsEnabled = false;
+            VoiceStatus.Text = "Stimmen werden geladen …";
+            var key = VoiceKeyBox.Password.Trim();
+            _voices = await AppCore.Run(en => en.ElevenVoices(key));
+            VoiceList.Items.Clear();
+            foreach (var voice in _voices)
+            {
+                VoiceList.Items.Add(voice.description.Length > 0 ? $"{voice.name} ({voice.description})" : voice.name);
+            }
+            VoiceList.Visibility = Ui.Visible(_voices.Count > 0);
+            var current = VoiceNameBox.Text.Trim();
+            var at = _voices.FindIndex(v => v.id == current);
+            if (at >= 0) VoiceList.SelectedIndex = at;
+            VoiceStatus.Text = _voices.Count == 0 ? "Im Konto sind noch keine Stimmen." : "Wähle eine Stimme aus der Liste, dann „Speichern“ und „Probehören“.";
+        }
+        catch (Exception ex)
+        {
+            VoiceStatus.Text = ex.Message;
+        }
+        finally
+        {
+            VoiceLoadButton.IsEnabled = true;
+        }
+    }
+
+    private void VoiceList_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        var at = VoiceList.SelectedIndex;
+        if (at >= 0 && at < _voices.Count) VoiceNameBox.Text = _voices[at].id;
     }
 
     private async void VoiceTry_Click(object sender, RoutedEventArgs e)

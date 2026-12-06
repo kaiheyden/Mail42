@@ -144,6 +144,8 @@ struct BigThoughtMark: View {
 struct BigThoughtButton: View {
     /// Groß links im Kopf der Startseite.
     var large = false
+    /// Abstand links (auf der Startseite negativ, damit der Schriftzug mit dem Datum fluchtet).
+    var inset: CGFloat = 22
     @EnvironmentObject var app: AppModel
     @State private var hover = false
 
@@ -160,7 +162,7 @@ struct BigThoughtButton: View {
             }
             .buttonStyle(.plain)
             .onHover { hover = $0 }
-            .padding(.leading, 22)
+            .padding(.leading, inset)
             .help("Big Thought: mit der KI sprechen (Claude oder eigene KI)")
             .accessibilityLabel("Big Thought öffnen")
         } else {

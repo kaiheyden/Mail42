@@ -130,10 +130,9 @@ struct TitleBar: View {
             WindowDragArea()
             HStack(spacing: 0) {
                 if app.page == .home {
-                    // Startseite (Kai, 03.12.2026): links statt 42 und „Mail42“ nur Big Thought, etwas größer.
-                    HStack { BigThoughtButton(large: true) }
-                        .padding(.leading, 80)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    // Startseite: Big Thought sitzt jetzt auf der Seite neben dem Datum, nicht mehr an den
+                    // Fensterknöpfen (Kai, 06.12.2026: „gequetscht“). Der Kopf bleibt links frei.
+                    Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
                 } else {
                 HStack(spacing: 12) {
                     // Wer auf die 42 klickt, findet ein kleines Spiel. Absichtlich ohne Hinweis.
@@ -193,10 +192,19 @@ struct TitleBar: View {
                 .background(Capsule().fill(Color.white.opacity(0.10)))
                 .onChange(of: app.focusSearch) { _ in searchFocused = true }
 
-                HeaderAgenda(palette: p).padding(.leading, 8)
+                // Auf der Startseite reicht die große Kalenderkachel (Kai, 06.12.2026).
+                if app.page != .home {
+                    HeaderAgenda(palette: p).padding(.leading, 8)
+                }
 
                 HStack(spacing: 6) {
                     Spacer(minLength: 0)
+                    if app.page == .home {
+                        // Käfer wie auf Android: Fehler per Mail melden.
+                        IconButton(icon: "ladybug", tip: "Fehler melden", palette: p, size: 14) {
+                            Task { await app.reportBug() }
+                        }
+                    }
                     AiButton(palette: p)
                     if app.page != .home {
                         Button { app.navigate("home") } label: {

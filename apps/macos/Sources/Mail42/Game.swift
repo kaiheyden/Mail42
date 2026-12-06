@@ -957,7 +957,7 @@ struct GameView: View {
         }
         if let hop = m.hopper { GameFigures.hopper(&g, hop, m.time) }
         let shotColor = m.has("rapid") ? Color(hex: "#FFC34D") : m.has("spread") ? Color(hex: "#FF5FA2") : accent
-        for s in m.shots { label(&g, "@", CGPoint(x: s.x, y: s.y), 16, shotColor, .semibold) }
+        for s in m.shots { GameFigures.laser(&g, x: s.x, y: s.y, vx: s.vx, color: shotColor) }
         for s in m.sparks {
             let a = min(1, max(0, s.life / s.max))
             g.fill(Path(ellipseIn: CGRect(x: s.x - s.size, y: s.y - s.size, width: s.size * 2, height: s.size * 2)), with: .color(s.color.opacity(a)))
@@ -1217,18 +1217,72 @@ enum GameFigures {
     }
 
     /// Das Postschiff: ein Briefumschlag mit flackernden Düsen.
+    /// Ein Laserstrahl: heller weißer Kern, farbiger Schein, in Flugrichtung ausgerichtet (wie Android).
+    static func laser(_ gc: inout GraphicsContext, x: Double, y: Double, vx: Double, color c: Color) {
+        let len: Double = (vx * vx + 560.0 * 560.0).squareRoot()
+        let dx: Double = vx / len * 13.0, dy: Double = -560.0 / len * 13.0
+        func line(_ f0: Double, _ f1: Double, _ col: Color, _ w: Double) {
+            var p = Path()
+            p.move(to: CGPoint(x: x - dx * f0, y: y - dy * f0))
+            p.addLine(to: CGPoint(x: x + dx * f1, y: y + dy * f1))
+            gc.stroke(p, with: .color(col), style: StrokeStyle(lineWidth: w, lineCap: .round))
+        }
+        line(1, 1, c.opacity(0.18), 11)
+        line(1, 1, c.opacity(0.45), 6)
+        line(1, 1, c, 3.5)
+        line(0.8, 0.9, .white, 1.6)
+    }
+
+    /// Das eigene Schiff (wie Android, 06.12.2026): schlanker Pfeil mit gepfeilten Flügeln,
+    /// leuchtender Kanzel und zwei Plasmadüsen.
     static func ship(_ gc: inout GraphicsContext, at o: CGPoint, time: Double = 0) {
-        let flame = Color(hex: "#FFB347")
-        let flick = 7 + 4 * abs(sin(time * 31))
-        rect(&gc, o, 9, 27, 6, flick, flame, radius: 2)
-        rect(&gc, o, 33, 27, 6, flick, flame, radius: 2)
-        rect(&gc, o, 22, -3, 4, 8, accent, radius: 1)
-        rect(&gc, o, 2, 4, 44, 26, text, radius: 4)
-        var flap = Path()
-        flap.move(to: CGPoint(x: o.x + 3, y: o.y + 6))
-        flap.addLine(to: CGPoint(x: o.x + 24, y: o.y + 20))
-        flap.addLine(to: CGPoint(x: o.x + 45, y: o.y + 6))
-        gc.stroke(flap, with: .color(Color(hex: "#5C7FD6")), lineWidth: 2)
+        let ox = Double(o.x), oy = Double(o.y)
+        func pt(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: ox + x, y: oy + y) }
+        shipFlames(&gc, ox, oy, time)
+        var wings = Path()
+        wings.move(to: pt(24, 6)); wings.addLine(to: pt(47, 27)); wings.addLine(to: pt(44, 30))
+        wings.addLine(to: pt(30, 25)); wings.addLine(to: pt(18, 25))
+        wings.addLine(to: pt(4, 30)); wings.addLine(to: pt(1, 27)); wings.closeSubpath()
+        gc.fill(wings, with: .linearGradient(Gradient(colors: [Color(hex: "#8E9BB8"), Color(hex: "#3B4560")]),
+                                             startPoint: pt(24, 6), endPoint: pt(24, 30)))
+        let orange = Color(hex: "#FF9A3C")
+        for (a, b) in [(pt(8, 25.5), pt(18, 20)), (pt(40, 25.5), pt(30, 20))] {
+            var l = Path(); l.move(to: a); l.addLine(to: b)
+            gc.stroke(l, with: .color(orange), style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+        }
+        var hull = Path()
+        hull.move(to: pt(24, -6))
+        hull.addCurve(to: pt(31, 28), control1: pt(28.5, 4), control2: pt(31, 16))
+        hull.addLine(to: pt(17, 28))
+        hull.addCurve(to: pt(24, -6), control1: pt(17, 16), control2: pt(19.5, 4))
+        hull.closeSubpath()
+        gc.fill(hull, with: .linearGradient(Gradient(colors: [Color(hex: "#9FAAC4"), Color(hex: "#F2F5FF"), Color(hex: "#7D88A6")]),
+                                            startPoint: pt(17, 10), endPoint: pt(31, 10)))
+        for ex in [17.0, 31.0] {
+            gc.fill(Path(roundedRect: CGRect(x: ox + ex - 3.5, y: oy + 24, width: 7, height: 5), cornerRadius: 1.5), with: .color(Color(hex: "#2A3146")))
+        }
+        gc.fill(Path(ellipseIn: CGRect(x: ox + 19.5, y: oy + 3, width: 9, height: 14)), with: .color(Color(hex: "#5BE3FF").opacity(0.35)))
+        gc.fill(Path(ellipseIn: CGRect(x: ox + 21, y: oy + 5, width: 6, height: 10)),
+                with: .linearGradient(Gradient(colors: [Color(hex: "#9BF0FF"), Color(hex: "#16324F")]), startPoint: pt(24, 5), endPoint: pt(24, 15)))
+        gc.fill(Path(ellipseIn: CGRect(x: ox + 22.2, y: oy + 6.5, width: 1.8, height: 3.5)), with: .color(.white.opacity(0.8)))
+        let on = Int(time * 3) % 2 == 0
+        gc.fill(Path(ellipseIn: CGRect(x: ox + 0.8, y: oy + 25.8, width: 3.4, height: 3.4)), with: .color(Color(hex: "#FF4D4D").opacity(on ? 1 : 0.3)))
+        gc.fill(Path(ellipseIn: CGRect(x: ox + 43.8, y: oy + 25.8, width: 3.4, height: 3.4)), with: .color(Color(hex: "#4DFF9A").opacity(on ? 0.3 : 1)))
+    }
+
+    /// Plasmaflammen der zwei Düsen, flackernd, mit weichem Schein.
+    private static func shipFlames(_ gc: inout GraphicsContext, _ ox: Double, _ oy: Double, _ time: Double) {
+        let flick: Double = 10.0 + 6.0 * abs(Foundation.sin(time * 29.0))
+        for ex in [17.0, 31.0] {
+            gc.fill(Path(ellipseIn: CGRect(x: ox + ex - 5.5, y: oy + 27, width: 11, height: flick + 8)), with: .color(Color(hex: "#4FA8FF").opacity(0.28)))
+            var f = Path()
+            f.move(to: CGPoint(x: ox + ex - 3.2, y: oy + 28))
+            f.addLine(to: CGPoint(x: ox + ex, y: oy + 28 + flick))
+            f.addLine(to: CGPoint(x: ox + ex + 3.2, y: oy + 28))
+            f.closeSubpath()
+            gc.fill(f, with: .linearGradient(Gradient(colors: [.white, Color(hex: "#7CC8FF"), Color(hex: "#4FA8FF").opacity(0)]),
+                                             startPoint: CGPoint(x: ox + ex, y: oy + 28), endPoint: CGPoint(x: ox + ex, y: oy + 28 + flick)))
+        }
     }
 
     /// Ein Bürokrat: runder Körper mit Augen, je nach Sorte mit Krawatte, Hut oder Dichtermütze.

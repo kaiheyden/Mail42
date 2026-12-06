@@ -277,6 +277,9 @@ struct HomeView: View {
     private func header(_ p: Palette) -> some View {
         HStack(alignment: .bottom, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
+                // Big Thought steht über dem Datum, bündig mit Datum und Kacheln (Kai, 06.12.2026).
+                BigThoughtButton(large: true, inset: -14)
+                    .padding(.bottom, 10)
                 Text(model.screen?.dateLabel ?? "").font(Fonts.ui(13)).foregroundColor(p.textSecondary)
                 // Keine Begrüßung („Guten Morgen …“) mehr: bringt nur Unruhe (Kai, 04.12.2026).
                 Text(model.screen?.brief ?? "").font(Fonts.ui(15)).foregroundColor(p.textSecondary)

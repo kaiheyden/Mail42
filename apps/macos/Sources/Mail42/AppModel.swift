@@ -1243,6 +1243,42 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Käfer auf der Startseite (wie Android, 06.12.2026): Mail an den Entwickler mit Version und System.
+    /// Die Adresse wird einmal gefragt und nur auf diesem Gerät gemerkt (UiState bug_address), nie im Code.
+    func reportBug() async {
+        var address = AppCore.engine.uiState(key: "bug_address").trimmingCharacters(in: .whitespaces)
+        if !address.contains("@") {
+            let alert = NSAlert()
+            alert.messageText = "Fehler melden"
+            alert.informativeText = "An welche Adresse sollen Fehlerberichte gehen? Mail42 merkt sie sich auf diesem Mac."
+            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+            field.placeholderString = "name@firma.de"
+            alert.accessoryView = field
+            alert.addButton(withTitle: "Weiter")
+            alert.addButton(withTitle: "Abbrechen")
+            alert.window.initialFirstResponder = field
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            address = field.stringValue.trimmingCharacters(in: .whitespaces)
+            guard address.contains("@") else { return }
+            let value = address
+            await AppCore.quiet("Fehler melden") { try $0.setUiState(key: "bug_address", value: value) }
+        }
+        do {
+            let accounts = try await AppCore.run { try $0.accounts() }
+            if accounts.isEmpty { showMessage("Richte zuerst ein Konto ein."); return }
+            var draft = try await AppCore.run { try $0.newDraft(accountId: 0) }
+            let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+            let os = ProcessInfo.processInfo.operatingSystemVersionString
+            draft.to = address
+            draft.subject = "Mail42 Fehler: "
+            draft.body = "Was ist passiert?\n\n\nWas hast du davor gemacht?\n\n\n---\nMail42 \(version) · macOS \(os)\n" + draft.body
+            ComposeWindow.open(draft: draft, accounts: accounts)
+        } catch {
+            Log.write("Fehler melden: \(error.text)")
+            showMessage(error.text)
+        }
+    }
+
     /// Neue Mail an eine Adresse (aus dem Adressbuch).
     func writeTo(_ address: String) async {
         do {

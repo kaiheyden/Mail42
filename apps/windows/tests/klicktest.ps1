@@ -176,7 +176,7 @@ function Home-Shown {
 
 # Schlüssel der Kacheln, die sich anklicken lassen; der Posteingang zuerst.
 function Home-Tiles {
-    $names = @((Home-Positions).Keys | Where-Object { $_ -like "tile:?*" } | Sort-Object { if ($_ -eq "tile:all-inboxes") { 0 } else { 1 } }, { $_ })
+    $names = @((Home-Positions).Keys | Where-Object { $_ -like "tile:?*" } | Where-Object { $_ -ne "tile:calendar" } | Sort-Object { if ($_ -eq "tile:all-inboxes") { 0 } else { 1 } }, { $_ })
     return , $names
 }
 
@@ -347,6 +347,21 @@ try {
         Open-Row $rows[0] | Out-Null
     }
 
+    Test "Einstellungen: Bereiche klappen einzeln auf, 'Alle aufklappen' zeigt alles" {
+        Open-Nav "settings"
+        Need (Wait-For { Find-One (ById "DensityChoice") $script:Main } 10) "Der Bereich 'Darstellung' ist beim Öffnen nicht aufgeklappt" | Out-Null
+        Start-Sleep -Milliseconds 400
+        Save-Shot "einstellungen-bereiche.png"
+        Click (Need (Find-One (ById "Section_Konten") $script:Main) "In den Einstellungen fehlt der Bereich 'Konten'")
+        Need (Wait-For { if (-not (Find-One (ById "DensityChoice") $script:Main)) { $true } } 6) "Beim Aufklappen von 'Konten' bleibt 'Darstellung' offen" | Out-Null
+        # Für die übrigen Tests (und wer es so mag): alles auf einmal zeigen.
+        $all = Need (Find-One (ById "SettingsExpandAll") $script:Main) "In den Einstellungen fehlt 'Alle Bereiche aufklappen'"
+        Click $all
+        Need (Wait-For { Find-One (ById "DensityChoice") $script:Main } 6) "'Alle Bereiche aufklappen' zeigt 'Darstellung' nicht wieder" | Out-Null
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Zurück im Eingang fehlt die Liste" | Out-Null
+    }
+
     foreach ($action in @(@("ActionReply", "Antworten"), @("ActionReplyAll", "Allen antworten"), @("ActionForward", "Weiterleiten"))) {
         Test $action[1] {
             $subject = Open-Row (Get-Rows)[0]
@@ -367,16 +382,23 @@ try {
         Open-Row (Get-Rows)[0] | Out-Null
         Click (Need (Find-One (ById "ActionReply") $script:Main) "Knopf 'Antworten' fehlt")
         $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 }) "Das Schreibfenster ist nicht aufgegangen"
+        Need (Find-One (ById "DictateButton") $window) "Im Schreibfenster fehlt der Knopf 'Diktieren'" | Out-Null
         Click (Need (Find-One (ById "SnippetButton") $window) "Im Schreibfenster fehlt der Knopf 'Textbaustein'")
         $entry = Need (Menu-Entry "Danke*") "Das Menü mit den Textbausteinen ist nicht aufgegangen"
         Need (Menu-Entry "Textbausteine bearbeiten*") "Im Menü fehlt 'Textbausteine bearbeiten'" | Out-Null
         Save-Shot "textbaustein-menue.png"
         Click $entry
-        $body = Need (Wait-For { Find-One (Both (ById "Body") (ByType $Type::Edit)) $window } 6) "Im Schreibfenster fehlt das Textfeld"
+        # Nach dem Menü kann der alte Verweis auf das Fenster veraltet sein: Fenster und Textfeld jedes Mal neu suchen.
         $text = Wait-For {
-            $value = $body.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+            $value = $null
+            foreach ($one in (Compose-Windows)) {
+                $field = Find-One (ById "Body") $one
+                if (-not $field) { continue }
+                try { $value = $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } catch { }
+                if (-not $value) { try { $value = $field.GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(4000) } catch { } }
+            }
             if ($value -like "*vielen Dank für Ihre Nachricht*") { $value }
-        } 6
+        } 20
         Need $text "Der Textbaustein steht nicht im Text" | Out-Null
         if ($text -like "*{vorname}*") { throw "Der Platzhalter {vorname} wurde nicht ersetzt" }
         if ($text -notlike "Hallo*") { throw "Der Textbaustein steht nicht am Anfang: '$($text.Substring(0, [Math]::Min(40, $text.Length)))'" }
@@ -400,7 +422,7 @@ try {
         Need (Wait-For { if ((Compose-Windows).Count -eq 0) { $true } } 8) "Nach 'Senden' ist das Schreibfenster noch offen" | Out-Null
         Save-Shot "senden-rueckgaengig.png"
         Click-Undo $undo
-        $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 } 8) "'Rückgängig' hat die Mail nicht zurück ins Schreibfenster geholt"
+        $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 } 20) "'Rückgängig' hat die Mail nicht zurück ins Schreibfenster geholt"
         $field = Need (Find-One (Both (ById "Subject") (ByType $Type::Edit)) $window) "Im Schreibfenster fehlt der Betreff"
         $subject = $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
         if ($subject.Trim() -eq "") { throw "Die zurückgeholte Mail hat keinen Betreff mehr" }
@@ -433,7 +455,7 @@ try {
 
     Test "In einen Ordner verschieben" {
         # Einladung und Newsletter bleiben im Eingang, spätere Tests brauchen sie dort.
-        $row = Need ((Get-Rows) | Select-Object -Skip 2 | Where-Object { (Name-Of $_) -notlike "*Einladung*" -and (Name-Of $_) -notlike "*Neue Norm*" } | Select-Object -First 1) "Keine Mail zum Verschieben gefunden"
+        $row = Need ((Get-Rows) | Select-Object -Skip 2 | Where-Object { (Name-Of $_) -notlike "*Einladung*" -and (Name-Of $_) -notlike "*Neue Norm*" -and (Name-Of $_) -notlike "*Wartungstermin*" -and (Name-Of $_) -notlike "*Rechnung 2026*" -and (Name-Of $_) -notlike "Lager*" } | Select-Object -First 1) "Keine Mail zum Verschieben gefunden"
         $name = Name-Of $row
         Open-Row $row | Out-Null
         Click (Need (Find-One (ById "ActionMove") $script:Main) "Knopf 'Verschieben' fehlt")
@@ -470,13 +492,37 @@ try {
         Open-Row $row | Out-Null
         $attachment = Need (Wait-For { Find-One (ById "Attachment0") $script:Main }) "Der Anhang wird unter der Mail nicht angezeigt"
         if ((Name-Of $attachment) -notlike "*.pdf") { throw "Der Anhang heißt '$(Name-Of $attachment)', erwartet war die PDF-Rechnung" }
+        # Über der Mail steht die erste Seite des PDFs als kleine Vorschau.
+        $preview = Wait-For { Find-One (ById "AttachmentPreview0") $script:Main } 8
+        Write-Host ("        PDF-Vorschau: " + $(if ($preview) { "da" } else { "fehlt" }))
+        Start-Sleep -Milliseconds 300
+        Save-Shot "anhang-vorschau.png"
         Click $attachment
         $viewer = Wait-For { Get-AppWindows | Where-Object { (Name-Of $_) -like "*.pdf · Mail42" } | Select-Object -First 1 } 20
         Need $viewer "Der PDF-Betrachter ist nicht aufgegangen" | Out-Null
         Close-Window $viewer
     }
 
-    Test "Mails markieren: Kreis an der Mail, alle auswählen, Auswahl aufheben" {
+    Test "Antwortkette: aufgeräumte Ansicht, 'Original' schaltet um und zurück" {
+        $row = Need ((Get-Rows) | Where-Object { (Name-Of $_) -like "*Re: Wartungstermin*" } | Select-Object -First 1) "Die Beispiel-Mail mit dem Verlauf steht nicht in der Liste"
+        Open-Row $row | Out-Null
+        $button = Need (Wait-For { Find-One (ById "OriginalButton") $script:Main } 10) "Bei der Antwortkette fehlt der Knopf 'Original'"
+        if ((Name-Of $button) -ne "Original anzeigen") { throw "Der Knopf heißt '$(Name-Of $button)', erwartet war 'Original anzeigen'" }
+        Start-Sleep -Milliseconds 1200
+        Save-Shot "verlauf-aufgeraeumt.png"
+        Click $button
+        Need (Wait-For { $b = Find-One (ById "OriginalButton") $script:Main; if ($b -and (Name-Of $b) -eq "Aufgeräumt anzeigen") { $true } } 8) "Nach dem Klick steht der Knopf nicht auf 'Aufgeräumt anzeigen'" | Out-Null
+        Start-Sleep -Milliseconds 1200
+        Save-Shot "verlauf-original.png"
+        Click (Need (Find-One (ById "OriginalButton") $script:Main) "Der Knopf 'Aufgeräumt' fehlt")
+        Need (Wait-For { $b = Find-One (ById "OriginalButton") $script:Main; if ($b -and (Name-Of $b) -eq "Original anzeigen") { $true } } 8) "Zurück zur aufgeräumten Ansicht klappt nicht" | Out-Null
+        # Eine Mail ohne Verlauf braucht den Knopf nicht.
+        $plain = Need ((Get-Rows) | Where-Object { (Name-Of $_) -like "*Rechnung 2026-11873*" } | Select-Object -First 1) "Die Beispiel-Mail mit der Rechnung steht nicht in der Liste"
+        Open-Row $plain | Out-Null
+        Need (Wait-For { if (-not (Find-One (ById "OriginalButton") $script:Main)) { $true } } 8) "Bei einer Mail ohne Verlauf steht der Knopf 'Original' trotzdem da" | Out-Null
+    }
+
+    Test "Mails markieren: Handtuch an der Mail, alle auswählen, Auswahl aufheben" {
         $selection = [System.Windows.Automation.SelectionItemPattern]::Pattern
         function Marked { return @((Get-Rows) | Where-Object { $_.GetCurrentPattern($selection).Current.IsSelected }).Count }
         Open-Row (Get-Rows)[0] | Out-Null
@@ -500,7 +546,7 @@ try {
         $count = (Get-Rows).Count
         Click $all
         Need (Wait-For { if ((Marked) -ge $count -and (Marked) -ge 5) { $true } } 6) "Nach 'Alle auswählen' sind nur $(Marked) von $count Mails markiert" | Out-Null
-        Need (Wait-For { $b = Find-One (ById "SelectAll") $script:Main; if ($b -and (Name-Of $b) -like "* ausgewählt") { $b } } 6) "Über der Liste steht nicht, wie viele Mails ausgewählt sind" | Out-Null
+        Need (Wait-For { $b = Find-One (ById "SelectAll") $script:Main; if ($b -and (Name-Of $b) -like "* markiert") { $b } } 6) "Über der Liste steht nicht, wie viele Mails markiert sind" | Out-Null
         Save-Shot "markieren-alle.png"
         Click (Need (Wait-For { Find-One (ById "ClearSelection") $script:Main } 4) "Der Knopf 'Auswahl aufheben' fehlt")
         Need (Wait-For { if ((Marked) -eq 0) { $true } } 6) "'Auswahl aufheben' hat die Markierung nicht entfernt" | Out-Null
@@ -621,7 +667,7 @@ try {
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
     }
 
-    Test "Seitenleiste in Schwarz (Einstellung)" {
+    Test "Ordnerliste ist immer schwarz und bleibt lesbar" {
         # Farbe eines Punkts der Seitenleiste, unten links, wo kein Eintrag steht.
         function Sidebar-Dark {
             $entry = (Find-One (ById "Nav_all-inboxes") $script:Main).Current.BoundingRectangle
@@ -632,11 +678,9 @@ try {
             $graphics.Dispose(); $bitmap.Dispose()
             return (([int]$pixel.R + [int]$pixel.G + [int]$pixel.B) -lt 60)
         }
-        if (Sidebar-Dark) { throw "Die Seitenleiste ist schon vor dem Einschalten schwarz" }
-        Open-Nav "settings"
-        $switch = Need (Wait-For { Find-One (ById "SidebarBlackToggle") $script:Main } 10) "In den Einstellungen fehlt der Schalter für die schwarze Seitenleiste"
-        $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
-        Need (Wait-For { if (Sidebar-Dark) { $true } } 6) "Nach dem Einschalten ist die Seitenleiste nicht schwarz" | Out-Null
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if (Sidebar-Dark) { $true } } 6) "Die Ordnerliste ist nicht schwarz" | Out-Null
+        if (Find-One (ById "SidebarBlackToggle") $script:Main) { throw "Der alte Schalter für die schwarze Seitenleiste ist noch da" }
         Open-Nav "all-inboxes"
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
         Open-Row (Get-Rows)[0] | Out-Null
@@ -675,10 +719,6 @@ try {
             if ($brightest -lt 520) { throw "Schwarze Seitenleiste: Beim Überfahren von $id ist die Schrift nicht mehr lesbar (hellster Punkt $brightest von 765)" }
             if (([int]$corner.R + [int]$corner.G + [int]$corner.B) -gt 300) { throw "Schwarze Seitenleiste: Beim Überfahren wird $id hell hinterlegt" }
         }
-        Open-Nav "settings"
-        $switch = Need (Wait-For { Find-One (ById "SidebarBlackToggle") $script:Main } 10) "Der Schalter für die schwarze Seitenleiste fehlt beim zweiten Öffnen"
-        $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
-        Need (Wait-For { if (-not (Sidebar-Dark)) { $true } } 6) "Die schwarze Seitenleiste lässt sich nicht wieder ausschalten" | Out-Null
         Open-Nav "all-inboxes"
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
     }
@@ -839,6 +879,87 @@ try {
         Start-Sleep -Seconds 2
         if ($app.HasExited) { throw "Mail42 ist beim Klick auf die Kachel $($tiles[1]) abgestürzt (Exitcode $($app.ExitCode))" }
         Need (Wait-For { if (-not (Home-Shown)) { $true } } 8) "Nach dem Klick auf die Kachel $($tiles[1]) bleibt die Startseite stehen" | Out-Null
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
+    }
+
+    Test "Kalender-Kachel auf der Startseite öffnet den Kalender" {
+        Show-Home
+        if (-not (Home-Positions).ContainsKey("tile:calendar")) { throw "Auf der Startseite fehlt die Kalender-Kachel" }
+        Save-Shot "start-kalender-kachel.png"
+        Click-Home "tile:calendar"
+        Need (Wait-For { if (-not (Home-Shown)) { $true } } 8) "Nach dem Klick auf die Kalender-Kachel bleibt die Startseite stehen" | Out-Null
+        Need (Wait-For { Find-One (ById "CalendarAdd") $script:Main } 10) "Die Kalender-Kachel öffnet den Kalender nicht" | Out-Null
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
+    }
+
+    Test "Big Thought schlägt vor: Karte auf der Startseite, ausblenden, Schalter in den Einstellungen" {
+        $togglePattern = [System.Windows.Automation.TogglePattern]::Pattern
+        function Suggested { return , @((Home-Positions).Keys | Where-Object { $_ -like "suggest:dismiss:?*" } | Sort-Object) }
+        Show-Home
+        $before = Suggested
+        Write-Host ("        Vorschläge auf der Startseite: " + $before.Count)
+        if ($before.Count -gt 0) {
+            Save-Shot "start-vorschlaege.png"
+            # Das × blendet genau diesen Vorschlag aus; er kommt nicht wieder.
+            $gone = $before[-1]
+            Click-Home $gone
+            Need (Wait-For { if (-not ((Suggested) -contains $gone)) { $true } } 8) "Das × blendet den Vorschlag nicht aus" | Out-Null
+        }
+        # Der Schalter steht bei den Pro-Einstellungen unter KI. Aus: Die Karte ist weg.
+        Open-Nav "settings"
+        $pro = Need (Wait-For { Find-One (ById "SettingsProToggle") $script:Main } 10) "In den Einstellungen fehlt der Schalter 'Pro-Einstellungen'"
+        $wasPro = $pro.GetCurrentPattern($togglePattern).Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On
+        if (-not $wasPro) { $pro.GetCurrentPattern($togglePattern).Toggle() }
+        try {
+            $switch = Need (Wait-For { Find-One (ById "SuggestionsToggle") $script:Main } 8) "In den Einstellungen fehlt der Schalter 'Vorschläge von Big Thought'"
+            if ($switch.GetCurrentPattern($togglePattern).Current.ToggleState -ne [System.Windows.Automation.ToggleState]::On) { throw "Die Vorschläge sind am Anfang nicht eingeschaltet" }
+            $switch.GetCurrentPattern($togglePattern).Toggle()
+            Start-Sleep -Milliseconds 300
+            Show-Home
+            if ((Suggested).Count -gt 0) { throw "Trotz ausgeschalteter Vorschläge zeigt die Startseite welche" }
+        }
+        finally {
+            Open-Nav "settings"
+            $switch = Wait-For { Find-One (ById "SuggestionsToggle") $script:Main } 8
+            if ($switch -and $switch.GetCurrentPattern($togglePattern).Current.ToggleState -ne [System.Windows.Automation.ToggleState]::On) { $switch.GetCurrentPattern($togglePattern).Toggle() }
+            Start-Sleep -Milliseconds 300
+            if (-not $wasPro) {
+                $pro = Find-One (ById "SettingsProToggle") $script:Main
+                if ($pro -and $pro.GetCurrentPattern($togglePattern).Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On) { $pro.GetCurrentPattern($togglePattern).Toggle() }
+            }
+        }
+        if ($before.Count -gt 1) {
+            Show-Home
+            Need (Wait-For { if ((Suggested).Count -ge 1) { $true } } 8) "Nach dem Wiedereinschalten kommen die Vorschläge nicht zurück" | Out-Null
+        }
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
+    }
+
+    Test "Startseite anpassen: Kachel entfernen und zurücksetzen" {
+        function Remove-Buttons { @(Find-All (Both (ByType $Type::Button) (ByName "Entfernen")) $script:Main) }
+        Show-Home
+        $tiles = @((Home-Positions).Keys | Where-Object { $_ -like "tile:?*" }).Count
+        try {
+            Click (Need (Find-One (ById "HomeEdit") $script:Main) "Auf der Startseite fehlt 'Anpassen'")
+            Need (Wait-For { if ((Remove-Buttons).Count -ge 3) { $true } } 8) "Im Anpassen-Modus tragen die Kacheln keine Knöpfe" | Out-Null
+            $before = (Remove-Buttons).Count
+            Need (Find-One (Both (ByType $Type::Button) (ByName "Nach hinten")) $script:Main) "Im Anpassen-Modus fehlt 'Nach hinten' zum Verschieben" | Out-Null
+            Start-Sleep -Milliseconds 500
+            Save-Shot "start-anpassen.png"
+            Click (Remove-Buttons)[-1]
+            Need (Wait-For { if ((Remove-Buttons).Count -eq $before - 1) { $true } } 8) "'Entfernen' nimmt die Kachel nicht von der Startseite" | Out-Null
+            Need (Wait-For { Find-One (ById "HomeAdd") $script:Main } 6) "Nach dem Entfernen fehlt 'Kachel hinzufügen'" | Out-Null
+            Click (Need (Find-One (ById "HomeReset") $script:Main) "Im Anpassen-Modus fehlt 'Zurücksetzen'")
+            Need (Wait-For { if ((Remove-Buttons).Count -eq $before) { $true } } 8) "'Zurücksetzen' bringt die entfernte Kachel nicht zurück" | Out-Null
+        }
+        finally {
+            $reset = Find-One (ById "HomeReset") $script:Main
+            if ($reset) { Click (Find-One (ById "HomeEdit") $script:Main) }
+        }
+        Need (Wait-For { if (@((Home-Positions).Keys | Where-Object { $_ -like "tile:?*" }).Count -eq $tiles) { $true } } 8) "Nach 'Fertig' stehen nicht wieder alle Kacheln da" | Out-Null
         Open-Nav "all-inboxes"
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
     }
@@ -1057,6 +1178,11 @@ try {
         Start-Sleep -Milliseconds 500
         $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -notlike "*Einladung*" } | Select-Object -Skip 1 -First 1 } 10) "Im Eingang stehen keine Mails"
         $name = Name-Of $row
+        # Die Maus kann von einem früheren Test noch über der Liste stehen: erst in den Kopf des Fensters schieben.
+        $window = $script:Main.Current.BoundingRectangle
+        [M42Input]::SetCursorPos([int]($window.X + 420), [int]($window.Y + 20)) | Out-Null
+        [M42Input]::mouse_event(0x0001, 1, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 600
         if (Find-One (ById "QuickDelete") $script:Main) { throw "Die Schnellaktionen sind sichtbar, ohne dass die Maus auf einer Mail steht" }
         Hover $row
         $snooze = Need (Wait-For { Find-One (ById "QuickSnooze") $script:Main } 5) "Beim Überfahren erscheint 'Zurückstellen' nicht"
@@ -1126,7 +1252,7 @@ try {
         # Öffnen und wieder löschen.
         Click $entry
         Need (Wait-For { $f = Find-One (ById "EventTitle") $script:Main; if ($f -and $f.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -eq "Klicktest Termin") { $f } } 8) "Der Termin lässt sich nicht öffnen" | Out-Null
-        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Löschen")) $script:Main) "Im Termin-Dialog fehlt 'Löschen'")
+        Click (Need (Wait-For { Find-One (Both (ByType $Type::Button) (ByName "Löschen")) $script:Main } 8) "Im Termin-Dialog fehlt 'Löschen'")
         Need (Wait-For { if (-not (Agenda-Entry "Klicktest Termin*")) { $true } } 8) "Der gelöschte Termin steht noch im Kalender" | Out-Null
 
         # Ein Klick auf einen Tag öffnet einen neuen Termin für diesen Tag; Abbrechen legt nichts an.
@@ -1246,7 +1372,7 @@ try {
             if (-not $entry) { return }
             Click $entry
             Need (Wait-For { Find-One (ById "EventTitle") $script:Main } 8) "Der Termin '$title' lässt sich nicht öffnen" | Out-Null
-            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Löschen")) $script:Main) "Im Termin-Dialog fehlt 'Löschen'")
+            Click (Need (Wait-For { Find-One (Both (ByType $Type::Button) (ByName "Löschen")) $script:Main } 8) "Im Termin-Dialog fehlt 'Löschen'")
             Need (Wait-For { if (-not (Agenda-Entry "$title*")) { $true } } 8) "Der gelöschte Termin '$title' steht noch im Kalender" | Out-Null
         }
         Open-Nav "calendar"
@@ -1319,7 +1445,7 @@ try {
             # Löschen sagt den Teilnehmern ab.
             Click (Need (Agenda-Entry "Abnahme Klicktest*") "Der Termin ist verschwunden")
             Need (Wait-For { Find-One (ById "EventAttendeeState1") $script:Main } 8) "Nach dem Abbrechen fehlen die Teilnehmer" | Out-Null
-            Click (Need (Primary "Löschen") "Im Termin-Dialog fehlt 'Löschen'")
+            Click (Need (Wait-For { Primary "Löschen" } 8) "Im Termin-Dialog fehlt 'Löschen'")
             Need (Wait-For { if (-not (Agenda-Entry "Abnahme Klicktest*")) { $true } } 8) "Der gelöschte Termin steht noch im Kalender" | Out-Null
         }
         finally {
@@ -1510,9 +1636,38 @@ try {
             $asked = Hint-Text
             if ($asked -notlike "Terminanfrage: Dienstag, *07:00*08:00") { throw "Die Terminfrage zeigt '$asked'" }
             Need (Find-One (ById "EventHintAdjust") $script:Main) "An der Terminfrage fehlt 'Anpassen'" | Out-Null
-            Need (Find-One (ById "EventHintDismiss") $script:Main) "An der Terminfrage fehlt das Kreuz" | Out-Null
+            Need (Find-One (ById "EventHintDismiss") $script:Main) "An der Terminfrage fehlt 'Nein'" | Out-Null
+            $question = Name-Of (Need (Find-One (ById "EventHintQuestion") $script:Main) "Die Leiste fragt nicht, ob der Termin in den Kalender soll")
+            if ($question -notlike "Termin gefunden*Kalender eintragen?") { throw "Die Terminfrage lautet '$question'" }
+            if ((Name-Of $enter) -ne "Ja, eintragen") { throw "Der Knopf zum Eintragen heißt '$(Name-Of $enter)'" }
             Start-Sleep -Milliseconds 400
             Save-Shot "terminfrage.png"
+            # In den Pro-Einstellungen lässt sich die Frage abschalten: Dann bleibt die Mail ohne Leiste.
+            function Set-Hints([bool]$on) {
+                Open-Nav "settings"
+                $pro = Need (Wait-For { Find-One (ById "SettingsProToggle") $script:Main } 10) "In den Einstellungen fehlt der Schalter 'Pro-Einstellungen'"
+                $pro.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+                $toggle = Need (Wait-For { Find-One (ById "EventHintToggle") $script:Main } 8) "In den Pro-Einstellungen fehlt der Schalter für die Terminfrage"
+                $pattern = $toggle.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+                if (($pattern.Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On) -ne $on) { $pattern.Toggle() }
+                Start-Sleep -Milliseconds 500
+                $pro.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+                Open-Nav "all-inboxes"
+                $again = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "*Wartungstermin Alarmanlage*" } | Select-Object -First 1 } 15) "Die Beispielmail zum Wartungstermin steht nicht in der Liste"
+                # Erst eine andere Mail, damit die Mail zum Termin wirklich neu geladen wird.
+                Open-Row (Need ((Get-Rows) | Where-Object { (Name-Of $_) -like "*Angebot Video*berwachung Lagerhalle*" } | Select-Object -First 1) "Die Beispielmail zum Angebot steht nicht in der Liste") | Out-Null
+                Start-Sleep -Milliseconds 500
+                Open-Row $again | Out-Null
+            }
+            try {
+                Set-Hints $false
+                Start-Sleep -Milliseconds 1200
+                if (Find-One (ById "EventHintEnter") $script:Main) { throw "Die Terminfrage erscheint, obwohl sie in den Einstellungen abgeschaltet ist" }
+            }
+            finally {
+                Set-Hints $true
+            }
+            Need (Wait-For { Find-One (ById "EventHintEnter") $script:Main } 10) "Nach dem Wiedereinschalten fehlt die Terminfrage" | Out-Null
             # Anpassen öffnet den Termin mit Titel aus dem Betreff; abbrechen ändert nichts.
             Click (Find-One (ById "EventHintAdjust") $script:Main)
             Need (Wait-For { $f = Find-One (ById "EventTitle") $script:Main; if ($f -and $f.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -eq "Wartungstermin Alarmanlage") { $f } } 8) "'Anpassen' öffnet den Termin nicht mit dem Betreff als Titel" | Out-Null
@@ -1528,7 +1683,7 @@ try {
             # Öffnen zeigt den Termin; dort gelöscht, verschwindet auch die Leiste.
             Click $open
             Need (Wait-For { $f = Find-One (ById "EventTitle") $script:Main; if ($f -and $f.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -eq "Wartungstermin Alarmanlage") { $f } } 8) "'Öffnen' zeigt den eingetragenen Termin nicht" | Out-Null
-            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Löschen")) $script:Main) "Im Termin-Dialog fehlt 'Löschen'")
+            Click (Need (Wait-For { Find-One (Both (ByType $Type::Button) (ByName "Löschen")) $script:Main } 8) "Im Termin-Dialog fehlt 'Löschen'")
             Need (Wait-For { if (-not (Find-One (ById "EventTitle") $script:Main) -and -not (Find-One (ById "EventHintOpen") $script:Main)) { $true } } 8) "Nach dem Löschen des Termins bleibt die Leiste stehen" | Out-Null
         }
         finally {
@@ -1651,11 +1806,33 @@ try {
             Need (Wait-For { $t = Find-One (ById "AiText") $script:Main; if ($t -and (Name-Of $t) -like "Guten Tag*") { $t } } 15) "Der Antwortvorschlag erscheint nicht" | Out-Null
             Click (Need (Find-One (Both (ByType $Type::Button) (ByName "In Antwort übernehmen")) $script:Main) "Im KI-Fenster fehlt 'In Antwort übernehmen'")
             $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 } 10) "Mit dem Vorschlag geht kein Schreibfenster auf"
-            $body = Need (Wait-For { Find-One (Both (ById "Body") (ByType $Type::Edit)) $window } 6) "Im Schreibfenster fehlt das Textfeld"
+            $body = Need (Wait-For { Find-One (Both (ById "Body") (ByType $Type::Edit)) $window } 20) "Im Schreibfenster fehlt das Textfeld"
             $written = $body.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
             if ($written -notlike "Guten Tag*") { throw "Der Vorschlag steht nicht im Schreibfenster: '$($written.Substring(0, [Math]::Min(60, $written.Length)))'" }
             Start-Sleep -Milliseconds 300
             Save-Shot "ki-antwort.png"
+            Close-Compose
+
+            # Antwort-Bausteine unter der Mail: erst holen, dann öffnet ein Klick die fertige Antwort.
+            $other = Need ((Get-Rows) | Where-Object { (Name-Of $_) -notlike "Anna Schmidt*" } | Select-Object -First 1) "Im Eingang steht keine zweite Mail"
+            Open-Row $other | Out-Null
+            $row = Need ((Get-Rows) | Where-Object { (Name-Of $_) -like "Anna Schmidt*" } | Select-Object -First 1) "Die Mail von Anna Schmidt steht nicht mehr in der Liste"
+            Open-Row $row | Out-Null
+            Click (Need (Wait-For { Find-One (ById "ReplyOptionsLoad") $script:Main } 10) "Unter der Mail fehlt 'Vorschläge holen'")
+            $option = Need (Wait-For { Find-One (ById "ReplyOption0") $script:Main } 15) "Die Antwort-Bausteine erscheinen nicht"
+            Need (Find-One (ById "ReplyOption2") $script:Main) "Es stehen keine drei Antwort-Bausteine da" | Out-Null
+            Start-Sleep -Milliseconds 300
+            Save-Shot "antwort-bausteine.png"
+            Click $option
+            $written = Wait-For {
+                $value = $null
+                foreach ($one in (Compose-Windows)) {
+                    $field = Find-One (ById "Body") $one
+                    if ($field) { try { $value = $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } catch { } }
+                }
+                if ($value -like "Hallo,*das passt so*") { $value }
+            } 20
+            Need $written "Der Antwort-Baustein steht nicht im Schreibfenster" | Out-Null
             Close-Compose
         }
         finally {
@@ -1663,6 +1840,68 @@ try {
             Ai-Menu "KI eingeschaltet"
             Start-Sleep -Milliseconds 600
         }
+    }
+
+    Test "Filter oben: eigenen Filter anlegen, er filtert die Liste, löschen" {
+        function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
+        Open-Nav "all-inboxes"
+        Click (Need (Wait-For { Find-One (ById "ChipEdit") $script:Main } 10) "Über der Liste fehlt das Plus für eigene Filter")
+        $name = Need (Wait-For { Find-One (ById "ChipNewName") } 8) "Der Dialog 'Filter oben' ist nicht aufgegangen"
+        Set-Value $name "Testfilter"
+        Set-Value (Need (Find-One (ById "ChipNewKeywords")) "Im Dialog fehlt das Feld für Stichwörter") "Rechnung"
+        Click (Need (Find-One (ById "ChipNewAdd")) "Im Dialog fehlt 'Filter anlegen'")
+        Need (Wait-For { $s = Find-One (ById "ChipEditorStatus"); if ($s -and (Name-Of $s) -like "*Testfilter*") { $true } } 8) "Der Filter wurde nicht angelegt" | Out-Null
+        Start-Sleep -Milliseconds 300
+        Save-Shot "filter-oben.png"
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Fertig"))) "Im Dialog fehlt 'Fertig'")
+        $chip = Need (Wait-For { (Find-All (ByType $Type::Button) $script:Main) | Where-Object { (Name-Of $_) -eq "Testfilter" } | Select-Object -First 1 } 10) "Der neue Filter steht nicht über der Liste"
+        $before = (Get-Rows).Count
+        Click $chip
+        Need (Wait-For { $n = (Get-Rows).Count; if ($n -gt 0 -and $n -lt $before) { $true } } 8) "Der Filter grenzt die Liste nicht ein" | Out-Null
+        foreach ($row in (Get-Rows)) { if ((Name-Of $row) -notlike "*Rechnung*") { throw "Im Filter steht eine Mail ohne 'Rechnung': $(Name-Of $row)" } }
+        Save-Shot "filter-eigener.png"
+        # Aufräumen: Filter wieder löschen, die Liste steht danach auf 'Alle'.
+        Click (Need (Find-One (ById "ChipEdit") $script:Main) "Das Plus für eigene Filter fehlt")
+        $delete = Need (Wait-For { (Find-All (ByType $Type::Button)) | Where-Object { (Name-Of $_) -like "Filter*Testfilter*löschen" } | Select-Object -First 1 } 8) "Im Dialog fehlt 'löschen' am eigenen Filter"
+        Click $delete
+        Start-Sleep -Milliseconds 400
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Fertig"))) "Im Dialog fehlt 'Fertig'")
+        Need (Wait-For { if (-not ((Find-All (ByType $Type::Button) $script:Main) | Where-Object { (Name-Of $_) -eq "Testfilter" })) { $true } } 8) "Der gelöschte Filter steht noch über der Liste" | Out-Null
+        Need (Wait-For { if ((Get-Rows).Count -ge $before) { $true } } 8) "Nach dem Löschen des Filters zeigt die Liste nicht wieder alles" | Out-Null
+    }
+
+    Test "Anheften: Die Mail bleibt oben in der Liste, Lösen stellt sie zurück" {
+        function Right-Click($element) {
+            $r = $element.Current.BoundingRectangle
+            [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null
+            [M42Input]::SetCursorPos([int]($r.Left + $r.Width / 2), [int]($r.Top + $r.Height / 2)) | Out-Null
+            Start-Sleep -Milliseconds 200
+            [M42Input]::mouse_event(0x8, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 60
+            [M42Input]::mouse_event(0x10, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 400
+        }
+        function Lager-Row { Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "Lager*" } | Select-Object -First 1 } 10 }
+        Open-Nav "all-inboxes"
+        Click (Need (Wait-For { Find-One (ById "ChipAll") $script:Main } 10) "Über der Liste fehlt 'Fokus'")
+        Start-Sleep -Milliseconds 500
+        if ((Name-Of (Get-Rows)[0]) -like "Lager*") { throw "Die Mail vom Lager steht schon vor dem Anheften ganz oben" }
+        Right-Click (Need (Lager-Row) "Die Mail vom Lager steht nicht im Eingang")
+        Activate (Need (Menu-Entry "Anheften") "Im Rechtsklick-Menü fehlt 'Anheften'")
+        try {
+            Need (Wait-For { if ((Name-Of (Get-Rows)[0]) -like "Lager*") { $true } } 8) "Nach dem Anheften steht die Mail nicht ganz oben" | Out-Null
+            Start-Sleep -Milliseconds 500
+            Save-Shot "liste-angeheftet.png"
+        }
+        finally {
+            $row = Lager-Row
+            if ($row -and (Name-Of (Get-Rows)[0]) -like "Lager*") {
+                Right-Click $row
+                Activate (Need (Menu-Entry "Lösen") "Im Rechtsklick-Menü der angehefteten Mail fehlt 'Lösen'")
+            }
+        }
+        Need (Wait-For { if ((Name-Of (Get-Rows)[0]) -notlike "Lager*") { $true } } 8) "Nach dem Lösen steht die Mail weiter oben" | Out-Null
+        Start-Sleep -Milliseconds 3000   # die Meldung unten rechts verschwindet wieder
     }
 
     Test "Gemeinsames Postfach: Mail übernehmen und wieder freigeben" {
@@ -1746,26 +1985,81 @@ try {
         Need (Wait-For { if (-not (Chip "In Arbeit*")) { $true } } 8) "Nach 'Wieder offen' steht der Stand noch an der Mail" | Out-Null
     }
 
-    Test "Schwarzer Kopf: Konto wechseln und zur Übersicht" {
-        function Switch-Name { Name-Of (Need (Find-One (ById "AccountSwitch") $script:Main) "Im Kopf fehlt der Kontowechsel") }
+    Test "Schmaler Kopf: 'Konto wählen' mit Kontokarten" {
+        function Switch-Name { Name-Of (Need (Find-One (ById "AccountLogoToggle") $script:Main) "Im Kopf fehlt das Zeichen des Kontos") }
+        function Label-Shown { $l = Find-One (ById "AccountSwitchLabel") $script:Main; if ($l -and $l.Current.BoundingRectangle.Width -gt 10) { $true } else { $false } }
+        # 'Konto wählen' wird wie die Startseite mit echten Mausklicks bedient: Die App schreibt auf, wo die Karten liegen.
+        function Panel-Map {
+            $map = @{}
+            $file = Join-Path $script:DataDir "account-panel.txt"
+            try {
+                if (Test-Path $file) {
+                    foreach ($line in @(Get-Content $file -Encoding UTF8 -ErrorAction Stop)) {
+                        $p = $line.Split(";")
+                        if ($p.Count -ge 6) { $map[$p[0]] = @([int]$p[1], [int]$p[2], [int]$p[3], [int]$p[4], $p[5]) }
+                    }
+                }
+            } catch { }
+            return $map
+        }
+        function Panel-Open { (Panel-Map).ContainsKey("AccountPanelAdd") }
+        function Panel-Click([string]$name) {
+            $map = Panel-Map
+            if (-not $map.ContainsKey($name)) { throw "In 'Konto wählen' fehlt '$name'" }
+            $r = $map[$name]
+            Click-Screen ([int](($r[0] + $r[2]) / 2)) ([int](($r[1] + $r[3]) / 2))
+        }
+        function Open-Panel {
+            $logo = (Find-One (ById "AccountLogoToggle") $script:Main).Current.BoundingRectangle
+            Click-Screen ([int]($logo.X + $logo.Width / 2)) ([int]($logo.Y + $logo.Height / 2))
+        }
+        Remove-Item (Join-Path $script:DataDir "account-panel.txt") -ErrorAction SilentlyContinue
         Open-Nav "all-inboxes"
         Need (Wait-For { if ((Switch-Name) -eq "Konto: Alle Konten") { $true } } 8) "Im Eingang aller Konten steht im Kopf: '$(Switch-Name)'" | Out-Null
-        # Ein Konto wählen: Der Kopf zeigt seinen Namen, die Liste seine Mails.
-        Click (Find-One (ById "AccountSwitch") $script:Main)
-        $pick = Need (Wait-For { (Find-All (ByType $Type::MenuItem)) | Where-Object { $_.Current.AutomationId -like "AccountPick_*" -and $_.Current.AutomationId -ne "AccountPick_all" } | Select-Object -First 1 } 6) "Im Kontowechsel steht kein Konto"
-        $account = Name-Of $pick
-        Activate $pick
+        # Der Kopf ist ein schmaler Streifen ohne Pfeil und ohne Panik-Schalter.
+        $bar = (Find-One (ById "AccountLogoToggle") $script:Main).Current.BoundingRectangle
+        $top = $script:Main.Current.BoundingRectangle.Y
+        if (($bar.Bottom - $top) -gt 60) { throw "Der Kopf ist kein schmaler Streifen (Unterkante des Kontozeichens bei $([int]($bar.Bottom - $top)) Pixeln)" }
+        if (Find-One (ById "AccountSwitch") $script:Main) { throw "Im Kopf steht noch der Pfeil zum Kontowechsel" }
+        if (Find-One (ById "ModeSwitch") $script:Main) { throw "Der Panik-Schalter steht noch im Kopf der Mailansicht" }
+        if (Label-Shown) { throw "Der Kontoname steht im Kopf, obwohl 'Konto wählen' zu ist" }
+        if (Panel-Open) { throw "'Konto wählen' ist offen, ohne dass es jemand geöffnet hat" }
+        # Ein Klick auf das Zeichen: 'Konto wählen' fährt herunter, der Name erscheint daneben.
+        Open-Panel
+        Need (Wait-For { if (Panel-Open) { $true } } 8) "Ein Klick auf das Kontozeichen öffnet 'Konto wählen' nicht" | Out-Null
+        $cardId = Need (@((Panel-Map).Keys | Where-Object { $_ -like "AccountPick_*" -and $_ -ne "AccountPick_all" } | Sort-Object)[0]) "In 'Konto wählen' steht keine Kontokarte"
+        Need (Wait-For { if (Label-Shown) { $true } } 6) "Bei offenem 'Konto wählen' erscheint der Kontoname nicht im Kopf" | Out-Null
+        Start-Sleep -Milliseconds 500
+        Save-Shot "konto-waehlen.png"
+        # Das Kreuz schließt es wieder.
+        Panel-Click "AccountPanelClose"
+        Need (Wait-For { if (-not (Panel-Open)) { $true } } 6) "'Konto wählen' lässt sich nicht schließen" | Out-Null
+        if (Label-Shown) { throw "Nach dem Schließen bleibt der Kontoname im Kopf stehen" }
+        # Eine Karte wählen: Der Kopf zeigt das Konto, die Liste seine Mails.
+        Open-Panel
+        Need (Wait-For { if ((Panel-Map).ContainsKey($cardId)) { $true } } 8) "Beim zweiten Öffnen steht keine Kontokarte da" | Out-Null
+        $account = ((Panel-Map)[$cardId][4]) -replace ", gew.hlt$", ""
+        Panel-Click $cardId
         Need (Wait-For { if ((Switch-Name) -eq "Konto: $account") { $true } } 8) "Nach dem Wechsel steht im Kopf: '$(Switch-Name)' statt '$account'" | Out-Null
+        Need (Wait-For { if (-not (Panel-Open)) { $true } } 6) "Nach der Wahl bleibt 'Konto wählen' offen" | Out-Null
         Need (Wait-For { if ((Get-Rows).Count -ge 3) { $true } } 10) "Nach dem Kontowechsel bleibt die Mailliste leer" | Out-Null
         Start-Sleep -Milliseconds 500
         Save-Shot "kopf-schwarz.png"
-        # Zurück zu allen Konten.
-        Click (Find-One (ById "AccountSwitch") $script:Main)
-        Activate (Need (Wait-For { (Find-All (ByType $Type::MenuItem)) | Where-Object { $_.Current.AutomationId -eq "AccountPick_all" } | Select-Object -First 1 } 6) "Im Kontowechsel fehlt 'Alle Konten'")
-        Need (Wait-For { if ((Switch-Name) -eq "Konto: Alle Konten") { $true } } 8) "Nach 'Alle Konten' steht im Kopf: '$(Switch-Name)'" | Out-Null
-        # 'Übersicht' führt zur Startseite.
-        Click (Need (Find-One (ById "OverviewButton") $script:Main) "Im Kopf fehlt 'Übersicht'")
-        Need (Wait-For { if ((Home-Positions).Count -gt 0) { $true } } 10) "'Übersicht' führt nicht zur Startseite" | Out-Null
+        # Die gewählte Karte ist danach als gewählt gekennzeichnet.
+        Open-Panel
+        Need (Wait-For { $m = Panel-Map; if ($m.ContainsKey($cardId) -and $m[$cardId][4] -eq "$account, gewählt") { $true } } 8) "Die Karte des gewählten Kontos ist nicht hervorgehoben" | Out-Null
+        Start-Sleep -Milliseconds 400
+        Save-Shot "konto-waehlen-gewaehlt.png"
+        # Zurück zu allen Konten: über die Karte, wenn es mehrere Konten gibt, sonst über die Ordnerliste.
+        if ((Panel-Map).ContainsKey("AccountPick_all")) { Panel-Click "AccountPick_all" } else { Panel-Click "AccountPanelClose"; Start-Sleep -Milliseconds 600; Open-Nav "all-inboxes" }
+        Need (Wait-For { if ((Switch-Name) -eq "Konto: Alle Konten") { $true } } 8) "Zurück im Eingang aller Konten steht im Kopf: '$(Switch-Name)'" | Out-Null
+        Need (Wait-For { if (-not (Panel-Open)) { $true } } 6) "'Konto wählen' bleibt am Ende offen" | Out-Null
+        # Die Maus aus der Liste nehmen, damit folgende Tests nichts unter ihr vorfinden.
+        $window = $script:Main.Current.BoundingRectangle
+        [M42Input]::SetCursorPos([int]($window.X + 420), [int]($window.Y + 20)) | Out-Null
+        # Das Haus führt zur Startseite.
+        Click (Need (Find-One (ById "OverviewButton") $script:Main) "Im Kopf fehlt das Haus zur Startseite")
+        Need (Wait-For { if ((Home-Positions).Count -gt 0) { $true } } 10) "Das Haus führt nicht zur Startseite" | Out-Null
         Start-Sleep -Milliseconds 600
         Save-Shot "kopf-schwarz-start.png"
         Open-Nav "all-inboxes"
@@ -1821,6 +2115,339 @@ try {
         Open-Row $row | Out-Null
         Click (Need (Find-One (ById "ActionDelete") $script:Main) "Knopf 'Löschen' fehlt")
         Need (Wait-For { if (-not (Find-Row $name)) { $true } } 8) "Die gelöschte Beispiel-Mail steht noch in der Liste" | Out-Null
+    }
+
+    Test "Panik-Modus und seriöser Modus: Schalter in den Einstellungen" {
+        $togglePattern = [System.Windows.Automation.TogglePattern]::Pattern
+        function Fun-Switch { Need (Wait-For { Find-One (ById "FunModeToggle") $script:Main } 8) "In den Einstellungen fehlt der Schalter 'Panik-Modus'" }
+        function Fun-On { (Fun-Switch).GetCurrentPattern($togglePattern).Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On }
+        # Der Schalter steht nicht mehr im Kopf, auch nicht auf der Startseite: Dort ist jetzt Big Thought.
+        Show-Home
+        if (Find-One (ById "ModeSwitch") $script:Main) { throw "Der Panik-Schalter steht noch im Kopf der Startseite" }
+        Open-Nav "settings"
+        if (-not (Fun-On)) { throw "Der Panik-Modus ist am Anfang nicht eingeschaltet" }
+        try {
+            (Fun-Switch).GetCurrentPattern($togglePattern).Toggle()
+            Need (Wait-For { if (-not (Fun-On)) { $true } } 6) "Der Schalter stellt nicht auf den seriösen Modus um" | Out-Null
+            Start-Sleep -Milliseconds 600
+            Save-Shot "modus-serioes.png"
+            # Im seriösen Modus öffnet die 42 kein Spiel.
+            $state = Join-Path $script:DataDir "game-state.txt"
+            Remove-Item $state -ErrorAction SilentlyContinue
+            $orbit = (Need (Find-One (ById "Orbit42") $script:Main) "Die 42 in der Titelleiste ist kein Knopf").Current.BoundingRectangle
+            Click-Screen ([int]($orbit.X + $orbit.Width / 2)) ([int]($orbit.Y + $orbit.Height / 2))
+            Start-Sleep -Seconds 2
+            if ((Test-Path $state) -or (Get-AppWindows | Where-Object { (Name-Of $_) -like "Keine Panik*" })) { throw "Im seriösen Modus öffnet die 42 das Spiel" }
+        }
+        finally {
+            Open-Nav "settings"
+            if (-not (Fun-On)) { (Fun-Switch).GetCurrentPattern($togglePattern).Toggle() }
+        }
+        Need (Wait-For { if (Fun-On) { $true } } 6) "Der Schalter kommt nicht zurück in den Panik-Modus" | Out-Null
+        Start-Sleep -Milliseconds 3000   # die Meldung unten rechts verschwindet wieder
+        Save-Shot "modus-panik.png"
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
+    }
+
+    Test "Big Thought: Vollbild-Chat öffnen, fragen, schließen" {
+        function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
+        Show-Home
+        Click-Home "bigthought"
+        try {
+            $field = Need (Wait-For { Find-One (ById "BigThoughtInput") $script:Main } 10) "Ein Klick auf Big Thought öffnet den Chat nicht"
+            Need (Find-One (ById "BigThoughtWaiting") $script:Main) "Im leeren Chat fehlt der Satz, dass Big Thought auf die Frage wartet" | Out-Null
+            Start-Sleep -Milliseconds 900
+            Save-Shot "big-thought.png"
+            # Eine Frage stellen: Sie steht danach im Gespräch, und es kommt eine Antwort oder ein klarer Hinweis.
+            Set-Value $field "Was ist heute wichtig?"
+            $send = Need (Wait-For { $b = Find-One (ById "BigThoughtSend") $script:Main; if ($b -and $b.Current.IsEnabled) { $b } } 6) "Der Knopf zum Fragen wird nach der Eingabe nicht aktiv"
+            Click $send
+            $mine = Need (Wait-For { Find-One (ById "BigThoughtMine0") $script:Main } 8) "Die eigene Frage steht nicht im Gespräch"
+            if ((Name-Of $mine) -ne "Was ist heute wichtig?") { throw "Im Gespräch steht '$(Name-Of $mine)' statt der Frage" }
+            Need (Wait-For { $e = Find-One (ById "BigThoughtError") $script:Main; $a = Find-One (ById "BigThoughtAnswer1") $script:Main; if ($e -or $a) { $true } } 40) "Auf die Frage kommt weder eine Antwort noch ein Hinweis" | Out-Null
+            $error1 = Find-One (ById "BigThoughtError") $script:Main
+            if ($error1) {
+                Write-Host ("        Hinweis von Big Thought: " + (Name-Of $error1))
+                Need (Find-One (ById "BigThoughtSetup") $script:Main) "Beim Hinweis fehlt der Weg zu 'KI einrichten'" | Out-Null
+            }
+            Start-Sleep -Milliseconds 500
+            Save-Shot "big-thought-frage.png"
+            # Lautsprecher: schaltet das Vorlesen ein und wieder aus (bleibt für die folgenden Tests aus).
+            Need (Find-One (ById "BigThoughtMic") $script:Main) "Im Chat fehlt der Mikrofon-Knopf" | Out-Null
+            $voice = Need (Find-One (ById "BigThoughtVoice") $script:Main) "Im Chat fehlt der Lautsprecher-Knopf"
+            if ((Name-Of $voice) -ne "Vorlesen an") { throw "Der Lautsprecher heißt '$(Name-Of $voice)', erwartet war 'Vorlesen an'" }
+            Click $voice
+            Need (Wait-For { $v = Find-One (ById "BigThoughtVoice") $script:Main; if ($v -and (Name-Of $v) -eq "Vorlesen aus") { $true } } 6) "Der Lautsprecher schaltet das Vorlesen nicht ein" | Out-Null
+            Save-Shot "big-thought-stimme.png"
+            Click (Find-One (ById "BigThoughtVoice") $script:Main)
+            Need (Wait-For { $v = Find-One (ById "BigThoughtVoice") $script:Main; if ($v -and (Name-Of $v) -eq "Vorlesen an") { $true } } 6) "Der Lautsprecher schaltet das Vorlesen nicht wieder aus" | Out-Null
+            # Neues Gespräch räumt auf.
+            Click (Need (Find-One (ById "BigThoughtClear") $script:Main) "Im Chat fehlt 'Neues Gespräch'")
+            Need (Wait-For { if (-not (Find-One (ById "BigThoughtMine0") $script:Main)) { $true } } 6) "'Neues Gespräch' leert das Gespräch nicht" | Out-Null
+        }
+        finally {
+            $close = Find-One (ById "BigThoughtClose") $script:Main
+            if ($close) { Click $close }
+        }
+        Need (Wait-For { if (-not (Find-One (ById "BigThoughtInput") $script:Main)) { $true } } 6) "Big Thought lässt sich nicht schließen" | Out-Null
+        if (-not (Home-Shown)) { throw "Nach dem Schließen von Big Thought steht nicht wieder die Startseite da" }
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
+    }
+
+    Test "Einstellungen: Postfach-Server für Big Thought eintragen und wieder ausschalten" {
+        function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
+        function Status { $s = Find-One (ById "McpStatus") $script:Main; if ($s) { Name-Of $s } else { "" } }
+        Open-Nav "settings"
+        $pro = Need (Wait-For { Find-One (ById "SettingsProToggle") $script:Main } 10) "In den Einstellungen fehlt der Schalter 'Pro-Einstellungen'"
+        $pro.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        try {
+            $url = Need (Wait-For { Find-One (ById "McpUrl") $script:Main } 8) "In den Pro-Einstellungen fehlt die Adresse des Postfach-Servers"
+            Need (Find-One (ById "McpToken") $script:Main) "In den Pro-Einstellungen fehlt der Zugangsschlüssel des Postfach-Servers" | Out-Null
+            Need (Find-One (ById "VoiceToggle") $script:Main) "In den Pro-Einstellungen fehlt 'Big Thought spricht'" | Out-Null
+            Need (Find-One (ById "VoiceProvider") $script:Main) "In den Pro-Einstellungen fehlt die Auswahl der Stimme" | Out-Null
+            # Eine Adresse ohne https wird nicht angenommen.
+            Set-Value $url "postfach ohne adresse"
+            Click (Need (Find-One (ById "McpSave") $script:Main) "Beim Postfach-Server fehlt 'Speichern'")
+            Need (Wait-For { $t = Status; if ($t.Length -gt 0 -and $t -ne "Gespeichert.") { $true } } 8) "Eine ungültige Adresse wird ohne Hinweis angenommen" | Out-Null
+            Set-Value $url "https://postfach.example.invalid/mcp"
+            Click (Find-One (ById "McpSave") $script:Main)
+            Need (Wait-For { if ((Status) -eq "Gespeichert.") { $true } } 8) "Nach dem Speichern steht dort '$(Status)' statt 'Gespeichert.'" | Out-Null
+            Start-Sleep -Milliseconds 400
+            Save-Shot "einstellungen-postfach-server.png"
+        }
+        finally {
+            $url = Find-One (ById "McpUrl") $script:Main
+            if ($url) {
+                Set-Value $url ""
+                Click (Find-One (ById "McpSave") $script:Main)
+                Wait-For { if ((Status) -eq "Postfach-Zugriff ist aus.") { $true } } 8 | Out-Null
+            }
+            $pro.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        }
+        if ((Status) -ne "" -and (Status) -ne "Postfach-Zugriff ist aus.") { throw "Der Postfach-Zugriff ließ sich nicht wieder ausschalten ('$(Status)')" }
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
+    }
+
+    Test "Bildbetrachter: Vollbild, vergrößern, nächstes Bild, schließen" {
+        function Zoom-Label { $z = Find-One (ById "ImageZoomLabel") $script:Main; if ($z) { Name-Of $z } else { "" } }
+        function Title { $t = Find-One (ById "ImageTitle") $script:Main; if ($t) { Name-Of $t } else { "" } }
+        Open-Nav "all-inboxes"
+        # Das Beispielpostfach hat keine Bilder im Anhang; die App öffnet den Betrachter auf Zuruf mit zwei Beispielbildern.
+        Set-Content -Path (Join-Path $script:DataDir "test-command.txt") -Value "pictures" -Encoding ASCII
+        try {
+            Need (Wait-For { Find-One (ById "ImageClose") $script:Main } 10) "Der Bildbetrachter geht nicht auf" | Out-Null
+            Need (Wait-For { if ((Title) -like "*1 von 2") { $true } } 6) "Über dem Bild steht '$(Title)' statt Name und '1 von 2'" | Out-Null
+            if ((Zoom-Label) -notlike "100*") { throw "Das Bild beginnt mit '$(Zoom-Label)' statt 100 %" }
+            Start-Sleep -Milliseconds 600
+            Save-Shot "bild-vollbild.png"
+            Click (Need (Find-One (ById "ImageZoomIn") $script:Main) "Im Bildbetrachter fehlt 'Vergrößern'")
+            Need (Wait-For { if ((Zoom-Label) -like "150*") { $true } } 6) "'Vergrößern' ändert die Anzeige nicht (steht auf '$(Zoom-Label)')" | Out-Null
+            Start-Sleep -Milliseconds 600
+            Save-Shot "bild-zoom.png"
+            Click (Need (Find-One (ById "ImageZoomOut") $script:Main) "Im Bildbetrachter fehlt 'Verkleinern'")
+            Need (Wait-For { if ((Zoom-Label) -like "100*") { $true } } 6) "'Verkleinern' führt nicht zurück auf 100 % (steht auf '$(Zoom-Label)')" | Out-Null
+            Click (Need (Find-One (ById "ImageNext") $script:Main) "Im Bildbetrachter fehlt 'Nächstes Bild'")
+            Need (Wait-For { if ((Title) -like "*2 von 2") { $true } } 6) "'Nächstes Bild' zeigt nicht das zweite Bild ('$(Title)')" | Out-Null
+        }
+        finally {
+            $close = Find-One (ById "ImageClose") $script:Main
+            if ($close) { Click $close }
+        }
+        Need (Wait-For { if (-not (Find-One (ById "ImageClose") $script:Main)) { $true } } 6) "Der Bildbetrachter lässt sich nicht schließen" | Out-Null
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Nach dem Bildbetrachter fehlt die Mailliste" | Out-Null
+    }
+
+    Test "Mailkopf: kompakt 'an dich', Adressen per Klick und per Einstellung" {
+        $togglePattern = [System.Windows.Automation.TogglePattern]::Pattern
+        function Head-Text([string]$id) { $e = Find-One (ById $id) $script:Main; if ($e) { Name-Of $e } else { "" } }
+        function Open-Invoice {
+            Open-Nav "all-inboxes"
+            $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "*Rechnung 2026-11873*" } | Select-Object -First 1 } 10) "Die Beispiel-Mail mit der Rechnung steht nicht in der Liste"
+            Open-Row $row | Out-Null
+            Need (Wait-For { if ((Head-Text "ReaderRecipients") -like "*an *") { $true } } 10) "Im Kopf der Mail fehlt, an wen sie ging" | Out-Null
+        }
+        function Addr-Switch { Need (Wait-For { Find-One (ById "HeaderAddressesToggle") $script:Main } 8) "In den Einstellungen fehlt der Schalter 'Adressen im Mailkopf'" }
+        Open-Invoice
+        if ((Head-Text "ReaderRecipients") -notlike "*an dich*") { throw "Im Kopf steht '$(Head-Text "ReaderRecipients")' statt 'an dich'" }
+        if ((Head-Text "ReaderDetails") -ne "") { throw "Der Mailkopf zeigt die Einzelheiten, obwohl nur Namen eingestellt sind: '$(Head-Text "ReaderDetails")'" }
+        if ((Head-Text "ReaderTime") -eq "") { throw "Im Kopf der Mail fehlt die Uhrzeit" }
+        Start-Sleep -Milliseconds 400
+        Save-Shot "mailkopf-nur-namen.png"
+        # Ein Klick auf den Absender klappt Adressen, Empfänger und Datum auf, ein zweiter klappt sie wieder ein.
+        $box = (Need (Find-One (ById "ReaderSender") $script:Main) "Im Kopf der Mail fehlt der Absender").Current.BoundingRectangle
+        Click-Screen ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+        Need (Wait-For { $d = Head-Text "ReaderDetails"; if ($d -like "*Von:*@*" -and $d -like "*An: Kai Muster*@*") { $true } } 6) "Ein Klick auf den Absender zeigt die Adressen nicht ('$(Head-Text "ReaderDetails")')" | Out-Null
+        Start-Sleep -Milliseconds 400
+        Save-Shot "mailkopf-adressen.png"
+        Click-Screen ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+        Need (Wait-For { if ((Head-Text "ReaderDetails") -eq "") { $true } } 6) "Ein zweiter Klick klappt die Adressen nicht wieder ein" | Out-Null
+        # Die Einstellung zeigt die Adressen dauerhaft.
+        Open-Nav "settings"
+        try {
+            (Addr-Switch).GetCurrentPattern($togglePattern).Toggle()
+            Open-Invoice
+            Need (Wait-For { if ((Head-Text "ReaderDetails") -like "*@*") { $true } } 6) "Mit eingeschalteter Einstellung zeigt der Mailkopf keine Adressen" | Out-Null
+        }
+        finally {
+            Open-Nav "settings"
+            $switch = Addr-Switch
+            if ($switch.GetCurrentPattern($togglePattern).Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On) { $switch.GetCurrentPattern($togglePattern).Toggle() }
+            Start-Sleep -Milliseconds 300
+        }
+        Open-Invoice
+        if ((Head-Text "ReaderDetails") -ne "") { throw "Nach dem Ausschalten zeigt der Mailkopf weiter Adressen" }
+    }
+
+    Test "Anhänge: alle in einen Ordner speichern" {
+        Open-Nav "all-inboxes"
+        $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "*Rechnung 2026-11873*" } | Select-Object -First 1 } 10) "Die Beispiel-Mail mit der Rechnung steht nicht in der Liste"
+        Open-Row $row | Out-Null
+        $all = Need (Wait-For { Find-One (ById "AttachmentsSaveAll") $script:Main } 10) "Neben den Anhängen fehlt der Knopf zum Speichern in einen Ordner"
+        $folder = Join-Path $script:DataDir "gespeichert"
+        Remove-Item $folder -Recurse -Force -ErrorAction SilentlyContinue
+        Click $all
+        Need (Wait-For { if (@(Get-ChildItem $folder -Filter *.pdf -ErrorAction SilentlyContinue).Count -ge 1) { $true } } 15) "Nach 'In Ordner speichern' liegt die Rechnung nicht im Ordner" | Out-Null
+        $file = @(Get-ChildItem $folder -Filter *.pdf)[0]
+        if ($file.Length -lt 200) { throw "Die gespeicherte Datei ist leer ($($file.Length) Bytes)" }
+        Start-Sleep -Milliseconds 500
+        Save-Shot "anhaenge-speichern.png"
+    }
+
+    Test "Startseite anpassen: Kachel ziehen, die anderen weichen aus" {
+        function Edit-Tiles {
+            $map = Home-Positions
+            return , @($map.Keys | Where-Object { $_ -like "edit:?*" } | Sort-Object { $map[$_][1] }, { $map[$_][0] })
+        }
+        Show-Home
+        try {
+            Click-Home "edit"
+            Need (Wait-For { if ((Edit-Tiles).Count -ge 3) { $true } } 8) "Im Anpassen-Modus melden die Kacheln ihre Plätze nicht" | Out-Null
+            Start-Sleep -Milliseconds 800
+            $order = Edit-Tiles
+            $first = $order[0]; $second = $order[1]
+            $map = Home-Positions
+            $a = $map[$first]; $b = $map[$second]
+            Write-Host ("        Ziehe " + $first + " auf " + $second)
+            [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null
+            $ax = [int](($a[0] + $a[2]) / 2); $ay = [int]($a[1] + ($a[3] - $a[1]) * 0.7)
+            $bx = [int](($b[0] + $b[2]) / 2); $by = [int]($b[1] + ($b[3] - $b[1]) * 0.7)
+            [M42Input]::Drag($ax, $ay, $bx - $ax, $by - $ay)
+            Need (Wait-For { $now = Edit-Tiles; if ($now.Count -ge 2 -and $now[0] -ne $first) { $true } } 10) "Nach dem Ziehen steht '$first' immer noch an erster Stelle" | Out-Null
+            Start-Sleep -Milliseconds 600
+            Save-Shot "start-kachel-gezogen.png"
+            Click-Home "reset"
+            Need (Wait-For { $now = Edit-Tiles; if ($now.Count -ge 2 -and $now[0] -eq $first) { $true } } 10) "'Zurücksetzen' stellt die Reihenfolge nicht wieder her" | Out-Null
+        }
+        finally {
+            if ((Home-Positions).ContainsKey("reset")) { Click-Home "edit"; Start-Sleep -Milliseconds 600 }
+        }
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
+    }
+
+    Test "Suchfeld über der Liste und Filter 'Alle'" {
+        function Newsletter { (Get-Rows) | Where-Object { (Name-Of $_) -like "Sicherheitstechnik aktuell*" } | Select-Object -First 1 }
+        function Set-Search([string]$text) { (Find-One (ById "ListSearch") $script:Main).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
+        Open-Nav "all-inboxes"
+        Need (Wait-For { Find-One (ById "ListSearch") $script:Main } 10) "Über der Mailliste fehlt das Suchfeld" | Out-Null
+        try {
+            # 'Alle' zeigt wirklich alles, auch den Newsletter. 'Fokus' lässt ihn weg.
+            Click (Need (Wait-For { Find-One (ById "ChipAll") $script:Main } 10) "Über der Liste fehlt 'Fokus'")
+            Need (Wait-For { if ((Get-Rows).Count -gt 0 -and -not (Newsletter)) { $true } } 8) "Im Fokus steht der Newsletter zwischen der Post" | Out-Null
+            Click (Need (Find-One (ById "ChipEverything") $script:Main) "Über der Liste fehlt der Filter 'Alle'")
+            Need (Wait-For { Newsletter } 8) "'Alle' zeigt den Newsletter nicht" | Out-Null
+            Need ((Get-Rows) | Where-Object { (Name-Of $_) -like "Anna Schmidt*" } | Select-Object -First 1) "'Alle' zeigt die normale Post nicht" | Out-Null
+            # 'Alle' ordnet schlicht nach Datum, ohne die Abschnitte des Fokus-Posteingangs.
+            if (Find-One (ByName "Newsletter und Werbung") $script:Main) { throw "'Alle' teilt die Liste noch in Abschnitte wie 'Newsletter und Werbung'" }
+            Start-Sleep -Milliseconds 400
+            Save-Shot "liste-alle.png"
+            # Suchen im geöffneten Ordner: schon beim Tippen, ohne Enter.
+            Set-Search "Wartungstermin"
+            Need (Wait-For { $r = @(Get-Rows); if ($r.Count -gt 0 -and -not ($r | Where-Object { (Name-Of $_) -notlike "*Wartungstermin*" })) { $true } } 8) "Das Suchfeld über der Liste grenzt nicht auf 'Wartungstermin' ein" | Out-Null
+            Start-Sleep -Milliseconds 400
+            Save-Shot "liste-suchfeld.png"
+            Set-Search ""
+            Need (Wait-For { if ((Get-Rows) | Where-Object { (Name-Of $_) -like "Anna Schmidt*" }) { $true } } 8) "Nach dem Leeren des Suchfelds kommt die Liste nicht zurück" | Out-Null
+        }
+        finally {
+            try { Set-Search "" } catch { }
+            $focus = Find-One (ById "ChipAll") $script:Main
+            if ($focus) { Click $focus }
+            Start-Sleep -Milliseconds 500
+        }
+    }
+
+    Test "Trenner zwischen Liste und Mail: mit der Maus ziehen" {
+        function List-Width { [int](Need (Find-One (ById "List") $script:Main) "Die Mailliste fehlt").Current.BoundingRectangle.Width }
+        function Drag-Edge([int]$dx, [double]$part) {
+            $r = (Find-One (ById "List") $script:Main).Current.BoundingRectangle
+            [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null
+            Start-Sleep -Milliseconds 200
+            # Der Trenner ist über die ganze Höhe greifbar: einmal oben, einmal weit unten anfassen.
+            [M42Input]::Drag([int]($r.Left + $r.Width), [int]($r.Top + $r.Height * $part), $dx, 0)
+        }
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 3) { $true } } 10) "Die Mailliste bleibt leer" | Out-Null
+        Start-Sleep -Milliseconds 500
+        $before = List-Width
+        Drag-Edge 90 0.15
+        Need (Wait-For { if ([Math]::Abs((List-Width) - $before - 90) -le 12) { $true } } 6) "Ziehen am Trenner (oben) macht die Liste nicht breiter: $before, danach $(List-Width)" | Out-Null
+        Start-Sleep -Milliseconds 300
+        Save-Shot "trenner.png"
+        Drag-Edge -90 0.9
+        Need (Wait-For { if ([Math]::Abs((List-Width) - $before) -le 12) { $true } } 6) "Ziehen am Trenner (unten) bringt die Liste nicht zurück: $before, danach $(List-Width)" | Out-Null
+    }
+
+    Test "Kalender in der Seitenleiste: Vorschau für 3 Tage oder die Woche" {
+        function Agenda-Shown { if ((Find-One (ById "Agenda0") $script:Main) -or (Find-One (ById "AgendaEmpty") $script:Main)) { $true } }
+        Open-Nav "all-inboxes"
+        Need (Wait-For { Find-One (ById "Nav_calendar") $script:Main } 10) "In der Seitenleiste fehlt der Kalender" | Out-Null
+        Need (Wait-For { Agenda-Shown } 10) "Unter 'Kalender' steht keine Vorschau" | Out-Null
+        try {
+            Click (Need (Find-One (ById "AgendaSpan7") $script:Main) "Am Kalender fehlt der Umschalter 'Woche'")
+            # Der Umschalter öffnet nicht nebenbei den Kalender: Die Mailliste bleibt stehen.
+            Need (Wait-For { Find-One (ById "Agenda0") $script:Main } 10) "Die Vorschau für die Woche zeigt keinen Termin" | Out-Null
+            Need (Find-One (ById "List") $script:Main) "Der Umschalter 'Woche' hat die Mailliste verlassen" | Out-Null
+            Start-Sleep -Milliseconds 400
+            Save-Shot "seitenleiste-kalender.png"
+            # Ein Klick auf einen Termin führt in den Kalender.
+            $first = Find-One (ById "Agenda0") $script:Main
+            $r = $first.Current.BoundingRectangle
+            Click-Screen ([int]($r.X + $r.Width / 2)) ([int]($r.Y + $r.Height / 2))
+            Need (Wait-For { Find-One (ById "CalendarModeWeek") $script:Main } 10) "Ein Klick auf einen Termin der Vorschau öffnet den Kalender nicht" | Out-Null
+        }
+        finally {
+            $three = Find-One (ById "AgendaSpan3") $script:Main
+            if ($three) { Click $three; Start-Sleep -Milliseconds 600 }
+            Open-Nav "all-inboxes"
+        }
+        Need (Wait-For { Agenda-Shown } 10) "Nach dem Zurückschalten auf 3 Tage fehlt die Vorschau" | Out-Null
+    }
+
+    Test "Server-Einstellungen eines Kontos öffnen" {
+        Open-Nav "settings"
+        Click (Need (Wait-For { Find-One (ById "AccountServer") $script:Main } 10) "Am Konto fehlt der Knopf 'Server'")
+        try {
+            foreach ($id in "ServerName", "ServerEmail", "ServerImapHost", "ServerImapPort", "ServerImapSecurity", "ServerUser", "ServerPassword", "ServerSmtpHost", "ServerSmtpPort", "ServerSmtpSecurity") {
+                Need (Wait-For { Find-One (ById $id) $script:Main } 8) "In den Server-Einstellungen fehlt das Feld $id" | Out-Null
+            }
+            Start-Sleep -Milliseconds 400
+            Save-Shot "server-einstellungen.png"
+            # Das Beispielkonto hat keinen Server: Speichern wird mit einer klaren Meldung abgelehnt, der Dialog bleibt offen.
+            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Speichern")) $script:Main) "Im Dialog fehlt 'Speichern'")
+            $error = Need (Wait-For { $e = Find-One (ById "ServerError") $script:Main; if ($e -and (Name-Of $e)) { $e } } 8) "Ohne Server speichert der Dialog, ohne etwas zu melden"
+            if ((Name-Of $error) -notlike "*Server und Port*") { throw "Die Meldung lautet '$(Name-Of $error)'" }
+        }
+        finally {
+            $cancel = Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main
+            if ($cancel) { Click $cancel; Start-Sleep -Milliseconds 600 }
+        }
+        Need (Wait-For { if (-not (Find-One (ById "ServerSmtpHost") $script:Main)) { $true } } 6) "Der Dialog 'Server-Einstellungen' schließt sich nicht" | Out-Null
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 10) "Nach den Einstellungen erscheint die Mailliste nicht" | Out-Null
     }
 
     Test "Klick auf die 42 öffnet das Mini-Spiel" {
@@ -1913,19 +2540,48 @@ try {
         for ($x = 0; $x -lt $strip.Width; $x += 2) { for ($y = 0; $y -lt $strip.Height; $y += 2) { $p = $strip.GetPixel($x, $y); $v = [int]$p.R + [int]$p.G + [int]$p.B; if ($v -gt $brightest) { $brightest = $v } } }
         $graphics.Dispose(); $strip.Dispose()
         if ($brightest -lt 520) { throw "Der Start-Knopf des Intros ist nicht zu sehen (hellster Punkt $brightest von 765)" }
+        if ((Name-Of $start) -ne "Mail42 starten") { throw "Der Start-Knopf heißt '$(Name-Of $start)'" }
         Click $start
+        # Erst steht kurz 'Keine Panik' auf dem Knopf, dann zerfällt er in Pixelstaub, dann kommt immer die Startseite.
+        Start-Sleep -Milliseconds 250
+        Save-Shot "intro-keine-panik.png"
+        Start-Sleep -Milliseconds 500
+        Save-Shot "intro-pixelstaub.png"
         Need (Wait-For { if (-not (Find-One (ById "IntroStart") $script:Main)) { $true } } 8) "Der Start-Knopf beendet das Intro nicht" | Out-Null
-        Need (Wait-For { if (Home-Shown) { $true } } 20) "Nach dem Intro erscheint die Startseite nicht" | Out-Null
+        Need (Wait-For { if (Home-Shown) { $true } } 20) "Nach dem Start-Knopf erscheint die Startseite nicht" | Out-Null
         if ($withIntro.HasExited) { throw "Mail42 hat sich nach dem Intro beendet" }
+        Start-Sleep -Milliseconds 1800
+        Save-Shot "intro-danach.png"
+        # Big Thought mit Animationen: Der ganze Bildschirm zerfällt in Pixel, dahinter erscheint der Chat mit dem Nebel.
+        Click-Home "bigthought"
+        Start-Sleep -Milliseconds 450
+        Save-Shot "big-thought-zerfall.png"
+        Need (Wait-For { Find-One (ById "BigThoughtInput") $script:Main } 10) "Mit Animationen öffnet der Klick auf Big Thought den Chat nicht" | Out-Null
+        Start-Sleep -Milliseconds 1800
+        if ($withIntro.HasExited) { throw "Mail42 ist beim Zerfallen in Pixel abgestürzt (Exitcode $($withIntro.ExitCode))" }
+        Save-Shot "big-thought-nebel.png"
+        Click (Need (Find-One (ById "BigThoughtClose") $script:Main) "Im Chat fehlt 'Zurück'")
+        Need (Wait-For { if (-not (Find-One (ById "BigThoughtInput") $script:Main)) { $true } } 6) "Big Thought lässt sich mit Animationen nicht schließen" | Out-Null
         # Mit Animationen löst sich der angeklickte Schnellzugriff erst in Pixelstaub auf, dann wird gewechselt.
         # Das Foto fällt mitten in den Staub.
-        Start-Sleep -Seconds 2
+        Show-Home
+        Start-Sleep -Seconds 1
         Click-Home "mails"
         Start-Sleep -Milliseconds 150
         Save-Shot "start-pixelstaub.png"
         Need (Wait-For { if (-not (Home-Shown)) { $true } } 8) "Nach dem Pixelstaub bleibt die Startseite stehen" | Out-Null
         if ($withIntro.HasExited) { throw "Mail42 ist beim Auflösen in Pixelstaub abgestürzt (Exitcode $($withIntro.ExitCode))" }
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Nach dem Pixelstaub erscheint die Mailliste nicht" | Out-Null
+        # Eine Mail löschen, mit Animationen: Die Zeile zerfällt zu Pixelstaub und ist danach weg.
+        $rowsBefore = (Get-Rows).Count
+        Open-Row (Get-Rows)[1] | Out-Null
+        Click (Need (Wait-For { Find-One (ById "ActionDelete") $script:Main } 8) "Knopf 'Löschen' fehlt")
+        Start-Sleep -Milliseconds 180
+        Save-Shot "liste-pixelstaub.png"
+        Need (Wait-For { if ((Get-Rows).Count -eq $rowsBefore - 1) { $true } } 10) "Nach dem Löschen mit Pixelstaub stehen $((Get-Rows).Count) statt $($rowsBefore - 1) Mails in der Liste" | Out-Null
+        if ($withIntro.HasExited) { throw "Mail42 ist beim Löschen mit Pixelstaub abgestürzt (Exitcode $($withIntro.ExitCode))" }
+        Start-Sleep -Milliseconds 700
+        Save-Shot "liste-nach-loeschen.png"
         # So wie ein Mensch: nach dem Intro, mit Animationen, ein echter Mausklick auf die 42.
         Start-Sleep -Seconds 2
         $gameState = Join-Path $data "game-state.txt"

@@ -19,7 +19,7 @@
         </Style>
     </UserControl.Resources>
 
-    <!-- Startseite im Stil des Leitstands: Begrüßung, Kacheln im Raster, darunter „Alles andere“.
+    <!-- Startseite im Stil des Leitstands: Big Thought, Kacheln im Raster, darunter „Alles andere“.
          Die Kacheln lassen sich über „Anpassen“ frei hinzufügen, entfernen, verschieben und in der Größe ändern. -->
     <!-- Passt die Seite nicht ins Fenster, wird sie im Ganzen verkleinert (HomeView.xaml.cs, UpdateFit), damit
          alles auf einen Blick zu sehen ist. Erst wenn das zu klein würde, lässt sie sich rollen. -->
@@ -32,18 +32,27 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Bottom">
+                    <!-- Big Thought: nur der Schriftzug, umgeben von einem leisen Nebel wie um ein schwarzes Loch (BigThoughtMist).
+                         Ein Klick lässt den Bildschirm in Pixel zerfallen und öffnet den Vollbild-Chat mit der KI. -->
+                    <Button x:Name="BigThoughtButton" Margin="-10,0,0,14" Padding="10,7,16,7" HorizontalAlignment="Left"
+                            AutomationProperties.AutomationId="BigThought" AutomationProperties.Name="Big Thought" Background="Transparent"
+                            BorderThickness="0" Click="BigThought_Click" CornerRadius="30" ToolTipService.ToolTip="Big Thought fragen">
+                        <Grid>
+                            <Border x:Name="BigThoughtMarkHost" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+                            <TextBlock VerticalAlignment="Center" FontSize="21" FontWeight="SemiBold" Foreground="{ThemeResource M42TextPrimary}"
+                                       Text="Big Thought" />
+                        </Grid>
+                    </Button>
                     <TextBlock x:Name="DateLabel" FontSize="13" Foreground="{ThemeResource M42TextSecondary}" />
-                    <TextBlock x:Name="Greeting" Margin="0,4,0,0" CharacterSpacing="-20" FontSize="34" FontWeight="ExtraBold"
-                               Foreground="{ThemeResource M42TextPrimary}" />
                     <TextBlock x:Name="Brief" Margin="0,4,0,0" FontSize="15" Foreground="{ThemeResource M42TextSecondary}"
                                TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" VerticalAlignment="Bottom" Spacing="10">
                     <Border x:Name="Logo" Width="44" Height="44" HorizontalAlignment="Right" CornerRadius="11" Visibility="Collapsed" />
                     <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="6">
-                        <DropDownButton x:Name="AddButton" Height="30" MinHeight="30" Padding="12,0,10,0" Content="Kachel hinzufügen" CornerRadius="15"
+                        <DropDownButton x:Name="AddButton" AutomationProperties.AutomationId="HomeAdd" Height="30" MinHeight="30" Padding="12,0,10,0" Content="Kachel hinzufügen" CornerRadius="15"
                                         FontSize="12" Visibility="Collapsed" />
-                        <Button x:Name="ResetButton" Click="Reset_Click" Content="Zurücksetzen" Style="{StaticResource HomeAction}" Visibility="Collapsed" />
+                        <Button x:Name="ResetButton" AutomationProperties.AutomationId="HomeReset" Click="Reset_Click" Content="Zurücksetzen" Style="{StaticResource HomeAction}" Visibility="Collapsed" />
                         <Button x:Name="MailsButton" AutomationProperties.AutomationId="HomeMails" AutomationProperties.Name="Mails" Click="Mails_Click"
                                 Style="{StaticResource HomeAction}" FontWeight="SemiBold" ToolTipService.ToolTip="Ordner, Mailliste und Lesebereich öffnen">
                             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -65,7 +74,7 @@
                                 <TextBlock VerticalAlignment="Center" Text="Einstellungen" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="EditButton" AutomationProperties.Name="Anpassen" Click="Edit_Click" Style="{StaticResource HomeAction}"
+                        <Button x:Name="EditButton" AutomationProperties.AutomationId="HomeEdit" AutomationProperties.Name="Anpassen" Click="Edit_Click" Style="{StaticResource HomeAction}"
                                 ToolTipService.ToolTip="Kacheln hinzufügen, entfernen, verschieben und in der Größe ändern">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <FontIcon FontSize="13" Glyph="&#xE9E9;" />
@@ -77,6 +86,25 @@
                 <!-- Hier treibt der Pixelstaub, wenn ein Schnellzugriff angeklickt wird (HomeView.xaml.cs, DustAsync). -->
                 <Canvas x:Name="Dust" Grid.ColumnSpan="2" IsHitTestVisible="False" />
             </Grid>
+
+            <!-- Big Thought schlägt vor: höchstens drei ruhige Zeilen über den Kacheln (Termin eintragen, Antwort schreiben).
+                 Die Zeilen baut HomeView.xaml.cs; ohne Vorschläge ist die Karte nicht da. -->
+            <Border x:Name="Suggestions" Margin="0,22,0,-8" Padding="16,12,10,12" BorderBrush="#38FF8A3D" BorderThickness="1" CornerRadius="16"
+                    Visibility="Collapsed">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Offset="0" Color="#1AFF8A3D" />
+                        <GradientStop Offset="1" Color="#08FF8A3D" />
+                    </LinearGradientBrush>
+                </Border.Background>
+                <StackPanel x:Name="SuggestionList" Spacing="10">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Ellipse Width="9" Height="9" VerticalAlignment="Center" Fill="#FF8A3D" />
+                        <TextBlock AutomationProperties.AutomationId="BtSuggestions" VerticalAlignment="Center" CharacterSpacing="145" FontSize="11"
+                                   FontWeight="SemiBold" Foreground="#FF8A3D" Text="BIG THOUGHT SCHLÄGT VOR" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
 
             <!-- Vier Spalten. Groß belegt 2×2, mittel 2×1, klein 1×1. Die Plätze verteilt HomeView.xaml.cs. -->
             <Grid x:Name="Tiles" Margin="0,22,0,0" ColumnSpacing="12" RowSpacing="12">

@@ -1,0 +1,111 @@
+import Foundation
+import UIKit
+
+/// Startoptionen für Tests und Bildschirmfotos (Simulator: `xcrun simctl launch booted de.klug.mail42 --demo --view=list`).
+/// Im normalen Betrieb gibt es keine.
+struct LaunchOptions {
+    var demo = false
+    /// list, message, compose, settings, bigthought, intro, account, welcome, selection, kopf-offen, drawer …
+    var view = ""
+    var theme = ""
+    var density = ""
+    var funMode = ""
+    var noIntro = false
+
+    static let current: LaunchOptions = parse(Array(ProcessInfo.processInfo.arguments.dropFirst()))
+
+    static func parse(_ args: [String]) -> LaunchOptions {
+        var o = LaunchOptions()
+        for arg in args {
+            let parts = arg.split(separator: "=", maxSplits: 1).map(String.init)
+            let value = parts.count > 1 ? parts[1] : ""
+            switch parts[0].lowercased() {
+            case "--demo": o.demo = true
+            case "--view": o.view = value.lowercased()
+            case "--theme": o.theme = value.lowercased()
+            case "--density": o.density = value.lowercased()
+            case "--fun-mode": o.funMode = value.lowercased()
+            case "--no-intro": o.noIntro = true
+            default: break
+            }
+        }
+        return o
+    }
+}
+
+/// Zugriff auf den gemeinsamen Rust-Kern. Alle Aufrufe laufen im Hintergrund, damit nichts ruckelt.
+enum AppCore {
+    private(set) static var engine: MailEngine!
+
+    static let dataDir: String = {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        var dir = base.appendingPathComponent("Mail42")
+        // Postfach und Zwischenspeicher gehören nicht in die iCloud-Sicherung (groß und jederzeit neu ladbar).
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? dir.setResourceValues(values)
+        return dir.path
+    }()
+
+    static func initialize() throws {
+        try FileManager.default.createDirectory(atPath: dataDir, withIntermediateDirectories: true)
+        engine = try MailEngine.open(dataDir: dataDir)
+    }
+
+    /// Arbeit im Hintergrund erledigen und das Ergebnis zurückgeben.
+    static func run<T>(_ work: @escaping (MailEngine) throws -> T) async throws -> T {
+        let engine = self.engine!
+        return try await Task.detached(priority: .userInitiated) { try work(engine) }.value
+    }
+
+    /// Wie `run`, aber Fehler landen nur im Protokoll.
+    @discardableResult
+    static func quiet<T>(_ what: String, _ work: @escaping (MailEngine) throws -> T) async -> T? {
+        do {
+            return try await run(work)
+        } catch {
+            Log.write("\(what): \(error.text)")
+            return nil
+        }
+    }
+}
+
+enum Log {
+    private static let queue = DispatchQueue(label: "mail42.log")
+
+    static func write(_ text: String) {
+        let line = "\(Date()) \(text)\n"
+        queue.async {
+            let path = (AppCore.dataDir as NSString).appendingPathComponent("mail42.log")
+            if let handle = FileHandle(forWritingAtPath: path) {
+                handle.seekToEndOfFile()
+                handle.write(line.data(using: .utf8) ?? Data())
+                try? handle.close()
+            } else {
+                try? line.data(using: .utf8)?.write(to: URL(fileURLWithPath: path))
+            }
+        }
+    }
+}
+
+extension Error {
+    /// Fehlermeldung des Kerns in einfachen Worten.
+    var text: String {
+        if let e = self as? Mail42Error {
+            switch e {
+            case let .Storage(message), let .Connection(message), let .Authentication(message),
+                 let .NotFound(message), let .InvalidInput(message), let .Credentials(message):
+                return message
+            }
+        }
+        return localizedDescription
+    }
+}
+
+/// Hat jemand „Bewegung reduzieren“ eingeschaltet? Dann ohne Animationen.
+var animationsEnabled: Bool { !UIAccessibility.isReduceMotionEnabled }
+
+enum Haptics {
+    static func tap() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+}

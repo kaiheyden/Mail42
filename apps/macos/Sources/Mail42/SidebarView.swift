@@ -758,7 +758,9 @@ struct HeaderAgenda: View {
 
     var body: some View {
         let p = palette
-        Group {
+        // ZStack statt Group: an einer leeren Group hängt kein .task, dann würde nie geladen.
+        ZStack {
+            Color.clear.frame(width: 1, height: 1)
             if !next.isEmpty {
                 Button { open.toggle() } label: {
                     Text(next).font(Fonts.ui(12)).lineLimit(1)

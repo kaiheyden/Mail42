@@ -291,7 +291,7 @@ fn sync_with_session(
 
     // 1. Ordner
     let names = session.list(Some(""), Some("*")).map_err(conn_err)?;
-    let mut folders: Vec<(i64, String, FolderRole)> = vec![];
+    let mut listed: Vec<(String, String, Vec<String>)> = vec![];
     for name in names.iter() {
         let attrs: Vec<String> = name
             .attributes()
@@ -304,19 +304,20 @@ fn sync_with_session(
         {
             continue;
         }
-        let path = name.name().to_string();
-        let delim = name.delimiter().unwrap_or("/");
-        let role = detect_role(&path, delim, &attrs);
+        let delim = name.delimiter().unwrap_or("/").to_string();
+        listed.push((name.name().to_string(), delim, attrs));
+    }
+    let mut folders: Vec<(i64, String, FolderRole)> = vec![];
+    for (path, delim, role, display) in assign_roles(&listed) {
         let depth = if role == FolderRole::Other {
-            path.matches(delim).count() as u32
+            path.matches(delim.as_str()).count() as u32
         } else {
             0
         };
-        let display = display_name(&path, delim, role);
         let id = store
             .lock()
             .unwrap()
-            .upsert_folder(account.id, &path, &display, role, depth, delim)?;
+            .upsert_folder(account.id, &path, &display, role, depth, &delim)?;
         folders.push((id, path, role));
     }
     folders.sort_by_key(|f| f.2.order());
@@ -1020,6 +1021,64 @@ fn detect_role(path: &str, delim: &str, attrs: &[String]) -> FolderRole {
     }
 }
 
+/// Rollen und Anzeigenamen für alle Ordner eines Kontos. Jede Rolle (Gesendet,
+/// Entwürfe, …) bekommt genau EIN Ordner, sonst stehen „Gesendet“ & Co. mehrfach in
+/// der Leiste. Vorrang: vom Server markiert (SPECIAL-USE), dann oberste Ebene, dann
+/// die Reihenfolge des Servers. Die übrigen bleiben normale Ordner mit ihrem
+/// eigenen Namen; heißt der genauso wie ein anderer, steht der ganze Pfad da.
+fn assign_roles(listed: &[(String, String, Vec<String>)]) -> Vec<(String, String, FolderRole, String)> {
+    let detected: Vec<(FolderRole, bool)> = listed
+        .iter()
+        .map(|(path, delim, attrs)| {
+            let role = detect_role(path, delim, attrs);
+            let marked = attrs
+                .iter()
+                .any(|a| matches!(a.as_str(), "sent" | "drafts" | "trash" | "junk" | "archive"));
+            (role, marked)
+        })
+        .collect();
+    let mut winner: std::collections::HashMap<&'static str, usize> = Default::default();
+    for (i, (role, _)) in detected.iter().enumerate() {
+        if *role == FolderRole::Other {
+            continue;
+        }
+        let rank = |j: usize| {
+            let (path, delim, _) = &listed[j];
+            (!detected[j].1, path.matches(delim.as_str()).count())
+        };
+        match winner.get(role.as_str()) {
+            Some(&j) if rank(j) <= rank(i) => {}
+            _ => {
+                winner.insert(role.as_str(), i);
+            }
+        }
+    }
+    let mut out: Vec<(String, String, FolderRole, String)> = vec![];
+    for (i, (path, delim, _)) in listed.iter().enumerate() {
+        let mut role = detected[i].0;
+        if role != FolderRole::Other && winner.get(role.as_str()) != Some(&i) {
+            role = FolderRole::Other;
+        }
+        out.push((path.clone(), delim.clone(), role, display_name(path, delim, role)));
+    }
+    // Gleiche Namen (z. B. „Gesendet“ als Rolle und „INBOX.Gesendet“) auseinanderhalten.
+    let names: Vec<String> = out.iter().map(|o| o.3.clone()).collect();
+    for (i, o) in out.iter_mut().enumerate() {
+        if o.2 == FolderRole::Other && names.iter().enumerate().any(|(j, n)| j != i && *n == o.3) {
+            o.3 = decode_utf7(&o.0).replace(o.1.as_str(), " / ");
+        }
+    }
+    let mut seen: std::collections::HashMap<String, u32> = Default::default();
+    for o in out.iter_mut() {
+        let n = seen.entry(o.3.clone()).or_insert(0);
+        *n += 1;
+        if *n > 1 {
+            o.3 = format!("{} ({})", o.3, n);
+        }
+    }
+    out
+}
+
 fn display_name(path: &str, delim: &str, role: FolderRole) -> String {
     match role {
         FolderRole::Inbox => "Posteingang".into(),
@@ -1106,6 +1165,21 @@ mod tests {
         assert_eq!(detect_role("Entw&APw-rfe", "/", &[]), FolderRole::Drafts);
         assert_eq!(detect_role("Projekte/Sent", "/", &[]), FolderRole::Other);
         assert_eq!(detect_role("Foo", "/", &["sent".into()]), FolderRole::Sent);
+        let l = |p: &str, a: &[&str]| (p.to_string(), ".".to_string(), a.iter().map(|x| x.to_string()).collect::<Vec<_>>());
+        let got = assign_roles(&[
+            l("INBOX", &[]),
+            l("Sent", &[]),
+            l("INBOX.Sent", &["sent"]),
+            l("Gesendet", &[]),
+            l("INBOX.Gesendet", &[]),
+            l("Trash", &[]),
+        ]);
+        let roles: Vec<_> = got.iter().map(|g| (g.0.as_str(), g.2, g.3.as_str())).collect();
+        assert_eq!(roles.iter().filter(|r| r.1 == FolderRole::Sent).count(), 1);
+        assert_eq!(roles[2], ("INBOX.Sent", FolderRole::Sent, "Gesendet"));
+        assert_eq!(roles[1], ("Sent", FolderRole::Other, "Sent"));
+        assert_eq!(roles[3], ("Gesendet", FolderRole::Other, "Gesendet (2)"));
+        assert_eq!(roles[4], ("INBOX.Gesendet", FolderRole::Other, "INBOX / Gesendet"));
     }
 }
 

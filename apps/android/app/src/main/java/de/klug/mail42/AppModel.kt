@@ -434,6 +434,15 @@ class AppModel : ViewModel() {
             updateSearch("")
             return true
         }
+        // In der Liste: erst ein gewählter Filter zurück auf „Alle“, dann der vorige Ordner, dann die Startseite.
+        if (screen is Screen.Mail && (chip != null || filter != ListFilter.EVERYTHING)) {
+            filter = ListFilter.EVERYTHING; chip = null
+            return true
+        }
+        if (screen is Screen.Mail && mailboxHistory.isNotEmpty()) {
+            openMailbox(mailboxHistory.removeAt(mailboxHistory.lastIndex), remember = false)
+            return true
+        }
         if (stack.size <= 1) return false
         stack.removeAt(stack.lastIndex)
         if (screen is Screen.Home || screen is Screen.Mail) refreshAll()
@@ -461,7 +470,27 @@ class AppModel : ViewModel() {
     /** Macht ein Bild des ganzen Bildschirms (setzt die Activity). */
     var screenshot: (() -> androidx.compose.ui.graphics.ImageBitmap?)? = null
 
-    fun openMailbox(key: String) {
+    /** Ordner, aus denen man in der Liste weitergegangen ist; Zurück führt dorthin, bevor es zur Startseite geht. */
+    private val mailboxHistory = mutableStateListOf<String>()
+
+    /** Ob Zurück in der App etwas tut (sonst schließt Android die App wie gewohnt). */
+    val canGoBack: Boolean get() = stack.size > 1 || selecting ||
+        (screen is Screen.Mail && (search.isNotEmpty() || chip != null || filter != ListFilter.EVERYTHING || mailboxHistory.isNotEmpty()))
+
+    /** Zur Startseite, ohne Umweg über alles, was dazwischen offen war. */
+    fun goHome() {
+        endSelection()
+        mailboxHistory.clear()
+        if (accounts.isEmpty()) return
+        stack.clear()
+        stack.add(Screen.Home)
+        refreshAll()
+    }
+
+    fun openMailbox(key: String, remember: Boolean = true) {
+        if (screen is Screen.Mail) {
+            if (remember && key != mailboxKey) { mailboxHistory.remove(mailboxKey); mailboxHistory.add(mailboxKey) }
+        } else mailboxHistory.clear()
         endSelection()
         filter = ListFilter.EVERYTHING
         search = ""

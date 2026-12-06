@@ -198,6 +198,8 @@ fun HomeScreen(model: AppModel) {
 private fun HomeTiles(model: AppModel, home: de.klug.mail42.core.HomeScreen) {
     val p = P
     var editing by remember { mutableStateOf(model.options.view == "kacheln") }
+    // Zurück beendet zuerst das Anpassen der Kacheln.
+    androidx.activity.compose.BackHandler(editing) { editing = false }
     // Reihenfolge und Größen leben während des Bearbeitens hier und werden bei jeder Änderung gespeichert.
     var order by remember(home) { mutableStateOf(home.widgets.map { it.kind }) }
     val sizes = remember(home) { mutableStateMapOf<String, HomeSize>().apply { home.widgets.forEach { put(it.kind, it.size) } } }

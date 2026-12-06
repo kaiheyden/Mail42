@@ -147,7 +147,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
         bars.isAppearanceLightNavigationBars = !screenDark
     }
 
-    BackHandler(enabled = model.stack.size > 1 || model.selecting || model.search.isNotEmpty()) {
+    BackHandler(enabled = model.canGoBack) {
         model.back()
     }
 

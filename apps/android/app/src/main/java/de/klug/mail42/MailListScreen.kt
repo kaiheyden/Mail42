@@ -155,6 +155,8 @@ fun MailListScreen(model: AppModel) {
     LaunchedEffect(Unit) { if (model.options.view == "drawer") drawer.open() }
     val scope = rememberCoroutineScope()
     var moving by remember { mutableStateOf<List<Long>?>(null) }
+    // Zurück schließt zuerst die offene Ordnerleiste.
+    BackHandler(drawer.isOpen || drawer.targetValue == DrawerValue.Open) { scope.launch { drawer.close() } }
 
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -168,7 +170,7 @@ fun MailListScreen(model: AppModel) {
                 Sidebar(model, open = drawer.targetValue == DrawerValue.Open) { key ->
                     scope.launch { drawer.close() }
                     when (key) {
-                        "home" -> { while (model.stack.size > 1) model.back(); if (model.screen !is Screen.Home) model.go(Screen.Home) }
+                        "home" -> model.goHome()
                         "settings" -> model.go(Screen.Settings)
                         "calendar" -> model.go(Screen.Calendar)
                         else -> model.openMailbox(key)
@@ -511,7 +513,7 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit) {
             OrbitLogo(model.syncing, 22.dp, color = Color.White) { model.openGame() }
             Box(
                 Modifier.padding(start = 6.dp).clip(RoundedCornerShape(10.dp))
-                    .clickable { while (model.stack.size > 1) model.back(); if (model.screen !is Screen.Home) model.go(Screen.Home) }
+                    .clickable { model.goHome() }
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 Icon(Icons.Outlined.Home, "Übersicht", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
@@ -1152,8 +1154,36 @@ private fun AccountSheet(model: AppModel, open: Boolean, onClose: () -> Unit) {
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // Erste Karte: alle Konten zusammen, das Sammelpostfach (nur bei mehr als einem Konto nötig).
+                if (model.accounts.size > 1) {
+                    val allSelected = model.mailboxKey == "all-inboxes"
+                    val glow = Color(0xFFFF9A3C)
+                    val shape = RoundedCornerShape(18.dp)
+                    val total = model.accounts.sumOf { it.unread.toInt() }
+                    Column(
+                        Modifier.width(196.dp)
+                            .then(if (allSelected) Modifier.drawBehind {
+                                drawRoundRect(
+                                    androidx.compose.ui.graphics.Brush.radialGradient(listOf(glow.copy(alpha = 0.35f), Color.Transparent), center = Offset(size.width * 0.2f, size.height * 0.2f), radius = size.width),
+                                    topLeft = Offset(-12f, -12f), size = Size(size.width + 24f, size.height + 24f), cornerRadius = CornerRadius(60f),
+                                )
+                            } else Modifier)
+                            .clip(shape).background(Color(0xFF0E0E10))
+                            .border(if (allSelected) 1.5.dp else 1.dp, if (allSelected) glow.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.14f), shape)
+                            .clickable { model.openMailbox("all-inboxes"); onClose() }
+                            .padding(16.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Mail42Mark(30.dp)
+                            Spacer(Modifier.weight(1f))
+                            if (total > 0) T(total.toString(), size = 13.5f, color = glow, weight = FontWeight.SemiBold)
+                        }
+                        T("Alle Konten", size = 15.5f, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 18.dp))
+                        T("Sammelpostfach · ${model.accounts.size} Konten", size = 12.5f, color = Color.White.copy(alpha = 0.6f), maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+                    }
+                }
                 for (a in model.accounts) {
-                    val selected = a.id == current?.id
+                    val selected = a.id == current?.id && model.mailboxKey != "all-inboxes"
                     val glow = brandColor(a)
                     val shape = RoundedCornerShape(18.dp)
                     Column(

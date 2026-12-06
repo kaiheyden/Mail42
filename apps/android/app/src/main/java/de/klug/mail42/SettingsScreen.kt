@@ -239,6 +239,8 @@ fun SettingsScreen(model: AppModel) {
         var pro by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { pro = Core.call { it.uiState("settings_pro") }.getOrDefault("") == "1" }
         val openSection = remember { mutableStateOf<String?>(model.settingsOpen.also { model.settingsOpen = null }) }
+        // Zurück klappt zuerst den offenen Bereich zu, erst dann geht es aus den Einstellungen heraus.
+        androidx.activity.compose.BackHandler(openSection.value != null) { openSection.value = null }
         androidx.compose.runtime.CompositionLocalProvider(OpenSection provides openSection) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             Choice("Einstellungen", listOf(false to "Normal", true to "Pro"), pro) { on ->

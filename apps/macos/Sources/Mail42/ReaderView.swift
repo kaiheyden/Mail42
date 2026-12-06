@@ -84,8 +84,8 @@ struct ReaderView: View {
                                tip: pinned ? "Lösen" : "Anheften: bleibt oben in der Liste", palette: p,
                                iconColor: pinned ? p.link : nil) { model.onAction?("toggle-pin") }
                 }
-                if model.mode == .message, let d = model.detail, model.chat != nil || !d.cleanDocument.isEmpty {
-                    let alt = model.chat != nil ? "Als Chat" : "Aufgeräumt"
+                if model.mode == .message, let d = model.detail, model.chat != nil || model.tidy != nil || !d.cleanDocument.isEmpty {
+                    let alt = model.chat != nil ? "Als Chat" : model.tidy != nil ? "Aufbereitet" : "Aufgeräumt"
                     ToolButton(icon: model.original ? "text.bubble" : "doc.plaintext", label: model.original ? alt : "Original", showLabel: labels,
                                tip: model.original ? "Wieder \(alt.lowercased()) anzeigen" : "Die Mail so zeigen, wie sie geschickt wurde", palette: p) {
                         withAnimation(.easeOut(duration: 0.15)) { model.original.toggle() }
@@ -125,7 +125,7 @@ struct ReaderView: View {
                     } else {
                         head(d, p)
                     }
-                    if let g = model.gist {
+                    if let g = model.gist, model.tidy == nil || model.original {
                         HStack(alignment: .top, spacing: 8) {
                             Image(systemName: "sparkles").font(.system(size: 13)).foregroundColor(p.brand).padding(.top, 1)
                             Text("Worum geht's: \(g)").font(Fonts.ui(13.5)).foregroundColor(p.textPrimary)
@@ -200,8 +200,29 @@ struct ReaderView: View {
 
                 notices(d, p).padding(.horizontal, 48).padding(.bottom, 10)
 
+                if model.chat == nil && (model.tidy != nil || model.tidyBusy) {
+                    // Leise Zeile über der Mail: aufbereitet oder Original, ein Klick wechselt.
+                    Button {
+                        withAnimation(.easeOut(duration: 0.3)) { model.original.toggle() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "sparkles").font(.system(size: 11)).foregroundColor(p.brand)
+                            Text(model.tidy == nil ? "Wird aufbereitet …" : model.original ? "Original · Aufbereitet zeigen" : "Aufbereitet · Original zeigen")
+                                .font(Fonts.ui(12)).foregroundColor(p.textTertiary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(model.tidy == nil)
+                    .padding(.horizontal, 48).padding(.bottom, 8)
+                }
                 if let c = model.chat, !model.original {
                     ChatThreadView(chat: c, model: model, palette: p)
+                } else if let t = model.tidy, !model.original {
+                    TidyBody(tidy: t, palette: p)
+                    if app.settings.aiEnabled && !inWindow {
+                        ReplyOptionsBar(model: model, palette: p)
+                    }
                 } else {
                     MailWebView(html: !model.original && !d.cleanDocument.isEmpty ? d.cleanDocument : d.htmlDocument,
                                 background: NSColor(hex: p.raw.background))
@@ -733,4 +754,34 @@ func thumbWidth(_ image: NSImage) -> CGFloat {
     let size = image.size
     guard size.height > 0 else { return 150 }
     return min(max(150 * size.width / size.height, 90), 300)
+}
+
+
+/// Die aufbereitete Mail (wie Android): ein Satz zur Einordnung, dann ruhiger Text in normaler Schrift.
+struct TidyBody: View {
+    let tidy: AiTidy
+    let palette: Palette
+
+    var body: some View {
+        let p = palette
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 14) {
+                if !tidy.gist.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Text(tidy.gist).font(Fonts.ui(13.5)).foregroundColor(p.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        .padding(.horizontal, 12).padding(.vertical, 9)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(p.aiBackground))
+                }
+                Text(tidy.text).font(Fonts.ui(14.5)).foregroundColor(p.textPrimary).lineSpacing(5)
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                if !tidy.note.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Text(tidy.note).font(Fonts.ui(11.5)).foregroundColor(p.textTertiary)
+                }
+            }
+            .frame(maxWidth: 760, alignment: .leading)
+            .padding(EdgeInsets(top: 4, leading: 48, bottom: 32, trailing: 48))
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
 }

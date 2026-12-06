@@ -65,6 +65,8 @@ jobs:
           shot mail-dunkel --view=message --theme=dark --no-intro
           shot verlauf --view=verlauf --theme=light --no-intro --shot-delay=8
           shot chat --view=chat --theme=light --no-intro --shot-delay=8
+          shot liste-ki --view=liste-ki --theme=light --no-intro --shot-delay=8
+          shot aufbereitet --view=aufbereitet --theme=light --no-intro --shot-delay=8
           shot auswahl --view=selection --theme=light --no-intro --shot-delay=8
           shot schreiben --view=compose --theme=light --no-intro
           shot kacheln --view=widgets --theme=light --no-intro

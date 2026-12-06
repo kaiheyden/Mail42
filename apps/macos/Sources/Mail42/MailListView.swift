@@ -234,19 +234,30 @@ struct MailListView: View {
                     ScrollView(.vertical) {
                         LazyVStack(alignment: .leading, spacing: 1, pinnedViews: []) {
                             ForEach(model.groups) { group in
-                                // Wie im Leitstand ohne Datums-Überschriften („Heute“, „Gestern“ …) und ohne
-                                // eigenen Block für Angeheftetes; echte Bereiche (Wichtig, Newsletter) bleiben.
-                                if !group.title.isEmpty && !Self.noHeader.contains(group.title) {
+                                let week = group.title.hasPrefix("W:") ? group.title : nil
+                                let weekKey = week.map { String($0.dropFirst(2).prefix(while: { $0 != "|" })) } ?? ""
+                                let weekLabel = week.map { String($0.split(separator: "|", maxSplits: 1).last ?? "") } ?? ""
+                                let current = weekLabel == "Diese Woche"
+                                let closed = week != nil && !current && model.closedWeeks.contains(weekKey)
+                                if week != nil {
+                                    WeekHeader(label: weekLabel, count: group.rows.count, open: !closed, foldable: !current, palette: p) {
+                                        withAnimation(animationsEnabled ? .easeOut(duration: 0.3) : nil) { model.toggleWeek(weekKey) }
+                                    }
+                                } else if !group.title.isEmpty && !Self.noHeader.contains(group.title) {
+                                    // Wie im Leitstand ohne Datums-Überschriften („Heute“, „Gestern“ …) und ohne
+                                    // eigenen Block für Angeheftetes; echte Bereiche (Wichtig, Newsletter) bleiben.
                                     Text(group.title)
                                         .font(Fonts.ui(11, .semibold)).tracking(0.44)
                                         .foregroundColor(p.textTertiary)
                                         .padding(EdgeInsets(top: 12, leading: 10, bottom: 4, trailing: 10))
                                 }
-                                ForEach(group.rows) { row in
-                                    MailRowView(row: row, model: model, palette: p)
-                                        .modifier(RowDust(active: model.dissolving.contains(row.id), seed: row.id, color: p.textSecondary))
-                                        .id(row.id)
-                                        .transition(.opacity)
+                                if !closed {
+                                    ForEach(group.rows) { row in
+                                        MailRowView(row: row, model: model, palette: p)
+                                            .modifier(RowDust(active: model.dissolving.contains(row.id), seed: row.id, color: p.textSecondary))
+                                            .id(row.id)
+                                            .transition(.opacity)
+                                    }
                                 }
                             }
                         }
@@ -491,6 +502,33 @@ private struct MenuChip: ViewModifier {
     }
 }
 
+/// Leise Wochen-Überschrift wie im Leitstand: grau, klein, eingeklappt rechts die Anzahl, dazu ein kleiner Pfeil.
+struct WeekHeader: View {
+    let label: String
+    let count: Int
+    let open: Bool
+    let foldable: Bool
+    let palette: Palette
+    let onToggle: () -> Void
+
+    var body: some View {
+        let p = palette
+        HStack(spacing: 6) {
+            Text(label).font(Fonts.ui(12, .medium)).foregroundColor(p.textTertiary).lineLimit(1)
+            Spacer(minLength: 0)
+            if !open { Text("\(count)").font(Fonts.ui(12)).foregroundColor(p.textTertiary) }
+            if foldable {
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundColor(p.textTertiary)
+                    .rotationEffect(.degrees(open ? 0 : -90))
+            }
+        }
+        .padding(EdgeInsets(top: 12, leading: 16, bottom: 5, trailing: 14))
+        .contentShape(Rectangle())
+        .onTapGesture { if foldable { onToggle() } }
+        .help(foldable ? (open ? "Woche einklappen" : "Woche aufklappen") : "")
+    }
+}
+
 /// Markieren (Kai, 05.12.2026, wie Android): kein Handtuch mehr, sondern ein kleiner Kreis im Rand, so groß
 /// wie der Ungelesen-Punkt. Leer ein feiner Ring, markiert ein roter Punkt mit sanft pulsierendem Hof
 /// (Rot = gleich weg). Im Modus „Seriös“ pulsiert nichts.
@@ -591,16 +629,18 @@ struct MailRowView: View {
                         .accessibilityLabel("Vorschau aufklappen")
                     }
                 }
-                if compact && !expanded && !r.preview.isEmpty {
+                // Mit KI (Pro-Schalter): kurze Einordnung statt der Vorschau, sonst die normale Vorschau.
+                let preview = (app.aiList ? model.aiLines[r.id] : nil) ?? r.preview
+                if compact && !expanded && !preview.isEmpty {
                     (Text(r.subject).font(Fonts.ui(CGFloat(typo.body))).foregroundColor(p.textPrimary)
-                     + Text("  ·  " + r.preview).font(Fonts.ui(12.5)).foregroundColor(p.textTertiary))
+                     + Text("  ·  " + preview).font(Fonts.ui(12.5)).foregroundColor(p.textTertiary))
                         .lineLimit(1)
                 } else {
                     Text(r.subject).font(Fonts.ui(CGFloat(typo.body)))
                         .foregroundColor(p.textPrimary).lineLimit(1).padding(.top, 1)
                 }
                 if compact ? expanded : model.previewLines > 0 {
-                    Text(r.preview).font(Fonts.ui(12.5)).foregroundColor(p.textTertiary)
+                    Text(preview).font(Fonts.ui(12.5)).foregroundColor(p.textTertiary)
                         .lineLimit(compact ? 4 : medium ? 1 : model.previewLines).lineSpacing(1.5)
                         .fixedSize(horizontal: false, vertical: true)
                 }

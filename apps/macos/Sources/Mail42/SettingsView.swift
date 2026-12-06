@@ -41,6 +41,8 @@ struct SettingsView: View {
     @State private var voiceSetup: VoiceSetup?
     @State private var voiceProvider = ""
     @State private var voiceName = ""
+    @State private var elevenVoices: [VoiceChoice] = []
+    @State private var voicesLoading = false
     @State private var voiceKey = ""
     @ObservedObject private var voice = Voice.shared
 
@@ -117,6 +119,8 @@ struct SettingsView: View {
                         }
                         .labelsHidden().frame(width: 260)
                     }
+                    toggle("Mailliste nach Wochen gruppieren (ältere Wochen einklappbar)",
+                           Binding(get: { app.mail.weekGroups }, set: { app.mail.setWeekGroups($0) }), p)
                     // Der Schalter saß früher oben rechts auf der Startseite; dort ist jetzt Big Thought (Kai, 03.12.2026).
                     toggle("Panik-Modus (Pixelstaub, Spiel und 42-Witze)",
                            Binding(get: { app.playful }, set: { on in if on != app.playful { app.togglePlayful() } }), p)
@@ -223,6 +227,10 @@ struct SettingsView: View {
                         Button("KI-Verbindung speichern") { Task { await saveAiSetup() } }.buttonStyle(SoftButtonStyle(palette: p))
                         Text(aiHint).font(Fonts.ui(12)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
                     }
+                    toggle("Liste mit KI vereinfachen (kurze Einordnung statt Vorschau)",
+                           Binding(get: { app.aiList }, set: { app.setAiList($0) }), p)
+                    toggle("Mails aufbereitet anzeigen („Original“ zeigt sie unverändert)",
+                           Binding(get: { app.aiTidy }, set: { app.setAiTidy($0) }), p)
                     toggle("KI liest von selbst mit („Worum geht's“ und Antwort-Bausteine; mit Claude kostet es je Mail)",
                            Binding(get: { app.aiAuto }, set: { app.setAiAuto($0) }), p)
                     toggle("Vorschläge von Big Thought (Termine und offene Antworten)", Binding(
@@ -310,12 +318,42 @@ struct SettingsView: View {
                     if !voiceProvider.isEmpty {
                         let openai = voiceProvider == "openai"
                         let has = openai ? voiceSetup?.hasOpenaiKey == true : voiceSetup?.hasElevenKey == true
-                        field(openai ? "Schlüssel für OpenAI (platform.openai.com, „API keys“)" : "Schlüssel für ElevenLabs (elevenlabs.io, „API Keys“)", p) {
+                        field(openai ? "Schlüssel für OpenAI (platform.openai.com, „API keys“)" : "Schlüssel für ElevenLabs (elevenlabs.io, Developers, API Keys; Rechte: Text to Speech und Voices lesen)", p) {
                             SecureField(has ? "Hinterlegt (leer lassen = unverändert)" : "", text: $voiceKey)
                                 .textFieldStyle(.roundedBorder).frame(width: 460)
                         }
-                        field(openai ? "Stimme (leer = onyx; z. B. alloy, nova, shimmer)" : "Stimmen-Kennung (leer = George)", p) {
-                            TextField("", text: $voiceName).textFieldStyle(.roundedBorder).frame(width: 224)
+                        if openai {
+                            field("Stimme (leer = onyx; z. B. alloy, nova, shimmer)", p) {
+                                TextField("", text: $voiceName).textFieldStyle(.roundedBorder).frame(width: 224)
+                            }
+                        } else if elevenVoices.isEmpty {
+                            // ElevenLabs: Stimmen aus dem eigenen Konto laden (wie Android).
+                            Button(voicesLoading ? "Stimmen werden geladen …" : "Stimmen aus meinem Konto laden") { Task { await loadElevenVoices() } }
+                                .buttonStyle(.plain).font(Fonts.ui(13, .semibold)).foregroundColor(p.link)
+                                .disabled(voicesLoading)
+                                .task(id: has) { if has && elevenVoices.isEmpty { await loadElevenVoices() } }
+                        } else {
+                            note("Stimme wählen (ein Klick wählt sie und spielt eine Probe). Gesprochen wird mit dem mehrsprachigen Modell, also gutes Deutsch.", p)
+                            VStack(alignment: .leading, spacing: 0) {
+                                ForEach(elevenVoices, id: \.id) { v in
+                                    let chosen = v.id == voiceName || (voiceName.isEmpty && v.id == "JBFqnCBsd6RMkjVDRZzb")
+                                    Button { Task { await chooseVoice(v) } } label: {
+                                        HStack {
+                                            VStack(alignment: .leading, spacing: 1) {
+                                                Text(v.name).font(Fonts.ui(13)).foregroundColor(p.textPrimary).lineLimit(1)
+                                                if !v.description.isEmpty {
+                                                    Text(v.description).font(Fonts.ui(11.5)).foregroundColor(p.textTertiary).lineLimit(1)
+                                                }
+                                            }
+                                            Spacer()
+                                            if chosen { Image(systemName: "checkmark").font(.system(size: 12, weight: .semibold)).foregroundColor(p.link) }
+                                        }
+                                        .frame(minHeight: 36).contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .frame(maxWidth: 460)
                         }
                     }
                     HStack(spacing: 12) {
@@ -594,6 +632,32 @@ struct SettingsView: View {
 
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
+    }
+
+    private func loadElevenVoices() async {
+        voicesLoading = true
+        let key = voiceKey.trimmingCharacters(in: .whitespaces)
+        do {
+            let list = try await AppCore.run { try $0.elevenVoices(key: key) }
+            elevenVoices = list
+            if list.isEmpty { app.showToast("Im Konto sind noch keine Stimmen", seconds: 3) }
+        } catch {
+            app.showToast(error.text, seconds: 5)
+        }
+        voicesLoading = false
+    }
+
+    private func chooseVoice(_ v: VoiceChoice) async {
+        voiceName = v.id
+        let key = voiceKey.trimmingCharacters(in: .whitespaces)
+        do {
+            let s = try await AppCore.run { try $0.setVoiceSetup(provider: "elevenlabs", voice: v.id, openaiKey: "", elevenKey: key) }
+            voiceSetup = s
+            voiceKey = ""
+            voice.speak("Hallo, ich bin Big Thought. So klinge ich.")
+        } catch {
+            app.showToast(error.text, seconds: 4)
+        }
     }
 
     private func saveVoice() async {

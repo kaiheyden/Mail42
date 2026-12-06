@@ -191,6 +191,8 @@ struct HomeView: View {
 
     private let columns = 4
     private let rowHeight: CGFloat = 164
+    /// So viel höher ist die letzte Kachelreihe (nicht beim Anpassen).
+    private var lastRowExtra: CGFloat { model.editing ? 0 : 44 }
     private let spacing: CGFloat = 12
     /// Volle Breite der Seite samt Rand. Breiter wird sie auch auf großen Bildschirmen nicht.
     private let fullWidth: CGFloat = 1184
@@ -223,8 +225,8 @@ struct HomeView: View {
 
     private func sheetHeight(rows: Int) -> CGFloat {
         let header: CGFloat = 46
-        let tiles = rows > 0 ? 22 + CGFloat(rows) * rowHeight + CGFloat(rows - 1) * spacing : 40
-        let chips: CGFloat = (model.screen?.chips.isEmpty ?? true) || model.editing ? 0 : 56
+        let tiles = rows > 0 ? 22 + CGFloat(rows) * rowHeight + CGFloat(rows - 1) * spacing + lastRowExtra : 40
+        let chips: CGFloat = 0
         let ideas: CGFloat = model.suggestions.isEmpty || model.editing ? 0 : 22 + 50 + CGFloat(model.suggestions.count) * 56
         return 26 + header + ideas + tiles + chips + 60 + 40
     }
@@ -241,7 +243,9 @@ struct HomeView: View {
                 ZStack(alignment: .topLeading) {
                     ForEach(placed, id: \.widget.kind) { item in
                         let w = CGFloat(item.width) * cell + CGFloat(item.width - 1) * spacing
-                        let h = CGFloat(item.height) * rowHeight + CGFloat(item.height - 1) * spacing
+                        // Die letzte Reihe etwas höher, damit die Seite unten ruhig abschließt (Kai, wie Android).
+                        let last = item.row + item.height == rows
+                        let h = CGFloat(item.height) * rowHeight + CGFloat(item.height - 1) * spacing + (last ? lastRowExtra : 0)
                         let origin = CGPoint(x: CGFloat(item.column) * (cell + spacing), y: CGFloat(item.row) * (rowHeight + spacing))
                         let lifted = model.dragKind == item.widget.kind
                         let base = lifted ? (model.dragOrigin ?? origin) : origin
@@ -258,32 +262,13 @@ struct HomeView: View {
                     }
                 }
                 .coordinateSpace(name: "tiles")
-                .frame(width: width, height: CGFloat(rows) * rowHeight + CGFloat(max(rows - 1, 0)) * spacing, alignment: .topLeading)
+                .frame(width: width, height: CGFloat(rows) * rowHeight + CGFloat(max(rows - 1, 0)) * spacing + lastRowExtra, alignment: .topLeading)
                 .padding(.top, 22)
             } else if model.screen != nil {
                 Text("Die Startseite ist leer. Über „Anpassen“ kannst du Kacheln hinzufügen.")
                     .font(Fonts.ui(14)).foregroundColor(p.textSecondary).padding(.top, 22)
             }
-            if let chips = model.screen?.chips, !chips.isEmpty, !model.editing {
-                HStack(alignment: .top, spacing: 14) {
-                    Text("ALLES ANDERE").font(Fonts.ui(11, .medium)).tracking(0.9).foregroundColor(p.textSecondary).padding(.top, 10)
-                    FlowLayout(spacing: 8) {
-                        ForEach(chips, id: \.mailboxKey) { chip in
-                            Button {
-                                app.navigate(chip.mailboxKey)
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Text(chip.title).font(Fonts.ui(13, .semibold)).foregroundColor(p.textPrimary)
-                                    Text("\(chip.count)").font(Fonts.ui(13)).foregroundColor(p.textSecondary)
-                                }
-                                .padding(.horizontal, 14).frame(height: 34)
-                            }
-                            .buttonStyle(CalmButtonStyle(palette: p, radius: 17))
-                        }
-                    }
-                }
-                .padding(.top, 22)
-            }
+            // Die „Alles andere“-Pillen sind weg (Kai, 05.12.2026); dafür ist die letzte Kachelreihe höher.
             Text(model.error ?? model.screen?.note ?? "")
                 .font(Fonts.ui(12)).foregroundColor(p.textTertiary).padding(.top, 24)
         }
@@ -649,8 +634,10 @@ struct NewsTile: View {
         let pages: [SidebarSection?] = accounts.count > 1 ? [nil] + accounts.map { Optional($0) } : (accounts.isEmpty ? [nil] : accounts.map { Optional($0) })
         let current = pages.indices.contains(page) ? pages[page] : nil
         let cards = widget.cards.filter { current == nil || $0.accountId == current!.accountId }
-        let rows = widget.size == .large ? 5 : widget.size == .medium ? 2 : 1
         let label = current?.title ?? (accounts.count == 1 ? accounts[0].title : "")
+        // So viele Zeilen, wie in die Kachel passen (Kai: bis unten gefüllt, nicht nur zwei).
+        GeometryReader { geo in
+        let rows = max(1, Int((geo.size.height - 24 - 22 - 6) / 35))
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
                 Text((label.isEmpty ? "Neu & wichtig" : "\(label) · Neu & wichtig").uppercased())
@@ -696,6 +683,7 @@ struct NewsTile: View {
         }
         .padding(EdgeInsets(top: 16, leading: 20, bottom: 8, trailing: 20))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
     }
 }
 

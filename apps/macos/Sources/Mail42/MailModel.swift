@@ -39,6 +39,12 @@ final class MailListModel: ObservableObject {
     /// „Filter oben bestimmen“ ist offen; `chipEditorIds` = markierte Mails für einen neuen Filter.
     @Published var chipEditor = false
     var chipEditorIds: [Int64] = []
+    /// Nach Wochen gruppieren (UiState „week_groups“, Standard an) und eingeklappte Wochen („weeks_closed“).
+    @Published var weekGroups = true
+    @Published var closedWeeks: Set<String> = []
+    /// KI-Zeilen statt der Vorschau (Kai: Liste mit KI vereinfacht, Pro-Schalter „ai_list“).
+    @Published var aiLines: [Int64: String] = [:]
+    private var aiLinesTask: Task<Void, Never>?
     /// Vorgeladene Mails (Id und hell/dunkel), damit sie sich ohne Warten öffnen (wie Android).
     var prepared: [String: MessageDetail] = [:]
     private var preloadTask: Task<Void, Never>?
@@ -149,6 +155,71 @@ final class MailListModel: ObservableObject {
         if let saved = Double(e.uiState(key: "list_width")), saved >= Self.minListWidth { listWidth = saved } else { listWidth = standard }
         reader.onAction = { [weak self] action in Task { await self?.run(action) } }
         chips = (try? e.listChips()) ?? []
+        weekGroups = e.uiState(key: "week_groups") != "0"
+        closedWeeks = Set(e.uiState(key: "weeks_closed").split(separator: ",").map(String.init))
+    }
+
+    func setWeekGroups(_ on: Bool) {
+        weekGroups = on
+        Task { await AppCore.quiet("Wochen") { try $0.setUiState(key: "week_groups", value: on ? "1" : "0") } }
+        showItems()
+    }
+
+    /// Eine Woche ein- oder ausklappen (Schlüssel wie „2026-47“).
+    func toggleWeek(_ key: String) {
+        if closedWeeks.contains(key) { closedWeeks.remove(key) } else { closedWeeks.insert(key) }
+        let value = closedWeeks.sorted().suffix(60).joined(separator: ",")
+        Task { await AppCore.quiet("Wochen") { try $0.setUiState(key: "weeks_closed", value: value) } }
+    }
+
+    /// „W:2026-48|Diese Woche“: Schlüssel der Woche (ISO) und die leise Überschrift dazu (wie Android).
+    static func weekSection(_ ts: Int64, now: Date = Date()) -> String {
+        var cal = Calendar(identifier: .iso8601)
+        cal.locale = Locale(identifier: "de_DE")
+        let day = Date(timeIntervalSince1970: TimeInterval(ts))
+        let week = cal.component(.weekOfYear, from: day)
+        let year = cal.component(.yearForWeekOfYear, from: day)
+        let monday = cal.dateInterval(of: .weekOfYear, for: day)?.start ?? day
+        let thisMonday = cal.dateInterval(of: .weekOfYear, for: now)?.start ?? now
+        let weeksAgo = Int((thisMonday.timeIntervalSince(monday) / (7 * 86_400)).rounded())
+        let label: String
+        if weeksAgo <= 0 {
+            label = "Diese Woche"
+        } else if weeksAgo == 1 {
+            label = "Letzte Woche"
+        } else {
+            let sunday = cal.date(byAdding: .day, value: 6, to: monday) ?? monday
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "de_DE")
+            f.dateFormat = "d. MMM"
+            let sameMonth = cal.component(.month, from: monday) == cal.component(.month, from: sunday)
+            let from = sameMonth ? "\(cal.component(.day, from: monday))." : f.string(from: monday)
+            let thisYear = cal.component(.year, from: now)
+            let y = cal.component(.year, from: monday)
+            label = "KW \(week) · \(from)–\(f.string(from: sunday))" + (y != thisYear ? " \(y)" : "")
+        }
+        return "W:\(year)-\(week)|\(label)"
+    }
+
+    /// Gemerkte KI-Zeilen sofort, fehlende für die obersten Mails im Hintergrund (je 20 in einem Aufruf).
+    func loadAiLines() {
+        guard AppModel.shared.aiList, AppModel.shared.settings.aiEnabled else { return }
+        aiLinesTask?.cancel()
+        let ids = Array(all.prefix(300).map(\.id))
+        aiLinesTask = Task { [weak self] in
+            if let known = try? await AppCore.run({ try $0.aiListLines(ids: ids, fetchMissing: false) }) {
+                for l in known { self?.aiLines[l.id] = l.text }
+            }
+            let missing = ids.prefix(60).filter { self?.aiLines[$0] == nil }
+            var start = 0
+            while start < missing.count {
+                if Task.isCancelled { return }
+                let batch = Array(missing[start..<min(start + 20, missing.count)])
+                start += 20
+                guard let got = try? await AppCore.run({ try $0.aiListLines(ids: batch, fetchMissing: true) }), !got.isEmpty else { break }
+                for l in got { self?.aiLines[l.id] = l.text }
+            }
+        }
     }
 
     var selectedRows: [MailRow] { items.filter { selection.contains($0.id) } }
@@ -204,6 +275,7 @@ final class MailListModel: ObservableObject {
             all = rows.map(MailRow.init)
             loadLogos()
             preload()
+            loadAiLines()
             await loadMoveTargets()
             await loadMenuNames()
             showItems(keep: keep)
@@ -396,6 +468,12 @@ final class MailListModel: ObservableObject {
             let inner = section
             section = { $0.row.pinned ? "Angeheftet" : inner($0) }
         }
+        // Nach Wochen (Kai, wie Android): leise Überschriften, ältere Wochen lassen sich einklappen.
+        if weekGroups && !focusView && search == nil && key != "smart:snoozed" && (sort == "newest" || sort == "oldest") {
+            let now = Date()
+            let inner = section
+            section = { $0.row.pinned ? inner($0) : Self.weekSection($0.row.timestamp, now: now) }
+        }
         if threads && (sort == "newest" || sort == "oldest") {
             (list, section) = Self.arrangeThreads(list, section: section)
         } else {
@@ -405,7 +483,7 @@ final class MailListModel: ObservableObject {
         for row in list {
             let key = section(row)
             if built.last?.id != key {
-                built.append(MailGroup(id: key, title: key.uppercased(), rows: []))
+                built.append(MailGroup(id: key, title: key.hasPrefix("W:") ? key : key.uppercased(), rows: []))
             }
             built[built.count - 1].rows.append(row)
         }
@@ -888,6 +966,9 @@ final class ReaderModel: ObservableObject {
     @Published var pending: [String] = []
     /// „Worum geht's“ in einem Satz (nur wenn die KI von selbst mitlesen darf).
     @Published var gist: String?
+    /// KI-aufbereitete Fassung (Kai, Pro-Schalter „ai_tidy“); „Original“ zeigt die Mail unverändert.
+    @Published var tidy: AiTidy?
+    @Published var tidyBusy = false
     /// Antwort-Bausteine der KI; nil = noch nicht geholt.
     @Published var replyOptions: [ReplyOption]?
     @Published var optionsBusy = false
@@ -953,6 +1034,8 @@ final class ReaderModel: ObservableObject {
                 original = false
                 pending = []
                 gist = nil
+                tidy = nil
+                tidyBusy = false
                 replyOptions = nil
                 optionsBusy = false
             }
@@ -963,6 +1046,7 @@ final class ReaderModel: ObservableObject {
             if !same {
                 AppModel.shared.mail.loadLogos(extra: [d.id])
                 await loadChat(version: v)
+                startTidy(d.id, version: v)
                 startAi(d, version: v)
                 await loadPictures(d, version: v)
             }
@@ -984,6 +1068,19 @@ final class ReaderModel: ObservableObject {
     }
 
     /// „Worum geht's“ und die Antwort-Bausteine, wenn die KI von selbst mitlesen darf.
+    /// Aufbereitete Fassung holen: ein KI-Aufruf pro Mail, der Kern merkt sie sich. Geht es nicht, bleibt die normale Ansicht.
+    func startTidy(_ id: Int64, version v: Int) {
+        let app = AppModel.shared
+        guard app.aiTidy, app.settings.aiEnabled, chat == nil else { tidy = nil; return }
+        tidyBusy = true
+        Task {
+            let t = try? await AppCore.run { try $0.aiTidy(messageId: id) }
+            guard v == version else { return }
+            tidyBusy = false
+            if let t, !t.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { tidy = t }
+        }
+    }
+
     private func startAi(_ d: MessageDetail, version v: Int) {
         let app = AppModel.shared
         guard app.aiAuto else { return }

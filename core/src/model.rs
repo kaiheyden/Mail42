@@ -1159,6 +1159,34 @@ pub struct AiAnswer {
     pub action_text: String,
 }
 
+/// Eine Stimme aus dem ElevenLabs-Konto.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct VoiceChoice {
+    pub id: String,
+    pub name: String,
+    /// z. B. „male, british“; leer = keine Angabe.
+    pub description: String,
+}
+
+/// KI-Zeile für die Mailliste (statt der Vorschau): kurze Einordnung wie im Leitstand.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct ListLine {
+    pub id: i64,
+    pub text: String,
+}
+
+/// KI-aufbereitete Fassung einer Mail zum Lesen; „Original“ zeigt die Mail unverändert.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct AiTidy {
+    /// Ein Satz zur Einordnung. Leer = keiner.
+    pub gist: String,
+    /// Der eigentliche Text, Absätze mit Leerzeile getrennt.
+    pub text: String,
+    /// „Claude“, „Eigene KI“, „Beispiel“ oder „gemerkt“.
+    pub source: String,
+    pub note: String,
+}
+
 /// Zugang zum Postfach-Server (MCP), über den Big Thought Mails suchen und lesen kann.
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct McpSetup {

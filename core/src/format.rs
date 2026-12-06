@@ -47,6 +47,40 @@ pub(crate) fn list_date(ts: i64, now: DateTime<Local>) -> String {
     }
 }
 
+/// Sammeladressen und nichtssagende Namen.
+pub(crate) const GENERIC: [&str; 24] = [
+    "info",
+    "noreply",
+    "no-reply",
+    "no_reply",
+    "donotreply",
+    "do-not-reply",
+    "service",
+    "newsletter",
+    "news",
+    "kontakt",
+    "contact",
+    "mail",
+    "office",
+    "support",
+    "hello",
+    "hallo",
+    "team",
+    "post",
+    "notification",
+    "notifications",
+    "mailer",
+    "bounce",
+    "rechnung",
+    "kundenservice",
+];
+
+/// Anzeigename, der nichts sagt („noreply“, „info“, „Newsletter“): dann lieber aus der Adresse ableiten.
+pub(crate) fn is_generic_name(name: &str) -> bool {
+    let n: String = name.trim().to_lowercase().chars().filter(|c| !c.is_whitespace()).collect();
+    GENERIC.contains(&n.as_str())
+}
+
 /// Ein lesbarer Name, wenn eine Mail nur die Adresse mitbringt: „hans-peter.schwemler@…“ wird zu
 /// „Hans-Peter Schwemler“. Sammeladressen (info@, noreply@ …) zeigen stattdessen die Firma.
 pub(crate) fn name_from_email(email: &str) -> String {
@@ -55,32 +89,7 @@ pub(crate) fn name_from_email(email: &str) -> String {
         return email.to_string();
     };
     let local = local.split('+').next().unwrap_or(local).to_lowercase();
-    const GENERIC: [&str; 24] = [
-        "info",
-        "noreply",
-        "no-reply",
-        "no_reply",
-        "donotreply",
-        "do-not-reply",
-        "service",
-        "newsletter",
-        "news",
-        "kontakt",
-        "contact",
-        "mail",
-        "office",
-        "support",
-        "hello",
-        "hallo",
-        "team",
-        "post",
-        "notification",
-        "notifications",
-        "mailer",
-        "bounce",
-        "rechnung",
-        "kundenservice",
-    ];
+
     let digits = local.chars().filter(|c| c.is_ascii_digit()).count();
     if GENERIC.contains(&local.as_str()) || local.len() < 2 || digits * 2 > local.len() {
         return provider_label(email);

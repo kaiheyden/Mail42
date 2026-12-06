@@ -162,6 +162,9 @@ final class AppModel: ObservableObject {
     @Published var senderLogos = false
     /// Die KI liest von selbst mit („Worum geht's“, Antwort-Bausteine). Kern entscheidet: eigene KI an, Claude nur nach Wahl.
     @Published var aiAuto = false
+    /// Liste mit KI vereinfacht (Pro, UiState „ai_list“, Standard an) und Mails aufbereitet zeigen („ai_tidy“).
+    @Published var aiList = true
+    @Published var aiTidy = true
     /// Das versteckte Mini-Spiel hinter der 42 (nil, solange es zu ist).
     @Published var game: GameModel?
     @Published var sheet: Sheet?
@@ -208,6 +211,8 @@ final class AppModel: ObservableObject {
         headerAddresses = engine.uiState(key: "header_addresses") == "1"
         chatView = engine.uiState(key: "chat_view") == "1" || options.view == "chat"
         aiAuto = engine.aiAuto()
+        aiList = engine.uiState(key: "ai_list") != "0"
+        aiTidy = engine.uiState(key: "ai_tidy") != "0"
         senderLogos = engine.uiState(key: "sender_logos") == "1"
         Voice.shared.load()
         headerName = engine.uiState(key: "header_name") == "1"
@@ -497,6 +502,12 @@ final class AppModel: ObservableObject {
             navigate("all-inboxes", select: source?.id ?? 0)
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             await self.mail.reader.eventFromMessage()
+        case "liste-ki", "aufbereitet":
+            // Bildschirmfoto: KI an (das Beispielkonto antwortet ohne echte KI): Liste mit KI-Zeilen bzw. Mail aufbereitet.
+            var st = settings
+            st.aiEnabled = true
+            save(st)
+            navigate("all-inboxes", select: view == "aufbereitet" ? (rows.dropFirst().first?.id ?? 0) : 0)
         case "newsletter":
             let letter = rows.first { $0.subject.contains("Videoüberwachung") && $0.sender.contains("aktuell") } ?? rows.first
             navigate("all-inboxes", select: letter?.id ?? 0)
@@ -551,6 +562,17 @@ final class AppModel: ObservableObject {
 
     func refreshAiAuto() {
         aiAuto = AppCore.engine.aiAuto()
+    }
+
+    func setAiList(_ on: Bool) {
+        aiList = on
+        Task { await AppCore.quiet("KI") { try $0.setUiState(key: "ai_list", value: on ? "1" : "0") } }
+        if on { mail.loadAiLines() }
+    }
+
+    func setAiTidy(_ on: Bool) {
+        aiTidy = on
+        Task { await AppCore.quiet("KI") { try $0.setUiState(key: "ai_tidy", value: on ? "1" : "0") } }
     }
 
     func setAiAuto(_ on: Bool) {

@@ -65,6 +65,8 @@ struct SidebarView: View {
                         SidebarAccountRow(section: section)
                     }
                     SidebarMoreRow().padding(.top, 10)
+                    // Kai, 06.12.2026: unten ist jetzt Platz, dort stehen die Termine der kommenden 7 Tage.
+                    SidebarWeek().padding(.top, 14)
                 }
                 .padding(.horizontal, 10)
                 .padding(.bottom, 12)
@@ -745,8 +747,8 @@ struct SidebarAccountHeader: View {
     }
 }
 
-/// Kalender im Kopf neben der Suche (Kai, 06.12.2026): zeigt den nächsten Termin von heute,
-/// ein Klick öffnet die Termine der nächsten Tage.
+/// Im Kopf zwischen Suche und KI (Kai, 06.12.2026): nur der nächste anstehende Termin, heute oder morgen,
+/// ohne Symbol. Ein Klick zeigt die nächsten Tage.
 struct HeaderAgenda: View {
     let palette: Palette
     @EnvironmentObject var app: AppModel
@@ -756,40 +758,108 @@ struct HeaderAgenda: View {
 
     var body: some View {
         let p = palette
-        Button { open.toggle() } label: {
-            HStack(spacing: 7) {
-                Image(systemName: "calendar").font(.system(size: 13))
-                if !next.isEmpty {
-                    Text(next).font(Fonts.ui(12)).lineLimit(1).frame(maxWidth: 190, alignment: .leading)
+        Group {
+            if !next.isEmpty {
+                Button { open.toggle() } label: {
+                    Text(next).font(Fonts.ui(12)).lineLimit(1)
+                        .foregroundColor(hover || open ? p.textPrimary : p.textSecondary)
+                        .padding(.horizontal, 12).frame(height: 28)
+                        .frame(maxWidth: 260)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .background(Capsule().fill(Color.white.opacity(hover || open ? 0.10 : 0)))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .onHover { hover = $0 }
+                .help("Nächster Termin. Klick zeigt die kommenden Tage.")
+                .popover(isPresented: $open, arrowEdge: .bottom) {
+                    SidebarAgenda(palette: app.palette) { open = false }
+                        .environmentObject(app)
+                        .padding(.vertical, 10).padding(.horizontal, 6)
+                        .frame(width: 320)
+                        .background(app.palette.background)
+                        .environment(\.colorScheme, app.isDark ? .dark : .light)
                 }
             }
-            .foregroundColor(hover || open ? p.textPrimary : p.textSecondary)
-            .padding(.horizontal, 10).frame(height: 30)
-            .background(Capsule().fill(Color.white.opacity(hover || open ? 0.10 : 0)))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
-        .help("Nächste Termine")
-        .popover(isPresented: $open, arrowEdge: .bottom) {
-            SidebarAgenda(palette: app.palette) { open = false }
-                .environmentObject(app)
-                .padding(.vertical, 10).padding(.horizontal, 6)
-                .frame(width: 320)
-                .background(app.palette.background)
-                .environment(\.colorScheme, app.isDark ? .dark : .light)
         }
         .task(id: "\(app.calendarVersion)-\(app.accountsVersion)") { await load() }
         .onReceive(Timer.publish(every: 120, on: .main, in: .common).autoconnect()) { _ in Task { await load() } }
     }
 
     private func load() async {
-        let days = (try? await AppCore.run { try $0.calendarAgenda(days: 1) }) ?? []
-        // Nur was heute noch kommt oder gerade läuft; Vergangenes zählt nicht.
+        let days = (try? await AppCore.run { try $0.calendarAgenda(days: 2) }) ?? []
+        // Was heute noch kommt oder gerade läuft; sonst der erste Termin von morgen.
         let now = Int64(Date().timeIntervalSince1970)
-        let today = days.first?.events.filter { $0.allDay || $0.end > now } ?? []
-        guard let ev = today.first(where: { !$0.allDay }) ?? today.first else { next = ""; return }
-        let time = ev.allDay ? "Heute" : (ev.timeLabel.components(separatedBy: "–").first ?? ev.timeLabel)
-        next = time.trimmingCharacters(in: .whitespaces) + "  " + ev.title
+        for (index, day) in days.prefix(2).enumerated() {
+            let open = day.events.filter { index > 0 || $0.allDay || $0.end > now }
+            guard let ev = open.first(where: { !$0.allDay }) ?? open.first else { continue }
+            let time = ev.allDay ? "ganztägig" : (ev.timeLabel.components(separatedBy: "–").first ?? ev.timeLabel).trimmingCharacters(in: .whitespaces)
+            next = (index == 0 ? "Heute " : "Morgen ") + time + "  ·  " + ev.title
+            return
+        }
+        next = ""
+    }
+}
+
+/// Termine der kommenden 7 Tage, untereinander in der schwarzen Leiste. Tage ohne Termin fehlen.
+struct SidebarWeek: View {
+    @EnvironmentObject var app: AppModel
+    @State private var days: [AgendaDay] = []
+
+    var body: some View {
+        let busy = days.filter { !$0.events.isEmpty }
+        VStack(alignment: .leading, spacing: 0) {
+            Button { app.navigate("calendar") } label: {
+                HStack {
+                    Text("TERMINE").font(Fonts.ui(10.5, .semibold)).tracking(1.3).foregroundColor(Color(hex: "#77777D"))
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 12).frame(height: 24).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Kalender öffnen")
+            if busy.isEmpty {
+                Text("Keine Termine in den nächsten 7 Tagen").font(Fonts.ui(12)).foregroundColor(Color(hex: "#77777D"))
+                    .padding(.horizontal, 12).padding(.top, 2)
+            }
+            ForEach(busy, id: \.dateKey) { day in
+                Text(day.title).font(Fonts.ui(11.5, .medium)).foregroundColor(Color(hex: "#A9A9AF"))
+                    .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 2)
+                ForEach(Array(day.events.enumerated()), id: \.offset) { _, ev in
+                    SidebarWeekRow(event: ev)
+                }
+            }
+        }
+        .task(id: "\(app.calendarVersion)-\(app.accountsVersion)") { await load() }
+        .onReceive(Timer.publish(every: 300, on: .main, in: .common).autoconnect()) { _ in Task { await load() } }
+    }
+
+    private func load() async {
+        days = (try? await AppCore.run { try $0.calendarAgenda(days: 7) }) ?? []
+    }
+}
+
+struct SidebarWeekRow: View {
+    let event: CalendarEvent
+    @EnvironmentObject var app: AppModel
+    @State private var hover = false
+
+    var body: some View {
+        let ev = event
+        Button { Task { await app.openEvent(ev) } } label: {
+            HStack(spacing: 8) {
+                RoundedRectangle(cornerRadius: 1.5).fill(Color(hex: ev.color)).frame(width: 3, height: 16)
+                Text(ev.allDay ? "ganztägig" : (ev.timeLabel.components(separatedBy: "–").first ?? ev.timeLabel))
+                    .font(Fonts.ui(11.5)).foregroundColor(Color(hex: "#8A8A90")).frame(width: 54, alignment: .leading)
+                Text(ev.title).font(Fonts.ui(12.5)).foregroundColor(Color(hex: "#D8D8DC")).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12).frame(height: 26)
+            .background(RoundedRectangle(cornerRadius: 7).fill(hover ? Color(hex: "#141416") : Color.clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help(ev.location.isEmpty ? "\(ev.title)\n\(ev.timeLabel)" : "\(ev.title)\n\(ev.timeLabel) · \(ev.location)")
     }
 }

@@ -199,13 +199,13 @@ struct TitleBar: View {
                 .background(Capsule().fill(Color.white.opacity(0.10)))
                 .onChange(of: app.focusSearch) { _ in searchFocused = true }
 
-                // Auf der Startseite reicht die große Kalenderkachel (Kai, 06.12.2026).
-                if app.page != .home {
-                    HeaderAgenda(palette: p).padding(.leading, 8)
-                }
-
                 HStack(spacing: 6) {
                     Spacer(minLength: 0)
+                    // Nächster Termin mittig zwischen Suche und KI (Kai, 06.12.2026); auf der Startseite reicht die Kalenderkachel.
+                    if app.page != .home {
+                        HeaderAgenda(palette: p)
+                        Spacer(minLength: 0)
+                    }
                     AiButton(palette: p)
                     if app.page != .home {
                         Button { app.navigate("home") } label: {

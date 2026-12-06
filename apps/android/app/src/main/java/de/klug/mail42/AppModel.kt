@@ -44,6 +44,8 @@ sealed interface Screen {
     data object Attachments : Screen
     /** hintMessage: Der Termin kommt aus der Terminfrage dieser Mail; nach dem Sichern wird sie ausgeblendet. */
     data class Event(val draft: EventDraft, val hintMessage: Long = 0) : Screen
+    /** „Mails mit KI aufräumen“; Zeitraum 0/0 = erst fragen. */
+    data class Cleanup(val from: Long = 0, val to: Long = 0) : Screen
 }
 
 enum class CalendarMode { MONTH, WEEK, DAY }
@@ -290,6 +292,15 @@ class AppModel : ViewModel() {
                 if (view == "message" && first != null) stack.add(Screen.Reader(first.id))
                 if (view == "compose") newMail()
             }
+            "aufraeumen", "aufraeumen-start" -> {
+                // Bildschirmfoto: Aufräumen mit Beispielvorschlägen (Beispielkonto, ohne echte KI).
+                Core.call { e -> e.saveSettings(e.settings().copy(aiEnabled = true)) }
+                settings = Core.call { it.settings() }.getOrNull() ?: settings
+                aiReady = true
+                stack.add(Screen.Mail)
+                val now = System.currentTimeMillis() / 1000
+                stack.add(if (view == "aufraeumen") Screen.Cleanup(1, now + 86_400L * 400) else Screen.Cleanup(0, 0))
+            }
             "liste-ki" -> {
                 // Bildschirmfoto: Liste mit KI-Zeilen (Beispielkonto, ohne echte KI).
                 Core.call { e -> e.saveSettings(e.settings().copy(aiEnabled = true)) }
@@ -517,7 +528,7 @@ class AppModel : ViewModel() {
 
     fun saveSettings(s: AppSettings) {
         settings = s
-        viewModelScope.launch { Core.quiet("Einstellungen") { it.saveSettings(s) } }
+        viewModelScope.launch { Core.quiet("Einstellungen") { it.saveSettings(s) }; refreshCleanup() }
     }
 
     fun refreshAll() {
@@ -544,6 +555,7 @@ class AppModel : ViewModel() {
         status = statusLine()
         // Was man bei offener App schon gesehen hat, meldet der Hintergrund später nicht noch einmal.
         if (Mail42App.visible && !options.demo) Core.quiet("Meldungen") { it.mailsToNotify() }
+        refreshCleanup()
     }
 
     // ---------- Big Thought schlägt vor (Startseite) ----------
@@ -850,6 +862,76 @@ class AppModel : ViewModel() {
         }
     }
 
+    // ---------------------------------------------------------------- Mails mit KI aufräumen
+
+    /** Ob gerade eine KI eingeschaltet und eingerichtet ist (dann gibt es den Aufräum-Knopf). */
+    var aiReady by mutableStateOf(false)
+        private set
+    /** Gelegentlicher Vorschlag, was sich aufzuräumen lohnt (null = keiner). */
+    var cleanupHint by mutableStateOf<de.klug.mail42.core.CleanupHint?>(null)
+        private set
+    /** Das letzte Aufräumen, solange es sich zurücknehmen lässt. */
+    var cleanupLast by mutableStateOf(de.klug.mail42.core.CleanupLast(0u, ""))
+        private set
+
+    fun refreshCleanup() {
+        viewModelScope.launch {
+            Core.call { e ->
+                // Das Beispielkonto zeigt das Aufräumen auch ohne verbundene KI (mit Beispielvorschlägen).
+                val demo = options.demo && e.settings().aiEnabled
+                Triple(e.aiSetup().ready || demo, e.cleanupHint(), e.cleanupLast())
+            }.onSuccess { (ready, hint, last) ->
+                aiReady = ready
+                cleanupHint = if (ready && hint.key.isNotEmpty()) hint else null
+                cleanupLast = last
+            }
+        }
+    }
+
+    fun openCleanup(hint: de.klug.mail42.core.CleanupHint? = null) {
+        if (!aiReady) { toast("Aufräumen geht nur mit eingeschalteter KI (Einstellungen, Pro, „KI und Big Thought“)."); return }
+        go(Screen.Cleanup(hint?.from ?: 0, hint?.to ?: 0))
+    }
+
+    fun dismissCleanupHint() {
+        cleanupHint = null
+        viewModelScope.launch { Core.quiet("Aufräumen") { it.cleanupHintDismiss() } }
+    }
+
+    fun applyCleanup(choices: List<de.klug.mail42.core.CleanupChoice>) {
+        if (screen is Screen.Cleanup) stack.removeAt(stack.lastIndex)
+        if (choices.isEmpty()) return
+        viewModelScope.launch {
+            Core.call { it.cleanupApply(choices) }.onSuccess { outcome ->
+                cleanupHint = null
+                toast(outcome.message, "Rückgängig") { undoCleanup() }
+                schedulePush(outcome.undoSeconds.toLong())
+                refreshNow()
+            }.onFailure { toast(it.message ?: "Das Aufräumen hat nicht geklappt") }
+            refreshCleanup()
+        }
+    }
+
+    /** Das letzte Aufräumen zurücknehmen. Was der Server schon bewegt hat, wird nach einem Abgleich gesucht. */
+    fun undoCleanup() {
+        viewModelScope.launch {
+            var back = Core.call { it.cleanupUndo() }.getOrElse { toast(it.message ?: "Ließ sich nicht zurücknehmen"); return@launch }
+            if (back.missing > 0u) {
+                toast("Hole die Mails zurück …")
+                Core.quiet("Aufräumen") { e -> e.flushChanges(); e.syncAll() }
+                val again = Core.call { it.cleanupUndo() }.getOrNull()
+                if (again != null) {
+                    val n = back.restored + again.restored
+                    back = de.klug.mail42.core.CleanupUndone(n, again.missing,
+                        if (again.missing == 0u) "$n Mails wieder an ihrem Platz" else "$n Mails wieder an ihrem Platz, ${again.missing} noch nicht gefunden")
+                }
+            }
+            toast(back.message)
+            refreshNow()
+            refreshCleanup()
+        }
+    }
+
     private fun undo(ids: List<Long>) {
         viewModelScope.launch {
             Core.call { it.undoMove(ids) }
@@ -1105,6 +1187,8 @@ class AppModel : ViewModel() {
                 st == null || !st.aiEnabled -> "KI ist aus"
                 setup?.ready != true -> "Noch nicht eingerichtet"
                 st.aiProvider == de.klug.mail42.core.AiProvider.LOCAL -> "Eigene KI"
+                st.aiProvider == de.klug.mail42.core.AiProvider.OPEN_AI -> "OpenAI"
+                st.aiProvider == de.klug.mail42.core.AiProvider.GEMINI -> "Gemini"
                 else -> "Claude"
             }
         }

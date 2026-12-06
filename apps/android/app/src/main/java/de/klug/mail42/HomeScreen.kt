@@ -178,6 +178,9 @@ fun HomeScreen(model: AppModel) {
                 DustLink("Neue Mail", Icons.Outlined.Edit) { model.newMail() }
             }
 
+            // Mails mit KI aufräumen: nur wenn eine KI bereit ist, mit orangem Schein wie Big Thought.
+            CleanupButton(model, Modifier.padding(bottom = 14.dp))
+
             if (model.suggestionsOn && model.suggestions.isNotEmpty()) BigThoughtSuggestions(model)
 
             HomeTiles(model, home)

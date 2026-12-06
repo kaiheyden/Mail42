@@ -56,6 +56,8 @@ shot auswahl-kompakt --es view selection --es theme dark --es density compact
 WAIT=8 shot mail --es view message --es theme light
 WAIT=8 shot aufbereitet --es view aufbereitet --es theme light
 WAIT=8 shot liste-ki --es view liste-ki --es theme light
+WAIT=10 shot aufraeumen --es view aufraeumen --es theme light
+shot aufraeumen-start --es view aufraeumen-start --es theme light
 shot schreiben --es view compose --es theme light
 shot team --es view team --es theme light
 shot einstellungen --es view settings --es theme light

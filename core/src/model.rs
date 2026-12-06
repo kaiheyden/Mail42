@@ -1079,6 +1079,11 @@ pub struct AiSetup {
     pub local_model: String,
     pub has_local_key: bool,
     pub has_claude_key: bool,
+    pub has_openai_key: bool,
+    pub has_gemini_key: bool,
+    /// Gewähltes Modell bei OpenAI bzw. Gemini. Leer = noch keins gewählt.
+    pub openai_model: String,
+    pub gemini_model: String,
     /// Ob der gewählte Anbieter alles hat, was er braucht.
     pub ready: bool,
     /// Ein Satz dazu, was noch fehlt oder wohin die Mails gehen.

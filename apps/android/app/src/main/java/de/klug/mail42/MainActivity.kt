@@ -212,6 +212,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
                     Screen.BigThought -> BigThoughtScreen(model)
                     Screen.Attachments -> AttachmentsScreen(model)
                     is Screen.Event -> EventScreen(model, current.draft, current.hintMessage)
+                    is Screen.Cleanup -> CleanupScreen(model, current.from, current.to)
                 }
                 }
                 }

@@ -575,6 +575,7 @@ private fun ListControls(model: AppModel, onFolders: () -> Unit) {
             CalendarPeek(model)
             }
         }
+    CleanupHintStrip(model)
     FilterRow(model)
 }
 

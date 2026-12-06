@@ -276,6 +276,13 @@
                     <TextBlock x:Name="VersionText" Foreground="{ThemeResource M42TextPrimary}" />
                     <TextBlock x:Name="DataDirText" Tag="pro" FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}"
                                IsTextSelectionEnabled="True" TextWrapping="Wrap" />
+                    <Button x:Name="BugButton" Margin="0,8,0,0" AutomationProperties.AutomationId="SettingsBug" Click="Bug_Click"
+                            ToolTipService.ToolTip="Öffnet eine Mail mit Version und Platz für die Beschreibung">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon FontSize="14" Glyph="&#xEBE8;" />
+                            <TextBlock VerticalAlignment="Center" Text="Fehler melden" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </Border>
         </StackPanel>

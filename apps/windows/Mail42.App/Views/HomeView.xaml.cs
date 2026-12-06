@@ -159,7 +159,6 @@ public sealed partial class HomeView : UserControl
                 Add("settings", SettingsButton);
                 foreach (var (name, element) in _suggestionSpots) Add(name, element);
                 Add("edit", EditButton);
-                Add("bug", BugButton);
                 Add("reset", ResetButton);
                 foreach (var child in Tiles.Children)
                 {
@@ -406,7 +405,6 @@ public sealed partial class HomeView : UserControl
 
     private void NewMail_Click(object sender, RoutedEventArgs e) => _ = DustAsync(NewMailButton, () => App.Window?.NewMail());
 
-    private void Bug_Click(object sender, RoutedEventArgs e) => _ = App.Window?.ReportBugAsync();
 
     private void Settings_Click(object sender, RoutedEventArgs e) => _ = DustAsync(SettingsButton, () => App.Window?.OpenSettings());
 

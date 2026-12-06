@@ -751,6 +751,8 @@ public sealed partial class SettingsView : UserControl
         ShowSections();
     }
 
+    private void Bug_Click(object sender, RoutedEventArgs e) => _ = App.Window?.ReportBugAsync();
+
     private HyperlinkButton? _expandAll;
 
     /// <summary>

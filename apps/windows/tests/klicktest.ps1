@@ -2160,12 +2160,14 @@ try {
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
     }
 
-    Test "Fehler melden: Käfer auf der Startseite fragt einmal nach der Adresse und öffnet die Mail" {
+    Test "Fehler melden: Knopf in den Einstellungen (nicht auf der Startseite) fragt einmal nach der Adresse und öffnet die Mail" {
         function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
         Show-Home
-        Click-Home "bug"
+        if ((Home-Positions).ContainsKey("bug")) { throw "Der Käfer-Knopf steht noch auf der Startseite" }
+        Open-Nav "settings"
+        Click (Need (Wait-For { Find-One (ById "SettingsBug") $script:Main } 10) "In den Einstellungen fehlt 'Fehler melden'")
         try {
-            $address = Need (Wait-For { Find-One (ById "BugAddress") } 10) "Der Käfer fragt nicht nach der Adresse für Fehlerberichte"
+            $address = Need (Wait-For { Find-One (ById "BugAddress") } 10) "'Fehler melden' fragt nicht nach der Adresse für Fehlerberichte"
             Start-Sleep -Milliseconds 400
             Save-Shot "fehler-melden.png"
             Set-Value $address "fehler@example.com"

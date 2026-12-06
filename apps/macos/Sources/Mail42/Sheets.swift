@@ -32,6 +32,8 @@ struct SheetHost: View {
                 OutOfOfficeSheet(account: account)
             case let .ai(id, reply):
                 AiSheet(messageId: id, reply: reply)
+            case let .cleanup(from, to):
+                CleanupSheet(from: from, to: to)
             }
         }
         .font(Fonts.ui(13))

@@ -78,6 +78,8 @@ jobs:
           shot eingeklappt --view=collapsed --theme=light --no-intro
           shot leiste --view=leiste --theme=light --no-intro
           shot ortsmenue --view=ortsmenue --theme=light --no-intro
+          shot aufraeumen --view=aufraeumen --theme=light --no-intro
+          shot aufraeumen-start --view=aufraeumen-start --theme=light --no-intro
           shot eingeklappt-dunkel --view=collapsed --theme=dark --no-intro
           shot kompakt --view=compact --theme=light --no-intro
           shot mittel --view=medium --theme=light --no-intro

@@ -19,6 +19,9 @@ struct SettingsView: View {
     @State private var teamName = AppCore.engine.teamName()
     @FocusState private var teamNameFocused: Bool
     @State private var aiSetup: AiSetup?
+    @State private var aiCloudKey = ""
+    @State private var aiCloudModel = ""
+    @State private var aiModels: [String] = []
     @State private var aiLocalUrl = ""
     @State private var aiLocalModel = ""
     @State private var aiLocalKey = ""
@@ -214,9 +217,15 @@ struct SettingsView: View {
                     field("Anbieter", p) {
                         Picker("", selection: bind(\.aiProvider)) {
                             Text("Claude").tag(AiProvider.claude)
+                            Text("OpenAI (ChatGPT)").tag(AiProvider.openAi)
+                            Text("Gemini (Google)").tag(AiProvider.gemini)
                             Text("Eigene KI im Firmennetz").tag(AiProvider.local)
                         }
                         .labelsHidden().frame(width: 260)
+                        .onChange(of: app.settings.aiProvider) { _ in
+                            showAiSetup(AppCore.engine.aiSetup())
+                            Task { await loadAiModels() }
+                        }
                     }
                     if app.settings.aiProvider == .local {
                         field("Adresse der eigenen KI", p) {
@@ -227,6 +236,25 @@ struct SettingsView: View {
                             field("Schlüssel (nur falls nötig)", p) {
                                 SecureField(aiSetup?.hasLocalKey == true ? "Hinterlegt (leer lassen = unverändert)" : "", text: $aiLocalKey)
                                     .textFieldStyle(.roundedBorder).frame(width: 224)
+                            }
+                        }
+                    } else if app.settings.aiProvider == .openAi || app.settings.aiProvider == .gemini {
+                        let open = app.settings.aiProvider == .openAi
+                        let has = open ? aiSetup?.hasOpenaiKey == true : aiSetup?.hasGeminiKey == true
+                        field(open ? "Schlüssel für OpenAI (von platform.openai.com)" : "Schlüssel für Gemini (von aistudio.google.com)", p) {
+                            SecureField(has ? "Hinterlegt (leer lassen = unverändert)" : "", text: $aiCloudKey)
+                                .textFieldStyle(.roundedBorder).frame(width: 460)
+                        }
+                        field("Modell", p) {
+                            HStack(spacing: 8) {
+                                TextField("nach dem Speichern aus der Liste wählen", text: $aiCloudModel).textFieldStyle(.roundedBorder).frame(width: 280)
+                                Menu("Liste") {
+                                    if aiModels.isEmpty { Text("Erst den Schlüssel speichern") }
+                                    ForEach(aiModels, id: \.self) { name in
+                                        Button(name) { aiCloudModel = name; Task { await saveAiSetup() } }
+                                    }
+                                }
+                                .frame(width: 90)
                             }
                         }
                     } else {
@@ -493,6 +521,7 @@ struct SettingsView: View {
         }
         .onAppear {
             showAiSetup(AppCore.engine.aiSetup())
+            Task { await loadAiModels() }
             let mcp = AppCore.engine.mcpSetup()
             mcpSetup = mcp
             mcpWithKey = mcp.hasToken
@@ -524,16 +553,37 @@ struct SettingsView: View {
         aiLocalModel = setup.localModel
         aiLocalKey = ""
         aiClaudeKey = ""
+        aiCloudKey = ""
+        aiCloudModel = app.settings.aiProvider == .gemini ? setup.geminiModel : setup.openaiModel
         aiHint = setup.hint
     }
 
     private func saveAiSetup() async {
         let url = aiLocalUrl, model = aiLocalModel, localKey = aiLocalKey, claudeKey = aiClaudeKey
+        let provider = app.settings.aiProvider, cloudModel = aiCloudModel, cloudKey = aiCloudKey
         do {
-            showAiSetup(try await AppCore.run { try $0.setAiSetup(localUrl: url, localModel: model, localKey: localKey, claudeKey: claudeKey) })
+            if provider == .openAi || provider == .gemini {
+                showAiSetup(try await AppCore.run { try $0.setAiCloud(provider: provider, model: cloudModel, key: cloudKey) })
+                await loadAiModels()
+            } else {
+                showAiSetup(try await AppCore.run { try $0.setAiSetup(localUrl: url, localModel: model, localKey: localKey, claudeKey: claudeKey) })
+            }
             app.refreshAiAuto()
         } catch {
             aiHint = error.text
+        }
+    }
+
+    /// Die Modelle, die OpenAI oder Gemini mit dem hinterlegten Schlüssel anbieten.
+    private func loadAiModels() async {
+        let provider = app.settings.aiProvider
+        guard provider == .openAi || provider == .gemini else { aiModels = []; return }
+        do {
+            aiModels = try await AppCore.run { try $0.aiModels(provider: provider) }
+            if aiCloudModel.isEmpty, !aiModels.isEmpty { aiHint = "Schlüssel gespeichert. Bitte jetzt unter „Liste“ ein Modell wählen." }
+        } catch {
+            aiModels = []
+            if aiSetup?.ready != true { aiHint = error.text }
         }
     }
 

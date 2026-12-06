@@ -1,0 +1,384 @@
+import AppKit
+import SwiftUI
+
+private let glut = Color(hex: "#FF7A1A")
+private let glutHell = Color(hex: "#FFB37A")
+
+/// „Mails mit KI aufräumen“ (Kai, 06.12.2026): Feld in der schwarzen Leiste unter den Terminen, mit
+/// orangem Schein wie bei Big Thought. Gibt es gerade einen Vorschlag, steht er als zweite Zeile dabei.
+/// Darunter leise „Letztes Aufräumen rückgängig“, solange es etwas zurückzunehmen gibt.
+struct CleanupButton: View {
+    @EnvironmentObject var app: AppModel
+    @State private var hover = false
+
+    var body: some View {
+        let moving = app.playful && animationsEnabled
+        VStack(alignment: .leading, spacing: 6) {
+            Button { app.openCleanup(hint: app.cleanupHint) } label: {
+                HStack(alignment: .center, spacing: 9) {
+                    BigThoughtMark(size: 22, spin: moving)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Mails mit KI aufräumen").font(Fonts.ui(12.5, .semibold)).foregroundColor(.white.opacity(0.94))
+                            .lineLimit(1).minimumScaleFactor(0.85)
+                        Text(app.cleanupHint?.text ?? "Vorschläge für einen Zeitraum")
+                            .font(Fonts.ui(11)).foregroundColor(app.cleanupHint == nil ? Color(hex: "#8A8A90") : glutHell)
+                            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 11).padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !moving)) { time in
+                        // Der Schein atmet langsam; seriös steht er still.
+                        let t: Double = time.date.timeIntervalSinceReferenceDate
+                        let breathe: Double = moving ? 0.5 + 0.5 * Foundation.sin(t * 2 * Double.pi / 5.2) : 0.5
+                        let strength: Double = (hover ? 0.75 : 0.45) + 0.25 * breathe
+                        RoundedRectangle(cornerRadius: 11)
+                            .fill(LinearGradient(colors: [Color(hex: "#1B120B"), Color(hex: "#0C0C0E")], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .overlay(RoundedRectangle(cornerRadius: 11).stroke(glut.opacity(0.30 + 0.25 * strength), lineWidth: 1))
+                            .shadow(color: glut.opacity(0.42 * strength), radius: 9 + 5 * breathe, x: 0, y: 0)
+                    }
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 11))
+            }
+            .buttonStyle(.plain)
+            .onHover { hover = $0 }
+            .help("Die KI schlägt vor, was aus dem Eingang gelöscht oder einsortiert werden kann. Es passiert nichts ohne deine Bestätigung.")
+            .accessibilityLabel("Mails mit KI aufräumen")
+
+            if app.cleanupLast.count > 0 {
+                Button { Task { await app.undoCleanup() } } label: {
+                    Text("Letztes Aufräumen rückgängig").font(Fonts.ui(11.5)).foregroundColor(Color(hex: "#8A8A90"))
+                        .padding(.horizontal, 11).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(app.cleanupLast.label)
+            }
+        }
+    }
+}
+
+/// Der gelegentliche Vorschlag über der Mailliste, wenn es keine Leiste gibt.
+struct CleanupHintStrip: View {
+    let hint: CleanupHint
+    let palette: Palette
+    @EnvironmentObject var app: AppModel
+
+    var body: some View {
+        let p = palette
+        HStack(spacing: 8) {
+            Circle().fill(p.unreadDot).frame(width: 6, height: 6)
+            Text(hint.text).font(Fonts.ui(12)).foregroundColor(p.textSecondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button("Aufräumen") { app.openCleanup(hint: hint) }
+                .buttonStyle(.plain).font(Fonts.ui(12, .semibold)).foregroundColor(p.brand)
+            Button { app.dismissCleanupHint() } label: {
+                Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)).foregroundColor(p.textTertiary)
+                    .frame(width: 20, height: 20).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).help("Später wieder vorschlagen")
+        }
+        .padding(.horizontal, 16).padding(.vertical, 7)
+        .background(p.surface)
+    }
+}
+
+/// Der Ablauf: Zeitraum wählen, die KI sieht sich den Eingang an, Vorschläge bestätigen.
+struct CleanupSheet: View {
+    let from: Int64
+    let to: Int64
+    @EnvironmentObject var app: AppModel
+
+    @State private var start = Calendar.current.date(byAdding: .day, value: -30, to: Date()) ?? Date()
+    @State private var end = Date()
+    @State private var preset = "30"
+    @State private var loading = false
+    @State private var plan: CleanupPlan?
+    @State private var error: String?
+    /// Entscheidung je Vorschlag (Schlüssel der Gruppe).
+    @State private var action: [String: CleanupAction] = [:]
+    @State private var folderKey: [String: String] = [:]
+    @State private var folderName: [String: String] = [:]
+    /// Einzelne Mails, die doch liegen bleiben sollen.
+    @State private var skipped: Set<Int64> = []
+    @State private var open: Set<String> = []
+    /// Ordner je Konto zum Auswählen.
+    @State private var targets: [Int64: [SidebarItem]] = [:]
+
+    private static let presets: [(id: String, title: String)] = [
+        ("7", "Letzte 7 Tage"), ("30", "Letzte 30 Tage"), ("90", "Letzte 3 Monate"), ("alt", "Älter als 3 Monate"), ("alles", "Alles"),
+    ]
+
+    var body: some View {
+        let p = app.modePalette
+        let counts = totals()
+        DialogFrame(title: "Mails mit KI aufräumen", width: 640,
+                    primary: plan == nil ? (loading ? nil : "Vorschläge holen") : (counts.all == 0 ? nil : "Aufräumen"),
+                    primaryEnabled: !loading,
+                    cancel: plan != nil && counts.all == 0 ? "Schließen" : "Abbrechen",
+                    extra: plan != nil && !loading ? "Anderer Zeitraum" : nil,
+                    onExtra: { plan = nil; error = nil },
+                    onPrimary: { if plan == nil { ask() } else { apply() } },
+                    onCancel: { app.sheet = nil }) {
+            VStack(alignment: .leading, spacing: 14) {
+                if loading {
+                    thinking(p)
+                } else if let plan {
+                    result(plan, counts, p)
+                } else {
+                    question(p)
+                }
+            }
+        }
+        .onAppear {
+            if from != 0 || to != 0 {
+                start = Date(timeIntervalSince1970: TimeInterval(min(from, to)))
+                end = Date(timeIntervalSince1970: TimeInterval(min(max(from, to), Int64(Date().timeIntervalSince1970))))
+                preset = ""
+                ask()
+            }
+        }
+    }
+
+    // ---------- Schritt 1: Zeitraum ----------
+
+    @ViewBuilder
+    private func question(_ p: Palette) -> some View {
+        Text("Für welchen Zeitraum soll die KI den Eingang ansehen? Sie schlägt vor, was gelöscht, einsortiert oder liegen gelassen wird. Es passiert nichts, bevor du bestätigst. Markierte und angeheftete Mails bleiben immer unberührt.")
+            .font(Fonts.ui(13)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 6) {
+            ForEach(Self.presets, id: \.id) { item in
+                Button { choose(item.id) } label: {
+                    Text(item.title).font(Fonts.ui(12.5, preset == item.id ? .semibold : .regular))
+                        .foregroundColor(preset == item.id ? p.onAccent : p.textPrimary)
+                        .padding(.horizontal, 11).frame(height: 28)
+                        .background(Capsule().fill(preset == item.id ? p.accent : p.surface))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        HStack(spacing: 14) {
+            labeled("Von") {
+                DatePicker("", selection: Binding(get: { start }, set: { start = $0; preset = "" }), displayedComponents: .date)
+                    .labelsHidden().datePickerStyle(.field)
+            }
+            labeled("Bis") {
+                DatePicker("", selection: Binding(get: { end }, set: { end = $0; preset = "" }), displayedComponents: .date)
+                    .labelsHidden().datePickerStyle(.field)
+            }
+            Spacer(minLength: 0)
+        }
+        if let error {
+            Text(error).font(Fonts.ui(13)).foregroundColor(p.danger).fixedSize(horizontal: false, vertical: true)
+        }
+        if app.cleanupLast.count > 0 {
+            HStack(spacing: 10) {
+                Text("Zuletzt: \(app.cleanupLast.label)").font(Fonts.ui(12)).foregroundColor(p.textSecondary)
+                Button("Rückgängig") {
+                    app.sheet = nil
+                    Task { await app.undoCleanup() }
+                }
+                .buttonStyle(.plain).font(Fonts.ui(12, .semibold)).foregroundColor(p.brand)
+            }
+            .padding(.top, 2)
+        }
+    }
+
+    private func choose(_ id: String) {
+        preset = id
+        let now = Date(), cal = Calendar.current
+        switch id {
+        case "7": start = cal.date(byAdding: .day, value: -7, to: now) ?? now; end = now
+        case "30": start = cal.date(byAdding: .day, value: -30, to: now) ?? now; end = now
+        case "90": start = cal.date(byAdding: .day, value: -90, to: now) ?? now; end = now
+        case "alt": start = Date(timeIntervalSince1970: 0); end = cal.date(byAdding: .day, value: -90, to: now) ?? now
+        default: start = Date(timeIntervalSince1970: 0); end = now
+        }
+    }
+
+    // ---------- Schritt 2: die KI denkt ----------
+
+    private func thinking(_ p: Palette) -> some View {
+        VStack(spacing: 14) {
+            BigThoughtMark(size: 54, spin: app.playful)
+            Text("Big Thought sieht sich den Eingang an …").font(Fonts.ui(14, .semibold)).foregroundColor(p.textPrimary)
+            Text("Das dauert je nach Menge einen Moment. Noch wird nichts verändert.")
+                .font(Fonts.ui(12.5)).foregroundColor(p.textSecondary)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 46)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.black))
+        .environment(\.colorScheme, .dark)
+    }
+
+    // ---------- Schritt 3: Vorschläge ----------
+
+    @ViewBuilder
+    private func result(_ plan: CleanupPlan, _ counts: (delete: Int, file: Int, all: Int), _ p: Palette) -> some View {
+        if plan.groups.isEmpty {
+            Text(plan.note.isEmpty
+                 ? "Die KI hat \(plan.checked) Mails angesehen und nichts gefunden, das weg kann. Der Eingang ist in diesem Zeitraum aufgeräumt."
+                 : plan.note)
+                .font(Fonts.ui(13.5)).foregroundColor(p.textPrimary).fixedSize(horizontal: false, vertical: true)
+        } else {
+            Text("\(plan.checked) Mails angesehen, \(plan.kept) bleiben nach Ansicht der KI liegen. Ändere, was nicht passt. Von: \(plan.source).")
+                .font(Fonts.ui(12.5)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
+            if !plan.note.isEmpty {
+                Text(plan.note).font(Fonts.ui(12)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
+            }
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(plan.groups, id: \.key) { group in
+                        card(group, p)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, 10)
+            }
+            .frame(maxHeight: 420)
+            Text(summary(counts)).font(Fonts.ui(12.5, .semibold)).foregroundColor(p.textPrimary)
+        }
+    }
+
+    private func card(_ g: CleanupGroup, _ p: Palette) -> some View {
+        let now = action[g.key] ?? g.action
+        let shown = open.contains(g.key)
+        let left = g.messageIds.filter { !skipped.contains($0) }.count
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(g.title).font(Fonts.ui(14, .semibold)).foregroundColor(p.textPrimary).lineLimit(1)
+                Text(left == 1 ? "1 Mail" : "\(left) Mails").font(Fonts.ui(12)).foregroundColor(p.textSecondary)
+                Spacer(minLength: 4)
+                Text(g.accountName).font(Fonts.ui(11.5)).foregroundColor(p.textTertiary).lineLimit(1)
+            }
+            if !g.reason.isEmpty {
+                Text(g.reason).font(Fonts.ui(12.5)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 6) {
+                choice("Löschen", .delete, now, g, p, danger: true)
+                choice("Einsortieren", .move, now, g, p)
+                choice("Archiv", .archive, now, g, p)
+                choice("Nichts tun", .keep, now, g, p)
+                Spacer(minLength: 4)
+                Button { if shown { open.remove(g.key) } else { open.insert(g.key) } } label: {
+                    Text(shown ? "Mails verbergen" : "Mails zeigen").font(Fonts.ui(12)).foregroundColor(p.link).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            if now == .move {
+                HStack(spacing: 8) {
+                    Text("nach").font(Fonts.ui(12.5)).foregroundColor(p.textSecondary)
+                    Menu {
+                        ForEach(targets[g.accountId] ?? [], id: \.key) { f in
+                            Button(String(repeating: "   ", count: Int(f.depth)) + f.title) {
+                                folderKey[g.key] = f.key
+                                folderName[g.key] = f.title
+                            }
+                        }
+                    } label: {
+                        Text(currentFolder(g).name.isEmpty ? "Ordner wählen" : currentFolder(g).name)
+                    }
+                    .frame(maxWidth: 260)
+                }
+            }
+            if shown {
+                VStack(alignment: .leading, spacing: 5) {
+                    ForEach(Array(zip(g.messageIds, g.lines)), id: \.0) { id, text in
+                        Toggle(isOn: Binding(
+                            get: { !skipped.contains(id) },
+                            set: { on in if on { skipped.remove(id) } else { skipped.insert(id) } }
+                        )) {
+                            Text(text).font(Fonts.ui(12.5)).foregroundColor(p.textPrimary).lineLimit(1)
+                        }
+                        .toggleStyle(.checkbox)
+                    }
+                }
+                .padding(.top, 2)
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 10).fill(p.surface))
+        .opacity(now == .keep ? 0.62 : 1)
+    }
+
+    private func choice(_ title: String, _ value: CleanupAction, _ now: CleanupAction, _ g: CleanupGroup, _ p: Palette, danger: Bool = false) -> some View {
+        let on = now == value
+        return Button {
+            action[g.key] = value
+            if value == .move { Task { await loadTargets(g) } }
+        } label: {
+            Text(title).font(Fonts.ui(12.5, on ? .semibold : .regular))
+                .foregroundColor(on ? (danger ? Color.white : p.onAccent) : p.textPrimary)
+                .padding(.horizontal, 10).frame(height: 26)
+                .background(RoundedRectangle(cornerRadius: 6).fill(on ? (danger ? p.danger : p.accent) : p.surfaceStrong))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func currentFolder(_ g: CleanupGroup) -> (key: String, name: String) {
+        (folderKey[g.key] ?? g.folderKey, folderName[g.key] ?? g.folderName)
+    }
+
+    private func loadTargets(_ g: CleanupGroup) async {
+        guard targets[g.accountId] == nil, let first = g.messageIds.first else { return }
+        targets[g.accountId] = (try? await AppCore.run { try $0.moveTargets(messageId: first) }) ?? []
+    }
+
+    /// Was beim Bestätigen wirklich geschieht (Einsortieren ohne gewählten Ordner zählt nicht).
+    private func choices() -> [CleanupChoice] {
+        guard let plan else { return [] }
+        return plan.groups.compactMap { g in
+            let a = action[g.key] ?? g.action
+            let ids = g.messageIds.filter { !skipped.contains($0) }
+            let folder = currentFolder(g).key
+            if a == .keep || ids.isEmpty || (a == .move && folder.isEmpty) { return nil }
+            return CleanupChoice(messageIds: ids, action: a, folderKey: a == .move ? folder : "")
+        }
+    }
+
+    private func totals() -> (delete: Int, file: Int, all: Int) {
+        var d = 0, f = 0
+        for c in choices() {
+            if c.action == .delete { d += c.messageIds.count } else { f += c.messageIds.count }
+        }
+        return (d, f, d + f)
+    }
+
+    private func summary(_ c: (delete: Int, file: Int, all: Int)) -> String {
+        if c.all == 0 { return "So bleibt alles, wie es ist." }
+        var parts: [String] = []
+        if c.delete > 0 { parts.append(c.delete == 1 ? "1 Mail in den Papierkorb" : "\(c.delete) Mails in den Papierkorb") }
+        if c.file > 0 { parts.append(c.file == 1 ? "1 Mail einsortieren" : "\(c.file) Mails einsortieren") }
+        return parts.joined(separator: ", ") + ". Lässt sich danach jederzeit zurücknehmen."
+    }
+
+    // ---------- Arbeit ----------
+
+    private func ask() {
+        let cal = Calendar.current
+        let a = Int64(cal.startOfDay(for: min(start, end)).timeIntervalSince1970)
+        let b = Int64((cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: max(start, end))) ?? end).timeIntervalSince1970) - 1
+        loading = true
+        error = nil
+        Task {
+            do {
+                let found = try await AppCore.run { try $0.cleanupPlan(from: a, to: b) }
+                action = [:]; folderKey = [:]; folderName = [:]; skipped = []; open = []
+                plan = found
+                for g in found.groups where g.action == .move { await loadTargets(g) }
+            } catch {
+                Log.write("Aufräumen: \(error.text)")
+                self.error = error.text
+            }
+            loading = false
+        }
+    }
+
+    private func apply() {
+        let list = choices()
+        app.sheet = nil
+        Task { await app.applyCleanup(list) }
+    }
+}

@@ -118,6 +118,8 @@ private struct Mail42Commands: Commands {
             Button("Ansicht wechseln (mit oder ohne Ordnerleiste)") { run { $0.toggleSidebar() } }.keyboardShortcut("s", modifiers: [.command, .shift])
             Button("Konto oder Ordner wechseln …") { run { if $0.sidebarCollapsed { $0.openPlaces += 1 } } }.keyboardShortcut("o", modifiers: [.command])
             Button("Mails in Ordner sortieren …") { run { app in Task { await app.showFolderSort() } } }
+            Button("Mails mit KI aufräumen …") { run { $0.openCleanup() } }
+            Button("Letztes Aufräumen rückgängig") { run { app in Task { await app.undoCleanup() } } }
         }
         CommandMenu("E-Mail") {
             Button("Antworten") { act("reply") }.keyboardShortcut("r", modifiers: .command)

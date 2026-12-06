@@ -24,6 +24,7 @@ mod calendar;
 mod chat;
 mod chips;
 mod clean;
+mod cleanup;
 mod compose;
 mod contacts;
 mod dav;
@@ -59,6 +60,7 @@ mod unsubscribe;
 mod update;
 mod voice;
 
+pub use cleanup::*;
 pub use engine::MailEngine;
 pub use error::Mail42Error;
 pub use model::*;

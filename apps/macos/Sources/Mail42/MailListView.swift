@@ -259,6 +259,10 @@ struct MailListView: View {
         let p = app.palette
         VStack(alignment: .leading, spacing: 0) {
             header(p)
+            // Ohne Ordnerleiste steht der gelegentliche Aufräum-Vorschlag hier über der Liste.
+            if app.sidebarCollapsed, let hint = app.cleanupHint {
+                CleanupHintStrip(hint: hint, palette: p)
+            }
             ZStack(alignment: .top) {
                 ScrollViewReader { proxy in
                     ScrollView(.vertical) {

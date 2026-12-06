@@ -67,6 +67,8 @@ struct SidebarView: View {
                     SidebarMoreRow().padding(.top, 10)
                     // Kai, 06.12.2026: unten ist jetzt Platz, dort stehen die Termine der kommenden 7 Tage.
                     SidebarWeek().padding(.top, 14)
+                    // Kai, 06.12.2026: darunter der Knopf zum Aufräumen mit KI, nur wenn eine KI an ist.
+                    if app.aiReady { CleanupButton().padding(.top, 18).padding(.horizontal, 2) }
                 }
                 .padding(.horizontal, 10)
                 .padding(.bottom, 12)
@@ -385,6 +387,9 @@ struct PlaceMenu: View {
                     line
                     PlaceRow(title: "Mehr", chevron: true) { drill = "more" }
                     PlaceRow(title: "Kalender") { go("calendar") }
+                    if app.aiReady {
+                        PlaceRow(title: "Mails mit KI aufräumen") { close(); app.openCleanup(hint: app.cleanupHint) }
+                    }
                     line
                     HStack(spacing: 0) {
                         PlaceRow(title: "+ Konto", dim: true) { close(); app.sheet = .addAccount }

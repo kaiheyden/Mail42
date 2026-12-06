@@ -35,6 +35,8 @@ enum Sheet: Identifiable {
     case order(OrderDraft)
     case outOfOffice(Account)
     case ai(messageId: Int64, reply: Bool)
+    /// „Mails mit KI aufräumen“. Zeitraum 0/0 = erst fragen.
+    case cleanup(from: Int64, to: Int64)
 
     var id: String {
         switch self {
@@ -49,6 +51,7 @@ enum Sheet: Identifiable {
         case let .order(d): return "order\(d.messageId)"
         case let .outOfOffice(a): return "away\(a.id)"
         case let .ai(id, reply): return "ai\(id)-\(reply)"
+        case let .cleanup(from, to): return "cleanup\(from)-\(to)"
         }
     }
 }
@@ -140,6 +143,14 @@ final class AppModel: ObservableObject {
     private var statusHoldUntil = Date.distantPast
     private var syncFailed = false
     private var syncing = false
+
+    // ---------- Mails mit KI aufräumen ----------
+    /// Ob gerade eine KI eingeschaltet und eingerichtet ist (dann gibt es den Aufräum-Knopf).
+    @Published var aiReady = false
+    /// Gelegentlicher Vorschlag, was sich aufzuräumen lohnt (nil = keiner).
+    @Published var cleanupHint: CleanupHint?
+    /// Das letzte Aufräumen, solange es sich zurücknehmen lässt.
+    @Published var cleanupLast = CleanupLast(count: 0, label: "")
 
     // ---------- Meldungen ----------
     @Published var toast: Toast?
@@ -254,6 +265,7 @@ final class AppModel: ObservableObject {
             let accounts = try await AppCore.run { try $0.accounts() }
             accountsCount = accounts.count
             await refreshSidebar()
+            refreshCleanup()
             if accounts.isEmpty {
                 showWelcome()
                 return
@@ -361,6 +373,14 @@ final class AppModel: ObservableObject {
         case "leiste":
             sidebarCollapsed = false
             navigate("all-inboxes", select: rows.first?.id ?? 0)
+        case "aufraeumen", "aufraeumen-start":
+            if !settings.aiEnabled { toggleAi() }
+            sidebarCollapsed = false
+            navigate("all-inboxes", select: rows.first?.id ?? 0)
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            aiReady = true
+            let now = Int64(Date().timeIntervalSince1970)
+            sheet = LaunchOptions.current.view == "aufraeumen" ? .cleanup(from: 1, to: now + 86_400 * 400) : .cleanup(from: 0, to: 0)
         case "ortsmenue":
             sidebarCollapsed = true
             navigate("all-inboxes", select: rows.first?.id ?? 0)
@@ -573,6 +593,7 @@ final class AppModel: ObservableObject {
 
     func refreshAiAuto() {
         aiAuto = AppCore.engine.aiAuto()
+        refreshCleanup()
     }
 
     func setAiList(_ on: Bool) {
@@ -591,6 +612,7 @@ final class AppModel: ObservableObject {
         Task {
             await AppCore.quiet("KI") { try $0.setUiState(key: "ai_auto", value: value) }
             aiAuto = AppCore.engine.aiAuto()
+        refreshCleanup()
             if on && !aiAuto { showToast("Erst die KI einrichten, dann geht das automatisch", seconds: 4) }
         }
     }
@@ -856,6 +878,78 @@ final class AppModel: ObservableObject {
         darkTheme = AppCore.engine.theme(dark: true)
         Fonts.family = settings.fontFamily
         aiAuto = AppCore.engine.aiAuto()
+        refreshCleanup()
+    }
+
+    // ---------- Mails mit KI aufräumen ----------
+
+    /// Liest neu, ob eine KI bereit ist, ob es einen Vorschlag gibt und was sich zurücknehmen lässt.
+    func refreshCleanup() {
+        Task {
+            // Das Beispielkonto zeigt das Aufräumen auch ohne verbundene KI (mit Beispielvorschlägen).
+            let demo = LaunchOptions.current.demo
+            let state = await AppCore.quiet("Aufräumen") { e -> (Bool, CleanupHint, CleanupLast) in
+                let ready = e.aiSetup().ready || (demo && e.settings().aiEnabled)
+                return (ready, e.cleanupHint(), e.cleanupLast())
+            }
+            guard let state else { return }
+            aiReady = state.0
+            cleanupHint = state.0 && !state.1.key.isEmpty ? state.1 : nil
+            cleanupLast = state.2
+        }
+    }
+
+    /// Öffnet das Aufräumen; mit einem Vorschlag gleich für dessen Zeitraum.
+    func openCleanup(hint: CleanupHint? = nil) {
+        guard aiReady else {
+            showMessage("Aufräumen geht nur mit eingeschalteter KI (Einstellungen, Pro, „KI“).")
+            return
+        }
+        sheet = .cleanup(from: hint?.from ?? 0, to: hint?.to ?? 0)
+    }
+
+    func dismissCleanupHint() {
+        cleanupHint = nil
+        Task { await AppCore.quiet("Aufräumen") { try $0.cleanupHintDismiss() } }
+    }
+
+    func applyCleanup(_ choices: [CleanupChoice]) async {
+        do {
+            let outcome = try await AppCore.run { try $0.cleanupApply(choices: choices) }
+            cleanupHint = nil
+            showMoved(outcome)
+            if page == .home { await home.load() } else if page == .mail { await mail.refresh() }
+            refreshCleanup()
+        } catch {
+            Log.write("Aufräumen: \(error.text)")
+            showMessage(error.text)
+        }
+    }
+
+    /// Das letzte Aufräumen zurücknehmen. Was der Server schon bewegt hat, wird nach einem Abgleich gesucht.
+    func undoCleanup() async {
+        do {
+            var back = try await AppCore.run { try $0.cleanupUndo() }
+            if back.missing > 0 {
+                showToast("Hole die Mails zurück …", seconds: 20)
+                _ = await AppCore.quiet("Aufräumen") { e -> SyncReport in
+                    _ = e.flushChanges()
+                    return e.syncAll()
+                }
+                let again = try await AppCore.run { try $0.cleanupUndo() }
+                back = CleanupUndone(restored: back.restored + again.restored, missing: again.missing,
+                                     message: again.missing == 0
+                                        ? "\(back.restored + again.restored) Mails wieder an ihrem Platz"
+                                        : "\(back.restored + again.restored) Mails wieder an ihrem Platz, \(again.missing) noch nicht gefunden")
+            }
+            showMessage(back.message)
+            if page == .home { await home.load() } else if page == .mail { await mail.refresh() }
+            await refreshSidebar()
+            refreshCleanup()
+        } catch {
+            Log.write("Aufräumen rückgängig: \(error.text)")
+            showMessage(error.text)
+        }
     }
 
     // ---------- Mails in Ordner sortieren ----------
@@ -942,6 +1036,7 @@ final class AppModel: ObservableObject {
         if !syncFailed {
             if report.newMessages > 0 { await announceNewMails(report.newMessages) } else { showIdleStatus(force: true) }
             await notifySuggestion()
+            refreshCleanup()
         }
         if !restSyncing {
             restSyncing = true

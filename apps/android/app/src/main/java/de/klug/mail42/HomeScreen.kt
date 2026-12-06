@@ -73,6 +73,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -154,7 +156,7 @@ fun HomeScreen(model: AppModel) {
     val home = model.home
     Column(Modifier.fillMaxSize().background(p.background)) {
         BrandBar(model) {
-            IconButton(onClick = { model.reportBug() }) { Icon(androidx.compose.material.icons.Icons.Outlined.BugReport, "Fehler melden", tint = p.text2) }
+            IconButton(onClick = { model.reportBug() }) { BugIcon(p.text2) }
             IconButton(onClick = { model.sync() }) { Icon(Icons.Outlined.Refresh, "Abgleichen", tint = p.text2) }
             IconButton(onClick = { model.go(Screen.Settings) }) { Icon(Icons.Outlined.Settings, "Einstellungen", tint = p.text2) }
         }
@@ -682,4 +684,26 @@ private fun BugAddressDialog(model: AppModel) {
         },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { model.askBugAddress = false }) { T("Abbrechen", size = 14.5f, color = p.text2) } },
     )
+}
+
+
+/** Kleiner Käfer als Linienzeichnung (wie die anderen Symbole oben). */
+@Composable
+private fun BugIcon(c: Color) {
+    Canvas(Modifier.size(22.dp).semantics { contentDescription = "Fehler melden" }) {
+        val u = size.width / 24f
+        val st = Stroke(1.8f * u, cap = StrokeCap.Round)
+        // Körper und Kopf
+        drawOval(c, Offset(7f * u, 8f * u), Size(10f * u, 13f * u), style = st)
+        drawArc(c, 180f, 180f, false, Offset(9f * u, 4.5f * u), Size(6f * u, 6f * u), style = st)
+        drawLine(c, Offset(12f * u, 10f * u), Offset(12f * u, 20f * u), 1.4f * u)
+        // Fühler
+        drawLine(c, Offset(10.2f * u, 5.2f * u), Offset(8.5f * u, 3f * u), 1.6f * u, StrokeCap.Round)
+        drawLine(c, Offset(13.8f * u, 5.2f * u), Offset(15.5f * u, 3f * u), 1.6f * u, StrokeCap.Round)
+        // Beine
+        for (y in listOf(11.5f, 15f, 18.5f)) {
+            drawLine(c, Offset(7.2f * u, y * u), Offset(3.5f * u, (y - 1.2f) * u), 1.6f * u, StrokeCap.Round)
+            drawLine(c, Offset(16.8f * u, y * u), Offset(20.5f * u, (y - 1.2f) * u), 1.6f * u, StrokeCap.Round)
+        }
+    }
 }

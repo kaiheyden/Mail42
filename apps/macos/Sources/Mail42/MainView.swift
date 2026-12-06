@@ -199,12 +199,6 @@ struct TitleBar: View {
 
                 HStack(spacing: 6) {
                     Spacer(minLength: 0)
-                    if app.page == .home {
-                        // Käfer wie auf Android: Fehler per Mail melden.
-                        IconButton(icon: "ladybug", tip: "Fehler melden", palette: p, size: 14) {
-                            Task { await app.reportBug() }
-                        }
-                    }
                     AiButton(palette: p)
                     if app.page != .home {
                         Button { app.navigate("home") } label: {

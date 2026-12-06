@@ -59,6 +59,18 @@ struct SettingsView: View {
                         .foregroundColor(p.textPrimary)
                     // Immer sichtbar, damit sich schnell prüfen lässt, welcher Stand installiert ist.
                     Text("Version \(appVersion)").font(Fonts.ui(12)).foregroundColor(p.textTertiary)
+                    Spacer(minLength: 0)
+                    // Käfer (Kai, 06.12.2026): „Fehler melden“ gehört in die Einstellungen, nicht auf die Startseite.
+                    Button { Task { await app.reportBug() } } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "ladybug").font(.system(size: 12))
+                            Text("Fehler melden").font(Fonts.ui(12.5))
+                        }
+                        .foregroundColor(p.textSecondary)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Mail an den Entwickler mit Version und System")
                 }
 
                 HStack(spacing: 16) {

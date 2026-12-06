@@ -241,6 +241,7 @@ class AppModel : ViewModel() {
                 chips = e.listChips()
                 aiTidy = runCatching { e.uiState("ai_tidy") }.getOrDefault("") != "0"
                 weekGroups = runCatching { e.uiState("week_groups") }.getOrDefault("") != "0"
+                bugAddress = runCatching { e.uiState("bug_address") }.getOrDefault("")
                 aiList = runCatching { e.uiState("ai_list") }.getOrDefault("") != "0"
                 closedWeeks.addAll(runCatching { e.uiState("weeks_closed") }.getOrDefault("").split(',').filter { it.isNotBlank() })
                 when (options.density) {
@@ -1244,6 +1245,30 @@ class AppModel : ViewModel() {
             val accountId = accounts.firstOrNull()?.id ?: return@launch toast("Bitte zuerst ein Konto hinzufügen")
             Core.call { it.newDraft(accountId) }.onSuccess { d ->
                 go(Screen.Compose(if (to.isEmpty()) d else d.copy(to = to)))
+            }.onFailure { toast(it.message ?: "Neue Mail ging nicht") }
+        }
+    }
+
+    /** Wohin „Fehler melden“ schreibt (auf dem Gerät gemerkt, nicht im Code: das Repo ist öffentlich). */
+    var bugAddress by mutableStateOf("")
+        private set
+    var askBugAddress by mutableStateOf(false)
+
+    fun changeBugAddress(a: String) {
+        bugAddress = a.trim()
+        viewModelScope.launch { Core.quiet("Fehler melden") { it.setUiState("bug_address", bugAddress) } }
+    }
+
+    /** Käfer auf der Startseite: Mail an den Entwickler mit Version und Gerät, Platz für die Beschreibung. */
+    fun reportBug() {
+        val version = runCatching { Mail42App.app.packageManager.getPackageInfo(Mail42App.app.packageName, 0).versionName }.getOrNull() ?: ""
+        if (!bugAddress.contains('@')) { askBugAddress = true; return }
+        viewModelScope.launch {
+            val accountId = accounts.firstOrNull()?.id ?: return@launch toast("Bitte zuerst ein Konto hinzufügen")
+            val info = "Mail42 $version · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+            Core.call { it.newDraft(accountId) }.onSuccess { d ->
+                val text = "Was ist passiert?\n\n\nWas hast du davor gemacht?\n\n\n---\n$info\n"
+                go(Screen.Compose(d.copy(to = bugAddress, subject = "Mail42 Fehler: ", body = text + d.body)))
             }.onFailure { toast(it.message ?: "Neue Mail ging nicht") }
         }
     }

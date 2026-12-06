@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App-Icon, Hintergrund: blauer Verlauf von innen (dunkel) nach außen (hell). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="54" android:centerY="54"
+                android:gradientRadius="52">
+                <item android:offset="0" android:color="#FF0B1E4A" />
+                <item android:offset="0.5" android:color="#FF143A8C" />
+                <item android:offset="1" android:color="#FF58B4FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

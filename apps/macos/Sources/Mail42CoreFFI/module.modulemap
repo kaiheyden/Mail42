@@ -1,0 +1,4 @@
+module Mail42CoreFFI {
+    header "Mail42CoreFFI.h"
+    export *
+}

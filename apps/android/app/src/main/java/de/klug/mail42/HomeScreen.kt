@@ -181,21 +181,7 @@ fun HomeScreen(model: AppModel) {
 
             HomeTiles(model, home)
 
-            if (home.chips.isNotEmpty()) {
-                Caps("Alles andere", modifier = Modifier.padding(top = 10.dp, bottom = 8.dp))
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (c in home.chips) {
-                        Row(
-                            Modifier.height(34.dp).clip(RoundedCornerShape(50)).border(1.dp, p.separator, RoundedCornerShape(50))
-                                .clickable { model.openMailbox(c.mailboxKey) }.padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            T(c.title, size = 13.5f, weight = FontWeight.SemiBold)
-                            T("  ${c.count}", size = 13.5f, color = p.text2)
-                        }
-                    }
-                }
-            }
+            // Die „Alles andere“-Pillen sind weg (Kai); dafür ist die letzte Kachelreihe etwas höher.
             if (home.note.isNotEmpty()) T(home.note, size = 11.5f, color = p.text3, modifier = Modifier.padding(top = 18.dp, bottom = 24.dp))
             Spacer(Modifier.height(24.dp))
         }
@@ -251,6 +237,13 @@ private fun HomeTiles(model: AppModel, home: de.klug.mail42.core.HomeScreen) {
             }
         }
         if (pendingSmall != null) y += tileH(pendingSmall) + gapPx
+        // Die letzte Reihe etwas höher, damit die Seite unten ruhig abschließt (Kai). Nicht beim Bearbeiten.
+        if (!editing && slots.isNotEmpty()) {
+            val lastTop = slots.values.maxOf { it.top }
+            val extra = with(density) { 44.dp.roundToPx() }
+            for ((k, r) in slots.toMap()) if (r.top == lastTop) slots[k] = IntRect(r.left, r.top, r.right, r.bottom + extra)
+            y += extra
+        }
         val slotState = androidx.compose.runtime.rememberUpdatedState(slots.toMap())
         // Beim ersten Zeigen stehen die Kacheln sofort an ihrem Platz, erst danach wird animiert.
         var animate by remember { mutableStateOf(false) }
@@ -313,7 +306,7 @@ private fun HomeTiles(model: AppModel, home: de.klug.mail42.core.HomeScreen) {
                                 }
                             },
                     ) {
-                    Tile(model, w, Modifier.fillMaxWidth(), editing, highlight = false) {
+                    Tile(model, w, Modifier.fillMaxWidth(), editing, highlight = false, tall = with(density) { slot.height.toDp() }) {
                         when {
                             editing -> {}
                             k == "calendar" -> model.go(Screen.Calendar)
@@ -397,11 +390,11 @@ private fun HomeTiles(model: AppModel, home: de.klug.mail42.core.HomeScreen) {
 }
 
 @Composable
-private fun Tile(model: AppModel, w: HomeWidget, modifier: Modifier, editing: Boolean, highlight: Boolean = false, onClick: () -> Unit) {
+private fun Tile(model: AppModel, w: HomeWidget, modifier: Modifier, editing: Boolean, highlight: Boolean = false, tall: androidx.compose.ui.unit.Dp? = null, onClick: () -> Unit) {
     val p = P
     val shape = RoundedCornerShape(p.tileRadius)
     val large = w.size == HomeSize.LARGE
-    val height = when (w.size) {
+    val height = tall ?: when (w.size) {
         HomeSize.LARGE -> 210.dp
         else -> 128.dp
     }
@@ -499,7 +492,9 @@ private fun NewsTile(model: AppModel, w: HomeWidget) {
     var page by remember(pages.size) { mutableStateOf(0) }
     val account = pages.getOrNull(page)
     val cards = w.cards.filter { account == null || it.accountId == account.id }
-    val rows = if (w.size == HomeSize.LARGE) 4 else 2
+    // So viele Zeilen, wie in die Kachel passen (Kai: bis unten gefüllt, nicht nur zwei).
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    val rows = ((maxHeight - 18.dp - 24.dp) / 38.dp).toInt().coerceAtLeast(1)
     Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(24.dp)) {
             val label = (account?.label ?: if (withNews.size == 1) withNews[0].label else "")
@@ -539,6 +534,7 @@ private fun NewsTile(model: AppModel, w: HomeWidget) {
                 T(c.time, size = 12.5f, color = p.text3, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
             }
         }
+    }
     }
 }
 

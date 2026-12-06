@@ -295,6 +295,7 @@ fun SettingsScreen(model: AppModel) {
                     s.density,
                 ) { model.saveSettings(s.copy(density = it)) }
                 Choice("Vorschau", listOf(1 to "1 Zeile", 2 to "2 Zeilen"), model.previewLines) { model.changePreviewLines(it) }
+                SwitchRow("Nach Wochen gruppieren", "", model.weekGroups) { model.changeWeekGroups(it) }
                 SwitchRow("Startseite immer dunkel", "Wie im Leitstand", s.homeDark) { model.saveSettings(s.copy(homeDark = it)) }
                 SwitchRow("Mailketten als Chat", "Antworten als Sprechblasen", model.chatView) { model.changeChatView(it) }
                 SwitchRow("Panik-Modus", "Pixelstaub, Spiel und 42-Witze", model.playful) { if (it != model.playful) model.togglePlayful() }
@@ -583,6 +584,8 @@ private fun AiSetupRows(model: AppModel, s: de.klug.mail42.core.AppSettings, pro
         setup?.let { T(it.hint, size = 12.5f, color = p.text3, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
         return
     }
+    SwitchRow("Liste mit KI vereinfachen", "", model.aiList) { model.changeAiList(it) }
+    SwitchRow("Mails aufbereitet anzeigen", "", model.aiTidy) { model.changeAiTidy(it) }
     SwitchRow("KI liest von selbst mit", "Über langen Verläufen „Worum geht's“ in einem Satz und drei Antwort-Bausteine unter jeder Mail. Mit eigener KI an; mit Claude kostet es je Mail", model.aiAuto) { model.changeAiAuto(it) }
     Choice(
         "Welche KI",
@@ -632,9 +635,51 @@ private fun VoiceSetupRows(model: AppModel) {
             val has = if (provider == "openai") setup?.hasOpenaiKey == true else setup?.hasElevenKey == true
             val name = if (provider == "openai") "OpenAI" else "ElevenLabs"
             Labeled(if (has) "$name-Schlüssel (gespeichert, neu eintragen zum Ändern)" else "$name-Schlüssel", key, secret = true) { key = it.trim() }
-            Labeled(if (provider == "openai") "Stimme (leer = onyx; z. B. alloy, nova, shimmer)" else "Stimmen-Kennung (leer = George)", voice) { voice = it.trim() }
+            if (provider == "openai") {
+                Labeled("Stimme (leer = onyx; z. B. alloy, nova, shimmer)", voice) { voice = it.trim() }
+            } else {
+                // ElevenLabs: Stimmen aus dem eigenen Konto laden, antippen = wählen und gleich probehören.
+                var voices by remember { mutableStateOf<List<de.klug.mail42.core.VoiceChoice>>(emptyList()) }
+                var loading by remember { mutableStateOf(false) }
+                fun load() {
+                    loading = true
+                    scope.launch {
+                        Core.call { it.elevenVoices(key) }
+                            .onSuccess { voices = it; if (it.isEmpty()) model.toast("Im Konto sind noch keine Stimmen") }
+                            .onFailure { model.toast(it.message ?: "Stimmen ließen sich nicht laden") }
+                        loading = false
+                    }
+                }
+                LaunchedEffect(has) { if (has && voices.isEmpty()) load() }
+                if (voices.isEmpty()) {
+                    T(if (loading) "Stimmen werden geladen …" else "Stimmen aus meinem Konto laden", size = 15f, color = p.link, weight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(vertical = 6.dp).clip(RoundedCornerShape(8.dp)).clickable(enabled = !loading) { load() }.padding(vertical = 6.dp))
+                } else {
+                    T("Stimme wählen (Antippen spielt eine Probe)", size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 6.dp, bottom = 2.dp))
+                    for (v in voices) {
+                        val chosen = v.id == voice || (voice.isEmpty() && v.id == "JBFqnCBsd6RMkjVDRZzb")
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(8.dp)).clickable {
+                                voice = v.id
+                                scope.launch {
+                                    Core.call { it.setVoiceSetup(provider, v.id, "", key) }
+                                        .onSuccess { setup = it; key = ""; model.speakText("Hallo, ich bin Big Thought. So klinge ich.") }
+                                        .onFailure { model.toast(it.message ?: "Ließ sich nicht speichern") }
+                                }
+                            }.padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                T(v.name, size = 15f, maxLines = 1)
+                                if (v.description.isNotEmpty()) T(v.description, size = 12f, color = p.text3, maxLines = 1)
+                            }
+                            if (chosen) Icon(androidx.compose.material.icons.Icons.Outlined.Check, "Gewählt", tint = p.link, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
             T(
-                if (provider == "openai") "Den Schlüssel gibt es auf platform.openai.com unter „API keys“." else "Den Schlüssel gibt es auf elevenlabs.io unter „API Keys“.",
+                if (provider == "openai") "Den Schlüssel gibt es auf platform.openai.com unter „API keys“." else "Den Schlüssel gibt es auf elevenlabs.io unter Developers, API Keys (Rechte: Text to Speech und Voices lesen). Gesprochen wird mit dem mehrsprachigen Modell, also gutes Deutsch.",
                 size = 12.5f, color = p.text3,
             )
         }

@@ -193,6 +193,16 @@ fun ReaderScreen(model: AppModel, id: Long) {
 
     val d = detail
     val c = chat?.takeIf { !original }
+    // KI-aufbereitete Fassung (Kai): ein Aufruf pro Mail, der Kern merkt sie sich. Geht es nicht, bleibt die normale Ansicht.
+    val tidyOn = model.aiTidy && model.settings?.aiEnabled == true && chat == null
+    var tidy by remember(id) { mutableStateOf<de.klug.mail42.core.AiTidy?>(null) }
+    var tidyBusy by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(id, tidyOn) {
+        if (!tidyOn) { tidy = null; return@LaunchedEffect }
+        tidyBusy = true
+        tidy = Core.call { it.aiTidy(id) }.getOrNull()
+        tidyBusy = false
+    }
     // Im Chat steht die neueste Nachricht unten: dorthin springen, sobald er da ist.
     LaunchedEffect(c, pending.size) { if (c != null) { kotlinx.coroutines.delay(60); scroll.animateScrollTo(scroll.maxValue) } }
     // Inhalt blendet weich ein, sobald er da ist, statt hart aufzuspringen.
@@ -251,7 +261,8 @@ fun ReaderScreen(model: AppModel, id: Long) {
                         }
                     }
                     // Lange Verläufe: worum es geht, in einem Satz (nur wenn die KI von selbst mitlesen darf).
-                    if (d.cleanDocument.isNotEmpty() && model.aiAuto) {
+                    // Die aufbereitete Fassung bringt ihre eigene Einordnung mit.
+                    if (d.cleanDocument.isNotEmpty() && model.aiAuto && !(tidy != null && !original)) {
                         var gist by remember(id) { mutableStateOf<String?>(null) }
                         LaunchedEffect(id) { gist = Core.call { it.aiGist(id) }.getOrNull()?.text }
                         gist?.takeIf { it.isNotBlank() }?.let { g ->
@@ -339,7 +350,28 @@ fun ReaderScreen(model: AppModel, id: Long) {
                         }
                     }
                 }
-                if (c != null) {
+                if (c == null && tidyOn && (tidy != null || tidyBusy)) {
+                    // Leise Zeile über der Mail: aufbereitet oder Original, ein Tipp wechselt.
+                    Row(
+                        Modifier.padding(horizontal = 22.dp, vertical = 4.dp).clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = tidy != null) { original = !original }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.AutoAwesome, null, tint = p.brand, modifier = Modifier.size(14.dp))
+                        T(
+                            when {
+                                tidy == null -> "Wird aufbereitet …"
+                                original -> "Original · Aufbereitet zeigen"
+                                else -> "Aufbereitet · Original zeigen"
+                            },
+                            size = 12.5f, color = p.text3, modifier = Modifier.padding(start = 6.dp),
+                        )
+                    }
+                }
+                val t = tidy
+                if (c == null && t != null && !original) {
+                    TidyBody(t)
+                } else if (c != null) {
                     ChatBubbles(c, pending) { mid -> if (mid == id) original = true else { model.openOriginal = mid; model.go(Screen.Reader(mid)) } }
                 } else MailBody(
                     if (!original && d.cleanDocument.isNotEmpty()) d.cleanDocument else d.htmlDocument,
@@ -885,4 +917,20 @@ fun nameOnly(address: String): String {
     if (lt <= 0 || !address.trimEnd().endsWith(">")) return address.trim()
     val name = address.substring(0, lt).trim().trim('"').trim()
     return name.ifEmpty { address.trim() }
+}
+
+/** Die aufbereitete Mail: ein Satz zur Einordnung, dann ruhiger Text in normaler Schrift. */
+@Composable
+private fun TidyBody(t: de.klug.mail42.core.AiTidy) {
+    val p = P
+    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 4.dp, bottom = 32.dp)) {
+        if (t.gist.isNotBlank()) {
+            T(t.gist, size = 14f, color = p.text, lineHeight = 19.sp,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(p.aiBackground).padding(horizontal = 12.dp, vertical = 9.dp))
+        }
+        androidx.compose.foundation.text.selection.SelectionContainer {
+            T(t.text, size = 15.5f, color = p.text, lineHeight = 23.sp, modifier = Modifier.padding(top = 14.dp))
+        }
+        if (t.note.isNotBlank()) T(t.note, size = 12f, color = p.text3, modifier = Modifier.padding(top = 10.dp))
+    }
 }

@@ -6682,13 +6682,16 @@ mod tests {
         assert_eq!(out.message, "Gespeichert, 1 Person benachrichtigt");
         assert_eq!(mails("Aktualisiert: Wochenrunde").len(), 2);
         assert_eq!(e.edit_series(series.id).unwrap().start, begin);
+        // Nach Titel suchen: An manchen Wochentagen liegt dort auch ein Beispieltermin (Team-Runde).
         let moved = e
             .calendar_week(begin + 4 * week + 86_400, 1)
             .unwrap()
             .days
             .remove(0)
             .timed
-            .remove(0)
+            .into_iter()
+            .find(|t| t.event.title == "Wochenrunde")
+            .unwrap()
             .event;
         assert_eq!(moved.start, begin + 4 * week + 86_400 + 1800);
         assert_eq!(moved.end - moved.start, 3600);

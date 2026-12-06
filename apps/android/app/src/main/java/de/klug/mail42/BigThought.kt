@@ -1,0 +1,450 @@
+package de.klug.mail42
+
+import android.graphics.Bitmap
+import android.view.View
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import de.klug.mail42.core.AiChatTurn
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
+
+private val Ember = Color(0xFFFF7A1A)
+private val Amber = Color(0xFFFFB347)
+private val DeepRed = Color(0xFFB8321A)
+
+/** Bild des ganzen Bildschirms, damit er beim Öffnen von Big Thought in Pixel zerfallen kann. */
+fun snapshotOf(view: View): ImageBitmap? = runCatching {
+    val root = view.rootView
+    if (root.width <= 0 || root.height <= 0) return null
+    val bmp = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+    root.draw(android.graphics.Canvas(bmp))
+    bmp.asImageBitmap()
+}.getOrNull()
+
+/**
+ * Knopf für Big Thought. Auf der Startseite (groß) steht nur der Schriftzug, umgeben von einem leisen
+ * Nebel wie um ein schwarzes Loch: dunkler Kern, ein orangener Nebelrand, der sich langsam dreht und
+ * wabert, als wäre man in Big Thought drin. Im seriösen Modus steht der Nebel still.
+ * Klein (in anderen Leisten) bleibt das Zeichen mit Kern und Umlaufbahn.
+ */
+@Composable
+fun BigThoughtButton(model: AppModel, onBlack: Boolean = false, large: Boolean = false) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val t = rememberInfiniteTransition(label = "bt")
+    val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(if (large) 26000 else 5200, easing = LinearEasing)), label = "spin")
+    val breathe by t.animateFloat(0.75f, 1f, infiniteRepeatable(tween(if (large) 3800 else 1600), RepeatMode.Reverse), label = "breathe")
+    val open = { model.openBigThought(if (model.playful) snapshotOf(view) else null) }
+    if (large) {
+        val moving = model.playful
+        val dark = P.dark || onBlack
+        Box(
+            Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { open() }
+                .padding(start = 22.dp, top = 8.dp, bottom = 8.dp, end = 14.dp)
+                .drawBehind { blackHoleMist(if (moving) spin else 40f, if (moving) breathe else 0.9f, dark) },
+        ) {
+            T("Big Thought", size = 17f, color = if (onBlack) Color.White.copy(alpha = 0.92f) else P.text, weight = FontWeight.SemiBold, maxLines = 1, spacing = 0.3.sp)
+        }
+        return
+    }
+    Row(
+        Modifier.clip(RoundedCornerShape(50))
+            .clickable { open() }
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BigThoughtMark(Modifier.size(24.dp), spin, breathe)
+        T("Big Thought", size = 12.5f, color = if (onBlack) Color.White.copy(alpha = 0.85f) else P.text2, weight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+    }
+}
+
+/**
+ * Der Nebel um den Schriftzug: ein flaches, gekipptes Ringfeld aus weichen Schwaden in Orange und
+ * Bernstein, das sich langsam dreht; innen ein dunkler Kern, der das Licht schluckt. Die Schwaden
+ * wabern einzeln (Größe und Abstand atmen gegeneinander), damit es lebendig wirkt, aber leise bleibt.
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.blackHoleMist(spin: Float, breathe: Float, dark: Boolean) {
+    val c = center
+    val rx = size.width * 0.62f
+    val ry = size.height * 0.95f
+    val k = if (dark) 1f else 0.7f
+    // Kern: im Dunkeln ein tiefes Schwarz, im Hellen nur ein Hauch Rauch.
+    drawOval(
+        Brush.radialGradient(
+            0f to Color.Black.copy(alpha = if (dark) 0.65f else 0.08f), 0.55f to Color.Black.copy(alpha = if (dark) 0.32f else 0.03f), 1f to Color.Transparent,
+            center = c, radius = rx * 0.9f,
+        ),
+        topLeft = Offset(c.x - rx * 0.9f, c.y - ry * 0.75f), size = androidx.compose.ui.geometry.Size(rx * 1.8f, ry * 1.5f),
+    )
+    // Ein dichter, warmer Dunst direkt um den Schriftzug, der leicht mitatmet.
+    drawOval(
+        Brush.radialGradient(listOf(Ember.copy(alpha = 0.10f * breathe * k), Amber.copy(alpha = 0.05f * k), Color.Transparent), center = c, radius = rx * 1.1f),
+        topLeft = Offset(c.x - rx * 1.1f, c.y - ry * 0.9f), size = androidx.compose.ui.geometry.Size(rx * 2.2f, ry * 1.8f),
+    )
+    // Der Nebelrand: Schwaden auf einer gekippten Ellipse, die sich drehen.
+    val tilt = Math.toRadians(-8.0)
+    for (i in 0 until 14) {
+        val phase = i * (360f / 14)
+        val ang = Math.toRadians((spin + phase).toDouble())
+        val wob = 1f + 0.12f * sin(Math.toRadians((spin * 3 + i * 77).toDouble())).toFloat()
+        val x = rx * wob * cos(ang)
+        val y = ry * 0.55f * wob * sin(ang)
+        val p = c + Offset((x * cos(tilt) - y * sin(tilt)).toFloat(), (x * sin(tilt) + y * cos(tilt)).toFloat())
+        // Vorne (unten) heller, hinten (oben) schwächer: wirkt wie eine Scheibe im Raum.
+        val front = (0.55f + 0.45f * sin(ang).toFloat()).coerceIn(0.15f, 1f)
+        val rr = size.height * (1.0f + 0.35f * ((i * 37) % 5) / 5f) * (0.9f + 0.1f * breathe)
+        val col = when (i % 3) { 0 -> Ember; 1 -> Amber; else -> DeepRed }
+        drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.26f * front * breathe * k), Color.Transparent), p, rr), rr, p)
+    }
+    // Ein feiner, heller Lichtbogen am Rand (die „Photonensphäre“), nur angedeutet.
+    val arc = androidx.compose.ui.graphics.Path()
+    for (j in 0..40) {
+        val th = Math.toRadians((spin * 1.4 + j * 4.5).toDouble())
+        val x = rx * 0.98 * cos(th); val y = ry * 0.5 * sin(th)
+        val px = (x * cos(tilt) - y * sin(tilt)).toFloat() + c.x
+        val py = (x * sin(tilt) + y * cos(tilt)).toFloat() + c.y
+        if (j == 0) arc.moveTo(px, py) else arc.lineTo(px, py)
+    }
+    drawPath(arc, Brush.linearGradient(listOf(Color.Transparent, Amber.copy(alpha = 0.55f * breathe * k), Color.Transparent), start = Offset(c.x - rx, c.y), end = Offset(c.x + rx, c.y)), style = Stroke(1.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+}
+
+/** Das Zeichen: glühender Kern, eine schräge Umlaufbahn und ein kleiner Gedankenfunke darauf. */
+@Composable
+fun BigThoughtMark(modifier: Modifier, spin: Float, breathe: Float) {
+    Canvas(modifier) {
+        val c = center
+        val r = size.minDimension / 2
+        // Halo: weicher Lichtschein rund um das Zeichen und ein feiner leuchtender Ring, der mitatmet.
+        val haloR = r * 1.3f
+        drawCircle(
+            Brush.radialGradient(
+                0f to Color.Transparent, 0.5f to Ember.copy(alpha = 0.04f * breathe), 0.66f to Amber.copy(alpha = 0.12f * breathe),
+                0.76f to Ember.copy(alpha = 0.05f * breathe), 1f to Color.Transparent, center = c, radius = haloR,
+            ),
+            haloR, c,
+        )
+        // Leichter orangener Nebel im Halo: drei weiche Schwaden, die langsam um das Zeichen ziehen.
+        for (i in 0 until 3) {
+            val ang = Math.toRadians((spin * 0.35f + i * 120f).toDouble())
+            val pos = c + Offset((cos(ang) * r * 0.75f).toFloat(), (sin(ang) * r * 0.5f).toFloat())
+            val rr = r * (0.7f + 0.1f * i)
+            val col = if (i == 1) Amber else Ember
+            drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.07f * breathe), Color.Transparent), pos, rr), rr, pos)
+        }
+        drawCircle(Amber.copy(alpha = 0.16f * breathe), r * 1.05f, c, style = Stroke(0.8.dp.toPx()))
+        drawCircle(Brush.radialGradient(listOf(Ember.copy(alpha = 0.35f * breathe), Color.Transparent), c, r * 0.8f), r * 0.8f, c)
+        drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE0B0), Ember, DeepRed), c, r * 0.42f * breathe), r * 0.42f * breathe, c)
+        val tilt = Math.toRadians(-28.0)
+        val a = r * 0.92f
+        val b = r * 0.36f
+        // Umlaufbahn als gekippte Ellipse
+        val path = androidx.compose.ui.graphics.Path()
+        for (i in 0..48) {
+            val th = i / 48.0 * 2 * Math.PI
+            val x = a * cos(th); val y = b * sin(th)
+            val px = (x * cos(tilt) - y * sin(tilt)).toFloat() + c.x
+            val py = (x * sin(tilt) + y * cos(tilt)).toFloat() + c.y
+            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        }
+        drawPath(path, Amber.copy(alpha = 0.7f), style = Stroke(1.2.dp.toPx()))
+        val th = Math.toRadians(spin.toDouble())
+        val x = a * cos(th); val y = b * sin(th)
+        val spark = Offset((x * cos(tilt) - y * sin(tilt)).toFloat() + c.x, (x * sin(tilt) + y * cos(tilt)).toFloat() + c.y)
+        drawCircle(Color.White, 1.8.dp.toPx(), spark)
+    }
+}
+
+/** Der wabernde orangene Nebel in der Mitte. Beim Nachdenken wird er schneller und heller. */
+@Composable
+private fun Nebula(modifier: Modifier, thinking: Boolean) {
+    val t = rememberInfiniteTransition(label = "nebel")
+    val time by t.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(if (thinking) 5000 else 14000, easing = LinearEasing)), label = "zeit")
+    val glow by t.animateFloat(0.8f, 1f, infiniteRepeatable(tween(if (thinking) 700 else 2600), RepeatMode.Reverse), label = "glow")
+    val blobs = remember { List(7) { FloatArray(5) { Random.nextFloat() } } }
+    Canvas(modifier) {
+        val c = center
+        val base = size.minDimension * 0.34f
+        val boost = if (thinking) 1.12f else 1f
+        drawCircle(Brush.radialGradient(listOf(DeepRed.copy(alpha = 0.28f * glow), Color.Transparent), c, base * 2.1f), base * 2.1f, c)
+        for ((i, b) in blobs.withIndex()) {
+            val speed = 1 + (b[0] * 2).toInt()
+            val ph = time * speed + b[1] * 6.28f
+            val dist = base * (0.18f + b[2] * 0.42f)
+            val p = c + Offset(cos(ph) * dist, sin(ph * 0.8f + i) * dist * 0.75f)
+            val r = base * (0.55f + b[3] * 0.55f) * boost * (0.92f + 0.08f * sin(ph * 1.7f))
+            val col = when (i % 3) { 0 -> Ember; 1 -> Amber; else -> DeepRed }
+            drawCircle(Brush.radialGradient(listOf(col.copy(alpha = (0.30f + b[4] * 0.25f) * glow), Color.Transparent), p, r), r, p)
+        }
+        drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE7C2).copy(alpha = 0.55f * glow), Ember.copy(alpha = 0.18f), Color.Transparent), c, base * 0.55f * boost), base * 0.55f * boost, c)
+    }
+}
+
+/** Das alte Bild zerfällt in Pixelblöcke, die nach oben wegwehen und verglühen. */
+@Composable
+private fun PixelDissolve(image: ImageBitmap, onDone: () -> Unit) {
+    val progress = remember { Animatable(0f) }
+    val cols = 36
+    val cellW = image.width / cols.toFloat()
+    val rows = (image.height / cellW).toInt().coerceAtLeast(1)
+    val cellH = image.height / rows.toFloat()
+    val seeds = remember(image) { List(cols * rows) { FloatArray(3) { Random.nextFloat() } } }
+    LaunchedEffect(image) {
+        progress.animateTo(1f, tween(1250, easing = LinearEasing))
+        onDone()
+    }
+    Canvas(Modifier.fillMaxSize()) {
+        val t = progress.value
+        val sx = size.width / image.width
+        val sy = size.height / image.height
+        for (row in 0 until rows) {
+            for (col in 0 until cols) {
+                val s = seeds[row * cols + col]
+                // Von unten nach oben, mit Zufall, damit es nicht wie ein Vorhang aussieht.
+                val start = (1f - row / rows.toFloat()) * 0.45f + s[0] * 0.25f
+                val life = ((t - start) / 0.3f).coerceIn(0f, 1f)
+                if (life >= 1f) continue
+                val x = col * cellW
+                val y = row * cellH
+                val dx = (s[1] - 0.5f) * 140f * life
+                val dy = -(40f + s[2] * 220f) * life
+                val shrink = 1f - life * 0.6f
+                drawImage(
+                    image,
+                    srcOffset = IntOffset(x.toInt(), y.toInt()),
+                    srcSize = IntSize(cellW.toInt().coerceAtLeast(1), cellH.toInt().coerceAtLeast(1)),
+                    dstOffset = IntOffset(((x + dx) * sx + cellW * sx * (1 - shrink) / 2).toInt(), ((y + dy) * sy + cellH * sy * (1 - shrink) / 2).toInt()),
+                    dstSize = IntSize((cellW * sx * shrink).toInt().coerceAtLeast(1), (cellH * sy * shrink).toInt().coerceAtLeast(1)),
+                    alpha = 1f - life,
+                )
+            }
+        }
+    }
+}
+
+private val waiting = listOf(
+    "Big Thought wartet auf deine Frage.",
+    "Big Thought ist bereit. Frag ruhig.",
+    "Stell die Frage. Die Antwort kommt hoffentlich schneller als in siebeneinhalb Millionen Jahren.",
+)
+private val thinkingLines = listOf("Big Thought denkt nach …", "Rechnet …", "Wägt ab …", "Fast so weit …")
+
+@Composable
+fun BigThoughtScreen(model: AppModel) {
+    val p = P
+    val playful = LocalPlayful.current
+    var input by remember { mutableStateOf("") }
+    val list = rememberLazyListState()
+    val turns = model.bigThoughtTurns
+    val thinking = model.bigThinking
+    var line by remember { mutableStateOf(0) }
+    LaunchedEffect(thinking) {
+        while (thinking) { kotlinx.coroutines.delay(1800); line++ }
+    }
+    LaunchedEffect(turns.size, thinking) { if (turns.isNotEmpty()) list.animateScrollToItem(turns.size - 1 + if (thinking) 1 else 0) }
+    BackHandler { model.stopSpeaking(); model.back() }
+
+    // Gespräch: Mikrofon → Frage → Big Thought antwortet laut → hört wieder zu, bis man abbricht.
+    var talking by remember { mutableStateOf(false) }
+    var heard by remember { mutableStateOf(false) }
+    val listen = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { r ->
+        val spoken = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (spoken.isNullOrBlank()) { talking = false; return@rememberLauncherForActivityResult }
+        talking = true
+        if (!model.voiceOn) model.changeVoiceOn(true)
+        model.askBigThought(spoken.trim())
+    }
+    fun startListening() {
+        model.stopSpeaking()
+        val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "de-DE")
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Frag Big Thought")
+        try { listen.launch(intent) } catch (_: android.content.ActivityNotFoundException) { model.toast("Keine Spracheingabe auf diesem Gerät") }
+    }
+    LaunchedEffect(model.speaking) {
+        if (model.speaking) heard = true
+        else if (heard && talking && model.bigThoughtAction == null) { heard = false; kotlinx.coroutines.delay(350); startListening() }
+    }
+
+
+    Box(Modifier.fillMaxSize().background(Color(0xFF050302))) {
+        val empty = turns.isEmpty()
+        Nebula(
+            if (empty) Modifier.align(Alignment.Center).fillMaxWidth().height(420.dp)
+            else Modifier.align(Alignment.TopCenter).padding(top = 40.dp).fillMaxWidth().height(260.dp),
+            thinking,
+        )
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { model.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück", tint = Color.White.copy(alpha = 0.8f)) }
+                Column(Modifier.weight(1f)) {
+                    T("BIG THOUGHT", size = 13f, color = Color.White, weight = FontWeight.SemiBold, spacing = 3.sp)
+                    T(model.bigThoughtSource, size = 11f, color = Amber.copy(alpha = 0.75f))
+                }
+                IconButton(onClick = { if (model.speaking) model.stopSpeaking() else model.changeVoiceOn(!model.voiceOn) }) {
+                    Icon(
+                        if (model.voiceOn) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
+                        if (model.voiceOn) "Vorlesen aus" else "Vorlesen an",
+                        tint = if (model.speaking) Ember else Color.White.copy(alpha = if (model.voiceOn) 0.8f else 0.45f),
+                    )
+                }
+                if (turns.isNotEmpty()) IconButton(onClick = { model.clearBigThought() }) { Icon(Icons.Outlined.DeleteSweep, "Neues Gespräch", tint = Color.White.copy(alpha = 0.6f)) }
+            }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (empty) item { Spacer(Modifier.height(1.dp)) }
+                itemsIndexed(turns) { _, turn ->
+                    if (turn.fromMe) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            Box(Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                T(turn.text, size = 15f, color = Color.White)
+                            }
+                        }
+                    } else {
+                        SelectionContainer {
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.35f)).padding(horizontal = 4.dp, vertical = 4.dp)) {
+                                T(turn.text, size = 15.5f, color = Color(0xFFF6EDE4), lineHeight = 23.sp)
+                            }
+                        }
+                    }
+                }
+                if (thinking) item {
+                    T(thinkingLines[line % thinkingLines.size], size = 13.5f, color = Amber, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+            if (model.bigThoughtNote.isNotEmpty()) {
+                T(model.bigThoughtNote, size = 12f, color = Color.White.copy(alpha = 0.45f), modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
+            }
+            // Rückfrage, bevor Big Thought etwas sendet, löscht oder verschiebt.
+            model.bigThoughtAction?.let { (_, what) ->
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp).clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.06f)).border(1.dp, Ember.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).padding(14.dp),
+                ) {
+                    T("Big Thought fragt nach", size = 12f, color = Amber, weight = FontWeight.SemiBold, spacing = 1.sp)
+                    T(what, size = 15f, color = Color.White, modifier = Modifier.padding(top = 6.dp))
+                    Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            Modifier.clip(RoundedCornerShape(50)).background(Ember).clickable { model.confirmBigThought() }.padding(horizontal = 18.dp, vertical = 9.dp),
+                        ) { T("Ja, ausführen", size = 14f, color = Color.Black, weight = FontWeight.SemiBold) }
+                        Box(
+                            Modifier.clip(RoundedCornerShape(50)).border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(50)).clickable { model.declineBigThought() }.padding(horizontal = 18.dp, vertical = 9.dp),
+                        ) { T("Nein", size = 14f, color = Color.White) }
+                    }
+                }
+            }
+            model.bigThoughtError?.let { err ->
+                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp).clip(RoundedCornerShape(12.dp)).background(DeepRed.copy(alpha = 0.22f)).padding(12.dp)) {
+                    T(err, size = 13.5f, color = Color.White)
+                    T("KI einrichten", size = 13.5f, color = Amber, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp).clickable { model.go(Screen.Settings) })
+                }
+            }
+            if (empty && !thinking) {
+                T(
+                    if (playful) waiting[(System.currentTimeMillis() / 60000 % waiting.size).toInt()] else waiting[0],
+                    size = 14f, color = Color.White.copy(alpha = 0.55f),
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 24.dp, vertical = 10.dp),
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
+                    .clip(RoundedCornerShape(26.dp)).background(Color.White.copy(alpha = 0.07f))
+                    .border(1.dp, Ember.copy(alpha = 0.35f), RoundedCornerShape(26.dp))
+                    .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                    if (input.isEmpty()) T("Frag Big Thought …", size = 15.5f, color = Color.White.copy(alpha = 0.35f))
+                    BasicTextField(
+                        input, { input = it },
+                        textStyle = TextStyle(color = Color.White, fontSize = 15.5.sp, fontFamily = Fonts.ui),
+                        cursorBrush = SolidColor(Ember),
+                        maxLines = 5,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                val can = input.isNotBlank() && !thinking
+                if (input.isBlank()) {
+                    Box(
+                        Modifier.padding(end = 6.dp).size(42.dp).clip(CircleShape).background(if (talking) Ember.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.08f))
+                            .clickable(enabled = !thinking) { startListening() },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Outlined.Mic, "Sprechen", tint = if (talking) Ember else Color.White.copy(alpha = 0.75f), modifier = Modifier.size(21.dp)) }
+                }
+                Box(
+                    Modifier.size(42.dp).clip(CircleShape).background(if (can) Ember else Color.White.copy(alpha = 0.08f))
+                        .clickable(enabled = can) { model.askBigThought(input.trim()); input = "" },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.AutoMirrored.Outlined.Send, "Fragen", tint = if (can) Color.Black else Color.White.copy(alpha = 0.3f), modifier = Modifier.size(20.dp)) }
+            }
+        }
+        model.bigThoughtSnapshot?.let { snap -> PixelDissolve(snap) { model.bigThoughtSnapshot = null } }
+    }
+}
+
+/** Damit ein Gesprächsbeitrag sich leicht bauen lässt. */
+fun turn(fromMe: Boolean, text: String) = AiChatTurn(fromMe, text)

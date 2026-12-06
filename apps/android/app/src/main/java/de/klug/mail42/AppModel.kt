@@ -1,0 +1,1520 @@
+package de.klug.mail42
+
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import de.klug.mail42.core.WorkState
+import de.klug.mail42.core.Account
+import de.klug.mail42.core.AppSettings
+import de.klug.mail42.core.Draft
+import de.klug.mail42.core.CalendarEvent
+import de.klug.mail42.core.EventDraft
+import de.klug.mail42.core.Reminder
+import de.klug.mail42.core.HomeScreen
+import de.klug.mail42.core.MessageRow
+import de.klug.mail42.core.MoveOutcome
+import de.klug.mail42.core.SidebarSection
+import de.klug.mail42.core.ThemeMode
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/** Die Ansichten der App. Es gibt nur ein Fenster; „Zurück“ geht eine Ansicht zurück. */
+sealed interface Screen {
+    data object Intro : Screen
+    data object Welcome : Screen
+    data object Home : Screen
+    data object Mail : Screen
+    data class Reader(val id: Long) : Screen
+    data class Compose(val draft: Draft) : Screen
+    data object Settings : Screen
+    data object AddAccount : Screen
+    data object Game : Screen
+    data object Calendar : Screen
+    data object BigThought : Screen
+    /** Anhänge in Alltagssprache finden („letzte Rechnung von PayPal“). */
+    data object Attachments : Screen
+    /** hintMessage: Der Termin kommt aus der Terminfrage dieser Mail; nach dem Sichern wird sie ausgeblendet. */
+    data class Event(val draft: EventDraft, val hintMessage: Long = 0) : Screen
+}
+
+enum class CalendarMode { MONTH, WEEK, DAY }
+
+/** Kurze Meldung unten am Rand, wahlweise mit „Rückgängig“. */
+class Toast(val text: String, val action: String? = null, val onAction: (() -> Unit)? = null)
+
+/**
+ * Filter über der Liste. ALL ist der Fokus-Posteingang (ohne Newsletter und Werbung, sobald es welche gibt),
+ * EVERYTHING zeigt wirklich alles, OTHER nur Newsletter und Werbung (wie auf dem Mac).
+ */
+enum class ListFilter(val title: String) { EVERYTHING("Alle"), ALL("Fokus"), OTHER("Sonstige"), UNREAD("Ungelesen"), IMPORTANT("Wichtig") }
+
+/** Startoptionen für Tests und Bildschirmfotos (siehe .github/workflows/android.yml). */
+data class LaunchOptions(
+    val demo: Boolean = false,
+    val view: String = "",
+    val theme: String = "",
+    /** Nur für Bildschirmfotos: Dichte der Liste („compact“, „medium“). */
+    val density: String = "",
+    /** Nur für Bildschirmfotos: „serious“ schaltet den Seriösen Modus ein. */
+    val funMode: String = "",
+    val noIntro: Boolean = false,
+)
+
+class AppModel : ViewModel() {
+    // ---------------------------------------------------------------- Zustand
+
+    val stack = mutableStateListOf<Screen>()
+    val screen: Screen? get() = stack.lastOrNull()
+
+    var settings by mutableStateOf<AppSettings?>(null)
+        private set
+    var accounts by mutableStateOf<List<Account>>(emptyList())
+        private set
+    var home by mutableStateOf<HomeScreen?>(null)
+        private set
+    var sidebar by mutableStateOf<List<SidebarSection>>(emptyList())
+        private set
+
+    var mailboxKey by mutableStateOf("all-inboxes")
+        private set
+    var mailboxTitle by mutableStateOf("Eingang")
+        private set
+    private var allRows by mutableStateOf<List<MessageRow>>(emptyList())
+    // Kai: Wer in den Posteingang kommt, landet immer auf „Alle“.
+    var filter by mutableStateOf(ListFilter.EVERYTHING)
+    var search by mutableStateOf("")
+        private set
+    var loadingList by mutableStateOf(false)
+        private set
+
+    /** Zeilen, die gerade gelöscht oder verschoben wurden und bis zur Bestätigung durch den Kern verschwinden. */
+    private val hidden = mutableStateListOf<Long>()
+
+    /** Newsletter und Werbung im geöffneten Ordner (für „Sonstige“). */
+    val otherCount: Int get() = allRows.count { it.bulk && it.id !in hidden }
+
+    /**
+     * Die sichtbaren Zeilen. Einmal berechnet und gemerkt, bis sich Ordner, Filter oder ausgeblendete
+     * Zeilen ändern: Vorher lief das Filtern und Sortieren von bis zu 1000 Mails bei jedem Zugriff,
+     * auch mitten im Scrollen.
+     */
+    val rows: List<MessageRow> get() = rowsState.value
+    private val rowsState = androidx.compose.runtime.derivedStateOf { computeRows() }
+
+    private fun computeRows(): List<MessageRow> {
+            val other = otherCount
+            val chosen = chip
+            val f = if (chosen != null) ListFilter.EVERYTHING else if (other == 0 && filter == ListFilter.OTHER) ListFilter.ALL else filter
+            val list = allRows.filter { r ->
+            r.id !in hidden && (chosen == null || chosen in r.chips) && when (f) {
+                ListFilter.EVERYTHING -> true
+                ListFilter.ALL -> other == 0 || !r.bulk
+                ListFilter.OTHER -> r.bulk
+                ListFilter.UNREAD -> r.unread
+                ListFilter.IMPORTANT -> r.important
+            }
+            }
+            // Nur „Fokus“ teilt in Wichtig / Datum / Newsletter. „Alle“, „Ungelesen“ und „Wichtig“
+            // zeigen jede Mail schlicht nach Datum (Heute, Gestern, Diese Woche, Früher), wie auf dem Mac.
+            val sorted = if (f == ListFilter.ALL || f == ListFilter.OTHER || list.none { it.section in focusSections }) list
+            else list.sortedByDescending { it.timestamp }.map { it.copy(section = if (it.pinned) it.section else dateGroup(it.timestamp)) }
+            // Nach Wochen (Kai): leise Überschriften, ältere Wochen lassen sich einklappen.
+            val weekly = if (weekGroups && f != ListFilter.ALL && f != ListFilter.OTHER && mailboxKey != "smart:snoozed")
+                sorted.sortedByDescending { it.timestamp }.map { if (it.pinned) it else it.copy(section = weekSection(it.timestamp)) }
+            else sorted
+            // Angeheftete Mails bleiben oben, in jeder Ansicht (der Kern sortiert sie schon nach vorn).
+            if (weekly.none { it.pinned }) return weekly
+            return weekly.filter { it.pinned }.map { it.copy(section = "Angeheftet") } + weekly.filter { !it.pinned }
+    }
+
+    /** „W:2026-48|Diese Woche“: Schlüssel der Woche (ISO) und die leise Überschrift dazu. */
+    private fun weekSection(ts: Long): String {
+        val zone = java.time.ZoneId.systemDefault()
+        val day = java.time.Instant.ofEpochSecond(ts).atZone(zone).toLocalDate()
+        val wf = java.time.temporal.WeekFields.ISO
+        val monday = day.with(java.time.DayOfWeek.MONDAY)
+        val thisMonday = java.time.LocalDate.now(zone).with(java.time.DayOfWeek.MONDAY)
+        val key = "${day.get(wf.weekBasedYear())}-${day.get(wf.weekOfWeekBasedYear())}"
+        val weeksAgo = java.time.temporal.ChronoUnit.WEEKS.between(monday, thisMonday)
+        val label = when {
+            weeksAgo <= 0L -> "Diese Woche"
+            weeksAgo == 1L -> "Letzte Woche"
+            else -> {
+                val sunday = monday.plusDays(6)
+                val m = java.time.format.DateTimeFormatter.ofPattern("d. MMM", java.util.Locale.GERMAN)
+                val from = if (monday.month == sunday.month) "${monday.dayOfMonth}." else monday.format(m)
+                "KW ${day.get(wf.weekOfWeekBasedYear())} · $from–${sunday.format(m)}" +
+                    if (monday.year != java.time.LocalDate.now(zone).year) " ${monday.year}" else ""
+            }
+        }
+        return "W:$key|$label"
+    }
+
+    /** Mailliste nach Wochen gruppieren (UiState „week_groups“, Standard an). */
+    var weekGroups by mutableStateOf(true)
+        private set
+
+    fun changeWeekGroups(on: Boolean) {
+        weekGroups = on
+        viewModelScope.launch { Core.quiet("Wochen") { it.setUiState("week_groups", if (on) "1" else "0") } }
+    }
+
+    /** Eingeklappte Wochen (Schlüssel wie „2026-47“), gemerkt in UiState „weeks_closed“. */
+    val closedWeeks = androidx.compose.runtime.mutableStateListOf<String>()
+
+    fun toggleWeek(key: String) {
+        if (key in closedWeeks) closedWeeks.remove(key) else closedWeeks.add(key)
+        val v = closedWeeks.takeLast(60).joinToString(",")
+        viewModelScope.launch { Core.quiet("Wochen") { it.setUiState("weeks_closed", v) } }
+    }
+
+    private val focusSections = setOf("Wichtig", "Newsletter und Werbung", "Braucht dich", "Alles andere")
+
+    /** Wie format::date_group im Kern. */
+    private fun dateGroup(ts: Long): String {
+        val zone = java.time.ZoneId.systemDefault()
+        val day = java.time.Instant.ofEpochSecond(ts).atZone(zone).toLocalDate()
+        val days = java.time.temporal.ChronoUnit.DAYS.between(day, java.time.LocalDate.now(zone))
+        return when {
+            days <= 0 -> "Heute"
+            days == 1L -> "Gestern"
+            days <= 6 -> "Diese Woche"
+            else -> "Früher"
+        }
+    }
+
+    /** Mehrfachauswahl: leer = keine Auswahl. */
+    val selection = mutableStateListOf<Long>()
+
+    /** Mails, für die gerade „Bearbeitung und Kategorie“ offen ist. */
+    var teamDialog by mutableStateOf<List<Long>?>(null)
+    /** Markier-Modus ohne markierte Mail („Auswählen“ oben), wie auf dem Mac. */
+    var marking by mutableStateOf(false)
+    val selecting: Boolean get() = marking || selection.isNotEmpty()
+
+    fun endSelection() {
+        selection.clear()
+        marking = false
+    }
+
+    var syncing by mutableStateOf(false)
+        private set
+    var status by mutableStateOf("")
+        private set
+
+    private val _toasts = MutableSharedFlow<Toast>(extraBufferCapacity = 8)
+    val toasts = _toasts.asSharedFlow()
+
+    var options = LaunchOptions()
+        private set
+    private var started = false
+    private var loops: Job? = null
+    private var lastSync = 0L
+
+    // ---------------------------------------------------------------- Start
+
+    fun start(options: LaunchOptions) {
+        if (started) return
+        started = true
+        this.options = options
+        viewModelScope.launch {
+            Core.call { e ->
+                if (options.demo && e.accounts().isEmpty()) e.addDemoAccount()
+                if (options.funMode == "serious") e.setUiState("fun_mode", "0")
+                playful = runCatching { e.uiState("fun_mode") }.getOrDefault("") != "0"
+                showAccountName = runCatching { e.uiState("header_name") }.getOrDefault("") == "1"
+                showAddresses = runCatching { e.uiState("header_addresses") }.getOrDefault("") == "1"
+                chatView = runCatching { e.uiState("chat_view") }.getOrDefault("") == "1"
+                briefing = runCatching { e.uiState("briefing") }.getOrDefault("") != "0"
+                swipeRight = runCatching { e.uiState("swipe_right") }.getOrDefault("").ifEmpty { "archive" }
+                swipeLeft = runCatching { e.uiState("swipe_left") }.getOrDefault("").ifEmpty { "delete" }
+                previewLines = if (runCatching { e.uiState("preview_lines") }.getOrDefault("") == "2") 2 else 1
+                chips = e.listChips()
+                aiTidy = runCatching { e.uiState("ai_tidy") }.getOrDefault("") != "0"
+                weekGroups = runCatching { e.uiState("week_groups") }.getOrDefault("") != "0"
+                bugAddress = runCatching { e.uiState("bug_address") }.getOrDefault("")
+                aiList = runCatching { e.uiState("ai_list") }.getOrDefault("") != "0"
+                closedWeeks.addAll(runCatching { e.uiState("weeks_closed") }.getOrDefault("").split(',').filter { it.isNotBlank() })
+                when (options.density) {
+                    "compact" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.COMPACT))
+                    "medium" -> e.saveSettings(e.settings().copy(density = de.klug.mail42.core.Density.MEDIUM))
+                }
+                when (options.theme) {
+                    "dark" -> e.saveSettings(e.settings().copy(themeMode = ThemeMode.DARK))
+                    "light" -> e.saveSettings(e.settings().copy(themeMode = ThemeMode.LIGHT))
+                    else -> {}
+                }
+            }
+            reloadSettings()
+            refreshNow()
+            val s = settings
+            val first: Screen = when {
+                accounts.isEmpty() -> Screen.Welcome
+                s?.startOnHome != false -> Screen.Home
+                else -> Screen.Mail
+            }
+            stack.clear()
+            if (s?.showIntro != false && !options.noIntro && options.view.isEmpty()) {
+                stack.add(first)
+                stack.add(Screen.Intro)
+            } else {
+                stack.add(first)
+            }
+            aiAuto = Core.call { it.aiAuto() }.getOrDefault(false)
+            senderLogos = Core.call { it.uiState("sender_logos") }.getOrDefault("") == "1"
+            voiceOn = Core.call { it.uiState("bt_voice") }.getOrDefault("") == "1"
+            if (accounts.isNotEmpty()) applyView(options.view)
+            startLoops()
+        }
+    }
+
+    /** Springt für Bildschirmfotos direkt in eine Ansicht. */
+    private suspend fun applyView(view: String) {
+        when (view) {
+            "list", "selection", "message", "compose" -> {
+                stack.add(Screen.Mail)
+                val first = rows.firstOrNull()
+                if (view == "selection" && first != null) {
+                    selection.add(first.id)
+                    rows.getOrNull(2)?.let { selection.add(it.id) }
+                }
+                if (view == "message" && first != null) stack.add(Screen.Reader(first.id))
+                if (view == "compose") newMail()
+            }
+            "liste-ki" -> {
+                // Bildschirmfoto: Liste mit KI-Zeilen (Beispielkonto, ohne echte KI).
+                Core.call { e -> e.saveSettings(e.settings().copy(aiEnabled = true)) }
+                settings = Core.call { it.settings() }.getOrNull() ?: settings
+                stack.add(Screen.Mail)
+                loadAiLines()
+            }
+            "aufbereitet" -> {
+                // Bildschirmfoto: KI an (Beispielkonto antwortet ohne echte KI), Mail aufbereitet.
+                Core.call { e -> e.saveSettings(e.settings().copy(aiEnabled = true)) }
+                settings = Core.call { it.settings() }.getOrNull() ?: settings
+                stack.add(Screen.Mail)
+                rows.getOrNull(1)?.let { stack.add(Screen.Reader(it.id)) }
+            }
+            "team" -> {
+                // Beispiel für gemeinsame Postfächer: eine Mail in Arbeit, eine erledigt, Auswahl offen.
+                stack.add(Screen.Mail)
+                rows.getOrNull(0)?.let { r -> Core.quiet("Beispiel") { it.setWorkState(listOf(r.id), WorkState.IN_PROGRESS) } }
+                rows.getOrNull(2)?.let { r -> Core.quiet("Beispiel") { it.setWorkState(listOf(r.id), WorkState.DONE) } }
+                refreshNow()
+                rows.getOrNull(1)?.let { teamDialog = listOf(it.id) }
+            }
+            "settings" -> stack.add(Screen.Settings)
+            "filter" -> { stack.add(Screen.Mail); chipEditor = true } // Bildschirmfoto: Filter oben bestimmen
+            "settings-open" -> { settingsOpen = "Mails"; stack.add(Screen.Settings) } // Bildschirmfoto: ein Bereich aufgeklappt
+            "calendar" -> stack.add(Screen.Calendar)
+            "syncing" -> { stack.add(Screen.Mail); syncing = true } // Bildschirmfoto: die 42 glüht beim Abholen
+            "drawer" -> stack.add(Screen.Mail) // die Liste öffnet dann die Seitenleiste
+            "kopf-offen" -> stack.add(Screen.Mail) // die Liste zeigt dann den aufgeklappten Streifen
+            "kacheln" -> stack.add(Screen.Home) // Startseite im Bearbeiten der Kacheln
+            "angeheftet" -> {
+                // Bildschirmfoto: zwei angeheftete Mails stehen oben.
+                stack.add(Screen.Mail)
+                val ids = listOfNotNull(rows.getOrNull(3)?.id, rows.getOrNull(5)?.id)
+                Core.quiet("Beispiel") { it.setPinned(ids, true) }
+                refreshNow()
+            }
+            "anhang-suche" -> { stack.add(Screen.Mail); stack.add(Screen.Attachments) }
+            "verlauf", "verlauf-offen", "chat" -> {
+                // Bildschirmfoto: eine Antwortkette in der aufgeräumten Ansicht oder als Chat.
+                chatView = view == "chat"
+                stack.add(Screen.Mail)
+                val hit = rows.firstOrNull { r -> Core.call { it.messageDetail(r.id, false, false) }.getOrNull()?.cleanDocument?.isNotEmpty() == true }
+                hit?.let { stack.add(Screen.Reader(it.id)) }
+            }
+            "pdf", "anhaenge" -> {
+                // Bildschirmfoto: eine Mail mit PDF, der Betrachter öffnet sich dann von selbst.
+                stack.add(Screen.Mail)
+                val hit = rows.firstOrNull { r -> Core.call { it.messageDetail(r.id, false, false) }.getOrNull()?.attachments?.any { a -> isPdf(a.mimeType, a.name) } == true }
+                hit?.let { stack.add(Screen.Reader(it.id)) }
+            }
+            "hint" -> {
+                // Eine Mail, in der Mail42 einen Termin erkannt hat.
+                stack.add(Screen.Mail)
+                val hit = rows.firstOrNull { r -> Core.call { it.messageDetail(r.id, false, false) }.getOrNull()?.eventHint != null }
+                hit?.let { stack.add(Screen.Reader(it.id)) }
+            }
+            "week", "day" -> { calendarMode = if (view == "week") CalendarMode.WEEK else CalendarMode.DAY; stack.add(Screen.Calendar) }
+            "reminder" -> {
+                stack.add(Screen.Calendar)
+                reminders = listOf(
+                    Reminder(
+                        eventId = 0, start = 0, title = "Wartung Brandmeldeanlage",
+                        whenLabel = "Freitag, 4. Dezember 2026, 08:00–10:00", location = "Rathaus, Technikraum",
+                        color = "#3B82F6", distance = "in 15 Minuten",
+                    ),
+                )
+            }
+            "event" -> {
+                stack.add(Screen.Calendar)
+                Core.call { it.newEvent(0L) }.onSuccess { d ->
+                    stack.add(
+                        Screen.Event(
+                            d.copy(
+                                title = "Termin beim Kunden", location = "Bad Vilbel",
+                                attendees = listOf(
+                                    de.klug.mail42.core.Attendee("Anna Schmidt", "anna@example.com", "accepted", "Zugesagt"),
+                                    de.klug.mail42.core.Attendee("", "technik@example.com", "", ""),
+                                ),
+                            ),
+                        ),
+                    )
+                }
+            }
+            "game", "spiel-boss", "spiel-wahnsinn" -> stack.add(Screen.Game)
+            "bigthought" -> stack.add(Screen.BigThought)
+            "intro" -> stack.add(Screen.Intro)
+            "account" -> stack.add(Screen.AddAccount)
+            "welcome" -> { stack.clear(); stack.add(Screen.Welcome) }
+        }
+    }
+
+    private fun startLoops() {
+        loops?.cancel()
+        loops = viewModelScope.launch {
+            // Verschickt, was fällig ist (auch „Senden rückgängig“ läuft darüber ab).
+            launch {
+                while (isActive) {
+                    delay(2000)
+                    if (accounts.isNotEmpty()) sendDue()
+                }
+            }
+            launch {
+                while (isActive) {
+                    checkReminders()
+                    delay(30_000)
+                }
+            }
+            // Holt regelmäßig neue Mails, solange die App offen ist.
+            launch {
+                if (accounts.isNotEmpty() && !options.demo) sync(manual = false)
+                while (isActive) {
+                    delay(60_000)
+                    if (accounts.isNotEmpty() && System.currentTimeMillis() - lastSync > 3 * 60_000) sync(manual = false)
+                    status = statusLine()
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- Navigation
+
+    fun go(s: Screen) {
+        if (s is Screen.Mail && stack.lastOrNull() is Screen.Mail) return
+        if (s is Screen.Mail) { filter = ListFilter.EVERYTHING; chip = null }
+        stack.add(s)
+    }
+
+    /** Im Lesefenster zur nächsten oder vorigen Mail blättern (ersetzt die offene Mail, Zurück führt zur Liste). */
+    fun showMessage(id: Long) {
+        val i = stack.indexOfLast { it is Screen.Reader }
+        if (i >= 0) stack[i] = Screen.Reader(id) else stack.add(Screen.Reader(id))
+    }
+
+    /** Eine Ansicht zurück. Liefert false, wenn es nichts mehr zurück gibt (dann schließt Android die App). */
+    fun back(): Boolean {
+        if (selecting && screen is Screen.Mail) {
+            endSelection()
+            return true
+        }
+        if (screen is Screen.Mail && search.isNotEmpty()) {
+            updateSearch("")
+            return true
+        }
+        // In der Liste: erst ein gewählter Filter zurück auf „Alle“, dann der vorige Ordner, dann die Startseite.
+        if (screen is Screen.Mail && (chip != null || filter != ListFilter.EVERYTHING)) {
+            filter = ListFilter.EVERYTHING; chip = null
+            return true
+        }
+        if (screen is Screen.Mail && mailboxHistory.isNotEmpty()) {
+            openMailbox(mailboxHistory.removeAt(mailboxHistory.lastIndex), remember = false)
+            return true
+        }
+        if (stack.size <= 1) return false
+        stack.removeAt(stack.lastIndex)
+        if (screen is Screen.Home || screen is Screen.Mail) refreshAll()
+        return true
+    }
+
+    /** Nach dem Start-Knopf direkt zu den Mails (ohne Konto bleibt es beim Willkommen). */
+    fun finishIntro() {
+        // Nach dem Startbild geht es immer zuerst auf die Startseite mit den Kacheln.
+        if (screen is Screen.Intro) stack.removeAt(stack.lastIndex)
+        if (screen !is Screen.Home && accounts.isNotEmpty()) { stack.clear(); stack.add(Screen.Home) }
+    }
+
+    /** Das Spiel hinter der 42 gibt es nur im Panik-Modus. */
+    fun openGame() {
+        if (!playful) return
+        // Der Bildschirm zerfällt beim Übergang in Pixel, die ins Spiel gesogen werden.
+        gameSnapshot = screenshot?.invoke()
+        go(Screen.Game)
+    }
+
+    /** Bild des Bildschirms vor dem Spiel (für den Pixel-Übergang). */
+    var gameSnapshot by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+
+    /** Macht ein Bild des ganzen Bildschirms (setzt die Activity). */
+    var screenshot: (() -> androidx.compose.ui.graphics.ImageBitmap?)? = null
+
+    /** Ordner, aus denen man in der Liste weitergegangen ist; Zurück führt dorthin, bevor es zur Startseite geht. */
+    private val mailboxHistory = mutableStateListOf<String>()
+
+    /** Ob Zurück in der App etwas tut (sonst schließt Android die App wie gewohnt). */
+    val canGoBack: Boolean get() = stack.size > 1 || selecting ||
+        (screen is Screen.Mail && (search.isNotEmpty() || chip != null || filter != ListFilter.EVERYTHING || mailboxHistory.isNotEmpty()))
+
+    /** Zur Startseite, ohne Umweg über alles, was dazwischen offen war. */
+    fun goHome() {
+        endSelection()
+        mailboxHistory.clear()
+        if (accounts.isEmpty()) return
+        stack.clear()
+        stack.add(Screen.Home)
+        refreshAll()
+    }
+
+    fun openMailbox(key: String, remember: Boolean = true) {
+        if (screen is Screen.Mail) {
+            if (remember && key != mailboxKey) { mailboxHistory.remove(mailboxKey); mailboxHistory.add(mailboxKey) }
+        } else mailboxHistory.clear()
+        endSelection()
+        filter = ListFilter.EVERYTHING
+        search = ""
+        mailboxKey = key
+        viewModelScope.launch {
+            mailboxTitle = Core.call { it.mailboxTitle(key) }.getOrDefault(mailboxTitle)
+            loadRows()
+        }
+        if (screen !is Screen.Mail) {
+            while (stack.size > 1 && stack.last() !is Screen.Home) stack.removeAt(stack.lastIndex)
+            stack.add(Screen.Mail)
+        }
+    }
+
+    fun toast(text: String, action: String? = null, onAction: (() -> Unit)? = null) {
+        _toasts.tryEmit(Toast(text, action, onAction))
+    }
+
+    // ---------------------------------------------------------------- Laden
+
+    suspend fun reloadSettings() {
+        Core.call { it.settings() }.onSuccess { settings = it }
+    }
+
+    fun saveSettings(s: AppSettings) {
+        settings = s
+        viewModelScope.launch { Core.quiet("Einstellungen") { it.saveSettings(s) } }
+    }
+
+    fun refreshAll() {
+        viewModelScope.launch { refreshNow() }
+    }
+
+    /** Neue Anordnung der Kacheln auf der Startseite merken und die Seite neu aufbauen. */
+    fun saveHomeLayout(items: List<de.klug.mail42.core.HomeLayoutItem>) {
+        viewModelScope.launch {
+            Core.call { it.setHomeLayout(items) }
+            Core.call { it.home(true) }.onSuccess { home = it }
+        }
+    }
+
+    suspend fun refreshNow() {
+        Core.call { it.accounts() }.onSuccess { list ->
+            accounts = list
+            for (a in list) Core.call { it.accountBrand(a.id) }.onSuccess { b -> BrandMarks.map[a.id] = b }
+        }
+        Core.call { it.sidebar() }.onSuccess { sidebar = it }
+        Core.call { it.home(true) }.onSuccess { home = it }
+        loadSuggestions()
+        loadRows()
+        status = statusLine()
+        // Was man bei offener App schon gesehen hat, meldet der Hintergrund später nicht noch einmal.
+        if (Mail42App.visible && !options.demo) Core.quiet("Meldungen") { it.mailsToNotify() }
+    }
+
+    // ---------- Big Thought schlägt vor (Startseite) ----------
+    var suggestions by mutableStateOf<List<de.klug.mail42.core.BtSuggestion>>(emptyList())
+        private set
+    var suggestionsOn by mutableStateOf(true)
+        private set
+
+    private suspend fun loadSuggestions() {
+        Core.call { e ->
+            suggestionsOn = runCatching { e.uiState("bt_suggestions") }.getOrDefault("") != "0"
+            e.bigThoughtSuggestions(3u)
+        }.onSuccess { suggestions = it }
+    }
+
+    fun changeSuggestionsOn(on: Boolean) {
+        suggestionsOn = on
+        viewModelScope.launch {
+            Core.quiet("Vorschläge") { it.setUiState("bt_suggestions", if (on) "1" else "0") }
+            loadSuggestions()
+        }
+    }
+
+    fun dismissSuggestion(key: String) {
+        suggestions = suggestions.filterNot { it.key == key }
+        viewModelScope.launch {
+            Core.quiet("Vorschlag") { it.dismissSuggestion(key) }
+            loadSuggestions()
+        }
+    }
+
+    fun actOnSuggestion(sg: de.klug.mail42.core.BtSuggestion) {
+        when (sg.kind) {
+            "termin" -> viewModelScope.launch {
+                Core.call { it.enterEventHint(sg.messageId) }
+                    .onSuccess { toast("Im Kalender eingetragen") }
+                    .onFailure { e -> toast(e.message ?: "Eintragen ging nicht") }
+                Reminders.schedule(Mail42App.app)
+                loadSuggestions()
+            }
+            "antwort" -> reply(sg.messageId, false)
+            else -> if (sg.messageId != 0L) go(Screen.Reader(sg.messageId))
+        }
+    }
+
+    private suspend fun loadRows() {
+        loadingList = true
+        val key = mailboxKey
+        val query = search.trim().ifEmpty { null }
+        Core.call { it.messages(key, query) }.onSuccess { list ->
+            if (key == mailboxKey) {
+                allRows = list
+                hidden.retainAll(list.map { it.id }.toSet())
+                selection.retainAll(list.map { it.id }.toSet())
+                loadLogos()
+                preload()
+                loadAiLines()
+            }
+        }.onFailure { toast(it.message ?: "Die Liste ließ sich nicht laden") }
+        loadingList = false
+    }
+
+    // ---------------------------------------------------------------- Vorladen
+
+    /** Fertig aufbereitete Mails (nach Id und hell/dunkel), damit sie sich ohne Warten öffnen. */
+    private val prepared = java.util.concurrent.ConcurrentHashMap<String, de.klug.mail42.core.MessageDetail>()
+    /** Ob das Lesefenster gerade dunkel ist (setzt die Oberfläche). */
+    @Volatile var readerDark = false
+    private var preloadJob: Job? = null
+
+    fun preparedDetail(id: Long, dark: Boolean): de.klug.mail42.core.MessageDetail? = prepared["$id:$dark"]
+
+    /** Ist eine Mail geöffnet oder geändert worden, gilt die vorbereitete Fassung nicht mehr. */
+    fun forgetPrepared(id: Long) {
+        prepared.remove("$id:true"); prepared.remove("$id:false")
+    }
+
+    /** Die obersten 20 Mails der Liste leise vorbereiten (Inhalt holen und aufbereiten), eine nach der anderen. */
+    private fun preload() {
+        if (options.demo && options.view.isNotEmpty()) return
+        preloadJob?.cancel()
+        preloadJob = viewModelScope.launch {
+            delay(700) // erst die Liste zeigen und ruhig scrollen lassen
+            val dark = readerDark
+            val wanted = rows.take(20).map { it.id }
+            for (id in wanted) {
+                if (!isActive) break
+                val key = "$id:$dark"
+                if (prepared.containsKey(key)) continue
+                Core.call { it.messageDetail(id, dark, false) }.onSuccess { prepared[key] = it }
+            }
+            // Nicht unbegrenzt wachsen lassen.
+            if (prepared.size > 80) prepared.keys.filter { k -> wanted.none { k.startsWith("$it:") } }.forEach { prepared.remove(it) }
+        }
+    }
+
+    // ---------------------------------------------------------------- Push
+
+    private var idleJob: Job? = null
+
+    /**
+     * Push statt Abholen, solange die App offen ist: Der Kern wartet per IMAP IDLE, bis der Server eine
+     * neue Mail meldet, dann wird nur der Posteingang leise abgeglichen (ohne Anzeige oben). Im Hintergrund
+     * übernimmt der Abgleich alle 15 Minuten; eine dauernde Verbindung dort würde den Akku leeren.
+     */
+    fun startPush() {
+        if (options.demo || idleJob?.isActive == true) return
+        watchNetwork()
+        idleJob = viewModelScope.launch {
+            var quiet = 0
+            while (isActive && Mail42App.visible) {
+                if (accounts.isEmpty()) { delay(5_000); continue }
+                val changed = Core.call { it.waitForMail(25u * 60u) }.getOrDefault(false)
+                if (!Mail42App.visible || !isActive) break
+                if (changed) {
+                    quiet = 0
+                    pushSync()
+                } else if (++quiet > 3) {
+                    delay(30_000) // Server ohne Verbindung: nicht im Kreis drehen
+                }
+            }
+        }
+    }
+
+    /** Meldet, wenn das Netz zurück ist: dann geht Wartendes sofort raus und der Eingang wird abgeglichen. */
+    private var netCallback: android.net.ConnectivityManager.NetworkCallback? = null
+
+    private fun watchNetwork() {
+        if (netCallback != null || options.demo) return
+        val cm = Mail42App.app.getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        var first = true
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                // Der erste Aufruf kommt sofort beim Anmelden, auch wenn das Netz nie weg war.
+                if (first) { first = false; return }
+                viewModelScope.launch {
+                    Core.call { it.networkBack() }.onSuccess { r -> r.sent.forEach { toast(it) } }
+                    offlineSince = 0L; offlineTold = false
+                    pushSync()
+                }
+            }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(cb); netCallback = cb }
+    }
+
+    fun stopPush() {
+        netCallback?.let { cb ->
+            runCatching { Mail42App.app.getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
+        }
+        netCallback = null
+        idleJob?.cancel()
+        idleJob = null
+        Thread { runCatching { Core.e.stopWaiting() } }.start()
+    }
+
+    private suspend fun pushSync() {
+        if (syncing) return
+        val report = Core.call { it.syncInbox() }.getOrNull() ?: return
+        lastSync = System.currentTimeMillis()
+        val n = report.newMessages.toInt()
+        if (n > 0) {
+            toast(if (n == 1) "Keine Panik. 1 neue Mail." else "Keine Panik. $n neue Mails.")
+            refreshNow()
+        }
+    }
+
+    private var searchJob: Job? = null
+
+    fun updateSearch(text: String) {
+        search = text
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            delay(250)
+            loadRows()
+        }
+    }
+
+    private fun statusLine(): String {
+        if (syncing) return "Deep Thought holt Mails ab …"
+        val label = accounts.firstOrNull { it.lastSyncLabel.isNotEmpty() }?.lastSyncLabel
+        return if (label == null) "Alles aktuell" else "Alles aktuell · $label"
+    }
+
+    // ---------------------------------------------------------------- Abgleich
+
+    /** Seit wann der Server nicht erreichbar ist (0 = alles gut) und ob das schon gesagt wurde. */
+    private var offlineSince = 0L
+    private var offlineTold = false
+
+    /**
+     * Abgleich. Ist der Server nur kurz nicht erreichbar (typisch direkt nach dem Öffnen, wenn das Netz
+     * noch aufwacht), bleibt es still: Die Mails stehen ja da, der nächste Abgleich holt es nach. Erst
+     * wenn es länger als 15 Minuten so bleibt, kommt ein Hinweis. Wer selbst abgleicht (Knopf, nach
+     * unten ziehen), erfährt es gleich. Fehler, bei denen man handeln muss (Passwort, Anmeldung), immer.
+     */
+    /** Läuft gerade der leise Abgleich der übrigen Ordner? */
+    private var restSyncing = false
+
+    fun sync(manual: Boolean = true) {
+        if (syncing) return
+        viewModelScope.launch {
+            syncing = true
+            status = statusLine()
+            // Erst nur die Posteingänge (schnell, alle Konten gleichzeitig): dafür läuft die Anzeige oben.
+            // Die übrigen Ordner, Kalender und Kontakte folgen danach leise im Hintergrund.
+            val report = Core.call { it.syncInbox() }
+            lastSync = System.currentTimeMillis()
+            syncing = false
+            if (!restSyncing) {
+                restSyncing = true
+                val told = report.getOrNull()?.errors?.isNotEmpty() == true
+                viewModelScope.launch {
+                    Core.call { it.syncAll() }.onSuccess { r -> if (!told) r.errors.firstOrNull()?.let { toast(it) } }
+                    restSyncing = false
+                    refreshNow()
+                }
+            }
+            report.onSuccess { r ->
+                val n = r.newMessages.toInt()
+                if (n > 0) toast(if (n == 1) "Keine Panik. 1 neue Mail." else "Keine Panik. $n neue Mails.")
+                r.errors.firstOrNull()?.let { toast(it) }
+                if (r.offline.isEmpty()) {
+                    offlineSince = 0L; offlineTold = false
+                } else {
+                    val now = System.currentTimeMillis()
+                    if (offlineSince == 0L) offlineSince = now
+                    val long = now - offlineSince > 15 * 60_000
+                    if (manual || (long && !offlineTold)) {
+                        offlineTold = true
+                        toast(if (long) "Der Mailserver ist seit einer Weile nicht erreichbar. Mail42 versucht es weiter." else "Gerade keine Verbindung zum Mailserver. Mail42 versucht es gleich noch einmal.")
+                    }
+                }
+            }.onFailure { if (manual) toast(it.message ?: "Abgleich fehlgeschlagen") }
+            refreshNow()
+        }
+    }
+
+    private suspend fun sendDue() {
+        Core.call { it.sendDue() }.onSuccess { r ->
+            r.sent.forEach { toast(it) }
+            r.failed.forEach { toast(it) }
+            if (r.sent.isNotEmpty()) refreshNow()
+        }
+    }
+
+    /** Beim Verlassen der App: Änderungen sofort zum Server, ohne Bedenkzeit. */
+    fun flush() {
+        Thread { runCatching { Core.e.flushChanges() } }.start()
+    }
+
+    // ---------------------------------------------------------------- Aktionen auf Mails
+
+    fun toggleSelect(id: Long) {
+        if (id in selection) {
+            selection.remove(id)
+            if (selection.isEmpty()) marking = false
+        } else selection.add(id)
+    }
+
+    fun selectAll() {
+        val ids = rows.map { it.id }
+        if (selection.size == ids.size) selection.clear() else {
+            selection.clear()
+            selection.addAll(ids)
+        }
+    }
+
+    fun delete(ids: List<Long>) = remove(ids) { e -> e.deleteMessages(ids) }
+
+    /** Nur für Bildschirmfotos: dieser Einstellungsbereich ist beim Öffnen schon aufgeklappt. */
+    var settingsOpen: String? = null
+
+    /** Mails, die gerade zu Pixelstaub zerfallen, bevor sie gelöscht werden. */
+    val dusting = androidx.compose.runtime.mutableStateListOf<Long>()
+
+    /** Löschen mit Pixelstaub (Panik-Modus): die Zeile zerfällt erst, dann ist die Mail weg. */
+    fun deleteWithDust(ids: List<Long>) {
+        if (!playful || ids.isEmpty()) { delete(ids); return }
+        endSelection()
+        dusting.addAll(ids)
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(640)
+            dusting.removeAll(ids)
+            delete(ids)
+        }
+    }
+    fun archive(ids: List<Long>) = remove(ids) { e -> e.archiveMessages(ids) }
+    fun move(ids: List<Long>, folderKey: String) = remove(ids) { e -> e.moveMessages(ids, folderKey) }
+
+    /** Gemeinsamer Ablauf: sofort ausblenden, im Kern erledigen, „Rückgängig“ anbieten, später zum Server. */
+    private fun remove(ids: List<Long>, work: (de.klug.mail42.core.MailEngine) -> MoveOutcome) {
+        if (ids.isEmpty()) return
+        hidden.addAll(ids)
+        endSelection()
+        viewModelScope.launch {
+            Core.call(work).onSuccess { outcome ->
+                toast(outcome.message, "Rückgängig") { undo(outcome.ids) }
+                schedulePush(outcome.undoSeconds.toLong())
+                refreshNow()
+            }.onFailure {
+                hidden.removeAll(ids)
+                toast(it.message ?: "Das hat nicht geklappt")
+            }
+        }
+    }
+
+    private fun undo(ids: List<Long>) {
+        viewModelScope.launch {
+            Core.call { it.undoMove(ids) }
+            hidden.removeAll(ids)
+            refreshNow()
+        }
+    }
+
+    private var pushJob: Job? = null
+
+    private fun schedulePush(seconds: Long) {
+        pushJob?.cancel()
+        pushJob = viewModelScope.launch {
+            delay((seconds + 1) * 1000)
+            Core.quiet("Zum Server") { it.pushChanges() }
+        }
+    }
+
+    fun setRead(ids: List<Long>, read: Boolean) {
+        viewModelScope.launch {
+            Core.quiet("Gelesen") { it.setReadMany(ids, read) }
+            endSelection()
+            refreshNow()
+            schedulePush(0)
+        }
+    }
+
+    fun setFlagged(ids: List<Long>, flagged: Boolean) {
+        viewModelScope.launch {
+            Core.quiet("Markiert") { it.setFlaggedMany(ids, flagged) }
+            endSelection()
+            refreshNow()
+            schedulePush(0)
+        }
+    }
+
+    /** Anheften: bleibt oben in der Liste, liegt am Server und gilt auf allen Geräten. */
+    fun setPinned(ids: List<Long>, pinned: Boolean) {
+        viewModelScope.launch {
+            Core.quiet("Angeheftet") { it.setPinned(ids, pinned) }
+            endSelection()
+            refreshNow()
+            schedulePush(0)
+        }
+    }
+
+    // ---------------------------------------------------------------- Gemeinsame Postfächer
+
+    /** Bearbeitungsstand setzen (liegt als Schlüsselwort am Server, alle im Team sehen ihn). */
+    fun setWorkState(ids: List<Long>, state: WorkState) {
+        viewModelScope.launch {
+            Core.call { it.setWorkState(ids, state) }
+                .onSuccess { if (it.isNotEmpty()) toast(it) }
+                .onFailure { toast(it.message ?: "Bearbeitungsstand ging nicht") }
+            endSelection()
+            refreshNow()
+        }
+    }
+
+    /** Kategorie an Mails setzen oder wegnehmen. */
+    fun setCategory(ids: List<Long>, name: String, on: Boolean) {
+        viewModelScope.launch {
+            Core.call { it.setCategory(ids, name, on) }
+                .onFailure { toast(it.message ?: "Kategorie ging nicht") }
+            refreshNow()
+        }
+    }
+
+    // ---------------------------------------------------------------- Schreiben
+
+    // ---------------------------------------------------------------- Kalender
+
+    /** Wird nach jeder Änderung erhöht, damit Monatsansicht und Agenda neu laden. */
+    var calendarVersion by mutableIntStateOf(0)
+        private set
+
+    fun calendarChanged() {
+        calendarVersion++
+        Reminders.scheduleSoon(Mail42App.app)
+    }
+
+    /** Kontoname im schwarzen Kopf der Mailliste: aus (nur Logo), Antippen des Logos blendet ihn ein. */
+    var showAccountName by mutableStateOf(false)
+        private set
+
+    fun toggleAccountName() {
+        showAccountName = !showAccountName
+        val v = if (showAccountName) "1" else "0"
+        viewModelScope.launch { Core.quiet("Kopf") { it.setUiState("header_name", v) } }
+    }
+
+    /** Panik-Modus (Standard) oder Seriöser Modus; gleicher Schlüssel wie auf dem Mac. */
+    var playful by mutableStateOf(true)
+        private set
+
+    fun togglePlayful() {
+        playful = !playful
+        val v = if (playful) "1" else "0"
+        viewModelScope.launch { Core.quiet("Modus") { it.setUiState("fun_mode", v) } }
+        toast(if (playful) "Panik-Modus: alles Verspielte ist an" else "Seriöser Modus: ohne Effekte")
+    }
+
+    /** Im Mailkopf auch die Adressen zeigen (Standard: nur Namen). */
+    var showAddresses by mutableStateOf(false)
+        private set
+
+    fun changeShowAddresses(on: Boolean) {
+        showAddresses = on
+        viewModelScope.launch { Core.quiet("Ansicht") { it.setUiState("header_addresses", if (on) "1" else "0") } }
+    }
+
+    /** Mailketten als Chat zeigen (Kai: ab Werk aus; UiState „chat_view“ = „1“ schaltet ein). */
+    var chatView by mutableStateOf(false)
+        private set
+
+    /** Diese Mail beim Öffnen im Original zeigen (langes Drücken auf eine Sprechblase). */
+    var openOriginal = 0L
+
+    /** Was Wischen nach rechts und links tut (Kai: selbst wählbar): archive, delete, later, pin, read. */
+    var swipeRight by mutableStateOf("archive")
+        private set
+    var swipeLeft by mutableStateOf("delete")
+        private set
+
+    /** Filter-Chips über der Liste (Kai: frei wählbar). Regeln und Zuordnung macht der Kern. */
+    var chips by mutableStateOf<List<de.klug.mail42.core.ListChip>>(emptyList())
+        private set
+
+    /** Gewählter Chip; null = „Alle“ (bzw. Fokus/Sonstige über [filter]). */
+    var chip by mutableStateOf<String?>(null)
+
+    var chipEditor by mutableStateOf(false)
+
+    /** Für markierte Mails: Dialog „In Filter aufnehmen“. */
+    var chipPicker by mutableStateOf<List<Long>?>(null)
+
+    private suspend fun chipsChanged() {
+        Core.call { it.listChips() }.onSuccess { chips = it }
+        if (chip != null && chips.none { it.id == chip && it.visible }) chip = null
+        loadRows()
+    }
+
+    fun saveChips(list: List<de.klug.mail42.core.ListChip>) {
+        chips = list
+        viewModelScope.launch { Core.call { it.saveChips(list) }.onFailure { toast(it.message ?: "Das ging nicht") }; chipsChanged() }
+    }
+
+    fun addChip(name: String, senders: List<String>, keywords: List<String>, ids: List<Long> = emptyList()) {
+        viewModelScope.launch {
+            val mails = allRows.filter { it.id in ids }.map { it.senderEmail }.distinct()
+            Core.call { e ->
+                val c = e.addChip(name, senders, keywords)
+                for (m in mails) runCatching { e.chipSender(c.id, m, true) }
+                c
+            }.onSuccess { c -> toast("Filter „${c.name}“ angelegt") }
+                .onFailure { toast(it.message ?: "Das ging nicht") }
+            endSelection()
+            chipsChanged()
+        }
+    }
+
+    /** Absender der Mails in einen Chip aufnehmen oder dort nicht mehr zeigen. */
+    fun chipSenders(chipId: String, ids: List<Long>, include: Boolean) {
+        val mails = allRows.filter { it.id in ids }.map { it.senderEmail }.filter { it.isNotBlank() }.distinct()
+        val name = chips.firstOrNull { it.id == chipId }?.name ?: ""
+        viewModelScope.launch {
+            val keys = mails.mapNotNull { m -> Core.call { it.chipSender(chipId, m, include) }.getOrNull() }.distinct()
+            if (keys.isNotEmpty()) toast(if (include) "${keys.joinToString()} kommt in „$name“" else "${keys.joinToString()} nicht mehr in „$name“")
+            endSelection()
+            chipsChanged()
+        }
+    }
+
+    /** Zeilen der Textvorschau in der Mailliste (Kai: Standard 1, wahlweise 2). */
+    var previewLines by mutableStateOf(1)
+        private set
+
+    fun changePreviewLines(n: Int) {
+        previewLines = n
+        viewModelScope.launch { Core.quiet("Vorschau") { it.setUiState("preview_lines", n.toString()) } }
+    }
+
+    /** Morgenbriefing von Big Thought (Meldung um 7:30, auf Wunsch vorgelesen). */
+    var briefing by mutableStateOf(true)
+        private set
+
+    fun changeBriefing(on: Boolean) {
+        briefing = on
+        viewModelScope.launch { Core.quiet("Briefing") { it.setUiState("briefing", if (on) "1" else "0") } }
+    }
+
+    fun changeSwipe(left: Boolean, action: String) {
+        if (left) swipeLeft = action else swipeRight = action
+        viewModelScope.launch { Core.quiet("Wischen") { it.setUiState(if (left) "swipe_left" else "swipe_right", action) } }
+    }
+
+    /** Führt eine Wisch-Aktion aus. `true`: Die Zeile verlässt die Liste (sonst springt sie zurück). */
+    fun swipe(action: String, row: MessageRow): Boolean = when (action) {
+        "delete" -> { deleteWithDust(listOf(row.id)); !playful }
+        "later" -> { snoozeTomorrow(listOf(row.id)); true }
+        "pin" -> { setPinned(listOf(row.id), !row.pinned); false }
+        "read" -> { setRead(listOf(row.id), row.unread); false }
+        else -> { archive(listOf(row.id)); true }
+    }
+
+    /** Später: Die Mail verschwindet bis morgen früh um 8 und kommt dann wieder nach oben. */
+    fun snoozeTomorrow(ids: List<Long>) {
+        val at = java.time.LocalDate.now().plusDays(1).atTime(8, 0)
+            .atZone(java.time.ZoneId.systemDefault()).toEpochSecond()
+        if (ids.isEmpty()) return
+        hidden.addAll(ids)
+        endSelection()
+        viewModelScope.launch {
+            Core.call { it.snoozeMessages(ids, at) }.onSuccess { msg ->
+                toast(msg.ifEmpty { "Bis morgen früh weggelegt." })
+                refreshNow()
+            }.onFailure {
+                hidden.removeAll(ids)
+                toast(it.message ?: "Das hat nicht geklappt")
+            }
+        }
+    }
+
+    fun changeChatView(on: Boolean) {
+        chatView = on
+        viewModelScope.launch { Core.quiet("Ansicht") { it.setUiState("chat_view", if (on) "1" else "0") } }
+    }
+
+    // ---------- Big Thought: Vollbild-Chat mit der KI ----------
+    val bigThoughtTurns = androidx.compose.runtime.mutableStateListOf<de.klug.mail42.core.AiChatTurn>()
+    var bigThinking by mutableStateOf(false)
+        private set
+    var bigThoughtError by mutableStateOf<String?>(null)
+        private set
+    /** Bild des Bildschirms vor dem Öffnen; zerfällt in Pixel und wird danach gelöscht. */
+    var bigThoughtSnapshot by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    var bigThoughtSource by mutableStateOf("")
+        private set
+    /** Was Big Thought tun möchte und erst nach „Ja“ tut (z. B. eine Mail senden): Aktion und Satz dazu. */
+    var bigThoughtAction by mutableStateOf<Pair<String, String>?>(null)
+        private set
+    var bigThoughtNote by mutableStateOf("")
+        private set
+
+    fun openBigThought(snapshot: androidx.compose.ui.graphics.ImageBitmap?) {
+        bigThoughtSnapshot = snapshot
+        bigThoughtError = null
+        go(Screen.BigThought)
+        viewModelScope.launch {
+            val st = settings
+            val setup = Core.call { it.aiSetup() }.getOrNull()
+            bigThoughtSource = when {
+                st == null || !st.aiEnabled -> "KI ist aus"
+                setup?.ready != true -> "Noch nicht eingerichtet"
+                st.aiProvider == de.klug.mail42.core.AiProvider.LOCAL -> "Eigene KI"
+                else -> "Claude"
+            }
+        }
+    }
+
+    /** „Ja“ auf die Rückfrage: erst jetzt führt Mail42 die Aktion aus. */
+    fun confirmBigThought() {
+        val (action, _) = bigThoughtAction ?: return
+        bigThoughtAction = null
+        bigThinking = true
+        viewModelScope.launch {
+            Core.call { it.aiConfirm(action) }
+                .onSuccess { bigThoughtTurns.add(de.klug.mail42.core.AiChatTurn(false, it)) }
+                .onFailure { bigThoughtError = it.message ?: "Das hat nicht geklappt." }
+            bigThinking = false
+        }
+    }
+
+    fun declineBigThought() {
+        if (bigThoughtAction == null) return
+        bigThoughtAction = null
+        bigThoughtTurns.add(de.klug.mail42.core.AiChatTurn(false, "Gut, ich lasse es. Es wurde nichts gesendet oder geändert."))
+    }
+
+    // ---------------------------------------------------------------- Stimme
+
+    /** Big Thought liest Antworten vor (UiState `bt_voice`, "1" = an). */
+    var voiceOn by mutableStateOf(false)
+        private set
+    /** Gerade spricht Big Thought (für das Lautsprecher-Zeichen). */
+    var speaking by mutableStateOf(false)
+        private set
+
+    fun changeVoiceOn(on: Boolean) {
+        voiceOn = on
+        if (!on) stopSpeaking()
+        viewModelScope.launch { Core.quiet("Stimme") { it.setUiState("bt_voice", if (on) "1" else "0") } }
+    }
+
+    fun stopSpeaking() {
+        Voice.stop()
+        speaking = false
+    }
+
+    /** Vorlesen: natürliche Stimme, wenn eingerichtet, sonst die des Geräts. `then` läuft danach. */
+    fun speakText(text: String, then: () -> Unit = {}) {
+        val ctx = Mail42App.app
+        speaking = true
+        val done = { speaking = false; then() }
+        viewModelScope.launch {
+            Core.call { it.speak(text) }
+                .onSuccess { mp3 ->
+                    if (mp3.isNotEmpty()) Voice.play(ctx, mp3) { done() }
+                    else Voice.system(ctx, Core.call { it.speakableText(text) }.getOrDefault(text)) { done() }
+                }
+                .onFailure { e ->
+                    toast(e.message ?: "Die Stimme ist gerade nicht erreichbar")
+                    Voice.system(ctx, Core.call { it.speakableText(text) }.getOrDefault(text)) { done() }
+                }
+        }
+    }
+
+    fun askBigThought(question: String) {
+        if (question.isBlank() || bigThinking) return
+        bigThoughtAction = null
+        bigThoughtNote = ""
+        bigThoughtTurns.add(de.klug.mail42.core.AiChatTurn(true, question))
+        bigThinking = true
+        bigThoughtError = null
+        val all = bigThoughtTurns.toList()
+        viewModelScope.launch {
+            Core.call { it.aiChat(all) }
+                .onSuccess {
+                    bigThoughtTurns.add(de.klug.mail42.core.AiChatTurn(false, it.text))
+                    if (voiceOn) speakText(it.text)
+                    bigThoughtSource = it.source
+                    bigThoughtNote = it.note
+                    bigThoughtAction = if (it.action.isNotEmpty()) it.action to it.actionText else null
+                }
+                .onFailure { bigThoughtError = it.message ?: "Big Thought hat gerade keine Antwort." }
+            bigThinking = false
+        }
+    }
+
+    fun clearBigThought() {
+        if (bigThinking) return
+        bigThoughtTurns.clear()
+        bigThoughtError = null
+        bigThoughtAction = null
+        bigThoughtNote = ""
+    }
+
+    /** Monat, Woche oder Tag: bleibt beim Zurückkommen erhalten. */
+    var calendarMode by mutableStateOf(CalendarMode.MONTH)
+
+    /** Ein Termin einer Serie wurde angetippt: erst fragen, ob nur dieser oder die ganze Serie gemeint ist. */
+    var seriesQuestion by mutableStateOf<CalendarEvent?>(null)
+
+    fun openEvent(ev: CalendarEvent) {
+        if (ev.series) seriesQuestion = ev else editEvent(ev.id)
+    }
+
+    fun openOccurrence(ev: CalendarEvent, whole: Boolean) {
+        seriesQuestion = null
+        viewModelScope.launch {
+            Core.call { if (whole) it.editSeries(ev.id) else it.editOccurrence(ev.id, ev.start) }
+                .onSuccess { go(Screen.Event(it)) }
+                .onFailure { toast(it.message ?: "Termin ließ sich nicht öffnen") }
+        }
+    }
+
+    /** Termin im Raster verschoben (lange drücken und ziehen). Bei einer Serie wandert nur dieser eine. */
+    fun moveEvent(ev: CalendarEvent, newStart: Long) {
+        viewModelScope.launch {
+            Core.call { it.moveEvent(ev.id, ev.start, newStart) }
+                .onSuccess { o -> if (o.message != "Gespeichert" || o.warning.isNotEmpty()) toast(listOf(o.message, o.warning).filter { it.isNotEmpty() }.joinToString(". ")) }
+                .onFailure { toast(it.message ?: "Verschieben ging nicht") }
+            calendarChanged()
+            checkReminders()
+        }
+    }
+
+    // Erinnerungen: solange die App offen ist, etwa jede halbe Minute nachsehen (wie unter Windows).
+    var reminders by mutableStateOf<List<Reminder>>(emptyList())
+        private set
+
+    fun checkReminders() {
+        if (options.view.isNotEmpty()) return // Bildschirmfotos: keine echten Erinnerungen dazwischen
+        viewModelScope.launch { Core.call { it.dueReminders() }.onSuccess { reminders = it } }
+    }
+
+    fun reminderDone(r: Reminder, againMinutes: Int) {
+        reminders = reminders.filterNot { it.eventId == r.eventId && it.start == r.start }
+        if (r.eventId == 0L) return
+        viewModelScope.launch {
+            Core.call { it.reminderDone(r.eventId, r.start, againMinutes.toUInt()) }
+            Reminders.scheduleSoon(Mail42App.app)
+            checkReminders()
+        }
+    }
+
+    /** Neuer Termin; start 0 heißt: nächste volle Stunde. */
+    fun newEvent(start: Long) {
+        viewModelScope.launch {
+            Core.call { it.newEvent(start) }.onSuccess { go(Screen.Event(it)) }
+                .onFailure { toast(it.message ?: "Neuer Termin ging nicht") }
+        }
+    }
+
+    fun editEvent(id: Long) {
+        viewModelScope.launch {
+            Core.call { it.editEvent(id) }.onSuccess { go(Screen.Event(it)) }
+                .onFailure { toast(it.message ?: "Termin ließ sich nicht öffnen") }
+        }
+    }
+
+    /** Termin aus einer Mail: Betreff als Titel, erkanntes Datum, Text als Notiz. */
+    fun eventFromMessage(id: Long) {
+        viewModelScope.launch {
+            Core.call { it.eventFromMessage(id) }.onSuccess { go(Screen.Event(it)) }
+                .onFailure { toast(it.message ?: "Termin aus Mail ging nicht") }
+        }
+    }
+
+    fun newMail(to: String = "") {
+        viewModelScope.launch {
+            val accountId = accounts.firstOrNull()?.id ?: return@launch toast("Bitte zuerst ein Konto hinzufügen")
+            Core.call { it.newDraft(accountId) }.onSuccess { d ->
+                go(Screen.Compose(if (to.isEmpty()) d else d.copy(to = to)))
+            }.onFailure { toast(it.message ?: "Neue Mail ging nicht") }
+        }
+    }
+
+    /** Wohin „Fehler melden“ schreibt (auf dem Gerät gemerkt, nicht im Code: das Repo ist öffentlich). */
+    var bugAddress by mutableStateOf("")
+        private set
+    var askBugAddress by mutableStateOf(false)
+
+    fun changeBugAddress(a: String) {
+        bugAddress = a.trim()
+        viewModelScope.launch { Core.quiet("Fehler melden") { it.setUiState("bug_address", bugAddress) } }
+    }
+
+    /** Käfer auf der Startseite: Mail an den Entwickler mit Version und Gerät, Platz für die Beschreibung. */
+    fun reportBug() {
+        val version = runCatching { Mail42App.app.packageManager.getPackageInfo(Mail42App.app.packageName, 0).versionName }.getOrNull() ?: ""
+        if (!bugAddress.contains('@')) { askBugAddress = true; return }
+        viewModelScope.launch {
+            val accountId = accounts.firstOrNull()?.id ?: return@launch toast("Bitte zuerst ein Konto hinzufügen")
+            val info = "Mail42 $version · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+            Core.call { it.newDraft(accountId) }.onSuccess { d ->
+                val text = "Was ist passiert?\n\n\nWas hast du davor gemacht?\n\n\n---\n$info\n"
+                go(Screen.Compose(d.copy(to = bugAddress, subject = "Mail42 Fehler: ", body = text + d.body)))
+            }.onFailure { toast(it.message ?: "Neue Mail ging nicht") }
+        }
+    }
+
+    fun reply(id: Long, all: Boolean) {
+        viewModelScope.launch {
+            Core.call { e ->
+                val warning = runCatching { e.replyWarning(id) }.getOrDefault("")
+                warning to e.replyDraft(id, all)
+            }.onSuccess { (warning, d) ->
+                if (warning.isNotEmpty()) toast(warning)
+                go(Screen.Compose(d))
+            }.onFailure { toast(it.message ?: "Antworten ging nicht") }
+        }
+    }
+
+    /** Antworten mit einem KI-Baustein: der Text steht schon über der Signatur. */
+    fun replyWith(id: Long, text: String) {
+        viewModelScope.launch {
+            Core.call { it.replyDraftWith(id, text) }.onSuccess { go(Screen.Compose(it)) }
+                .onFailure { toast(it.message ?: "Antworten ging nicht") }
+        }
+    }
+
+    /** Firmenlogos (BIMI) in Liste und Mailkopf, Pro-Einstellung, Standard aus. */
+    var senderLogos by mutableStateOf(false)
+        private set
+
+    /** Logo je Mail, schon fertig zum Zeichnen. */
+    var logos by mutableStateOf<Map<Long, androidx.compose.ui.graphics.ImageBitmap>>(emptyMap())
+        private set
+    private val logoBitmaps = HashMap<String, androidx.compose.ui.graphics.ImageBitmap?>()
+    private var logoJob: kotlinx.coroutines.Job? = null
+
+    fun changeSenderLogos(on: Boolean) {
+        senderLogos = on
+        viewModelScope.launch {
+            Core.quiet("Firmenlogos") { it.setUiState("sender_logos", if (on) "1" else "0") }
+            if (on) loadLogos() else logos = emptyMap()
+        }
+    }
+
+    /** Logos zu den sichtbaren Mails im Hintergrund holen und einmal je Datei entschlüsseln. */
+    private fun loadLogos(extra: List<Long> = emptyList()) {
+        if (!senderLogos) return
+        // Läuft schon eine Abfrage, danach noch einmal nachsehen statt doppelt zu fragen.
+        if (logoJob?.isActive == true) {
+            logoAgain = true
+            logoExtra = (logoExtra + extra).distinct()
+            return
+        }
+        val ids = (allRows.take(400).map { it.id } + extra + logoExtra).distinct().filter { it !in logos }
+        logoExtra = emptyList()
+        if (ids.isEmpty()) return
+        logoJob = viewModelScope.launch {
+            val found = Core.call { it.senderLogos(ids) }.getOrDefault(emptyList())
+            val decoded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                found.mapNotNull { l ->
+                    val bmp = synchronized(logoBitmaps) {
+                        logoBitmaps.getOrPut(l.path) {
+                            runCatching { android.graphics.BitmapFactory.decodeFile(l.path)?.asImageBitmap() }.getOrNull()
+                        }
+                    }
+                    bmp?.let { l.messageId to it }
+                }
+            }
+            if (decoded.isNotEmpty()) logos = logos + decoded
+            if (logoAgain) {
+                logoAgain = false
+                logoJob = null
+                loadLogos()
+            }
+        }
+    }
+    private var logoAgain = false
+    private var logoExtra: List<Long> = emptyList()
+
+    /** Für den Mailkopf: Logo dieser einen Mail nachholen, falls sie nicht in der Liste war. */
+    fun wantLogo(id: Long) {
+        if (senderLogos && id !in logos) loadLogos(listOf(id))
+    }
+
+    /** KI von sich aus fragen (Verlauf in einem Satz, Antwort-Bausteine)? Mit eigener KI an, mit Claude nur nach Wahl. */
+    var aiAuto by mutableStateOf(false)
+        private set
+
+    fun refreshAiAuto() {
+        viewModelScope.launch { aiAuto = Core.call { it.aiAuto() }.getOrDefault(false) }
+    }
+
+    fun changeAiAuto(on: Boolean) {
+        viewModelScope.launch {
+            Core.quiet("KI") { it.setUiState("ai_auto", if (on) "1" else "0") }
+            aiAuto = Core.call { it.aiAuto() }.getOrDefault(false)
+            if (on && !aiAuto) toast("Erst die KI einrichten, dann geht das automatisch")
+        }
+    }
+
+    /** Mailliste mit KI vereinfacht (Kai): statt der Vorschau eine kurze Einordnung. In Pro abschaltbar. */
+    var aiList by mutableStateOf(true)
+        private set
+    val aiLines = androidx.compose.runtime.mutableStateMapOf<Long, String>()
+    private var aiLinesJob: kotlinx.coroutines.Job? = null
+
+    fun changeAiList(on: Boolean) {
+        aiList = on
+        viewModelScope.launch { Core.quiet("KI") { it.setUiState("ai_list", if (on) "1" else "0") } }
+        if (on) loadAiLines()
+    }
+
+    /** Gemerkte KI-Zeilen sofort, fehlende für die obersten Mails im Hintergrund (je 20 in einem Aufruf). */
+    private fun loadAiLines() {
+        if (!aiList || settings?.aiEnabled != true) return
+        aiLinesJob?.cancel()
+        val ids = allRows.take(300).map { it.id }
+        aiLinesJob = viewModelScope.launch {
+            Core.call { it.aiListLines(ids, false) }.onSuccess { l -> l.forEach { aiLines[it.id] = it.text } }
+            val missing = ids.take(60).filter { it !in aiLines }
+            for (batch in missing.chunked(20)) {
+                val got = Core.call { it.aiListLines(batch, true) }.getOrNull() ?: break
+                got.forEach { aiLines[it.id] = it.text }
+                if (got.isEmpty()) break
+            }
+        }
+    }
+
+    /** Mails beim Öffnen von der KI aufbereitet zeigen (Kai, in Pro abschaltbar; „Original“ zeigt sie unverändert). */
+    var aiTidy by mutableStateOf(true)
+        private set
+
+    fun changeAiTidy(on: Boolean) {
+        aiTidy = on
+        viewModelScope.launch { Core.quiet("KI") { it.setUiState("ai_tidy", if (on) "1" else "0") } }
+    }
+
+    fun forward(id: Long) {
+        viewModelScope.launch {
+            Core.call { it.forwardDraft(id) }.onSuccess { go(Screen.Compose(it)) }
+                .onFailure { toast(it.message ?: "Weiterleiten ging nicht") }
+        }
+    }
+
+    fun editDraft(id: Long) {
+        viewModelScope.launch {
+            Core.call { it.editDraft(id) }.onSuccess { d ->
+                if (screen is Screen.Reader) stack.removeAt(stack.lastIndex)
+                go(Screen.Compose(d))
+            }.onFailure { toast(it.message ?: "Der Entwurf ließ sich nicht öffnen") }
+        }
+    }
+
+    /** Senden mit Bedenkzeit: Die Mail wartet kurz im Postausgang und lässt sich zurückholen. */
+    fun send(draft: Draft) {
+        viewModelScope.launch {
+            Core.call { it.sendWithUndo(draft) }.onSuccess { entry ->
+                closeCompose()
+                if (entry.undo) {
+                    toast("Wird gesendet …", "Rückgängig") {
+                        viewModelScope.launch {
+                            Core.call { it.cancelOutbox(entry.id) }.onSuccess { go(Screen.Compose(it)) }
+                                .onFailure { toast(it.message ?: "Die Mail ist schon unterwegs") }
+                        }
+                    }
+                } else {
+                    toast(entry.error.ifEmpty { "Gesendet" })
+                }
+            }.onFailure { toast(it.message ?: "Senden ging nicht") }
+        }
+    }
+
+    fun saveDraft(draft: Draft) {
+        viewModelScope.launch {
+            Core.call { it.saveDraft(draft) }.onSuccess { toast("Als Entwurf gespeichert") }
+                .onFailure { toast(it.message ?: "Entwurf ließ sich nicht speichern") }
+            refreshNow()
+        }
+    }
+
+    fun closeCompose() {
+        if (screen is Screen.Compose) stack.removeAt(stack.lastIndex)
+    }
+
+    // ---------------------------------------------------------------- Konten
+
+    fun addDemo() {
+        viewModelScope.launch {
+            Core.call { it.addDemoAccount() }
+            refreshNow()
+            stack.clear()
+            stack.add(Screen.Home)
+            startLoops()
+        }
+    }
+
+    fun accountAdded() {
+        viewModelScope.launch {
+            refreshNow()
+            stack.clear()
+            stack.add(Screen.Home)
+            startLoops()
+            sync()
+        }
+    }
+
+    fun removeAccount(id: Long) {
+        viewModelScope.launch {
+            Core.call { it.removeAccount(id) }.onFailure { toast(it.message ?: "Entfernen ging nicht") }
+            refreshNow()
+            if (accounts.isEmpty()) {
+                stack.clear()
+                stack.add(Screen.Welcome)
+            }
+        }
+    }
+}
+
+/** Hinterlegtes Anbieterzeichen je Konto ("google", "microsoft", "strato", "klug" oder leer), aus dem Kern. */
+object BrandMarks {
+    val map = androidx.compose.runtime.mutableStateMapOf<Long, String>()
+}

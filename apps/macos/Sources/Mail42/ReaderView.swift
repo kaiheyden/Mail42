@@ -1,0 +1,553 @@
+import AppKit
+import SwiftUI
+import WebKit
+
+/// Lesebereich: Werkzeugleiste, Kopf mit Absender, Anhänge, Warnungen und die Mail selbst.
+/// Die Werkzeugleiste gilt für die geöffnete Mail oder für alle ausgewählten.
+struct ReaderView: View {
+    @ObservedObject var model: ReaderModel
+    let palette: Palette
+    let inWindow: Bool
+    let moveTargets: [SidebarItem]
+    @EnvironmentObject var app: AppModel
+
+    var body: some View {
+        let p = palette
+        VStack(spacing: 0) {
+            if model.mode != .empty {
+                toolbar(p)
+                Rectangle().fill(p.separator).frame(height: 1)
+            }
+            switch model.mode {
+            case .empty:
+                VStack(spacing: 10) {
+                    Image(systemName: "envelope").font(.system(size: 40, weight: .light)).foregroundColor(p.textTertiary)
+                    Text("Keine Nachricht ausgewählt").font(Fonts.ui(14)).foregroundColor(p.textTertiary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .multi:
+                VStack(spacing: 8) {
+                    Image(systemName: "square.stack").font(.system(size: 40, weight: .light)).foregroundColor(p.textTertiary)
+                    Text("\(model.multiCount) Mails ausgewählt").font(Fonts.ui(18, .semibold)).foregroundColor(p.textPrimary)
+                    Text("Die Knöpfe oben gelten für alle ausgewählten Mails.").font(Fonts.ui(13)).foregroundColor(p.textSecondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .message:
+                message(p)
+                    .id(model.shownId)
+                    .transition(.opacity.animation(.easeOut(duration: 0.14)))
+            }
+        }
+        .background(p.background)
+    }
+
+    // ---------- Werkzeugleiste ----------
+
+    private func toolbar(_ p: Palette) -> some View {
+        GeometryReader { geo in
+            // Wird es eng, zeigen die Knöpfe nur noch ihr Symbol.
+            let labels = geo.size.width > (model.mode == .message ? 900 : 640)
+            HStack(spacing: 2) {
+                if model.mode == .message {
+                    ToolButton(icon: "arrowshape.turn.up.left", label: "Antworten", showLabel: labels, tip: "Antworten (⌘R)", palette: p) { model.onAction?("reply") }
+                    ToolButton(icon: "arrowshape.turn.up.left.2", label: "Allen antworten", showLabel: labels, tip: "Allen antworten (⇧⌘R)", palette: p) { model.onAction?("reply-all") }
+                    ToolButton(icon: "arrowshape.turn.up.right", label: "Weiterleiten", showLabel: labels, tip: "Weiterleiten (⇧⌘F)", palette: p) { model.onAction?("forward") }
+                    divider(p)
+                }
+                ToolButton(icon: "archivebox", label: "Archivieren", showLabel: labels, tip: "Archivieren (⌃⌘A)", palette: p) { model.onAction?("archive") }
+                ToolButton(icon: "trash", label: "Löschen", showLabel: labels, tip: "Löschen (⌫)", palette: p) { model.onAction?("delete") }
+                if !moveTargets.isEmpty {
+                    Menu {
+                        ForEach(moveTargets, id: \.key) { t in
+                            Button(String(repeating: "    ", count: Int(t.depth)) + t.title) { model.onAction?("move:" + t.key) }
+                        }
+                    } label: {
+                        ToolLabel(icon: "folder", label: "Verschieben", showLabel: labels, palette: p)
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .help("In einen Ordner verschieben")
+                }
+                divider(p)
+                ToolButton(icon: model.unread ? "envelope.open" : "envelope.badge", label: model.unread ? "Gelesen" : "Ungelesen", showLabel: labels,
+                           tip: model.unread ? "Als gelesen markieren (⇧⌘U)" : "Als ungelesen markieren (⇧⌘U)", palette: p) { model.onAction?("toggle-read") }
+                ToolButton(icon: model.flagged ? "flag.fill" : "flag", label: model.flagged ? "Markiert" : "Markieren", showLabel: labels,
+                           tip: model.flagged ? "Markierung entfernen (⇧⌘L)" : "Markieren (⇧⌘L)", palette: p,
+                           iconColor: model.flagged ? p.flag : nil) { model.onAction?("toggle-flag") }
+                if model.mode == .message {
+                    ToolButton(icon: "calendar.badge.plus", label: "Termin", showLabel: labels,
+                               tip: "Aus dieser Mail einen Termin machen (das Datum im Text wird erkannt)", palette: p) { Task { await model.eventFromMessage() } }
+                    ToolButton(icon: "doc.badge.plus", label: "Auftrag", showLabel: labels,
+                               tip: "Aus dieser Mail einen Auftrag machen (für den Leitstand oder ES Office)", palette: p) { Task { await model.orderFromMessage() } }
+                    ToolButton(icon: "printer", label: "Drucken", showLabel: labels, tip: "Drucken (⌘P)", palette: p) { Task { await model.print() } }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 48)
+        }
+        .frame(height: 48)
+    }
+
+    private func divider(_ p: Palette) -> some View {
+        Rectangle().fill(p.separator).frame(width: 1, height: 20).padding(.horizontal, 8)
+    }
+
+    // ---------- Die Mail ----------
+
+    @ViewBuilder
+    private func message(_ p: Palette) -> some View {
+        if let d = model.detail {
+            VStack(alignment: .leading, spacing: 0) {
+                // Kopf: Betreff, Absender, Empfänger, Datum
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(d.subject).font(Fonts.ui(24, .semibold)).foregroundColor(p.textPrimary)
+                        .lineSpacing(6).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .top, spacing: 12) {
+                        ZStack {
+                            Circle().fill(Color(hex: d.avatarColor))
+                            Text(d.initials).font(Fonts.ui(14, .semibold)).foregroundColor(.white)
+                        }
+                        .frame(width: 40, height: 40)
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(alignment: .lastTextBaseline, spacing: 6) {
+                                Text(d.sender).font(Fonts.ui(CGFloat(app.lightTheme.typography.body), .semibold)).foregroundColor(p.textPrimary)
+                                    .textSelection(.enabled)
+                                if d.sender != d.senderEmail {
+                                    Text("<\(d.senderEmail)>").font(Fonts.ui(12.5)).foregroundColor(p.textSecondary).lineLimit(1)
+                                        .textSelection(.enabled)
+                                }
+                            }
+                            Text(recipients(d)).font(Fonts.ui(12.5)).foregroundColor(p.textSecondary)
+                                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(minHeight: 40)
+                    }
+                }
+                .frame(maxWidth: 760, alignment: .leading)
+                .padding(EdgeInsets(top: 28, leading: 48, bottom: 14, trailing: 48))
+
+                if !d.attachments.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(Array(d.attachments.enumerated()), id: \.offset) { i, a in
+                                AttachmentChip(attachment: a, palette: p,
+                                               open: { Task { await model.openAttachment(i) } },
+                                               save: { Task { await model.saveAttachment(i) } })
+                            }
+                        }
+                        .padding(.bottom, 4)
+                    }
+                    .padding(.horizontal, 48).padding(.bottom, 12)
+                }
+
+                if let invite = d.invitation {
+                    InvitationCard(invite: invite, model: model, palette: p)
+                        .frame(maxWidth: 760, alignment: .leading)
+                        .padding(.horizontal, 48).padding(.bottom, 12)
+                }
+
+                if let hint = d.eventHint {
+                    EventHintBar(hint: hint, messageId: d.id, model: model, palette: p)
+                        .frame(maxWidth: 760, alignment: .leading)
+                        .padding(.horizontal, 48).padding(.bottom, 12)
+                }
+
+                notices(d, p).padding(.horizontal, 48).padding(.bottom, 10)
+
+                MailWebView(html: d.htmlDocument, background: NSColor(hex: p.raw.background))
+                    .padding(.leading, 20)
+            }
+        } else if let error = model.error {
+            Text(error).font(Fonts.ui(13)).foregroundColor(p.danger).padding(48)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        } else {
+            Color.clear
+        }
+    }
+
+    private func recipients(_ d: MessageDetail) -> String {
+        let to = d.to.isEmpty ? "" : "An: " + d.to.joined(separator: ", ")
+        let cc = d.cc.isEmpty ? "" : "   Kopie: " + d.cc.joined(separator: ", ")
+        return to + cc + (to.isEmpty && cc.isEmpty ? "" : " · ") + d.dateLong
+    }
+
+    /// Warnungen vor Täuschung und der Hinweis zu Bildern aus dem Internet.
+    @ViewBuilder
+    private func notices(_ d: MessageDetail, _ p: Palette) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(d.warnings, id: \.self) { warning in
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle").font(.system(size: 14)).foregroundColor(p.danger).padding(.top, 1)
+                    Text(warning).font(Fonts.ui(13)).foregroundColor(p.textPrimary).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(EdgeInsets(top: 9, leading: 12, bottom: 10, trailing: 12))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: p.raw.danger, alpha: 26.0 / 255)))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(hex: p.raw.danger, alpha: 90.0 / 255)))
+            }
+            // Bilder: gesperrt (mit Angebot zum Laden) oder geladen, weil dem Absender vertraut wird.
+            let blocked = d.remoteContentBlocked
+            if blocked || (d.remoteContentLoaded && d.senderTrusted) {
+                HStack(spacing: 8) {
+                    Image(systemName: "shield").font(.system(size: 11)).foregroundColor(p.textTertiary)
+                    Text(blocked ? "Bilder aus dem Internet wurden zu deinem Schutz nicht geladen." : "Bilder dieses Absenders werden immer geladen.")
+                        .font(Fonts.ui(12)).foregroundColor(p.textTertiary)
+                    if blocked {
+                        LinkButton(title: "Einmal laden", palette: p) { Task { await model.load(withImages: true) } }
+                            .help("Lädt die Bilder dieser Mail. Der Absender kann dadurch sehen, dass du sie geöffnet hast.")
+                    }
+                    LinkButton(title: blocked ? "Von diesem Absender immer laden" : "Nicht mehr automatisch laden", palette: p) {
+                        Task { await model.trustImages() }
+                    }
+                }
+            }
+            // Newsletter: abbestellen mit einem Klick (nutzt nur die Angaben des Absenders in den Kopfzeilen).
+            let way = d.unsubscribe
+            if way != UnsubscribeWay.none {
+                HStack(spacing: 8) {
+                    Image(systemName: "newspaper").font(.system(size: 11)).foregroundColor(p.textTertiary)
+                    Text(way == .done ? "Von diesem Newsletter hast du dich abgemeldet." : "Das ist ein Newsletter.")
+                        .font(Fonts.ui(12)).foregroundColor(p.textTertiary)
+                    if way == .oneClick || way == .mail || way == .web {
+                        LinkButton(title: "Abmelden", palette: p) { Task { await model.unsubscribe() } }
+                            .disabled(model.unsubscribing)
+                            .help(way == .oneClick ? "Meldet dich direkt beim Absender ab."
+                                  : way == .mail ? "Schickt dem Absender in deinem Namen eine Abmelde-Mail."
+                                  : "Öffnet die Abmeldeseite des Absenders im Browser.")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Die Karte für eine Termineinladung: was, wann, wo, von wem, und die Antwort mit einem Klick.
+private struct InvitationCard: View {
+    let invite: Invitation
+    @ObservedObject var model: ReaderModel
+    let palette: Palette
+
+    var body: some View {
+        let p = palette
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: "calendar").font(.system(size: 18)).foregroundColor(p.accent)
+                .frame(width: 40, height: 40)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: p.raw.accent, alpha: 30.0 / 255)))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(invite.title).font(Fonts.ui(15, .semibold)).foregroundColor(p.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(invite.repeatLabel.isEmpty ? invite.whenLabel : "\(invite.whenLabel) · \(invite.repeatLabel)")
+                    .font(Fonts.ui(13)).foregroundColor(p.textPrimary).fixedSize(horizontal: false, vertical: true)
+                let place = [invite.location, invite.organizer.isEmpty ? "" : "Einladung von \(invite.organizer)"].filter { !$0.isEmpty }
+                if !place.isEmpty {
+                    Text(place.joined(separator: " · ")).font(Fonts.ui(12.5)).foregroundColor(p.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !invite.conflicts.isEmpty {
+                    Text("Zur selben Zeit: " + invite.conflicts.joined(separator: ", ")).font(Fonts.ui(12.5)).foregroundColor(p.danger)
+                        .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
+                }
+                if !invite.statusText.isEmpty {
+                    Text(invite.statusText).font(Fonts.ui(12.5, .semibold)).foregroundColor(p.textPrimary).padding(.top, 4)
+                }
+                if invite.canAnswer || invite.canRemove || invite.eventId != 0 {
+                    HStack(spacing: 8) {
+                        if invite.canAnswer {
+                            answer("Zusagen", .accept, chosen: invite.myStatus == "accepted", p)
+                            answer("Vielleicht", .tentative, chosen: invite.myStatus == "tentative", p)
+                            answer("Absagen", .decline, chosen: invite.myStatus == "declined", p)
+                        }
+                        if invite.canRemove { answer("Aus dem Kalender entfernen", .remove, chosen: false, p) }
+                        if invite.eventId != 0 {
+                            LinkButton(title: "Im Kalender zeigen", palette: p) { AppModel.shared.navigate("calendar") }
+                        }
+                    }
+                    .padding(.top, 8)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
+        .background(RoundedRectangle(cornerRadius: 12).fill(p.surface))
+    }
+
+    private func answer(_ label: String, _ value: InviteAnswer, chosen: Bool, _ p: Palette) -> some View {
+        Button { Task { await model.answerInvitation(value) } } label: {
+            Text(label).font(Fonts.ui(13, chosen ? .semibold : .regular))
+                .foregroundColor(chosen ? p.list : p.textPrimary)
+                .padding(.horizontal, 14).frame(height: 30)
+                .background(Capsule().fill(chosen ? p.textPrimary : p.list))
+                .overlay(Capsule().stroke(chosen ? Color.clear : p.separator))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(model.answering)
+    }
+}
+
+/// Die Mail handelt von einem Termin: eine schmale Leiste fragt, ob er in den Kalender soll (wie unter Windows).
+/// Links, wann er wäre und ob da schon etwas steht; rechts „Eintragen“, „Anpassen“ und ein Kreuz.
+/// Ist er eingetragen, bleibt nur ein ruhiger Hinweis mit „Öffnen“.
+struct EventHintBar: View {
+    let hint: EventHint
+    let messageId: Int64
+    @ObservedObject var model: ReaderModel
+    let palette: Palette
+    @State private var busy = false
+
+    var body: some View {
+        let p = palette
+        HStack(spacing: 11) {
+            Image(systemName: hint.entered ? "checkmark" : "calendar.badge.plus")
+                .font(.system(size: 14))
+                .foregroundColor(hint.entered ? p.textSecondary : p.accent)
+            VStack(alignment: .leading, spacing: 1) {
+                (Text(hint.entered ? hint.headline : hint.whenLabel).font(Fonts.ui(13, .semibold)).foregroundColor(p.textPrimary)
+                 + Text("  ·  " + (hint.entered ? hint.whenLabel : hint.headline)).font(Fonts.ui(13)).foregroundColor(p.textSecondary))
+                    .lineLimit(1).truncationMode(.tail)
+                if !hint.entered {
+                    let conflict = !hint.conflict.isEmpty
+                    Text(conflict ? hint.conflict : "„\(hint.quote)“")
+                        .font(Fonts.ui(12)).foregroundColor(conflict ? p.danger : p.textTertiary)
+                        .lineLimit(1).truncationMode(.tail)
+                        .help(hint.quote.isEmpty ? "" : "„\(hint.quote)“")
+                }
+            }
+            Spacer(minLength: 8)
+            if hint.entered {
+                pill("Öffnen", strong: false) { await open() }
+            } else {
+                pill("Eintragen", strong: true) { await enter() }
+                pill("Anpassen", strong: false) { await adjust() }
+                    .help("Vor dem Eintragen Zeit, Titel oder Ort ändern")
+                Button { run { await dismiss() } } label: {
+                    Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundColor(p.textSecondary)
+                        .frame(width: 28, height: 28).contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(busy)
+                .help("Nicht eintragen und bei dieser Mail nicht mehr fragen")
+                .accessibilityLabel("Nicht eintragen")
+            }
+        }
+        .padding(EdgeInsets(top: 9, leading: 14, bottom: 9, trailing: 8))
+        .background(RoundedRectangle(cornerRadius: 10).fill(p.surface))
+    }
+
+    private func pill(_ label: String, strong: Bool, _ work: @escaping () async -> Void) -> some View {
+        let p = palette
+        return Button { run(work) } label: {
+            Text(label).font(Fonts.ui(12.5, strong ? .semibold : .regular))
+                .foregroundColor(strong ? p.list : p.textPrimary)
+                .padding(.horizontal, 13).frame(height: 28)
+                .background(Capsule().fill(strong ? p.textPrimary : p.list))
+                .overlay(Capsule().stroke(strong ? Color.clear : p.separator))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(busy)
+    }
+
+    /// Kein doppelter Termin durch Doppelklick: solange etwas läuft, sind die Knöpfe aus.
+    private func run(_ work: @escaping () async -> Void) {
+        guard !busy else { return }
+        busy = true
+        Task {
+            await work()
+            busy = false
+        }
+    }
+
+    private func enter() async {
+        let id = messageId
+        do {
+            _ = try await AppCore.run { try $0.enterEventHint(messageId: id) }
+            AppModel.shared.calendarVersion += 1
+            await model.reload()
+            await AppModel.shared.checkReminders()
+        } catch {
+            Log.write("Termin eintragen: \(error.text)")
+            AppModel.shared.showMessage(error.text)
+        }
+    }
+
+    private func adjust() async {
+        let id = messageId
+        let reader = model
+        // Erst nach dem Speichern im Termin-Dialog verschwindet die Frage. Abbrechen lässt sie stehen.
+        AppModel.shared.onEventSaved = {
+            _ = await AppCore.quiet("Terminfrage ausblenden") { try $0.dismissEventHint(messageId: id) }
+            await reader.reload()
+            AppModel.shared.showToast("Termin im Kalender eingetragen")
+        }
+        AppModel.shared.sheet = .event(hint.draft)
+    }
+
+    private func open() async {
+        await AppModel.shared.editEvent(hint.eventId)
+        // Der Termin kann danach anders liegen oder gelöscht sein: beim Schließen neu nachsehen.
+        let reader = model
+        AppModel.shared.onEventSaved = { await reader.reload() }
+    }
+
+    private func dismiss() async {
+        let id = messageId
+        _ = await AppCore.quiet("Terminfrage ausblenden") { try $0.dismissEventHint(messageId: id) }
+        await model.reload()
+    }
+}
+
+struct LinkButton: View {
+    let title: String
+    let palette: Palette
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(Fonts.ui(12)).foregroundColor(hover ? palette.textPrimary : palette.link)
+                .padding(EdgeInsets(top: 1, leading: 6, bottom: 2, trailing: 6))
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+    }
+}
+
+/// Anhang: Klick öffnet (PDF im eingebauten Betrachter), der Pfeil daneben bietet „Sichern unter“.
+struct AttachmentChip: View {
+    let attachment: Attachment
+    let palette: Palette
+    let open: () -> Void
+    let save: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        let p = palette
+        let pdf = ReaderModel.isPdf(attachment)
+        HStack(spacing: 0) {
+            Button(action: open) {
+                HStack(spacing: 10) {
+                    Image(systemName: pdf ? "doc.richtext" : "doc").font(.system(size: 18)).foregroundColor(p.textSecondary)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(attachment.name).font(Fonts.ui(13, .semibold)).foregroundColor(p.textPrimary).lineLimit(1)
+                            .frame(maxWidth: 260, alignment: .leading)
+                        Text(attachment.sizeLabel).font(Fonts.ui(12)).foregroundColor(p.textSecondary)
+                    }
+                }
+                .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(pdf ? "Klick: ansehen. Pfeil: sichern." : "Klick: öffnen. Pfeil: sichern.")
+            Rectangle().fill(p.separator).frame(width: 1).padding(.vertical, 6)
+            Menu {
+                Button(pdf ? "In Mail42 ansehen" : "Öffnen", action: open)
+                Button("Sichern unter …", action: save)
+            } label: {
+                Image(systemName: "chevron.down").font(.system(size: 10)).foregroundColor(p.textSecondary)
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .frame(width: 34)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .background(RoundedRectangle(cornerRadius: 10).fill(hover ? p.surface : p.background))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(p.separator))
+        .onHover { hover = $0 }
+        .accessibilityLabel("Anhang \(attachment.name)")
+    }
+}
+
+/// Knopf der Werkzeugleiste: Symbol und Beschriftung.
+struct ToolButton: View {
+    let icon: String
+    let label: String
+    let showLabel: Bool
+    let tip: String
+    let palette: Palette
+    var iconColor: Color?
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            ToolLabel(icon: icon, label: label, showLabel: showLabel, palette: palette, iconColor: iconColor)
+                .background(RoundedRectangle(cornerRadius: 6).fill(hover ? palette.hover : Color.clear))
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help(tip)
+        .accessibilityLabel(label)
+    }
+}
+
+struct ToolLabel: View {
+    let icon: String
+    let label: String
+    let showLabel: Bool
+    let palette: Palette
+    var iconColor: Color?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).font(.system(size: 13)).foregroundColor(iconColor ?? palette.textSecondary)
+            if showLabel {
+                Text(label).font(Fonts.ui(12.5)).foregroundColor(palette.textSecondary).lineLimit(1)
+            }
+        }
+        .padding(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 10))
+        .frame(height: 32)
+        .contentShape(Rectangle())
+    }
+}
+
+/// Die Mail selbst: eingebetteter Browser ohne Skripte. Links öffnen im Standardbrowser, nie im Lesebereich.
+/// Das HTML kommt fertig aus dem Kern, mit Sicherheitsregeln (keine Inhalte aus dem Internet) und Dunkelmodus.
+struct MailWebView: NSViewRepresentable {
+    let html: String
+    let background: NSColor
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.defaultWebpagePreferences.allowsContentJavaScript = false
+        config.websiteDataStore = .nonPersistent()
+        let view = WKWebView(frame: .zero, configuration: config)
+        view.navigationDelegate = context.coordinator
+        view.uiDelegate = context.coordinator
+        view.setValue(false, forKey: "drawsBackground")
+        view.underPageBackgroundColor = background
+        view.allowsMagnification = true
+        return view
+    }
+
+    func updateNSView(_ view: WKWebView, context: Context) {
+        view.underPageBackgroundColor = background
+        if context.coordinator.html != html {
+            context.coordinator.html = html
+            view.loadHTMLString(html, baseURL: nil)
+        }
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+        var html = ""
+
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            // Nur das eigene Dokument darf hier laden. Ein Klick auf einen Link öffnet den Browser.
+            if action.navigationType == .linkActivated, let url = action.request.url {
+                if ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased() ?? "") { NSWorkspace.shared.open(url) }
+                decisionHandler(.cancel)
+                return
+            }
+            let scheme = action.request.url?.scheme?.lowercased() ?? "about"
+            decisionHandler(scheme == "about" || scheme == "data" ? .allow : .cancel)
+        }
+
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if let url = action.request.url, ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") {
+                NSWorkspace.shared.open(url)
+            }
+            return nil
+        }
+    }
+}

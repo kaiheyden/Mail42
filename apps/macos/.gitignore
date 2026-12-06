@@ -1,0 +1,6 @@
+# Erzeugte Swift-Brücke und Bauordner (werden bei jedem Bauen frisch erstellt)
+/.build/
+/dist/
+/Sources/Mail42/Generated/
+/Sources/Mail42CoreFFI/Mail42CoreFFI.h
+/tools/uniffi-bindgen/target/

@@ -1,0 +1,1230 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+
+package de.klug.mail42
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.unit.Dp
+import de.klug.mail42.core.Account
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextOverflow
+import de.klug.mail42.core.Density
+import de.klug.mail42.core.FontScale
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.DriveFileMove
+import androidx.compose.material.icons.automirrored.outlined.Reply
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Drafts
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.HourglassEmpty
+import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.MarkEmailRead
+import androidx.compose.material.icons.outlined.MarkEmailUnread
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.Report
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Snooze
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.FilterListOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.draw.alpha
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import de.klug.mail42.core.MessageRow
+import de.klug.mail42.core.SidebarIcon
+import de.klug.mail42.core.SidebarItem
+import kotlinx.coroutines.launch
+
+fun sidebarIcon(icon: SidebarIcon): ImageVector = when (icon) {
+    SidebarIcon.HOME -> Icons.Outlined.Home
+    SidebarIcon.INBOX -> Icons.Outlined.Inbox
+    SidebarIcon.FLAGGED -> Icons.Outlined.Flag
+    SidebarIcon.UNREAD -> Icons.Outlined.MarkEmailUnread
+    SidebarIcon.SENT -> Icons.AutoMirrored.Outlined.Send
+    SidebarIcon.DRAFTS -> Icons.Outlined.Drafts
+    SidebarIcon.ARCHIVE -> Icons.Outlined.Archive
+    SidebarIcon.TRASH -> Icons.Outlined.Delete
+    SidebarIcon.JUNK -> Icons.Outlined.Report
+    SidebarIcon.FOLDER -> Icons.Outlined.Folder
+    SidebarIcon.ACCOUNT -> Icons.Outlined.Inbox
+    SidebarIcon.WAITING -> Icons.Outlined.HourglassEmpty
+    SidebarIcon.CATEGORY -> Icons.Outlined.Category
+    SidebarIcon.ATTACHMENT -> Icons.Outlined.AttachFile
+    SidebarIcon.SCHEDULED -> Icons.Outlined.Schedule
+    SidebarIcon.CALENDAR -> Icons.Outlined.CalendarMonth
+    SidebarIcon.CONTACTS -> Icons.Outlined.People
+}
+
+/** Die Mailliste: Wischen nach rechts archiviert, nach links löscht, langes Drücken wählt aus. */
+@Composable
+fun MailListScreen(model: AppModel) {
+    val p = P
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    LaunchedEffect(Unit) { if (model.options.view == "drawer") drawer.open() }
+    val scope = rememberCoroutineScope()
+    var moving by remember { mutableStateOf<List<Long>?>(null) }
+    // Zurück schließt zuerst die offene Ordnerleiste.
+    BackHandler(drawer.isOpen || drawer.targetValue == DrawerValue.Open) { scope.launch { drawer.close() } }
+
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        gesturesEnabled = !model.selecting,
+        drawerContent = {
+            // Die aufgeklappte Ordnerliste ist immer OLED-schwarz, auch im hellen Aussehen (Kai).
+            val fs = model.settings?.fontScale ?: FontScale.MEDIUM
+            val oled = remember(fs) { Palette.from(Core.e.theme(true), fs).let { it.copy(page = Color.Black, background = Color.Black, list = Color.Black) } }
+            androidx.compose.runtime.CompositionLocalProvider(LocalPalette provides oled) {
+            ModalDrawerSheet(drawerContainerColor = Color.Black, drawerContentColor = oled.text, modifier = Modifier.width(300.dp)) {
+                Sidebar(model, open = drawer.targetValue == DrawerValue.Open) { key ->
+                    scope.launch { drawer.close() }
+                    when (key) {
+                        "home" -> model.goHome()
+                        "settings" -> model.go(Screen.Settings)
+                        "calendar" -> model.go(Screen.Calendar)
+                        else -> model.openMailbox(key)
+                    }
+                }
+            }
+            }
+        },
+    ) {
+      var accountSheet by remember { mutableStateOf(model.options.view == "kopf-offen") }
+      Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(p.list)) {
+            if (model.selecting) {
+                SelectionBar(model, onMove = { moving = model.selection.toList() }, onTeam = { model.teamDialog = model.selection.toList() })
+            } else {
+                ListBar(model, onMenu = { accountSheet = true })
+            }
+            // Die Liste verschwindet sauber an der runden weißen Kante unter dem schwarzen Streifen.
+            Box(
+                Modifier.weight(1f).background(if (model.selecting) p.list else Color.Black)
+                    .clip(RoundedCornerShape(topStart = if (model.selecting) 0.dp else p.tileRadius, topEnd = if (model.selecting) 0.dp else p.tileRadius))
+                    .background(p.list),
+            ) {
+                PullToRefreshBox(isRefreshing = model.syncing, onRefresh = { model.sync() }, modifier = Modifier.fillMaxSize()) {
+                    val rows = model.rows
+                    if (rows.isEmpty() && !model.loadingList && !model.syncing) {
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        if (!model.selecting) ListControls(model, onFolders = { scope.launch { drawer.open() } }) else FilterRow(model)
+                        Column(
+                            Modifier.fillMaxWidth().padding(32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Spacer(Modifier.height(80.dp))
+                            T("Keine Mails", size = 17f, weight = FontWeight.SemiBold)
+                            T(
+                                if (model.search.isNotEmpty()) "Nichts gefunden für „${model.search}“." else "Hier ist gerade alles erledigt.",
+                                size = 14f, color = p.text2, modifier = Modifier.padding(top = 6.dp),
+                            )
+                        }
+                        }
+                    } else {
+                        // Einmal für die ganze Liste statt einer eigenen Animation in jeder Zeile.
+                        val lead = androidx.compose.animation.core.animateDpAsState(
+                            32.dp, androidx.compose.animation.core.tween(Motion.MS), label = "markieren",
+                        )
+                        LazyColumn(Modifier.fillMaxSize()) {
+                            item(key = "bedienung", contentType = "bedienung") {
+                                if (!model.selecting) ListControls(model, onFolders = { scope.launch { drawer.open() } }) else FilterRow(model)
+                            }
+                            // Beim Laden ruhige, kurz schimmernde Platzhalterzeilen statt leerer Fläche.
+                            if (rows.isEmpty()) item(key = "platzhalter", contentType = "platzhalter") { PlaceholderRows() }
+                            var lastSection = ""
+                            val perSection = rows.groupingBy { it.section }.eachCount()
+                            for (row in rows) {
+                                // Dünner, dezenter Strich zwischen zwei Mails derselben Gruppe, eingerückt bis zum Text.
+                                val divider = row.section == lastSection || (row.section in NO_HEADER && lastSection in NO_HEADER && lastSection.isNotEmpty())
+                                // Angeheftete Mails sind normale Zeilen mit Nadel, ohne eigenen grauen Block.
+                                // Wie im Leitstand ohne Datums-Überschriften („Heute“, „Gestern“ …); echte Bereiche bleiben.
+                                val week = row.section.takeIf { it.startsWith("W:") }
+                                val weekKey = week?.substringAfter("W:")?.substringBefore('|')
+                                if (row.section != lastSection && row.section.isNotEmpty() && row.section !in NO_HEADER) {
+                                    val title = row.section
+                                    if (week != null) {
+                                        val label = week.substringAfter('|')
+                                        val current = label == "Diese Woche"
+                                        val count = perSection[row.section] ?: 0
+                                        item(key = "w-$weekKey", contentType = "woche") {
+                                            WeekHeader(label, count, open = current || weekKey !in model.closedWeeks, foldable = !current) { model.toggleWeek(weekKey!!) }
+                                        }
+                                    } else item(key = "s-$title-${row.id}", contentType = "abschnitt") {
+                                        Caps(title, modifier = Modifier.padding(start = 32.dp, top = 16.dp, bottom = 6.dp), color = p.text3)
+                                    }
+                                }
+                                val firstOfWeek = week != null && row.section != lastSection
+                                lastSection = row.section
+                                // Eingeklappte Woche: nur die Überschrift bleibt stehen.
+                                if (week != null && weekKey in model.closedWeeks && week.substringAfter('|') != "Diese Woche") continue
+                                item(key = row.id, contentType = "mail") {
+                                    // Weich nachrücken: Wird eine Mail gelöscht oder archiviert, blendet sie aus
+                                    // und die Zeilen darunter gleiten sanft (ohne Federn) nach oben.
+                                    Column(Modifier.animateItem(
+                                        fadeInSpec = androidx.compose.animation.core.tween(Motion.MS),
+                                        placementSpec = androidx.compose.animation.core.spring(
+                                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                            stiffness = 260f,
+                                        ),
+                                        fadeOutSpec = androidx.compose.animation.core.tween(220),
+                                    )) {
+                                        // Wie im Leitstand: feine Haarlinie mit Rand links und rechts.
+                                        if (divider && !firstOfWeek) Box(Modifier.fillMaxWidth().background(p.list).padding(horizontal = 16.dp).height(1.dp).background(p.separator))
+                                        SwipeRow(model, row, lead)
+                                    }
+                                }
+                            }
+                            item(contentType = "ende") { Spacer(Modifier.height(96.dp).navigationBarsPadding()) }
+                        }
+                    }
+                }
+                // Sanftes Ausblenden oben, damit keine halb abgeschnittene Zeile an der Kante steht.
+                Box(
+                    Modifier.align(Alignment.TopCenter).fillMaxWidth().height(18.dp)
+                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(p.list, p.list.copy(alpha = 0f)))),
+                )
+                if (!model.selecting) {
+                    ExtendedFloatingActionButton(
+                        onClick = { model.newMail() },
+                        containerColor = p.accent,
+                        contentColor = p.onAccent,
+                        shape = RoundedCornerShape(18.dp),
+                        icon = { Icon(Icons.Outlined.Edit, null) },
+                        text = { Text("Neue Mail", fontFamily = Fonts.ui, fontWeight = FontWeight.SemiBold) },
+                        modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
+                    )
+                }
+            }
+        }
+        AccountSheet(model, accountSheet, onClose = { accountSheet = false })
+      }
+    }
+
+    if (model.chipEditor) ChipEditor(model) { model.chipEditor = false }
+    model.chipPicker?.let { ids -> ChipPicker(model, ids) { model.chipPicker = null } }
+    model.teamDialog?.let { ids -> TeamDialog(model, ids, onDismiss = { model.teamDialog = null; model.endSelection() }) }
+    moving?.let { ids ->
+        MoveDialog(ids, onDismiss = { moving = null }) { key ->
+            moving = null
+            model.move(ids, key)
+        }
+    }
+}
+
+/** Das Konto, zu dem die offene Liste gehört (oder das einzige Konto). Null bei „Alle Konten“. */
+private fun currentAccount(model: AppModel): Account? {
+    val key = model.mailboxKey
+    if (key.startsWith("account:")) key.removePrefix("account:").toLongOrNull()?.let { id -> return model.accounts.firstOrNull { it.id == id } }
+    // Ordner eines Kontos (z. B. dessen Eingang): das Konto aus der Seitenleiste ablesen.
+    model.sidebar.firstOrNull { s -> s.accountId != 0L && s.items.any { it.key == key } }?.let { s ->
+        model.accounts.firstOrNull { it.id == s.accountId }?.let { return it }
+    }
+    return model.accounts.singleOrNull()
+}
+
+/** Kurzname des Anbieters aus der Adresse: „GMAIL“, „OUTLOOK“, sonst der Name vor der Endung. */
+private fun providerName(email: String): String {
+    val domain = email.substringAfter('@', "").lowercase()
+    return when {
+        domain.isEmpty() -> ""
+        domain == "gmail.com" || domain == "googlemail.com" -> "GMAIL"
+        domain in setOf("outlook.com", "outlook.de", "hotmail.com", "hotmail.de", "live.com", "live.de") -> "OUTLOOK"
+        domain == "icloud.com" || domain == "me.com" -> "ICLOUD"
+        else -> domain.substringBeforeLast('.').substringAfterLast('.').uppercase()
+    }
+}
+
+/**
+ * Dezentes, farbiges Zeichen des Anbieters: bei Google ein vierfarbiges „G“ aus Bögen, bei Microsoft
+ * vier Quadrate, sonst ein Kreis in der Kontofarbe mit dem Anfangsbuchstaben.
+ */
+@Composable
+fun ProviderMark(account: Account?, size: Dp = 26.dp) {
+    // Eigenes Logo (in den Einstellungen gewählt) hat Vorrang vor dem Anbieterzeichen.
+    val logoPath = account?.logo ?: ""
+    val logo = remember(logoPath) {
+        if (logoPath.isEmpty()) null
+        else runCatching {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(logoPath, bounds)
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 192) sample *= 2
+            android.graphics.BitmapFactory.decodeFile(logoPath, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+        }.getOrNull()
+    }
+    if (logo != null) {
+        // Eigenes Logo ohne Kreis drumherum, nur leicht gerundet.
+        androidx.compose.foundation.Image(logo, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.18f)))
+        return
+    }
+    // Nur das Zeichen selbst in seiner Farbe, kein Kreis und kein Hintergrund (Kai: Kreise wirken billig).
+    val brand = account?.let { BrandMarks.map[it.id] } ?: account?.let {
+        when (providerName(it.email)) { "GMAIL" -> "google"; "OUTLOOK" -> "microsoft"; else -> "" }
+    } ?: ""
+    when (brand) {
+        "google" -> Canvas(Modifier.size(size)) {
+            val w = this.size.minDimension
+            val stroke = w * 0.2f
+            val inset = stroke / 2
+            val box = Size(w - stroke, w - stroke)
+            val tl = Offset(inset, inset)
+            // Bögen im Uhrzeigersinn ab 3 Uhr: Blau unten rechts, Grün unten, Gelb links unten, Rot oben.
+            drawArc(Color(0xFF4285F4), 0f, 45f, false, tl, box, style = Stroke(stroke))
+            drawArc(Color(0xFF34A853), 45f, 90f, false, tl, box, style = Stroke(stroke))
+            drawArc(Color(0xFFFBBC05), 135f, 70f, false, tl, box, style = Stroke(stroke))
+            drawArc(Color(0xFFEA4335), 205f, 115f, false, tl, box, style = Stroke(stroke))
+            // Querbalken des G
+            drawRect(Color(0xFF4285F4), Offset(w / 2, w / 2 - stroke / 2), Size(w / 2, stroke))
+        }
+        "microsoft" -> Canvas(Modifier.size(size)) {
+            val w = this.size.minDimension
+            val g = w * 0.08f
+            val q = (w - g) / 2
+            drawRect(Color(0xFFF25022), Offset(0f, 0f), Size(q, q))
+            drawRect(Color(0xFF7FBA00), Offset(q + g, 0f), Size(q, q))
+            drawRect(Color(0xFF00A4EF), Offset(0f, q + g), Size(q, q))
+            drawRect(Color(0xFFFFB900), Offset(q + g, q + g), Size(q, q))
+        }
+        "strato" -> BrandLetter("S", Color(0xFFFF8800), size)
+        "klug" -> BrandLetter("K", Color(0xFFE30613), size)
+        else -> if (account == null) Mail42Mark(size) else BrandLetter(account.label.take(1).uppercase(), hex(account.color), size)
+    }
+}
+
+/** Ein einzelner kräftiger Buchstabe als Zeichen, ohne Kreis. */
+/** Abschnitte, die keine eigene Überschrift bekommen (Datum wie im Leitstand nur rechts in der Zeile). */
+/** Leise Wochen-Überschrift wie im Leitstand: grau, klein, rechts die Anzahl und ein kleiner Pfeil. */
+@Composable
+private fun WeekHeader(label: String, count: Int, open: Boolean, foldable: Boolean, onToggle: () -> Unit) {
+    val p = P
+    val turn = androidx.compose.animation.core.animateFloatAsState(if (open) 0f else -90f, Motion.spec(), label = "pfeil").value
+    Row(
+        Modifier.fillMaxWidth().background(p.list)
+            .then(if (foldable) Modifier.clickable(onClick = onToggle) else Modifier)
+            .padding(start = 32.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        T(label, size = 13f, color = p.text3, weight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, exact = true)
+        if (!open) T("$count", size = 13f, color = p.text3, modifier = Modifier.padding(end = 6.dp), exact = true)
+        if (foldable) Icon(Icons.Outlined.ExpandMore, if (open) "Einklappen" else "Aufklappen", tint = p.text3,
+            modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = turn })
+    }
+}
+
+private val NO_HEADER = setOf("Angeheftet", "Heute", "Gestern", "Diese Woche", "Früher")
+
+/** Graue Platzhalter in Form der Mailzeilen, über die ein sanfter Lichtschimmer läuft (ruhig in „Seriös“). */
+@Composable
+fun PlaceholderRows(count: Int = 7) {
+    val p = P
+    val playful = LocalPlayful.current
+    val shift = if (playful) {
+        val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "schimmer")
+        t.animateFloat(
+            -1f, 2f,
+            androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1300, easing = androidx.compose.animation.core.LinearEasing)),
+            label = "schimmer",
+        )
+    } else null
+    val base = p.text.copy(alpha = 0.07f)
+    val light = p.text.copy(alpha = 0.13f)
+    Column {
+        repeat(count) { i ->
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(p.separator))
+            Column(Modifier.fillMaxWidth().padding(start = 32.dp, end = 20.dp, top = 15.dp, bottom = 15.dp)) {
+                val widths = listOf(0.42f, 0.7f, 0.9f)
+                widths.forEachIndexed { j, w ->
+                    Box(
+                        Modifier.padding(top = if (j == 0) 0.dp else 8.dp).fillMaxWidth(w - (i % 3) * 0.06f).height(if (j == 0) 13.dp else 10.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .drawBehind {
+                                val x = (shift?.value ?: -1f) * size.width
+                                drawRect(
+                                    androidx.compose.ui.graphics.Brush.linearGradient(
+                                        listOf(base, light, base),
+                                        start = Offset(x - size.width * 0.5f, 0f), end = Offset(x + size.width * 0.5f, 0f),
+                                    ),
+                                )
+                            },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Das Brief-Zeichen aus dem App-Icon, klein: feiner oranger Ring mit Punkt, darin ein Briefumschlag. */
+@Composable
+fun Mail42Mark(size: Dp = 26.dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.minDimension
+        val c = Offset(w / 2, w / 2)
+        val r = w * 0.44f
+        val orange = Color(0xFFFFB05A)
+        drawCircle(Color(0x40FF8A1F), r, c, style = Stroke(w * 0.11f))
+        drawCircle(orange, r, c, style = Stroke(w * 0.045f))
+        // Brief: Rechteck mit Klappe, in hellem Blau wie der Icon-Hintergrund (auf Schwarz und Weiß gut sichtbar).
+        val env = Color(0xFF58B4FF)
+        val bw = w * 0.46f
+        val bh = w * 0.32f
+        val tl = Offset(c.x - bw / 2, c.y - bh / 2)
+        val sw = w * 0.06f
+        drawRoundRect(env, tl, Size(bw, bh), androidx.compose.ui.geometry.CornerRadius(sw), style = Stroke(sw))
+        val flap = androidx.compose.ui.graphics.Path().apply {
+            moveTo(tl.x + sw, tl.y + sw)
+            lineTo(c.x, c.y + bh * 0.12f)
+            lineTo(tl.x + bw - sw, tl.y + sw)
+        }
+        drawPath(flap, env, style = Stroke(sw, join = androidx.compose.ui.graphics.StrokeJoin.Round, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        // Der Punkt oben rechts auf dem Ring.
+        val a = Math.toRadians(-45.0)
+        drawCircle(orange, w * 0.075f, Offset(c.x + r * Math.cos(a).toFloat(), c.y + r * Math.sin(a).toFloat()))
+    }
+}
+
+@Composable
+private fun BrandLetter(letter: String, color: Color, size: Dp) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        androidx.compose.material3.Text(
+            letter,
+            color = color,
+            fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (size * 0.92f).toSp() },
+            fontWeight = FontWeight.Black,
+            maxLines = 1,
+            style = TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false), lineHeight = with(androidx.compose.ui.platform.LocalDensity.current) { (size * 0.92f).toSp() }),
+        )
+    }
+}
+
+/**
+ * Kopf der Mailliste wie in der Klug Zentrale: oben schwarz (auf OLED-Bildschirmen echtes Schwarz)
+ * mit Anbieter-Zeichen und Kontoname in Großbuchstaben, darunter der helle Bereich mit runder Kante.
+ */
+@Composable
+private fun ListBar(model: AppModel, onMenu: () -> Unit) {
+    val p = P
+    val account = currentAccount(model)
+    val primary = (account?.label ?: "Alle Konten").uppercase()
+    val provider = account?.let { providerName(it.email) } ?: ""
+    val secondary = if (provider.isEmpty() || provider == primary) "" else provider
+    // Am Handy nur ein schmaler schwarzer Streifen mit dezenten Zeichen, damit viel Platz für Mails bleibt.
+    // Antippen (Logo oder Streifen) lässt von oben „Konto wählen“ mit Konten und Ordnern herunterfahren.
+    Column(Modifier.fillMaxWidth().background(Color.Black)) {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().height(34.dp)
+                .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onMenu)
+                .padding(start = 14.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ProviderMark(account, 20.dp)
+            T(primary, size = 11f, color = Color.White.copy(alpha = 0.55f), weight = FontWeight.Medium, spacing = 2.sp, maxLines = 1,
+                modifier = Modifier.padding(start = 10.dp).weight(1f))
+            OrbitLogo(model.syncing, 22.dp, color = Color.White) { model.openGame() }
+            Box(
+                Modifier.padding(start = 6.dp).clip(RoundedCornerShape(10.dp))
+                    .clickable { model.goHome() }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                Icon(Icons.Outlined.Home, "Übersicht", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+/**
+ * Bedienleiste über der Liste: Ordner, Auswählen, Suche und Filter. Sie steht als erste Zeile in der Liste
+ * und schiebt sich beim Scrollen mit weg, damit die Mails bis auf den schwarzen Streifen die ganze Fläche haben.
+ */
+@Composable
+private fun ListControls(model: AppModel, onFolders: () -> Unit) {
+    val p = P
+        Column(
+            Modifier.fillMaxWidth().background(p.list)
+                .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val unread = model.rows.count { it.unread }
+                val line = when {
+                    model.syncing -> "Deep Thought holt Mails ab …"
+                    else -> model.mailboxTitle + " · " + (if (unread > 0) "$unread ungelesen" else "${model.rows.size} Mails")
+                }
+                T(line, size = 13.5f, color = p.text2, maxLines = 1, modifier = Modifier.weight(1f))
+                Icon(
+                    Icons.Outlined.AttachFile, "Anhänge finden", tint = p.text2,
+                    modifier = Modifier.clip(CircleShape).clickable { model.go(Screen.Attachments) }.padding(8.dp).size(21.dp),
+                )
+                FolderButton(onFolders)
+                T("Auswählen", size = 14f, color = p.text2, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { model.marking = true }.padding(horizontal = 8.dp, vertical = 6.dp))
+            }
+            Row(Modifier.padding(top = 4.dp, end = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).height(40.dp)
+                    .border(1.dp, p.separator, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Search, null, tint = p.text3, modifier = Modifier.size(19.dp))
+                BasicTextField(
+                    value = model.search,
+                    onValueChange = { model.updateSearch(it) },
+                    singleLine = true,
+                    textStyle = TextStyle(color = p.text, fontSize = (15f * p.scale).sp, fontFamily = Fonts.ui),
+                    cursorBrush = SolidColor(p.brand),
+                    modifier = Modifier.weight(1f).padding(start = 10.dp),
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (model.search.isEmpty()) T("In ${model.mailboxTitle} suchen", size = 15f, color = p.text3, maxLines = 1)
+                            inner()
+                        }
+                    },
+                )
+                if (model.search.isNotEmpty()) {
+                    Icon(Icons.Outlined.Close, "Suche leeren", tint = p.text3, modifier = Modifier.size(19.dp).clickable { model.updateSearch("") })
+                }
+            }
+            CalendarPeek(model)
+            }
+        }
+    FilterRow(model)
+}
+
+/**
+ * Kleiner Kalenderknopf neben der Suche: zeigt, wann der nächste Termin ist (heute orange).
+ * Antippen klappt die Termine der nächsten 3 Tage auf; von dort geht es in den Termin oder den Kalender.
+ */
+@Composable
+private fun CalendarPeek(model: AppModel) {
+    val p = P
+    var open by remember { mutableStateOf(false) }
+    var agenda by remember { mutableStateOf<List<de.klug.mail42.core.AgendaDay>>(emptyList()) }
+    LaunchedEffect(model.calendarVersion) {
+        agenda = Core.call { it.calendarAgenda(3u) }.getOrDefault(emptyList())
+    }
+    val days = agenda.filter { it.events.isNotEmpty() }
+    val firstDay = days.firstOrNull()
+    val next = firstDay?.events?.firstOrNull()
+    val today = firstDay?.title == "Heute"
+    val label = when {
+        next == null -> ""
+        today -> if (next.allDay) "Heute" else next.timeLabel.substringBefore('–').trim()
+        else -> firstDay!!.title.take(6)
+    }
+    Box(Modifier.padding(start = 8.dp)) {
+        Row(
+            Modifier.height(40.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, p.separator, RoundedCornerShape(12.dp))
+                .clickable { open = true }.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.CalendarMonth, "Nächste Termine", tint = if (today) p.brand else p.text2, modifier = Modifier.size(19.dp))
+            if (label.isNotEmpty()) T(label, size = 13f, exact = true, color = if (today) p.brand else p.text2, weight = FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = p.card, modifier = Modifier.width(280.dp)) {
+            T("Nächste Termine", size = 12.5f, color = p.text3, weight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 4.dp))
+            if (days.isEmpty()) T("Keine Termine in den nächsten 3 Tagen.", size = 14f, color = p.text2, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            var count = 0
+            for (d in days) {
+                if (count >= 8) break
+                T(d.title, size = 12f, color = if (d.title == "Heute") p.brand else p.text3, weight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 2.dp))
+                for (ev in d.events) {
+                    if (count >= 8) break
+                    count++
+                    Row(
+                        Modifier.fillMaxWidth().clickable { open = false; model.go(Screen.Calendar); model.openEvent(ev) }
+                            .padding(horizontal = 16.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(hex(ev.color)))
+                        T(if (ev.allDay) "Ganztägig" else ev.timeLabel.substringBefore('–').trim(), size = 13f, color = p.text2, maxLines = 1, modifier = Modifier.padding(start = 10.dp).width(64.dp))
+                        T(ev.title.ifEmpty { "(Ohne Titel)" }, size = 14f, maxLines = 1, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+            Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(0.7.dp).background(p.separator))
+            T("Kalender öffnen", size = 14f, color = p.link, modifier = Modifier.fillMaxWidth().clickable { open = false; model.go(Screen.Calendar) }.padding(horizontal = 16.dp, vertical = 11.dp))
+        }
+    }
+}
+
+/** Ordner-Symbol statt des Worts: beim Antippen springt der Ordner auf, dann gleitet die Ordnerliste herein. */
+@Composable
+private fun FolderButton(onOpen: () -> Unit) {
+    val p = P
+    val playful = LocalPlayful.current
+    val scope = rememberCoroutineScope()
+    var opening by remember { mutableStateOf(false) }
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        if (opening) 1.3f else 1f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f), label = "ordner",
+    )
+    val tilt by androidx.compose.animation.core.animateFloatAsState(if (opening) -14f else 0f, androidx.compose.animation.core.tween(Motion.MS), label = "kippen")
+    Box(
+        Modifier.clip(CircleShape).clickable {
+            if (!playful) { onOpen(); return@clickable }
+            if (opening) return@clickable
+            opening = true
+            scope.launch {
+                kotlinx.coroutines.delay(260)
+                onOpen()
+                kotlinx.coroutines.delay(350)
+                opening = false
+            }
+        }.padding(8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            if (opening) Icons.Outlined.FolderOpen else Icons.Outlined.Folder, "Ordner",
+            tint = if (opening) p.brand else p.text2,
+            modifier = Modifier.size(22.dp).graphicsLayer { scaleX = scale; scaleY = scale; rotationZ = tilt },
+        )
+    }
+}
+
+@Composable
+private fun SelectionBar(model: AppModel, onMove: () -> Unit, onTeam: () -> Unit) {
+    val p = P
+    var more by remember { mutableStateOf(false) }
+    val ids = model.selection.toList()
+    val rows = model.rows.filter { it.id in model.selection }
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = { model.endSelection() }) { Icon(Icons.Outlined.Close, "Auswahl beenden", tint = p.text) }
+        T(markedText(ids.size, LocalPlayful.current), size = 18f, weight = FontWeight.SemiBold, maxLines = 1)
+        // Alle auf einmal markieren (Kai); noch einmal tippen hebt alles auf.
+        val all = model.rows.isNotEmpty() && model.selection.size == model.rows.size
+        T(
+            if (all) "Keine" else "Alle", size = 14f, weight = FontWeight.Medium, color = p.link,
+            modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(8.dp)).clickable { model.selectAll() }.padding(horizontal = 8.dp, vertical = 6.dp),
+        )
+        Spacer(Modifier.weight(1f))
+        IconButton(onClick = { model.archive(ids) }) { Icon(Icons.Outlined.Archive, "Archivieren", tint = p.text) }
+        IconButton(onClick = { model.deleteWithDust(ids) }) { Icon(Icons.Outlined.Delete, "Löschen", tint = p.text) }
+        val allPinned = rows.isNotEmpty() && rows.all { it.pinned }
+        IconButton(onClick = { model.setPinned(ids, !allPinned) }) {
+            Icon(if (allPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, if (allPinned) "Lösen" else "Anheften", tint = if (allPinned) p.link else p.text)
+        }
+        val anyUnread = rows.any { it.unread }
+        IconButton(onClick = { model.setRead(ids, anyUnread) }) {
+            Icon(if (anyUnread) Icons.Outlined.MarkEmailRead else Icons.Outlined.MarkEmailUnread, if (anyUnread) "Gelesen" else "Ungelesen", tint = p.text)
+        }
+        Box {
+            IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, "Mehr", tint = p.text) }
+            DropdownMenu(expanded = more, onDismissRequest = { more = false }, containerColor = p.card) {
+                val anyFlagged = rows.any { it.flagged }
+                MenuItem(if (anyFlagged) "Markierung entfernen" else "Markieren", Icons.Outlined.Flag) { more = false; model.setFlagged(ids, !anyFlagged) }
+                MenuItem("Verschieben …", Icons.Outlined.DriveFileMove) { more = false; onMove() }
+                MenuItem("Bearbeitung und Kategorie …", Icons.Outlined.Category) { more = false; onTeam() }
+                MenuItem("In Filter aufnehmen …", Icons.Outlined.FilterList) { more = false; model.chipPicker = ids }
+                model.chips.firstOrNull { it.id == model.chip && it.id !in setOf("unread", "important") }?.let { c ->
+                    MenuItem("Nicht mehr in „${c.name}“", Icons.Outlined.FilterListOff) { more = false; model.chipSenders(c.id, ids, false) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MenuItem(text: String, icon: ImageVector, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { T(text, size = 15f) },
+        leadingIcon = { Icon(icon, null, tint = P.text2) },
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun FilterRow(model: AppModel) {
+    val p = P
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val other = model.otherCount
+        @Composable
+        fun Chip(title: String, on: Boolean, onClick: () -> Unit) {
+            Box(
+                // Wie im Leitstand: eckiger, der aktive Filter schwarz gefüllt, die anderen weiß mit feinem Rand.
+                Modifier.height(34.dp).clip(RoundedCornerShape(9.dp))
+                    .background(if (on) p.text else p.card)
+                    .border(1.dp, if (on) Color.Transparent else p.separator, RoundedCornerShape(9.dp))
+                    .combinedClickable(onClick = onClick, onLongClick = { model.chipEditor = true })
+                    .padding(horizontal = 13.dp),
+                contentAlignment = Alignment.Center,
+            ) { T(title, size = 14f, weight = FontWeight.Medium, color = if (on) p.list else p.text, maxLines = 1) }
+        }
+        val chip = model.chip
+        // „Alle“ immer zuerst. Mit Fokus-Posteingang danach „Fokus“ und „Sonstige N“, dann Kais eigene Auswahl.
+        Chip("Alle", chip == null && (model.filter == ListFilter.EVERYTHING || other == 0 && model.filter in setOf(ListFilter.ALL, ListFilter.OTHER))) {
+            model.chip = null; model.filter = ListFilter.EVERYTHING
+        }
+        if (other > 0) {
+            Chip("Fokus", chip == null && model.filter == ListFilter.ALL) { model.chip = null; model.filter = ListFilter.ALL }
+            Chip("Sonstige $other", chip == null && model.filter == ListFilter.OTHER) { model.chip = null; model.filter = ListFilter.OTHER }
+        }
+        for (c in model.chips) {
+            if (!c.visible) continue
+            Chip(c.name, chip == c.id) { model.chip = if (chip == c.id) null else c.id }
+        }
+        // Filter selbst bestimmen: kleines „+“ am Ende (auch langes Drücken auf einen Chip).
+        Box(
+            Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).border(1.dp, p.separator, RoundedCornerShape(9.dp))
+                .clickable { model.chipEditor = true },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Outlined.Add, "Filter bestimmen", tint = p.text2, modifier = Modifier.size(18.dp)) }
+    }
+}
+
+@Composable
+private fun SwipeRow(model: AppModel, row: MessageRow, lead: androidx.compose.runtime.State<androidx.compose.ui.unit.Dp>) {
+    val p = P
+    // Löschen und Archivieren nur mit deutlichem Ziehen über die halbe Breite. Ein kurzer Schubs
+    // (auch ein schneller) zählt nicht.
+    // Breite nur merken, nicht als Zustand: sonst wird jede neu hereinscrollende Zeile zweimal aufgebaut.
+    val width = remember { FloatArray(1) }
+    val holder = remember { arrayOfNulls<androidx.compose.material3.SwipeToDismissBoxState>(1) }
+    fun farEnough(): Boolean {
+        val off = runCatching { holder[0]!!.requireOffset() }.getOrDefault(0f)
+        return width[0] > 0f && kotlin.math.abs(off) >= width[0] * 0.5f
+    }
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value != SwipeToDismissBoxValue.Settled && !farEnough()) return@rememberSwipeToDismissBoxState false
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> model.swipe(model.swipeRight, row)
+                SwipeToDismissBoxValue.EndToStart -> model.swipe(model.swipeLeft, row)
+                SwipeToDismissBoxValue.Settled -> false
+            }
+        },
+        positionalThreshold = { it * 0.5f },
+    )
+    holder[0] = state
+    SwipeToDismissBox(
+        state = state,
+        modifier = Modifier.onSizeChanged { width[0] = it.width.toFloat() },
+        enableDismissFromStartToEnd = !model.selecting,
+        enableDismissFromEndToStart = !model.selecting,
+        backgroundContent = {
+            // Farbe und Schrift kommen erst, wenn man wirklich zieht, und werden kräftiger, je weiter es geht.
+            val off = runCatching { state.requireOffset() }.getOrDefault(0f)
+            val frac = if (width[0] > 0f) kotlin.math.abs(off) / width[0] else 0f
+            val strength = ((frac - 0.12f) / 0.38f).coerceIn(0f, 1f)
+            val right = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd && strength > 0f
+            val left = state.dismissDirection == SwipeToDismissBoxValue.EndToStart && strength > 0f
+            val action = if (right) model.swipeRight else model.swipeLeft
+            // Farben nach der Regel: Rot nur für Löschen, Orange für „Später“ und „Anheften“, Grün fürs Archiv.
+            val color = when (action) {
+                "delete" -> p.danger
+                "later", "pin" -> p.brand
+                "read" -> p.link
+                else -> p.success
+            }
+            val (icon, label) = when (action) {
+                "delete" -> Icons.Outlined.Delete to "Löschen"
+                "later" -> Icons.Outlined.Snooze to "Später"
+                "pin" -> Icons.Filled.PushPin to if (row.pinned) "Lösen" else "Anheften"
+                "read" -> Icons.Outlined.Drafts to if (row.unread) "Gelesen" else "Ungelesen"
+                else -> Icons.Outlined.Archive to "Archivieren"
+            }
+            Box(
+                Modifier.fillMaxSize().background(
+                    if (right || left) color.copy(alpha = 0.35f + 0.65f * strength) else Color.Transparent
+                ).padding(horizontal = 24.dp),
+                contentAlignment = if (right) Alignment.CenterStart else Alignment.CenterEnd,
+            ) {
+                if (right || left) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(icon, null, tint = Color.White)
+                        T(label, size = 14f, color = Color.White, weight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        },
+    ) {
+        MessageRowView(model, row, lead)
+    }
+}
+
+/** Kleiner Markier-Kreis: leer ein feiner Ring, markiert ein roter Punkt mit sanft pulsierendem Hof. */
+@Composable
+fun SelectDot(checked: Boolean, modifier: Modifier = Modifier) {
+    val p = P
+    val red = p.danger
+    val pulse = if (checked && LocalPlayful.current) {
+        androidx.compose.animation.core.rememberInfiniteTransition(label = "puls").animateFloat(
+            0f, 1f,
+            androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1300, easing = Motion.easing)),
+            label = "puls",
+        ).value
+    } else 0f
+    val grow = androidx.compose.animation.core.animateFloatAsState(if (checked) 1f else 0f, Motion.spec(), label = "punkt").value
+    androidx.compose.foundation.Canvas(modifier.size(12.dp)) {
+        val c = center
+        val r = 4.5.dp.toPx()
+        if (pulse > 0f) drawCircle(red.copy(alpha = 0.35f * (1f - pulse)), radius = r * (1f + 0.9f * pulse), center = c)
+        drawCircle(p.text3.copy(alpha = 0.55f * (1f - grow)), radius = r, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
+        if (grow > 0f) drawCircle(red, radius = r * grow, center = c)
+    }
+}
+
+/** „3 markiert“, bei 42 mit der Antwort auf alles (wie auf dem Mac). */
+fun markedText(n: Int, playful: Boolean = true) = if (n == 42 && playful) "42 markiert · die Antwort" else "$n markiert"
+
+/**
+ * Zum Markieren ein kleines Handtuch statt eines großen Kreises (wie auf dem Mac):
+ * leer ein feiner Umriss mit zwei Streifen, markiert blau gefüllt.
+ */
+@Composable
+fun TowelMark(checked: Boolean, modifier: Modifier = Modifier, faint: Boolean = false) {
+    val p = P
+    val color = when {
+        checked -> p.link
+        faint -> p.text3.copy(alpha = 0.45f)
+        else -> p.text3
+    }
+    val stripe = if (checked) Color.White.copy(alpha = 0.9f) else color
+    Canvas(modifier.size(18.dp)) {
+        val u = size.width / 14f // gezeichnet in einem 14er-Raster, wie auf dem Mac
+        // Stange
+        drawRoundRect(color, topLeft = Offset(0f, 0f), size = Size(14 * u, 1.6f * u), cornerRadius = CornerRadius(0.8f * u))
+        // Handtuch
+        val left = 2 * u
+        val top = 1.6f * u
+        val w = 10 * u
+        val h = 12 * u
+        if (checked) drawRoundRect(color, Offset(left, top), Size(w, h), CornerRadius(2 * u))
+        else drawRoundRect(color, Offset(left + 0.5f * u, top + 0.5f * u), Size(w - u, h - u), CornerRadius(2 * u), style = Stroke(width = u))
+        val y2 = top + h - 2.6f * u - 0.5f * u
+        val y1 = y2 - 2.6f * u
+        drawRect(stripe, Offset(left + u, y1), Size(w - 2 * u, u))
+        drawRect(stripe, Offset(left + u, y2), Size(w - 2 * u, u))
+    }
+}
+
+@Composable
+private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx.compose.runtime.State<androidx.compose.ui.unit.Dp>) {
+    val p = P
+    val selected = row.id in model.selection
+    val density = model.settings?.density ?: Density.COMFORTABLE
+    val compact = density == Density.COMPACT
+    val medium = density == Density.MEDIUM
+    val pad = when (density) { Density.COMPACT -> 8.dp; Density.MEDIUM -> 11.dp; Density.COMFORTABLE -> 13.dp }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .dissolve(row.id in model.dusting, p.text2)
+            .background(if (selected) p.selection else p.list)
+            .combinedClickable(
+                onClick = {
+                    if (model.selecting) model.toggleSelect(row.id) else model.go(Screen.Reader(row.id))
+                },
+                onLongClick = { model.toggleSelect(row.id) },
+            )
+            .padding(end = 20.dp, top = pad, bottom = pad),
+    ) {
+        // Normal nutzt die Mail die ganze Breite (Kai). Erst beim Markieren (lange drücken) fährt vorn
+        // im Rand ein kleiner Kreis statt des Ungelesen-Punkts. Ungelesen zeigt wie im Leitstand ein Punkt im linken Rand,
+        // der Text bleibt dabei bündig (Kai: orange statt rot).
+        val lead = leadState.value
+        Box(
+            Modifier.width(lead).height(if (compact) 36.dp else 40.dp)
+                .then(if (model.selecting) Modifier.clickable { model.toggleSelect(row.id) } else Modifier),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            if (model.selecting) {
+                // Markieren (Kai): kein Handtuch mehr, sondern ein kleiner Kreis im Rand, so groß wie der
+                // Ungelesen-Punkt. Markiert wird er rot und pulsiert leicht (Rot = gleich weg).
+                SelectDot(selected, Modifier.padding(top = 5.dp))
+            } else if (row.unread) {
+                Box(Modifier.padding(top = 7.dp).size(8.dp).clip(CircleShape).background(p.unread))
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                model.logos[row.id]?.let { logo ->
+                    androidx.compose.foundation.Image(
+                        logo, null,
+                        modifier = Modifier.padding(end = 7.dp).size(18.dp).clip(RoundedCornerShape(4.dp)),
+                    )
+                }
+                // Nur der Absender ist kräftig, wie im Leitstand: halbfett wenn ungelesen, sonst mittel.
+                // Wie im Leitstand: Absender kaum größer als der Betreff, nur etwas kräftiger.
+                T(row.sender, size = 15f, weight = if (row.unread) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f), exact = true)
+                if (row.flagged) Icon(Icons.Outlined.Flag, "Markiert", tint = p.flag, modifier = Modifier.padding(start = 6.dp).size(15.dp))
+                if (row.pinned) Icon(Icons.Filled.PushPin, "Angeheftet", tint = p.unread, modifier = Modifier.padding(start = 6.dp).size(15.dp).graphicsLayer { rotationZ = 35f })
+                if (row.hasAttachments) Icon(Icons.Outlined.AttachFile, "Anhang", tint = p.text3, modifier = Modifier.padding(start = 4.dp).size(14.dp))
+                if (row.answered) Icon(Icons.AutoMirrored.Outlined.Reply, "Beantwortet", tint = p.text3, modifier = Modifier.padding(start = 4.dp).size(14.dp))
+                T(row.dateLabel, size = 13f, color = p.text3, modifier = Modifier.padding(start = 8.dp), maxLines = 1, exact = true)
+            }
+            if (compact) {
+                // Kompakt: zwei Zeilen je Mail, unten „Betreff · Vorschau“.
+                val line = buildAnnotatedString {
+                    withStyle(SpanStyle(color = p.text, fontWeight = FontWeight.Normal)) { append(row.subject) }
+                    val pv = (if (model.aiList) model.aiLines[row.id] else null) ?: row.preview
+                    if (pv.isNotEmpty()) withStyle(SpanStyle(color = p.text2)) { append("  ·  " + pv) }
+                }
+                Text(
+                    line, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontFamily = Fonts.ui, fontSize = (14f * p.scale).sp, modifier = Modifier.padding(top = 2.dp),
+                )
+                if (workLabel(row).isNotEmpty()) Row(Modifier.padding(top = 4.dp)) { WorkBadge(row) }
+            } else {
+                T(row.subject, size = 15f, weight = FontWeight.Normal, maxLines = 1, modifier = Modifier.padding(top = 3.dp), exact = true)
+                // Wie im Leitstand bis zu zwei Zeilen Vorschau, eng gesetzt.
+                // Mit KI (Pro-Schalter): kurze Einordnung statt der Vorschau, sonst die normale Vorschau.
+                val line = (if (model.aiList) model.aiLines[row.id] else null) ?: row.preview
+                if (line.isNotEmpty()) T(line, size = 14f, color = p.text3, maxLines = model.previewLines, modifier = Modifier.padding(top = 3.dp), exact = true)
+                if (row.categories.isNotEmpty() || workLabel(row).isNotEmpty()) {
+                    Row(Modifier.padding(top = if (medium) 4.dp else 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        WorkBadge(row)
+                        for (c in row.categories) {
+                            val color = hex(c.color)
+                            Box(
+                                Modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 2.dp),
+                            ) { T(c.name, size = 11.5f, color = color, weight = FontWeight.Medium) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Ordner, Konten und Kategorien: das, was am Rechner links in der Seitenleiste steht. */
+@Composable
+fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
+    val p = P
+    val account = currentAccount(model)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(bottom = 12.dp)) {
+        // Oben dasselbe Logo wie im Kopf; der Kontoname gleitet beim Öffnen sanft daneben ein.
+        Row(Modifier.height(50.dp).padding(start = 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            ProviderMark(account)
+            val shown = remember { androidx.compose.animation.core.MutableTransitionState(false) }
+            shown.targetState = open
+            val playful = LocalPlayful.current
+            androidx.compose.animation.AnimatedVisibility(
+                visibleState = shown,
+                enter = if (playful) androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(Motion.MS, delayMillis = 140)) +
+                    androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(Motion.MS, delayMillis = 140, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -it / 3 }
+                else androidx.compose.animation.EnterTransition.None,
+                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)),
+            ) {
+                Column(Modifier.padding(start = 12.dp)) {
+                    T((account?.label ?: "Alle Konten").uppercase(), size = 14f, weight = FontWeight.SemiBold, spacing = 2.2.sp, maxLines = 1)
+                    val mail = account?.email ?: ""
+                    if (mail.isNotEmpty()) T(mail, size = 11.5f, color = p.text3, maxLines = 1)
+                }
+            }
+        }
+        val expanded = remember { mutableStateOf(setOf<String>()) }
+        // Der Kalender steht nicht zwischen den Ordnern, sondern unten unter den Postfächern (mit Vorschau).
+        for (section in model.sidebar.map { it.copy(items = it.items.filter { i -> i.key != "calendar" }) }) {
+            if (section.items.isEmpty()) continue
+            if (section.title.isNotEmpty()) {
+                Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (section.color.isNotEmpty()) Box(Modifier.size(8.dp).clip(CircleShape).background(hex(section.color)))
+                    Caps(section.title, modifier = Modifier.padding(start = if (section.color.isNotEmpty()) 8.dp else 0.dp))
+                }
+            }
+            val parents = section.items.map { it.parentKey }.filter { it.isNotEmpty() }.toSet()
+            for (item in section.items) {
+                if (item.parentKey.isNotEmpty() && item.parentKey !in expanded.value) continue
+                SidebarRow(
+                    item,
+                    selected = item.key == model.mailboxKey,
+                    hasChildren = item.key in parents,
+                    open = item.key in expanded.value,
+                    onToggle = {
+                        expanded.value = if (item.key in expanded.value) expanded.value - item.key else expanded.value + item.key
+                    },
+                ) { onPick(item.key) }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        SidebarRow(
+            SidebarItem("account", "Konto hinzufügen", SidebarIcon.ACCOUNT, 0u, 0u, "", ""),
+            selected = false, hasChildren = false, open = false, onToggle = {}, icon = Icons.Outlined.Add,
+        ) { model.go(Screen.AddAccount) }
+        SidebarRow(
+            SidebarItem("settings", "Einstellungen", SidebarIcon.FOLDER, 0u, 0u, "", ""),
+            selected = false, hasChildren = false, open = false, onToggle = {}, icon = Icons.Outlined.Settings,
+        ) { onPick("settings") }
+    }
+}
+
+@Composable
+private fun SidebarRow(
+    item: SidebarItem,
+    selected: Boolean,
+    hasChildren: Boolean,
+    open: Boolean,
+    onToggle: () -> Unit,
+    icon: ImageVector? = null,
+    onClick: () -> Unit,
+) {
+    val p = P
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(44.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (selected) p.selection else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(start = (12 + 14 * item.depth.toInt()).dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (item.icon == SidebarIcon.CATEGORY && item.color.isNotEmpty()) {
+            Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(9.dp).clip(CircleShape).background(hex(item.color))) }
+        } else {
+            Icon(icon ?: sidebarIcon(item.icon), null, tint = p.text2, modifier = Modifier.size(20.dp))
+        }
+        T(item.title, size = 15f, weight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, modifier = Modifier.padding(start = 14.dp).weight(1f))
+        if (item.unread > 0u) T(item.unread.toString(), size = 13f, color = p.text2)
+        if (hasChildren) {
+            Box(Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onToggle), contentAlignment = Alignment.Center) {
+                T(if (open) "−" else "+", size = 16f, color = p.text2)
+            }
+        }
+    }
+}
+
+/** Zielordner wählen. */
+@Composable
+fun MoveDialog(ids: List<Long>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val p = P
+    var targets by remember { mutableStateOf<List<SidebarItem>>(emptyList()) }
+    LaunchedEffect(ids) {
+        Core.call { it.moveTargets(ids.first()) }.onSuccess { targets = it }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = p.card,
+        title = { T("Verschieben nach", size = 19f, weight = FontWeight.SemiBold) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                for (t in targets) {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onPick(t.key) }
+                            .padding(start = (8 + 14 * t.depth.toInt()).dp, top = 12.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(sidebarIcon(t.icon), null, tint = p.text2, modifier = Modifier.size(20.dp))
+                        T(t.title, size = 15f, modifier = Modifier.padding(start = 12.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { T("Abbrechen", size = 14f, color = p.text) } },
+    )
+}
+
+
+/** Hauptfarbe eines Anbieterzeichens, für das Leuchten der gewählten Kontokarte. */
+private fun brandColor(account: Account): Color = when (BrandMarks.map[account.id]) {
+    "google" -> Color(0xFF4285F4)
+    "microsoft" -> Color(0xFF00A4EF)
+    "strato" -> Color(0xFFFF8800)
+    "klug" -> Color(0xFFE30613)
+    else -> hex(account.color)
+}
+
+/**
+ * „Konto wählen“: fährt schwarz von oben herunter, Konten als Karten (gewähltes leuchtet in seiner Farbe),
+ * Die Ordner bleiben links in der Seitenleiste (Kai). Die Liste dahinter wird abgedunkelt.
+ */
+@Composable
+private fun AccountSheet(model: AppModel, open: Boolean, onClose: () -> Unit) {
+    val playful = LocalPlayful.current
+    androidx.compose.animation.AnimatedVisibility(
+        open,
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(if (playful) 220 else 0)),
+        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(if (playful) 180 else 0)),
+    ) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))
+            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onClose))
+    }
+    BackHandler(open) { onClose() }
+    androidx.compose.animation.AnimatedVisibility(
+        open,
+        enter = if (playful) androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(Motion.MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -it }
+        else androidx.compose.animation.EnterTransition.None,
+        exit = if (playful) androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(Motion.MS)) { -it }
+        else androidx.compose.animation.ExitTransition.None,
+    ) {
+        val current = currentAccount(model)
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp)).background(Color.Black)
+                .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}
+                .statusBarsPadding().padding(bottom = 18.dp),
+        ) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 6.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                T("KONTO WÄHLEN", size = 13f, color = Color.White.copy(alpha = 0.7f), weight = FontWeight.SemiBold, spacing = 2.5.sp, modifier = Modifier.weight(1f))
+                IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, "Schließen", tint = Color.White.copy(alpha = 0.8f)) }
+            }
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // Erste Karte: alle Konten zusammen, das Sammelpostfach (nur bei mehr als einem Konto nötig).
+                if (model.accounts.size > 1) {
+                    val allSelected = model.mailboxKey == "all-inboxes"
+                    val glow = Color(0xFFFF9A3C)
+                    val shape = RoundedCornerShape(18.dp)
+                    val total = model.accounts.sumOf { it.unread.toInt() }
+                    Column(
+                        Modifier.width(196.dp)
+                            .then(if (allSelected) Modifier.drawBehind {
+                                drawRoundRect(
+                                    androidx.compose.ui.graphics.Brush.radialGradient(listOf(glow.copy(alpha = 0.35f), Color.Transparent), center = Offset(size.width * 0.2f, size.height * 0.2f), radius = size.width),
+                                    topLeft = Offset(-12f, -12f), size = Size(size.width + 24f, size.height + 24f), cornerRadius = CornerRadius(60f),
+                                )
+                            } else Modifier)
+                            .clip(shape).background(Color(0xFF0E0E10))
+                            .border(if (allSelected) 1.5.dp else 1.dp, if (allSelected) glow.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.14f), shape)
+                            .clickable { model.openMailbox("all-inboxes"); onClose() }
+                            .padding(16.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Mail42Mark(30.dp)
+                            Spacer(Modifier.weight(1f))
+                            if (total > 0) T(total.toString(), size = 13.5f, color = glow, weight = FontWeight.SemiBold)
+                        }
+                        T("Alle Konten", size = 15.5f, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 18.dp))
+                        T("Sammelpostfach · ${model.accounts.size} Konten", size = 12.5f, color = Color.White.copy(alpha = 0.6f), maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+                    }
+                }
+                for (a in model.accounts) {
+                    val selected = a.id == current?.id && model.mailboxKey != "all-inboxes"
+                    val glow = brandColor(a)
+                    val shape = RoundedCornerShape(18.dp)
+                    Column(
+                        Modifier.width(196.dp)
+                            .then(if (selected) Modifier.drawBehind {
+                                drawRoundRect(
+                                    androidx.compose.ui.graphics.Brush.radialGradient(listOf(glow.copy(alpha = 0.35f), Color.Transparent), center = Offset(size.width * 0.2f, size.height * 0.2f), radius = size.width),
+                                    topLeft = Offset(-12f, -12f), size = Size(size.width + 24f, size.height + 24f), cornerRadius = CornerRadius(60f),
+                                )
+                            } else Modifier)
+                            .clip(shape).background(Color(0xFF0E0E10))
+                            .border(if (selected) 1.5.dp else 1.dp, if (selected) glow.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.14f), shape)
+                            .clickable {
+                                val inbox = model.sidebar.firstOrNull { it.accountId == a.id }?.items?.firstOrNull { it.icon == SidebarIcon.INBOX }?.key
+                                model.openMailbox(inbox ?: "account:${a.id}")
+                                onClose()
+                            }
+                            .padding(16.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ProviderMark(a, 30.dp)
+                            Spacer(Modifier.weight(1f))
+                            if (a.unread > 0u) T(a.unread.toString(), size = 13.5f, color = glow, weight = FontWeight.SemiBold)
+                        }
+                        val provider = providerName(a.email).lowercase().replaceFirstChar { it.uppercase() }
+                        val title = if (provider.isEmpty() || provider.equals(a.label, true)) a.label else "${a.label} · $provider"
+                        T(title, size = 15.5f, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 18.dp))
+                        T(a.email, size = 12.5f, color = Color.White.copy(alpha = 0.6f), maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+                    }
+                }
+                val dashed = RoundedCornerShape(18.dp)
+                Column(
+                    Modifier.width(184.dp).clip(dashed).border(1.dp, Color.White.copy(alpha = 0.18f), dashed)
+                        .clickable { onClose(); model.go(Screen.AddAccount) }.padding(16.dp),
+                ) {
+                    Icon(Icons.Outlined.Add, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(30.dp))
+                    T("Konto hinzufügen", size = 15.5f, color = Color.White.copy(alpha = 0.85f), weight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 18.dp))
+                    T("Google oder andere", size = 12.5f, color = Color.White.copy(alpha = 0.5f), maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+        }
+    }
+}
+

@@ -969,8 +969,11 @@ fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
                 ) { onPick(item.key) }
             }
         }
-        SidebarCalendar(model) { onPick("calendar") }
         Spacer(Modifier.height(16.dp))
+        SidebarRow(
+            SidebarItem("calendar", "Kalender", SidebarIcon.FOLDER, 0u, 0u, "", ""),
+            selected = false, hasChildren = false, open = false, onToggle = {}, icon = Icons.Outlined.CalendarMonth,
+        ) { onPick("calendar") }
         SidebarRow(
             SidebarItem("account", "Konto hinzufügen", SidebarIcon.ACCOUNT, 0u, 0u, "", ""),
             selected = false, hasChildren = false, open = false, onToggle = {}, icon = Icons.Outlined.Add,
@@ -1046,68 +1049,6 @@ fun MoveDialog(ids: List<Long>, onDismiss: () -> Unit, onPick: (String) -> Unit)
     )
 }
 
-/**
- * Kalender unten in der Seitenleiste: Überschrift mit Umschalter „3 Tage | Woche“ und darunter
- * die anstehenden Termine, ruhig und klein. Antippen öffnet den Kalender oder den Termin.
- */
-@Composable
-private fun SidebarCalendar(model: AppModel, onOpen: () -> Unit) {
-    val p = P
-    // Gleicher gespeicherter Wert wie auf dem Mac: „3“ oder „7“.
-    var days by remember { mutableStateOf(if (runCatching { Core.e.uiState("sidebar_agenda_days") }.getOrDefault("") == "7") 7 else 3) }
-    val scope = rememberCoroutineScope()
-    var agenda by remember { mutableStateOf<List<de.klug.mail42.core.AgendaDay>>(emptyList()) }
-    LaunchedEffect(days, model.calendarVersion) {
-        agenda = Core.call { it.calendarAgenda(days.toUInt()) }.getOrDefault(emptyList())
-    }
-    Row(Modifier.padding(start = 20.dp, end = 14.dp, top = 18.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Caps("Kalender", modifier = Modifier.weight(1f))
-        Row(Modifier.clip(RoundedCornerShape(8.dp)).background(p.surface).padding(2.dp)) {
-            for ((n, label) in listOf(3 to "3 Tage", 7 to "Woche")) {
-                val on = n == days
-                T(
-                    label, size = 11.5f, color = if (on) p.text else p.text3, weight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (on) p.card else Color.Transparent)
-                        .clickable { days = n; scope.launch { Core.quiet("Kalender") { it.setUiState("sidebar_agenda_days", "$n") } } }
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                )
-            }
-        }
-    }
-    SidebarRow(
-        SidebarItem("calendar", "Kalender", SidebarIcon.CALENDAR, 0u, 0u, "", ""),
-        selected = false, hasChildren = false, open = false, onToggle = {},
-    ) { onOpen() }
-    val shown = agenda.filter { it.events.isNotEmpty() }
-    if (shown.isEmpty()) {
-        T(
-            if (days == 3) "Keine Termine in den nächsten 3 Tagen." else "Keine Termine in den nächsten 7 Tagen.",
-            size = 12.5f, color = p.text3, modifier = Modifier.padding(start = 56.dp, end = 16.dp, bottom = 4.dp),
-        )
-    }
-    var count = 0
-    for (a in shown) {
-        if (count >= 10) break
-        T(a.title, size = 11.5f, color = if (a.title == "Heute") p.brand else p.text3, weight = FontWeight.Medium, modifier = Modifier.padding(start = 56.dp, top = 6.dp, bottom = 1.dp))
-        for (ev in a.events) {
-            if (count >= 10) break
-            count++
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(8.dp))
-                    .clickable { model.go(Screen.Calendar); model.openEvent(ev) }
-                    .padding(start = 36.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(hex(ev.color)))
-                T(
-                    if (ev.allDay) "Ganztägig" else ev.timeLabel.substringBefore('–'),
-                    size = 12f, color = p.text2, maxLines = 1, modifier = Modifier.padding(start = 8.dp).width(62.dp),
-                )
-                T(ev.title.ifEmpty { "(Ohne Titel)" }, size = 13f, maxLines = 1, modifier = Modifier.weight(1f))
-            }
-        }
-    }
-}
 
 /** Hauptfarbe eines Anbieterzeichens, für das Leuchten der gewählten Kontokarte. */
 private fun brandColor(account: Account): Color = when (BrandMarks.map[account.id]) {

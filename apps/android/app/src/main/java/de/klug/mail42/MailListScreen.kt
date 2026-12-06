@@ -982,12 +982,23 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
     }
 }
 
-/** Ordner, Konten und Kategorien: das, was am Rechner links in der Seitenleiste steht. */
+/**
+ * Seitenleiste wie am Mac (Ansicht D, Kai 06.12.2026): oben die drei Sammelorte, dann jedes Konto genau
+ * eine Zeile. Ordner stehen nie von selbst da: „···“ (oder langes Tippen) öffnet die Ordner des Kontos mit
+ * Suche, „Mehr …“ das Seltene (Kategorien, Anhänge …). Unten der Knopf zum Aufräumen mit KI.
+ */
 @Composable
 fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
     val p = P
     val account = currentAccount(model)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(bottom = 12.dp)) {
+    // Welche Ordnerliste gerade offen ist: Konto-ID, -1 = „Mehr …“, null = Übersicht.
+    var drill by remember { mutableStateOf<Long?>(null) }
+    var query by remember { mutableStateOf("") }
+    LaunchedEffect(open) { if (!open) { drill = null; query = "" } }
+    BackHandler(open && drill != null) { drill = null; query = "" }
+    val top = model.sidebar.firstOrNull { it.accountId == 0L && it.title.isEmpty() }?.items.orEmpty()
+    val accounts = model.sidebar.filter { it.accountId != 0L }
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
         // Oben dasselbe Logo wie im Kopf; der Kontoname gleitet beim Öffnen sanft daneben ein.
         Row(Modifier.height(50.dp).padding(start = 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             ProviderMark(account)
@@ -1008,71 +1019,156 @@ fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
                 }
             }
         }
-        val expanded = remember { mutableStateOf(setOf<String>()) }
-        // Der Kalender steht nicht zwischen den Ordnern, sondern unten unter den Postfächern (mit Vorschau).
-        for (section in model.sidebar.map { it.copy(items = it.items.filter { i -> i.key != "calendar" }) }) {
-            if (section.items.isEmpty()) continue
-            if (section.title.isNotEmpty()) {
-                Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (section.color.isNotEmpty()) Box(Modifier.size(8.dp).clip(CircleShape).background(hex(section.color)))
-                    Caps(section.title, modifier = Modifier.padding(start = if (section.color.isNotEmpty()) 8.dp else 0.dp))
+        val d = drill
+        if (d != null) {
+            val section = if (d == -1L) null else accounts.firstOrNull { it.accountId == d }
+            val items = if (d == -1L) moreItems(model) else section?.items.orEmpty().filter { it.key != "calendar" }
+            FolderPanel(
+                title = section?.title ?: "Mehr",
+                items = items,
+                query = query,
+                onQuery = { query = it },
+                selected = model.mailboxKey,
+                onBack = { drill = null; query = "" },
+                onPick = onPick,
+                search = d != -1L,
+            )
+            return@Column
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
+            for (key in MAIN_PLACES) {
+                val item = top.firstOrNull { it.key == key } ?: continue
+                PlaceRow(placeTitle(item), item.unread, accent = key == "all-inboxes", selected = model.mailboxKey == key) { onPick(key) }
+            }
+            if (accounts.isNotEmpty()) Caps("Konten", modifier = Modifier.padding(start = 12.dp, top = 20.dp, bottom = 6.dp), color = Color(0xFF77777D))
+            for (section in accounts) {
+                val inbox = section.items.firstOrNull { it.icon == SidebarIcon.INBOX } ?: section.items.firstOrNull()
+                val inside = section.items.any { it.key == model.mailboxKey }
+                val acc = model.accounts.firstOrNull { it.id == section.accountId }
+                Row(
+                    Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (inside) Color(0xFF1C1C1F) else Color.Transparent)
+                        .combinedClickable(onLongClick = { drill = section.accountId }) { inbox?.let { onPick(it.key) } }
+                        .padding(start = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ProviderMark(acc, size = 20.dp)
+                    T(section.title, size = 15f, weight = if (inside) FontWeight.Medium else FontWeight.Normal, color = Color.White, maxLines = 1,
+                        modifier = Modifier.padding(start = 12.dp).weight(1f))
+                    val n = inbox?.unread ?: 0u
+                    if (n > 0u) T(n.toString(), size = 13f, color = Color(0xFF8A8A90))
+                    Box(Modifier.size(44.dp).clip(CircleShape).clickable { drill = section.accountId }, contentAlignment = Alignment.Center) {
+                        T("···", size = 16f, weight = FontWeight.SemiBold, color = Color(0xFF8A8A90))
+                    }
                 }
             }
-            val parents = section.items.map { it.parentKey }.filter { it.isNotEmpty() }.toSet()
-            for (item in section.items) {
-                if (item.parentKey.isNotEmpty() && item.parentKey !in expanded.value) continue
-                SidebarRow(
-                    item,
-                    selected = item.key == model.mailboxKey,
-                    hasChildren = item.key in parents,
-                    open = item.key in expanded.value,
-                    onToggle = {
-                        expanded.value = if (item.key in expanded.value) expanded.value - item.key else expanded.value + item.key
-                    },
-                ) { onPick(item.key) }
+            if (moreItems(model).isNotEmpty()) {
+                PlaceRow("Mehr …", 0u, dim = true, chevron = true, modifier = Modifier.padding(top = 10.dp)) { drill = -1L }
             }
+            Spacer(Modifier.height(12.dp))
         }
-        Spacer(Modifier.height(16.dp))
-        SidebarRow(
-            SidebarItem("account", "Konto hinzufügen", SidebarIcon.ACCOUNT, 0u, 0u, "", ""),
-            selected = false, hasChildren = false, open = false, onToggle = {}, icon = Icons.Outlined.Add,
-        ) { model.go(Screen.AddAccount) }
-        SidebarRow(
-            SidebarItem("settings", "Einstellungen", SidebarIcon.FOLDER, 0u, 0u, "", ""),
-            selected = false, hasChildren = false, open = false, onToggle = {}, icon = Icons.Outlined.Settings,
-        ) { onPick("settings") }
+        // Kai, 06.12.2026: der Knopf zum Aufräumen mit KI steht hier an der Seite, fest über der Fußzeile.
+        CleanupButton(model, Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp))
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            T("+ Konto", size = 14f, color = Color(0xFF8A8A90),
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { model.go(Screen.AddAccount) }.padding(horizontal = 10.dp, vertical = 12.dp))
+            T("Einstellungen", size = 14f, color = Color(0xFF8A8A90),
+                modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).clickable { onPick("settings") }.padding(horizontal = 10.dp, vertical = 12.dp))
+        }
     }
 }
 
+private val MAIN_PLACES = listOf("all-inboxes", "flagged", "smart:waiting")
+
+private fun placeTitle(item: SidebarItem): String = when (item.key) {
+    "all-inboxes" -> "Alle Eingänge"
+    "smart:waiting" -> "Wartet auf Antwort"
+    else -> item.title
+}
+
+/** Seltenes aus den allgemeinen Abschnitten: Kategorien, Anhänge, Kontakte … */
+private fun moreItems(model: AppModel): List<SidebarItem> {
+    val skip = setOf("home", "calendar") + MAIN_PLACES
+    return model.sidebar.filter { it.accountId == 0L }.flatMap { it.items }.filter { it.key !in skip }
+}
+
+/** Ruhige Zeile der Leiste: Text, rechts leise die Zahl. */
 @Composable
-private fun SidebarRow(
-    item: SidebarItem,
-    selected: Boolean,
-    hasChildren: Boolean,
-    open: Boolean,
-    onToggle: () -> Unit,
-    icon: ImageVector? = null,
+private fun PlaceRow(
+    title: String,
+    count: UInt,
+    accent: Boolean = false,
+    selected: Boolean = false,
+    dim: Boolean = false,
+    chevron: Boolean = false,
+    indent: Int = 0,
+    dot: String = "",
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val p = P
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(44.dp).clip(RoundedCornerShape(10.dp))
-            .background(if (selected) p.selection else Color.Transparent)
+        modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (selected) Color(0xFF1C1C1F) else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(start = (12 + 14 * item.depth.toInt()).dp, end = 8.dp),
+            .padding(start = (12 + indent).dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (item.icon == SidebarIcon.CATEGORY && item.color.isNotEmpty()) {
-            Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(9.dp).clip(CircleShape).background(hex(item.color))) }
-        } else {
-            Icon(icon ?: sidebarIcon(item.icon), null, tint = p.text2, modifier = Modifier.size(20.dp))
+        if (dot.isNotEmpty()) Box(Modifier.padding(end = 12.dp).size(8.dp).clip(CircleShape).background(hex(dot)))
+        T(title, size = 15f, weight = if (selected) FontWeight.Medium else FontWeight.Normal, maxLines = 1,
+            color = if (dim) Color(0xFF8A8A90) else if (selected) Color.White else Color(0xFFD8D8DC), modifier = Modifier.weight(1f))
+        if (count > 0u) T(count.toString(), size = 13f, color = if (accent) Color(0xFFFF9A3C) else Color(0xFF8A8A90))
+        if (chevron) T("›", size = 17f, color = Color(0xFF8A8A90), modifier = Modifier.padding(start = 6.dp))
+    }
+}
+
+/** Ordner eines Kontos (oder „Mehr“): oben Zurück und Suche, erst die festen Ordner, dann die eigenen. */
+@Composable
+private fun FolderPanel(
+    title: String,
+    items: List<SidebarItem>,
+    query: String,
+    onQuery: (String) -> Unit,
+    selected: String,
+    onBack: () -> Unit,
+    onPick: (String) -> Unit,
+    search: Boolean,
+) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
+        Row(
+            Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onBack).padding(start = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück", tint = Color(0xFFD8D8DC), modifier = Modifier.size(20.dp))
+            T(title, size = 15.5f, weight = FontWeight.SemiBold, color = Color.White, maxLines = 1, modifier = Modifier.padding(start = 12.dp))
         }
-        T(item.title, size = 15f, weight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, modifier = Modifier.padding(start = 14.dp).weight(1f))
-        if (item.unread > 0u) T(item.unread.toString(), size = 13f, color = p.text2)
-        if (hasChildren) {
-            Box(Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onToggle), contentAlignment = Alignment.Center) {
-                T(if (open) "−" else "+", size = 16f, color = p.text2)
+        if (search) {
+            Box(
+                Modifier.padding(top = 4.dp, bottom = 8.dp).fillMaxWidth().height(40.dp).clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF1E1E22)).padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (query.isEmpty()) T("Ordner suchen", size = 14f, color = Color(0xFF8A8A90))
+                androidx.compose.foundation.text.BasicTextField(
+                    query, onQuery, singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Color(0xFFFF9A3C)),
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
+        }
+        val q = query.trim().lowercase()
+        val shown = items.filter { q.isEmpty() || it.title.lowercase().contains(q) }
+        val fixed = shown.filter { it.icon != SidebarIcon.FOLDER && it.icon != SidebarIcon.CATEGORY }
+        val own = shown.filter { it.icon == SidebarIcon.FOLDER || it.icon == SidebarIcon.CATEGORY }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+            for (item in fixed) PlaceRow(item.title, item.unread, selected = item.key == selected) { onPick(item.key) }
+            if (fixed.isNotEmpty() && own.isNotEmpty()) Box(Modifier.padding(horizontal = 8.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(Color(0xFF2C2C31)))
+            for (item in own) {
+                PlaceRow(item.title, item.unread, selected = item.key == selected, dot = if (item.icon == SidebarIcon.CATEGORY) item.color else "",
+                    indent = if (q.isEmpty()) 14 * minOf(item.depth.toInt(), 4) else 0) { onPick(item.key) }
+            }
+            if (shown.isEmpty()) T("Nichts gefunden", size = 14f, color = Color(0xFF77777D), modifier = Modifier.padding(12.dp))
+            Spacer(Modifier.height(12.dp))
         }
     }
 }

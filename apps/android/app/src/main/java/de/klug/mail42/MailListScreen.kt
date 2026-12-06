@@ -529,52 +529,51 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit) {
 @Composable
 private fun ListControls(model: AppModel, onFolders: () -> Unit) {
     val p = P
-        Column(
-            Modifier.fillMaxWidth().background(p.list)
-                .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val unread = model.rows.count { it.unread }
-                val line = when {
-                    model.syncing -> "Deep Thought holt Mails ab …"
-                    else -> model.mailboxTitle + " · " + (if (unread > 0) "$unread ungelesen" else "${model.rows.size} Mails")
-                }
-                T(line, size = 13.5f, color = p.text2, maxLines = 1, modifier = Modifier.weight(1f))
-                Icon(
-                    Icons.Outlined.AttachFile, "Anhänge finden", tint = p.text2,
-                    modifier = Modifier.clip(CircleShape).clickable { model.go(Screen.Attachments) }.padding(8.dp).size(21.dp),
-                )
-                FolderButton(onFolders)
-                T("Auswählen", size = 14f, color = p.text2, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { model.marking = true }.padding(horizontal = 8.dp, vertical = 6.dp))
+    // Kai 06.12.2026 (Vorbild Outlook): ruhig, ohne Kästen. Suche nur als Lupe; erst nach dem Tippen
+    // erscheint eine schlichte Eingabezeile ohne Rahmen.
+    var searching by remember { mutableStateOf(false) }
+    val open = searching || model.search.isNotEmpty()
+    Row(
+        Modifier.fillMaxWidth().background(p.list).height(52.dp).padding(start = 16.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (open) {
+            val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+            LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+            Icon(Icons.Outlined.Search, null, tint = p.text3, modifier = Modifier.size(20.dp))
+            BasicTextField(
+                value = model.search,
+                onValueChange = { model.updateSearch(it) },
+                singleLine = true,
+                textStyle = TextStyle(color = p.text, fontSize = (15.5f * p.scale).sp, fontFamily = Fonts.ui),
+                cursorBrush = SolidColor(p.brand),
+                modifier = Modifier.weight(1f).padding(start = 12.dp).focusRequester(focus),
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (model.search.isEmpty()) T("In ${model.mailboxTitle} suchen", size = 15.5f, color = p.text3, maxLines = 1)
+                        inner()
+                    }
+                },
+            )
+            T("Abbrechen", size = 14f, color = p.link,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { model.updateSearch(""); searching = false }.padding(horizontal = 10.dp, vertical = 10.dp))
+        } else {
+            val unread = model.rows.count { it.unread }
+            val line = when {
+                model.syncing -> "Deep Thought holt Mails ab …"
+                else -> model.mailboxTitle + " · " + (if (unread > 0) "$unread ungelesen" else "${model.rows.size} Mails")
             }
-            Row(Modifier.padding(top = 4.dp, end = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier.weight(1f).height(40.dp)
-                    .border(1.dp, p.separator, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Outlined.Search, null, tint = p.text3, modifier = Modifier.size(19.dp))
-                BasicTextField(
-                    value = model.search,
-                    onValueChange = { model.updateSearch(it) },
-                    singleLine = true,
-                    textStyle = TextStyle(color = p.text, fontSize = (15f * p.scale).sp, fontFamily = Fonts.ui),
-                    cursorBrush = SolidColor(p.brand),
-                    modifier = Modifier.weight(1f).padding(start = 10.dp),
-                    decorationBox = { inner ->
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            if (model.search.isEmpty()) T("In ${model.mailboxTitle} suchen", size = 15f, color = p.text3, maxLines = 1)
-                            inner()
-                        }
-                    },
-                )
-                if (model.search.isNotEmpty()) {
-                    Icon(Icons.Outlined.Close, "Suche leeren", tint = p.text3, modifier = Modifier.size(19.dp).clickable { model.updateSearch("") })
-                }
-            }
+            T(line, size = 13.5f, color = p.text2, maxLines = 1, modifier = Modifier.weight(1f))
+            // Anhänge stehen in der Seitenleiste unter „Mehr …“; hier ist der Platz für die Lupe.
             CalendarPeek(model)
-            }
+            Icon(
+                Icons.Outlined.Search, "Suchen", tint = p.text2,
+                modifier = Modifier.clip(CircleShape).clickable { searching = true }.padding(10.dp).size(22.dp),
+            )
+            FolderButton(onFolders)
+            T("Auswählen", size = 14f, color = p.text2, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { model.marking = true }.padding(horizontal = 8.dp, vertical = 8.dp))
         }
+    }
     CleanupHintStrip(model)
     FilterRow(model)
 }
@@ -727,43 +726,31 @@ fun MenuItem(text: String, icon: ImageVector, onClick: () -> Unit) {
 @Composable
 private fun FilterRow(model: AppModel) {
     val p = P
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val other = model.otherCount
-        @Composable
-        fun Chip(title: String, on: Boolean, onClick: () -> Unit) {
-            Box(
-                // Wie im Leitstand: eckiger, der aktive Filter schwarz gefüllt, die anderen weiß mit feinem Rand.
-                Modifier.height(34.dp).clip(RoundedCornerShape(9.dp))
-                    .background(if (on) p.text else p.card)
-                    .border(1.dp, if (on) Color.Transparent else p.separator, RoundedCornerShape(9.dp))
-                    .combinedClickable(onClick = onClick, onLongClick = { model.chipEditor = true })
-                    .padding(horizontal = 13.dp),
-                contentAlignment = Alignment.Center,
-            ) { T(title, size = 14f, weight = FontWeight.Medium, color = if (on) p.list else p.text, maxLines = 1) }
-        }
-        val chip = model.chip
-        // „Alle“ immer zuerst. Mit Fokus-Posteingang danach „Fokus“ und „Sonstige N“, dann Kais eigene Auswahl.
-        Chip("Alle", chip == null && (model.filter == ListFilter.EVERYTHING || other == 0 && model.filter in setOf(ListFilter.ALL, ListFilter.OTHER))) {
-            model.chip = null; model.filter = ListFilter.EVERYTHING
-        }
+    val other = model.otherCount
+    // Nur zwei Reiter wie in Outlook (Kai 06.12.2026), unterstrichen statt Kästchen. Ohne Newsletter
+    // im Ordner gibt es nichts zu trennen, dann nur die feine Linie.
+    Column(Modifier.fillMaxWidth().background(p.list)) {
         if (other > 0) {
-            Chip("Fokus", chip == null && model.filter == ListFilter.ALL) { model.chip = null; model.filter = ListFilter.ALL }
-            Chip("Sonstige $other", chip == null && model.filter == ListFilter.OTHER) { model.chip = null; model.filter = ListFilter.OTHER }
+            Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.Bottom) {
+                @Composable
+                fun Tab(title: String, on: Boolean, onClick: () -> Unit) {
+                    Column(
+                        Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).clip(RoundedCornerShape(8.dp))
+                            .combinedClickable(onClick = onClick, onLongClick = { model.chipEditor = true })
+                            .padding(horizontal = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        T(title, size = 15f, weight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) p.text else p.text3, maxLines = 1,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 9.dp))
+                        Box(Modifier.fillMaxWidth().height(2.5.dp).clip(RoundedCornerShape(2.dp)).background(if (on) p.brand else Color.Transparent))
+                    }
+                }
+                val focus = model.chip == null && model.filter != ListFilter.OTHER
+                Tab("Fokus", focus) { model.chip = null; model.filter = ListFilter.ALL }
+                Tab("Sonstige ($other)", !focus) { model.chip = null; model.filter = ListFilter.OTHER }
+            }
         }
-        for (c in model.chips) {
-            if (!c.visible) continue
-            Chip(c.name, chip == c.id) { model.chip = if (chip == c.id) null else c.id }
-        }
-        // Filter selbst bestimmen: kleines „+“ am Ende (auch langes Drücken auf einen Chip).
-        Box(
-            Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).border(1.dp, p.separator, RoundedCornerShape(9.dp))
-                .clickable { model.chipEditor = true },
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Outlined.Add, "Filter bestimmen", tint = p.text2, modifier = Modifier.size(18.dp)) }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(p.separator))
     }
 }
 

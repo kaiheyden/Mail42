@@ -91,8 +91,9 @@ class AppModel : ViewModel() {
     var mailboxTitle by mutableStateOf("Eingang")
         private set
     private var allRows by mutableStateOf<List<MessageRow>>(emptyList())
-    // Kai: Wer in den Posteingang kommt, landet immer auf „Alle“.
-    var filter by mutableStateOf(ListFilter.EVERYTHING)
+    // Kai 06.12.2026 (wie Outlook): nur die Reiter „Fokus“ und „Sonstige“; man landet immer auf „Fokus“.
+    // Ohne Newsletter im Ordner zeigt „Fokus“ einfach alles.
+    var filter by mutableStateOf(ListFilter.ALL)
     var search by mutableStateOf("")
         private set
     var loadingList by mutableStateOf(false)
@@ -127,10 +128,10 @@ class AppModel : ViewModel() {
             }
             // Nur „Fokus“ teilt in Wichtig / Datum / Newsletter. „Alle“, „Ungelesen“ und „Wichtig“
             // zeigen jede Mail schlicht nach Datum (Heute, Gestern, Diese Woche, Früher), wie auf dem Mac.
-            val sorted = if (f == ListFilter.ALL || f == ListFilter.OTHER || list.none { it.section in focusSections }) list
+            val sorted = if (list.none { it.section in focusSections }) list
             else list.sortedByDescending { it.timestamp }.map { it.copy(section = if (it.pinned) it.section else dateGroup(it.timestamp)) }
             // Nach Wochen (Kai): leise Überschriften, ältere Wochen lassen sich einklappen.
-            val weekly = if (weekGroups && f != ListFilter.ALL && f != ListFilter.OTHER && mailboxKey != "smart:snoozed")
+            val weekly = if (weekGroups && mailboxKey != "smart:snoozed")
                 sorted.sortedByDescending { it.timestamp }.map { if (it.pinned) it else it.copy(section = weekSection(it.timestamp)) }
             else sorted
             // Angeheftete Mails bleiben oben, in jeder Ansicht (der Kern sortiert sie schon nach vorn).
@@ -433,7 +434,7 @@ class AppModel : ViewModel() {
 
     fun go(s: Screen) {
         if (s is Screen.Mail && stack.lastOrNull() is Screen.Mail) return
-        if (s is Screen.Mail) { filter = ListFilter.EVERYTHING; chip = null }
+        if (s is Screen.Mail) { filter = ListFilter.ALL; chip = null }
         stack.add(s)
     }
 
@@ -454,8 +455,8 @@ class AppModel : ViewModel() {
             return true
         }
         // In der Liste: erst ein gewählter Filter zurück auf „Alle“, dann der vorige Ordner, dann die Startseite.
-        if (screen is Screen.Mail && (chip != null || filter != ListFilter.EVERYTHING)) {
-            filter = ListFilter.EVERYTHING; chip = null
+        if (screen is Screen.Mail && (chip != null || filter != ListFilter.ALL)) {
+            filter = ListFilter.ALL; chip = null
             return true
         }
         if (screen is Screen.Mail && mailboxHistory.isNotEmpty()) {
@@ -494,7 +495,7 @@ class AppModel : ViewModel() {
 
     /** Ob Zurück in der App etwas tut (sonst schließt Android die App wie gewohnt). */
     val canGoBack: Boolean get() = stack.size > 1 || selecting ||
-        (screen is Screen.Mail && (search.isNotEmpty() || chip != null || filter != ListFilter.EVERYTHING || mailboxHistory.isNotEmpty()))
+        (screen is Screen.Mail && (search.isNotEmpty() || chip != null || filter != ListFilter.ALL || mailboxHistory.isNotEmpty()))
 
     /** Zur Startseite, ohne Umweg über alles, was dazwischen offen war. */
     fun goHome() {
@@ -511,7 +512,7 @@ class AppModel : ViewModel() {
             if (remember && key != mailboxKey) { mailboxHistory.remove(mailboxKey); mailboxHistory.add(mailboxKey) }
         } else mailboxHistory.clear()
         endSelection()
-        filter = ListFilter.EVERYTHING
+        filter = ListFilter.ALL
         search = ""
         mailboxKey = key
         viewModelScope.launch {

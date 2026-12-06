@@ -61,8 +61,13 @@ jobs:
 
       - name: Werkzeuge
         run: |
+          # Apple nimmt Uploads nur noch mit dem iOS-26-SDK an (Xcode 26 oder neuer).
+          ls -d /Applications/Xcode_*.app || true
+          x=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$x" ]; then sudo xcode-select -s "$x"; else echo "::warning::Kein Xcode 26 auf diesem Runner"; fi
           brew install xcodegen
           xcodebuild -version
+          xcrun simctl list runtimes | grep -i ios || true
 
       - name: Kern für das iPhone bauen
         run: |

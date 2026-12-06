@@ -156,11 +156,9 @@ fun HomeScreen(model: AppModel) {
     val home = model.home
     Column(Modifier.fillMaxSize().background(p.background)) {
         BrandBar(model) {
-            IconButton(onClick = { model.reportBug() }) { BugIcon(p.text2) }
             IconButton(onClick = { model.sync() }) { Icon(Icons.Outlined.Refresh, "Abgleichen", tint = p.text2) }
             IconButton(onClick = { model.go(Screen.Settings) }) { Icon(Icons.Outlined.Settings, "Einstellungen", tint = p.text2) }
         }
-        if (model.askBugAddress) BugAddressDialog(model)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(),
         ) {
@@ -652,7 +650,7 @@ private fun BigThoughtSuggestions(model: AppModel) {
 
 /** Einmal fragen, wohin Fehlerberichte gehen; danach öffnet der Käfer direkt die Mail. */
 @Composable
-private fun BugAddressDialog(model: AppModel) {
+internal fun BugAddressDialog(model: AppModel) {
     val p = P
     var address by remember { mutableStateOf(model.bugAddress) }
     androidx.compose.material3.AlertDialog(
@@ -688,7 +686,7 @@ private fun BugAddressDialog(model: AppModel) {
 
 /** Kleiner Käfer als Linienzeichnung (wie die anderen Symbole oben). */
 @Composable
-private fun BugIcon(c: Color) {
+internal fun BugIcon(c: Color) {
     Canvas(Modifier.size(22.dp).semantics { contentDescription = "Fehler melden" }) {
         val u = size.width / 24f
         val st = Stroke(1.8f * u, cap = StrokeCap.Round)

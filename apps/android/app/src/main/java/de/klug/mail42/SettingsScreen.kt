@@ -347,8 +347,19 @@ fun SettingsScreen(model: AppModel) {
             }
             if (pro && s.aiEnabled) Section("Stimme von Big Thought", "Vorlesen und Gespräch", androidx.compose.material.icons.Icons.Outlined.RecordVoiceOver) { VoiceSetupRows(model) }
             if (pro) Section("Anmeldung über Microsoft und Google", "Für Konten mit moderner Anmeldung", androidx.compose.material.icons.Icons.Outlined.Key) { OAuthSetupRows(model) }
-            Section("Über Mail42", "Version und Datenschutz", androidx.compose.material.icons.Icons.Outlined.Info) {
+            Section("Über Mail42", "Version, Fehler melden", androidx.compose.material.icons.Icons.Outlined.Info) {
                 val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
+                RowLine()
+                Row(
+                    Modifier.fillMaxWidth().clickable { model.reportBug() }.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BugIcon(p.text2)
+                    Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                        T("Fehler melden", size = 15f)
+                        T("Öffnet eine Mail an den Entwickler, Version und Gerät stehen schon drin", size = 12.5f, color = p.text3)
+                    }
+                }
                 RowLine()
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     T("Mail42 für Android $version", size = 15f)
@@ -362,6 +373,8 @@ fun SettingsScreen(model: AppModel) {
         }
         }
     }
+
+    if (model.askBugAddress) BugAddressDialog(model)
 
     removing?.let { a ->
         AlertDialog(

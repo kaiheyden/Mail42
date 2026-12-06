@@ -14,8 +14,10 @@ struct MainView: View {
                 // Der Inhalt sitzt mit runder Oberkante unter dem schwarzen Kopf.
                 ZStack {
                     HStack(spacing: 0) {
-                        if app.page != .home {
+                        // Eingeklappt verschwindet die Ordnerleiste ganz (Kai, 06.12.2026: „vollen Platz nutzen“).
+                        if app.page != .home && !app.sidebarCollapsed {
                             SidebarView()
+                                .transition(.move(edge: .leading).combined(with: .opacity))
                         }
                         content
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -141,6 +143,14 @@ struct TitleBar: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.horizontal, -4)
+                    // Ordnerleiste ein- oder ausblenden (wie der Ordnerknopf unter Windows).
+                    Button { app.toggleSidebar() } label: {
+                        Image(systemName: "sidebar.left").font(.system(size: 14))
+                            .foregroundColor(app.sidebarCollapsed ? p.accent : p.textSecondary)
+                            .frame(width: 28, height: 28).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(app.sidebarCollapsed ? "Ordner einblenden (⇧⌘S)" : "Ordner ausblenden für mehr Platz (⇧⌘S)")
                     if app.page == .home || app.sections.allSatisfy({ $0.accountId == 0 }) {
                         let company = app.settings.companyName.trimmingCharacters(in: .whitespaces)
                         // Der Schriftzug ist das Logo: ein Klick blendet den Firmennamen ein oder aus.

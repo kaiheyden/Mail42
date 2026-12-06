@@ -84,6 +84,9 @@ final class GameModel: ObservableObject {
     @Published private(set) var soundOn: Bool
     /// Bild des Hauptfensters für den Übergang ins Spiel (Pixel-Strudel), danach nil.
     @Published var warpImage: CGImage?
+    /// Zählt die Bilder; das Spielfeld zeichnet bei jeder Änderung neu.
+    @Published private(set) var frame = 0
+    private var timer: Timer?
 
     private(set) var mode: Mode = .ready
     private(set) var score = 0, best = 0, lives = 0, level = 0
@@ -205,9 +208,27 @@ final class GameModel: ObservableObject {
         Task { await AppCore.quiet("Spielton") { try $0.setUiState(key: "game_sound", value: value) } }
     }
 
+    /// Eigener Takt (60 Bilder pro Sekunde), damit das Spiel auch läuft, wenn SwiftUI die Zeitleiste anhält
+    /// (Kai, 06.12.2026: „Leertaste drücken passiert nichts, bleibt stehen“).
+    func run() {
+        timer?.invalidate()
+        let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    private func tick() {
+        step(to: Date())
+        // Der Pixel-Strudel dauert 1,9 s; spätestens danach ist das Spielfeld frei.
+        if warpImage != nil && time > 2.3 { warpImage = nil }
+        frame &+= 1
+    }
+
     func close() {
         if closing { return }
         closing = true
+        timer?.invalidate()
+        timer = nil
         GameAudio.shared.stop()
         saveBest()
         onClose?()
@@ -826,10 +847,9 @@ struct GameView: View {
     }
 
     private var field: some View {
-        TimelineView(.animation) { context in
-            let _ = model.step(to: context.date)
-            Canvas { gc, _ in Self.draw(&gc, model) }
-        }
+        // Der Takt kommt aus dem Modell (run); hier wird nur bei jedem neuen Bild gezeichnet.
+        let _ = model.frame
+        return Canvas { gc, _ in Self.draw(&gc, model) }
         .contentShape(Rectangle())
         .onContinuousHover { phase in
             if case let .active(point) = phase { model.pointerMoved(to: point.x) }
@@ -1447,7 +1467,17 @@ final class GameWindow: NSObject, NSWindowDelegate {
         closeCurrent()
         let w = GameWindow(model: model)
         current = w
+        NSApp.activate(ignoringOtherApps: true)
         w.window.makeKeyAndOrderFront(nil)
+        w.window.makeFirstResponder(w.window.contentView)
+        model.run()
+    }
+
+    /// Gehört das Ereignis zum Spielfenster? (Auch wenn ein anderes Fenster gerade Schlüsselfenster ist.)
+    @MainActor
+    static func owns(_ event: NSEvent) -> Bool {
+        guard let w = current?.window else { return false }
+        return event.window === w || NSApp.keyWindow === w
     }
 
     @MainActor

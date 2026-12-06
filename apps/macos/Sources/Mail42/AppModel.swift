@@ -1405,7 +1405,7 @@ final class AppModel: ObservableObject {
 
     private func handleKey(_ event: NSEvent) -> Bool {
         let mainKey = NSApp.keyWindow?.identifier?.rawValue == "main"
-        if let game, NSApp.keyWindow?.identifier?.rawValue == "game" {
+        if let game, GameWindow.owns(event) || NSApp.keyWindow?.identifier?.rawValue == "game" {
             if event.type == .keyDown { game.keyDown(event) } else { game.keyUp(event) }
             return true
         }

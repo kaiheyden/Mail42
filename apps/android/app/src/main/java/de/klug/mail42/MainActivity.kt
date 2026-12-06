@@ -134,7 +134,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
     }
     val screen = model.screen
     // Die Startseite ist wie im Leitstand dunkel, wenn so eingestellt.
-    fun darkFor(sc: Screen?) = dark || (sc is Screen.Home && s?.homeDark == true) || sc is Screen.Intro || sc is Screen.Game || sc is Screen.BigThought
+    fun darkFor(sc: Screen?) = dark || (sc is Screen.Home && s?.homeDark == true) || (sc is Screen.Settings && model.settingsDark) || sc is Screen.Intro || sc is Screen.Game || sc is Screen.BigThought
     val screenDark = darkFor(screen)
     val palette = if (screenDark) palettes.second else palettes.first
     model.readerDark = darkFor(Screen.Reader(0L))

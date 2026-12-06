@@ -236,6 +236,7 @@ class AppModel : ViewModel() {
                 showAccountName = runCatching { e.uiState("header_name") }.getOrDefault("") == "1"
                 showAddresses = runCatching { e.uiState("header_addresses") }.getOrDefault("") == "1"
                 chatView = runCatching { e.uiState("chat_view") }.getOrDefault("") == "1"
+                settingsDark = runCatching { e.uiState("settings_dark") }.getOrDefault("") == "1"
                 briefing = runCatching { e.uiState("briefing") }.getOrDefault("") != "0"
                 swipeRight = runCatching { e.uiState("swipe_right") }.getOrDefault("").ifEmpty { "archive" }
                 swipeLeft = runCatching { e.uiState("swipe_left") }.getOrDefault("").ifEmpty { "delete" }
@@ -1021,6 +1022,16 @@ class AppModel : ViewModel() {
         showAccountName = !showAccountName
         val v = if (showAccountName) "1" else "0"
         viewModelScope.launch { Core.quiet("Kopf") { it.setUiState("header_name", v) } }
+    }
+
+    /** Einstellungen immer dunkel, wie die Startseite (Kai, 06.12.2026); UiState „settings_dark“. */
+    var settingsDark by mutableStateOf(false)
+        private set
+
+    fun changeSettingsDark(on: Boolean) {
+        settingsDark = on
+        val v = if (on) "1" else "0"
+        viewModelScope.launch { Core.quiet("Aussehen") { it.setUiState("settings_dark", v) } }
     }
 
     /** Panik-Modus (Standard) oder Seriöser Modus; gleicher Schlüssel wie auf dem Mac. */

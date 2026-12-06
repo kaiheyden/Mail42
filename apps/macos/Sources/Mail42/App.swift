@@ -115,7 +115,8 @@ private struct Mail42Commands: Commands {
             Button("Startseite") { run { $0.navigate("home") } }.keyboardShortcut("1", modifiers: .command)
             Button("Alle Eingänge") { run { $0.navigate("all-inboxes") } }.keyboardShortcut("2", modifiers: .command)
             Divider()
-            Button("Seitenleiste ein- oder ausklappen") { run { $0.toggleSidebar() } }.keyboardShortcut("s", modifiers: [.command, .shift])
+            Button("Ansicht wechseln (mit oder ohne Ordnerleiste)") { run { $0.toggleSidebar() } }.keyboardShortcut("s", modifiers: [.command, .shift])
+            Button("Konto oder Ordner wechseln …") { run { if $0.sidebarCollapsed { $0.openPlaces += 1 } } }.keyboardShortcut("o", modifiers: [.command])
             Button("Mails in Ordner sortieren …") { run { app in Task { await app.showFolderSort() } } }
         }
         CommandMenu("E-Mail") {

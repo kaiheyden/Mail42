@@ -95,7 +95,11 @@ struct MainView: View {
     @ViewBuilder
     private var content: some View {
         switch app.page {
-        case .mail, .home:
+        case .home:
+            // Unter der Startseite liegt nichts: die Mailansicht (AppKit-Teiler) blitzte sonst beim Überblenden
+            // kurz durch (Kai, 06.12.2026: „da blitzt kurz ein anderer Screen auf“).
+            Color.clear
+        case .mail:
             MailView(model: app.mail)
         case .settings:
             SettingsView()
@@ -144,14 +148,15 @@ struct TitleBar: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.horizontal, -4)
-                    // Ordnerleiste ein- oder ausblenden (wie der Ordnerknopf unter Windows).
+                    // Ansicht wechseln (Kai, 06.12.2026): ohne Leiste mit Ortsmenü im Kopf, oder mit ruhiger Ordnerleiste.
                     Button { app.toggleSidebar() } label: {
                         Image(systemName: "sidebar.left").font(.system(size: 14))
-                            .foregroundColor(app.sidebarCollapsed ? p.accent : p.textSecondary)
+                            .foregroundColor(p.textSecondary)
                             .frame(width: 28, height: 28).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help(app.sidebarCollapsed ? "Ordner einblenden (⇧⌘S)" : "Ordner ausblenden für mehr Platz (⇧⌘S)")
+                    .help(app.sidebarCollapsed ? "Ansicht wechseln: mit Ordnerleiste (⇧⌘S)" : "Ansicht wechseln: ohne Ordnerleiste (⇧⌘S)")
+                    .accessibilityLabel("Ansicht wechseln")
                     if app.page == .home || app.sections.allSatisfy({ $0.accountId == 0 }) {
                         let company = app.settings.companyName.trimmingCharacters(in: .whitespaces)
                         // Der Schriftzug ist das Logo: ein Klick blendet den Firmennamen ein oder aus.
@@ -163,6 +168,8 @@ struct TitleBar: View {
                             Text(company.uppercased()).font(Fonts.ui(11, .medium)).tracking(0.9)
                                 .foregroundColor(p.textSecondary).lineLimit(1).frame(maxWidth: 220, alignment: .leading)
                         }
+                    } else if app.sidebarCollapsed {
+                        PlaceButton(palette: p)
                     } else {
                         AccountSwitcher(palette: p)
                     }

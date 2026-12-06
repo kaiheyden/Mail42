@@ -126,6 +126,8 @@ final class AppModel: ObservableObject {
         didSet { if !suppressSearch { scheduleSearch() } }
     }
     @Published var focusSearch = 0
+    /// Zählt hoch, wenn das Ortsmenü im Kopf aufgehen soll (⌘O).
+    @Published var openPlaces = 0
     private var keyBeforeSearch = "all-inboxes"
     private var suppressSearch = false
     private var searchTask: Task<Void, Never>?
@@ -203,7 +205,8 @@ final class AppModel: ObservableObject {
         lightTheme = engine.theme(dark: false)
         darkTheme = engine.theme(dark: true)
         Fonts.family = settings.fontFamily
-        sidebarCollapsed = engine.uiState(key: "sidebar_collapsed") == "1"
+        // Kai, 06.12.2026: Standard ist die Ansicht ohne Ordnerleiste (G); „d“ = mit Leiste (D).
+        sidebarCollapsed = engine.uiState(key: "sidebar_view") != "d"
         sidebarBlack = engine.uiState(key: "sidebar_black") == "1"
         expanded = Set(engine.uiState(key: "expanded_folders").split(separator: "|").map(String.init))
         let options = LaunchOptions.current
@@ -355,8 +358,16 @@ final class AppModel: ObservableObject {
                 await refreshSidebar()
                 navigate(inbox.key, select: rows.first?.id ?? 0)
             }
+        case "leiste":
+            sidebarCollapsed = false
+            navigate("all-inboxes", select: rows.first?.id ?? 0)
+        case "ortsmenue":
+            sidebarCollapsed = true
+            navigate("all-inboxes", select: rows.first?.id ?? 0)
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            openPlaces += 1
         case "collapsed":
-            if !sidebarCollapsed { toggleSidebar() }
+            sidebarCollapsed = true
             navigate("all-inboxes", select: rows.first?.id ?? 0)
         case "bigthought":
             navigate("home")
@@ -681,8 +692,27 @@ final class AppModel: ObservableObject {
 
     func toggleSidebar() {
         withAnimation(.easeInOut(duration: 0.2)) { sidebarCollapsed.toggle() }
-        let value = sidebarCollapsed ? "1" : "0"
-        Task { await AppCore.quiet("Seitenleiste") { try $0.setUiState(key: "sidebar_collapsed", value: value) } }
+        let value = sidebarCollapsed ? "g" : "d"
+        Task { await AppCore.quiet("Seitenleiste") { try $0.setUiState(key: "sidebar_view", value: value) } }
+    }
+
+    /// Wo man gerade ist, für den Knopf im Kopf (Ansicht ohne Leiste).
+    var placeTitle: String {
+        switch page {
+        case .settings: return "Einstellungen"
+        case .calendar: return "Kalender"
+        case .contacts: return "Kontakte"
+        case .attachments: return "Anhänge"
+        case .outbox: return "Geplant"
+        default: break
+        }
+        if currentKey == "all-inboxes" { return "Alle Eingänge" }
+        for section in sections {
+            if let item = section.items.first(where: { $0.key == currentKey }) {
+                return section.accountId != 0 ? section.title + " · " + item.title : item.title
+            }
+        }
+        return mail.title.isEmpty ? "Mails" : mail.title
     }
 
     func setSidebarBlack(_ on: Bool) {
@@ -1448,7 +1478,10 @@ final class AppModel: ObservableObject {
             return true
         }
         guard event.type == .keyDown else { return false }
-        if introShown && mainKey {
+        // Startbild: Enter, Leertaste oder Esc gehen weiter, auch wenn das Fenster noch nicht als vorderstes gilt
+        // (Kai, 06.12.2026: „Enter klappt nicht“).
+        let introKey = mainKey || NSApp.keyWindow == nil || event.window?.identifier?.rawValue == "main"
+        if introShown && introKey {
             // Enter, Leertaste oder Esc starten; andere Tasten tun nichts.
             if [36, 76, 49, 53].contains(event.keyCode) { endIntro() }
             return true

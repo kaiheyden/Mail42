@@ -31,13 +31,11 @@ struct SidebarView: View {
     /// Eingeklappt bleibt gerade Platz für die Symbole.
     static let collapsedWidth: CGFloat = 48
 
-    /// Welche Karte offen ist (immer nur eine, wie die Abschnitte in den Einstellungen).
-    @State private var openCard: String?
-
     var body: some View {
-        // Ordnerleiste nach Kais Wahl (06.12.2026, Variante B): oben vier Kacheln mit Zahl, darunter jedes Konto
-        // und die Kategorien als ruhige Karte; immer nur eine Karte offen. Die Leiste bleibt OLED-schwarz.
+        // Ansicht D (Kai, 06.12.2026): jedes Konto genau eine Zeile; Ordner nur über „···“ in einem kleinen
+        // Fenster mit Suche. Unterordner stehen nie von selbst da. Die Leiste bleibt OLED-schwarz.
         let p = Palette(app.darkTheme)
+        let top = app.sections.first(where: { $0.accountId == 0 && $0.title.isEmpty })?.items ?? []
         VStack(alignment: .leading, spacing: 0) {
             Button { Task { await app.compose("new") } } label: {
                 HStack(spacing: 8) {
@@ -51,16 +49,24 @@ struct SidebarView: View {
             }
             .buttonStyle(.plain)
             .help("Neue Mail schreiben (⌘N)")
-            .padding(EdgeInsets(top: 12, leading: 12, bottom: 10, trailing: 12))
+            .padding(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
 
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 8) {
-                    tiles(p)
-                    ForEach(cards) { card in
-                        SidebarCard(card: card, open: openCard == card.id, palette: p) { toggleCard(card.id) }
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(PlaceMenu.mainKeys, id: \.self) { key in
+                        if let item = top.first(where: { $0.key == key }) {
+                            PlaceRow(title: PlaceMenu.title(item), count: item.unread, accent: key == "all-inboxes",
+                                     selected: app.currentKey == key && app.page == .mail) { app.navigate(key) }
+                        }
                     }
+                    Text("KONTEN").font(Fonts.ui(10.5, .semibold)).tracking(1.3).foregroundColor(Color(hex: "#77777D"))
+                        .padding(.leading, 12).padding(.top, 18).padding(.bottom, 4)
+                    ForEach(app.sections.filter { $0.accountId != 0 }, id: \.accountId) { section in
+                        SidebarAccountRow(section: section)
+                    }
+                    SidebarMoreRow().padding(.top, 10)
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 10)
                 .padding(.bottom, 12)
             }
 
@@ -77,218 +83,351 @@ struct SidebarView: View {
                 .buttonStyle(.plain)
                 Spacer(minLength: 0)
             }
-            .padding(EdgeInsets(top: 10, leading: 24, bottom: 16, trailing: 12))
+            .padding(EdgeInsets(top: 10, leading: 22, bottom: 16, trailing: 12))
         }
         .frame(width: sidebarWidth)
         .background(Color.black)
         .environment(\.colorScheme, .dark)
-        .onAppear {
-            let saved = AppCore.engine.uiState(key: "sidebar_card")
-            openCard = saved == "-" ? nil : (saved.isEmpty ? cards.first?.id : saved)
-        }
-    }
-
-    private func toggleCard(_ id: String) {
-        withAnimation(.easeInOut(duration: 0.22)) { openCard = openCard == id ? nil : id }
-        let value = openCard ?? "-"
-        Task { await AppCore.quiet("Seitenleiste") { try $0.setUiState(key: "sidebar_card", value: value) } }
-    }
-
-    // ---------- Kacheln ----------
-
-    private struct Tile: Identifiable {
-        let id: String
-        let title: String
-        let count: UInt32?
-        let accent: Bool
-    }
-
-    private var tileList: [Tile] {
-        let top = app.sections.first(where: { $0.accountId == 0 && $0.title.isEmpty })?.items ?? []
-        func count(_ key: String) -> UInt32 { top.first(where: { $0.key == key })?.unread ?? 0 }
-        let draftsWidget = app.home.screen?.widgets.first(where: { $0.kind == "drafts" })
-        let draftsKey = draftsWidget?.mailboxKey.isEmpty == false ? draftsWidget!.mailboxKey
-            : app.sections.flatMap { $0.items }.first(where: { $0.icon == .drafts })?.key ?? ""
-        var list = [
-            Tile(id: "all-inboxes", title: "Eingang", count: count("all-inboxes"), accent: true),
-            Tile(id: "flagged", title: "Markiert", count: count("flagged"), accent: false),
-            Tile(id: "smart:waiting", title: "Wartet", count: count("smart:waiting"), accent: false),
-        ]
-        if !draftsKey.isEmpty { list.append(Tile(id: draftsKey, title: "Entwürfe", count: draftsWidget?.count, accent: false)) }
-        return list
-    }
-
-    private func tiles(_ p: Palette) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-            ForEach(tileList) { tile in
-                SidebarTile(key: tile.id, title: tile.title, count: tile.count, accent: tile.accent, palette: p)
-            }
-        }
-    }
-
-    // ---------- Karten ----------
-
-    /// Jedes Konto, die Kategorien und „Mehr“ (Anhänge, Kontakte, Zurückgestellt, Geplant) als eigene Karte.
-    private var cards: [SidebarCardModel] {
-        var result: [SidebarCardModel] = []
-        var more: [SidebarNode] = []
-        for section in app.sections {
-            var flat: [String: SidebarNode] = [:]
-            var order: [String] = []
-            var parentOf: [String: String] = [:]
-            for item in section.items where item.key != "calendar" {
-                var node = SidebarNode(id: item.key, kind: .item, title: item.title, icon: symbol(item.icon), color: item.color, unread: item.unread)
-                node.droppable = item.key.hasPrefix("folder:")
-                node.kindIcon = item.icon
-                node.accountColor = section.color
-                flat[item.key] = node
-                order.append(item.key)
-                if !item.parentKey.isEmpty && flat[item.parentKey] != nil { parentOf[item.key] = item.parentKey }
-            }
-            func build(_ key: String) -> SidebarNode {
-                var node = flat[key]!
-                node.children = order.filter { parentOf[$0] == key }.map(build)
-                return node
-            }
-            if section.accountId != 0 {
-                // Unterordner des Posteingangs (ohne eigenen Elternordner) stehen auf derselben Ebene wie die übrigen.
-                var roots: [SidebarNode] = []
-                for key in order where parentOf[key] == nil {
-                    var node = build(key)
-                    if node.kindIcon == .inbox {
-                        let subs = node.children
-                        node.children = []
-                        roots.append(node)
-                        roots.append(contentsOf: subs)
-                    } else {
-                        roots.append(node)
-                    }
-                }
-                let inboxUnread = section.items.first(where: { $0.icon == .inbox })?.unread ?? 0
-                result.append(SidebarCardModel(id: "account:\(section.accountId)", title: section.title,
-                                               color: section.color.isEmpty ? "#8E8E93" : section.color, logo: section.logo,
-                                               accountId: section.accountId, count: inboxUnread, rows: roots))
-            } else if !section.title.isEmpty {
-                let roots = order.filter { parentOf[$0] == nil }.map(build)
-                result.append(SidebarCardModel(id: "group:\(section.title.lowercased())", title: section.title, color: "#8A8A90",
-                                               logo: "", accountId: 0, count: 0, rows: roots))
-            } else {
-                let skip: Set<String> = ["home", "all-inboxes", "flagged", "smart:waiting"]
-                more = order.filter { !skip.contains($0) && parentOf[$0] == nil }.map(build)
-            }
-        }
-        if !more.isEmpty {
-            result.append(SidebarCardModel(id: "more", title: "Mehr", color: "", logo: "", accountId: 0, count: 0, rows: more))
-        }
-        return result
     }
 
     private var sidebarWidth: CGFloat { CGFloat(app.lightTheme.metrics.sidebarWidth) }
 
 }
 
-/// Eine Karte der Seitenleiste: Konto, Kategorien oder „Mehr“.
-struct SidebarCardModel: Identifiable {
-    let id: String
+/// Ruhige Zeile für Leiste und Ortsmenü: Text, rechts leise die Zahl.
+struct PlaceRow: View {
     let title: String
-    let color: String
-    let logo: String
-    let accountId: Int64
-    let count: UInt32
-    let rows: [SidebarNode]
-}
-
-/// Kleine Kachel oben in der Leiste: Titel in Versalien und die Zahl, wie auf der Startseite.
-struct SidebarTile: View {
-    let key: String
-    let title: String
-    let count: UInt32?
-    let accent: Bool
-    let palette: Palette
-    @EnvironmentObject var app: AppModel
+    var count: UInt32 = 0
+    var accent = false
+    var selected = false
+    var dot: String = ""
+    var indent: CGFloat = 0
+    var chevron = false
+    var dim = false
+    let action: () -> Void
     @State private var hover = false
-    @State private var dropTarget = false
 
     var body: some View {
-        let selected = app.currentKey == key && app.page == .mail
-        let orange = Color(hex: "#FF9A3C")
-        Button { app.navigate(key) } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(title.uppercased()).font(Fonts.ui(10.5, .semibold)).tracking(1.1)
-                    .foregroundColor(accent ? orange : Color(hex: "#8A8A90")).lineLimit(1)
+        Button(action: action) {
+            HStack(spacing: 10) {
+                if !dot.isEmpty { Circle().fill(Color(hex: dot)).frame(width: 8, height: 8) }
+                Text(title).font(Fonts.ui(13.5, selected ? .medium : .regular))
+                    .foregroundColor(dim ? Color(hex: "#77777D") : selected || !dot.isEmpty ? .white : Color(hex: "#D8D8DC")).lineLimit(1)
                 Spacer(minLength: 0)
-                Text(count.map { String($0) } ?? " ").font(Fonts.ui(22, .medium)).foregroundColor(.white)
+                if count > 0 {
+                    Text("\(count)").font(Fonts.ui(12)).foregroundColor(accent ? Color(hex: "#FF9A3C") : Color(hex: "#8A8A90"))
+                }
+                if chevron {
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundColor(Color(hex: "#8A8A90"))
+                }
             }
-            .padding(11)
-            .frame(maxWidth: .infinity, minHeight: 68, maxHeight: 68, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12).fill(selected || accent ? Color(hex: "#1C1C1F") : hover ? Color(hex: "#18181B") : Color(hex: "#111113")))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(accent ? Color(hex: "#3A2A1C") : selected ? Color.white.opacity(0.22) : Color.clear, lineWidth: 1))
-            .contentShape(RoundedRectangle(cornerRadius: 12))
+            .padding(.leading, 12 + indent).padding(.trailing, 12).frame(height: 32)
+            .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Color(hex: "#1C1C1F") : hover ? Color(hex: "#141416") : Color.clear))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .modifier(FolderDrop(enabled: key.hasPrefix("folder:"), key: key, target: $dropTarget))
-        .accessibilityLabel("\(title): \(count.map { String($0) } ?? "")")
     }
 }
 
-/// Ruhige dunkle Karte mit Farbpunkt, Name und Zahl; offen zeigt sie die Ordner eingerückt darunter.
-struct SidebarCard: View {
-    let card: SidebarCardModel
-    let open: Bool
-    let palette: Palette
-    let toggle: () -> Void
+/// Ein Konto in der Leiste: Klick öffnet den Posteingang, „···“ zeigt die Ordner in einem kleinen Fenster.
+struct SidebarAccountRow: View {
+    let section: SidebarSection
     @EnvironmentObject var app: AppModel
     @State private var hover = false
+    @State private var open = false
+    @State private var dropTarget = false
 
     var body: some View {
-        let p = palette
-        VStack(alignment: .leading, spacing: 0) {
-            Button(action: toggle) {
-                HStack(spacing: 10) {
-                    mark
-                    Text(card.title).font(Fonts.ui(13.5, .medium)).foregroundColor(.white).lineLimit(1)
-                    Spacer(minLength: 0)
-                    if card.count > 0 {
-                        Text("\(card.count)").font(Fonts.ui(12)).foregroundColor(Color(hex: "#8A8A90"))
-                    }
-                    Image(systemName: open ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 9, weight: .semibold)).foregroundColor(Color(hex: "#8A8A90"))
-                }
-                .padding(.horizontal, 12).frame(height: 42)
-                .contentShape(Rectangle())
+        let inbox = section.items.first(where: { $0.icon == .inbox }) ?? section.items.first
+        let inside = section.items.contains { $0.key == app.currentKey } && app.page == .mail
+        HStack(spacing: 10) {
+            mark
+            Text(section.title).font(Fonts.ui(13.5, inside ? .medium : .regular)).foregroundColor(.white).lineLimit(1)
+            Spacer(minLength: 0)
+            if let n = inbox?.unread, n > 0 {
+                Text("\(n)").font(Fonts.ui(12)).foregroundColor(Color(hex: "#8A8A90"))
+            }
+            Button { open.toggle() } label: {
+                Image(systemName: "ellipsis").font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(Color(hex: open ? "#FFFFFF" : "#8A8A90"))
+                    .frame(width: 22, height: 22).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .onHover { hover = $0 }
-            .contextMenu {
-                if card.accountId != 0 {
-                    Button("Name und Icon ändern …") {
-                        app.sheet = .accountLook(id: card.accountId, title: card.title, logo: card.logo)
-                    }
-                }
-            }
-            if open {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(card.rows) { node in
-                        SidebarRow(node: node, depth: 0, palette: p, quiet: true)
-                    }
-                }
-                .padding(.bottom, 6)
-                .transition(.opacity)
+            .opacity(hover || open || inside ? 1 : 0.35)
+            .help("Ordner von \(section.title)")
+            .popover(isPresented: $open, arrowEdge: .trailing) {
+                FolderPopover(section: section) { open = false }.environmentObject(app)
             }
         }
-        .background(RoundedRectangle(cornerRadius: 12).fill(hover && !open ? Color(hex: "#18181B") : Color(hex: "#111113")))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .padding(.leading, 12).padding(.trailing, 6).frame(height: 34)
+        .background(RoundedRectangle(cornerRadius: 8).fill(inside ? Color(hex: "#1C1C1F") : hover || dropTarget ? Color(hex: "#141416") : Color.clear))
+        .contentShape(Rectangle())
+        .onHover { hover = $0 }
+        .onTapGesture { if let inbox { app.navigate(inbox.key) } }
+        .modifier(FolderDrop(enabled: inbox != nil, key: inbox?.key ?? "", target: $dropTarget))
+        .contextMenu {
+            Button("Ordner zeigen …") { open = true }
+            Button("Name und Icon ändern …") {
+                app.sheet = .accountLook(id: section.accountId, title: section.title, logo: section.logo)
+            }
+        }
     }
 
     @ViewBuilder private var mark: some View {
-        if !card.logo.isEmpty, let image = NSImage(contentsOfFile: card.logo) {
-            Image(nsImage: image).resizable().aspectRatio(contentMode: .fit).frame(width: 16, height: 16)
-        } else if card.color.isEmpty {
-            Image(systemName: "ellipsis").font(.system(size: 11, weight: .semibold)).foregroundColor(Color(hex: "#8A8A90")).frame(width: 16)
+        if !section.logo.isEmpty, let image = NSImage(contentsOfFile: section.logo) {
+            Image(nsImage: image).resizable().aspectRatio(contentMode: .fit).frame(width: 14, height: 14)
         } else {
-            Circle().fill(Color(hex: card.color)).frame(width: 8, height: 8).frame(width: 16)
+            Circle().fill(Color(hex: section.color.isEmpty ? "#8E8E93" : section.color)).frame(width: 8, height: 8).frame(width: 14)
         }
+    }
+}
+
+/// Leise Zeile „Mehr …“: Anhänge, Kontakte, Kategorien und was sonst selten gebraucht wird.
+struct SidebarMoreRow: View {
+    @EnvironmentObject var app: AppModel
+    @State private var open = false
+
+    var body: some View {
+        PlaceRow(title: "Mehr …", dim: true) { open.toggle() }
+            .popover(isPresented: $open, arrowEdge: .trailing) {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(PlaceMenu.extras(app), id: \.key) { item in
+                        PlaceRow(title: item.title, count: item.unread, selected: app.currentKey == item.key) {
+                            open = false
+                            app.navigate(item.key)
+                        }
+                    }
+                }
+                .padding(8).frame(width: 230)
+                .background(Color(hex: "#1A1A1D"))
+                .environment(\.colorScheme, .dark)
+            }
+    }
+}
+
+/// Kleines Fenster mit den Ordnern eines Kontos und einer Suche; nach der Wahl ist es wieder weg.
+struct FolderPopover: View {
+    let section: SidebarSection
+    let close: () -> Void
+    @EnvironmentObject var app: AppModel
+    @State private var query = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            PlaceSearch(text: $query, hint: "Ordner suchen")
+            let rows = FolderRows.count(section, query)
+            ScrollView(.vertical, showsIndicators: false) {
+                FolderRows(section: section, query: query) { key in
+                    close()
+                    app.navigate(key)
+                }
+            }
+            .frame(height: min(CGFloat(max(rows, 1)) * 32 + 14, 400))
+        }
+        .padding(8).frame(width: 240)
+        .background(Color(hex: "#1A1A1D"))
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+/// Suchfeld in den kleinen Fenstern.
+struct PlaceSearch: View {
+    @Binding var text: String
+    let hint: String
+    @FocusState private var focus: Bool
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            if text.isEmpty { Text(hint).font(Fonts.ui(12.5)).foregroundColor(Color(hex: "#8A8A90")) }
+            TextField("", text: $text).textFieldStyle(.plain).font(Fonts.ui(12.5)).foregroundColor(.white).focused($focus)
+        }
+        .padding(.horizontal, 10).frame(height: 28)
+        .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: "#26262B")))
+        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { focus = true } }
+    }
+}
+
+/// Die Ordner eines Kontos: erst die festen (Posteingang, Gesendet …), dann die eigenen, eingerückt nach Ebene.
+struct FolderRows: View {
+    let section: SidebarSection
+    let query: String
+    let pick: (String) -> Void
+    @EnvironmentObject var app: AppModel
+
+    static func matches(_ section: SidebarSection, _ query: String) -> [SidebarItem] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        return section.items.filter { $0.key != "calendar" && (q.isEmpty || $0.title.lowercased().contains(q)) }
+    }
+
+    static func count(_ section: SidebarSection, _ query: String) -> Int { matches(section, query).count }
+
+    var body: some View {
+        let items = Self.matches(section, query)
+        let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
+        let fixed = items.filter { $0.icon != .folder }
+        let own = items.filter { $0.icon == .folder }
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(fixed, id: \.key) { item in
+                PlaceRow(title: item.title, count: item.unread, selected: app.currentKey == item.key) { pick(item.key) }
+            }
+            if !fixed.isEmpty && !own.isEmpty {
+                Rectangle().fill(Color(hex: "#2C2C31")).frame(height: 1).padding(.horizontal, 6).padding(.vertical, 6)
+            }
+            ForEach(own, id: \.key) { item in
+                PlaceRow(title: item.title, count: item.unread, selected: app.currentKey == item.key,
+                         indent: searching ? 0 : CGFloat(min(item.depth, 4)) * 12) { pick(item.key) }
+            }
+            if items.isEmpty {
+                Text("Nichts gefunden").font(Fonts.ui(12.5)).foregroundColor(Color(hex: "#77777D")).padding(12)
+            }
+        }
+    }
+}
+
+/// Ansicht G (Kai, 06.12.2026, Standard): ganz ohne Leiste. Im Kopf steht, wo man ist; ein Klick öffnet dieses Menü
+/// mit Eingängen, Konten und Ordnersuche.
+struct PlaceMenu: View {
+    let close: () -> Void
+    @EnvironmentObject var app: AppModel
+    @State private var query = ""
+    /// Konto oder Gruppe, deren Ordner gerade gezeigt werden.
+    @State private var drill: String?
+
+    static let mainKeys = ["all-inboxes", "flagged", "smart:waiting"]
+
+    static func title(_ item: SidebarItem) -> String {
+        switch item.key {
+        case "all-inboxes": return "Alle Eingänge"
+        case "smart:waiting": return "Wartet auf Antwort"
+        default: return item.title
+        }
+    }
+
+    static func id(_ s: SidebarSection) -> String { "\(s.accountId)|\(s.title)" }
+
+    /// Was selten gebraucht wird: Anhänge, Kontakte, Zurückgestellt, Geplant und die Kategorien.
+    static func extras(_ app: AppModel) -> [SidebarItem] {
+        let skip: Set<String> = ["home", "calendar"]
+        var list: [SidebarItem] = []
+        for s in app.sections where s.accountId == 0 {
+            list.append(contentsOf: s.items.filter { !skip.contains($0.key) && !mainKeys.contains($0.key) })
+        }
+        return list
+    }
+
+    var body: some View {
+        let accounts = app.sections.filter { $0.accountId != 0 }
+        let top = app.sections.first(where: { $0.accountId == 0 && $0.title.isEmpty })?.items ?? []
+        let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
+        let go: (String) -> Void = { key in
+            close()
+            app.navigate(key)
+        }
+        VStack(alignment: .leading, spacing: 6) {
+            PlaceSearch(text: $query, hint: "Konto oder Ordner suchen")
+            if searching {
+                let total = accounts.reduce(0) { $0 + FolderRows.count($1, query) }
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(accounts.filter { FolderRows.count($0, query) > 0 }, id: \.accountId) { section in
+                            Text(section.title.uppercased()).font(Fonts.ui(10.5, .semibold)).tracking(1.2)
+                                .foregroundColor(Color(hex: "#77777D")).padding(.leading, 12).padding(.top, 8).padding(.bottom, 2)
+                            FolderRows(section: section, query: query, pick: go)
+                        }
+                        if total == 0 {
+                            Text("Nichts gefunden").font(Fonts.ui(12.5)).foregroundColor(Color(hex: "#77777D")).padding(12)
+                        }
+                    }
+                }
+                .frame(height: min(CGFloat(total) * 32 + CGFloat(accounts.count) * 26 + 20, 420))
+            } else if let drill, let section = accounts.first(where: { Self.id($0) == drill }) {
+                PlaceRow(title: "‹  " + section.title, dot: section.color.isEmpty ? "#8E8E93" : section.color) { self.drill = nil }
+                line
+                ScrollView(.vertical, showsIndicators: false) {
+                    FolderRows(section: section, query: "", pick: go)
+                }
+                .frame(height: min(CGFloat(FolderRows.count(section, "")) * 32 + 14, 400))
+            } else if drill == "more" {
+                PlaceRow(title: "‹  Mehr") { self.drill = nil }
+                line
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Self.extras(app), id: \.key) { item in
+                        PlaceRow(title: item.title, count: item.unread, selected: app.currentKey == item.key) { go(item.key) }
+                    }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Self.mainKeys, id: \.self) { key in
+                        if let item = top.first(where: { $0.key == key }) {
+                            PlaceRow(title: Self.title(item), count: item.unread, accent: key == "all-inboxes",
+                                     selected: app.currentKey == key && app.page == .mail) { go(key) }
+                        }
+                    }
+                    line
+                    ForEach(accounts, id: \.accountId) { section in
+                        HStack(spacing: 0) {
+                            PlaceRow(title: section.title, count: section.items.first(where: { $0.icon == .inbox })?.unread ?? 0,
+                                     selected: section.items.contains { $0.key == app.currentKey } && app.page == .mail,
+                                     dot: section.color.isEmpty ? "#8E8E93" : section.color) {
+                                if let inbox = section.items.first(where: { $0.icon == .inbox }) ?? section.items.first { go(inbox.key) }
+                            }
+                            Button { drill = Self.id(section) } label: {
+                                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+                                    .foregroundColor(Color(hex: "#8A8A90")).frame(width: 30, height: 32).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .help("Ordner von \(section.title)")
+                        }
+                    }
+                    line
+                    PlaceRow(title: "Mehr", chevron: true) { drill = "more" }
+                    PlaceRow(title: "Kalender") { go("calendar") }
+                    line
+                    HStack(spacing: 0) {
+                        PlaceRow(title: "+ Konto", dim: true) { close(); app.sheet = .addAccount }
+                        PlaceRow(title: "Einstellungen", dim: true) { close(); app.openSettings() }
+                    }
+                    PlaceRow(title: "Ordnerleiste einblenden", dim: true) { close(); app.toggleSidebar() }
+                }
+            }
+        }
+        .padding(8).frame(width: 290)
+        .background(Color(hex: "#1A1A1D"))
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var line: some View {
+        Rectangle().fill(Color(hex: "#2C2C31")).frame(height: 1).padding(.horizontal, 6).padding(.vertical, 6)
+    }
+}
+
+/// Knopf im Kopf (Ansicht G): zeigt, wo man gerade ist, und öffnet das Ortsmenü.
+struct PlaceButton: View {
+    let palette: Palette
+    @EnvironmentObject var app: AppModel
+    @State private var open = false
+    @State private var hover = false
+
+    var body: some View {
+        Button { open.toggle() } label: {
+            HStack(spacing: 8) {
+                Text(app.placeTitle.uppercased()).font(Fonts.ui(11.5, .semibold)).tracking(1.2).foregroundColor(.white).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundColor(Color(hex: "#8A8A90"))
+            }
+            .padding(.horizontal, 12).frame(height: 28)
+            .frame(maxWidth: 260, alignment: .leading).fixedSize(horizontal: true, vertical: false)
+            .background(RoundedRectangle(cornerRadius: 9).fill(Color(hex: hover || open ? "#26262B" : "#1C1C1F")))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help("Konto oder Ordner wechseln (⌘O)")
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            PlaceMenu { open = false }.environmentObject(app)
+        }
+        .onChange(of: app.openPlaces) { _ in open = true }
+        .accessibilityLabel("Konto oder Ordner wechseln")
     }
 }
 

@@ -9,11 +9,14 @@ cd "$(dirname "$0")/../.."
 which="${1:-all}"
 
 export IPHONEOS_DEPLOYMENT_TARGET=16.0
+# Der Simulator läuft in der Bauart des Rechners (Apple-Chip oder Intel).
+sim=aarch64-apple-ios-sim
+[ "$(uname -m)" = "x86_64" ] && sim=x86_64-apple-ios
 targets=()
 case "$which" in
-  sim) targets=(aarch64-apple-ios-sim) ;;
+  sim) targets=("$sim") ;;
   device) targets=(aarch64-apple-ios) ;;
-  *) targets=(aarch64-apple-ios aarch64-apple-ios-sim) ;;
+  *) targets=(aarch64-apple-ios "$sim") ;;
 esac
 for t in "${targets[@]}"; do
   cargo build --release -p mail42-core --target "$t"

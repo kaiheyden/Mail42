@@ -28,7 +28,7 @@ env:
 jobs:
   ios:
     name: iPhone-App
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
@@ -51,7 +51,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
       - uses: Swatinem/rust-cache@v2
         with:
           key: ios
@@ -84,7 +84,7 @@ jobs:
           status=0
           xcodebuild -project apps/ios/Mail42.xcodeproj -scheme Mail42 -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES \
             CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} build > "$log" 2>&1 || status=$?
           # Nur Fehler und Warnungen aus dem eigenen Code zeigen (das volle Protokoll ist sehr lang).
           grep -E "error:|warning: .*Mail42/Sources|BUILD (SUCCEEDED|FAILED)" "$log" | sort -u | head -300 || true

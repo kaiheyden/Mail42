@@ -186,7 +186,7 @@ fun MailListScreen(model: AppModel) {
             if (model.selecting) {
                 SelectionBar(model, onMove = { moving = model.selection.toList() }, onTeam = { model.teamDialog = model.selection.toList() })
             } else {
-                ListBar(model, onMenu = { accountSheet = true })
+                ListBar(model, onMenu = { accountSheet = true }, onFolders = { scope.launch { drawer.open() } })
             }
             // Die Liste verschwindet sauber an der runden weißen Kante unter dem schwarzen Streifen.
             Box(
@@ -492,7 +492,7 @@ private fun BrandLetter(letter: String, color: Color, size: Dp) {
  * mit Anbieter-Zeichen und Kontoname in Großbuchstaben, darunter der helle Bereich mit runder Kante.
  */
 @Composable
-private fun ListBar(model: AppModel, onMenu: () -> Unit) {
+private fun ListBar(model: AppModel, onMenu: () -> Unit, onFolders: () -> Unit) {
     val p = P
     val account = currentAccount(model)
     val primary = (account?.label ?: "Alle Konten").uppercase()
@@ -502,21 +502,24 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit) {
     // Antippen (Logo oder Streifen) lässt von oben „Konto wählen“ mit Konten und Ordnern herunterfahren.
     Column(Modifier.fillMaxWidth().background(Color.Black)) {
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().height(34.dp)
-                .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onMenu)
-                .padding(start = 14.dp, end = 4.dp),
+            Modifier.fillMaxWidth().statusBarsPadding().height(40.dp)
+                .padding(start = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ProviderMark(account, 20.dp)
-            T(primary, size = 11f, color = Color.White.copy(alpha = 0.55f), weight = FontWeight.Medium, spacing = 2.sp, maxLines = 1,
-                modifier = Modifier.padding(start = 10.dp).weight(1f))
-            OrbitLogo(model.syncing, 22.dp, color = Color.White) { model.openGame() }
+            // Kai 07.12.2026: das Zeichen links (etwas größer) öffnet die Ordner, der Name daneben wechselt das Konto.
+            Box(
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onFolders).padding(4.dp),
+                contentAlignment = Alignment.Center,
+            ) { ProviderMark(account, 26.dp) }
+            Row(Modifier.weight(1f).height(40.dp).clickable(onClick = onMenu).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                T(primary, size = 11f, color = Color.White.copy(alpha = 0.55f), weight = FontWeight.Medium, spacing = 2.sp, maxLines = 1)
+            }
             Box(
                 Modifier.padding(start = 6.dp).clip(RoundedCornerShape(10.dp))
                     .clickable { model.goHome() }
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
-                Icon(Icons.Outlined.Home, "Übersicht", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.Home, "Übersicht", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
             }
         }
     }
@@ -564,14 +567,12 @@ private fun ListControls(model: AppModel, onFolders: () -> Unit) {
                 else -> model.mailboxTitle + " · " + (if (unread > 0) "$unread ungelesen" else "${model.rows.size} Mails")
             }
             T(line, size = 13.5f, color = p.text2, maxLines = 1, modifier = Modifier.weight(1f))
-            // Anhänge stehen in der Seitenleiste unter „Mehr …“; hier ist der Platz für die Lupe.
-            CalendarPeek(model)
+            // Kai 07.12.2026: oben nur die Lupe, im Blau des Mail-Zeichens. Termine stehen in der Seitenleiste,
+            // Ordner öffnet das Zeichen oben links, Auswählen geht mit langem Druck auf eine Mail.
             Icon(
-                Icons.Outlined.Search, "Suchen", tint = p.text2,
+                Icons.Outlined.Search, "Suchen", tint = Color(0xFF58B4FF),
                 modifier = Modifier.clip(CircleShape).clickable { searching = true }.padding(10.dp).size(22.dp),
             )
-            FolderButton(onFolders)
-            T("Auswählen", size = 14f, color = p.text2, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { model.marking = true }.padding(horizontal = 8.dp, vertical = 8.dp))
         }
     }
     CleanupHintStrip(model)
@@ -1051,6 +1052,8 @@ fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
             if (moreItems(model).isNotEmpty()) {
                 PlaceRow("Mehr …", 0u, dim = true, chevron = true, modifier = Modifier.padding(top = 10.dp)) { drill = -1L }
             }
+            // Kai 07.12.2026 (wie am Mac): die Termine der nächsten 7 Tage stehen hier statt oben in der Liste.
+            SidebarWeek(model, open, onPick)
             Spacer(Modifier.height(12.dp))
         }
         // Kai, 06.12.2026: der Knopf zum Aufräumen mit KI steht hier an der Seite, fest über der Fußzeile.
@@ -1061,6 +1064,41 @@ fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
             T("Einstellungen", size = 14f, color = Color(0xFF8A8A90),
                 modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).clickable { onPick("settings") }.padding(horizontal = 10.dp, vertical = 12.dp))
         }
+        }
+    }
+}
+
+/** Termine der nächsten 7 Tage untereinander; Tage ohne Termin fallen weg. Tippen öffnet den Termin. */
+@Composable
+private fun SidebarWeek(model: AppModel, open: Boolean, onPick: (String) -> Unit) {
+    var days by remember { mutableStateOf<List<de.klug.mail42.core.AgendaDay>>(emptyList()) }
+    LaunchedEffect(model.calendarVersion, open) {
+        days = Core.call { it.calendarAgenda(7u) }.getOrDefault(emptyList()).filter { it.events.isNotEmpty() }
+    }
+    Column(Modifier.padding(top = 18.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onPick("calendar") }.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Caps("Termine", color = Color(0xFF77777D), modifier = Modifier.weight(1f))
+            T("Kalender ›", size = 12.5f, color = Color(0xFF8A8A90))
+        }
+        if (days.isEmpty()) T("Keine Termine in den nächsten 7 Tagen", size = 13f, color = Color(0xFF77777D), modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+        for (d in days) {
+            T(d.title, size = 12.5f, weight = FontWeight.Medium, color = if (d.title == "Heute") Color(0xFFFF9A3C) else Color(0xFFA9A9AF),
+                modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 2.dp))
+            for (ev in d.events) {
+                Row(
+                    Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(8.dp))
+                        .clickable { onPick("calendar"); model.openEvent(ev) }.padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.width(3.dp).height(16.dp).clip(RoundedCornerShape(2.dp)).background(hex(ev.color)))
+                    T(if (ev.allDay) "ganztägig" else ev.timeLabel.substringBefore('–').trim(), size = 13f, exact = true, color = Color(0xFF8A8A90), maxLines = 1,
+                        modifier = Modifier.padding(start = 8.dp).width(62.dp))
+                    T(ev.title.ifEmpty { "(Ohne Titel)" }, size = 14f, color = Color(0xFFD8D8DC), maxLines = 1, modifier = Modifier.weight(1f))
+                }
+            }
         }
     }
 }

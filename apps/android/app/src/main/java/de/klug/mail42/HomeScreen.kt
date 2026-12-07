@@ -186,7 +186,16 @@ fun HomeScreen(model: AppModel) {
 
             // Die „Alles andere“-Pillen sind weg (Kai); dafür ist die letzte Kachelreihe etwas höher.
             if (home.note.isNotEmpty()) T(home.note, size = 11.5f, color = p.text3, modifier = Modifier.padding(top = 18.dp, bottom = 24.dp))
-            Spacer(Modifier.height(24.dp))
+            // Kai 07.12.2026: die 42 (das Spiel dahinter) sitzt ganz unten als Abschluss, wie ein Copyright-Zeichen.
+            Row(
+                Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OrbitLogo(model.syncing, 22.dp, color = p.text3) { model.openGame() }
+                T("Mail42", size = 12.5f, color = p.text3, spacing = 1.sp, modifier = Modifier.padding(start = 8.dp))
+            }
+            Spacer(Modifier.height(16.dp))
         }
     }
 }

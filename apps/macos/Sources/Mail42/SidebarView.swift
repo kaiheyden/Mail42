@@ -168,7 +168,7 @@ struct SidebarAccountRow: View {
 
     var body: some View {
         let inbox = section.items.first(where: { $0.icon == .inbox }) ?? section.items.first
-        let inside = section.items.contains { $0.key == app.currentKey } && app.page == .mail
+        let inside = (section.items.contains { $0.key == app.currentKey } || app.currentKey == "account:\(section.accountId)") && app.page == .mail
         HStack(spacing: 10) {
             mark
             Text(section.title).font(Fonts.ui(13.5, inside ? .medium : .regular)).foregroundColor(.white).lineLimit(1)
@@ -192,7 +192,7 @@ struct SidebarAccountRow: View {
         .background(RoundedRectangle(cornerRadius: 8).fill(inside ? Color(hex: "#1C1C1F") : hover || dropTarget ? Color(hex: "#141416") : Color.clear))
         .contentShape(Rectangle())
         .onHover { hover = $0 }
-        .onTapGesture { if let inbox { app.navigate(inbox.key) } }
+        .onTapGesture { app.openAccount(section) }
         .modifier(FolderDrop(enabled: inbox != nil, key: inbox?.key ?? "", target: $dropTarget))
         .contextMenu {
             Button("Ordner zeigen …") { open = true }
@@ -409,7 +409,8 @@ struct PlaceMenu: View {
                             PlaceRow(title: section.title, count: section.items.first(where: { $0.icon == .inbox })?.unread ?? 0,
                                      selected: section.items.contains { $0.key == app.currentKey } && app.page == .mail,
                                      dot: section.color.isEmpty ? "#8E8E93" : section.color) {
-                                if let inbox = section.items.first(where: { $0.icon == .inbox }) ?? section.items.first { go(inbox.key) }
+                                close()
+                                app.openAccount(section)
                             }
                             Button { drill = Self.id(section) } label: {
                                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))

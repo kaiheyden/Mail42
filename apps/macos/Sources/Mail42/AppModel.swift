@@ -754,6 +754,8 @@ final class AppModel: ObservableObject {
         default: break
         }
         if currentKey == "all-inboxes" { return "Alle Eingänge" }
+        if currentKey.hasPrefix("account:"), let id = Int64(currentKey.dropFirst(8)),
+           let section = sections.first(where: { $0.accountId == id }) { return section.title }
         for section in sections {
             if let item = section.items.first(where: { $0.key == currentKey }) {
                 return section.accountId != 0 ? section.title + " · " + item.title : item.title
@@ -771,6 +773,19 @@ final class AppModel: ObservableObject {
     // ---------- Navigation ----------
 
     /// Zeigt ein Postfach (oder die Startseite) und wählt es in der Seitenleiste aus.
+    /// Ein Konto öffnen: seinen Posteingang. Hat das Konto noch keine Ordner (frisch angemeldet, erster Abgleich
+    /// läuft noch oder ging schief), trotzdem hinspringen und den Abgleich anstoßen, statt gar nichts zu tun
+    /// (Kai, 07.12.2026: neues Google-Konto ließ sich weder oben noch in der Leiste anklicken).
+    func openAccount(_ section: SidebarSection) {
+        if let inbox = section.items.first(where: { $0.icon == .inbox }) ?? section.items.first(where: { $0.key != "calendar" }) {
+            navigate(inbox.key)
+            return
+        }
+        navigate("account:\(section.accountId)")
+        showToast("Die Ordner von \(section.title) werden gerade abgeholt …")
+        Task { await sync(manual: true) }
+    }
+
     func navigate(_ key: String, select: Int64 = 0) {
         if key != "everything" { clearSearch() }
         show(key, select: select)

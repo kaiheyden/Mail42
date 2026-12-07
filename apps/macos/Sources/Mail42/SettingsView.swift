@@ -8,6 +8,8 @@ struct SettingsView: View {
     @EnvironmentObject var app: AppModel
     @State private var accounts: [Account] = []
     @State private var oauth: [OAuthSetup] = []
+    /// Was im Kern gespeichert ist; Eingaben gelten erst mit „Speichern“ (Kai, 07.12.2026).
+    @State private var oauthSaved: [OAuthSetup] = []
     @State private var undoSeconds: UInt32 = 10
     @State private var updateSetup: UpdateSetup?
     @State private var updateUrl = ""
@@ -458,6 +460,7 @@ struct SettingsView: View {
                                     .textFieldStyle(.roundedBorder).frame(width: 460)
                             }
                         }
+                        oauthSaveRow(i, p)
                     }
                 }
                 }
@@ -527,6 +530,7 @@ struct SettingsView: View {
             mcpWithKey = mcp.hasToken
             mcpUrl = mcp.url
             oauth = AppCore.engine.oauthSetups()
+            oauthSaved = oauth
             let s = AppCore.engine.undoSendSeconds()
             undoSeconds = s == 0 ? 0 : s <= 5 ? 5 : s <= 10 ? 10 : s <= 20 ? 20 : 30
             showUpdateSetup(AppCore.engine.updateSetup())
@@ -867,12 +871,51 @@ struct SettingsView: View {
             set: { value in
                 guard i < oauth.count else { return }
                 if secret { oauth[i].clientSecret = value } else { oauth[i].clientId = value }
-                let s = oauth[i]
-                let id = s.clientId.trimmingCharacters(in: .whitespaces)
-                let key = s.clientSecret.trimmingCharacters(in: .whitespaces)
-                Task { await AppCore.quiet("Anmeldung einrichten") { try $0.setOauthSetup(provider: s.provider, clientId: id, clientSecret: key) } }
             }
         )
+    }
+
+    private func oauthChanged(_ i: Int) -> Bool {
+        guard i < oauth.count, i < oauthSaved.count else { return false }
+        let t = { (v: String) in v.trimmingCharacters(in: .whitespaces) }
+        return t(oauth[i].clientId) != oauthSaved[i].clientId || t(oauth[i].clientSecret) != oauthSaved[i].clientSecret
+    }
+
+    /// Immer sichtbarer „Speichern“-Knopf mit Stand daneben, damit klar ist, wie die Eingabe übernommen wird.
+    private func oauthSaveRow(_ i: Int, _ p: Palette) -> some View {
+        let changed = oauthChanged(i)
+        let saved = i < oauthSaved.count ? oauthSaved[i] : oauth[i]
+        return HStack(spacing: 12) {
+            Button("Speichern") { saveOauth(i) }
+                .buttonStyle(.borderedProminent)
+                .disabled(!changed)
+            if changed {
+                Text("Noch nicht gespeichert").font(Fonts.ui(12)).foregroundColor(p.textTertiary)
+            } else if !saved.clientId.isEmpty {
+                Text("✓ Eingerichtet").font(Fonts.ui(12, .medium)).foregroundColor(Color(hex: "#34C759"))
+            } else {
+                Text("Nicht eingerichtet").font(Fonts.ui(12)).foregroundColor(p.textTertiary)
+            }
+        }
+        .padding(.bottom, 10)
+    }
+
+    private func saveOauth(_ i: Int) {
+        guard i < oauth.count else { return }
+        let s = oauth[i]
+        let id = s.clientId.trimmingCharacters(in: .whitespaces)
+        let key = s.clientSecret.trimmingCharacters(in: .whitespaces)
+        Task {
+            do {
+                try await AppCore.run { try $0.setOauthSetup(provider: s.provider, clientId: id, clientSecret: key) }
+                oauth = AppCore.engine.oauthSetups()
+                oauthSaved = oauth
+                app.showToast(id.isEmpty ? "\(s.name): Anmeldung abgeschaltet"
+                              : "Gespeichert. „Mit \(s.name) anmelden“ steht jetzt beim Konto hinzufügen")
+            } catch {
+                app.showMessage(error.text)
+            }
+        }
     }
 
     private func chooseCompanyLogo() {

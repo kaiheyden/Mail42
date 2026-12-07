@@ -263,7 +263,7 @@ struct AccountSwitcher: View {
             Divider()
             ForEach(accounts, id: \.accountId) { section in
                 Button((current?.accountId == section.accountId ? "✓ " : "") + section.title) {
-                    if let inbox = section.items.first { app.navigate(inbox.key) }
+                    app.openAccount(section)
                 }
             }
             Divider()

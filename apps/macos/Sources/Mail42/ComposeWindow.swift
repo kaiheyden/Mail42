@@ -497,31 +497,33 @@ final class ComposeWindow: NSObject, NSWindowDelegate {
         model.window = window
     }
 
-    /// Nicht versehentlich Geschriebenes verlieren.
+    /// Schließen geht immer. Angefangenes landet dabei von selbst als Entwurf im Ordner „Entwürfe“.
+    /// Das Fenster verschwindet sofort; nur wenn das Sichern scheitert, kommt es mit dem Grund zurück,
+    /// damit nichts verloren geht.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         MainActor.assumeIsolated {
             guard model.dirty else { return true }
-            let alert = NSAlert()
-            alert.messageText = "Als Entwurf sichern?"
-            alert.informativeText = "Die Mail ist noch nicht gesendet. Als Entwurf liegt sie im Ordner „Entwürfe“ und du kannst später weiterschreiben."
-            alert.addButton(withTitle: "Entwurf sichern")
-            alert.addButton(withTitle: "Weiter schreiben")
-            alert.addButton(withTitle: "Verwerfen")
-            alert.beginSheetModal(for: sender) { [weak self] answer in
-                guard let self else { return }
-                switch answer {
-                case .alertFirstButtonReturn:
-                    Task { @MainActor in
-                        if await self.model.saveDraft() {
-                            self.model.done = true
-                            sender.close()
-                        }
-                    }
-                case .alertThirdButtonReturn:
+            sender.orderOut(nil)
+            Task { @MainActor in
+                // Läuft gerade noch etwas (Diktat, Sichern), kurz warten.
+                for _ in 0..<100 where self.model.busy { try? await Task.sleep(nanoseconds: 100_000_000) }
+                if await self.model.saveDraft() {
                     self.model.done = true
+                    AppModel.shared.showToast("Als Entwurf gesichert", seconds: 3)
                     sender.close()
-                default:
-                    break
+                } else {
+                    sender.makeKeyAndOrderFront(nil)
+                    NSApp.activate(ignoringOtherApps: true)
+                    let alert = NSAlert()
+                    alert.messageText = "Der Entwurf ließ sich nicht sichern"
+                    alert.informativeText = (self.model.error ?? "") + "\n\nDie Mail ist noch da. Du kannst es gleich noch einmal versuchen oder sie verwerfen."
+                    alert.addButton(withTitle: "Weiter schreiben")
+                    alert.addButton(withTitle: "Verwerfen und schließen")
+                    alert.beginSheetModal(for: sender) { [weak self] answer in
+                        guard let self, answer == .alertSecondButtonReturn else { return }
+                        self.model.done = true
+                        sender.close()
+                    }
                 }
             }
             return false

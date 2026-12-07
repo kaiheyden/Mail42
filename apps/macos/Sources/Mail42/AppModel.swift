@@ -87,6 +87,10 @@ final class AppModel: ObservableObject {
     @Published var page: Page = .home
     @Published var currentKey = "home"
     @Published var sections: [SidebarSection] = []
+    /// Kai, 07.12.2026: Favoriten oben in Leiste und Ortsmenü (unter „Alle Eingänge“), per Stern gesetzt.
+    @Published var favorites: [SidebarItem] = []
+    /// Orte über alle Konten, die Favorit werden können (Gesendet, Entwürfe, Markiert, Wartet auf Antwort).
+    @Published var places: [SidebarItem] = []
     /// Adresse je Konto: daraus liest der Kopf den Anbieter für das farbige Zeichen.
     @Published var accountEmails: [Int64: String] = [:]
     /// Hinterlegtes Anbieterzeichen je Konto aus dem Kern: "google", "microsoft", "strato", "klug" oder leer.
@@ -703,7 +707,28 @@ final class AppModel: ObservableObject {
         }
         accountBrands = brands
         sections = s
+        await refreshFavorites()
         accountsVersion += 1
+    }
+
+    func refreshFavorites() async {
+        if let f = try? await AppCore.run({ try $0.sidebarFavorites() }) { favorites = f }
+        if let p = try? await AppCore.run({ try $0.sidebarPlaces() }) { places = p }
+    }
+
+    func isFavorite(_ key: String) -> Bool { favorites.contains { $0.key == key } }
+
+    func toggleFavorite(_ key: String) {
+        let on = !isFavorite(key)
+        Task {
+            do {
+                try await AppCore.run { try $0.setSidebarFavorite(key: key, favorite: on) }
+                await refreshFavorites()
+                showToast(on ? "Als Favorit oben in der Leiste" : "Aus den Favoriten genommen")
+            } catch {
+                showToast(error.localizedDescription)
+            }
+        }
     }
 
     func setExpanded(_ key: String, _ on: Bool) {

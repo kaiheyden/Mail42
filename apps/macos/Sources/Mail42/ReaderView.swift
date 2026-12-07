@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 import WebKit
 
 /// Lesebereich: Werkzeugleiste, Kopf mit Absender, Anhänge, Warnungen und die Mail selbst.
@@ -194,6 +195,12 @@ struct ReaderView: View {
 
                 if let hint = d.eventHint {
                     EventHintBar(hint: hint, messageId: d.id, model: model, palette: p)
+                        .frame(maxWidth: 760, alignment: .leading)
+                        .padding(.horizontal, 48).padding(.bottom, 12)
+                }
+
+                if let contact = d.contactHint {
+                    ContactHintBar(hint: contact, messageId: d.id, model: model, palette: p)
                         .frame(maxWidth: 760, alignment: .leading)
                         .padding(.horizontal, 48).padding(.bottom, 12)
                 }
@@ -464,12 +471,14 @@ struct EventHintBar: View {
                      + Text("  ·  " + hint.whenLabel).font(Fonts.ui(13)).foregroundColor(p.textSecondary))
                         .lineLimit(1).truncationMode(.tail)
                 } else {
-                    Text("Termin gefunden. Soll ich ihn in deinen Kalender eintragen?")
+                    Text(hint.undated ? "Klingt nach einer Anfrage für einen Termin vor Ort. Soll ich einen Kalendereintrag anlegen?"
+                         : "Termin gefunden. Soll ich ihn in deinen Kalender eintragen?")
                         .font(Fonts.ui(13, .semibold)).foregroundColor(p.textPrimary)
                         .lineLimit(1).truncationMode(.tail)
                     let conflict = !hint.conflict.isEmpty
+                    let second = conflict ? hint.conflict : hint.undated && !hint.draft.location.isEmpty ? hint.draft.location : hint.headline
                     (Text(hint.whenLabel).foregroundColor(p.textSecondary)
-                     + Text("  ·  " + (conflict ? hint.conflict : hint.headline)).foregroundColor(conflict ? p.danger : p.textTertiary))
+                     + Text("  ·  " + second).foregroundColor(conflict ? p.danger : p.textTertiary))
                         .font(Fonts.ui(12))
                         .lineLimit(1).truncationMode(.tail)
                         .help(hint.quote.isEmpty ? "" : "„\(hint.quote)“")
@@ -478,6 +487,11 @@ struct EventHintBar: View {
             Spacer(minLength: 8)
             if hint.entered {
                 pill("Öffnen", strong: false) { await open() }
+            } else if hint.undated {
+                // Ohne Datum gibt es nichts blind einzutragen: gleich den Termin-Dialog mit allem Erkannten öffnen.
+                pill("Termin anlegen", strong: true) { await adjust() }
+                pill("Nein", strong: false) { await dismiss() }
+                    .help("Nicht eintragen und bei dieser Mail nicht mehr fragen")
             } else {
                 pill("Ja, eintragen", strong: true) { await enter() }
                 pill("Anpassen", strong: false) { await adjust() }
@@ -550,6 +564,112 @@ struct EventHintBar: View {
         let id = messageId
         _ = await AppCore.quiet("Terminfrage ausblenden") { try $0.dismissEventHint(messageId: id) }
         await model.reload()
+    }
+}
+
+/// Kai, 07.12.2026: Geht es um einen Termin, fragt die KI auch, ob der Absender als Kontakt soll.
+/// „Ja, speichern“ legt ihn im Adressbuch von Mail42 an, „In Kontakte“ öffnet ihn als .vcf in der Kontakte-App,
+/// „Als .vcf sichern“ legt die Datei ab.
+struct ContactHintBar: View {
+    let hint: ContactHint
+    let messageId: Int64
+    @ObservedObject var model: ReaderModel
+    let palette: Palette
+    @State private var busy = false
+
+    var body: some View {
+        let p = palette
+        let saved = hint.savedId != 0
+        HStack(spacing: 11) {
+            Image(systemName: saved ? "checkmark" : "sparkles")
+                .font(.system(size: 14))
+                .foregroundColor(saved ? p.textSecondary : p.accent)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(saved ? "Als Kontakt gespeichert" : "Soll ich den Absender als Kontakt anlegen?")
+                    .font(Fonts.ui(13, .semibold)).foregroundColor(p.textPrimary)
+                    .lineLimit(1).truncationMode(.tail)
+                let address = hint.contact.address.replacingOccurrences(of: "\n", with: ", ")
+                (Text(hint.summary).foregroundColor(p.textSecondary)
+                 + Text(address.isEmpty ? "" : "  ·  " + address).foregroundColor(p.textTertiary))
+                    .font(Fonts.ui(12)).lineLimit(1).truncationMode(.tail)
+            }
+            Spacer(minLength: 8)
+            if !saved {
+                pill("Ja, speichern", strong: true) { await save() }
+                pill("In Kontakte", strong: false) { await openInContacts() }
+                    .help("Als .vcf in der Kontakte-App öffnen")
+                pill("Nein", strong: false) { await dismiss() }
+            } else {
+                pill("In Kontakte", strong: false) { await openInContacts() }
+                pill("Als .vcf sichern", strong: false) { await saveFile() }
+            }
+        }
+        .padding(EdgeInsets(top: 9, leading: 14, bottom: 9, trailing: 8))
+        .background(RoundedRectangle(cornerRadius: 10).fill(p.surface))
+    }
+
+    private var fileName: String {
+        let name = hint.summary.components(separatedBy: " · ").first ?? "Kontakt"
+        let safe = name.components(separatedBy: CharacterSet(charactersIn: "/\\:*?\"<>|")).joined(separator: "_")
+        return (safe.isEmpty ? "Kontakt" : safe) + ".vcf"
+    }
+
+    private func pill(_ label: String, strong: Bool, _ work: @escaping () async -> Void) -> some View {
+        let p = palette
+        return Button {
+            guard !busy else { return }
+            busy = true
+            Task { await work(); busy = false }
+        } label: {
+            Text(label).font(Fonts.ui(12.5, strong ? .semibold : .regular))
+                .foregroundColor(strong ? p.list : p.textPrimary)
+                .padding(.horizontal, 13).frame(height: 28)
+                .background(Capsule().fill(strong ? p.textPrimary : p.list))
+                .overlay(Capsule().stroke(strong ? Color.clear : p.separator))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(busy)
+    }
+
+    private func save() async {
+        let id = messageId
+        let contact = hint.contact
+        do {
+            _ = try await AppCore.run { try $0.saveContactHint(messageId: id, contact: contact) }
+            await model.reload()
+            AppModel.shared.showToast("Kontakt gespeichert")
+        } catch {
+            AppModel.shared.showMessage(error.text)
+        }
+    }
+
+    private func dismiss() async {
+        let id = messageId
+        _ = await AppCore.quiet("Kontaktfrage ausblenden") { try $0.dismissContactHint(messageId: id) }
+        await model.reload()
+    }
+
+    @MainActor private func openInContacts() {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+        do {
+            try hint.vcard.write(to: url, atomically: true, encoding: .utf8)
+            NSWorkspace.shared.open(url)
+        } catch {
+            AppModel.shared.showMessage("Die .vcf ließ sich nicht anlegen: \(error.localizedDescription)")
+        }
+    }
+
+    @MainActor private func saveFile() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = fileName
+        panel.allowedContentTypes = [.vCard]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try hint.vcard.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            AppModel.shared.showMessage(error.localizedDescription)
+        }
     }
 }
 

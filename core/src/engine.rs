@@ -1235,6 +1235,96 @@ impl MailEngine {
         Ok(sections)
     }
 
+    // ---------- Favoriten in der Ordnerleiste ----------
+
+    /// Orte, die über alle Konten gehen und sich als Favorit in die Leiste holen lassen
+    /// (Kai, 07.12.2026). „Alle Eingänge“ steht immer fest oben und gehört nicht dazu.
+    pub fn sidebar_places(&self) -> Result<Vec<SidebarItem>> {
+        let s = self.store();
+        let flagged = s.list(&MessageFilter::Flagged, None, 100_000)?.len() as u32;
+        let awaiting = home::awaiting(&s)?.len() as u32;
+        let place = |key: &str, title: &str, icon, unread| SidebarItem {
+            key: key.into(),
+            title: title.into(),
+            icon,
+            unread,
+            depth: 0,
+            parent_key: String::new(),
+            color: String::new(),
+        };
+        Ok(vec![
+            place("all-sent", "Gesendet", SidebarIcon::Sent, 0),
+            place("all-drafts", "Entwürfe", SidebarIcon::Drafts, 0),
+            place("flagged", "Markiert", SidebarIcon::Flagged, flagged),
+            place("smart:waiting", "Wartet auf Antwort", SidebarIcon::Waiting, awaiting),
+        ])
+    }
+
+    /// Schlüssel der Favoriten in ihrer Reihenfolge (UiState `sidebar_favorites`).
+    /// Noch nie eingestellt: Gesendet und Entwürfe. „-“ heißt: bewusst keine.
+    pub fn sidebar_favorite_keys(&self) -> Vec<String> {
+        let raw = self.ui_state("sidebar_favorites".into());
+        if raw.is_empty() {
+            return vec!["all-sent".into(), "all-drafts".into()];
+        }
+        raw.split(',')
+            .map(str::trim)
+            .filter(|k| !k.is_empty() && *k != "-")
+            .map(String::from)
+            .collect()
+    }
+
+    /// Favorit setzen oder lösen. Neue Favoriten kommen ans Ende.
+    pub fn set_sidebar_favorite(&self, key: String, favorite: bool) -> Result<()> {
+        let key = key.trim().to_string();
+        if key.is_empty() || key.contains(',') || key == "all-inboxes" {
+            return Err(Mail42Error::InvalidInput(format!("Kein Favorit: {key}")));
+        }
+        let mut keys = self.sidebar_favorite_keys();
+        keys.retain(|k| *k != key);
+        if favorite {
+            keys.push(key);
+        }
+        let value = if keys.is_empty() { "-".to_string() } else { keys.join(",") };
+        self.set_ui_state("sidebar_favorites".into(), value)
+    }
+
+    /// Die Favoriten fertig für die Leiste: Titel, Zeichen, ungelesene Zahl. Ordner, die es nicht mehr
+    /// gibt, fallen still weg. Heißen zwei Ordner gleich (z. B. „Rechnungen“ in zwei Konten),
+    /// steht das Konto dahinter.
+    pub fn sidebar_favorites(&self) -> Result<Vec<SidebarItem>> {
+        let keys = self.sidebar_favorite_keys();
+        let places = self.sidebar_places()?;
+        let sidebar = self.sidebar()?;
+        let mut out: Vec<(SidebarItem, String)> = Vec::new();
+        for key in &keys {
+            if let Some(p) = places.iter().find(|p| p.key == *key) {
+                out.push((p.clone(), String::new()));
+                continue;
+            }
+            for section in &sidebar {
+                if let Some(it) = section.items.iter().find(|i| i.key == *key) {
+                    let mut it = it.clone();
+                    it.depth = 0;
+                    it.parent_key = String::new();
+                    out.push((it, section.title.clone()));
+                    break;
+                }
+            }
+        }
+        let titles: Vec<String> = out.iter().map(|(i, _)| i.title.to_lowercase()).collect();
+        Ok(out
+            .into_iter()
+            .map(|(mut it, account)| {
+                let twice = titles.iter().filter(|t| **t == it.title.to_lowercase()).count() > 1;
+                if twice && !account.is_empty() {
+                    it.title = format!("{} · {}", it.title, account);
+                }
+                it
+            })
+            .collect())
+    }
+
     /// Titel für die Kopfzeile über der Liste.
     pub fn mailbox_title(&self, mailbox_key: String) -> String {
         match mailbox_key.as_str() {
@@ -1242,6 +1332,8 @@ impl MailEngine {
             "all-inboxes" => "Eingang".into(),
             "unread" => "Ungelesen".into(),
             "flagged" => "Markiert".into(),
+            "all-sent" => "Gesendet".into(),
+            "all-drafts" => "Entwürfe".into(),
             "everything" => "Suche".into(),
             "smart:important" => "Wichtig heute".into(),
             "smart:reply" => "Braucht deine Antwort".into(),
@@ -1281,6 +1373,8 @@ impl MailEngine {
         let rows = match mailbox_key.as_str() {
             "smart:snoozed" => s.list(&MessageFilter::Snoozed, search, LIST_LIMIT)?,
             "all-inboxes" => s.list(&MessageFilter::AllInboxes, search, LIST_LIMIT)?,
+            "all-sent" => s.list(&MessageFilter::Sent, search, LIST_LIMIT)?,
+            "all-drafts" => s.list(&MessageFilter::Drafts, search, LIST_LIMIT)?,
             "unread" => s.list(&MessageFilter::Unread, search, LIST_LIMIT)?,
             "flagged" => s.list(&MessageFilter::Flagged, search, LIST_LIMIT)?,
             "everything" => s.list(&MessageFilter::Everything, search, LIST_LIMIT)?,
@@ -1501,6 +1595,15 @@ impl MailEngine {
         let event_hint = self
             .hint_of(&row, &rendered.plain_text, &sender)
             .unwrap_or(None);
+        // Auch nachdem die Terminfrage erledigt ist (eingetragen, angepasst oder abgewinkt), bleibt die
+        // Kontaktfrage stehen, bis sie selbst beantwortet ist.
+        let asked = event_hint.is_some()
+            || crate::calendar::hint_state(&self.store(), row.id).ok().flatten().is_some();
+        let contact_hint = if asked {
+            self.contact_hint_of(&row, &rendered.plain_text).unwrap_or(None)
+        } else {
+            None
+        };
         Ok(MessageDetail {
             id: row.id,
             subject: if row.subject.is_empty() {
@@ -1533,6 +1636,7 @@ impl MailEngine {
             flagged: row.flagged,
             unsubscribe,
             event_hint,
+            contact_hint,
             invitation: self.invitation_of(&row, &raw),
             protection,
         })
@@ -3478,6 +3582,29 @@ impl MailEngine {
         crate::calendar::set_hint_state(&self.store(), message_id, "dismissed", 0)
     }
 
+    /// Speichert den vorgeschlagenen Kontakt aus dieser Mail im Adressbuch (Kai, 07.12.2026).
+    /// `contact`: der Vorschlag, gegebenenfalls angepasst. Gibt die Frage im neuen Zustand zurück.
+    pub fn save_contact_hint(&self, message_id: i64, contact: Contact) -> Result<ContactHint> {
+        let mut contact = contact;
+        contact.id = 0;
+        let id = crate::contacts::save(&self.store(), &contact)?;
+        self.store()
+            .set_setting(&format!("contact_hint.{message_id}"), &format!("saved:{id}"))?;
+        let c = crate::contacts::contact(&self.store(), id)?;
+        Ok(ContactHint {
+            summary: contact_summary(&c),
+            vcard: crate::contacts::vcard_of(&c),
+            contact: c,
+            saved_id: id,
+        })
+    }
+
+    /// Die Kontaktfrage zu dieser Mail nicht mehr zeigen.
+    pub fn dismiss_contact_hint(&self, message_id: i64) -> Result<()> {
+        self.store()
+            .set_setting(&format!("contact_hint.{message_id}"), "dismissed")
+    }
+
     /// Macht aus einer Mail einen Terminvorschlag: Betreff als Titel und das Datum, das im Text steht.
     /// Gespeichert wird erst mit [`MailEngine::save_event`].
     pub fn event_from_message(&self, message_id: i64) -> Result<EventDraft> {
@@ -5207,6 +5334,60 @@ impl MailEngine {
         )
     }
 
+    /// Den Absender als Kontakt vorschlagen: Name aus dem Absender, Firma, Telefon und Anschrift aus dem
+    /// eigenen Text der Mail (ohne zitierten Verlauf). Nichts, wenn er schon im Adressbuch steht.
+    fn contact_hint_of(&self, row: &MsgRow, text: &str) -> Result<Option<ContactHint>> {
+        let s = self.store();
+        let state = s.setting(&format!("contact_hint.{}", row.id)).unwrap_or_default();
+        if state == "dismissed" {
+            return Ok(None);
+        }
+        if let Some(id) = state.strip_prefix("saved:").and_then(|v| v.parse::<i64>().ok()) {
+            return Ok(crate::contacts::contact(&s, id).ok().map(|c| ContactHint {
+                summary: contact_summary(&c),
+                vcard: crate::contacts::vcard_of(&c),
+                contact: c,
+                saved_id: id,
+            }));
+        }
+        let email = row.from_email.trim().to_lowercase();
+        if email.is_empty() || crate::contacts::by_email(&s, &email)?.is_some() {
+            return Ok(None);
+        }
+        let own = crate::order::request(text);
+        let name = row.from_name.trim();
+        let name = if name.contains('@') { "" } else { name };
+        let address = crate::order::address(&own).replacen(", ", "\n", 1);
+        let phone = crate::order::phone(&own);
+        let mut company = crate::order::company(&own);
+        if company.eq_ignore_ascii_case(name) {
+            company.clear();
+        }
+        let contact = Contact {
+            id: 0,
+            book_id: 0,
+            name: name.to_string(),
+            first_name: String::new(),
+            last_name: String::new(),
+            company,
+            emails: vec![email],
+            phones: if phone.is_empty() { vec![] } else { vec![phone] },
+            address,
+            notes: String::new(),
+            initials: String::new(),
+            avatar_color: String::new(),
+            subtitle: String::new(),
+            section: String::new(),
+            book_name: String::new(),
+        };
+        Ok(Some(ContactHint {
+            summary: contact_summary(&contact),
+            vcard: crate::contacts::vcard_of(&contact),
+            contact,
+            saved_id: 0,
+        }))
+    }
+
     /// Mit welchem Anbieter das Konto modern angemeldet ist. `None` bei Konten mit Passwort.
     fn signed_in_with(s: &Store, account_id: i64) -> Option<OAuthProvider> {
         let secret = secrets::password(s, account_id).ok()?;
@@ -6005,6 +6186,25 @@ pub(crate) fn suggest(email: &str) -> ImapAccountSettings {
     }
 }
 
+/// „Max Müller · Bau Schmidt GmbH · 0171 2345678“ (leere Teile fallen weg).
+fn contact_summary(c: &Contact) -> String {
+    let name = if c.name.trim().is_empty() {
+        format!("{} {}", c.first_name.trim(), c.last_name.trim()).trim().to_string()
+    } else {
+        c.name.trim().to_string()
+    };
+    let mut parts: Vec<String> = vec![];
+    for p in [name, c.company.clone(), c.phones.first().cloned().unwrap_or_default()] {
+        if !p.trim().is_empty() {
+            parts.push(p.trim().to_string());
+        }
+    }
+    if parts.is_empty() {
+        parts.extend(c.emails.first().cloned());
+    }
+    parts.join(" · ")
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -6118,6 +6318,28 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn an_appointment_mail_offers_the_sender_as_contact() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        let inbox = e.messages("all-inboxes".into(), None).unwrap();
+        let id = inbox.iter().find(|m| m.subject == "Re: Wartungstermin Alarmanlage").unwrap().id;
+        let detail = e.message(id, false).unwrap();
+        let Some(hint) = detail.contact_hint else {
+            // Steht der Absender schon im Adressbuch, wird nicht gefragt.
+            assert!(crate::contacts::by_email(&e.store(), &detail.sender_email).unwrap().is_some());
+            return;
+        };
+        assert_eq!(hint.saved_id, 0);
+        assert!(hint.vcard.starts_with("BEGIN:VCARD") && hint.vcard.contains(&detail.sender_email.to_lowercase()));
+        let saved = e.save_contact_hint(id, hint.contact.clone()).unwrap();
+        assert!(saved.saved_id != 0);
+        // Bleibt als „gespeichert“ stehen, und jede andere Mail des Absenders fragt nicht mehr.
+        assert_eq!(e.message(id, false).unwrap().contact_hint.unwrap().saved_id, saved.saved_id);
+        e.dismiss_contact_hint(id).unwrap();
+        assert!(e.message(id, false).unwrap().contact_hint.is_none());
+    }
+
+    #[test]
     fn google_accounts_are_offered_for_calendar_and_contacts() {
         let (e, _dir) = engine();
         let add = |email: &str, secret: &str| {
@@ -6214,6 +6436,38 @@ pub(crate) mod tests {
             MailEngine::open(dir.path().to_string_lossy().into_owned()).unwrap(),
             dir,
         )
+    }
+
+    #[test]
+    fn sidebar_favorites_default_toggle_and_order() {
+        let (e, _d) = engine();
+        e.add_demo_account().unwrap();
+        // Noch nie eingestellt: Gesendet und Entwürfe über alle Konten.
+        let keys: Vec<String> = e.sidebar_favorites().unwrap().into_iter().map(|i| i.key).collect();
+        assert_eq!(keys, ["all-sent", "all-drafts"]);
+        assert_eq!(e.mailbox_title("all-sent".into()), "Gesendet");
+        assert_eq!(e.mailbox_title("all-drafts".into()), "Entwürfe");
+        assert!(e.messages("all-sent".into(), None).is_ok());
+        assert!(e.messages("all-drafts".into(), None).is_ok());
+        // Einen Kontoordner dazu, Entwürfe weg.
+        let folder = e.sidebar().unwrap().into_iter().find(|s| s.account_id != 0).unwrap()
+            .items.into_iter().find(|i| i.icon == SidebarIcon::Folder || i.icon == SidebarIcon::Archive).unwrap();
+        e.set_sidebar_favorite(folder.key.clone(), true).unwrap();
+        e.set_sidebar_favorite("all-drafts".into(), false).unwrap();
+        e.set_sidebar_favorite("flagged".into(), true).unwrap();
+        let favs = e.sidebar_favorites().unwrap();
+        let keys: Vec<&str> = favs.iter().map(|i| i.key.as_str()).collect();
+        assert_eq!(keys, ["all-sent", folder.key.as_str(), "flagged"]);
+        assert_eq!(favs[1].depth, 0);
+        // Alle weg bleibt leer, statt auf die Vorgabe zurückzuspringen.
+        for k in ["all-sent", folder.key.as_str(), "flagged"] {
+            e.set_sidebar_favorite(k.into(), false).unwrap();
+        }
+        assert!(e.sidebar_favorites().unwrap().is_empty());
+        // Ein Ordner, den es nicht mehr gibt, fällt still weg.
+        e.set_sidebar_favorite("folder:999999".into(), true).unwrap();
+        assert!(e.sidebar_favorites().unwrap().is_empty());
+        assert!(e.set_sidebar_favorite("all-inboxes".into(), true).is_err());
     }
 
     #[test]

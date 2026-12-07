@@ -53,11 +53,15 @@ struct SidebarView: View {
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(PlaceMenu.mainKeys, id: \.self) { key in
-                        if let item = top.first(where: { $0.key == key }) {
-                            PlaceRow(title: PlaceMenu.title(item), count: item.unread, accent: key == "all-inboxes",
-                                     selected: app.currentKey == key && app.page == .mail) { app.navigate(key) }
-                        }
+                    if let item = top.first(where: { $0.key == "all-inboxes" }) {
+                        PlaceRow(title: "Alle Eingänge", count: item.unread, accent: true,
+                                 selected: app.currentKey == item.key && app.page == .mail) { app.navigate(item.key) }
+                    }
+                    // Kai, 07.12.2026: darunter nur die Favoriten (Stern bei den Ordnern und unter „Mehr …“).
+                    ForEach(app.favorites, id: \.key) { item in
+                        PlaceRow(title: PlaceMenu.title(item), count: item.unread,
+                                 selected: app.currentKey == item.key && app.page == .mail) { app.navigate(item.key) }
+                            .contextMenu { Button("Aus den Favoriten nehmen") { app.toggleFavorite(item.key) } }
                     }
                     Text("KONTEN").font(Fonts.ui(10.5, .semibold)).tracking(1.3).foregroundColor(Color(hex: "#77777D"))
                         .padding(.leading, 12).padding(.top, 18).padding(.bottom, 4)
@@ -109,10 +113,30 @@ struct PlaceRow: View {
     var indent: CGFloat = 0
     var chevron = false
     var dim = false
+    /// Stern für Favoriten: nil = keiner, sonst gesetzt oder nicht.
+    var star: Bool? = nil
+    var onStar: () -> Void = {}
     let action: () -> Void
     @State private var hover = false
 
     var body: some View {
+        HStack(spacing: 0) {
+            row
+            if let star {
+                Button(action: onStar) {
+                    Image(systemName: star ? "star.fill" : "star").font(.system(size: 11, weight: .medium))
+                        .foregroundColor(Color(hex: star ? "#FF9A3C" : "#55555B"))
+                        .frame(width: 26, height: 32).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .opacity(star || hover ? 1 : 0.6)
+                .help(star ? "Aus den Favoriten nehmen" : "Als Favorit oben in die Leiste")
+            }
+        }
+        .onHover { hover = $0 }
+    }
+
+    private var row: some View {
         Button(action: action) {
             HStack(spacing: 10) {
                 if !dot.isEmpty { Circle().fill(Color(hex: dot)).frame(width: 8, height: 8) }
@@ -131,7 +155,6 @@ struct PlaceRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { hover = $0 }
     }
 }
 
@@ -198,13 +221,14 @@ struct SidebarMoreRow: View {
             .popover(isPresented: $open, arrowEdge: .trailing) {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(PlaceMenu.extras(app), id: \.key) { item in
-                        PlaceRow(title: item.title, count: item.unread, selected: app.currentKey == item.key) {
+                        PlaceRow(title: item.title, count: item.unread, selected: app.currentKey == item.key,
+                                 star: app.isFavorite(item.key), onStar: { app.toggleFavorite(item.key) }) {
                             open = false
                             app.navigate(item.key)
                         }
                     }
                 }
-                .padding(8).frame(width: 230)
+                .padding(8).frame(width: 250)
                 .background(Color(hex: "#1A1A1D"))
                 .environment(\.colorScheme, .dark)
             }
@@ -274,14 +298,16 @@ struct FolderRows: View {
         let own = items.filter { $0.icon == .folder }
         VStack(alignment: .leading, spacing: 0) {
             ForEach(fixed, id: \.key) { item in
-                PlaceRow(title: item.title, count: item.unread, selected: app.currentKey == item.key) { pick(item.key) }
+                PlaceRow(title: item.title, count: item.unread, selected: app.currentKey == item.key,
+                         star: app.isFavorite(item.key), onStar: { app.toggleFavorite(item.key) }) { pick(item.key) }
             }
             if !fixed.isEmpty && !own.isEmpty {
                 Rectangle().fill(Color(hex: "#2C2C31")).frame(height: 1).padding(.horizontal, 6).padding(.vertical, 6)
             }
             ForEach(own, id: \.key) { item in
                 PlaceRow(title: item.title, count: item.unread, selected: app.currentKey == item.key,
-                         indent: searching ? 0 : CGFloat(min(item.depth, 4)) * 12) { pick(item.key) }
+                         indent: searching ? 0 : CGFloat(min(item.depth, 4)) * 12,
+                         star: app.isFavorite(item.key), onStar: { app.toggleFavorite(item.key) }) { pick(item.key) }
             }
             if items.isEmpty {
                 Text("Nichts gefunden").font(Fonts.ui(12.5)).foregroundColor(Color(hex: "#77777D")).padding(12)
@@ -299,7 +325,6 @@ struct PlaceMenu: View {
     /// Konto oder Gruppe, deren Ordner gerade gezeigt werden.
     @State private var drill: String?
 
-    static let mainKeys = ["all-inboxes", "flagged", "smart:waiting"]
 
     static func title(_ item: SidebarItem) -> String {
         switch item.key {
@@ -311,12 +336,18 @@ struct PlaceMenu: View {
 
     static func id(_ s: SidebarSection) -> String { "\(s.accountId)|\(s.title)" }
 
-    /// Was selten gebraucht wird: Anhänge, Kontakte, Zurückgestellt, Geplant und die Kategorien.
+    /// „Mehr“: Orte über alle Konten (Gesendet, Entwürfe, Markiert, Wartet auf Antwort), dazu Anhänge, Kontakte,
+    /// Zurückgestellt, Geplant und die Kategorien. Jeder lässt sich per Stern zum Favoriten machen.
     static func extras(_ app: AppModel) -> [SidebarItem] {
-        let skip: Set<String> = ["home", "calendar"]
-        var list: [SidebarItem] = []
+        let skip: Set<String> = ["home", "calendar", "all-inboxes"]
+        let placeKeys = Set(app.places.map(\.key))
+        var list: [SidebarItem] = app.places.map { item in
+            var it = item
+            it.title = title(item)
+            return it
+        }
         for s in app.sections where s.accountId == 0 {
-            list.append(contentsOf: s.items.filter { !skip.contains($0.key) && !mainKeys.contains($0.key) })
+            list.append(contentsOf: s.items.filter { !skip.contains($0.key) && !placeKeys.contains($0.key) })
         }
         return list
     }
@@ -358,16 +389,19 @@ struct PlaceMenu: View {
                 line
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Self.extras(app), id: \.key) { item in
-                        PlaceRow(title: item.title, count: item.unread, selected: app.currentKey == item.key) { go(item.key) }
+                        PlaceRow(title: item.title, count: item.unread, selected: app.currentKey == item.key,
+                                 star: app.isFavorite(item.key), onStar: { app.toggleFavorite(item.key) }) { go(item.key) }
                     }
                 }
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Self.mainKeys, id: \.self) { key in
-                        if let item = top.first(where: { $0.key == key }) {
-                            PlaceRow(title: Self.title(item), count: item.unread, accent: key == "all-inboxes",
-                                     selected: app.currentKey == key && app.page == .mail) { go(key) }
-                        }
+                    if let item = top.first(where: { $0.key == "all-inboxes" }) {
+                        PlaceRow(title: "Alle Eingänge", count: item.unread, accent: true,
+                                 selected: app.currentKey == item.key && app.page == .mail) { go(item.key) }
+                    }
+                    ForEach(app.favorites, id: \.key) { item in
+                        PlaceRow(title: Self.title(item), count: item.unread,
+                                 selected: app.currentKey == item.key && app.page == .mail) { go(item.key) }
                     }
                     line
                     ForEach(accounts, id: \.accountId) { section in

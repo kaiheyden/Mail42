@@ -177,6 +177,8 @@ fun BigThoughtMark(modifier: Modifier, spin: Float, breathe: Float) {
     Canvas(modifier) {
         val c = center
         val r = size.minDimension / 2
+        // Ein Verlauf mit Radius 0 lässt Android abstürzen (Kai, 06.12.2026: Absturz beim Öffnen der Mails).
+        if (r <= 0f) return@Canvas
         // Halo: weicher Lichtschein rund um das Zeichen und ein feiner leuchtender Ring, der mitatmet.
         val haloR = r * 1.3f
         drawCircle(
@@ -196,7 +198,8 @@ fun BigThoughtMark(modifier: Modifier, spin: Float, breathe: Float) {
         }
         drawCircle(Amber.copy(alpha = 0.16f * breathe), r * 1.05f, c, style = Stroke(0.8.dp.toPx()))
         drawCircle(Brush.radialGradient(listOf(Ember.copy(alpha = 0.35f * breathe), Color.Transparent), c, r * 0.8f), r * 0.8f, c)
-        drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE0B0), Ember, DeepRed), c, r * 0.42f * breathe), r * 0.42f * breathe, c)
+        val core = (r * 0.42f * breathe).coerceAtLeast(0.5f)
+        drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE0B0), Ember, DeepRed), c, core), core, c)
         val tilt = Math.toRadians(-28.0)
         val a = r * 0.92f
         val b = r * 0.36f

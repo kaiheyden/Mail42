@@ -31,6 +31,11 @@ pub enum AiProvider {
     Claude,
     /// Eigene KI im Firmennetz (Schnittstelle wird in Phase 3 festgelegt).
     Local,
+    /// OpenAI (ChatGPT) mit eigenem Schlüssel. Steht wie Gemini am Ende, damit die Nummern
+    /// der älteren Werte gleich bleiben.
+    OpenAi,
+    /// Gemini von Google mit eigenem Schlüssel.
+    Gemini,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -115,6 +120,8 @@ impl AppSettings {
                 match self.ai_provider {
                     AiProvider::Claude => "claude",
                     AiProvider::Local => "local",
+                    AiProvider::OpenAi => "openai",
+                    AiProvider::Gemini => "gemini",
                 }
                 .into(),
             ),
@@ -156,6 +163,8 @@ impl AppSettings {
             ai_enabled: get("ai_enabled").map(|v| v == "1").unwrap_or(d.ai_enabled),
             ai_provider: match get("ai_provider").as_deref() {
                 Some("local") => AiProvider::Local,
+                Some("openai") => AiProvider::OpenAi,
+                Some("gemini") => AiProvider::Gemini,
                 _ => d.ai_provider,
             },
             start_on_home: get("start_on_home")

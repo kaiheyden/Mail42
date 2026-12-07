@@ -36,6 +36,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -257,6 +258,9 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
     var fireHeld = false
 
     /** Linker Daumen: wischen verschiebt das Schiff um die Strecke, die der Finger fährt. */
+    /** Neigung des Handys, -1 (ganz links) bis 1 (ganz rechts); null = Neigen aus. */
+    var tilt: Double? = null
+
     fun nudge(dx: Double) {
         if (mode != Mode.PLAYING) return
         target = null
@@ -414,6 +418,8 @@ class GameModel(val spec: GameSpec, private val audio: GameAudio, portrait: Bool
             val maxStep = 900 * dt
             px += d.coerceIn(-maxStep, maxStep)
         }
+        // Neigen: je schräger, desto schneller, mit kleiner Ruhezone in der Mitte.
+        tilt?.let { t -> if (mode == Mode.PLAYING && abs(t) > 0.06) { target = null; px += t * 820 * dt } }
         px = px.coerceIn(30.0, width - 30)
         invulnerable -= dt
         for (k in active.keys.toList()) active[k] = (active[k] ?: 0.0) - dt
@@ -829,6 +835,41 @@ fun GameScreen(demo: String = "", intro: androidx.compose.ui.graphics.ImageBitma
     val soundOn = remember { androidx.compose.runtime.mutableStateOf(true) }
     var steered by remember { androidx.compose.runtime.mutableStateOf(false) }
     var fired by remember { androidx.compose.runtime.mutableStateOf(false) }
+    // Steuern durch Neigen des Handys (Kai, 06.12.2026), umschaltbar; gemerkt in UiState „game_tilt“.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val sensors = remember { context.getSystemService(android.content.Context.SENSOR_SERVICE) as? android.hardware.SensorManager }
+    val gravity = remember { sensors?.getDefaultSensor(android.hardware.Sensor.TYPE_GRAVITY) ?: sensors?.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER) }
+    val tiltOn = remember { androidx.compose.runtime.mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        tiltOn.value = gravity != null && withContext(Dispatchers.IO) { runCatching { Core.e.uiState("game_tilt") }.getOrDefault("") } == "1"
+    }
+    DisposableEffect(tiltOn.value, gravity) {
+        val sensor = gravity
+        if (!tiltOn.value || sensor == null || sensors == null) {
+            model.tilt = null
+            return@DisposableEffect onDispose {}
+        }
+        @Suppress("DEPRECATION")
+        val display = (context.getSystemService(android.content.Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay
+        val listener = object : android.hardware.SensorEventListener {
+            var smooth = 0.0
+            override fun onSensorChanged(e: android.hardware.SensorEvent) {
+                // Seitliche Neigung in Bildschirmrichtung, je nach Drehung des Geräts.
+                val side = when (display?.rotation ?: android.view.Surface.ROTATION_0) {
+                    android.view.Surface.ROTATION_90 -> e.values[1].toDouble()
+                    android.view.Surface.ROTATION_270 -> -e.values[1].toDouble()
+                    android.view.Surface.ROTATION_180 -> e.values[0].toDouble()
+                    else -> -e.values[0].toDouble()
+                }
+                val raw = (side / 4.5).coerceIn(-1.0, 1.0)
+                smooth += (raw - smooth) * 0.35
+                model.tilt = smooth
+            }
+            override fun onAccuracyChanged(s: android.hardware.Sensor?, a: Int) {}
+        }
+        sensors.registerListener(listener, sensor, android.hardware.SensorManager.SENSOR_DELAY_GAME)
+        onDispose { sensors.unregisterListener(listener); model.tilt = null }
+    }
 
     LaunchedEffect(model) {
         val stored = withContext(Dispatchers.IO) {
@@ -981,6 +1022,14 @@ fun GameScreen(demo: String = "", intro: androidx.compose.ui.graphics.ImageBitma
                 if (soundOn.value) audio.play("towel")
                 val v = if (soundOn.value) "1" else "0"
                 scope.launch { Core.quiet("Spielton") { it.setUiState("game_sound", v) } }
+            }
+            if (gravity != null) {
+                GamePill(if (tiltOn.value) "Neigen an" else "Neigen aus") {
+                    tiltOn.value = !tiltOn.value
+                    if (tiltOn.value) steered = true
+                    val v = if (tiltOn.value) "1" else "0"
+                    scope.launch { Core.quiet("Neigen") { it.setUiState("game_tilt", v) } }
+                }
             }
             GamePill("Zurück zu den Mails") { close() }
         }
@@ -1164,7 +1213,7 @@ private fun DrawScope.drawField(m: GameModel, measurer: TextMeasurer) {
         }
         m.hopper?.let { hopper(it, m.time) }
         val shotColor = if (m.has("rapid")) Color(0xFFFFC34D) else if (m.has("spread")) Color(0xFFFF5FA2) else accentColor
-        for (s in m.shots) text(measurer, "@", Offset(s.x.toFloat(), s.y.toFloat()), 16f, shotColor, FontWeight.SemiBold)
+        for (s in m.shots) laser(s.x.toFloat(), s.y.toFloat(), s.vx.toFloat(), shotColor)
         for (s in m.sparks) {
             val a = (s.life / s.max).toFloat().coerceIn(0f, 1f)
             drawCircle(Color(s.color).copy(alpha = a), s.size.toFloat(), Offset(s.x.toFloat(), s.y.toFloat()))
@@ -1372,18 +1421,56 @@ private fun DrawScope.oval(o: Offset, x: Float, y: Float, w: Float, h: Float, c:
     drawOval(c, Offset(o.x + x, o.y + y), Size(w, h))
 }
 
-/** Das Postschiff: ein Briefumschlag mit Düsen. */
+/** Ein Laserstrahl: heller weißer Kern, farbiger Schein, in Flugrichtung ausgerichtet. */
+private fun DrawScope.laser(x: Float, y: Float, vx: Float, c: Color) {
+    val len = kotlin.math.sqrt(vx * vx + 560f * 560f)
+    val dx = vx / len * 13f; val dy = -560f / len * 13f
+    val a = Offset(x - dx, y - dy); val b = Offset(x + dx, y + dy)
+    drawLine(c.copy(alpha = 0.18f), a, b, strokeWidth = 11f, cap = StrokeCap.Round)
+    drawLine(c.copy(alpha = 0.45f), a, b, strokeWidth = 6f, cap = StrokeCap.Round)
+    drawLine(c, a, b, strokeWidth = 3.5f, cap = StrokeCap.Round)
+    drawLine(Color.White, Offset(x - dx * 0.8f, y - dy * 0.8f), Offset(x + dx * 0.9f, y + dy * 0.9f), strokeWidth = 1.6f, cap = StrokeCap.Round)
+}
+
+/** Das eigene Schiff: schlanker Pfeil mit gepfeilten Flügeln, leuchtender Kanzel und zwei Plasmadüsen. */
 private fun DrawScope.ship(o: Offset, alpha: Float, time: Double = 0.0) {
-    val flame = Color(0xFFFFB347)
-    val flick = (7 + 4 * kotlin.math.abs(sin(time * 31))).toFloat()
-    rect(o, 9f, 27f, 6f, flick, flame, 2f, alpha)
-    rect(o, 33f, 27f, 6f, flick, flame, 2f, alpha)
-    rect(o, 22f, -3f, 4f, 8f, accentColor, 1f, alpha)
-    rect(o, 2f, 4f, 44f, 26f, textColor, 4f, alpha)
-    val flap = Path().apply {
-        moveTo(o.x + 3, o.y + 6); lineTo(o.x + 24, o.y + 20); lineTo(o.x + 45, o.y + 6)
+    fun pt(x: Float, y: Float) = Offset(o.x + x, o.y + y)
+    val orange = Color(0xFFFF9A3C)
+    // Plasmaflammen der zwei Düsen, flackernd, mit weichem Schein
+    val flick = (10 + 6 * kotlin.math.abs(sin(time * 29))).toFloat()
+    for (ex in listOf(17f, 31f)) {
+        drawOval(Color(0xFF4FA8FF).copy(alpha = 0.28f * alpha), pt(ex - 5.5f, 27f), Size(11f, flick + 8f))
+        val f = Path().apply { moveTo(o.x + ex - 3.2f, o.y + 28f); lineTo(o.x + ex, o.y + 28f + flick); lineTo(o.x + ex + 3.2f, o.y + 28f); close() }
+        drawPath(f, Brush.verticalGradient(listOf(Color.White, Color(0xFF7CC8FF), Color(0x004FA8FF)), o.y + 28f, o.y + 28f + flick), alpha = alpha)
     }
-    drawPath(flap, Color(0xFF5C7FD6), alpha = alpha, style = Stroke(2f))
+    // Flügel: weit nach hinten gepfeilt, dunkler als der Rumpf
+    val wings = Path().apply {
+        moveTo(o.x + 24f, o.y + 6f); lineTo(o.x + 47f, o.y + 27f); lineTo(o.x + 44f, o.y + 30f)
+        lineTo(o.x + 30f, o.y + 25f); lineTo(o.x + 18f, o.y + 25f)
+        lineTo(o.x + 4f, o.y + 30f); lineTo(o.x + 1f, o.y + 27f); close()
+    }
+    drawPath(wings, Brush.verticalGradient(listOf(Color(0xFF8E9BB8), Color(0xFF3B4560)), o.y + 6f, o.y + 30f), alpha = alpha)
+    // Orange Streifen an den Flügelkanten
+    drawLine(orange, pt(8f, 25.5f), pt(18f, 20f), 1.8f, StrokeCap.Round, alpha = alpha)
+    drawLine(orange, pt(40f, 25.5f), pt(30f, 20f), 1.8f, StrokeCap.Round, alpha = alpha)
+    // Rumpf: spitze Nase, hell metallisch
+    val hull = Path().apply {
+        moveTo(o.x + 24f, o.y - 6f)
+        cubicTo(o.x + 28.5f, o.y + 4f, o.x + 31f, o.y + 16f, o.x + 31f, o.y + 28f)
+        lineTo(o.x + 17f, o.y + 28f)
+        cubicTo(o.x + 17f, o.y + 16f, o.x + 19.5f, o.y + 4f, o.x + 24f, o.y - 6f); close()
+    }
+    drawPath(hull, Brush.horizontalGradient(listOf(Color(0xFF9FAAC4), Color(0xFFF2F5FF), Color(0xFF7D88A6)), o.x + 17f, o.x + 31f), alpha = alpha)
+    // Düsenringe
+    for (ex in listOf(17f, 31f)) drawRoundRect(Color(0xFF2A3146), pt(ex - 3.5f, 24f), Size(7f, 5f), CornerRadius(1.5f), alpha = alpha)
+    // Kanzel: dunkles Glas mit türkisem Leuchten
+    drawOval(Color(0xFF5BE3FF).copy(alpha = 0.35f * alpha), pt(19.5f, 3f), Size(9f, 14f))
+    drawOval(Brush.verticalGradient(listOf(Color(0xFF9BF0FF), Color(0xFF16324F)), o.y + 5f, o.y + 15f), pt(21f, 5f), Size(6f, 10f), alpha = alpha)
+    drawOval(Color.White.copy(alpha = 0.8f * alpha), pt(22.2f, 6.5f), Size(1.8f, 3.5f))
+    // Positionslichter an den Flügelspitzen, abwechselnd blinkend
+    val on = (time * 3).toInt() % 2 == 0
+    drawCircle(Color(0xFFFF4D4D).copy(alpha = (if (on) 1f else 0.3f) * alpha), 1.7f, pt(2.5f, 27.5f))
+    drawCircle(Color(0xFF4DFF9A).copy(alpha = (if (on) 0.3f else 1f) * alpha), 1.7f, pt(45.5f, 27.5f))
 }
 
 /** Ein Bürokrat: runder Körper mit Augen, je nach Sorte mit Krawatte, Hut oder Dichtermütze. */

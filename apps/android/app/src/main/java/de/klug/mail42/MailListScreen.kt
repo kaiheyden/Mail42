@@ -155,6 +155,8 @@ fun MailListScreen(model: AppModel) {
     LaunchedEffect(Unit) { if (model.options.view == "drawer") drawer.open() }
     val scope = rememberCoroutineScope()
     var moving by remember { mutableStateOf<List<Long>?>(null) }
+    // Zurück schließt zuerst die offene Ordnerleiste.
+    BackHandler(drawer.isOpen || drawer.targetValue == DrawerValue.Open) { scope.launch { drawer.close() } }
 
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -168,7 +170,7 @@ fun MailListScreen(model: AppModel) {
                 Sidebar(model, open = drawer.targetValue == DrawerValue.Open) { key ->
                     scope.launch { drawer.close() }
                     when (key) {
-                        "home" -> { while (model.stack.size > 1) model.back(); if (model.screen !is Screen.Home) model.go(Screen.Home) }
+                        "home" -> model.goHome()
                         "settings" -> model.go(Screen.Settings)
                         "calendar" -> model.go(Screen.Calendar)
                         else -> model.openMailbox(key)
@@ -184,7 +186,7 @@ fun MailListScreen(model: AppModel) {
             if (model.selecting) {
                 SelectionBar(model, onMove = { moving = model.selection.toList() }, onTeam = { model.teamDialog = model.selection.toList() })
             } else {
-                ListBar(model, onMenu = { accountSheet = true })
+                ListBar(model, onMenu = { accountSheet = true }, onFolders = { scope.launch { drawer.open() } })
             }
             // Die Liste verschwindet sauber an der runden weißen Kante unter dem schwarzen Streifen.
             Box(
@@ -490,7 +492,7 @@ private fun BrandLetter(letter: String, color: Color, size: Dp) {
  * mit Anbieter-Zeichen und Kontoname in Großbuchstaben, darunter der helle Bereich mit runder Kante.
  */
 @Composable
-private fun ListBar(model: AppModel, onMenu: () -> Unit) {
+private fun ListBar(model: AppModel, onMenu: () -> Unit, onFolders: () -> Unit) {
     val p = P
     val account = currentAccount(model)
     val primary = (account?.label ?: "Alle Konten").uppercase()
@@ -500,21 +502,24 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit) {
     // Antippen (Logo oder Streifen) lässt von oben „Konto wählen“ mit Konten und Ordnern herunterfahren.
     Column(Modifier.fillMaxWidth().background(Color.Black)) {
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().height(34.dp)
-                .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onMenu)
-                .padding(start = 14.dp, end = 4.dp),
+            Modifier.fillMaxWidth().statusBarsPadding().height(40.dp)
+                .padding(start = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ProviderMark(account, 20.dp)
-            T(primary, size = 11f, color = Color.White.copy(alpha = 0.55f), weight = FontWeight.Medium, spacing = 2.sp, maxLines = 1,
-                modifier = Modifier.padding(start = 10.dp).weight(1f))
-            OrbitLogo(model.syncing, 22.dp, color = Color.White) { model.openGame() }
+            // Kai 07.12.2026: das Zeichen links (etwas größer) öffnet die Ordner, der Name daneben wechselt das Konto.
+            Box(
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onFolders).padding(4.dp),
+                contentAlignment = Alignment.Center,
+            ) { ProviderMark(account, 26.dp) }
+            Row(Modifier.weight(1f).height(40.dp).clickable(onClick = onMenu).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                T(primary, size = 11f, color = Color.White.copy(alpha = 0.55f), weight = FontWeight.Medium, spacing = 2.sp, maxLines = 1)
+            }
             Box(
                 Modifier.padding(start = 6.dp).clip(RoundedCornerShape(10.dp))
-                    .clickable { while (model.stack.size > 1) model.back(); if (model.screen !is Screen.Home) model.go(Screen.Home) }
+                    .clickable { model.goHome() }
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
-                Icon(Icons.Outlined.Home, "Übersicht", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.Home, "Übersicht", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
             }
         }
     }
@@ -527,50 +532,108 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit) {
 @Composable
 private fun ListControls(model: AppModel, onFolders: () -> Unit) {
     val p = P
-        Column(
-            Modifier.fillMaxWidth().background(p.list)
-                .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val unread = model.rows.count { it.unread }
-                val line = when {
-                    model.syncing -> "Deep Thought holt Mails ab …"
-                    else -> model.mailboxTitle + " · " + (if (unread > 0) "$unread ungelesen" else "${model.rows.size} Mails")
-                }
-                T(line, size = 13.5f, color = p.text2, maxLines = 1, modifier = Modifier.weight(1f))
-                Icon(
-                    Icons.Outlined.AttachFile, "Anhänge finden", tint = p.text2,
-                    modifier = Modifier.clip(CircleShape).clickable { model.go(Screen.Attachments) }.padding(8.dp).size(21.dp),
-                )
-                FolderButton(onFolders)
-                T("Auswählen", size = 14f, color = p.text2, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { model.marking = true }.padding(horizontal = 8.dp, vertical = 6.dp))
+    // Kai 06.12.2026 (Vorbild Outlook): ruhig, ohne Kästen. Suche nur als Lupe; erst nach dem Tippen
+    // erscheint eine schlichte Eingabezeile ohne Rahmen.
+    var searching by remember { mutableStateOf(false) }
+    val open = searching || model.search.isNotEmpty()
+    Row(
+        Modifier.fillMaxWidth().background(p.list).height(52.dp).padding(start = 16.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (open) {
+            val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+            LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+            Icon(Icons.Outlined.Search, null, tint = p.text3, modifier = Modifier.size(20.dp))
+            BasicTextField(
+                value = model.search,
+                onValueChange = { model.updateSearch(it) },
+                singleLine = true,
+                textStyle = TextStyle(color = p.text, fontSize = (15.5f * p.scale).sp, fontFamily = Fonts.ui),
+                cursorBrush = SolidColor(p.brand),
+                modifier = Modifier.weight(1f).padding(start = 12.dp).focusRequester(focus),
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (model.search.isEmpty()) T("In ${model.mailboxTitle} suchen", size = 15.5f, color = p.text3, maxLines = 1)
+                        inner()
+                    }
+                },
+            )
+            T("Abbrechen", size = 14f, color = p.link,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { model.updateSearch(""); searching = false }.padding(horizontal = 10.dp, vertical = 10.dp))
+        } else {
+            val unread = model.rows.count { it.unread }
+            val line = when {
+                model.syncing -> "Deep Thought holt Mails ab …"
+                else -> model.mailboxTitle + " · " + (if (unread > 0) "$unread ungelesen" else "${model.rows.size} Mails")
             }
-            Row(
-                Modifier.padding(top = 4.dp, end = 8.dp).fillMaxWidth().height(40.dp)
-                    .border(1.dp, p.separator, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Outlined.Search, null, tint = p.text3, modifier = Modifier.size(19.dp))
-                BasicTextField(
-                    value = model.search,
-                    onValueChange = { model.updateSearch(it) },
-                    singleLine = true,
-                    textStyle = TextStyle(color = p.text, fontSize = (15f * p.scale).sp, fontFamily = Fonts.ui),
-                    cursorBrush = SolidColor(p.brand),
-                    modifier = Modifier.weight(1f).padding(start = 10.dp),
-                    decorationBox = { inner ->
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            if (model.search.isEmpty()) T("In ${model.mailboxTitle} suchen", size = 15f, color = p.text3, maxLines = 1)
-                            inner()
-                        }
-                    },
-                )
-                if (model.search.isNotEmpty()) {
-                    Icon(Icons.Outlined.Close, "Suche leeren", tint = p.text3, modifier = Modifier.size(19.dp).clickable { model.updateSearch("") })
-                }
-            }
+            T(line, size = 13.5f, color = p.text2, maxLines = 1, modifier = Modifier.weight(1f))
+            // Kai 07.12.2026: oben nur die Lupe, im Blau des Mail-Zeichens. Termine stehen in der Seitenleiste,
+            // Ordner öffnet das Zeichen oben links, Auswählen geht mit langem Druck auf eine Mail.
+            Icon(
+                Icons.Outlined.Search, "Suchen", tint = Color(0xFF58B4FF),
+                modifier = Modifier.clip(CircleShape).clickable { searching = true }.padding(10.dp).size(22.dp),
+            )
         }
+    }
+    CleanupHintStrip(model)
     FilterRow(model)
+}
+
+/**
+ * Kleiner Kalenderknopf neben der Suche: zeigt, wann der nächste Termin ist (heute orange).
+ * Antippen klappt die Termine der nächsten 3 Tage auf; von dort geht es in den Termin oder den Kalender.
+ */
+@Composable
+private fun CalendarPeek(model: AppModel) {
+    val p = P
+    var open by remember { mutableStateOf(false) }
+    var agenda by remember { mutableStateOf<List<de.klug.mail42.core.AgendaDay>>(emptyList()) }
+    LaunchedEffect(model.calendarVersion) {
+        agenda = Core.call { it.calendarAgenda(3u) }.getOrDefault(emptyList())
+    }
+    val days = agenda.filter { it.events.isNotEmpty() }
+    val firstDay = days.firstOrNull()
+    val next = firstDay?.events?.firstOrNull()
+    val today = firstDay?.title == "Heute"
+    val label = when {
+        next == null -> ""
+        today -> if (next.allDay) "Heute" else next.timeLabel.substringBefore('–').trim()
+        else -> firstDay!!.title.take(6)
+    }
+    Box(Modifier.padding(start = 8.dp)) {
+        Row(
+            Modifier.height(40.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, p.separator, RoundedCornerShape(12.dp))
+                .clickable { open = true }.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.CalendarMonth, "Nächste Termine", tint = if (today) p.brand else p.text2, modifier = Modifier.size(19.dp))
+            if (label.isNotEmpty()) T(label, size = 13f, exact = true, color = if (today) p.brand else p.text2, weight = FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = p.card, modifier = Modifier.width(280.dp)) {
+            T("Nächste Termine", size = 12.5f, color = p.text3, weight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 4.dp))
+            if (days.isEmpty()) T("Keine Termine in den nächsten 3 Tagen.", size = 14f, color = p.text2, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            var count = 0
+            for (d in days) {
+                if (count >= 8) break
+                T(d.title, size = 12f, color = if (d.title == "Heute") p.brand else p.text3, weight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 2.dp))
+                for (ev in d.events) {
+                    if (count >= 8) break
+                    count++
+                    Row(
+                        Modifier.fillMaxWidth().clickable { open = false; model.go(Screen.Calendar); model.openEvent(ev) }
+                            .padding(horizontal = 16.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(hex(ev.color)))
+                        T(if (ev.allDay) "Ganztägig" else ev.timeLabel.substringBefore('–').trim(), size = 13f, color = p.text2, maxLines = 1, modifier = Modifier.padding(start = 10.dp).width(64.dp))
+                        T(ev.title.ifEmpty { "(Ohne Titel)" }, size = 14f, maxLines = 1, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+            Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(0.7.dp).background(p.separator))
+            T("Kalender öffnen", size = 14f, color = p.link, modifier = Modifier.fillMaxWidth().clickable { open = false; model.go(Screen.Calendar) }.padding(horizontal = 16.dp, vertical = 11.dp))
+        }
+    }
 }
 
 /** Ordner-Symbol statt des Worts: beim Antippen springt der Ordner auf, dann gleitet die Ordnerliste herein. */
@@ -664,43 +727,31 @@ fun MenuItem(text: String, icon: ImageVector, onClick: () -> Unit) {
 @Composable
 private fun FilterRow(model: AppModel) {
     val p = P
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val other = model.otherCount
-        @Composable
-        fun Chip(title: String, on: Boolean, onClick: () -> Unit) {
-            Box(
-                // Wie im Leitstand: eckiger, der aktive Filter schwarz gefüllt, die anderen weiß mit feinem Rand.
-                Modifier.height(34.dp).clip(RoundedCornerShape(9.dp))
-                    .background(if (on) p.text else p.card)
-                    .border(1.dp, if (on) Color.Transparent else p.separator, RoundedCornerShape(9.dp))
-                    .combinedClickable(onClick = onClick, onLongClick = { model.chipEditor = true })
-                    .padding(horizontal = 13.dp),
-                contentAlignment = Alignment.Center,
-            ) { T(title, size = 14f, weight = FontWeight.Medium, color = if (on) p.list else p.text, maxLines = 1) }
-        }
-        val chip = model.chip
-        // „Alle“ immer zuerst. Mit Fokus-Posteingang danach „Fokus“ und „Sonstige N“, dann Kais eigene Auswahl.
-        Chip("Alle", chip == null && (model.filter == ListFilter.EVERYTHING || other == 0 && model.filter in setOf(ListFilter.ALL, ListFilter.OTHER))) {
-            model.chip = null; model.filter = ListFilter.EVERYTHING
-        }
+    val other = model.otherCount
+    // Nur zwei Reiter wie in Outlook (Kai 06.12.2026), unterstrichen statt Kästchen. Ohne Newsletter
+    // im Ordner gibt es nichts zu trennen, dann nur die feine Linie.
+    Column(Modifier.fillMaxWidth().background(p.list)) {
         if (other > 0) {
-            Chip("Fokus", chip == null && model.filter == ListFilter.ALL) { model.chip = null; model.filter = ListFilter.ALL }
-            Chip("Sonstige $other", chip == null && model.filter == ListFilter.OTHER) { model.chip = null; model.filter = ListFilter.OTHER }
+            Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.Bottom) {
+                @Composable
+                fun Tab(title: String, on: Boolean, onClick: () -> Unit) {
+                    Column(
+                        Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).clip(RoundedCornerShape(8.dp))
+                            .combinedClickable(onClick = onClick, onLongClick = { model.chipEditor = true })
+                            .padding(horizontal = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        T(title, size = 15f, weight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) p.text else p.text3, maxLines = 1,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 9.dp))
+                        Box(Modifier.fillMaxWidth().height(2.5.dp).clip(RoundedCornerShape(2.dp)).background(if (on) p.brand else Color.Transparent))
+                    }
+                }
+                val focus = model.chip == null && model.filter != ListFilter.OTHER
+                Tab("Fokus", focus) { model.chip = null; model.filter = ListFilter.ALL }
+                Tab("Sonstige ($other)", !focus) { model.chip = null; model.filter = ListFilter.OTHER }
+            }
         }
-        for (c in model.chips) {
-            if (!c.visible) continue
-            Chip(c.name, chip == c.id) { model.chip = if (chip == c.id) null else c.id }
-        }
-        // Filter selbst bestimmen: kleines „+“ am Ende (auch langes Drücken auf einen Chip).
-        Box(
-            Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).border(1.dp, p.separator, RoundedCornerShape(9.dp))
-                .clickable { model.chipEditor = true },
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Outlined.Add, "Filter bestimmen", tint = p.text2, modifier = Modifier.size(18.dp)) }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(p.separator))
     }
 }
 
@@ -919,12 +970,23 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
     }
 }
 
-/** Ordner, Konten und Kategorien: das, was am Rechner links in der Seitenleiste steht. */
+/**
+ * Seitenleiste wie am Mac (Ansicht D, Kai 06.12.2026): oben die drei Sammelorte, dann jedes Konto genau
+ * eine Zeile. Ordner stehen nie von selbst da: „···“ (oder langes Tippen) öffnet die Ordner des Kontos mit
+ * Suche, „Mehr …“ das Seltene (Kategorien, Anhänge …). Unten der Knopf zum Aufräumen mit KI.
+ */
 @Composable
 fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
     val p = P
     val account = currentAccount(model)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(bottom = 12.dp)) {
+    // Welche Ordnerliste gerade offen ist: Konto-ID, -1 = „Mehr …“, null = Übersicht.
+    var drill by remember { mutableStateOf<Long?>(null) }
+    var query by remember { mutableStateOf("") }
+    LaunchedEffect(open) { if (!open) { drill = null; query = "" } }
+    BackHandler(open && drill != null) { drill = null; query = "" }
+    val top = model.sidebar.firstOrNull { it.accountId == 0L && it.title.isEmpty() }?.items.orEmpty()
+    val accounts = model.sidebar.filter { it.accountId != 0L }
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
         // Oben dasselbe Logo wie im Kopf; der Kontoname gleitet beim Öffnen sanft daneben ein.
         Row(Modifier.height(50.dp).padding(start = 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             ProviderMark(account)
@@ -945,72 +1007,193 @@ fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
                 }
             }
         }
-        val expanded = remember { mutableStateOf(setOf<String>()) }
-        // Der Kalender steht nicht zwischen den Ordnern, sondern unten unter den Postfächern (mit Vorschau).
-        for (section in model.sidebar.map { it.copy(items = it.items.filter { i -> i.key != "calendar" }) }) {
-            if (section.items.isEmpty()) continue
-            if (section.title.isNotEmpty()) {
-                Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (section.color.isNotEmpty()) Box(Modifier.size(8.dp).clip(CircleShape).background(hex(section.color)))
-                    Caps(section.title, modifier = Modifier.padding(start = if (section.color.isNotEmpty()) 8.dp else 0.dp))
+        val d = drill
+        if (d != null) {
+            val section = if (d == -1L) null else accounts.firstOrNull { it.accountId == d }
+            val items = if (d == -1L) moreItems(model) else section?.items.orEmpty().filter { it.key != "calendar" }
+            FolderPanel(
+                title = section?.title ?: "Mehr",
+                items = items,
+                query = query,
+                onQuery = { query = it },
+                selected = model.mailboxKey,
+                onBack = { drill = null; query = "" },
+                onPick = onPick,
+                search = d != -1L,
+            )
+        } else {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
+            for (key in MAIN_PLACES) {
+                val item = top.firstOrNull { it.key == key } ?: continue
+                PlaceRow(placeTitle(item), item.unread, accent = key == "all-inboxes", selected = model.mailboxKey == key) { onPick(key) }
+            }
+            if (accounts.isNotEmpty()) Caps("Konten", modifier = Modifier.padding(start = 12.dp, top = 20.dp, bottom = 6.dp), color = Color(0xFF77777D))
+            for (section in accounts) {
+                val inbox = section.items.firstOrNull { it.icon == SidebarIcon.INBOX } ?: section.items.firstOrNull()
+                val inside = section.items.any { it.key == model.mailboxKey }
+                val acc = model.accounts.firstOrNull { it.id == section.accountId }
+                Row(
+                    Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (inside) Color(0xFF1C1C1F) else Color.Transparent)
+                        .combinedClickable(onLongClick = { drill = section.accountId }) { inbox?.let { onPick(it.key) } }
+                        .padding(start = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ProviderMark(acc, size = 20.dp)
+                    T(section.title, size = 15f, weight = if (inside) FontWeight.Medium else FontWeight.Normal, color = Color.White, maxLines = 1,
+                        modifier = Modifier.padding(start = 12.dp).weight(1f))
+                    val n = inbox?.unread ?: 0u
+                    if (n > 0u) T(n.toString(), size = 13f, color = Color(0xFF8A8A90))
+                    Box(Modifier.size(44.dp).clip(CircleShape).clickable { drill = section.accountId }, contentAlignment = Alignment.Center) {
+                        T("···", size = 16f, weight = FontWeight.SemiBold, color = Color(0xFF8A8A90))
+                    }
                 }
             }
-            val parents = section.items.map { it.parentKey }.filter { it.isNotEmpty() }.toSet()
-            for (item in section.items) {
-                if (item.parentKey.isNotEmpty() && item.parentKey !in expanded.value) continue
-                SidebarRow(
-                    item,
-                    selected = item.key == model.mailboxKey,
-                    hasChildren = item.key in parents,
-                    open = item.key in expanded.value,
-                    onToggle = {
-                        expanded.value = if (item.key in expanded.value) expanded.value - item.key else expanded.value + item.key
-                    },
-                ) { onPick(item.key) }
+            if (moreItems(model).isNotEmpty()) {
+                PlaceRow("Mehr …", 0u, dim = true, chevron = true, modifier = Modifier.padding(top = 10.dp)) { drill = -1L }
             }
+            // Kai 07.12.2026 (wie am Mac): die Termine der nächsten 7 Tage stehen hier statt oben in der Liste.
+            SidebarWeek(model, open, onPick)
+            Spacer(Modifier.height(12.dp))
         }
-        SidebarCalendar(model) { onPick("calendar") }
-        Spacer(Modifier.height(16.dp))
-        SidebarRow(
-            SidebarItem("account", "Konto hinzufügen", SidebarIcon.ACCOUNT, 0u, 0u, "", ""),
-            selected = false, hasChildren = false, open = false, onToggle = {}, icon = Icons.Outlined.Add,
-        ) { model.go(Screen.AddAccount) }
-        SidebarRow(
-            SidebarItem("settings", "Einstellungen", SidebarIcon.FOLDER, 0u, 0u, "", ""),
-            selected = false, hasChildren = false, open = false, onToggle = {}, icon = Icons.Outlined.Settings,
-        ) { onPick("settings") }
+        // Kai, 06.12.2026: der Knopf zum Aufräumen mit KI steht hier an der Seite, fest über der Fußzeile.
+        CleanupButton(model, Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp))
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            T("+ Konto", size = 14f, color = Color(0xFF8A8A90),
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { model.go(Screen.AddAccount) }.padding(horizontal = 10.dp, vertical = 12.dp))
+            T("Einstellungen", size = 14f, color = Color(0xFF8A8A90),
+                modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).clickable { onPick("settings") }.padding(horizontal = 10.dp, vertical = 12.dp))
+        }
+        }
     }
 }
 
+/** Termine der nächsten 7 Tage untereinander; Tage ohne Termin fallen weg. Tippen öffnet den Termin. */
 @Composable
-private fun SidebarRow(
-    item: SidebarItem,
-    selected: Boolean,
-    hasChildren: Boolean,
-    open: Boolean,
-    onToggle: () -> Unit,
-    icon: ImageVector? = null,
+private fun SidebarWeek(model: AppModel, open: Boolean, onPick: (String) -> Unit) {
+    var days by remember { mutableStateOf<List<de.klug.mail42.core.AgendaDay>>(emptyList()) }
+    LaunchedEffect(model.calendarVersion, open) {
+        days = Core.call { it.calendarAgenda(7u) }.getOrDefault(emptyList()).filter { it.events.isNotEmpty() }
+    }
+    Column(Modifier.padding(top = 18.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onPick("calendar") }.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Caps("Termine", color = Color(0xFF77777D), modifier = Modifier.weight(1f))
+            T("Kalender ›", size = 12.5f, color = Color(0xFF8A8A90))
+        }
+        if (days.isEmpty()) T("Keine Termine in den nächsten 7 Tagen", size = 13f, color = Color(0xFF77777D), modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+        for (d in days) {
+            T(d.title, size = 12.5f, weight = FontWeight.Medium, color = if (d.title == "Heute") Color(0xFFFF9A3C) else Color(0xFFA9A9AF),
+                modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 2.dp))
+            for (ev in d.events) {
+                Row(
+                    Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(8.dp))
+                        .clickable { onPick("calendar"); model.openEvent(ev) }.padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.width(3.dp).height(16.dp).clip(RoundedCornerShape(2.dp)).background(hex(ev.color)))
+                    T(if (ev.allDay) "ganztägig" else ev.timeLabel.substringBefore('–').trim(), size = 13f, exact = true, color = Color(0xFF8A8A90), maxLines = 1,
+                        modifier = Modifier.padding(start = 8.dp).width(62.dp))
+                    T(ev.title.ifEmpty { "(Ohne Titel)" }, size = 14f, color = Color(0xFFD8D8DC), maxLines = 1, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+private val MAIN_PLACES = listOf("all-inboxes", "flagged", "smart:waiting")
+
+private fun placeTitle(item: SidebarItem): String = when (item.key) {
+    "all-inboxes" -> "Alle Eingänge"
+    "smart:waiting" -> "Wartet auf Antwort"
+    else -> item.title
+}
+
+/** Seltenes aus den allgemeinen Abschnitten: Kategorien, Anhänge, Kontakte … */
+private fun moreItems(model: AppModel): List<SidebarItem> {
+    val skip = setOf("home", "calendar") + MAIN_PLACES
+    return model.sidebar.filter { it.accountId == 0L }.flatMap { it.items }.filter { it.key !in skip }
+}
+
+/** Ruhige Zeile der Leiste: Text, rechts leise die Zahl. */
+@Composable
+private fun PlaceRow(
+    title: String,
+    count: UInt,
+    accent: Boolean = false,
+    selected: Boolean = false,
+    dim: Boolean = false,
+    chevron: Boolean = false,
+    indent: Int = 0,
+    dot: String = "",
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val p = P
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(44.dp).clip(RoundedCornerShape(10.dp))
-            .background(if (selected) p.selection else Color.Transparent)
+        modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (selected) Color(0xFF1C1C1F) else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(start = (12 + 14 * item.depth.toInt()).dp, end = 8.dp),
+            .padding(start = (12 + indent).dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (item.icon == SidebarIcon.CATEGORY && item.color.isNotEmpty()) {
-            Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(9.dp).clip(CircleShape).background(hex(item.color))) }
-        } else {
-            Icon(icon ?: sidebarIcon(item.icon), null, tint = p.text2, modifier = Modifier.size(20.dp))
+        if (dot.isNotEmpty()) Box(Modifier.padding(end = 12.dp).size(8.dp).clip(CircleShape).background(hex(dot)))
+        T(title, size = 15f, weight = if (selected) FontWeight.Medium else FontWeight.Normal, maxLines = 1,
+            color = if (dim) Color(0xFF8A8A90) else if (selected) Color.White else Color(0xFFD8D8DC), modifier = Modifier.weight(1f))
+        if (count > 0u) T(count.toString(), size = 13f, color = if (accent) Color(0xFFFF9A3C) else Color(0xFF8A8A90))
+        if (chevron) T("›", size = 17f, color = Color(0xFF8A8A90), modifier = Modifier.padding(start = 6.dp))
+    }
+}
+
+/** Ordner eines Kontos (oder „Mehr“): oben Zurück und Suche, erst die festen Ordner, dann die eigenen. */
+@Composable
+private fun FolderPanel(
+    title: String,
+    items: List<SidebarItem>,
+    query: String,
+    onQuery: (String) -> Unit,
+    selected: String,
+    onBack: () -> Unit,
+    onPick: (String) -> Unit,
+    search: Boolean,
+) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
+        Row(
+            Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onBack).padding(start = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück", tint = Color(0xFFD8D8DC), modifier = Modifier.size(20.dp))
+            T(title, size = 15.5f, weight = FontWeight.SemiBold, color = Color.White, maxLines = 1, modifier = Modifier.padding(start = 12.dp))
         }
-        T(item.title, size = 15f, weight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, modifier = Modifier.padding(start = 14.dp).weight(1f))
-        if (item.unread > 0u) T(item.unread.toString(), size = 13f, color = p.text2)
-        if (hasChildren) {
-            Box(Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onToggle), contentAlignment = Alignment.Center) {
-                T(if (open) "−" else "+", size = 16f, color = p.text2)
+        if (search) {
+            Box(
+                Modifier.padding(top = 4.dp, bottom = 8.dp).fillMaxWidth().height(40.dp).clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF1E1E22)).padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (query.isEmpty()) T("Ordner suchen", size = 14f, color = Color(0xFF8A8A90))
+                androidx.compose.foundation.text.BasicTextField(
+                    query, onQuery, singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Color(0xFFFF9A3C)),
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
+        }
+        val q = query.trim().lowercase()
+        val shown = items.filter { q.isEmpty() || it.title.lowercase().contains(q) }
+        val fixed = shown.filter { it.icon != SidebarIcon.FOLDER && it.icon != SidebarIcon.CATEGORY }
+        val own = shown.filter { it.icon == SidebarIcon.FOLDER || it.icon == SidebarIcon.CATEGORY }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+            for (item in fixed) PlaceRow(item.title, item.unread, selected = item.key == selected) { onPick(item.key) }
+            if (fixed.isNotEmpty() && own.isNotEmpty()) Box(Modifier.padding(horizontal = 8.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(Color(0xFF2C2C31)))
+            for (item in own) {
+                PlaceRow(item.title, item.unread, selected = item.key == selected, dot = if (item.icon == SidebarIcon.CATEGORY) item.color else "",
+                    indent = if (q.isEmpty()) 14 * minOf(item.depth.toInt(), 4) else 0) { onPick(item.key) }
+            }
+            if (shown.isEmpty()) T("Nichts gefunden", size = 14f, color = Color(0xFF77777D), modifier = Modifier.padding(12.dp))
+            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -1046,68 +1229,6 @@ fun MoveDialog(ids: List<Long>, onDismiss: () -> Unit, onPick: (String) -> Unit)
     )
 }
 
-/**
- * Kalender unten in der Seitenleiste: Überschrift mit Umschalter „3 Tage | Woche“ und darunter
- * die anstehenden Termine, ruhig und klein. Antippen öffnet den Kalender oder den Termin.
- */
-@Composable
-private fun SidebarCalendar(model: AppModel, onOpen: () -> Unit) {
-    val p = P
-    // Gleicher gespeicherter Wert wie auf dem Mac: „3“ oder „7“.
-    var days by remember { mutableStateOf(if (runCatching { Core.e.uiState("sidebar_agenda_days") }.getOrDefault("") == "7") 7 else 3) }
-    val scope = rememberCoroutineScope()
-    var agenda by remember { mutableStateOf<List<de.klug.mail42.core.AgendaDay>>(emptyList()) }
-    LaunchedEffect(days, model.calendarVersion) {
-        agenda = Core.call { it.calendarAgenda(days.toUInt()) }.getOrDefault(emptyList())
-    }
-    Row(Modifier.padding(start = 20.dp, end = 14.dp, top = 18.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Caps("Kalender", modifier = Modifier.weight(1f))
-        Row(Modifier.clip(RoundedCornerShape(8.dp)).background(p.surface).padding(2.dp)) {
-            for ((n, label) in listOf(3 to "3 Tage", 7 to "Woche")) {
-                val on = n == days
-                T(
-                    label, size = 11.5f, color = if (on) p.text else p.text3, weight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (on) p.card else Color.Transparent)
-                        .clickable { days = n; scope.launch { Core.quiet("Kalender") { it.setUiState("sidebar_agenda_days", "$n") } } }
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                )
-            }
-        }
-    }
-    SidebarRow(
-        SidebarItem("calendar", "Kalender", SidebarIcon.CALENDAR, 0u, 0u, "", ""),
-        selected = false, hasChildren = false, open = false, onToggle = {},
-    ) { onOpen() }
-    val shown = agenda.filter { it.events.isNotEmpty() }
-    if (shown.isEmpty()) {
-        T(
-            if (days == 3) "Keine Termine in den nächsten 3 Tagen." else "Keine Termine in den nächsten 7 Tagen.",
-            size = 12.5f, color = p.text3, modifier = Modifier.padding(start = 56.dp, end = 16.dp, bottom = 4.dp),
-        )
-    }
-    var count = 0
-    for (a in shown) {
-        if (count >= 10) break
-        T(a.title, size = 11.5f, color = if (a.title == "Heute") p.brand else p.text3, weight = FontWeight.Medium, modifier = Modifier.padding(start = 56.dp, top = 6.dp, bottom = 1.dp))
-        for (ev in a.events) {
-            if (count >= 10) break
-            count++
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(8.dp))
-                    .clickable { model.go(Screen.Calendar); model.openEvent(ev) }
-                    .padding(start = 36.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(hex(ev.color)))
-                T(
-                    if (ev.allDay) "Ganztägig" else ev.timeLabel.substringBefore('–'),
-                    size = 12f, color = p.text2, maxLines = 1, modifier = Modifier.padding(start = 8.dp).width(62.dp),
-                )
-                T(ev.title.ifEmpty { "(Ohne Titel)" }, size = 13f, maxLines = 1, modifier = Modifier.weight(1f))
-            }
-        }
-    }
-}
 
 /** Hauptfarbe eines Anbieterzeichens, für das Leuchten der gewählten Kontokarte. */
 private fun brandColor(account: Account): Color = when (BrandMarks.map[account.id]) {
@@ -1155,8 +1276,36 @@ private fun AccountSheet(model: AppModel, open: Boolean, onClose: () -> Unit) {
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // Erste Karte: alle Konten zusammen, das Sammelpostfach (nur bei mehr als einem Konto nötig).
+                if (model.accounts.size > 1) {
+                    val allSelected = model.mailboxKey == "all-inboxes"
+                    val glow = Color(0xFFFF9A3C)
+                    val shape = RoundedCornerShape(18.dp)
+                    val total = model.accounts.sumOf { it.unread.toInt() }
+                    Column(
+                        Modifier.width(196.dp)
+                            .then(if (allSelected) Modifier.drawBehind {
+                                drawRoundRect(
+                                    androidx.compose.ui.graphics.Brush.radialGradient(listOf(glow.copy(alpha = 0.35f), Color.Transparent), center = Offset(size.width * 0.2f, size.height * 0.2f), radius = size.width),
+                                    topLeft = Offset(-12f, -12f), size = Size(size.width + 24f, size.height + 24f), cornerRadius = CornerRadius(60f),
+                                )
+                            } else Modifier)
+                            .clip(shape).background(Color(0xFF0E0E10))
+                            .border(if (allSelected) 1.5.dp else 1.dp, if (allSelected) glow.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.14f), shape)
+                            .clickable { model.openMailbox("all-inboxes"); onClose() }
+                            .padding(16.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Mail42Mark(30.dp)
+                            Spacer(Modifier.weight(1f))
+                            if (total > 0) T(total.toString(), size = 13.5f, color = glow, weight = FontWeight.SemiBold)
+                        }
+                        T("Alle Konten", size = 15.5f, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 18.dp))
+                        T("Sammelpostfach · ${model.accounts.size} Konten", size = 12.5f, color = Color.White.copy(alpha = 0.6f), maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+                    }
+                }
                 for (a in model.accounts) {
-                    val selected = a.id == current?.id
+                    val selected = a.id == current?.id && model.mailboxKey != "all-inboxes"
                     val glow = brandColor(a)
                     val shape = RoundedCornerShape(18.dp)
                     Column(

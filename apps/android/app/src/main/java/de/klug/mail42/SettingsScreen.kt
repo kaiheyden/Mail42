@@ -239,6 +239,8 @@ fun SettingsScreen(model: AppModel) {
         var pro by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { pro = Core.call { it.uiState("settings_pro") }.getOrDefault("") == "1" }
         val openSection = remember { mutableStateOf<String?>(model.settingsOpen.also { model.settingsOpen = null }) }
+        // Zurück klappt zuerst den offenen Bereich zu, erst dann geht es aus den Einstellungen heraus.
+        androidx.activity.compose.BackHandler(openSection.value != null) { openSection.value = null }
         androidx.compose.runtime.CompositionLocalProvider(OpenSection provides openSection) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             Choice("Einstellungen", listOf(false to "Normal", true to "Pro"), pro) { on ->
@@ -297,6 +299,7 @@ fun SettingsScreen(model: AppModel) {
                 Choice("Vorschau", listOf(1 to "1 Zeile", 2 to "2 Zeilen"), model.previewLines) { model.changePreviewLines(it) }
                 SwitchRow("Nach Wochen gruppieren", "", model.weekGroups) { model.changeWeekGroups(it) }
                 SwitchRow("Startseite immer dunkel", "Wie im Leitstand", s.homeDark) { model.saveSettings(s.copy(homeDark = it)) }
+                SwitchRow("Einstellungen immer dunkel", "", model.settingsDark) { model.changeSettingsDark(it) }
                 SwitchRow("Mailketten als Chat", "Antworten als Sprechblasen", model.chatView) { model.changeChatView(it) }
                 SwitchRow("Panik-Modus", "Pixelstaub, Spiel und 42-Witze", model.playful) { if (it != model.playful) model.togglePlayful() }
                 SwitchRow("Mit der Startseite beginnen", "Sonst geht es direkt zum Eingang", s.startOnHome) { model.saveSettings(s.copy(startOnHome = it)) }
@@ -347,8 +350,19 @@ fun SettingsScreen(model: AppModel) {
             }
             if (pro && s.aiEnabled) Section("Stimme von Big Thought", "Vorlesen und Gespräch", androidx.compose.material.icons.Icons.Outlined.RecordVoiceOver) { VoiceSetupRows(model) }
             if (pro) Section("Anmeldung über Microsoft und Google", "Für Konten mit moderner Anmeldung", androidx.compose.material.icons.Icons.Outlined.Key) { OAuthSetupRows(model) }
-            Section("Über Mail42", "Version und Datenschutz", androidx.compose.material.icons.Icons.Outlined.Info) {
+            Section("Über Mail42", "Version, Fehler melden", androidx.compose.material.icons.Icons.Outlined.Info) {
                 val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
+                RowLine()
+                Row(
+                    Modifier.fillMaxWidth().clickable { model.reportBug() }.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BugIcon(p.text2)
+                    Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                        T("Fehler melden", size = 15f)
+                        T("Öffnet eine Mail an den Entwickler, Version und Gerät stehen schon drin", size = 12.5f, color = p.text3)
+                    }
+                }
                 RowLine()
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     T("Mail42 für Android $version", size = 15f)
@@ -362,6 +376,8 @@ fun SettingsScreen(model: AppModel) {
         }
         }
     }
+
+    if (model.askBugAddress) BugAddressDialog(model)
 
     removing?.let { a ->
         AlertDialog(
@@ -574,6 +590,9 @@ private fun AiSetupRows(model: AppModel, s: de.klug.mail42.core.AppSettings, pro
     var localUrl by remember { mutableStateOf("") }
     var localModel by remember { mutableStateOf("") }
     var localKey by remember { mutableStateOf("") }
+    var cloudKey by remember { mutableStateOf("") }
+    var cloudModel by remember { mutableStateOf("") }
+    var models by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(Unit) {
         Core.call { it.aiSetup() }.onSuccess { setup = it; localUrl = it.localUrl; localModel = it.localModel }
     }
@@ -589,11 +608,55 @@ private fun AiSetupRows(model: AppModel, s: de.klug.mail42.core.AppSettings, pro
     SwitchRow("KI liest von selbst mit", "Über langen Verläufen „Worum geht's“ in einem Satz und drei Antwort-Bausteine unter jeder Mail. Mit eigener KI an; mit Claude kostet es je Mail", model.aiAuto) { model.changeAiAuto(it) }
     Choice(
         "Welche KI",
-        listOf(de.klug.mail42.core.AiProvider.CLAUDE to "Claude", de.klug.mail42.core.AiProvider.LOCAL to "Eigene KI"),
+        listOf(
+            de.klug.mail42.core.AiProvider.CLAUDE to "Claude",
+            de.klug.mail42.core.AiProvider.OPEN_AI to "OpenAI",
+            de.klug.mail42.core.AiProvider.GEMINI to "Gemini",
+            de.klug.mail42.core.AiProvider.LOCAL to "Eigene KI",
+        ),
         s.aiProvider,
-    ) { model.saveSettings(s.copy(aiProvider = it)) }
+    ) { model.saveSettings(s.copy(aiProvider = it)); cloudKey = ""; models = emptyList() }
+    val cloud = s.aiProvider == de.klug.mail42.core.AiProvider.OPEN_AI || s.aiProvider == de.klug.mail42.core.AiProvider.GEMINI
+    fun loadModels() {
+        if (!cloud) return
+        scope.launch {
+            Core.call { it.aiModels(s.aiProvider) }.onSuccess { models = it }.onFailure { models = emptyList() }
+        }
+    }
+    LaunchedEffect(s.aiProvider, setup) {
+        cloudModel = if (s.aiProvider == de.klug.mail42.core.AiProvider.GEMINI) setup?.geminiModel ?: "" else setup?.openaiModel ?: ""
+        val has = if (s.aiProvider == de.klug.mail42.core.AiProvider.GEMINI) setup?.hasGeminiKey == true else setup?.hasOpenaiKey == true
+        if (cloud && has && models.isEmpty()) loadModels()
+    }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        if (s.aiProvider == de.klug.mail42.core.AiProvider.CLAUDE) {
+        if (cloud) {
+            val openAi = s.aiProvider == de.klug.mail42.core.AiProvider.OPEN_AI
+            val name = if (openAi) "OpenAI" else "Gemini"
+            val has = if (openAi) setup?.hasOpenaiKey == true else setup?.hasGeminiKey == true
+            Labeled(if (has) "$name-Schlüssel (gespeichert, neu eintragen zum Ändern)" else "$name-Schlüssel", cloudKey, secret = true) { cloudKey = it.trim() }
+            T(if (openAi) "Den Schlüssel gibt es auf platform.openai.com unter „API keys“." else "Den Schlüssel gibt es auf aistudio.google.com unter „Get API key“.", size = 12.5f, color = p.text3)
+            T("Modell: " + cloudModel.ifEmpty { "noch keins gewählt" }, size = 14.5f, modifier = Modifier.padding(top = 10.dp))
+            if (models.isNotEmpty()) {
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    T("Modell wählen", size = 15f, color = p.link, weight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { menu = true }.padding(vertical = 8.dp))
+                    androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = p.card, modifier = Modifier.heightIn(max = 420.dp)) {
+                        for (m in models) androidx.compose.material3.DropdownMenuItem(text = { T(m, size = 15f) }, onClick = {
+                            menu = false
+                            cloudModel = m
+                            scope.launch {
+                                Core.call { it.setAiCloud(s.aiProvider, m, "") }
+                                    .onSuccess { setup = it; model.toast(if (it.ready) "KI ist bereit" else it.hint); model.refreshCleanup() }
+                                    .onFailure { model.toast(it.message ?: "Ließ sich nicht speichern") }
+                            }
+                        })
+                    }
+                }
+            } else if (has) {
+                T("Nach dem Speichern erscheint hier die Liste der Modelle.", size = 12.5f, color = p.text3)
+            }
+        } else if (s.aiProvider == de.klug.mail42.core.AiProvider.CLAUDE) {
             Labeled(if (setup?.hasClaudeKey == true) "Claude-Schlüssel (gespeichert, neu eintragen zum Ändern)" else "Claude-Schlüssel (sk-ant-…)", claudeKey, secret = true) { claudeKey = it.trim() }
             T("Den Schlüssel gibt es auf console.anthropic.com unter „API Keys“. Er bleibt verschlüsselt auf diesem Telefon.", size = 12.5f, color = p.text3)
         } else {
@@ -604,9 +667,16 @@ private fun AiSetupRows(model: AppModel, s: de.klug.mail42.core.AppSettings, pro
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             T("Speichern", size = 15f, color = p.link, weight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
                 scope.launch {
-                    Core.call { it.setAiSetup(localUrl, localModel, localKey, claudeKey) }
-                        .onSuccess { setup = it; claudeKey = ""; localKey = ""; model.toast(if (it.ready) "KI ist bereit" else it.hint) }
-                        .onFailure { model.toast(it.message ?: "Ließ sich nicht speichern") }
+                    if (cloud) {
+                        Core.call { it.setAiCloud(s.aiProvider, cloudModel, cloudKey) }
+                            .onSuccess { setup = it; cloudKey = ""; model.toast(if (it.ready) "KI ist bereit" else if (cloudModel.isEmpty()) "Schlüssel gespeichert. Jetzt ein Modell wählen." else it.hint); loadModels() }
+                            .onFailure { model.toast(it.message ?: "Ließ sich nicht speichern") }
+                    } else {
+                        Core.call { it.setAiSetup(localUrl, localModel, localKey, claudeKey) }
+                            .onSuccess { setup = it; claudeKey = ""; localKey = ""; model.toast(if (it.ready) "KI ist bereit" else it.hint) }
+                            .onFailure { model.toast(it.message ?: "Ließ sich nicht speichern") }
+                    }
+                    model.refreshCleanup()
                 }
             }.padding(vertical = 6.dp))
         }

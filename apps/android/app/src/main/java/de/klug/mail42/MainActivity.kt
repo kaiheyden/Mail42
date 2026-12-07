@@ -134,7 +134,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
     }
     val screen = model.screen
     // Die Startseite ist wie im Leitstand dunkel, wenn so eingestellt.
-    fun darkFor(sc: Screen?) = dark || (sc is Screen.Home && s?.homeDark == true) || sc is Screen.Intro || sc is Screen.Game || sc is Screen.BigThought
+    fun darkFor(sc: Screen?) = dark || (sc is Screen.Home && s?.homeDark == true) || (sc is Screen.Settings && model.settingsDark) || sc is Screen.Intro || sc is Screen.Game || sc is Screen.BigThought
     val screenDark = darkFor(screen)
     val palette = if (screenDark) palettes.second else palettes.first
     model.readerDark = darkFor(Screen.Reader(0L))
@@ -147,7 +147,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
         bars.isAppearanceLightNavigationBars = !screenDark
     }
 
-    BackHandler(enabled = model.stack.size > 1 || model.selecting || model.search.isNotEmpty()) {
+    BackHandler(enabled = model.canGoBack) {
         model.back()
     }
 
@@ -212,6 +212,8 @@ private fun Root(model: AppModel, activity: MainActivity) {
                     Screen.BigThought -> BigThoughtScreen(model)
                     Screen.Attachments -> AttachmentsScreen(model)
                     is Screen.Event -> EventScreen(model, current.draft, current.hintMessage)
+                    is Screen.Cleanup -> CleanupScreen(model, current.from, current.to)
+                is Screen.Outbox -> OutboxScreen(model)
                 }
                 }
                 }

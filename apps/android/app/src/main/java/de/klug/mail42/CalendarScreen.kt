@@ -123,6 +123,8 @@ fun CalendarScreen(model: AppModel) {
     var selected by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    // Zurück beendet zuerst die Terminsuche.
+    androidx.activity.compose.BackHandler(searching) { searching = false; query = "" }
     var found by remember { mutableStateOf<List<CalendarEvent>>(emptyList()) }
 
     LaunchedEffect(target, model.calendarVersion) {

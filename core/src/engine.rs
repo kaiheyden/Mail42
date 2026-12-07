@@ -148,7 +148,10 @@ impl MailEngine {
 
     fn row(&self, m: &MsgRow, palette: &[String], now: chrono::DateTime<Local>) -> MessageRow {
         // Wie im Leitstand steht dort immer ein Name, nie eine nackte Adresse.
-        let sender = if m.from_name.trim().is_empty() || m.from_name.contains('@') || format::is_generic_name(&m.from_name) {
+        let sender = if m.from_name.trim().is_empty()
+            || m.from_name.contains('@')
+            || format::is_generic_name(&m.from_name)
+        {
             format::name_from_email(&m.from_email)
         } else {
             m.from_name.clone()
@@ -794,7 +797,7 @@ impl MailEngine {
     /// Push statt Abholen: wartet höchstens `max_seconds`, bis bei einem Konto eine neue Mail ankommt (IMAP
     /// IDLE, alle Konten gleichzeitig). `true` heißt: jetzt [`Self::sync_inbox`] aufrufen. Konten ohne IDLE
     /// oder ohne Netz melden sich nach höchstens zwei Minuten mit `true`, damit die App dort selbst nachsieht.
-    /// [`Self::stop_waiting`] beendet das Warten nach spätestens 20 Sekunden.
+    /// [`Self::stop_waiting`] beendet das Warten nach spätestens 10 Sekunden.
     pub fn wait_for_mail(&self, max_seconds: u32) -> bool {
         use std::sync::atomic::Ordering;
         self.idle_stop.store(false, Ordering::Relaxed);
@@ -920,7 +923,10 @@ impl MailEngine {
             )
         };
         let name = |m: &MsgRow| {
-            if m.from_name.trim().is_empty() || m.from_name.contains('@') || format::is_generic_name(&m.from_name) {
+            if m.from_name.trim().is_empty()
+                || m.from_name.contains('@')
+                || format::is_generic_name(&m.from_name)
+            {
                 format::name_from_email(&m.from_email)
             } else {
                 m.from_name.clone()
@@ -1011,7 +1017,10 @@ impl MailEngine {
                 .map(|m| HomeCard {
                     message_id: m.id,
                     account_id: m.account_id,
-                    sender: if m.from_name.trim().is_empty() || m.from_name.contains('@') || format::is_generic_name(&m.from_name) {
+                    sender: if m.from_name.trim().is_empty()
+                        || m.from_name.contains('@')
+                        || format::is_generic_name(&m.from_name)
+                    {
                         format::name_from_email(&m.from_email)
                     } else {
                         m.from_name.clone()
@@ -1141,11 +1150,13 @@ impl MailEngine {
             ));
         }
         // „Geplant“ erscheint nur, solange Mails auf ihren Sendezeitpunkt warten.
-        let planned = crate::outbox::all(&s).iter().filter(|w| !w.undo).count() as u32;
+        let waiting: Vec<_> = crate::outbox::all(&s).into_iter().filter(|w| !w.undo).collect();
+        let planned = waiting.len() as u32;
         if planned > 0 {
             sections[0].items.push(item(
                 "outbox".into(),
-                "Geplant",
+                // Ist etwas beim Senden gescheitert, heißt es deutlich „Postausgang“.
+                if waiting.iter().any(|w| !w.error.is_empty()) { "Postausgang" } else { "Geplant" },
                 SidebarIcon::Scheduled,
                 planned,
                 0,
@@ -1241,6 +1252,7 @@ impl MailEngine {
             "smart:invoices" => "Rechnungen und Belege".into(),
             "smart:newsletters" => "Newsletter".into(),
             "smart:snoozed" => "Zurückgestellt".into(),
+            "outbox" => "Postausgang".into(),
             k => {
                 if let Some(name) = k.strip_prefix("category:") {
                     return name.to_string();
@@ -1281,6 +1293,8 @@ impl MailEngine {
             "smart:invites" => ids_filtered(&s, home::invites(&s)?, search)?,
             "smart:invoices" => ids_filtered(&s, home::invoices(&s)?, search)?,
             "smart:newsletters" => s.list(&MessageFilter::Newsletters, search, LIST_LIMIT)?,
+            // Der Postausgang hat keine Mails aus der Datenbank; die Apps zeigen dafür `outbox()`.
+            "outbox" => vec![],
             k => {
                 if let Some(id) = k.strip_prefix("folder:").and_then(|v| v.parse().ok()) {
                     s.list(&MessageFilter::Folder(id), search, LIST_LIMIT)?
@@ -2541,8 +2555,15 @@ impl MailEngine {
     /// Eine frühere Fassung wird ersetzt. Liefert den Entwurf mit seiner neuen Nummer zurück.
     pub fn save_draft(&self, draft: Draft) -> Result<Draft> {
         let account = self.store().account(draft.account_id)?;
+        // Die Ursprungsmail kann inzwischen weg sein (gelöscht, verschoben, neu abgeglichen). Eine Antwort
+        // darf daran nicht hängen bleiben: Sie geht dann ohne die Verweise auf das Original raus. Nur wenn
+        // Anhänge aus dem Original mitgehen sollen, ist es wirklich nötig.
         let original = if draft.original_id != 0 {
-            Some(self.loaded(draft.original_id)?)
+            match self.loaded(draft.original_id) {
+                Ok(o) => Some(o),
+                Err(_) if draft.attachments.iter().all(|a| a.original_index < 0) => None,
+                Err(e) => return Err(e),
+            }
         } else {
             None
         };
@@ -2731,8 +2752,15 @@ impl MailEngine {
     /// Verschickt den Entwurf. Die Kopie landet in „Gesendet“, die Ursprungsmail gilt als beantwortet.
     pub fn send(&self, draft: Draft) -> Result<SendOutcome> {
         let account = self.store().account(draft.account_id)?;
+        // Die Ursprungsmail kann inzwischen weg sein (gelöscht, verschoben, neu abgeglichen). Eine Antwort
+        // darf daran nicht hängen bleiben: Sie geht dann ohne die Verweise auf das Original raus. Nur wenn
+        // Anhänge aus dem Original mitgehen sollen, ist es wirklich nötig.
         let original = if draft.original_id != 0 {
-            Some(self.loaded(draft.original_id)?)
+            match self.loaded(draft.original_id) {
+                Ok(o) => Some(o),
+                Err(_) if draft.attachments.iter().all(|a| a.original_index < 0) => None,
+                Err(e) => return Err(e),
+            }
         } else {
             None
         };
@@ -3810,6 +3838,14 @@ impl MailEngine {
             .setting(crate::ai::LOCAL_MODEL_SETTING)
             .unwrap_or_default();
         let has_claude_key = has(crate::ai::CLAUDE_SECRET_ID);
+        let has_openai_key = has(crate::ai::OPENAI_SECRET_ID);
+        let has_gemini_key = has(crate::ai::GEMINI_SECRET_ID);
+        let openai_model = s
+            .setting(crate::ai::OPENAI_MODEL_SETTING)
+            .unwrap_or_default();
+        let gemini_model = s
+            .setting(crate::ai::GEMINI_MODEL_SETTING)
+            .unwrap_or_default();
         let (ready, hint) = if !settings.ai_enabled {
             (
                 false,
@@ -3841,11 +3877,33 @@ impl MailEngine {
                         (false, "Für Claude fehlt noch der Schlüssel.".to_string())
                     }
                 }
+                crate::settings::AiProvider::OpenAi | crate::settings::AiProvider::Gemini => {
+                    let open = settings.ai_provider == crate::settings::AiProvider::OpenAi;
+                    let (name, key, model) = if open {
+                        ("OpenAI", has_openai_key, &openai_model)
+                    } else {
+                        ("Gemini (Google)", has_gemini_key, &gemini_model)
+                    };
+                    if !key {
+                        (false, format!("Für {name} fehlt noch der Schlüssel."))
+                    } else if model.is_empty() {
+                        (false, format!("Für {name} ist noch kein Modell gewählt."))
+                    } else {
+                        (
+                            true,
+                            format!("Die Mail, zu der du die KI fragst, geht an {name}."),
+                        )
+                    }
+                }
             }
         };
         AiSetup {
             has_local_key: has(crate::ai::LOCAL_SECRET_ID),
             has_claude_key,
+            has_openai_key,
+            has_gemini_key,
+            openai_model,
+            gemini_model,
             local_url,
             local_model,
             ready,
@@ -3878,6 +3936,71 @@ impl MailEngine {
             }
         }
         Ok(self.ai_setup())
+    }
+
+    /// Schlüssel und Modell für OpenAI oder Gemini. Schlüssel leer = unverändert, „-“ löscht ihn.
+    /// Für Claude und die eigene KI gibt es [`MailEngine::set_ai_setup`].
+    pub fn set_ai_cloud(
+        &self,
+        provider: crate::settings::AiProvider,
+        model: String,
+        key: String,
+    ) -> Result<AiSetup> {
+        let (secret, setting) = match provider {
+            crate::settings::AiProvider::OpenAi => {
+                (crate::ai::OPENAI_SECRET_ID, crate::ai::OPENAI_MODEL_SETTING)
+            }
+            crate::settings::AiProvider::Gemini => {
+                (crate::ai::GEMINI_SECRET_ID, crate::ai::GEMINI_MODEL_SETTING)
+            }
+            _ => {
+                return Err(Mail42Error::InvalidInput(
+                    "Das gilt nur für OpenAI und Gemini.".into(),
+                ))
+            }
+        };
+        {
+            let s = self.store();
+            s.set_setting(setting, model.trim())?;
+            match key.trim() {
+                "" => {}
+                "-" => secrets::delete_password(&s, secret),
+                k => secrets::set_password(&s, secret, k)?,
+            }
+        }
+        Ok(self.ai_setup())
+    }
+
+    /// Die Modelle, die der Anbieter mit dem hinterlegten Schlüssel anbietet (zum Auswählen).
+    /// Für Claude leer: dort wählt Mail42 das Modell selbst.
+    pub fn ai_models(&self, provider: crate::settings::AiProvider) -> Result<Vec<String>> {
+        let (who, url, key) = {
+            let s = self.store();
+            match provider {
+                crate::settings::AiProvider::OpenAi => (
+                    "OpenAI",
+                    crate::ai::OPENAI_URL.to_string(),
+                    secrets::password(&s, crate::ai::OPENAI_SECRET_ID).unwrap_or_default(),
+                ),
+                crate::settings::AiProvider::Gemini => (
+                    "Gemini",
+                    crate::ai::GEMINI_URL.to_string(),
+                    secrets::password(&s, crate::ai::GEMINI_SECRET_ID).unwrap_or_default(),
+                ),
+                crate::settings::AiProvider::Local => (
+                    "Die eigene KI",
+                    s.setting(crate::ai::LOCAL_URL_SETTING).unwrap_or_default(),
+                    secrets::password(&s, crate::ai::LOCAL_SECRET_ID).unwrap_or_default(),
+                ),
+                crate::settings::AiProvider::Claude => return Ok(vec![]),
+            }
+        };
+        if provider != crate::settings::AiProvider::Local && key.trim().is_empty() {
+            return Err(Mail42Error::InvalidInput(format!(
+                "Für {who} fehlt noch der Schlüssel."
+            )));
+        }
+        crate::ai::list_models(who, &url, &key)
     }
 
     /// Fasst eine Mail in wenigen Sätzen zusammen.
@@ -3937,7 +4060,10 @@ impl MailEngine {
         {
             let s = self.store();
             for id in &ids {
-                match s.setting(&format!("ai.line.{id}")).filter(|t| !t.is_empty()) {
+                match s
+                    .setting(&format!("ai.line.{id}"))
+                    .filter(|t| !t.is_empty())
+                {
                     Some(text) => out.push(ListLine { id: *id, text }),
                     None => missing.push(*id),
                 }
@@ -3953,13 +4079,22 @@ impl MailEngine {
             let mut demo = true;
             for id in &missing {
                 let Ok(m) = s.message(*id) else { continue };
-                demo &= s.account(m.account_id).map(|a| a.kind == AccountKind::Demo).unwrap_or(false);
-                let from = if m.from_name.trim().is_empty() || format::is_generic_name(&m.from_name) {
+                demo &= s
+                    .account(m.account_id)
+                    .map(|a| a.kind == AccountKind::Demo)
+                    .unwrap_or(false);
+                let from = if m.from_name.trim().is_empty() || format::is_generic_name(&m.from_name)
+                {
                     format::name_from_email(&m.from_email)
                 } else {
                     m.from_name.clone()
                 };
-                items.push((m.id, from, m.subject.clone(), mime::tidy_preview(&m.preview)));
+                items.push((
+                    m.id,
+                    from,
+                    m.subject.clone(),
+                    mime::tidy_preview(&m.preview),
+                ));
             }
             (items, demo)
         };
@@ -3968,7 +4103,18 @@ impl MailEngine {
         }
         // Das Beispielkonto fragt keine KI: es zeigt nur, wie es aussieht.
         let lines: Vec<(i64, String)> = if demo {
-            items.iter().map(|(id, from, subject, _)| (*id, format!("Beispiel: {from} zu {}", subject.chars().take(28).collect::<String>()))).collect()
+            items
+                .iter()
+                .map(|(id, from, subject, _)| {
+                    (
+                        *id,
+                        format!(
+                            "Beispiel: {from} zu {}",
+                            subject.chars().take(28).collect::<String>()
+                        ),
+                    )
+                })
+                .collect()
         } else {
             let (system, user) = crate::ai::list_prompt(&items);
             let (raw, _) = self.ask_provider(&system, &user)?;
@@ -3990,17 +4136,29 @@ impl MailEngine {
         let key = format!("ai.tidy.{message_id}");
         if let Some(raw) = self.store().setting(&key).filter(|t| !t.is_empty()) {
             let (gist, text) = crate::ai::parse_tidy(&raw);
-            return Ok(AiTidy { gist, text, source: "gemerkt".into(), note: String::new() });
+            return Ok(AiTidy {
+                gist,
+                text,
+                source: "gemerkt".into(),
+                note: String::new(),
+            });
         }
         let answer = self.ask_ai(crate::ai::Task::Tidy, message_id)?;
         let (gist, text) = crate::ai::parse_tidy(&answer.text);
         if text.trim().is_empty() {
-            return Err(Mail42Error::InvalidInput("Die KI hat nichts Lesbares geliefert.".into()));
+            return Err(Mail42Error::InvalidInput(
+                "Die KI hat nichts Lesbares geliefert.".into(),
+            ));
         }
         if answer.source != "Beispiel" {
             self.store().set_setting(&key, &answer.text)?;
         }
-        Ok(AiTidy { gist, text, source: answer.source, note: answer.note })
+        Ok(AiTidy {
+            gist,
+            text,
+            source: answer.source,
+            note: answer.note,
+        })
     }
 
     /// Drei kurze Antwort-Bausteine zur Mail. Antippen öffnet die Antwort mit diesem Text.
@@ -4504,11 +4662,17 @@ impl MailEngine {
             key.trim().to_string()
         };
         if key.is_empty() {
-            return Err(Mail42Error::InvalidInput("Bitte zuerst den ElevenLabs-Schlüssel eintragen.".into()));
+            return Err(Mail42Error::InvalidInput(
+                "Bitte zuerst den ElevenLabs-Schlüssel eintragen.".into(),
+            ));
         }
         Ok(crate::voice::eleven_voices(crate::voice::ELEVEN_URL, &key)?
             .into_iter()
-            .map(|(id, name, description)| VoiceChoice { id, name, description })
+            .map(|(id, name, description)| VoiceChoice {
+                id,
+                name,
+                description,
+            })
             .collect())
     }
 
@@ -4608,39 +4772,33 @@ impl MailEngine {
                 "Es fehlt noch eine Frage.".into(),
             ));
         }
-        let (local_url, local_model, local_key, claude_key, mcp_url) = {
+        let (claude_key, mcp_url) = {
             let s = self.store();
             (
-                s.setting(crate::ai::LOCAL_URL_SETTING).unwrap_or_default(),
-                s.setting(crate::ai::LOCAL_MODEL_SETTING)
-                    .unwrap_or_default(),
-                secrets::password(&s, crate::ai::LOCAL_SECRET_ID).unwrap_or_default(),
                 secrets::password(&s, crate::ai::CLAUDE_SECRET_ID).unwrap_or_default(),
                 s.setting(crate::mcp::URL_SETTING).unwrap_or_default(),
             )
         };
         let system = crate::ai::BIG_THOUGHT_SYSTEM;
-        match settings.ai_provider {
-            crate::settings::AiProvider::Local => {
-                let text = crate::ai::ask_local_turns(
-                    &local_url,
-                    &local_model,
-                    &local_key,
-                    system,
-                    &turns,
-                )?;
+        match self.compatible_ai() {
+            Some((who, source, url, model, key)) => {
+                let text = if who == "Die eigene KI" {
+                    crate::ai::ask_local_turns(&url, &model, &key, system, &turns)?
+                } else {
+                    crate::ai::ask_compatible(who, &url, &model, &key, system, &turns)?
+                };
                 Ok(AiAnswer {
                     text,
-                    source: "Eigene KI".into(),
+                    source: source.into(),
                     note: if mcp_url.trim().is_empty() {
                         String::new()
                     } else {
-                        "Die eigene KI kann noch nicht ins Postfach schauen, das kann bisher nur Claude.".into()
+                        format!("{who} kann noch nicht ins Postfach schauen, das kann bisher nur Claude.")
                     },
                     ..AiAnswer::default()
                 })
             }
-            crate::settings::AiProvider::Claude => {
+            None => {
                 // Werkzeuge: immer der eigene Kalender, dazu das Postfach, wenn ein Server eingetragen ist.
                 let mut tools = crate::bt_calendar::tools();
                 let mut note = String::new();
@@ -5688,29 +5846,63 @@ impl MailEngine {
         })
     }
 
-    /// Fragt die eingestellte KI (eigene KI oder Claude) mit festem Auftrag und Text.
-    fn ask_provider(&self, system: &str, user: &str) -> Result<(String, &'static str)> {
-        let settings = self.settings();
-        let (local_url, local_model, local_key, claude_key) = {
-            let s = self.store();
-            (
-                s.setting(crate::ai::LOCAL_URL_SETTING).unwrap_or_default(),
-                s.setting(crate::ai::LOCAL_MODEL_SETTING)
-                    .unwrap_or_default(),
-                secrets::password(&s, crate::ai::LOCAL_SECRET_ID).unwrap_or_default(),
-                secrets::password(&s, crate::ai::CLAUDE_SECRET_ID).unwrap_or_default(),
-            )
-        };
-        Ok(match settings.ai_provider {
-            crate::settings::AiProvider::Local => (
-                crate::ai::ask_local(&local_url, &local_model, &local_key, system, user)?,
+    /// Anbieter mit der verbreiteten Chat-Schnittstelle (eigene KI, OpenAI, Gemini):
+    /// Name für Meldungen, Name für die Quellenzeile, Adresse, Modell, Schlüssel. `None` = Claude.
+    fn compatible_ai(&self) -> Option<(&'static str, &'static str, String, String, String)> {
+        use crate::settings::AiProvider as P;
+        let provider = self.settings().ai_provider;
+        let s = self.store();
+        let get = |k: &str| s.setting(k).unwrap_or_default();
+        let key = |id| secrets::password(&s, id).unwrap_or_default();
+        match provider {
+            P::Claude => None,
+            P::Local => Some((
+                "Die eigene KI",
                 "Eigene KI",
-            ),
-            crate::settings::AiProvider::Claude => (
-                crate::ai::ask_claude(crate::ai::CLAUDE_URL, &claude_key, system, user)?,
-                "Claude",
-            ),
-        })
+                get(crate::ai::LOCAL_URL_SETTING),
+                get(crate::ai::LOCAL_MODEL_SETTING),
+                key(crate::ai::LOCAL_SECRET_ID),
+            )),
+            P::OpenAi => Some((
+                "OpenAI",
+                "OpenAI",
+                crate::ai::OPENAI_URL.to_string(),
+                get(crate::ai::OPENAI_MODEL_SETTING),
+                key(crate::ai::OPENAI_SECRET_ID),
+            )),
+            P::Gemini => Some((
+                "Gemini",
+                "Gemini",
+                crate::ai::GEMINI_URL.to_string(),
+                get(crate::ai::GEMINI_MODEL_SETTING),
+                key(crate::ai::GEMINI_SECRET_ID),
+            )),
+        }
+    }
+
+    /// Fragt die eingestellte KI (Claude, eigene KI, OpenAI oder Gemini) mit festem Auftrag und Text.
+    pub(crate) fn ask_provider(&self, system: &str, user: &str) -> Result<(String, &'static str)> {
+        if let Some((who, source, url, model, key)) = self.compatible_ai() {
+            if who == "Die eigene KI" {
+                return Ok((
+                    crate::ai::ask_local(&url, &model, &key, system, user)?,
+                    source,
+                ));
+            }
+            let turns = [(true, user.to_string())];
+            return Ok((
+                crate::ai::ask_compatible(who, &url, &model, &key, system, &turns)?,
+                source,
+            ));
+        }
+        let claude_key = {
+            let s = self.store();
+            secrets::password(&s, crate::ai::CLAUDE_SECRET_ID).unwrap_or_default()
+        };
+        Ok((
+            crate::ai::ask_claude(crate::ai::CLAUDE_URL, &claude_key, system, user)?,
+            "Claude",
+        ))
     }
 }
 
@@ -5833,7 +6025,7 @@ pub(crate) fn suggest(email: &str) -> ImapAccountSettings {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]

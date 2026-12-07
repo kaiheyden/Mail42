@@ -73,6 +73,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -174,16 +176,26 @@ fun HomeScreen(model: AppModel) {
             ) {
                 DustLink("Mails", Icons.Outlined.Email, strong = true) { model.openMailbox("all-inboxes") }
                 DustLink("Neue Mail", Icons.Outlined.Edit) { model.newMail() }
-                DustLink("Kalender", Icons.Outlined.CalendarMonth) { model.go(Screen.Calendar) }
             }
 
+            // Mails mit KI aufräumen: nur wenn eine KI bereit ist, mit orangem Schein wie Big Thought.
+            
             if (model.suggestionsOn && model.suggestions.isNotEmpty()) BigThoughtSuggestions(model)
 
             HomeTiles(model, home)
 
             // Die „Alles andere“-Pillen sind weg (Kai); dafür ist die letzte Kachelreihe etwas höher.
             if (home.note.isNotEmpty()) T(home.note, size = 11.5f, color = p.text3, modifier = Modifier.padding(top = 18.dp, bottom = 24.dp))
-            Spacer(Modifier.height(24.dp))
+            // Kai 07.12.2026: die 42 (das Spiel dahinter) sitzt ganz unten als Abschluss, wie ein Copyright-Zeichen.
+            Row(
+                Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OrbitLogo(model.syncing, 22.dp, color = p.text3) { model.openGame() }
+                T("Mail42", size = 12.5f, color = p.text3, spacing = 1.sp, modifier = Modifier.padding(start = 8.dp))
+            }
+            Spacer(Modifier.height(16.dp))
         }
     }
 }
@@ -197,6 +209,8 @@ fun HomeScreen(model: AppModel) {
 private fun HomeTiles(model: AppModel, home: de.klug.mail42.core.HomeScreen) {
     val p = P
     var editing by remember { mutableStateOf(model.options.view == "kacheln") }
+    // Zurück beendet zuerst das Anpassen der Kacheln.
+    androidx.activity.compose.BackHandler(editing) { editing = false }
     // Reihenfolge und Größen leben während des Bearbeitens hier und werden bei jeder Änderung gespeichert.
     var order by remember(home) { mutableStateOf(home.widgets.map { it.kind }) }
     val sizes = remember(home) { mutableStateMapOf<String, HomeSize>().apply { home.widgets.forEach { put(it.kind, it.size) } } }
@@ -643,6 +657,63 @@ private fun BigThoughtSuggestions(model: AppModel) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** Einmal fragen, wohin Fehlerberichte gehen; danach öffnet der Käfer direkt die Mail. */
+@Composable
+internal fun BugAddressDialog(model: AppModel) {
+    val p = P
+    var address by remember { mutableStateOf(model.bugAddress) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { model.askBugAddress = false },
+        containerColor = p.card,
+        title = { T("Fehler melden", size = 18f, weight = FontWeight.SemiBold) },
+        text = {
+            Column {
+                T("An welche Adresse sollen Fehlerberichte gehen? Mail42 merkt sie sich auf diesem Gerät.", size = 13.5f, color = p.text2)
+                androidx.compose.foundation.text.BasicTextField(
+                    value = address, onValueChange = { address = it.trim() }, singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = p.text, fontSize = 15.sp, fontFamily = Fonts.ui),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(p.brand),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email),
+                    modifier = Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(9.dp))
+                        .border(1.dp, p.separator, RoundedCornerShape(9.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+                )
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = {
+                if (address.contains('@')) {
+                    model.changeBugAddress(address)
+                    model.askBugAddress = false
+                    model.reportBug()
+                }
+            }) { T("Weiter", size = 14.5f, weight = FontWeight.SemiBold, color = p.link) }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { model.askBugAddress = false }) { T("Abbrechen", size = 14.5f, color = p.text2) } },
+    )
+}
+
+
+/** Kleiner Käfer als Linienzeichnung (wie die anderen Symbole oben). */
+@Composable
+internal fun BugIcon(c: Color) {
+    Canvas(Modifier.size(22.dp).semantics { contentDescription = "Fehler melden" }) {
+        val u = size.width / 24f
+        val st = Stroke(1.8f * u, cap = StrokeCap.Round)
+        // Körper und Kopf
+        drawOval(c, Offset(7f * u, 8f * u), Size(10f * u, 13f * u), style = st)
+        drawArc(c, 180f, 180f, false, Offset(9f * u, 4.5f * u), Size(6f * u, 6f * u), style = st)
+        drawLine(c, Offset(12f * u, 10f * u), Offset(12f * u, 20f * u), 1.4f * u)
+        // Fühler
+        drawLine(c, Offset(10.2f * u, 5.2f * u), Offset(8.5f * u, 3f * u), 1.6f * u, StrokeCap.Round)
+        drawLine(c, Offset(13.8f * u, 5.2f * u), Offset(15.5f * u, 3f * u), 1.6f * u, StrokeCap.Round)
+        // Beine
+        for (y in listOf(11.5f, 15f, 18.5f)) {
+            drawLine(c, Offset(7.2f * u, y * u), Offset(3.5f * u, (y - 1.2f) * u), 1.6f * u, StrokeCap.Round)
+            drawLine(c, Offset(16.8f * u, y * u), Offset(20.5f * u, (y - 1.2f) * u), 1.6f * u, StrokeCap.Round)
         }
     }
 }

@@ -36,6 +36,8 @@ sealed interface Screen {
     data class Reader(val id: Long) : Screen
     data class Compose(val draft: Draft) : Screen
     data object Settings : Screen
+    /** Postausgang: was noch nicht verschickt ist (geplant oder beim Senden gescheitert). */
+    data object Outbox : Screen
     data object AddAccount : Screen
     data object Game : Screen
     data object Calendar : Screen
@@ -44,6 +46,8 @@ sealed interface Screen {
     data object Attachments : Screen
     /** hintMessage: Der Termin kommt aus der Terminfrage dieser Mail; nach dem Sichern wird sie ausgeblendet. */
     data class Event(val draft: EventDraft, val hintMessage: Long = 0) : Screen
+    /** „Mails mit KI aufräumen“; Zeitraum 0/0 = erst fragen. */
+    data class Cleanup(val from: Long = 0, val to: Long = 0) : Screen
 }
 
 enum class CalendarMode { MONTH, WEEK, DAY }
@@ -89,8 +93,9 @@ class AppModel : ViewModel() {
     var mailboxTitle by mutableStateOf("Eingang")
         private set
     private var allRows by mutableStateOf<List<MessageRow>>(emptyList())
-    // Kai: Wer in den Posteingang kommt, landet immer auf „Alle“.
-    var filter by mutableStateOf(ListFilter.EVERYTHING)
+    // Kai 06.12.2026 (wie Outlook): nur die Reiter „Fokus“ und „Sonstige“; man landet immer auf „Fokus“.
+    // Ohne Newsletter im Ordner zeigt „Fokus“ einfach alles.
+    var filter by mutableStateOf(ListFilter.ALL)
     var search by mutableStateOf("")
         private set
     var loadingList by mutableStateOf(false)
@@ -125,10 +130,10 @@ class AppModel : ViewModel() {
             }
             // Nur „Fokus“ teilt in Wichtig / Datum / Newsletter. „Alle“, „Ungelesen“ und „Wichtig“
             // zeigen jede Mail schlicht nach Datum (Heute, Gestern, Diese Woche, Früher), wie auf dem Mac.
-            val sorted = if (f == ListFilter.ALL || f == ListFilter.OTHER || list.none { it.section in focusSections }) list
+            val sorted = if (list.none { it.section in focusSections }) list
             else list.sortedByDescending { it.timestamp }.map { it.copy(section = if (it.pinned) it.section else dateGroup(it.timestamp)) }
             // Nach Wochen (Kai): leise Überschriften, ältere Wochen lassen sich einklappen.
-            val weekly = if (weekGroups && f != ListFilter.ALL && f != ListFilter.OTHER && mailboxKey != "smart:snoozed")
+            val weekly = if (weekGroups && mailboxKey != "smart:snoozed")
                 sorted.sortedByDescending { it.timestamp }.map { if (it.pinned) it else it.copy(section = weekSection(it.timestamp)) }
             else sorted
             // Angeheftete Mails bleiben oben, in jeder Ansicht (der Kern sortiert sie schon nach vorn).
@@ -234,6 +239,7 @@ class AppModel : ViewModel() {
                 showAccountName = runCatching { e.uiState("header_name") }.getOrDefault("") == "1"
                 showAddresses = runCatching { e.uiState("header_addresses") }.getOrDefault("") == "1"
                 chatView = runCatching { e.uiState("chat_view") }.getOrDefault("") == "1"
+                settingsDark = runCatching { e.uiState("settings_dark") }.getOrDefault("") == "1"
                 briefing = runCatching { e.uiState("briefing") }.getOrDefault("") != "0"
                 swipeRight = runCatching { e.uiState("swipe_right") }.getOrDefault("").ifEmpty { "archive" }
                 swipeLeft = runCatching { e.uiState("swipe_left") }.getOrDefault("").ifEmpty { "delete" }
@@ -241,6 +247,7 @@ class AppModel : ViewModel() {
                 chips = e.listChips()
                 aiTidy = runCatching { e.uiState("ai_tidy") }.getOrDefault("") != "0"
                 weekGroups = runCatching { e.uiState("week_groups") }.getOrDefault("") != "0"
+                bugAddress = runCatching { e.uiState("bug_address") }.getOrDefault("")
                 aiList = runCatching { e.uiState("ai_list") }.getOrDefault("") != "0"
                 closedWeeks.addAll(runCatching { e.uiState("weeks_closed") }.getOrDefault("").split(',').filter { it.isNotBlank() })
                 when (options.density) {
@@ -288,6 +295,23 @@ class AppModel : ViewModel() {
                 }
                 if (view == "message" && first != null) stack.add(Screen.Reader(first.id))
                 if (view == "compose") newMail()
+            }
+            "postausgang" -> { stack.add(Screen.Mail); stack.add(Screen.Outbox) }
+            "ki-mails" -> {
+                // Bildschirmfoto/Fehlersuche: KI an, Startseite, dann wie Kai zu den Mails.
+                Core.call { e -> e.saveSettings(e.settings().copy(aiEnabled = true)) }
+                settings = Core.call { it.settings() }.getOrNull() ?: settings
+                refreshCleanup()
+                viewModelScope.launch { kotlinx.coroutines.delay(3000); go(Screen.Mail) }
+            }
+            "aufraeumen", "aufraeumen-start" -> {
+                // Bildschirmfoto: Aufräumen mit Beispielvorschlägen (Beispielkonto, ohne echte KI).
+                Core.call { e -> e.saveSettings(e.settings().copy(aiEnabled = true)) }
+                settings = Core.call { it.settings() }.getOrNull() ?: settings
+                aiReady = true
+                stack.add(Screen.Mail)
+                val now = System.currentTimeMillis() / 1000
+                stack.add(if (view == "aufraeumen") Screen.Cleanup(1, now + 86_400L * 400) else Screen.Cleanup(0, 0))
             }
             "liste-ki" -> {
                 // Bildschirmfoto: Liste mit KI-Zeilen (Beispielkonto, ohne echte KI).
@@ -413,7 +437,7 @@ class AppModel : ViewModel() {
 
     fun go(s: Screen) {
         if (s is Screen.Mail && stack.lastOrNull() is Screen.Mail) return
-        if (s is Screen.Mail) { filter = ListFilter.EVERYTHING; chip = null }
+        if (s is Screen.Mail) { filter = ListFilter.ALL; chip = null }
         stack.add(s)
     }
 
@@ -431,6 +455,15 @@ class AppModel : ViewModel() {
         }
         if (screen is Screen.Mail && search.isNotEmpty()) {
             updateSearch("")
+            return true
+        }
+        // In der Liste: erst ein gewählter Filter zurück auf „Alle“, dann der vorige Ordner, dann die Startseite.
+        if (screen is Screen.Mail && (chip != null || filter != ListFilter.ALL)) {
+            filter = ListFilter.ALL; chip = null
+            return true
+        }
+        if (screen is Screen.Mail && mailboxHistory.isNotEmpty()) {
+            openMailbox(mailboxHistory.removeAt(mailboxHistory.lastIndex), remember = false)
             return true
         }
         if (stack.size <= 1) return false
@@ -460,9 +493,31 @@ class AppModel : ViewModel() {
     /** Macht ein Bild des ganzen Bildschirms (setzt die Activity). */
     var screenshot: (() -> androidx.compose.ui.graphics.ImageBitmap?)? = null
 
-    fun openMailbox(key: String) {
+    /** Ordner, aus denen man in der Liste weitergegangen ist; Zurück führt dorthin, bevor es zur Startseite geht. */
+    private val mailboxHistory = mutableStateListOf<String>()
+
+    /** Ob Zurück in der App etwas tut (sonst schließt Android die App wie gewohnt). */
+    val canGoBack: Boolean get() = stack.size > 1 || selecting ||
+        (screen is Screen.Mail && (search.isNotEmpty() || chip != null || filter != ListFilter.ALL || mailboxHistory.isNotEmpty()))
+
+    /** Zur Startseite, ohne Umweg über alles, was dazwischen offen war. */
+    fun goHome() {
         endSelection()
-        filter = ListFilter.EVERYTHING
+        mailboxHistory.clear()
+        if (accounts.isEmpty()) return
+        stack.clear()
+        stack.add(Screen.Home)
+        refreshAll()
+    }
+
+    fun openMailbox(key: String, remember: Boolean = true) {
+        // „Postausgang“ ist kein Ordner mit Mails, sondern die Liste der wartenden Sendungen.
+        if (key == "outbox") { go(Screen.Outbox); return }
+        if (screen is Screen.Mail) {
+            if (remember && key != mailboxKey) { mailboxHistory.remove(mailboxKey); mailboxHistory.add(mailboxKey) }
+        } else mailboxHistory.clear()
+        endSelection()
+        filter = ListFilter.ALL
         search = ""
         mailboxKey = key
         viewModelScope.launch {
@@ -487,7 +542,7 @@ class AppModel : ViewModel() {
 
     fun saveSettings(s: AppSettings) {
         settings = s
-        viewModelScope.launch { Core.quiet("Einstellungen") { it.saveSettings(s) } }
+        viewModelScope.launch { Core.quiet("Einstellungen") { it.saveSettings(s) }; refreshCleanup() }
     }
 
     fun refreshAll() {
@@ -514,6 +569,7 @@ class AppModel : ViewModel() {
         status = statusLine()
         // Was man bei offener App schon gesehen hat, meldet der Hintergrund später nicht noch einmal.
         if (Mail42App.visible && !options.demo) Core.quiet("Meldungen") { it.mailsToNotify() }
+        refreshCleanup()
     }
 
     // ---------- Big Thought schlägt vor (Startseite) ----------
@@ -754,8 +810,36 @@ class AppModel : ViewModel() {
     private suspend fun sendDue() {
         Core.call { it.sendDue() }.onSuccess { r ->
             r.sent.forEach { toast(it) }
-            r.failed.forEach { toast(it) }
-            if (r.sent.isNotEmpty()) refreshNow()
+            // Was nicht rausging, liegt im Postausgang; von der Meldung aus kommt man direkt hin.
+            r.failed.forEach { toast(it, "Postausgang") { if (screen !is Screen.Outbox) go(Screen.Outbox) } }
+            if (r.sent.isNotEmpty() || r.failed.isNotEmpty()) { outboxVersion++; refreshNow() }
+        }
+    }
+
+    /** Zählt hoch, wenn sich im Postausgang etwas getan hat (der Bildschirm lädt dann neu). */
+    var outboxVersion by mutableIntStateOf(0)
+        private set
+
+    fun outboxSendNow(id: Long) {
+        viewModelScope.launch {
+            Core.call { it.sendOutboxNow(id) }
+            sendDue()
+            outboxVersion++
+        }
+    }
+
+    /** Aus dem Postausgang zurück ins Schreibfenster holen (dort ändern oder verwerfen). */
+    fun outboxEdit(id: Long) {
+        viewModelScope.launch {
+            Core.call { it.cancelOutbox(id) }.onSuccess { d -> outboxVersion++; refreshNow(); go(Screen.Compose(d)) }
+                .onFailure { toast(it.message ?: "Die Mail ist schon unterwegs") }
+        }
+    }
+
+    fun outboxDelete(id: Long) {
+        viewModelScope.launch {
+            Core.call { it.cancelOutbox(id) }.onSuccess { outboxVersion++; refreshNow(); toast("Aus dem Postausgang gelöscht") }
+                .onFailure { toast(it.message ?: "Die Mail ist schon unterwegs") }
         }
     }
 
@@ -817,6 +901,76 @@ class AppModel : ViewModel() {
                 hidden.removeAll(ids)
                 toast(it.message ?: "Das hat nicht geklappt")
             }
+        }
+    }
+
+    // ---------------------------------------------------------------- Mails mit KI aufräumen
+
+    /** Ob gerade eine KI eingeschaltet und eingerichtet ist (dann gibt es den Aufräum-Knopf). */
+    var aiReady by mutableStateOf(false)
+        private set
+    /** Gelegentlicher Vorschlag, was sich aufzuräumen lohnt (null = keiner). */
+    var cleanupHint by mutableStateOf<de.klug.mail42.core.CleanupHint?>(null)
+        private set
+    /** Das letzte Aufräumen, solange es sich zurücknehmen lässt. */
+    var cleanupLast by mutableStateOf(de.klug.mail42.core.CleanupLast(0u, ""))
+        private set
+
+    fun refreshCleanup() {
+        viewModelScope.launch {
+            Core.call { e ->
+                // Das Beispielkonto zeigt das Aufräumen auch ohne verbundene KI (mit Beispielvorschlägen).
+                val demo = options.demo && e.settings().aiEnabled
+                Triple(e.aiSetup().ready || demo, e.cleanupHint(), e.cleanupLast())
+            }.onSuccess { (ready, hint, last) ->
+                aiReady = ready
+                cleanupHint = if (ready && hint.key.isNotEmpty()) hint else null
+                cleanupLast = last
+            }
+        }
+    }
+
+    fun openCleanup(hint: de.klug.mail42.core.CleanupHint? = null) {
+        if (!aiReady) { toast("Aufräumen geht nur mit eingeschalteter KI (Einstellungen, Pro, „KI und Big Thought“)."); return }
+        go(Screen.Cleanup(hint?.from ?: 0, hint?.to ?: 0))
+    }
+
+    fun dismissCleanupHint() {
+        cleanupHint = null
+        viewModelScope.launch { Core.quiet("Aufräumen") { it.cleanupHintDismiss() } }
+    }
+
+    fun applyCleanup(choices: List<de.klug.mail42.core.CleanupChoice>) {
+        if (screen is Screen.Cleanup) stack.removeAt(stack.lastIndex)
+        if (choices.isEmpty()) return
+        viewModelScope.launch {
+            Core.call { it.cleanupApply(choices) }.onSuccess { outcome ->
+                cleanupHint = null
+                toast(outcome.message, "Rückgängig") { undoCleanup() }
+                schedulePush(outcome.undoSeconds.toLong())
+                refreshNow()
+            }.onFailure { toast(it.message ?: "Das Aufräumen hat nicht geklappt") }
+            refreshCleanup()
+        }
+    }
+
+    /** Das letzte Aufräumen zurücknehmen. Was der Server schon bewegt hat, wird nach einem Abgleich gesucht. */
+    fun undoCleanup() {
+        viewModelScope.launch {
+            var back = Core.call { it.cleanupUndo() }.getOrElse { toast(it.message ?: "Ließ sich nicht zurücknehmen"); return@launch }
+            if (back.missing > 0u) {
+                toast("Hole die Mails zurück …")
+                Core.quiet("Aufräumen") { e -> e.flushChanges(); e.syncAll() }
+                val again = Core.call { it.cleanupUndo() }.getOrNull()
+                if (again != null) {
+                    val n = back.restored + again.restored
+                    back = de.klug.mail42.core.CleanupUndone(n, again.missing,
+                        if (again.missing == 0u) "$n Mails wieder an ihrem Platz" else "$n Mails wieder an ihrem Platz, ${again.missing} noch nicht gefunden")
+                }
+            }
+            toast(back.message)
+            refreshNow()
+            refreshCleanup()
         }
     }
 
@@ -909,6 +1063,16 @@ class AppModel : ViewModel() {
         showAccountName = !showAccountName
         val v = if (showAccountName) "1" else "0"
         viewModelScope.launch { Core.quiet("Kopf") { it.setUiState("header_name", v) } }
+    }
+
+    /** Einstellungen immer dunkel, wie die Startseite (Kai, 06.12.2026); UiState „settings_dark“. */
+    var settingsDark by mutableStateOf(false)
+        private set
+
+    fun changeSettingsDark(on: Boolean) {
+        settingsDark = on
+        val v = if (on) "1" else "0"
+        viewModelScope.launch { Core.quiet("Aussehen") { it.setUiState("settings_dark", v) } }
     }
 
     /** Panik-Modus (Standard) oder Seriöser Modus; gleicher Schlüssel wie auf dem Mac. */
@@ -1075,6 +1239,8 @@ class AppModel : ViewModel() {
                 st == null || !st.aiEnabled -> "KI ist aus"
                 setup?.ready != true -> "Noch nicht eingerichtet"
                 st.aiProvider == de.klug.mail42.core.AiProvider.LOCAL -> "Eigene KI"
+                st.aiProvider == de.klug.mail42.core.AiProvider.OPEN_AI -> "OpenAI"
+                st.aiProvider == de.klug.mail42.core.AiProvider.GEMINI -> "Gemini"
                 else -> "Claude"
             }
         }
@@ -1244,6 +1410,30 @@ class AppModel : ViewModel() {
             val accountId = accounts.firstOrNull()?.id ?: return@launch toast("Bitte zuerst ein Konto hinzufügen")
             Core.call { it.newDraft(accountId) }.onSuccess { d ->
                 go(Screen.Compose(if (to.isEmpty()) d else d.copy(to = to)))
+            }.onFailure { toast(it.message ?: "Neue Mail ging nicht") }
+        }
+    }
+
+    /** Wohin „Fehler melden“ schreibt (auf dem Gerät gemerkt, nicht im Code: das Repo ist öffentlich). */
+    var bugAddress by mutableStateOf("")
+        private set
+    var askBugAddress by mutableStateOf(false)
+
+    fun changeBugAddress(a: String) {
+        bugAddress = a.trim()
+        viewModelScope.launch { Core.quiet("Fehler melden") { it.setUiState("bug_address", bugAddress) } }
+    }
+
+    /** Käfer auf der Startseite: Mail an den Entwickler mit Version und Gerät, Platz für die Beschreibung. */
+    fun reportBug() {
+        val version = runCatching { Mail42App.app.packageManager.getPackageInfo(Mail42App.app.packageName, 0).versionName }.getOrNull() ?: ""
+        if (!bugAddress.contains('@')) { askBugAddress = true; return }
+        viewModelScope.launch {
+            val accountId = accounts.firstOrNull()?.id ?: return@launch toast("Bitte zuerst ein Konto hinzufügen")
+            val info = "Mail42 $version · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+            Core.call { it.newDraft(accountId) }.onSuccess { d ->
+                val text = "Was ist passiert?\n\n\nWas hast du davor gemacht?\n\n\n---\n$info\n"
+                go(Screen.Compose(d.copy(to = bugAddress, subject = "Mail42 Fehler: ", body = text + d.body)))
             }.onFailure { toast(it.message ?: "Neue Mail ging nicht") }
         }
     }

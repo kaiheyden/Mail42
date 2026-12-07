@@ -30,6 +30,7 @@ shot() {
   done
   if ! timeout 30 adb shell pidof de.klug.mail42 >/dev/null; then
     echo "::error::Mail42 läuft nicht mehr (Ansicht $name)"
+    timeout 30 adb logcat -d -t 4000 | grep -E "AndroidRuntime: (FATAL|Process|[a-zA-Z_.$]+(Exception|Error)|Caused)" | head -20
     timeout 30 adb logcat -d -t 2000 | grep -iE "AndroidRuntime|Mail42|fatal|jna|uniffi|DEBUG|crash|ANR|chromium|WebView|libc|lowmemory|ActivityManager.*mail42|Process.*mail42" | tail -120
     fail=1
     return
@@ -56,6 +57,10 @@ shot auswahl-kompakt --es view selection --es theme dark --es density compact
 WAIT=8 shot mail --es view message --es theme light
 WAIT=8 shot aufbereitet --es view aufbereitet --es theme light
 WAIT=8 shot liste-ki --es view liste-ki --es theme light
+shot postausgang --es view postausgang --es theme light
+WAIT=12 shot ki-mails --es view ki-mails --es theme light
+WAIT=10 shot aufraeumen --es view aufraeumen --es theme light
+shot aufraeumen-start --es view aufraeumen-start --es theme light
 shot schreiben --es view compose --es theme light
 shot team --es view team --es theme light
 shot einstellungen --es view settings --es theme light

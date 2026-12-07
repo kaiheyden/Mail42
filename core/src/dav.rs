@@ -568,6 +568,18 @@ pub(crate) fn discover(http: &Http, url: &str) -> Result<Found> {
             }
         }
     }
+    // Google: Liefert die Liste keinen Kalender, gibt es den Hauptkalender trotzdem immer.
+    if found.calendars.is_empty() {
+        if let Some(rest) = base.split("apidata.googleusercontent.com/caldav/v2/").nth(1) {
+            if let Some(user) = rest.split('/').next().filter(|u| !u.is_empty()) {
+                found.calendars.push(Collection {
+                    url: format!("https://apidata.googleusercontent.com/caldav/v2/{user}/events/"),
+                    name: "Kalender".into(),
+                    color: String::new(),
+                });
+            }
+        }
+    }
     Ok(found)
 }
 
@@ -583,6 +595,34 @@ fn listing(http: &Http, url: &str) -> Result<HashMap<String, String>> {
                 .map(|r| r.child("collection").is_none())
                 .unwrap_or(true)
         })
+        .filter_map(|e| {
+            let etag = e.props.child("getetag")?.text.trim().to_string();
+            Some((path_of(&resolve(url, &e.href)).to_string(), etag))
+        })
+        .collect())
+}
+
+/// Alle Termine eines Kalenders über REPORT calendar-query (nur href und ETag).
+fn listing_by_query(http: &Http, url: &str) -> Result<HashMap<String, String>> {
+    let body = format!(
+        r#"<?xml version="1.0" encoding="utf-8"?><C:calendar-query {NAMESPACES}><D:prop><D:getetag/></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter></C:calendar-query>"#
+    );
+    let reply = http.send(
+        "REPORT",
+        url,
+        &[("Depth", "1"), ("Content-Type", "application/xml; charset=utf-8")],
+        Some(&body),
+    )?;
+    if !reply.ok() {
+        return Err(Mail42Error::Connection(format!(
+            "{} antwortet mit Fehler {} auf die Terminabfrage.",
+            origin(url),
+            reply.status
+        )));
+    }
+    Ok(multistatus(&reply.body)
+        .into_iter()
+        .filter(|e| !same_path(&e.href, url))
         .filter_map(|e| {
             let etag = e.props.child("getetag")?.text.trim().to_string();
             Some((path_of(&resolve(url, &e.href)).to_string(), etag))
@@ -795,7 +835,13 @@ fn sync_calendar(http: &Http, store: &Mutex<Store>, calendar_id: i64, url: &str)
         }
     }
     // 2. Was hat der Server, was haben wir?
-    let remote = listing(http, url)?;
+    let mut remote = listing(http, url)?;
+    if remote.is_empty() {
+        // Manche Server (Google) zählen die Termine bei PROPFIND nicht auf; dann über die Kalenderabfrage.
+        if let Ok(found) = listing_by_query(http, url) {
+            remote = found;
+        }
+    }
     let local: Vec<(String, String)> = {
         let s = lock(store);
         let mut st = s.conn.prepare(

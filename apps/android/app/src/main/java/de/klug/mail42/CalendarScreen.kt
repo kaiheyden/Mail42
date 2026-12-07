@@ -947,6 +947,7 @@ private fun GoogleCalendarCard(model: AppModel) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var remote by remember { mutableStateOf<List<CalendarInfo>>(emptyList()) }
     LaunchedEffect(model.calendarVersion, reload) { remote = Core.call { e -> e.calendars().filter { it.remote } }.getOrDefault(emptyList()) }
+    if (remote.isNotEmpty()) T("Diese Kalender anzeigen", size = 12.5f, color = p.text3, modifier = Modifier.padding(start = 18.dp, top = 10.dp, bottom = 4.dp))
     for (c in remote) {
         Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp).clip(CircleShape).background(runCatching { Color(android.graphics.Color.parseColor(c.color)) }.getOrDefault(p.link)))

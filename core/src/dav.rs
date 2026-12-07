@@ -1146,6 +1146,18 @@ pub(crate) fn connections(s: &Store) -> Result<Vec<DavConnection>> {
 }
 
 /// Gleicht die Liste der Kalender und Adressbücher mit dem ab, was der Server jetzt anbietet.
+/// Ist das der Google-Hauptkalender dieses Kontos (…/caldav/v2/<adresse>/events/)?
+/// gmail.com und googlemail.com gelten als dieselbe Adresse.
+fn google_primary(url: &str, email: &str) -> bool {
+    let Some(rest) = url.split("googleusercontent.com/caldav/v2/").nth(1) else {
+        return false;
+    };
+    let mut parts = rest.split('/');
+    let user = crate::oauth::url_decode(parts.next().unwrap_or("")).to_lowercase();
+    let norm = |a: &str| a.trim().to_lowercase().replace("@googlemail.com", "@gmail.com");
+    parts.next() == Some("events") && !email.trim().is_empty() && norm(&user) == norm(email)
+}
+
 fn reconcile(s: &Store, source_id: i64, found: &Found) -> Result<()> {
     let existing = |table: &str| -> Result<Vec<(i64, String)>> {
         let mut st = s
@@ -1158,6 +1170,14 @@ fn reconcile(s: &Store, source_id: i64, found: &Found) -> Result<()> {
         .conn
         .query_row("SELECT COUNT(*) FROM calendars", [], |r| r.get(0))?;
     let have = existing("calendars")?;
+    // Google bringt oft viele Kalender mit (Feiertage, Geburtstage, geteilte). Neue sind dort
+    // erst einmal ausgeblendet, nur der Hauptkalender nicht; der Nutzer wählt selbst (Kai).
+    let username: String = s
+        .conn
+        .query_row("SELECT username FROM dav_sources WHERE id=?1", [source_id], |r| r.get(0))
+        .unwrap_or_default();
+    let primary = |url: &str| google_primary(url, &username);
+    let pick = found.calendars.iter().any(|c| primary(&c.url));
     for (n, c) in found.calendars.iter().enumerate() {
         match have.iter().find(|(_, url)| same_path(url, &c.url)) {
             Some((id, _)) => {
@@ -1172,7 +1192,10 @@ fn reconcile(s: &Store, source_id: i64, found: &Found) -> Result<()> {
                 } else {
                     c.color.as_str()
                 };
-                calendar::add_calendar(s, source_id, &c.name, color, &c.url)?;
+                let id = calendar::add_calendar(s, source_id, &c.name, color, &c.url)?;
+                if pick && !primary(&c.url) {
+                    calendar::set_visible(s, id, false)?;
+                }
             }
         }
     }
@@ -1387,6 +1410,15 @@ pub(crate) fn sync_all(store: &Mutex<Store>) -> (Moved, Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn google_primary_calendar_is_recognised() {
+        let e = "kai@googlemail.com";
+        assert!(google_primary("https://apidata.googleusercontent.com/caldav/v2/kai%40gmail.com/events/", e));
+        assert!(google_primary("https://apidata.googleusercontent.com/caldav/v2/kai@googlemail.com/events/", e));
+        assert!(!google_primary("https://apidata.googleusercontent.com/caldav/v2/de.german%23holiday%40group.v.calendar.google.com/events/", e));
+        assert!(!google_primary("https://dav.example/cal/kai/", e));
+    }
 
     /// Ein nachgebauter Server: antwortet auf alles gleich und merkt sich, womit sich Mail42 ausgewiesen hat.
     fn fake_dav(status: u16, body: &'static str) -> (String, Arc<Mutex<Vec<String>>>) {

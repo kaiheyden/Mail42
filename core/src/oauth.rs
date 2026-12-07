@@ -145,7 +145,7 @@ pub(crate) fn url_encode(text: &str) -> String {
     out
 }
 
-fn url_decode(text: &str) -> String {
+pub(crate) fn url_decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;

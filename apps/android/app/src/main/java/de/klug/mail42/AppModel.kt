@@ -1682,6 +1682,22 @@ class AppModel : ViewModel() {
         }
     }
 
+    var calendarSyncing by mutableStateOf(false)
+
+    /** Kalender und Kontakte jetzt mit den Servern abgleichen; sagt, was passiert ist oder was scheiterte. */
+    fun syncCalendarsNow(onDone: () -> Unit = {}) {
+        if (calendarSyncing) return
+        calendarSyncing = true
+        viewModelScope.launch {
+            Core.call { it.syncCalendars() }
+                .onSuccess { toast(it) }
+                .onFailure { toast(it.message ?: "Abgleich ging nicht") }
+            calendarSyncing = false
+            calendarChanged()
+            onDone()
+        }
+    }
+
     fun accountAdded() {
         viewModelScope.launch {
             refreshNow()

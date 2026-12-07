@@ -916,7 +916,7 @@ private fun GoogleCalendarCard(model: AppModel) {
             e.accounts().filter { a -> a.id in open || dav.any { it.accountId == a.id } || e.oauthProviderFor(a.email) == de.klug.mail42.core.OAuthProvider.GOOGLE }.map { a ->
                 val c = dav.firstOrNull { it.accountId == a.id }
                 // 2 = verbunden, 1 = mit Google angemeldet, aber noch nicht verbunden, 0 = erst anmelden
-                Triple(a, if (c != null) 2 else if (a.id in open) 1 else 0, c?.let { it.error.ifEmpty { it.lastSyncLabel } } ?: "")
+                Triple(a, if (c != null) 2 else if (a.id in open) 1 else 0, c?.let { it.error.ifEmpty { "${it.calendars} Kalender · ${it.lastSyncLabel}" } } ?: "")
             }
         }.getOrDefault(emptyList())
     }
@@ -939,8 +939,21 @@ private fun GoogleCalendarCard(model: AppModel) {
                         model.connectGoogleCalendar(id) { reload++ }
                     }
                 }) { T(if (model.oauthWaiting) "Warte …" else "Mit Google anmelden", size = 14.5f, color = p.link, weight = FontWeight.SemiBold) }
-                else -> {}
+                else -> TextButton(onClick = { model.syncCalendarsNow { reload++ } }) { T(if (model.calendarSyncing) "Gleiche ab …" else "Abgleichen", size = 14.5f, color = p.link, weight = FontWeight.SemiBold) }
             }
+        }
+    }
+    // Welche Kalender im Kalender erscheinen: neue sind immer eingeblendet, hier lassen sie sich ausblenden.
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var remote by remember { mutableStateOf<List<CalendarInfo>>(emptyList()) }
+    LaunchedEffect(model.calendarVersion, reload) { remote = Core.call { e -> e.calendars().filter { it.remote } }.getOrDefault(emptyList()) }
+    for (c in remote) {
+        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(runCatching { Color(android.graphics.Color.parseColor(c.color)) }.getOrDefault(p.link)))
+            T(c.name, size = 14.5f, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 10.dp))
+            SlimSwitch(c.visible, { on ->
+                scope.launch { Core.call { it.setCalendarVisible(c.id, on) }; model.calendarChanged() }
+            })
         }
     }
     if (model.oauthWaiting) T("Abbrechen", size = 14f, color = p.link, modifier = Modifier.padding(start = 18.dp, top = 2.dp).clickable { model.cancelBrowserSignIn() })

@@ -986,6 +986,24 @@ fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
     BackHandler(open && drill != null) { drill = null; query = "" }
     val top = model.sidebar.firstOrNull { it.accountId == 0L && it.title.isEmpty() }?.items.orEmpty()
     val accounts = model.sidebar.filter { it.accountId != 0L }
+    // Kai, 07.12.2026: fest oben nur „Alle Eingänge“, darunter die Ordner, die er per Stern zu Favoriten macht.
+    val scope = rememberCoroutineScope()
+    var favVersion by remember { mutableStateOf(0) }
+    var favorites by remember { mutableStateOf<List<SidebarItem>>(emptyList()) }
+    var places by remember { mutableStateOf<List<SidebarItem>>(emptyList()) }
+    LaunchedEffect(open, model.sidebar, favVersion) {
+        favorites = Core.call { it.sidebarFavorites() }.getOrDefault(favorites)
+        places = Core.call { it.sidebarPlaces() }.getOrDefault(places)
+    }
+    val favKeys = favorites.map { it.key }.toSet()
+    val toggleFavorite: (String) -> Unit = { key ->
+        val on = key !in favKeys
+        scope.launch {
+            Core.call { it.setSidebarFavorite(key, on) }
+                .onSuccess { favVersion++; model.toast(if (on) "Als Favorit oben in der Leiste" else "Aus den Favoriten genommen") }
+                .onFailure { e -> model.toast(e.message ?: "Ging nicht") }
+        }
+    }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         // Oben dasselbe Logo wie im Kopf; der Kontoname gleitet beim Öffnen sanft daneben ein.
         Row(Modifier.height(50.dp).padding(start = 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1010,8 +1028,10 @@ fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
         val d = drill
         if (d != null) {
             val section = if (d == -1L) null else accounts.firstOrNull { it.accountId == d }
-            val items = if (d == -1L) moreItems(model) else section?.items.orEmpty().filter { it.key != "calendar" }
+            val items = if (d == -1L) moreItems(model, places) else section?.items.orEmpty().filter { it.key != "calendar" }
             FolderPanel(
+                favorites = favKeys,
+                onStar = toggleFavorite,
                 title = section?.title ?: "Mehr",
                 items = items,
                 query = query,
@@ -1023,9 +1043,13 @@ fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
             )
         } else {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
-            for (key in MAIN_PLACES) {
-                val item = top.firstOrNull { it.key == key } ?: continue
-                PlaceRow(placeTitle(item), item.unread, accent = key == "all-inboxes", selected = model.mailboxKey == key) { onPick(key) }
+            top.firstOrNull { it.key == "all-inboxes" }?.let { item ->
+                PlaceRow("Alle Eingänge", item.unread, accent = true, selected = model.mailboxKey == item.key) { onPick(item.key) }
+            }
+            // Favoriten: langes Tippen nimmt einen wieder heraus. Gesetzt wird der Stern bei den Ordnern („···“, „Mehr …“).
+            for (item in favorites) {
+                PlaceRow(placeTitle(item), item.unread, selected = model.mailboxKey == item.key,
+                    onLongClick = { toggleFavorite(item.key) }) { onPick(item.key) }
             }
             // Kai 07.12.2026: der Postausgang steht immer hier bei den Ordnern, mit Anzahl, wenn etwas wartet.
             var waiting by remember { mutableStateOf(0) }
@@ -1053,7 +1077,7 @@ fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
                     }
                 }
             }
-            if (moreItems(model).isNotEmpty()) {
+            if (moreItems(model, places).isNotEmpty()) {
                 PlaceRow("Mehr …", 0u, dim = true, chevron = true, modifier = Modifier.padding(top = 10.dp)) { drill = -1L }
             }
             // Kai 07.12.2026 (wie am Mac): die Termine der nächsten 7 Tage stehen hier statt oben in der Liste.
@@ -1107,18 +1131,21 @@ private fun SidebarWeek(model: AppModel, open: Boolean, onPick: (String) -> Unit
     }
 }
 
-private val MAIN_PLACES = listOf("all-inboxes", "flagged", "smart:waiting")
-
 private fun placeTitle(item: SidebarItem): String = when (item.key) {
     "all-inboxes" -> "Alle Eingänge"
     "smart:waiting" -> "Wartet auf Antwort"
     else -> item.title
 }
 
-/** Seltenes aus den allgemeinen Abschnitten: Kategorien, Anhänge, Kontakte … */
-private fun moreItems(model: AppModel): List<SidebarItem> {
-    val skip = setOf("home", "calendar", "outbox") + MAIN_PLACES
-    return model.sidebar.filter { it.accountId == 0L }.flatMap { it.items }.filter { it.key !in skip }
+/**
+ * „Mehr …“: Orte über alle Konten (Gesendet, Entwürfe, Markiert, Wartet auf Antwort) und das Seltene aus den
+ * allgemeinen Abschnitten (Kategorien, Anhänge, Kontakte …). Jeder lässt sich per Stern zum Favoriten machen.
+ */
+private fun moreItems(model: AppModel, places: List<SidebarItem>): List<SidebarItem> {
+    val skip = setOf("home", "calendar", "outbox", "all-inboxes")
+    val rest = model.sidebar.filter { it.accountId == 0L }.flatMap { it.items }
+        .filter { it.key !in skip && places.none { p -> p.key == it.key } }
+    return places.map { it.copy(title = placeTitle(it)) } + rest
 }
 
 /** Ruhige Zeile der Leiste: Text, rechts leise die Zahl. */
@@ -1133,13 +1160,16 @@ private fun PlaceRow(
     indent: Int = 0,
     dot: String = "",
     modifier: Modifier = Modifier,
+    star: Boolean? = null,
+    onStar: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     Row(
         modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(10.dp))
             .background(if (selected) Color(0xFF1C1C1F) else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(start = (12 + indent).dp, end = 14.dp),
+            .combinedClickable(onLongClick = onLongClick, onClick = onClick)
+            .padding(start = (12 + indent).dp, end = if (star != null) 0.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (dot.isNotEmpty()) Box(Modifier.padding(end = 12.dp).size(8.dp).clip(CircleShape).background(hex(dot)))
@@ -1147,12 +1177,25 @@ private fun PlaceRow(
             color = if (dim) Color(0xFF8A8A90) else if (selected) Color.White else Color(0xFFD8D8DC), modifier = Modifier.weight(1f))
         if (count > 0u) T(count.toString(), size = 13f, color = if (accent) Color(0xFFFF9A3C) else Color(0xFF8A8A90))
         if (chevron) T("›", size = 17f, color = Color(0xFF8A8A90), modifier = Modifier.padding(start = 6.dp))
+        // Stern: Favorit oben in der Leiste. Gesetzt leise orange, sonst nur ein feiner Umriss.
+        if (star != null) {
+            Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onStar), contentAlignment = Alignment.Center) {
+                Icon(
+                    if (star) androidx.compose.material.icons.Icons.Filled.Star else androidx.compose.material.icons.Icons.Outlined.StarOutline,
+                    if (star) "Favorit entfernen" else "Als Favorit",
+                    tint = if (star) Color(0xFFFF9A3C) else Color(0xFF55555B),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
     }
 }
 
 /** Ordner eines Kontos (oder „Mehr“): oben Zurück und Suche, erst die festen Ordner, dann die eigenen. */
 @Composable
 private fun FolderPanel(
+    favorites: Set<String>,
+    onStar: (String) -> Unit,
     title: String,
     items: List<SidebarItem>,
     query: String,
@@ -1190,11 +1233,13 @@ private fun FolderPanel(
         val fixed = shown.filter { it.icon != SidebarIcon.FOLDER && it.icon != SidebarIcon.CATEGORY }
         val own = shown.filter { it.icon == SidebarIcon.FOLDER || it.icon == SidebarIcon.CATEGORY }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-            for (item in fixed) PlaceRow(item.title, item.unread, selected = item.key == selected) { onPick(item.key) }
+            for (item in fixed) PlaceRow(item.title, item.unread, selected = item.key == selected,
+                star = item.key in favorites, onStar = { onStar(item.key) }) { onPick(item.key) }
             if (fixed.isNotEmpty() && own.isNotEmpty()) Box(Modifier.padding(horizontal = 8.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(Color(0xFF2C2C31)))
             for (item in own) {
                 PlaceRow(item.title, item.unread, selected = item.key == selected, dot = if (item.icon == SidebarIcon.CATEGORY) item.color else "",
-                    indent = if (q.isEmpty()) 14 * minOf(item.depth.toInt(), 4) else 0) { onPick(item.key) }
+                    indent = if (q.isEmpty()) 14 * minOf(item.depth.toInt(), 4) else 0,
+                    star = item.key in favorites, onStar = { onStar(item.key) }) { onPick(item.key) }
             }
             if (shown.isEmpty()) T("Nichts gefunden", size = 14f, color = Color(0xFF77777D), modifier = Modifier.padding(12.dp))
             Spacer(Modifier.height(12.dp))

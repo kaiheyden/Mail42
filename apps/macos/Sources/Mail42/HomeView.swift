@@ -439,6 +439,8 @@ struct HomeTile: View {
             }
             if widget.kind == "news" {
                 NewsTile(widget: widget, palette: p, editing: model.editing)
+            } else if widget.kind == "calendar" {
+                CalendarTile(widget: widget, palette: p, editing: model.editing)
             } else {
                 content(p, empty: empty)
             }
@@ -555,6 +557,19 @@ struct HomeTile: View {
             .menuStyle(.borderlessButton).fixedSize()
             .padding(.horizontal, 8).frame(height: 26)
             .background(RoundedRectangle(cornerRadius: 6).fill(p.surface))
+            if widget.kind == "calendar" {
+                Menu {
+                    ForEach([1, 3, 7], id: \.self) { n in
+                        Button(n == 1 ? "1 Tag" : "\(n) Tage") { app.setHomeCalendarDays(n) }
+                    }
+                } label: {
+                    Text(app.homeCalendarDays == 1 ? "1 Tag" : "\(app.homeCalendarDays) Tage").font(Fonts.ui(12))
+                }
+                .menuStyle(.borderlessButton).fixedSize()
+                .padding(.horizontal, 8).frame(height: 26)
+                .background(RoundedRectangle(cornerRadius: 6).fill(p.surface))
+                .help("Wie viele Tage die Kachel zeigt")
+            }
             Menu {
                 Button("Bild oder Logo wählen …") { Task { await model.chooseImage(widget.kind) } }
                 Button("Bild entfernen") { Task { await model.clearImage(widget.kind) } }.disabled(widget.image.isEmpty)
@@ -992,5 +1007,76 @@ struct SuggestionCard: View {
                 .fill(LinearGradient(colors: [Self.orange.opacity(0.10), Self.orange.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing))
         )
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Self.orange.opacity(0.22), lineWidth: 1))
+    }
+}
+
+
+/// Termine-Kachel: statt einer Zahl die Termine der nächsten 1, 3 oder 7 Tage (einstellbar im Anpassen-Modus),
+/// sauber untereinander: Tag, darunter je Termin Zeit klein und der ganze Titel.
+struct CalendarTile: View {
+    let widget: HomeWidget
+    let palette: Palette
+    let editing: Bool
+    @EnvironmentObject var app: AppModel
+    @State private var days: [AgendaDay] = []
+
+    var body: some View {
+        let p = palette
+        let n = app.homeCalendarDays
+        let busy = days.filter { !$0.events.isEmpty }
+        VStack(alignment: .leading, spacing: 0) {
+            Text((widget.title + (n == 1 ? " · heute" : " · \(n) Tage")).uppercased())
+                .font(Fonts.ui(11, .medium)).tracking(0.9).foregroundColor(p.textSecondary).lineLimit(1)
+                .padding(.top, editing ? 30 : 0)
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 0) {
+                    if busy.isEmpty {
+                        Text(n == 1 ? "Heute keine Termine" : "Keine Termine in den nächsten \(n) Tagen")
+                            .font(Fonts.ui(13)).foregroundColor(p.textSecondary).padding(.top, 10)
+                    }
+                    ForEach(busy, id: \.dateKey) { day in
+                        if n > 1 {
+                            Text(day.title).font(Fonts.ui(12, .semibold)).foregroundColor(p.textSecondary)
+                                .padding(.top, 10).padding(.bottom, 3)
+                        }
+                        ForEach(Array(day.events.enumerated()), id: \.offset) { _, ev in
+                            HStack(alignment: .top, spacing: 9) {
+                                RoundedRectangle(cornerRadius: 1.5).fill(Color(hex: ev.color)).frame(width: 3)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(ev.allDay ? "Ganztägig" : ev.timeLabel)
+                                        .font(Fonts.ui(11.5)).foregroundColor(p.textSecondary).lineLimit(1)
+                                    Text(ev.title).font(Fonts.ui(13.5)).foregroundColor(p.textPrimary)
+                                        .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.vertical, 4)
+                            .contentShape(Rectangle())
+                            .onTapGesture { if !editing { Task { await app.openEvent(ev) } } }
+                        }
+                    }
+                }
+                .padding(.top, 4)
+            }
+        }
+        .padding(EdgeInsets(top: 18, leading: 20, bottom: 14, trailing: 20))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .task(id: "\(app.calendarVersion)-\(n)") {
+            days = (try? await AppCore.run { try $0.calendarAgenda(days: UInt32(n)) }) ?? []
+        }
+    }
+}
+
+extension AppModel {
+    /// Wie viele Tage die Termine-Kachel zeigt (UiState `home_calendar_days`: 1, 3 oder 7; Standard 3).
+    var homeCalendarDays: Int {
+        let v = Int(AppCore.engine.uiState(key: "home_calendar_days")) ?? 3
+        return [1, 3, 7].contains(v) ? v : 3
+    }
+
+    func setHomeCalendarDays(_ n: Int) {
+        _ = try? AppCore.engine.setUiState(key: "home_calendar_days", value: String(n))
+        calendarVersion += 1
     }
 }

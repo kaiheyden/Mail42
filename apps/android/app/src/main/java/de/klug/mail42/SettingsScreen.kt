@@ -350,7 +350,7 @@ fun SettingsScreen(model: AppModel) {
                 AiSetupRows(model, s, pro)
             }
             if (pro && s.aiEnabled) Section("Stimme von Big Thought", "Vorlesen und Gespräch", androidx.compose.material.icons.Icons.Outlined.RecordVoiceOver) { VoiceSetupRows(model) }
-            Section("Kalender", "Google, iCloud, eigener Server, Abos per Link", androidx.compose.material.icons.Icons.Outlined.CalendarMonth) { CalendarSourcesRows(model) }
+            Section("Kalender", "Google, iCloud, eigener Server, Abos per Link", androidx.compose.material.icons.Icons.Outlined.Event) { CalendarSourcesRows(model) }
             if (pro) Section("Anmeldung über Microsoft und Google", "Für Konten mit moderner Anmeldung", androidx.compose.material.icons.Icons.Outlined.Key) { OAuthSetupRows(model) }
             Section("Über Mail42", "Version, Fehler melden", androidx.compose.material.icons.Icons.Outlined.Info) {
                 val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""

@@ -760,7 +760,7 @@ struct AccountPanel: View {
         let title = provider.isEmpty || provider.caseInsensitiveCompare(section.title) == .orderedSame
             ? section.title : "\(section.title) · \(provider)"
         return Button {
-            if let inbox = section.items.first { app.navigate(inbox.key) }
+            app.openAccount(section)
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top) {

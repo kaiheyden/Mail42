@@ -781,9 +781,34 @@ final class AppModel: ObservableObject {
             navigate(inbox.key)
             return
         }
-        navigate("account:\(section.accountId)")
-        showToast("Die Ordner von \(section.title) werden gerade abgeholt …")
-        Task { await sync(manual: true) }
+        let id = section.accountId
+        navigate("account:\(id)")
+        let email = accountEmails[id] ?? ""
+        Task {
+            showToast("Die Ordner von \(section.title) werden gerade abgeholt …", seconds: 30)
+            // Alle Ordner holen (der Abgleich nur des Eingangs reicht für ein Konto ohne Ordner nicht).
+            let report = await AppCore.quiet("Konto abgleichen") { e -> SyncReport in
+                _ = e.flushChanges()
+                return e.syncAll()
+            }
+            await refreshSidebar()
+            if let now = sections.first(where: { $0.accountId == id }),
+               let inbox = now.items.first(where: { $0.icon == .inbox }) ?? now.items.first(where: { $0.key != "calendar" }) {
+                showToast("\(section.title) ist jetzt abgeglichen.", seconds: 3)
+                if currentKey == "account:\(id)" { navigate(inbox.key) }
+                return
+            }
+            // Sagen, woran es liegt, statt einen leeren Eingang stehen zu lassen.
+            let problems = (report?.errors ?? []) + (report?.offline ?? [])
+            let mine = problems.filter { p in
+                (!email.isEmpty && p.localizedCaseInsensitiveContains(email)) || p.localizedCaseInsensitiveContains(section.title)
+            }
+            let why = (mine.isEmpty ? (problems.count == 1 ? problems : []) : mine).joined(separator: " ")
+            Log.write("Konto \(section.title) ohne Ordner: \(why.isEmpty ? "kein Fehler gemeldet" : why)")
+            showMessage(why.isEmpty
+                ? "\(section.title) hat noch keine Ordner vom Server bekommen. Bitte unter Einstellungen > Konten die Servereinstellungen prüfen oder das Konto neu anmelden."
+                : "\(section.title) lässt sich nicht abgleichen: \(why)")
+        }
     }
 
     func navigate(_ key: String, select: Int64 = 0) {

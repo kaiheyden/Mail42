@@ -1354,6 +1354,14 @@ impl MailEngine {
                         return f.name;
                     }
                 }
+                if let Some(id) = k
+                    .strip_prefix("account:")
+                    .and_then(|v| v.parse::<i64>().ok())
+                {
+                    if let Ok(a) = self.store().account(id) {
+                        return account_label(&a);
+                    }
+                }
                 "Postfach".into()
             }
         }

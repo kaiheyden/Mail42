@@ -3852,6 +3852,17 @@ impl MailEngine {
             .ok_or_else(|| Mail42Error::NotFound("Die Verbindung wurde nicht gespeichert.".into()))
     }
 
+    /// Abonniert einen Kalender per Link (ICS oder webcal://), z. B. Feiertage oder einen geteilten
+    /// Kalender. Nur zum Ansehen; wird mit den anderen Verbindungen abgeglichen.
+    pub fn add_calendar_subscription(&self, url: String, name: String) -> Result<DavConnection> {
+        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
+        let id = crate::dav::add_subscription(&self.store, &url, &name)?;
+        crate::dav::connections(&self.store())?
+            .into_iter()
+            .find(|c| c.id == id)
+            .ok_or_else(|| Mail42Error::NotFound("Das Abo wurde nicht gespeichert.".into()))
+    }
+
     /// Trennt die Verbindung. Ihre Kalender und Adressbücher verschwinden aus Mail42, auf dem Server bleibt alles.
     pub fn remove_dav_connection(&self, connection_id: i64) -> Result<()> {
         let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());

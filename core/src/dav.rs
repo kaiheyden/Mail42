@@ -190,6 +190,8 @@ fn xml_escape(text: &str) -> String {
 pub(crate) enum Auth {
     Basic(String, String),
     Bearer(String),
+    /// Öffentliche Links (Kalender-Abos).
+    None,
 }
 
 pub(crate) struct Http {
@@ -315,6 +317,7 @@ impl Http {
                     ),
                 ),
                 Auth::Bearer(token) => request.set("Authorization", &format!("Bearer {token}")),
+                Auth::None => request,
             };
             for (k, v) in headers {
                 request = request.set(k, v);
@@ -1366,6 +1369,9 @@ fn sync_inner(store: &Mutex<Store>, id: i64) -> Result<Moved> {
         .into_iter()
         .find(|x| x.id == id)
         .ok_or_else(|| Mail42Error::NotFound("Diese Verbindung gibt es nicht mehr.".into()))?;
+    if let Some(link) = source.url.strip_prefix(ICS_MARK) {
+        return sync_subscription(store, id, link);
+    }
     let mut source = source;
     // Google-Verbindungen fragen immer Kalender UND Kontakte ab. Ältere Versionen haben eine Adresse
     // weggelassen, wenn sie dort beim ersten Mal nichts fanden; dann kam nie wieder ein Kalender.
@@ -1410,6 +1416,104 @@ fn sync_inner(store: &Mutex<Store>, id: i64) -> Result<Moved> {
     Ok(moved)
 }
 
+/// Kalender-Abos (ICS-Link, webcal) stehen als Verbindung mit dieser Vorsilbe vor dem Link.
+pub(crate) const ICS_MARK: &str = "ics:";
+
+/// webcal://… und Adressen ohne Schema werden zu https://…
+fn subscription_link(url: &str) -> String {
+    let url = url.trim();
+    let url = url
+        .strip_prefix("webcals://")
+        .or_else(|| url.strip_prefix("webcal://"))
+        .map(|rest| format!("https://{rest}"))
+        .unwrap_or_else(|| url.to_string());
+    with_scheme(&url)
+}
+
+/// Holt den Inhalt eines Kalender-Links und prüft, dass es wirklich ein Kalender ist.
+fn get_ics(link: &str) -> Result<String> {
+    let reply = Http::new(Auth::None)?.send("GET", link, &[("Accept", "text/calendar, */*")], None)?;
+    if !reply.ok() {
+        return Err(Mail42Error::Connection(format!(
+            "{} antwortet mit Fehler {} auf den Kalender-Link.",
+            origin(link),
+            reply.status
+        )));
+    }
+    if !reply.body.contains("BEGIN:VCALENDAR") {
+        return Err(Mail42Error::InvalidInput(
+            "Unter diesem Link liegt kein Kalender (ICS).".into(),
+        ));
+    }
+    Ok(reply.body)
+}
+
+/// Ersetzt alle Termine des Abo-Kalenders durch den Inhalt des Links. Abos sind nur zum Ansehen.
+fn apply_ics(s: &Store, calendar_id: i64, text: &str) -> Result<Moved> {
+    let mut moved = Moved::default();
+    moved.removed += s.conn.execute(
+        "DELETE FROM events WHERE calendar_id=?1",
+        [calendar_id],
+    )? as u32;
+    for ev in &calendar::parse_ics(text).events {
+        let href = format!("{ICS_MARK}{}", ev.uid);
+        calendar::put_from_server(s, calendar_id, ev, &href, "", "")?;
+        moved.pulled += 1;
+    }
+    Ok(moved)
+}
+
+/// Legt ein Kalender-Abo an (z. B. Feiertage, Schulferien, geteilter Link aus Google oder Outlook).
+pub(crate) fn add_subscription(store: &Mutex<Store>, url: &str, name: &str) -> Result<i64> {
+    let link = subscription_link(url);
+    if origin(&link).len() <= "https://".len() {
+        return Err(Mail42Error::InvalidInput("Bitte den Link zum Kalender eintragen.".into()));
+    }
+    let text = get_ics(&link)?;
+    let name = if name.trim().is_empty() {
+        text.lines()
+            .find_map(|l| l.strip_prefix("X-WR-CALNAME:"))
+            .map(|n| n.trim().to_string())
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| origin(&link).split("://").nth(1).unwrap_or("Abo").to_string())
+    } else {
+        name.trim().to_string()
+    };
+    let s = lock(store);
+    s.conn.execute(
+        "INSERT INTO dav_sources (name, url, username) VALUES (?1, ?2, '')",
+        params![name, format!("{ICS_MARK}{link}")],
+    )?;
+    let id = s.conn.last_insert_rowid();
+    let used: u32 = s.conn.query_row("SELECT COUNT(*) FROM calendars", [], |r| r.get(0))?;
+    let color = calendar::COLORS[used as usize % calendar::COLORS.len()];
+    let cal = calendar::add_calendar(&s, id, &name, color, &link)?;
+    apply_ics(&s, cal, &text)?;
+    s.conn.execute(
+        "UPDATE dav_sources SET last_sync=?2 WHERE id=?1",
+        params![id, chrono::Utc::now().timestamp()],
+    )?;
+    Ok(id)
+}
+
+fn sync_subscription(store: &Mutex<Store>, id: i64, link: &str) -> Result<Moved> {
+    let text = get_ics(link)?;
+    let s = lock(store);
+    let cal: Option<i64> = s
+        .conn
+        .query_row("SELECT id FROM calendars WHERE source_id=?1", [id], |r| r.get(0))
+        .ok();
+    let cal = match cal {
+        Some(c) => c,
+        None => {
+            let name: String =
+                s.conn.query_row("SELECT name FROM dav_sources WHERE id=?1", [id], |r| r.get(0))?;
+            calendar::add_calendar(&s, id, &name, calendar::COLORS[0], link)?
+        }
+    };
+    apply_ics(&s, cal, &text)
+}
+
 /// Gleicht alle Verbindungen ab. Gibt je gescheiterter Verbindung einen Satz zurück.
 pub(crate) fn sync_all(store: &Mutex<Store>) -> (Moved, Vec<String>) {
     let list = match sources(&lock(store)) {
@@ -1430,6 +1534,33 @@ pub(crate) fn sync_all(store: &Mutex<Store>) -> (Moved, Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn calendar_subscription_by_link() {
+        let (url, seen) = fake_dav(
+            200,
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:Feiertage\r\nBEGIN:VEVENT\r\nUID:a1\r\nDTSTART;VALUE=DATE:20261225\r\nDTEND;VALUE=DATE:20261226\r\nSUMMARY:Weihnachten\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let store = Mutex::new(Store::open(&dir.path().join("a.db")).unwrap());
+        let link = url.replace("http://", "webcal://") + "/feiertage.ics";
+        // webcal wird zu https; der nachgebaute Server spricht nur http, also direkt mit http testen.
+        assert!(subscription_link(&link).starts_with("https://"));
+        let id = add_subscription(&store, &format!("{url}/feiertage.ics"), "").unwrap();
+        let count = |s: &Store| -> i64 {
+            s.conn.query_row(
+                "SELECT COUNT(*) FROM events e JOIN calendars c ON c.id=e.calendar_id WHERE c.source_id=?1",
+                [id],
+                |r| r.get(0),
+            ).unwrap()
+        };
+        assert_eq!(count(&lock(&store)), 1);
+        let name: String = lock(&store).conn.query_row("SELECT name FROM dav_sources WHERE id=?1", [id], |r| r.get(0)).unwrap();
+        assert_eq!(name, "Feiertage");
+        sync(&store, id).unwrap();
+        assert_eq!(count(&lock(&store)), 1);
+        assert!(seen.lock().unwrap().is_empty(), "Abos schicken keine Anmeldung mit");
+    }
 
     #[test]
     fn google_primary_calendar_is_recognised() {

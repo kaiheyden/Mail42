@@ -1,6 +1,7 @@
 package de.klug.mail42
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -349,6 +350,7 @@ fun SettingsScreen(model: AppModel) {
                 AiSetupRows(model, s, pro)
             }
             if (pro && s.aiEnabled) Section("Stimme von Big Thought", "Vorlesen und Gespräch", androidx.compose.material.icons.Icons.Outlined.RecordVoiceOver) { VoiceSetupRows(model) }
+            Section("Kalender", "Google, iCloud, eigener Server, Abos per Link", androidx.compose.material.icons.Icons.Outlined.CalendarMonth) { CalendarSourcesRows(model) }
             if (pro) Section("Anmeldung über Microsoft und Google", "Für Konten mit moderner Anmeldung", androidx.compose.material.icons.Icons.Outlined.Key) { OAuthSetupRows(model) }
             Section("Über Mail42", "Version, Fehler melden", androidx.compose.material.icons.Icons.Outlined.Info) {
                 val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
@@ -860,4 +862,112 @@ private fun Labeled(label: String, value: String, type: KeyboardType = KeyboardT
         colors = fieldColors(),
         shape = RoundedCornerShape(12.dp),
     )
+}
+
+/** Einstellungen › Kalender: alle eingebundenen Kalender mit Schaltern, und neue einbinden
+ *  (Google je Konto, iCloud, eigener CalDAV-Server, Kalender-Abo per Link). */
+@Composable
+private fun CalendarSourcesRows(model: AppModel) {
+    val p = P
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var reload by remember { mutableStateOf(0) }
+    var connections by remember { mutableStateOf<List<de.klug.mail42.core.DavConnection>>(emptyList()) }
+    var calendars by remember { mutableStateOf<List<de.klug.mail42.core.CalendarInfo>>(emptyList()) }
+    var google by remember { mutableStateOf<List<Pair<de.klug.mail42.core.Account, Boolean>>>(emptyList()) }
+    LaunchedEffect(model.calendarVersion, reload, model.oauthWaiting) {
+        Core.call { e ->
+            val dav = e.davConnections()
+            val open = e.calendarAccounts().map { it.id }.toSet()
+            // Google-Konten ohne Kalenderverbindung: true = schon über Google angemeldet, nur verbinden.
+            val g = e.accounts().filter { a -> dav.none { it.accountId == a.id } && (a.id in open || e.oauthProviderFor(a.email) == de.klug.mail42.core.OAuthProvider.GOOGLE) }
+                .map { it to (it.id in open) }
+            Triple(dav, e.calendars(), g)
+        }.onSuccess { (d, c, g) -> connections = d; calendars = c; google = g }
+    }
+    @Composable
+    fun CalendarSwitch(c: de.klug.mail42.core.CalendarInfo) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(runCatching { Color(android.graphics.Color.parseColor(c.color)) }.getOrDefault(p.link)))
+            T(c.name, size = 14.5f, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 10.dp))
+            SlimSwitch(c.visible, { on -> scope.launch { Core.call { it.setCalendarVisible(c.id, on) }; model.calendarChanged() } })
+        }
+    }
+    Column(Modifier.padding(vertical = 8.dp)) {
+        // Auf diesem Gerät
+        T("Auf diesem Gerät", size = 15.5f, weight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 2.dp))
+        calendars.filter { it.sourceId == 0L }.forEach { CalendarSwitch(it) }
+        for (c in connections) {
+            val abo = c.url.startsWith("ics:")
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    T(c.name + if (abo) " · Abo" else "", size = 15.5f, weight = FontWeight.Medium, maxLines = 1)
+                    T(c.error.ifEmpty { "${c.calendars} Kalender · ${c.lastSyncLabel}" }, size = 12.5f, color = if (c.error.isEmpty()) p.text3 else p.danger, maxLines = 3)
+                }
+                TextButton(onClick = { model.syncCalendarsNow { reload++ } }) { T(if (model.calendarSyncing) "…" else "Abgleichen", size = 14f, color = p.link) }
+                TextButton(onClick = {
+                    scope.launch {
+                        Core.call { it.removeDavConnection(c.id) }.onSuccess { model.toast("${c.name} getrennt") }
+                        model.calendarChanged(); reload++
+                    }
+                }) { T("Trennen", size = 14f, color = p.danger) }
+            }
+            calendars.filter { it.sourceId == c.id }.forEach { CalendarSwitch(it) }
+        }
+        // Google-Konten, die noch nicht verbunden sind
+        for ((a, signedIn) in google) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    T("Google · ${a.label.ifEmpty { a.email }}", size = 15.5f, weight = FontWeight.Medium, maxLines = 1)
+                    T(if (signedIn) "Noch nicht verbunden" else "Erst einmal mit Google anmelden", size = 12.5f, color = p.text3)
+                }
+                TextButton(onClick = {
+                    if (signedIn) model.connectGoogleCalendar(a.id) { reload++ }
+                    else model.browserSignIn(context.applicationContext, de.klug.mail42.core.OAuthProvider.GOOGLE, a.label, a.email) { id -> model.connectGoogleCalendar(id) { reload++ } }
+                }) { T(if (model.oauthWaiting) "Warte …" else if (signedIn) "Verbinden" else "Anmelden", size = 14f, color = p.link, weight = FontWeight.SemiBold) }
+            }
+        }
+        if (model.oauthError.isNotEmpty()) T(model.oauthError, size = 13f, color = p.danger, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+
+        // Neu einbinden
+        var kind by remember { mutableStateOf("") }
+        T("Kalender hinzufügen", size = 15.5f, weight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = 22.dp, bottom = 8.dp))
+        Row(Modifier.padding(horizontal = 16.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill("Link (Abo)", filled = kind == "abo") { kind = if (kind == "abo") "" else "abo" }
+            Pill("iCloud", filled = kind == "icloud") { kind = if (kind == "icloud") "" else "icloud" }
+            Pill("CalDAV-Server", filled = kind == "caldav") { kind = if (kind == "caldav") "" else "caldav" }
+        }
+        if (kind.isNotEmpty()) {
+            var url by remember(kind) { mutableStateOf(if (kind == "icloud") "https://caldav.icloud.com" else "") }
+            var user by remember(kind) { mutableStateOf("") }
+            var pass by remember(kind) { mutableStateOf("") }
+            var name by remember(kind) { mutableStateOf("") }
+            var busy by remember(kind) { mutableStateOf(false) }
+            var error by remember(kind) { mutableStateOf("") }
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                T(when (kind) {
+                    "abo" -> "Link zu einem Kalender (.ics oder webcal://), z. B. Feiertage, Schulferien oder ein geteilter Kalender. Nur zum Ansehen."
+                    "icloud" -> "Apple-ID und ein App-spezifisches Passwort (appleid.apple.com › Anmeldung und Sicherheit › App-spezifische Passwörter)."
+                    else -> "Adresse des Servers (z. B. Nextcloud, Synology, mailbox.org), Benutzername und Passwort."
+                }, size = 12.5f, color = p.text3, modifier = Modifier.padding(bottom = 6.dp))
+                if (kind != "icloud") Labeled(if (kind == "abo") "Link" else "Adresse", url, KeyboardType.Uri) { url = it.trim() }
+                if (kind == "abo") Labeled("Name (freiwillig)", name) { name = it }
+                else {
+                    Labeled(if (kind == "icloud") "Apple-ID" else "Benutzername", user, KeyboardType.Email) { user = it.trim() }
+                    Labeled(if (kind == "icloud") "App-Passwort" else "Passwort", pass, secret = true) { pass = it }
+                }
+                if (error.isNotEmpty()) T(error, size = 13f, color = p.danger, modifier = Modifier.padding(vertical = 4.dp))
+                Pill(if (busy) "Verbinde …" else "Hinzufügen", filled = true, modifier = Modifier.padding(top = 6.dp)) {
+                    if (busy) return@Pill
+                    busy = true; error = ""
+                    scope.launch {
+                        Core.call { e -> if (kind == "abo") e.addCalendarSubscription(url, name) else e.addDavConnection(url, user, pass) }
+                            .onSuccess { c -> model.toast("${c.name}: ${c.calendars} Kalender"); kind = ""; model.calendarChanged(); reload++ }
+                            .onFailure { error = it.message ?: "Hinzufügen ging nicht" }
+                        busy = false
+                    }
+                }
+            }
+        }
+    }
 }

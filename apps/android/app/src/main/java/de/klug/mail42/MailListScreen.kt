@@ -1027,6 +1027,10 @@ fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
                 val item = top.firstOrNull { it.key == key } ?: continue
                 PlaceRow(placeTitle(item), item.unread, accent = key == "all-inboxes", selected = model.mailboxKey == key) { onPick(key) }
             }
+            // Kai 07.12.2026: der Postausgang steht immer hier bei den Ordnern, mit Anzahl, wenn etwas wartet.
+            var waiting by remember { mutableStateOf(0) }
+            LaunchedEffect(open, model.outboxVersion) { waiting = Core.call { it.outbox().size }.getOrDefault(0) }
+            PlaceRow("Postausgang", waiting.toUInt(), accent = true) { onPick("outbox") }
             if (accounts.isNotEmpty()) Caps("Konten", modifier = Modifier.padding(start = 12.dp, top = 20.dp, bottom = 6.dp), color = Color(0xFF77777D))
             for (section in accounts) {
                 val inbox = section.items.firstOrNull { it.icon == SidebarIcon.INBOX } ?: section.items.firstOrNull()
@@ -1113,7 +1117,7 @@ private fun placeTitle(item: SidebarItem): String = when (item.key) {
 
 /** Seltenes aus den allgemeinen Abschnitten: Kategorien, Anhänge, Kontakte … */
 private fun moreItems(model: AppModel): List<SidebarItem> {
-    val skip = setOf("home", "calendar") + MAIN_PLACES
+    val skip = setOf("home", "calendar", "outbox") + MAIN_PLACES
     return model.sidebar.filter { it.accountId == 0L }.flatMap { it.items }.filter { it.key !in skip }
 }
 

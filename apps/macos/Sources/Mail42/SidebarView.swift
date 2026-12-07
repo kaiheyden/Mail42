@@ -890,14 +890,23 @@ struct SidebarWeekRow: View {
     var body: some View {
         let ev = event
         Button { Task { await app.openEvent(ev) } } label: {
-            HStack(spacing: 8) {
-                RoundedRectangle(cornerRadius: 1.5).fill(Color(hex: ev.color)).frame(width: 3, height: 16)
-                Text(ev.allDay ? "ganztägig" : (ev.timeLabel.components(separatedBy: "–").first ?? ev.timeLabel))
-                    .font(Fonts.ui(11.5)).foregroundColor(Color(hex: "#8A8A90")).frame(width: 54, alignment: .leading)
-                Text(ev.title).font(Fonts.ui(12.5)).foregroundColor(Color(hex: "#D8D8DC")).lineLimit(1)
+            // Zeit klein oben, darunter der ganze Titel (bricht um statt abgeschnitten zu werden).
+            HStack(alignment: .top, spacing: 9) {
+                RoundedRectangle(cornerRadius: 1.5).fill(Color(hex: ev.color)).frame(width: 3)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ev.allDay ? "Ganztägig" : ev.timeLabel)
+                        .font(Fonts.ui(11)).foregroundColor(Color(hex: "#8A8A90")).lineLimit(1)
+                    Text(ev.title).font(Fonts.ui(12.5)).foregroundColor(Color(hex: "#D8D8DC"))
+                        .lineLimit(4).fixedSize(horizontal: false, vertical: true)
+                    if !ev.location.isEmpty {
+                        Text(ev.location).font(Fonts.ui(11)).foregroundColor(Color(hex: "#6E6E74"))
+                            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 12).frame(height: 26)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12).padding(.vertical, 5)
             .background(RoundedRectangle(cornerRadius: 7).fill(hover ? Color(hex: "#141416") : Color.clear))
             .contentShape(Rectangle())
         }

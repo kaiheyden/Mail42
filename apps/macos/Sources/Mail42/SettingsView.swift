@@ -433,6 +433,10 @@ struct SettingsView: View {
                     .padding(.top, 4)
                 }
 
+                section("Kalender", p) {
+                    CalendarSourcesSection()
+                }
+
                 if pro {
                 section("Gemeinsame Postfächer", p) {
                     field("Dein Name im Team", p) {
@@ -751,6 +755,7 @@ struct SettingsView: View {
         "KI": ("sparkles", "Anbieter, Big Thought, Postfach-Server"),
         "Stimme von Big Thought": ("waveform", "Vorlesen und Gespräch"),
         "Konten": ("person.crop.circle", "Konten, Logos, Server"),
+        "Kalender": ("calendar", "Google, iCloud, eigener Server, Abos per Link"),
         "Gemeinsame Postfächer": ("person.2", "Dein Name im Team"),
         "Anmeldung über Microsoft und Google": ("key", "Für Konten mit moderner Anmeldung"),
         "Updates": ("arrow.down.circle", "Neue Versionen vom Firmenserver"),

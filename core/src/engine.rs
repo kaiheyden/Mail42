@@ -1150,11 +1150,13 @@ impl MailEngine {
             ));
         }
         // „Geplant“ erscheint nur, solange Mails auf ihren Sendezeitpunkt warten.
-        let planned = crate::outbox::all(&s).iter().filter(|w| !w.undo).count() as u32;
+        let waiting: Vec<_> = crate::outbox::all(&s).into_iter().filter(|w| !w.undo).collect();
+        let planned = waiting.len() as u32;
         if planned > 0 {
             sections[0].items.push(item(
                 "outbox".into(),
-                "Geplant",
+                // Ist etwas beim Senden gescheitert, heißt es deutlich „Postausgang“.
+                if waiting.iter().any(|w| !w.error.is_empty()) { "Postausgang" } else { "Geplant" },
                 SidebarIcon::Scheduled,
                 planned,
                 0,
@@ -1342,6 +1344,7 @@ impl MailEngine {
             "smart:invoices" => "Rechnungen und Belege".into(),
             "smart:newsletters" => "Newsletter".into(),
             "smart:snoozed" => "Zurückgestellt".into(),
+            "outbox" => "Postausgang".into(),
             k => {
                 if let Some(name) = k.strip_prefix("category:") {
                     return name.to_string();
@@ -1392,6 +1395,8 @@ impl MailEngine {
             "smart:invites" => ids_filtered(&s, home::invites(&s)?, search)?,
             "smart:invoices" => ids_filtered(&s, home::invoices(&s)?, search)?,
             "smart:newsletters" => s.list(&MessageFilter::Newsletters, search, LIST_LIMIT)?,
+            // Der Postausgang hat keine Mails aus der Datenbank; die Apps zeigen dafür `outbox()`.
+            "outbox" => vec![],
             k => {
                 if let Some(id) = k.strip_prefix("folder:").and_then(|v| v.parse().ok()) {
                     s.list(&MessageFilter::Folder(id), search, LIST_LIMIT)?
@@ -2662,8 +2667,15 @@ impl MailEngine {
     /// Eine frühere Fassung wird ersetzt. Liefert den Entwurf mit seiner neuen Nummer zurück.
     pub fn save_draft(&self, draft: Draft) -> Result<Draft> {
         let account = self.store().account(draft.account_id)?;
+        // Die Ursprungsmail kann inzwischen weg sein (gelöscht, verschoben, neu abgeglichen). Eine Antwort
+        // darf daran nicht hängen bleiben: Sie geht dann ohne die Verweise auf das Original raus. Nur wenn
+        // Anhänge aus dem Original mitgehen sollen, ist es wirklich nötig.
         let original = if draft.original_id != 0 {
-            Some(self.loaded(draft.original_id)?)
+            match self.loaded(draft.original_id) {
+                Ok(o) => Some(o),
+                Err(_) if draft.attachments.iter().all(|a| a.original_index < 0) => None,
+                Err(e) => return Err(e),
+            }
         } else {
             None
         };
@@ -2852,8 +2864,15 @@ impl MailEngine {
     /// Verschickt den Entwurf. Die Kopie landet in „Gesendet“, die Ursprungsmail gilt als beantwortet.
     pub fn send(&self, draft: Draft) -> Result<SendOutcome> {
         let account = self.store().account(draft.account_id)?;
+        // Die Ursprungsmail kann inzwischen weg sein (gelöscht, verschoben, neu abgeglichen). Eine Antwort
+        // darf daran nicht hängen bleiben: Sie geht dann ohne die Verweise auf das Original raus. Nur wenn
+        // Anhänge aus dem Original mitgehen sollen, ist es wirklich nötig.
         let original = if draft.original_id != 0 {
-            Some(self.loaded(draft.original_id)?)
+            match self.loaded(draft.original_id) {
+                Ok(o) => Some(o),
+                Err(_) if draft.attachments.iter().all(|a| a.original_index < 0) => None,
+                Err(e) => return Err(e),
+            }
         } else {
             None
         };
@@ -3839,6 +3858,17 @@ impl MailEngine {
             .into_iter()
             .find(|c| c.id == id)
             .ok_or_else(|| Mail42Error::NotFound("Die Verbindung wurde nicht gespeichert.".into()))
+    }
+
+    /// Abonniert einen Kalender per Link (ICS oder webcal://), z. B. Feiertage oder einen geteilten
+    /// Kalender. Nur zum Ansehen; wird mit den anderen Verbindungen abgeglichen.
+    pub fn add_calendar_subscription(&self, url: String, name: String) -> Result<DavConnection> {
+        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
+        let id = crate::dav::add_subscription(&self.store, &url, &name)?;
+        crate::dav::connections(&self.store())?
+            .into_iter()
+            .find(|c| c.id == id)
+            .ok_or_else(|| Mail42Error::NotFound("Das Abo wurde nicht gespeichert.".into()))
     }
 
     /// Trennt die Verbindung. Ihre Kalender und Adressbücher verschwinden aus Mail42, auf dem Server bleibt alles.

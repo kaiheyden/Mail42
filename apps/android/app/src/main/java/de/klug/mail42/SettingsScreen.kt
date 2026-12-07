@@ -421,33 +421,14 @@ fun AddAccountScreen(model: AppModel) {
     var guessedFor by remember { mutableStateOf("") }
     // Moderne Anmeldung, wenn die Adresse zu Microsoft oder Google gehört und die IT sie eingerichtet hat.
     var provider by remember { mutableStateOf<de.klug.mail42.core.OAuthProvider?>(null) }
-    var waiting by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(email) {
         provider = if (email.contains('@')) Core.call { it.oauthProviderFor(email.trim()) }.getOrNull() else null
     }
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        onDispose { if (waiting) runCatching { Core.e.oauthCancel() } }
-    }
+    // Die Anmeldung wartet im Modell weiter, auch während der Browser vorne ist (kein Abbruch beim Verlassen).
+    val waiting = model.oauthWaiting
     fun signIn(pv: de.klug.mail42.core.OAuthProvider) {
-        if (waiting) return
-        error = ""
-        scope.launch {
-            Core.call { it.oauthBegin(pv, email.trim()) }.onSuccess { url ->
-                waiting = true
-                runCatching {
-                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-                }.onFailure { waiting = false; error = "Kein Browser gefunden." ; return@onSuccess }
-                // Wartet, bis die Anmeldung im Browser fertig ist; die Seite meldet sich danach bei Mail42.
-                val result = Core.call { it.oauthFinish(name.trim(), email.trim()) }
-                waiting = false
-                result.onSuccess {
-                    // Zurück in die App holen, falls der Browser noch vorne ist.
-                    context.startActivity(android.content.Intent(context, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
-                    model.accountAdded()
-                }.onFailure { error = it.message ?: "Anmeldung fehlgeschlagen" }
-            }.onFailure { error = it.message ?: "Anmeldung ging nicht" }
-        }
+        model.browserSignIn(context.applicationContext, pv, name, email) { model.accountAdded() }
     }
 
     suspend fun guess() {
@@ -484,13 +465,10 @@ fun AddAccountScreen(model: AppModel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Pill(if (waiting) "Warte auf die Anmeldung …" else label, filled = true) { signIn(pv) }
                     if (waiting) {
-                        T("Abbrechen", size = 14f, color = p.link, modifier = Modifier.padding(start = 14.dp).clickable {
-                            runCatching { Core.e.oauthCancel() }
-                            waiting = false
-                        })
+                        T("Abbrechen", size = 14f, color = p.link, modifier = Modifier.padding(start = 14.dp).clickable { model.cancelBrowserSignIn() })
                     }
                 }
-                if (error.isNotEmpty()) T(error, size = 14f, color = p.danger, modifier = Modifier.padding(top = 10.dp))
+                if (model.oauthError.isNotEmpty()) T(model.oauthError, size = 14f, color = p.danger, modifier = Modifier.padding(top = 10.dp))
                 T(
                     "Lieber mit Passwort (z. B. App-Passwort)", size = 14f, color = p.link,
                     modifier = Modifier.padding(vertical = 14.dp).clickable { expert = true },

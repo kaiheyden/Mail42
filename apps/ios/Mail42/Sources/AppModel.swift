@@ -77,17 +77,17 @@ final class AppModel: ObservableObject {
     /// Anbieterzeichen je Konto ("google", "microsoft", "strato", "klug" oder leer), aus dem Kern.
     @Published private(set) var brands: [Int64: String] = [:]
 
-    @Published private(set) var mailboxKey = "all-inboxes"
+    @Published private(set) var mailboxKey = "all-inboxes" { didSet { rowsCache = nil } }
     @Published private(set) var mailboxTitle = "Eingang"
-    @Published private(set) var allRows: [MessageRow] = []
-    /// Kai: Wer in den Posteingang kommt, landet immer auf „Alle“.
-    @Published var filter: ListFilter = .everything
-    @Published var chip: String?
+    @Published private(set) var allRows: [MessageRow] = [] { didSet { rowsCache = nil } }
+    /// Wie Outlook (Kai 06.12.2026): zwei Reiter Fokus und Sonstige, man landet immer auf Fokus.
+    @Published var filter: ListFilter = .focus { didSet { rowsCache = nil } }
+    @Published var chip: String? { didSet { rowsCache = nil } }
     @Published private(set) var chips: [ListChip] = []
     @Published private(set) var search = ""
     @Published private(set) var loadingList = false
     /// Zeilen, die gerade gelöscht oder verschoben wurden und bis zur Bestätigung durch den Kern verschwinden.
-    @Published private(set) var hidden: Set<Int64> = []
+    @Published private(set) var hidden: Set<Int64> = [] { didSet { rowsCache = nil } }
     @Published var selection: Set<Int64> = []
     @Published var marking = false
     var selecting: Bool { marking || !selection.isEmpty }
@@ -121,10 +121,29 @@ final class AppModel: ObservableObject {
 
     // ---------------------------------------------------------------- Ableitungen
 
-    var otherCount: Int { allRows.filter { $0.bulk && !hidden.contains($0.id) }.count }
+    var otherCount: Int {
+        if rowsCache == nil { otherCache = nil }
+        if let o = otherCache { return o }
+        let o = allRows.filter { $0.bulk && !hidden.contains($0.id) }.count
+        otherCache = o
+        return o
+    }
 
     /// Die sichtbaren Zeilen (Filter, Chip, ausgeblendete, Angeheftete oben).
+    /// Einmal berechnet und gemerkt, bis sich Ordner, Filter oder ausgeblendete Zeilen ändern. Vorher lief
+    /// das Filtern und Sortieren von bis zu 5000 Mails bei jedem Zugriff, auch mitten im Scrollen (Ruckeln).
+    private var rowsCache: [MessageRow]?
+    private var otherCache: Int?
+
     var rows: [MessageRow] {
+        if let c = rowsCache { return c }
+        let r = computeRows()
+        rowsCache = r
+        return r
+    }
+
+    private func computeRows() -> [MessageRow] {
+        Self.weekContext = Self.WeekContext()
         let other = otherCount
         let chosen = chip
         let f: ListFilter = chosen != nil ? .everything : (other == 0 && filter == .other ? .focus : filter)
@@ -160,12 +179,29 @@ final class AppModel: ObservableObject {
     }
 
     /// „W:2026-48|Diese Woche“: Schlüssel der Woche (ISO) und die leise Überschrift dazu.
+    /// Kalender, Formatierer und der laufende Montag nur einmal je Berechnung (nicht je Zeile).
+    struct WeekContext {
+        let cal: Calendar
+        let thisMonday: Date
+        let format: DateFormatter
+        var cache: [Date: String] = [:]
+        init() {
+            var c = Calendar(identifier: .iso8601)
+            c.timeZone = .current
+            cal = c
+            thisMonday = c.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+            let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = "d. MMM"
+            format = f
+        }
+    }
+    static var weekContext = WeekContext()
+
     static func weekSection(_ ts: Int64) -> String {
-        var cal = Calendar(identifier: .iso8601)
-        cal.timeZone = .current
+        let cal = weekContext.cal
         let date = Date(timeIntervalSince1970: TimeInterval(ts))
         let monday = cal.dateInterval(of: .weekOfYear, for: date)?.start ?? date
-        let thisMonday = cal.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+        if let hit = weekContext.cache[monday] { return hit }
+        let thisMonday = weekContext.thisMonday
         let week = cal.component(.weekOfYear, from: date)
         let key = "\(cal.component(.yearForWeekOfYear, from: date))-\(week)"
         let ago = cal.dateComponents([.weekOfYear], from: monday, to: thisMonday).weekOfYear ?? 0
@@ -174,17 +210,19 @@ final class AppModel: ObservableObject {
         else if ago == 1 { label = "Letzte Woche" }
         else {
             let sunday = cal.date(byAdding: .day, value: 6, to: monday) ?? monday
-            let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = "d. MMM"
+            let f = weekContext.format
             let sameMonth = cal.component(.month, from: monday) == cal.component(.month, from: sunday)
             let from = sameMonth ? "\(cal.component(.day, from: monday))." : f.string(from: monday)
             let year = cal.component(.year, from: monday)
             label = "KW \(week) · \(from)–\(f.string(from: sunday))" + (year != cal.component(.year, from: Date()) ? " \(year)" : "")
         }
-        return "W:\(key)|\(label)"
+        let result = "W:\(key)|\(label)"
+        weekContext.cache[monday] = result
+        return result
     }
 
     /// Mailliste nach Wochen gruppieren (UiState „week_groups“, Standard an).
-    @Published private(set) var weekGroups = true
+    @Published private(set) var weekGroups = true { didSet { rowsCache = nil } }
     /// Eingeklappte Wochen (Schlüssel wie „2026-47“), gemerkt in UiState „weeks_closed“.
     @Published private(set) var closedWeeks: [String] = []
 
@@ -311,6 +349,7 @@ final class AppModel: ObservableObject {
             closedWeeks = e.uiState(key: "weeks_closed").split(separator: ",").map(String.init).filter { !$0.isEmpty }
             aiList = e.uiState(key: "ai_list") != "0"
             aiTidy = e.uiState(key: "ai_tidy") != "0"
+            settingsDark = e.uiState(key: "settings_dark") == "1"
             await reloadSettings()
             await refreshNow()
             let first: Screen = accounts.isEmpty ? .welcome : ((settings?.startOnHome ?? true) ? .home : .mail)
@@ -346,7 +385,7 @@ final class AppModel: ObservableObject {
             stack.append(.mail)
             loadAiLines()
             if view == "aufbereitet", rows.count > 1 { stack.append(.reader(rows[1].id)) }
-        case "settings": stack.append(.settings)
+        case "settings", "settings-look": stack.append(.settings)
         case "bigthought":
             BigThoughtModel.shared.showExample()
             stack.append(.bigThought)
@@ -389,10 +428,10 @@ final class AppModel: ObservableObject {
         guard AppCore.engine != nil else { return }
         let engine = AppCore.engine!
         let bg = UIApplication.shared.beginBackgroundTask(withName: "Mail42 Änderungen", expirationHandler: nil)
-        Task.detached {
+        DispatchQueue.global(qos: .utility).async {
             engine.stopWaiting()
             _ = engine.flushChanges()
-            await MainActor.run { UIApplication.shared.endBackgroundTask(bg) }
+            DispatchQueue.main.async { UIApplication.shared.endBackgroundTask(bg) }
         }
     }
 
@@ -431,7 +470,7 @@ final class AppModel: ObservableObject {
 
     func go(_ s: Screen) {
         if s == .mail, screen == .mail { return }
-        if s == .mail { filter = .everything; chip = nil }
+        if s == .mail { filter = .focus; chip = nil }
         withAnimation(Motion.spec) { stack.append(s) }
     }
 
@@ -472,7 +511,7 @@ final class AppModel: ObservableObject {
 
     func openMailbox(_ key: String) {
         endSelection()
-        filter = .everything
+        filter = .focus
         chip = nil
         search = ""
         mailboxKey = key
@@ -846,6 +885,14 @@ final class AppModel: ObservableObject {
         Task { await AppCore.quiet("Wischen") { try $0.setUiState(key: left ? "swipe_left" : "swipe_right", value: action) } }
     }
 
+    /// Einstellungen immer dunkel, wie die Startseite (Kai, 06.12.2026); UiState „settings_dark“.
+    @Published private(set) var settingsDark = false
+
+    func changeSettingsDark(_ on: Bool) {
+        settingsDark = on
+        Task { await AppCore.quiet("Aussehen") { try $0.setUiState(key: "settings_dark", value: on ? "1" : "0") } }
+    }
+
     func changeAiAuto(_ on: Bool) {
         aiAuto = on
         Task { await AppCore.quiet("KI") { try $0.setUiState(key: "ai_auto", value: on ? "1" : "0") } }
@@ -874,6 +921,34 @@ final class AppModel: ObservableObject {
             do {
                 var d = try await AppCore.run { try $0.newDraft(accountId: accountId) }
                 if !to.isEmpty { d.to = to }
+                go(.compose(DraftBox(d)))
+            } catch { show(error.text) }
+        }
+    }
+
+    /// Wohin „Fehler melden“ schreibt (auf dem Gerät gemerkt, nicht im Code: das Repo ist öffentlich).
+    var bugAddress: String { AppCore.engine?.uiState(key: "bug_address") ?? "" }
+
+    func changeBugAddress(_ a: String) {
+        let v = a.trimmingCharacters(in: .whitespaces)
+        Task { await AppCore.quiet("Fehler melden") { try $0.setUiState(key: "bug_address", value: v) } }
+    }
+
+    /// Mail an den Entwickler mit Version, Gerät und den letzten Zeilen des Protokolls.
+    func reportBug(to address: String) {
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        var sys = utsname(); uname(&sys)
+        let model = withUnsafeBytes(of: &sys.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        let info = "Mail42 \(v) (\(b)) · iOS \(UIDevice.current.systemVersion) · \(model) · Schrift \(UIApplication.shared.preferredContentSizeCategory.rawValue)"
+        let log = Log.tail(lines: 40)
+        Task {
+            guard let accountId = accounts.first?.id else { show("Bitte zuerst ein Konto hinzufügen"); return }
+            do {
+                var d = try await AppCore.run { try $0.newDraft(accountId: accountId) }
+                d.to = address
+                d.subject = "Mail42 Fehler (iPhone): "
+                d.body = "Was ist passiert?\n\n\nWas hast du davor gemacht?\n\n\n---\n\(info)\n\nProtokoll:\n\(log)\n" + d.body
                 go(.compose(DraftBox(d)))
             } catch { show(error.text) }
         }

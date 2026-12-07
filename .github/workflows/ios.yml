@@ -98,7 +98,7 @@ jobs:
           import json,sys
           d=json.load(sys.stdin)["devices"]
           c=[x for r,l in d.items() if "iOS" in r for x in l if x["name"].startswith("iPhone")]
-          pref=[x for x in c if x["name"] in ("iPhone 16 Pro","iPhone 16","iPhone 15 Pro")]
+          pref=[x for n in ("iPhone 17 Pro Max","iPhone 16 Pro Max","iPhone 16 Pro") for x in c if x["name"]==n]
           print((pref or c)[0]["udid"])')
           echo "Simulator: $dev"
           xcrun simctl boot "$dev"
@@ -133,6 +133,14 @@ jobs:
           shot willkommen 6 --view=welcome --theme=dark --no-intro
           shot big-thought 7 --view=bigthought --theme=dark --no-intro
           shot intro 7 --view=intro --theme=dark
+          shot aussehen 6 --view=settings-look --theme=dark --no-intro
+          # Große Schrift (Bedienungshilfen): Mail42 soll trotzdem sauber aussehen.
+          xcrun simctl ui "$dev" content_size accessibility-large || true
+          shot gross-liste 6 --view=list --theme=dark --no-intro
+          shot gross-einstellungen 6 --view=settings --theme=dark --no-intro
+          shot gross-schreiben 6 --view=compose --theme=light --no-intro
+          shot gross-intro 7 --view=intro --theme=dark
+          xcrun simctl ui "$dev" content_size large || true
           cat "$data/Library/Application Support/Mail42/mail42.log" 2>/dev/null | tail -40 || true
           ls -la screenshots
           # Verkleinert ins Protokoll (für die automatische Sichtprüfung).

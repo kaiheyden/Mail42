@@ -63,36 +63,39 @@ struct ComposeView: View {
                 .disabled(to.trimmingCharacters(in: .whitespaces).isEmpty)
                 .accessibilityLabel("Senden")
             }
+            .background(p.page)
+            .zIndex(1)
             Rectangle().fill(p.separator).frame(height: 0.5)
-            ScrollView {
-                VStack(spacing: 0) {
-                    field("An", $to, .to) {
-                        if !showCc {
-                            Button("Cc/Bcc") { withAnimation(Motion.spec) { showCc = true } }
-                                .font(Fonts.ui(13)).foregroundColor(p.text3)
-                        }
+            // Kein ScrollView um das Textfeld: das verschachtelte Scrollen schob auf dem iPhone den Text unter
+            // die Knöpfe oben. Jetzt stehen die Felder fest, das Textfeld nimmt den Rest und scrollt selbst.
+            VStack(spacing: 0) {
+                field("An", $to, .to) {
+                    if !showCc {
+                        Button("Cc/Bcc") { withAnimation(Motion.spec) { showCc = true } }
+                            .font(Fonts.ui(13)).foregroundColor(p.text3)
                     }
-                    suggestionList(.to)
-                    if showCc {
-                        field("Cc", $cc, .cc) { EmptyView() }
-                        suggestionList(.cc)
-                        field("Bcc", $bcc, .bcc) { EmptyView() }
-                        suggestionList(.bcc)
-                    }
-                    field("Betreff", $subject, .subject) { EmptyView() }
-                    if !attachments.isEmpty { attachmentRow }
-                    TextEditor(text: $text)
-                        .font(Fonts.ui(16))
-                        .foregroundColor(p.text)
-                        .scrollContentBackground(.hidden)
-                        .focused($focused, equals: .body)
-                        .frame(minHeight: 260)
-                        .padding(.horizontal, 12)
-                        .padding(.top, 6)
-                    if !box.draft.historyText.isEmpty { history }
                 }
+                suggestionList(.to)
+                if showCc {
+                    field("Cc", $cc, .cc) { EmptyView() }
+                    suggestionList(.cc)
+                    field("Bcc", $bcc, .bcc) { EmptyView() }
+                    suggestionList(.bcc)
+                }
+                field("Betreff", $subject, .subject) { EmptyView() }
+                if !attachments.isEmpty { attachmentRow }
+                TextEditor(text: $text)
+                    .font(Fonts.ui(16))
+                    .foregroundColor(p.text)
+                    .scrollContentBackground(.hidden)
+                    .focused($focused, equals: .body)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.horizontal, 12)
+                    .padding(.top, 6)
+                if !box.draft.historyText.isEmpty { history }
             }
-            .scrollDismissesKeyboard(.interactively)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .clipped()
         }
         .background(p.page.ignoresSafeArea())
         .swipeBack(close)
@@ -170,24 +173,32 @@ struct ComposeView: View {
         }
     }
 
+    /// Der Verlauf steht unten als schmale Zeile; Antippen zeigt ihn in einem eigenen Blatt.
     private var history: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button { withAnimation(Motion.spec) { showHistory.toggle() } } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: showHistory ? "chevron.down" : "chevron.right").font(.system(size: 11, weight: .semibold))
-                    Text(box.draft.historyLabel.isEmpty ? "Verlauf" : box.draft.historyLabel).font(Fonts.ui(13))
-                }
-                .foregroundColor(p.text3)
+        Button { showHistory = true } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "text.quote").font(.system(size: 12))
+                Text(box.draft.historyLabel.isEmpty ? "Verlauf anzeigen" : box.draft.historyLabel).font(Fonts.ui(13)).lineLimit(1)
+                Spacer()
+                Image(systemName: "chevron.up").font(.system(size: 11, weight: .semibold))
             }
-            if showHistory {
-                Text(box.draft.historyText)
-                    .font(Fonts.ui(13.5)).foregroundColor(p.text2)
-                    .padding(.leading, 10)
-                    .overlay(Rectangle().fill(p.separator).frame(width: 2), alignment: .leading)
-            }
+            .foregroundColor(p.text3)
+            .padding(.horizontal, 16).frame(height: 40)
+            .background(p.surface.opacity(0.6))
         }
-        .padding(.horizontal, 16).padding(.vertical, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .buttonStyle(.plain)
+        .sheet(isPresented: $showHistory) {
+            ScrollView {
+                Text(box.draft.historyText)
+                    .font(Fonts.ui(14)).foregroundColor(p.text2)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(20)
+            }
+            .background(p.card.ignoresSafeArea())
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
     }
 
     // ---------------------------------------------------------------- Ablauf

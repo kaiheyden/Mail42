@@ -36,7 +36,14 @@ struct HomeView: View {
                             T(home.note, size: 11.5, color: p.text3).padding(.top, 18).padding(.bottom, 24)
                         }
                     }
-                    Spacer(minLength: 24)
+                    // Kai 07.12.2026: die 42 sitzt ganz unten als Abschluss, wie ein Copyright-Zeichen.
+                    HStack(spacing: 8) {
+                        OrbitLogo(active: model.syncing, size: 22, color: p.text3) {}
+                        T("Mail42", size: 12.5, color: p.text3)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 28).padding(.bottom, 8)
+                    Spacer(minLength: 16)
                 }
                 .padding(.horizontal, 16)
             }

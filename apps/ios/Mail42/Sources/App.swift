@@ -61,7 +61,7 @@ struct RootView: View {
     }
 
     var body: some View {
-        let p = dark ? model.paletteDark : model.palette
+        let p = dark || (model.screen == .settings && model.settingsDark) ? model.paletteDark : model.palette
         ZStack(alignment: .bottom) {
             p.background.ignoresSafeArea()
             if !model.startError.isEmpty {
@@ -87,6 +87,10 @@ struct RootView: View {
         }
         .environment(\.palette, p)
         .environment(\.playful, model.playful)
+        // Schlichte Knöpfe überall: sonst zeichnet „Tastenformen“ (Bedienungshilfen) Unterstriche und
+        // Flächen in die eigenen Leisten. Schriftgrößen regelt Mail42 selbst (Einstellungen › Aussehen).
+        .buttonStyle(.plain)
+        .dynamicTypeSize(.large)
         .preferredColorScheme(model.settings?.themeMode == .system || model.settings == nil ? nil : (dark ? .dark : .light))
         .onChange(of: dark) { d in model.readerDark = d }
         .onChange(of: lightStatusBar(p)) { RootHost.light = $0 }

@@ -22,7 +22,7 @@ struct ReaderView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            topBar
+            topBar.background(p.background).zIndex(1)
             ScrollView {
                 if let d = detail {
                     VStack(alignment: .leading, spacing: 0) {
@@ -45,6 +45,7 @@ struct ReaderView: View {
                     ProgressView().padding(.top, 80).frame(maxWidth: .infinity)
                 }
             }
+            .clipped()
             bottomBar
         }
         .background(p.background.ignoresSafeArea())

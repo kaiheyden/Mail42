@@ -31,7 +31,7 @@ struct SettingsView: View {
             case .accounts: return "Postfächer hinzufügen und entfernen"
             case .signature: return "Text unter jeder neuen Mail"
             case .ai: return "Claude oder eigene KI, Vorschläge"
-            case .about: return "Version und Datenschutz"
+            case .about: return "Version, Fehler melden"
             }
         }
     }
@@ -54,6 +54,7 @@ struct SettingsView: View {
             }
         }
         .background(p.page.ignoresSafeArea())
+        .onAppear { if app.options.view == "settings-look" && section == nil { section = .look } }
         .swipeBack { if section != nil { withAnimation(Motion.spec) { section = nil } } else { app.back() } }
     }
 
@@ -163,6 +164,9 @@ private struct LookSettings: View {
             SettingsGroup(title: "Darstellung") {
                 SettingsChoice(title: "Farbschema", options: [("System", ThemeMode.system), ("Hell", .light), ("Dunkel", .dark)],
                                value: s.themeMode) { v in var n = s; n.themeMode = v; app.saveSettings(n) }
+                Divide()
+                SettingsToggle(title: "Einstellungen immer dunkel", note: "Wie die Übersicht",
+                               isOn: app.settingsDark) { app.changeSettingsDark($0) }
                 Divide()
                 SettingsChoice(title: "Schriftgröße", options: [("Klein", FontScale.small), ("Normal", .medium), ("Groß", .large)],
                                value: s.fontScale) { v in var n = s; n.fontScale = v; app.saveSettings(n) }
@@ -279,6 +283,14 @@ private struct AiSettings: View {
     @State private var localKey = ""
     @State private var consent = false
     @State private var busy = false
+    @State private var cloudKey = ""
+    @State private var cloudModel = ""
+    @State private var models: [String] = []
+
+    private func isCloud(_ p: AiProvider) -> Bool { p == .openAi || p == .gemini }
+    private func name(_ p: AiProvider) -> String {
+        switch p { case .claude: return "Claude"; case .openAi: return "OpenAI"; case .gemini: return "Gemini"; default: return "Eigene KI" }
+    }
 
     var body: some View {
         if let s = app.settings {
@@ -290,10 +302,13 @@ private struct AiSettings: View {
                 }
                 if s.aiEnabled {
                     Divide()
-                    SettingsChoice(title: "Anbieter", options: [("Eigene KI", AiProvider.local), ("Claude", .claude)],
+                    SettingsChoice(title: "Anbieter", options: [("Claude", AiProvider.claude), ("OpenAI", .openAi), ("Gemini", .gemini), ("Eigene KI", .local)],
                                    value: s.aiProvider) { v in
                         if v == .claude { consent = true }
                         var n = s; n.aiProvider = v; app.saveSettings(n)
+                        cloudKey = ""; models = []
+                        cloudModel = v == .gemini ? (setup?.geminiModel ?? "") : (setup?.openaiModel ?? "")
+                        if isCloud(v) { loadModels(v) }
                     }
                     Divide()
                     SettingsToggle(title: "KI liest von selbst mit", note: "„Worum geht's“ und Antwortbausteine ohne Tipp",
@@ -310,12 +325,31 @@ private struct AiSettings: View {
                 }
             }
             if s.aiEnabled {
-                SettingsGroup(title: s.aiProvider == .claude ? "Claude" : "Eigene KI") {
+                SettingsGroup(title: name(s.aiProvider)) {
                     VStack(alignment: .leading, spacing: 10) {
                         if s.aiProvider == .claude {
                             T(setup?.hasClaudeKey == true ? "Schlüssel ist hinterlegt." : "Noch kein Schlüssel hinterlegt.",
                               size: 13, color: p.text3)
                             SecureField("Claude-API-Schlüssel", text: $claudeKey).textFieldStyle(.roundedBorder)
+                        } else if isCloud(s.aiProvider) {
+                            let has = s.aiProvider == .openAi ? setup?.hasOpenaiKey == true : setup?.hasGeminiKey == true
+                            T(has ? "Schlüssel ist hinterlegt (neu eintragen zum Ändern)." : "Noch kein Schlüssel hinterlegt.", size: 13, color: p.text3)
+                            SecureField("\(name(s.aiProvider))-Schlüssel", text: $cloudKey).textFieldStyle(.roundedBorder)
+                            T(s.aiProvider == .openAi ? "Den Schlüssel gibt es auf platform.openai.com unter „API keys“."
+                                                      : "Den Schlüssel gibt es auf aistudio.google.com unter „Get API key“.", size: 12.5, color: p.text3)
+                            if models.isEmpty {
+                                T("Modell: " + (cloudModel.isEmpty ? "nach dem Speichern wählbar" : cloudModel), size: 14)
+                            } else {
+                                Menu {
+                                    ForEach(models, id: \.self) { m in Button(m) { pickModel(s.aiProvider, m) } }
+                                } label: {
+                                    HStack {
+                                        T("Modell", size: 14, color: p.text2)
+                                        Spacer()
+                                        T(cloudModel.isEmpty ? "wählen" : cloudModel, size: 14, color: p.link, lines: 1)
+                                    }
+                                }
+                            }
                         } else {
                             TextField("Adresse, z. B. http://ki.firma.local:11434/v1", text: $localUrl)
                                 .textFieldStyle(.roundedBorder).keyboardType(.URL).textInputAutocapitalization(.never)
@@ -350,10 +384,42 @@ private struct AiSettings: View {
             setup = await AppCore.quiet("KI") { $0.aiSetup() }
             localUrl = setup?.localUrl ?? ""
             localModel = setup?.localModel ?? ""
+            if let pr = app.settings?.aiProvider, isCloud(pr) {
+                cloudModel = pr == .gemini ? (setup?.geminiModel ?? "") : (setup?.openaiModel ?? "")
+                if pr == .openAi ? setup?.hasOpenaiKey == true : setup?.hasGeminiKey == true { loadModels(pr) }
+            }
+        }
+    }
+
+    private func loadModels(_ provider: AiProvider) {
+        Task { models = (await AppCore.quiet("Modelle") { try $0.aiModels(provider: provider) }) ?? [] }
+    }
+
+    private func pickModel(_ provider: AiProvider, _ m: String) {
+        cloudModel = m
+        Task {
+            do {
+                setup = try await AppCore.run { try $0.setAiCloud(provider: provider, model: m, key: "") }
+                app.show(setup?.ready == true ? "KI ist bereit" : (setup?.hint ?? "Gespeichert"))
+            } catch { app.show(error.text) }
         }
     }
 
     private func save() {
+        if let provider = app.settings?.aiProvider, isCloud(provider) {
+            busy = true
+            let (m, k) = (cloudModel, cloudKey)
+            Task {
+                do {
+                    setup = try await AppCore.run { try $0.setAiCloud(provider: provider, model: m, key: k) }
+                    cloudKey = ""
+                    app.show(setup?.ready == true ? "KI ist bereit" : (m.isEmpty ? "Schlüssel gespeichert. Jetzt ein Modell wählen." : "Gespeichert"))
+                    loadModels(provider)
+                } catch { app.show(error.text) }
+                busy = false
+            }
+            return
+        }
         busy = true
         let (u, m, lk, ck) = (localUrl, localModel, localKey, claudeKey)
         Task {
@@ -369,6 +435,9 @@ private struct AiSettings: View {
 
 private struct AboutSettings: View {
     @Environment(\.palette) private var p
+    @EnvironmentObject private var app: AppModel
+    @State private var asking = false
+    @State private var address = ""
     private var version: String {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
@@ -384,6 +453,33 @@ private struct AboutSettings: View {
                   size: 12.5, color: p.text3)
             }
             .padding(16)
+        }
+        SettingsGroup(title: "Hilfe") {
+            Button {
+                let a = app.bugAddress
+                if a.contains("@") { app.reportBug(to: a) } else { address = ""; asking = true }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "ladybug").font(.system(size: 17)).foregroundColor(p.link).frame(width: 24)
+                    VStack(alignment: .leading, spacing: 2) {
+                        T("Fehler melden", size: 15)
+                        T("Öffnet eine Mail mit Version, Gerät und Protokoll", size: 12.5, color: p.text3)
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .contentShape(Rectangle())
+            }
+        }
+        .alert("Fehler melden", isPresented: $asking) {
+            TextField("Adresse", text: $address)
+                .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+            Button("Weiter") {
+                if address.contains("@") { app.changeBugAddress(address); app.reportBug(to: address) }
+            }
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("An welche Adresse sollen Fehlerberichte gehen? Mail42 merkt sie sich auf diesem iPhone.")
         }
     }
 }

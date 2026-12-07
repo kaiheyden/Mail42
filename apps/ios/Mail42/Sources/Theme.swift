@@ -142,15 +142,15 @@ enum Fonts {
 
     static func ui(_ size: CGFloat, _ weight: Font.Weight = .regular, exact: Bool = false) -> Font {
         let s = (exact ? size : snap(size)) * scale
-        return has("Inter") ? .custom("Inter", size: s).weight(weight) : .system(size: s, weight: weight)
+        return has("Inter") ? .custom("Inter", fixedSize: s).weight(weight) : .system(size: s, weight: weight)
     }
 
     static func wordmark(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        has("Jost") ? .custom("Jost", size: size).weight(weight) : .system(size: size, weight: weight)
+        has("Jost") ? .custom("Jost", fixedSize: size).weight(weight) : .system(size: size, weight: weight)
     }
 
     static func grotesk(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        has("Space Grotesk") ? .custom("Space Grotesk", size: size).weight(weight) : .system(size: size, weight: weight, design: .rounded)
+        has("Space Grotesk") ? .custom("Space Grotesk", fixedSize: size).weight(weight) : .system(size: size, weight: weight, design: .rounded)
     }
 }
 

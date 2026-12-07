@@ -56,8 +56,16 @@ enum AppCore {
     /// Arbeit im Hintergrund erledigen und das Ergebnis zurückgeben.
     static func run<T>(_ work: @escaping (MailEngine) throws -> T) async throws -> T {
         let engine = self.engine!
-        return try await Task.detached(priority: .userInitiated) { try work(engine) }.value
+        // Eigene GCD-Warteschlange statt Task.detached: Kernaufrufe blockieren (Netz, IDLE bis 25 Minuten).
+        // Im kooperativen Swift-Thread-Pool legen ein paar davon alle Threads lahm, dann hängt die App.
+        return try await withCheckedThrowingContinuation { cont in
+            workQueue.async {
+                do { cont.resume(returning: try work(engine)) } catch { cont.resume(throwing: error) }
+            }
+        }
     }
+
+    private static let workQueue = DispatchQueue(label: "mail42.core", qos: .userInitiated, attributes: .concurrent)
 
     /// Wie `run`, aber Fehler landen nur im Protokoll.
     @discardableResult
@@ -73,6 +81,13 @@ enum AppCore {
 
 enum Log {
     private static let queue = DispatchQueue(label: "mail42.log")
+
+    /// Die letzten Zeilen des Protokolls (für „Fehler melden“).
+    static func tail(lines: Int) -> String {
+        let path = (AppCore.dataDir as NSString).appendingPathComponent("mail42.log")
+        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return "(leer)" }
+        return text.split(separator: "\n").suffix(lines).joined(separator: "\n")
+    }
 
     static func write(_ text: String) {
         let line = "\(Date()) \(text)\n"

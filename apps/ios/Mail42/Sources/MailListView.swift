@@ -9,6 +9,8 @@ struct MailListView: View {
     @State private var drawer = false
     @State private var accountSheet = false
     @State private var moving: [Int64]?
+    @State private var searching = false
+    @FocusState private var searchFocus: Bool
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -57,27 +59,34 @@ struct MailListView: View {
 
     // ---------- Kopf ----------
 
-    /// Schmaler schwarzer Streifen mit dezenten Zeichen; Antippen öffnet „Konto wählen“.
+    /// Schmaler schwarzer Streifen (Kai 07.12.2026): das Zeichen links öffnet die Ordner, der Name daneben
+    /// wechselt das Konto, rechts das Haus zur Übersicht.
     private var listBar: some View {
         let account = model.currentAccount
         let primary = (account?.label ?? "Alle Konten").uppercased()
         return HStack(spacing: 0) {
-            ProviderMark(account: account, size: 20)
-            Text(primary).font(Fonts.ui(11, .medium)).tracking(2).foregroundColor(.white.opacity(0.55)).lineLimit(1)
-                .padding(.leading, 10)
-            Spacer(minLength: 8)
-            OrbitLogo(active: model.syncing, size: 22, color: .white) {}
-            Button { model.goHome() } label: {
-                Image(systemName: "house").font(.system(size: 16)).foregroundColor(.white.opacity(0.85))
-                    .frame(width: 40, height: 34)
+            Button { withAnimation(Motion.spec) { drawer = true } } label: {
+                ProviderMark(account: account, size: 26).frame(width: 44, height: 44)
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Ordner")
+            Button { withAnimation(Motion.spec) { accountSheet = true } } label: {
+                Text(primary).font(Fonts.ui(11, .medium)).tracking(2).foregroundColor(.white.opacity(0.55)).lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .padding(.leading, 8)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Konto wählen")
+            Button { model.goHome() } label: {
+                Image(systemName: "house").font(.system(size: 20)).foregroundColor(.white.opacity(0.85))
+                    .frame(width: 48, height: 44)
+            }
+            .buttonStyle(.plain)
             .accessibilityLabel("Übersicht")
-            .padding(.leading, 4)
         }
-        .padding(.leading, 14).padding(.trailing, 4)
-        .frame(height: 34)
-        .contentShape(Rectangle())
-        .onTapGesture { withAnimation(Motion.spec) { accountSheet = true } }
+        .padding(.leading, 6).padding(.trailing, 4)
+        .frame(height: 46)
     }
 
     private var selectionBar: some View {
@@ -213,70 +222,81 @@ struct MailListView: View {
         }
     }
 
-    /// Bedienleiste über der Liste: Ordner, Auswählen, Suche und Filter. Sie scrollt mit weg.
+    /// Bedienleiste über der Liste (Vorbild Outlook, Kai 06./07.12.2026): ruhig, ohne Kästen. Oben nur die
+    /// blaue Lupe; erst nach dem Tippen erscheint eine schlichte Eingabezeile. Darunter Fokus / Sonstige.
     private var controls: some View {
         let unread = model.rows.filter(\.unread).count
+        let open = searching || !model.search.isEmpty
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
-                T(model.syncing ? "Deep Thought holt Mails ab …" : "\(model.mailboxTitle) · " + (unread > 0 ? "\(unread) ungelesen" : "\(model.rows.count) Mails"),
-                  size: 13.5, color: p.text2, lines: 1)
-                Spacer(minLength: 4)
-                FolderButton { withAnimation(Motion.spec) { drawer = true } }
-                Button { model.marking = true } label: {
-                    T("Auswählen", size: 14, color: p.text2).padding(.horizontal, 8).padding(.vertical, 6)
-                }
-                .buttonStyle(.borderless)
-            }
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundColor(p.text3)
-                TextField("", text: Binding(get: { model.search }, set: { model.updateSearch($0) }),
-                          prompt: Text("In \(model.mailboxTitle) suchen").foregroundColor(p.text3))
-                    .font(Fonts.ui(15)).foregroundColor(p.text)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .submitLabel(.search)
-                if !model.search.isEmpty {
-                    Button { model.updateSearch("") } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundColor(p.text3)
+                if open {
+                    Image(systemName: "magnifyingglass").font(.system(size: 17)).foregroundColor(p.text3)
+                    TextField("", text: Binding(get: { model.search }, set: { model.updateSearch($0) }),
+                              prompt: Text("In \(model.mailboxTitle) suchen").foregroundColor(p.text3))
+                        .font(Fonts.ui(15.5)).foregroundColor(p.text)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .submitLabel(.search)
+                        .focused($searchFocus)
+                        .padding(.leading, 12)
+                    Button {
+                        model.updateSearch("")
+                        searching = false
+                        searchFocus = false
+                    } label: {
+                        T("Abbrechen", size: 14, color: p.link).padding(.horizontal, 10).frame(height: 44)
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.plain)
+                } else {
+                    T(model.syncing ? "Deep Thought holt Mails ab …" : "\(model.mailboxTitle) · " + (unread > 0 ? "\(unread) ungelesen" : "\(model.rows.count) Mails"),
+                      size: 13.5, color: p.text2, lines: 1)
+                    Spacer(minLength: 4)
+                    Button {
+                        searching = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { searchFocus = true }
+                    } label: {
+                        Image(systemName: "magnifyingglass").font(.system(size: 20, weight: .medium))
+                            .foregroundColor(Color(hex: "#58B4FF")).frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Suchen")
                 }
             }
-            .padding(.horizontal, 12).frame(height: 40)
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.separator, lineWidth: 1))
-            .padding(.top, 4).padding(.trailing, 8)
-            filterRow.padding(.top, 6)
+            .padding(.leading, 16).padding(.trailing, 6)
+            .frame(height: 52)
+            tabs
         }
-        .padding(.leading, 16).padding(.trailing, 8).padding(.top, 12).padding(.bottom, 4)
     }
 
-    private var filterRow: some View {
+    /// Nur zwei Reiter wie in Outlook, unterstrichen statt Kästchen. Ohne Newsletter nur die feine Linie.
+    private var tabs: some View {
         let other = model.otherCount
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chipButton("Alle", on: model.chip == nil && (model.filter == .everything || other == 0)) {
-                    model.chip = nil; model.filter = .everything
+        let focus = model.chip == nil && model.filter != .other
+        return VStack(spacing: 0) {
+            if other > 0 {
+                HStack(alignment: .bottom, spacing: 0) {
+                    tab("Fokus", on: focus) { model.chip = nil; model.filter = .focus }
+                    tab("Sonstige (\(other))", on: !focus) { model.chip = nil; model.filter = .other }
+                    Spacer()
                 }
-                if other > 0 {
-                    chipButton("Fokus", on: model.chip == nil && model.filter == .focus) { model.chip = nil; model.filter = .focus }
-                    chipButton("Sonstige \(other)", on: model.chip == nil && model.filter == .other) { model.chip = nil; model.filter = .other }
-                }
-                ForEach(model.chips.filter(\.visible), id: \.id) { c in
-                    chipButton(c.name, on: model.chip == c.id) { model.chip = model.chip == c.id ? nil : c.id }
-                }
+                .padding(.leading, 6)
             }
-            .padding(.vertical, 4)
+            Rectangle().fill(p.separator).frame(height: 1)
         }
     }
 
-    /// Wie im Leitstand: eckiger, der aktive Filter dunkel gefüllt, die anderen hell mit feinem Rand.
-    private func chipButton(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
+    private func tab(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button { withAnimation(Motion.spec) { action() } } label: {
-            T(title, size: 14, color: on ? p.list : p.text, weight: .medium, lines: 1)
-                .padding(.horizontal, 13).frame(height: 34)
-                .background(RoundedRectangle(cornerRadius: 9).fill(on ? p.text : p.card))
-                .overlay(RoundedRectangle(cornerRadius: 9).stroke(on ? Color.clear : p.separator, lineWidth: 1))
+            VStack(spacing: 0) {
+                Text(title).font(Fonts.ui(15, on ? .semibold : .regular, exact: true))
+                    .foregroundColor(on ? p.text : p.text3).lineLimit(1)
+                    .padding(.top, 6).padding(.bottom, 9)
+                RoundedRectangle(cornerRadius: 2).fill(on ? p.brand : Color.clear).frame(height: 2.5)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 10)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(.plain)
     }
 }
 
@@ -368,133 +388,217 @@ func workLabel(_ row: MessageRow) -> String {
     }
 }
 
-/// Ordner-Symbol: beim Antippen springt der Ordner auf, dann gleitet die Ordnerliste herein.
-private struct FolderButton: View {
-    let action: () -> Void
-    @Environment(\.palette) private var p
-    @Environment(\.playful) private var playful
-    @State private var opening = false
-
-    var body: some View {
-        Button {
-            guard playful && animationsEnabled else { action(); return }
-            if opening { return }
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.45)) { opening = true }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) { action() }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { withAnimation(Motion.spec) { opening = false } }
-        } label: {
-            Image(systemName: opening ? "folder.fill" : "folder").font(.system(size: 19))
-                .foregroundColor(opening ? p.brand : p.text2)
-                .scaleEffect(opening ? 1.3 : 1).rotationEffect(.degrees(opening ? -14 : 0))
-                .frame(width: 40, height: 36)
-        }
-        .buttonStyle(.borderless)
-        .accessibilityLabel("Ordner")
-    }
-}
-
-/// Ordner, Konten und Kategorien: gleitet von links herein, immer OLED-schwarz (Kai).
+/// Seitenleiste wie am Mac und auf Android (Kai 06./07.12.2026): oben die drei Sammelorte, dann jedes Konto
+/// genau eine Zeile. Ordner stehen nie von selbst da: „···“ (oder langes Tippen) öffnet die Ordner des Kontos
+/// mit Suche, „Mehr …“ das Seltene. Darunter die Termine der nächsten 7 Tage. Immer OLED-schwarz.
 private struct FolderDrawer: View {
     @Binding var open: Bool
     @EnvironmentObject private var model: AppModel
-    @State private var expanded: Set<String> = []
+    /// Welche Ordnerliste offen ist: Konto-ID, -1 = „Mehr …“, nil = Übersicht.
+    @State private var drill: Int64?
+    @State private var query = ""
+    @State private var agenda: [AgendaDay] = []
+
+    private static let mainPlaces = ["all-inboxes", "flagged", "smart:waiting"]
+    private let dim = Color(hex: "#8A8A90")
 
     var body: some View {
         let p = model.paletteDark
         ZStack(alignment: .leading) {
             if open {
                 Color.black.opacity(0.45).ignoresSafeArea()
-                    .onTapGesture { withAnimation(Motion.spec) { open = false } }
+                    .onTapGesture { close() }
                     .transition(.opacity)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack(spacing: 12) {
-                            ProviderMark(account: model.currentAccount)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text((model.currentAccount?.label ?? "Alle Konten").uppercased())
-                                    .font(Fonts.ui(14, .semibold)).tracking(2.2).foregroundColor(p.text).lineLimit(1)
-                                if let mail = model.currentAccount?.email, !mail.isEmpty {
-                                    Text(mail).font(Fonts.ui(11.5)).foregroundColor(p.text3).lineLimit(1)
-                                }
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 12) {
+                        ProviderMark(account: model.currentAccount)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text((model.currentAccount?.label ?? "Alle Konten").uppercased())
+                                .font(Fonts.ui(14, .semibold)).tracking(2.2).foregroundColor(p.text).lineLimit(1)
+                            if let mail = model.currentAccount?.email, !mail.isEmpty {
+                                Text(mail).font(Fonts.ui(11.5)).foregroundColor(p.text3).lineLimit(1)
                             }
                         }
-                        .frame(height: 50).padding(.horizontal, 16)
-                        ForEach(Array(model.sidebar.enumerated()), id: \.offset) { _, section in
-                            let items = section.items.filter { $0.key != "calendar" }
-                            if !items.isEmpty {
-                                if !section.title.isEmpty {
-                                    HStack(spacing: 8) {
-                                        if !section.color.isEmpty { Circle().fill(Color(hex: section.color)).frame(width: 8, height: 8) }
-                                        Caps(section.title, color: p.text2)
-                                    }
-                                    .padding(.leading, 20).padding(.top, 18).padding(.bottom, 4)
-                                }
-                                let parents = Set(items.map(\.parentKey).filter { !$0.isEmpty })
-                                ForEach(items, id: \.key) { item in
-                                    if item.parentKey.isEmpty || expanded.contains(item.parentKey) {
-                                        row(item, p: p, hasChildren: parents.contains(item.key))
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(minLength: 16)
-                        plainRow("plus", "Konto hinzufügen", p: p) { close(); model.go(.addAccount) }
-                        plainRow("gearshape", "Einstellungen", p: p) { close(); model.go(.settings) }
                     }
-                    .padding(.bottom, 20)
+                    .frame(height: 50).padding(.horizontal, 16)
+                    if let d = drill {
+                        folderPanel(d, p: p)
+                    } else {
+                        overview(p: p)
+                        HStack(spacing: 8) {
+                            footerButton("+ Konto") { close(); model.go(.addAccount) }
+                            footerButton("Einstellungen") { close(); model.go(.settings) }
+                            Spacer()
+                        }
+                        .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 6)
+                    }
                 }
-                .frame(width: 300)
+                .frame(width: 304)
+                .frame(maxHeight: .infinity, alignment: .top)
                 .background(Color.black.ignoresSafeArea())
                 .transition(.move(edge: .leading))
                 .environment(\.palette, p)
+                .gesture(DragGesture(minimumDistance: 20).onEnded { v in if v.translation.width < -60 { close() } })
             }
         }
         .animation(Motion.spec, value: open)
+        .onChange(of: open) { o in
+            if !o { drill = nil; query = "" }
+            else { Task { agenda = ((await AppCore.quiet("Termine") { try $0.calendarAgenda(days: 7) }) ?? []).filter { !$0.events.isEmpty } } }
+        }
     }
 
     private func close() { withAnimation(Motion.spec) { open = false } }
 
-    private func row(_ item: SidebarItem, p: Palette, hasChildren: Bool) -> some View {
-        let selected = item.key == model.mailboxKey
-        return HStack(spacing: 0) {
-            if item.icon == .category && !item.color.isEmpty {
-                Circle().fill(Color(hex: item.color)).frame(width: 9, height: 9).frame(width: 20)
-            } else {
-                Image(systemName: symbol(item.icon)).font(.system(size: 16)).foregroundColor(p.text2).frame(width: 20)
-            }
-            Text(item.title).font(Fonts.ui(15, selected ? .semibold : .regular)).foregroundColor(p.text).lineLimit(1)
-                .padding(.leading, 14)
-            Spacer(minLength: 4)
-            if item.unread > 0 { Text("\(item.unread)").font(Fonts.ui(13)).foregroundColor(p.text2) }
-            if hasChildren {
-                Button {
-                    if expanded.contains(item.key) { expanded.remove(item.key) } else { expanded.insert(item.key) }
-                } label: {
-                    Text(expanded.contains(item.key) ? "−" : "+").font(Fonts.ui(16)).foregroundColor(p.text2).frame(width: 32, height: 32)
-                }
-                .buttonStyle(.plain)
-            }
+    private func footerButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(Fonts.ui(14)).foregroundColor(dim).padding(.horizontal, 10).frame(height: 44)
         }
-        .padding(.leading, CGFloat(12 + 14 * Int(item.depth))).padding(.trailing, 8)
-        .frame(height: 44)
-        .background(RoundedRectangle(cornerRadius: 10).fill(selected ? p.selection : Color.clear))
-        .padding(.horizontal, 10)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            close()
-            model.openMailbox(item.key)
+        .buttonStyle(.plain)
+    }
+
+    private var accounts: [SidebarSection] { model.sidebar.filter { $0.accountId != 0 } }
+
+    private var moreItems: [SidebarItem] {
+        let skip: Set<String> = Set(["home", "calendar"] + Self.mainPlaces)
+        return model.sidebar.filter { $0.accountId == 0 }.flatMap(\.items).filter { !skip.contains($0.key) }
+    }
+
+    private func overview(p: Palette) -> some View {
+        let top = model.sidebar.first { $0.accountId == 0 && $0.title.isEmpty }?.items ?? []
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Self.mainPlaces, id: \.self) { key in
+                    if let item = top.first(where: { $0.key == key }) {
+                        placeRow(item.key == "all-inboxes" ? "Alle Eingänge" : (item.key == "smart:waiting" ? "Wartet auf Antwort" : item.title),
+                                 count: item.unread, accent: key == "all-inboxes", selected: model.mailboxKey == key, p: p) { pick(key) }
+                    }
+                }
+                if !accounts.isEmpty {
+                    Caps("Konten", color: Color(hex: "#77777D")).padding(.leading, 12).padding(.top, 20).padding(.bottom, 6)
+                }
+                ForEach(accounts, id: \.accountId) { section in accountRow(section, p: p) }
+                if !moreItems.isEmpty {
+                    placeRow("Mehr …", count: 0, dim: true, chevron: true, p: p) { withAnimation(Motion.spec) { drill = -1 } }
+                        .padding(.top, 10)
+                }
+                week(p: p)
+            }
+            .padding(.horizontal, 10).padding(.bottom, 12)
         }
     }
 
-    private func plainRow(_ icon: String, _ title: String, p: Palette, action: @escaping () -> Void) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: icon).font(.system(size: 16)).foregroundColor(p.text2).frame(width: 20)
-            Text(title).font(Fonts.ui(15)).foregroundColor(p.text)
-            Spacer()
+    private func accountRow(_ section: SidebarSection, p: Palette) -> some View {
+        let inbox = section.items.first { $0.icon == .inbox } ?? section.items.first
+        let inside = section.items.contains { $0.key == model.mailboxKey }
+        let acc = model.accounts.first { $0.id == section.accountId }
+        return HStack(spacing: 0) {
+            ProviderMark(account: acc, size: 20)
+            Text(section.title).font(Fonts.ui(15, inside ? .medium : .regular)).foregroundColor(.white).lineLimit(1)
+                .padding(.leading, 12)
+            Spacer(minLength: 4)
+            if let n = inbox?.unread, n > 0 { Text("\(n)").font(Fonts.ui(13)).foregroundColor(dim) }
+            Button { withAnimation(Motion.spec) { drill = section.accountId } } label: {
+                Text("···").font(Fonts.ui(16, .semibold)).foregroundColor(dim).frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Ordner von \(section.title)")
         }
-        .padding(.leading, 12).frame(height: 44).padding(.horizontal, 10)
+        .padding(.leading, 12)
+        .frame(height: 48)
+        .background(RoundedRectangle(cornerRadius: 10).fill(inside ? Color(hex: "#1C1C1F") : Color.clear))
+        .contentShape(Rectangle())
+        .onTapGesture { if let k = inbox?.key { pick(k) } }
+        .onLongPressGesture { withAnimation(Motion.spec) { drill = section.accountId } }
+    }
+
+    private func placeRow(_ title: String, count: UInt32, accent: Bool = false, selected: Bool = false, dim dimmed: Bool = false,
+                          chevron: Bool = false, indent: Int = 0, dot: String = "", p: Palette, action: @escaping () -> Void) -> some View {
+        HStack(spacing: 0) {
+            if !dot.isEmpty { Circle().fill(Color(hex: dot)).frame(width: 8, height: 8).padding(.trailing, 10) }
+            Text(title).font(Fonts.ui(15, selected || accent ? .medium : .regular))
+                .foregroundColor(dimmed ? Color(hex: "#C8C8CC") : .white).lineLimit(1)
+            Spacer(minLength: 4)
+            if count > 0 { Text("\(count)").font(Fonts.ui(13)).foregroundColor(accent ? Color(hex: "#FF9A3C") : dim) }
+            if chevron { Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(dim).padding(.leading, 6) }
+        }
+        .padding(.leading, CGFloat(12 + 16 * indent)).padding(.trailing, 12)
+        .frame(height: 46)
+        .background(RoundedRectangle(cornerRadius: 10).fill(selected ? Color(hex: "#1C1C1F") : Color.clear))
         .contentShape(Rectangle())
         .onTapGesture(perform: action)
+    }
+
+    private func folderPanel(_ d: Int64, p: Palette) -> some View {
+        let section = d == -1 ? nil : accounts.first { $0.accountId == d }
+        let items = d == -1 ? moreItems : (section?.items ?? []).filter { $0.key != "calendar" }
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        let shown = q.isEmpty ? items : items.filter { $0.title.lowercased().contains(q) }
+        return VStack(alignment: .leading, spacing: 0) {
+            Button { withAnimation(Motion.spec) { drill = nil; query = "" } } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "chevron.left").font(.system(size: 14, weight: .semibold))
+                    Text(section?.title ?? "Mehr").font(Fonts.ui(15.5, .semibold)).lineLimit(1)
+                }
+                .foregroundColor(.white).padding(.horizontal, 16).frame(height: 44)
+            }
+            .buttonStyle(.plain)
+            if d != -1 {
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 15)).foregroundColor(dim)
+                    TextField("", text: $query, prompt: Text("Ordner suchen").foregroundColor(dim))
+                        .font(Fonts.ui(15)).foregroundColor(.white)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                }
+                .padding(.horizontal, 12).frame(height: 40)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: "#151517")))
+                .padding(.horizontal, 12).padding(.bottom, 8)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(shown, id: \.key) { item in
+                        placeRow(item.title, count: item.unread, selected: item.key == model.mailboxKey,
+                                 indent: q.isEmpty ? Int(item.depth) : 0, dot: item.icon == .category ? item.color : "", p: p) { pick(item.key) }
+                    }
+                    if shown.isEmpty {
+                        Text("Kein Ordner gefunden").font(Fonts.ui(14)).foregroundColor(dim).padding(16)
+                    }
+                }
+                .padding(.horizontal, 10).padding(.bottom, 16)
+            }
+        }
+    }
+
+    /// Termine der nächsten 7 Tage; Tage ohne Termin fallen weg.
+    private func week(p: Palette) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Caps("Termine", color: Color(hex: "#77777D")).padding(.horizontal, 12).padding(.top, 22).padding(.bottom, 4)
+            if agenda.isEmpty {
+                Text("Keine Termine in den nächsten 7 Tagen").font(Fonts.ui(13)).foregroundColor(Color(hex: "#77777D"))
+                    .padding(.horizontal, 12).padding(.vertical, 4)
+            }
+            ForEach(agenda, id: \.dateKey) { day in
+                Text(day.title).font(Fonts.ui(12.5, .medium))
+                    .foregroundColor(day.title == "Heute" ? Color(hex: "#FF9A3C") : Color(hex: "#A9A9AF"))
+                    .padding(.leading, 12).padding(.top, 10).padding(.bottom, 2)
+                ForEach(day.events, id: \.id) { ev in
+                    HStack(spacing: 0) {
+                        RoundedRectangle(cornerRadius: 2).fill(Color(hex: ev.color)).frame(width: 3, height: 16)
+                        Text(ev.allDay ? "ganztägig" : String(ev.timeLabel.split(separator: "–").first ?? "").trimmingCharacters(in: .whitespaces))
+                            .font(Fonts.ui(13, exact: true)).foregroundColor(dim).lineLimit(1)
+                            .frame(width: 66, alignment: .leading).padding(.leading, 8)
+                        Text(ev.title.isEmpty ? "(Ohne Titel)" : ev.title).font(Fonts.ui(14)).foregroundColor(Color(hex: "#D8D8DC")).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12).frame(height: 34)
+                }
+            }
+        }
+    }
+
+    private func pick(_ key: String) {
+        close()
+        model.openMailbox(key)
     }
 }
 

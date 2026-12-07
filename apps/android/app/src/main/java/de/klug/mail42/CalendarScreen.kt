@@ -912,7 +912,8 @@ private fun GoogleCalendarCard(model: AppModel) {
         rows = Core.call { e ->
             val open = e.calendarAccounts().map { it.id }.toSet()
             val dav = e.davConnections()
-            e.accounts().filter { e.oauthProviderFor(it.email) == de.klug.mail42.core.OAuthProvider.GOOGLE }.map { a ->
+            // Gmail-Adressen, und jedes Konto, das schon über Google angemeldet oder verbunden ist (auch eigene Domain).
+            e.accounts().filter { a -> a.id in open || dav.any { it.accountId == a.id } || e.oauthProviderFor(a.email) == de.klug.mail42.core.OAuthProvider.GOOGLE }.map { a ->
                 val c = dav.firstOrNull { it.accountId == a.id }
                 // 2 = verbunden, 1 = mit Google angemeldet, aber noch nicht verbunden, 0 = erst anmelden
                 Triple(a, if (c != null) 2 else if (a.id in open) 1 else 0, c?.let { it.error.ifEmpty { it.lastSyncLabel } } ?: "")

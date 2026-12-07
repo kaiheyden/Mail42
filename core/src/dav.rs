@@ -1366,6 +1366,26 @@ fn sync_inner(store: &Mutex<Store>, id: i64) -> Result<Moved> {
         .into_iter()
         .find(|x| x.id == id)
         .ok_or_else(|| Mail42Error::NotFound("Diese Verbindung gibt es nicht mehr.".into()))?;
+    let mut source = source;
+    // Google-Verbindungen fragen immer Kalender UND Kontakte ab. Ältere Versionen haben eine Adresse
+    // weggelassen, wenn sie dort beim ersten Mal nichts fanden; dann kam nie wieder ein Kalender.
+    if source.account_id != 0
+        && (source.url.contains("googleapis.com") || source.url.contains("googleusercontent.com"))
+    {
+        let mut urls: Vec<String> = source.url.split_whitespace().map(str::to_string).collect();
+        for root in google_roots(&source.username) {
+            if !urls.iter().any(|u| same_path(u, &root)) {
+                urls.push(root);
+            }
+        }
+        let joined = urls.join(" ");
+        if joined != source.url {
+            lock(store)
+                .conn
+                .execute("UPDATE dav_sources SET url=?2 WHERE id=?1", params![id, joined])?;
+            source.url = joined;
+        }
+    }
     let http = Http::new(auth_of(store, &source)?)?;
     let found = discover_all(&http, &source.url).map_err(|e| explain(&source, e))?;
     let (calendars, books): (Vec<(i64, String)>, Vec<(i64, String)>) = {

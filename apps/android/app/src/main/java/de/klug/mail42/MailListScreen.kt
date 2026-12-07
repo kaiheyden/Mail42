@@ -45,6 +45,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DriveFileMove
 import androidx.compose.material.icons.automirrored.outlined.Reply
@@ -1181,7 +1183,7 @@ private fun PlaceRow(
         if (star != null) {
             Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onStar), contentAlignment = Alignment.Center) {
                 Icon(
-                    if (star) androidx.compose.material.icons.Icons.Filled.Star else androidx.compose.material.icons.Icons.Outlined.StarOutline,
+                    if (star) Icons.Filled.Star else Icons.Outlined.StarOutline,
                     if (star) "Favorit entfernen" else "Als Favorit",
                     tint = if (star) Color(0xFFFF9A3C) else Color(0xFF55555B),
                     modifier = Modifier.size(18.dp),

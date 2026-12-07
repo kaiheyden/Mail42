@@ -28,7 +28,8 @@ env:
 jobs:
   ios:
     name: iPhone-App
-    runs-on: macos-15-intel
+    runs-on: macos-15
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -161,6 +162,7 @@ jobs:
 
       - name: Archiv bauen und zu TestFlight hochladen
         if: steps.keys.outputs.upload == 'true'
+        timeout-minutes: 45
         env:
           KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -172,6 +174,16 @@ jobs:
           auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
           build=$(( 100 + ${{ github.run_number }} ))
           status=0
+          # Eigener Schlüsselbund ohne Sperre: sonst kann codesign auf einen Passwortdialog warten, den niemand sieht.
+          security create-keychain -p m42 "$RUNNER_TEMP/m42.keychain-db" || true
+          security set-keychain-settings -lut 21600 "$RUNNER_TEMP/m42.keychain-db"
+          security unlock-keychain -p m42 "$RUNNER_TEMP/m42.keychain-db"
+          security list-keychains -d user -s "$RUNNER_TEMP/m42.keychain-db" $(security list-keychains -d user | tr -d '"')
+          security default-keychain -s "$RUNNER_TEMP/m42.keychain-db"
+          # Fortschritt alle 2 Minuten ins Protokoll, damit ein Hänger sichtbar wird.
+          ( while sleep 120; do for f in "$RUNNER_TEMP/archive.log" "$RUNNER_TEMP/export.log"; do [ -f "$f" ] && echo "… $(date +%H:%M) $(basename $f): $(tail -1 "$f" | cut -c1-160)"; done; done ) &
+          ticker=$!; trap "kill $ticker 2>/dev/null || true" EXIT
+          echo "Archiv startet $(date +%H:%M)"
           xcodebuild -project apps/ios/Mail42.xcodeproj -scheme Mail42 -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Mail42.xcarchive" \
             DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION=$build \
@@ -180,6 +192,7 @@ jobs:
           # Signiert wird beim Export mit dem Verteilungszertifikat, das Xcode über den API-Schlüssel selbst anlegt.
           grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)|[Ss]igning|[Pp]rovisioning" "$RUNNER_TEMP/archive.log" | sort -u | head -200 || true
           if [ $status -ne 0 ]; then tail -60 "$RUNNER_TEMP/archive.log"; rm -f "$key"; exit $status; fi
+          echo "Archiv fertig $(date +%H:%M), Export und Hochladen startet"
           cat > "$RUNNER_TEMP/export.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -194,7 +207,7 @@ jobs:
           PLIST
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Mail42.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" "${auth[@]}" > "$RUNNER_TEMP/export.log" 2>&1 || status=$?
-          rm -f "$key"
+          rm -f "$key"; kill $ticker 2>/dev/null || true
           grep -E -i "error|upload|EXPORT (SUCCEEDED|FAILED)" "$RUNNER_TEMP/export.log" | sort -u | head -200 || true
           if [ $status -ne 0 ]; then tail -60 "$RUNNER_TEMP/export.log"; exit $status; fi
           echo "::notice::Build $build ist zu TestFlight unterwegs. Apple prüft ihn ein paar Minuten, dann erscheint er in der TestFlight-App."

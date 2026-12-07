@@ -59,7 +59,15 @@ jobs:
             cat "$dir/mail42.log" 2>/dev/null || true
           }
           shot home-hell --view=home --theme=light --no-intro
-          test -s screenshots/home-hell.png || (echo "::error::Die Mac-App ist nicht gestartet." && exit 1)
+          if [ ! -s screenshots/home-hell.png ]; then
+            # Die Intel-Rechner bei GitHub haben keine Grafikkarte (Metal bricht ab).
+            # Dort nur bauen und ablegen, Bildschirmfotos gibt es nur auf Apple-Chip-Rechnern.
+            if [ "$(uname -m)" = "x86_64" ]; then
+              echo "::warning::Intel-Rechner ohne Grafik: keine Bildschirmfotos, App nur gebaut."
+              exit 0
+            fi
+            echo "::error::Die Mac-App ist nicht gestartet." && exit 1
+          fi
           shot home-dunkel --view=home --theme=dark --no-intro
           shot mail-hell --view=message --theme=light --no-intro
           shot mail-dunkel --view=message --theme=dark --no-intro

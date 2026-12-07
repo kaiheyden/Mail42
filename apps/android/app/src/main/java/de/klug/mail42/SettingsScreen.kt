@@ -420,34 +420,17 @@ fun AddAccountScreen(model: AppModel) {
     var username by remember { mutableStateOf("") }
     var guessedFor by remember { mutableStateOf("") }
     // Moderne Anmeldung, wenn die Adresse zu Microsoft oder Google gehört und die IT sie eingerichtet hat.
-    var provider by remember { mutableStateOf<de.klug.mail42.core.OAuthProvider?>(null) }
-    var waiting by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(email) {
-        provider = if (email.contains('@')) Core.call { it.oauthProviderFor(email.trim()) }.getOrNull() else null
+    // Wie am Mac: jede eingerichtete Anmeldung (Google, Microsoft) steht oben als Knopf, unabhängig von der
+    // Adresse. So geht es auch mit eigener Domain bei Google Workspace oder Microsoft 365.
+    var providers by remember { mutableStateOf<List<de.klug.mail42.core.OAuthProvider>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        providers = Core.call { e -> e.oauthSetups().filter { it.clientId.isNotBlank() }.map { it.provider } }.getOrDefault(emptyList())
     }
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        onDispose { if (waiting) runCatching { Core.e.oauthCancel() } }
-    }
+    // Die Anmeldung wartet im Modell weiter, auch während der Browser vorne ist (kein Abbruch beim Verlassen).
+    val waiting = model.oauthWaiting
     fun signIn(pv: de.klug.mail42.core.OAuthProvider) {
-        if (waiting) return
-        error = ""
-        scope.launch {
-            Core.call { it.oauthBegin(pv, email.trim()) }.onSuccess { url ->
-                waiting = true
-                runCatching {
-                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-                }.onFailure { waiting = false; error = "Kein Browser gefunden." ; return@onSuccess }
-                // Wartet, bis die Anmeldung im Browser fertig ist; die Seite meldet sich danach bei Mail42.
-                val result = Core.call { it.oauthFinish(name.trim(), email.trim()) }
-                waiting = false
-                result.onSuccess {
-                    // Zurück in die App holen, falls der Browser noch vorne ist.
-                    context.startActivity(android.content.Intent(context, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
-                    model.accountAdded()
-                }.onFailure { error = it.message ?: "Anmeldung fehlgeschlagen" }
-            }.onFailure { error = it.message ?: "Anmeldung ging nicht" }
-        }
+        model.browserSignIn(context.applicationContext, pv, name, email) { model.accountAdded() }
     }
 
     suspend fun guess() {
@@ -477,25 +460,22 @@ fun AddAccountScreen(model: AppModel) {
             T("Mail42 verbindet sich direkt mit deinem Mailserver (IMAP und SMTP).", size = 14.5f, color = p.text2, modifier = Modifier.padding(bottom = 12.dp))
             Labeled("Dein Name", name) { name = it }
             Labeled("E-Mail-Adresse", email, KeyboardType.Email) { email = it; if (expert) scope.launch { guess() } }
-            val pv = provider
-            if (pv != null && !expert) {
-                val label = if (pv == de.klug.mail42.core.OAuthProvider.GOOGLE) "Mit Google anmelden" else "Mit Microsoft anmelden"
-                T("Für diese Adresse meldest du dich im Browser beim Anbieter an. Mail42 sieht dein Passwort nie.", size = 13.5f, color = p.text2, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Pill(if (waiting) "Warte auf die Anmeldung …" else label, filled = true) { signIn(pv) }
-                    if (waiting) {
-                        T("Abbrechen", size = 14f, color = p.link, modifier = Modifier.padding(start = 14.dp).clickable {
-                            runCatching { Core.e.oauthCancel() }
-                            waiting = false
-                        })
+            if (providers.isNotEmpty()) {
+                Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (pv in providers) {
+                        val label = if (pv == de.klug.mail42.core.OAuthProvider.GOOGLE) "Mit Google anmelden" else "Mit Microsoft anmelden"
+                        Pill(if (waiting) "Warte auf die Anmeldung …" else label, filled = true) {
+                            if (!email.contains('@')) model.oauthError = "Bitte zuerst die E-Mail-Adresse eingeben." else signIn(pv)
+                        }
                     }
                 }
-                if (error.isNotEmpty()) T(error, size = 14f, color = p.danger, modifier = Modifier.padding(top = 10.dp))
-                T(
-                    "Lieber mit Passwort (z. B. App-Passwort)", size = 14f, color = p.link,
-                    modifier = Modifier.padding(vertical = 14.dp).clickable { expert = true },
-                )
-                return@Column
+                if (waiting) {
+                    T("Abbrechen", size = 14f, color = p.link, modifier = Modifier.padding(top = 10.dp).clickable { model.cancelBrowserSignIn() })
+                }
+                T("Du meldest dich im Browser an, mit zweitem Faktor, falls dein Konto das verlangt. Mail42 erfährt dein Passwort nicht.",
+                    size = 13f, color = p.text2, modifier = Modifier.padding(top = 8.dp))
+                if (model.oauthError.isNotEmpty()) T(model.oauthError, size = 14f, color = p.danger, modifier = Modifier.padding(top = 8.dp))
+                T("Oder mit Passwort:", size = 13f, color = p.text3, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
             }
             Labeled("Passwort", password, KeyboardType.Password, secret = true) { password = it }
             T(
@@ -564,17 +544,25 @@ private fun OAuthSetupRows(model: AppModel) {
             Labeled("Client-ID", id) { id = it.trim() }
             if (s.needsSecret) Labeled("Clientschlüssel", secret, secret = true) { secret = it.trim() }
             val changed = id != s.clientId || secret != s.clientSecret
-            if (changed) {
-                Pill("Sichern", filled = true, modifier = Modifier.padding(bottom = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)) {
+                // Immer sichtbar, damit klar ist, wie die Eingabe übernommen wird (Kai).
+                Pill("Speichern", filled = changed) {
+                    if (!changed) { model.toast(if (s.clientId.isEmpty()) "Erst die Client-ID eintragen" else "${s.name}: schon gespeichert"); return@Pill }
                     scope.launch {
                         Core.call { it.setOauthSetup(s.provider, id, secret) }
                             .onSuccess {
                                 setups = Core.call { it.oauthSetups() }.getOrDefault(setups)
-                                model.toast(if (id.isEmpty()) "${s.name}: Anmeldung abgeschaltet" else "${s.name}: Anmeldung eingerichtet")
+                                model.toast(if (id.isEmpty()) "${s.name}: Anmeldung abgeschaltet" else "Gespeichert. „Mit ${s.name} anmelden“ steht jetzt beim Konto hinzufügen")
                             }
                             .onFailure { model.toast(it.message ?: "Speichern ging nicht") }
                     }
                 }
+                val status = when {
+                    changed -> "Noch nicht gespeichert"
+                    s.clientId.isNotEmpty() -> "✓ Eingerichtet"
+                    else -> "Nicht eingerichtet"
+                }
+                T(status, size = 12.5f, color = if (!changed && s.clientId.isNotEmpty()) Color(0xFF34C759) else p.text3, modifier = Modifier.padding(start = 12.dp))
             }
         }
     }

@@ -240,6 +240,7 @@ fun CalendarScreen(model: AppModel) {
                                 T(a.title, size = 13f, color = if (a.title == "Heute") p.brand else p.text2, weight = FontWeight.Medium, modifier = Modifier.padding(start = 18.dp, top = 12.dp, bottom = 2.dp))
                                 for (ev in a.events) EventRow(ev) { model.openEvent(ev) }
                             }
+                            GoogleCalendarCard(model)
                         }
                     }
                 }
@@ -894,4 +895,54 @@ private fun ChoiceRow(label: String, value: String, dot: String? = null, onClick
         if (dot != null) Box(Modifier.padding(end = 8.dp).size(10.dp).clip(CircleShape).background(hex(dot)))
         T(value, size = 15f, color = p.text2, maxLines = 1)
     }
+}
+
+
+/**
+ * „Kalender und Kontakte von Google“ (wie am Mac): für jedes Gmail-Konto der Stand und der passende Knopf.
+ * Ein Konto mit App-Passwort meldet sich dafür einmal im Browser bei Google an, dann wird verbunden.
+ */
+@Composable
+private fun GoogleCalendarCard(model: AppModel) {
+    val p = P
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var rows by remember { mutableStateOf<List<Triple<de.klug.mail42.core.Account, Int, String>>>(emptyList()) }
+    var reload by remember { mutableStateOf(0) }
+    LaunchedEffect(model.calendarVersion, reload, model.oauthWaiting) {
+        rows = Core.call { e ->
+            val open = e.calendarAccounts().map { it.id }.toSet()
+            val dav = e.davConnections()
+            // Gmail-Adressen, und jedes Konto, das schon über Google angemeldet oder verbunden ist (auch eigene Domain).
+            e.accounts().filter { a -> a.id in open || dav.any { it.accountId == a.id } || e.oauthProviderFor(a.email) == de.klug.mail42.core.OAuthProvider.GOOGLE }.map { a ->
+                val c = dav.firstOrNull { it.accountId == a.id }
+                // 2 = verbunden, 1 = mit Google angemeldet, aber noch nicht verbunden, 0 = erst anmelden
+                Triple(a, if (c != null) 2 else if (a.id in open) 1 else 0, c?.let { it.error.ifEmpty { it.lastSyncLabel } } ?: "")
+            }
+        }.getOrDefault(emptyList())
+    }
+    if (rows.isEmpty()) return
+    Caps("Kalender und Kontakte von Google", modifier = Modifier.padding(start = 18.dp, top = 28.dp, bottom = 6.dp))
+    for ((a, state, note) in rows) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                T(a.label.ifEmpty { a.email }, size = 15f, maxLines = 1)
+                T(when (state) {
+                    2 -> "Verbunden · $note"
+                    1 -> "Mit Google angemeldet"
+                    else -> "Läuft mit App-Passwort. Für Kalender und Kontakte einmal mit Google anmelden."
+                }, size = 12.5f, color = p.text3, maxLines = 2)
+            }
+            when (state) {
+                1 -> TextButton(onClick = { model.connectGoogleCalendar(a.id) { reload++ } }) { T("Verbinden", size = 14.5f, color = p.link, weight = FontWeight.SemiBold) }
+                0 -> TextButton(onClick = {
+                    model.browserSignIn(context.applicationContext, de.klug.mail42.core.OAuthProvider.GOOGLE, a.label, a.email) { id ->
+                        model.connectGoogleCalendar(id) { reload++ }
+                    }
+                }) { T(if (model.oauthWaiting) "Warte …" else "Mit Google anmelden", size = 14.5f, color = p.link, weight = FontWeight.SemiBold) }
+                else -> {}
+            }
+        }
+    }
+    if (model.oauthWaiting) T("Abbrechen", size = 14f, color = p.link, modifier = Modifier.padding(start = 18.dp, top = 2.dp).clickable { model.cancelBrowserSignIn() })
+    if (model.oauthError.isNotEmpty()) T(model.oauthError, size = 13.5f, color = p.danger, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
 }

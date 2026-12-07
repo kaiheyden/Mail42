@@ -110,7 +110,7 @@ pub(crate) fn suggestions(engine: &MailEngine, limit: usize) -> Result<Vec<BtSug
             Local::now(),
         );
         let Ok(Some(hint)) = hint else { continue };
-        if hint.entered || hint.draft.start < now {
+        if hint.entered || hint.undated || hint.draft.start < now {
             continue;
         }
         if matches!(crate::calendar::hint_state(&engine.store(), row.id), Ok(Some((ref st, _))) if st == "dismissed")

@@ -69,6 +69,7 @@ import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.Flag
@@ -289,6 +290,7 @@ fun ReaderScreen(model: AppModel, id: Long) {
                     summary?.let { Banner(Icons.Outlined.AutoAwesome, it, p.text, background = p.aiBackground) }
                     d.invitation?.let { inv -> InvitationCard(model, id, inv.title, inv.whenLabel, inv.location, inv.statusText, inv.conflicts, inv.canAnswer) }
                     d.eventHint?.let { h -> EventHintCard(model, id, h) { detail = detail?.copy(eventHint = it) } }
+                    d.contactHint?.let { c -> ContactHintCard(model, id, c) { detail = detail?.copy(contactHint = it) } }
                     if (d.remoteContentBlocked && !d.remoteContentLoaded) {
                         Banner(Icons.Outlined.Image, "Bilder aus dem Internet wurden zum Schutz nicht geladen.", p.text2, action = "Laden") { images = true }
                     }
@@ -675,7 +677,8 @@ private fun EventHintCard(model: AppModel, id: Long, h: de.klug.mail42.core.Even
         if (!h.entered) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.AutoAwesome, null, tint = p.brand, modifier = Modifier.size(18.dp))
-                T("Termin gefunden. Soll ich ihn in deinen Kalender eintragen?", size = 13.5f, color = p.text, weight = FontWeight.Medium,
+                T(if (h.undated) "Klingt nach einer Anfrage für einen Termin vor Ort. Soll ich einen Kalendereintrag anlegen?"
+                    else "Termin gefunden. Soll ich ihn in deinen Kalender eintragen?", size = 13.5f, color = p.text, weight = FontWeight.Medium,
                     modifier = Modifier.padding(start = 10.dp).weight(1f))
             }
         }
@@ -686,7 +689,8 @@ private fun EventHintCard(model: AppModel, id: Long, h: de.klug.mail42.core.Even
             )
             Column(Modifier.padding(start = 10.dp).weight(1f)) {
                 T(if (h.entered) h.headline else h.whenLabel, size = 14.5f, weight = FontWeight.SemiBold, maxLines = 2)
-                T(if (h.entered) h.whenLabel else h.headline, size = 12.5f, color = p.text2, maxLines = 1)
+                T(if (h.entered) h.whenLabel else if (h.undated && h.draft.location.isNotEmpty()) h.draft.location else h.headline,
+                    size = 12.5f, color = p.text2, maxLines = 1)
             }
         }
         if (!h.entered) {
@@ -699,6 +703,14 @@ private fun EventHintCard(model: AppModel, id: Long, h: de.klug.mail42.core.Even
         Row(Modifier.padding(start = 28.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (h.entered) {
                 Pill("Öffnen") { model.editEvent(h.eventId) }
+            } else if (h.undated) {
+                // Ohne Datum gibt es nichts blind einzutragen: gleich den Termin-Dialog mit allem Erkannten öffnen.
+                Pill("Termin anlegen", filled = true) { model.go(Screen.Event(h.draft, hintMessage = id)) }
+                Pill("Nein") {
+                    if (busy) return@Pill
+                    busy = true
+                    scope.launch { Core.call { it.dismissEventHint(id) }; onChange(null) }
+                }
             } else {
                 Pill("Ja, eintragen", filled = true) {
                     if (busy) return@Pill
@@ -718,6 +730,74 @@ private fun EventHintCard(model: AppModel, id: Long, h: de.klug.mail42.core.Even
             }
         }
     }
+    }
+}
+
+/**
+ * Kai, 07.12.2026: Geht es um einen Termin, fragt die KI auch, ob der Absender als Kontakt soll.
+ * „Ja, speichern“ legt ihn im Adressbuch von Mail42 an, „Ins Handy“ öffnet ihn als .vcf in den Kontakten
+ * des Telefons, „Teilen“ schickt die .vcf weiter.
+ */
+@Composable
+private fun ContactHintCard(model: AppModel, id: Long, c: de.klug.mail42.core.ContactHint, onChange: (de.klug.mail42.core.ContactHint?) -> Unit) {
+    val p = P
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var busy by remember(c) { mutableStateOf(false) }
+    val saved = c.savedId != 0L
+    fun vcf(send: Boolean) {
+        scope.launch {
+            val file = withContext(Dispatchers.IO) {
+                val dir = File(context.cacheDir, "anhaenge").apply { mkdirs() }
+                val safe = c.summary.substringBefore(" · ").replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "kontakt" }
+                File(dir, "$safe.vcf").apply { writeText(c.vcard) }
+            }
+            val uri = FileProvider.getUriForFile(context, "de.klug.mail42.files", file)
+            val intent = if (send) Intent(Intent.ACTION_SEND).setType("text/x-vcard").putExtra(Intent.EXTRA_STREAM, uri)
+            else Intent(Intent.ACTION_VIEW).setDataAndType(uri, "text/x-vcard")
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                context.startActivity(if (send) Intent.createChooser(intent, "Kontakt teilen").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else intent)
+            } catch (_: ActivityNotFoundException) {
+                model.toast("Keine Kontakte-App gefunden")
+            }
+        }
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp))
+            .background(if (saved) p.surface else p.aiBackground)
+            .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (saved) Icons.Outlined.Check else Icons.Outlined.AutoAwesome, null, tint = if (saved) p.text2 else p.brand, modifier = Modifier.size(18.dp))
+            T(if (saved) "Als Kontakt gespeichert" else "Soll ich den Absender als Kontakt anlegen?",
+                size = 13.5f, color = p.text, weight = FontWeight.Medium, modifier = Modifier.padding(start = 10.dp).weight(1f))
+        }
+        T(c.summary, size = 14f, weight = FontWeight.SemiBold, maxLines = 2, modifier = Modifier.padding(start = 28.dp, top = 6.dp))
+        val address = c.contact.address.replace("\n", ", ")
+        if (address.isNotEmpty()) T(address, size = 12.5f, color = p.text2, maxLines = 1, modifier = Modifier.padding(start = 28.dp, top = 1.dp))
+        Row(Modifier.padding(start = 28.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!saved) {
+                Pill("Ja, speichern", filled = true) {
+                    if (busy) return@Pill
+                    busy = true
+                    scope.launch {
+                        Core.call { it.saveContactHint(id, c.contact) }
+                            .onSuccess { done -> onChange(done); model.toast("Kontakt gespeichert") }
+                            .onFailure { e -> busy = false; model.toast(e.message ?: "Speichern ging nicht") }
+                    }
+                }
+                Pill("Ins Handy") { vcf(send = false) }
+                Pill("Nein") {
+                    if (busy) return@Pill
+                    busy = true
+                    scope.launch { Core.call { it.dismissContactHint(id) }; onChange(null) }
+                }
+            } else {
+                Pill("Ins Handy") { vcf(send = false) }
+                Pill(".vcf teilen") { vcf(send = true) }
+            }
+        }
     }
 }
 

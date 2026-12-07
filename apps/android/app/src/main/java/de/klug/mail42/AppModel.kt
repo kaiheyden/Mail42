@@ -1628,6 +1628,60 @@ class AppModel : ViewModel() {
         }
     }
 
+    // ---------------------------------------------------------------- Anmeldung im Browser (Google, Microsoft)
+
+    /** Wartet gerade eine Anmeldung im Browser? Lebt im Modell, damit sie den Wechsel in den Browser übersteht. */
+    var oauthWaiting by mutableStateOf(false)
+        private set
+    var oauthError by mutableStateOf("")
+
+    /**
+     * Anmeldung im Browser. Mail42 wartet derweil auf einem kleinen Empfänger auf dem Telefon (127.0.0.1),
+     * bis Google oder Microsoft dorthin zurückleiten. Läuft im Modell weiter, solange der Browser vorne ist.
+     * Gibt es das Konto mit dieser Adresse schon (z. B. mit App-Passwort), meldet es sich ab jetzt so an.
+     */
+    fun browserSignIn(context: android.content.Context, provider: de.klug.mail42.core.OAuthProvider, name: String, email: String, onDone: (Long) -> Unit) {
+        if (oauthWaiting) return
+        oauthError = ""
+        viewModelScope.launch {
+            val url = Core.call { it.oauthBegin(provider, email.trim()) }.getOrElse { oauthError = it.message ?: "Anmeldung ging nicht"; return@launch }
+            oauthWaiting = true
+            val opened = runCatching {
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            if (opened.isFailure) { oauthWaiting = false; oauthError = "Kein Browser gefunden."; runCatching { Core.e.oauthCancel() }; return@launch }
+            val result = Core.call { it.oauthFinish(name.trim(), email.trim()) }
+            oauthWaiting = false
+            result.onSuccess { id ->
+                // Zurück in die App holen, falls der Browser noch vorne ist.
+                runCatching {
+                    context.startActivity(android.content.Intent(context, MainActivity::class.java)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+                onDone(id)
+            }.onFailure { oauthError = it.message ?: "Anmeldung fehlgeschlagen" }
+        }
+    }
+
+    fun cancelBrowserSignIn() {
+        runCatching { Core.e.oauthCancel() }
+        oauthWaiting = false
+    }
+
+    /** Kalender und Kontakte eines Google-Kontos verbinden und einmal holen. */
+    fun connectGoogleCalendar(accountId: Long, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            toast("Kalender und Kontakte werden geholt …")
+            Core.call { it.connectAccountCalendar(accountId) }
+                .onSuccess { c ->
+                    toast("Verbunden: ${c.calendars} Kalender, ${c.addressBooks} Adressbücher")
+                    calendarChanged()
+                }
+                .onFailure { toast(it.message ?: "Verbinden ging nicht") }
+            onDone()
+        }
+    }
+
     fun accountAdded() {
         viewModelScope.launch {
             refreshNow()

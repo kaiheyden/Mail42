@@ -36,6 +36,8 @@ sealed interface Screen {
     data class Reader(val id: Long) : Screen
     data class Compose(val draft: Draft) : Screen
     data object Settings : Screen
+    /** Postausgang: was noch nicht verschickt ist (geplant oder beim Senden gescheitert). */
+    data object Outbox : Screen
     data object AddAccount : Screen
     data object Game : Screen
     data object Calendar : Screen
@@ -294,6 +296,7 @@ class AppModel : ViewModel() {
                 if (view == "message" && first != null) stack.add(Screen.Reader(first.id))
                 if (view == "compose") newMail()
             }
+            "postausgang" -> { stack.add(Screen.Mail); stack.add(Screen.Outbox) }
             "ki-mails" -> {
                 // Bildschirmfoto/Fehlersuche: KI an, Startseite, dann wie Kai zu den Mails.
                 Core.call { e -> e.saveSettings(e.settings().copy(aiEnabled = true)) }
@@ -508,6 +511,8 @@ class AppModel : ViewModel() {
     }
 
     fun openMailbox(key: String, remember: Boolean = true) {
+        // „Postausgang“ ist kein Ordner mit Mails, sondern die Liste der wartenden Sendungen.
+        if (key == "outbox") { go(Screen.Outbox); return }
         if (screen is Screen.Mail) {
             if (remember && key != mailboxKey) { mailboxHistory.remove(mailboxKey); mailboxHistory.add(mailboxKey) }
         } else mailboxHistory.clear()
@@ -805,8 +810,36 @@ class AppModel : ViewModel() {
     private suspend fun sendDue() {
         Core.call { it.sendDue() }.onSuccess { r ->
             r.sent.forEach { toast(it) }
-            r.failed.forEach { toast(it) }
-            if (r.sent.isNotEmpty()) refreshNow()
+            // Was nicht rausging, liegt im Postausgang; von der Meldung aus kommt man direkt hin.
+            r.failed.forEach { toast(it, "Postausgang") { if (screen !is Screen.Outbox) go(Screen.Outbox) } }
+            if (r.sent.isNotEmpty() || r.failed.isNotEmpty()) { outboxVersion++; refreshNow() }
+        }
+    }
+
+    /** Zählt hoch, wenn sich im Postausgang etwas getan hat (der Bildschirm lädt dann neu). */
+    var outboxVersion by mutableIntStateOf(0)
+        private set
+
+    fun outboxSendNow(id: Long) {
+        viewModelScope.launch {
+            Core.call { it.sendOutboxNow(id) }
+            sendDue()
+            outboxVersion++
+        }
+    }
+
+    /** Aus dem Postausgang zurück ins Schreibfenster holen (dort ändern oder verwerfen). */
+    fun outboxEdit(id: Long) {
+        viewModelScope.launch {
+            Core.call { it.cancelOutbox(id) }.onSuccess { d -> outboxVersion++; refreshNow(); go(Screen.Compose(d)) }
+                .onFailure { toast(it.message ?: "Die Mail ist schon unterwegs") }
+        }
+    }
+
+    fun outboxDelete(id: Long) {
+        viewModelScope.launch {
+            Core.call { it.cancelOutbox(id) }.onSuccess { outboxVersion++; refreshNow(); toast("Aus dem Postausgang gelöscht") }
+                .onFailure { toast(it.message ?: "Die Mail ist schon unterwegs") }
         }
     }
 

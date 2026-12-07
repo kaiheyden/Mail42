@@ -419,7 +419,26 @@ pub(crate) fn token_request(url: &str, form: &[(&str, &str)], secret: &str) -> R
     if !secret.trim().is_empty() {
         body.push(("client_secret", secret.trim()));
     }
-    let response = agent()?.post(url).send_form(&body);
+    // Android schickt nach der Anmeldung im Browser die App in den Hintergrund; dort
+    // scheitert die Namensauflösung oft kurz („No address associated with hostname“).
+    // Erreicht hat die Anfrage dann niemanden, also bis gut eine Minute lang neu versuchen,
+    // spätestens wenn man zurück in die App wechselt, klappt es.
+    let agent = agent()?;
+    let mut waited = 0u64;
+    let response = loop {
+        let r = agent.post(url).send_form(&body);
+        match &r {
+            Err(ureq::Error::Transport(t))
+                if matches!(t.kind(), ureq::ErrorKind::Dns | ureq::ErrorKind::ConnectionFailed)
+                    && waited < 70 =>
+            {
+                let pause = (1 + waited / 4).min(5);
+                std::thread::sleep(Duration::from_secs(pause));
+                waited += pause;
+            }
+            _ => break r,
+        }
+    };
     let (ok, text) = match response {
         Ok(r) => (true, r.into_string().unwrap_or_default()),
         Err(ureq::Error::Status(_, r)) => (false, r.into_string().unwrap_or_default()),

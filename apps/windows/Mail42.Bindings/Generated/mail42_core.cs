@@ -1151,6 +1151,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1184,6 +1186,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_accounts(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_add_calendar_subscription(IntPtr @ptr,RustBuffer @url,RustBuffer @name,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2231,6 +2237,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_add_calendar_subscription(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_add_chip(
     );
 
@@ -3072,6 +3082,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_accounts();
             if (checksum != 28922) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_accounts` checksum `28922`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_add_calendar_subscription();
+            if (checksum != 5178) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_add_calendar_subscription` checksum `5178`, library returned `{checksum}`");
             }
         }
         {
@@ -4529,6 +4545,12 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     List<Account> Accounts();
     /// <summary>
+    /// Abonniert einen Kalender per Link (ICS oder webcal://), z. B. Feiertage oder einen geteilten
+    /// Kalender. Nur zum Ansehen; wird mit den anderen Verbindungen abgeglichen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    DavConnection AddCalendarSubscription(string @url, string @name);
+    /// <summary>
     /// Legt einen eigenen Chip an (sichtbar, ans Ende) und gibt ihn zurück.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -5646,6 +5668,19 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterSequenceTypeAccount.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_accounts(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Abonniert einen Kalender per Link (ICS oder webcal://), z. B. Feiertage oder einen geteilten
+    /// Kalender. Nur zum Ansehen; wird mit den anderen Verbindungen abgeglichen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public DavConnection AddCalendarSubscription(string @url, string @name) {
+        return CallWithPointer(thisPtr => FfiConverterTypeDavConnection.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_add_calendar_subscription(thisPtr, FfiConverterString.INSTANCE.Lower(@url), FfiConverterString.INSTANCE.Lower(@name), ref _status)
 )));
     }
     
@@ -9201,6 +9236,9 @@ class FfiConverterTypeCalendarEvent: FfiConverterRustBuffer<CalendarEvent> {
 /// <param name="is_default">
 /// Hier landen neue Termine.
 /// </param>
+/// <param name="source_id">
+/// Verbindung, aus der der Kalender kommt (0 = auf diesem Gerät).
+/// </param>
 public record CalendarInfo (
     long @id, 
     string @name, 
@@ -9217,7 +9255,11 @@ public record CalendarInfo (
     /// <summary>
     /// Hier landen neue Termine.
     /// </summary>
-    bool @isDefault
+    bool @isDefault, 
+    /// <summary>
+    /// Verbindung, aus der der Kalender kommt (0 = auf diesem Gerät).
+    /// </summary>
+    long @sourceId
 ) {
 }
 
@@ -9232,7 +9274,8 @@ class FfiConverterTypeCalendarInfo: FfiConverterRustBuffer<CalendarInfo> {
             @visible: FfiConverterBoolean.INSTANCE.Read(stream),
             @remote: FfiConverterBoolean.INSTANCE.Read(stream),
             @source: FfiConverterString.INSTANCE.Read(stream),
-            @isDefault: FfiConverterBoolean.INSTANCE.Read(stream)
+            @isDefault: FfiConverterBoolean.INSTANCE.Read(stream),
+            @sourceId: FfiConverterInt64.INSTANCE.Read(stream)
         );
     }
 
@@ -9244,7 +9287,8 @@ class FfiConverterTypeCalendarInfo: FfiConverterRustBuffer<CalendarInfo> {
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@visible)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@remote)
             + FfiConverterString.INSTANCE.AllocationSize(value.@source)
-            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@isDefault);
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@isDefault)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@sourceId);
     }
 
     public override void Write(CalendarInfo value, BigEndianStream stream) {
@@ -9255,6 +9299,7 @@ class FfiConverterTypeCalendarInfo: FfiConverterRustBuffer<CalendarInfo> {
             FfiConverterBoolean.INSTANCE.Write(value.@remote, stream);
             FfiConverterString.INSTANCE.Write(value.@source, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@isDefault, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@sourceId, stream);
     }
 }
 

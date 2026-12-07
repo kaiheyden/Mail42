@@ -255,19 +255,13 @@ struct ComposeView: View {
                 .keyboardShortcut(.return, modifiers: .command)
                 .help("Senden (⌘↩)")
                 LaterMenu(model: model)
-                Button { model.attach() } label: {
-                    Label("Anhängen", systemImage: "paperclip").font(Fonts.ui(13))
+                // Passt die Leiste nicht ganz ins Fenster, zeigen die Knöpfe nur ihr Symbol.
+                // Sonst wird die Leiste breiter als das Fenster und schiebt alles links aus dem Bild.
+                ViewThatFits(in: .horizontal) {
+                    tools(p).labelStyle(.titleAndIcon)
+                    tools(p).labelStyle(.iconOnly)
                 }
-                .buttonStyle(SoftButtonStyle(palette: p))
-                .help("Datei anhängen. Dateien lassen sich auch ins Fenster ziehen.")
-                SnippetMenu(model: model)
-                DictateButton(model: model, palette: p)
-                Button { Task { await model.saveDraft() } } label: {
-                    Label(model.saveLabel, systemImage: "square.and.arrow.down").font(Fonts.ui(13))
-                }
-                .buttonStyle(SoftButtonStyle(palette: p))
-                .keyboardShortcut("s", modifiers: .command)
-                .help("Als Entwurf sichern (⌘S). Der Entwurf liegt dann im Ordner „Entwürfe“.")
+                .layoutPriority(-1)
                 if model.busy { ProgressView().controlSize(.small).padding(.leading, 6) }
                 Spacer()
                 if model.accounts.count > 1 {
@@ -277,11 +271,12 @@ struct ComposeView: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(minWidth: 240)
+                    .frame(minWidth: 150, maxWidth: 320)
                     .help("Konto, von dem gesendet wird")
                 }
             }
             .padding(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20))
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             if let error = model.error {
                 HStack(alignment: .top, spacing: 10) {
@@ -407,6 +402,7 @@ struct ComposeView: View {
                 .padding(EdgeInsets(top: 14, leading: 20, bottom: 24, trailing: 20))
             }
         }
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(p.background)
         .overlay(dropTarget ? RoundedRectangle(cornerRadius: 6).stroke(p.link, lineWidth: 2) : nil)
         .onDrop(of: [UTType.fileURL], isTargeted: $dropTarget) { providers in
@@ -426,6 +422,25 @@ struct ComposeView: View {
             }
         }
         .onChange(of: model.subject) { _ in model.window?.title = model.title + " · Mail42" }
+    }
+
+    private func tools(_ p: Palette) -> some View {
+        HStack(spacing: 8) {
+                Button { model.attach() } label: {
+                    Label("Anhängen", systemImage: "paperclip").font(Fonts.ui(13))
+                }
+                .buttonStyle(SoftButtonStyle(palette: p))
+                .help("Datei anhängen. Dateien lassen sich auch ins Fenster ziehen.")
+                SnippetMenu(model: model)
+                DictateButton(model: model, palette: p)
+                Button { Task { await model.saveDraft() } } label: {
+                    Label(model.saveLabel, systemImage: "square.and.arrow.down").font(Fonts.ui(13))
+                }
+                .buttonStyle(SoftButtonStyle(palette: p))
+                .keyboardShortcut("s", modifiers: .command)
+                .help("Als Entwurf sichern (⌘S). Der Entwurf liegt dann im Ordner „Entwürfe“.")
+        }
+        .fixedSize()
     }
 
     private func label(_ text: String, _ p: Palette) -> some View {

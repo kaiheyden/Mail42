@@ -145,7 +145,7 @@ pub(crate) fn url_encode(text: &str) -> String {
     out
 }
 
-fn url_decode(text: &str) -> String {
+pub(crate) fn url_decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -267,6 +267,25 @@ div{{background:#fff;border-radius:16px;padding:40px 48px;max-width:420px;box-sh
     )
 }
 
+/// Seite für Android: Knopf zurück in die App (Schema mail42://, im Manifest eingetragen),
+/// dazu ein Versuch, gleich selbst zurückzuspringen.
+#[cfg(target_os = "android")]
+fn return_page() -> String {
+    let body = "<!doctype html><html lang=\"de\"><head><meta charset=\"utf-8\">\
+<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Mail42</title>\
+<style>body{font-family:system-ui,sans-serif;background:#f6f6f7;color:#1c1c1e;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}\
+div{background:#fff;border-radius:16px;padding:32px 28px;max-width:420px;margin:16px;box-shadow:0 8px 30px rgba(0,0,0,.08);text-align:center}\
+h1{font-size:22px;margin:0 0 10px}p{margin:0 0 22px;line-height:1.5;color:#555}\
+a{display:inline-block;background:#E86F00;color:#fff;text-decoration:none;font-weight:600;padding:12px 26px;border-radius:999px}</style>\
+</head><body><div><h1>Fast geschafft</h1><p>Zurück zu Mail42, dort wird die Anmeldung abgeschlossen.</p>\
+<a href=\"mail42://anmeldung\">Zurück zu Mail42</a></div>\
+<script>setTimeout(function(){location.href='mail42://anmeldung'},400)</script></body></html>";
+    format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
 /// Wartet auf die Antwort aus dem Browser und tauscht sie gegen die Schlüssel.
 pub(crate) fn finish(pending: Pending, timeout: Duration) -> Result<Tokens> {
     let p = &pending;
@@ -370,6 +389,16 @@ pub(crate) fn wait_for_code(
             }));
         }
         let code = params.get("code").cloned().unwrap_or_default();
+        // Android: Die App liegt jetzt im Hintergrund und darf dort oft nicht ins Netz
+        // (Namensauflösung scheitert). Darum sofort antworten und zurück in die App
+        // schicken; den Code tauscht sie dann im Vordergrund (token_request versucht neu).
+        #[cfg(target_os = "android")]
+        {
+            let _ = stream.write_all(return_page().as_bytes());
+            let _ = stream.flush();
+            return (exchange.take().expect("nur einmal"))(&code);
+        }
+        #[allow(unreachable_code)]
         let result = (exchange.take().expect("nur einmal"))(&code);
         let page = match &result {
             Ok(_) => answer_page(
@@ -419,7 +448,26 @@ pub(crate) fn token_request(url: &str, form: &[(&str, &str)], secret: &str) -> R
     if !secret.trim().is_empty() {
         body.push(("client_secret", secret.trim()));
     }
-    let response = agent()?.post(url).send_form(&body);
+    // Android schickt nach der Anmeldung im Browser die App in den Hintergrund; dort
+    // scheitert die Namensauflösung oft kurz („No address associated with hostname“).
+    // Erreicht hat die Anfrage dann niemanden, also bis gut eine Minute lang neu versuchen,
+    // spätestens wenn man zurück in die App wechselt, klappt es.
+    let agent = agent()?;
+    let mut waited = 0u64;
+    let response = loop {
+        let r = agent.post(url).send_form(&body);
+        match &r {
+            Err(ureq::Error::Transport(t))
+                if matches!(t.kind(), ureq::ErrorKind::Dns | ureq::ErrorKind::ConnectionFailed)
+                    && waited < 70 =>
+            {
+                let pause = (1 + waited / 4).min(5);
+                std::thread::sleep(Duration::from_secs(pause));
+                waited += pause;
+            }
+            _ => break r,
+        }
+    };
     let (ok, text) = match response {
         Ok(r) => (true, r.into_string().unwrap_or_default()),
         Err(ureq::Error::Status(_, r)) => (false, r.into_string().unwrap_or_default()),

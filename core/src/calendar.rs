@@ -1044,6 +1044,7 @@ pub(crate) fn calendars(store: &Store) -> Result<Vec<CalendarInfo>> {
                 r.get(5)?
             },
             is_default: id == default,
+            source_id: source,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)

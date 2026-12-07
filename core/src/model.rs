@@ -945,6 +945,8 @@ pub struct CalendarInfo {
     pub source: String,
     /// Hier landen neue Termine.
     pub is_default: bool,
+    /// Verbindung, aus der der Kalender kommt (0 = auf diesem Gerät).
+    pub source_id: i64,
 }
 
 /// Was eine Einladung will.

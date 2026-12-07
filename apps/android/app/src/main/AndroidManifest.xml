@@ -36,6 +36,21 @@
             </intent-filter>
         </activity>
 
+        <!-- Rücksprung aus dem Browser nach der Google-/Microsoft-Anmeldung (Seite aus dem Kern). -->
+        <activity
+            android:name=".SignInReturnActivity"
+            android:exported="true"
+            android:noHistory="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mail42" android:host="anmeldung" />
+            </intent-filter>
+        </activity>
+
         <receiver android:name=".ReminderReceiver" android:exported="false" />
         <receiver android:name=".MailWidget" android:exported="false" android:label="Mail42">
             <intent-filter>

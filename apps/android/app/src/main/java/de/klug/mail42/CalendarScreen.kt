@@ -232,11 +232,16 @@ fun CalendarScreen(model: AppModel) {
                                 }
                                 for (ev in day.events) EventRow(ev) { model.openEvent(ev) }
                             }
+                            // Kai 08.12.2026: Vorbei ist vorbei, und was oben beim gewählten Tag schon steht, nicht noch einmal.
+                            val nowSec = System.currentTimeMillis() / 1000
+                            val above = day?.events.orEmpty().map { it.id to it.start }.toSet()
+                            val next = agenda.map { a -> a.copy(events = a.events.filter { ev -> (ev.allDay || ev.end > nowSec) && (ev.id to ev.start) !in above }) }
+                                .filter { it.events.isNotEmpty() }
                             Caps("Als Nächstes", modifier = Modifier.padding(start = 18.dp, top = 24.dp, bottom = 2.dp))
-                            if (agenda.isEmpty()) {
+                            if (next.isEmpty()) {
                                 T("In den nächsten zwei Wochen steht nichts an.", size = 14f, color = p.text3, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
                             }
-                            for (a in agenda) {
+                            for (a in next) {
                                 T(a.title, size = 13f, color = if (a.title == "Heute") p.brand else p.text2, weight = FontWeight.Medium, modifier = Modifier.padding(start = 18.dp, top = 12.dp, bottom = 2.dp))
                                 for (ev in a.events) EventRow(ev) { model.openEvent(ev) }
                             }

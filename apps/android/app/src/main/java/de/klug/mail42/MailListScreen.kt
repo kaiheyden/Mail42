@@ -67,6 +67,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.MarkEmailRead
@@ -516,8 +517,16 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit, onFolders: () -> Unit) 
             Row(Modifier.weight(1f).height(40.dp).clickable(onClick = onMenu).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 T(primary, size = 11f, color = Color.White.copy(alpha = 0.55f), weight = FontWeight.Medium, spacing = 2.sp, maxLines = 1)
             }
+            // Kai 08.12.2026: Kalender wieder oben, direkt links neben dem Haus, gleich groß.
             Box(
                 Modifier.padding(start = 6.dp).clip(RoundedCornerShape(10.dp))
+                    .clickable { model.go(Screen.Calendar) }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                Icon(Icons.Outlined.Event, "Kalender", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
+            }
+            Box(
+                Modifier.clip(RoundedCornerShape(10.dp))
                     .clickable { model.goHome() }
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {

@@ -207,6 +207,16 @@ struct TitleBar: View {
                         Spacer(minLength: 0)
                     }
                     AiButton(palette: p)
+                    // Kalender direkt links neben dem Home-Knopf, gleiche Größe (Kai, 08.12.2026).
+                    if app.currentKey != "calendar" {
+                        Button { app.navigate("calendar") } label: {
+                            Image(systemName: "calendar").font(.system(size: 13))
+                                .foregroundColor(p.textSecondary)
+                                .frame(width: 28, height: 28).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Kalender")
+                    }
                     if app.page != .home {
                         Button { app.navigate("home") } label: {
                             Image(systemName: "house").font(.system(size: 13))

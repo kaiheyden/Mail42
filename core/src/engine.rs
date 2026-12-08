@@ -3242,7 +3242,14 @@ impl MailEngine {
 
     /// Die nächsten `days` Tage, nur Tage mit Terminen.
     pub fn calendar_agenda(&self, days: u32) -> Result<Vec<AgendaDay>> {
-        crate::calendar::agenda(&self.store(), days, Local::now().date_naive())
+        // Kai 08.12.2026: Was heute schon vorbei ist, steht nicht mehr unter „Als Nächstes“.
+        let now = chrono::Utc::now().timestamp();
+        let mut list = crate::calendar::agenda(&self.store(), days, Local::now().date_naive())?;
+        for d in &mut list {
+            d.events.retain(|e| e.all_day || e.end > now);
+        }
+        list.retain(|d| !d.events.is_empty());
+        Ok(list)
     }
 
     pub fn calendars(&self) -> Result<Vec<CalendarInfo>> {

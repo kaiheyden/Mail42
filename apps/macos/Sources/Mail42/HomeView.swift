@@ -269,8 +269,9 @@ struct HomeView: View {
                     .font(Fonts.ui(14)).foregroundColor(p.textSecondary).padding(.top, 22)
             }
             // Die „Alles andere“-Pillen sind weg (Kai, 05.12.2026); dafür ist die letzte Kachelreihe höher.
-            Text(model.error ?? model.screen?.note ?? "")
-                .font(Fonts.ui(12)).foregroundColor(p.textTertiary).padding(.top, 24)
+            if let note = model.error ?? model.screen?.note, !note.isEmpty {
+                Text(note).font(Fonts.ui(12)).foregroundColor(p.textTertiary).padding(.top, 24)
+            }
         }
     }
 

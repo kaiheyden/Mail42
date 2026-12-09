@@ -622,7 +622,7 @@ pub(crate) fn build(store: &Store, settings: &AppSettings) -> Result<HomeScreen>
         available,
         chips: chips(store)?,
         ai_enabled: settings.ai_enabled,
-        note: "Zusammengestellt nach festen Regeln auf diesem Gerät.".into(),
+        note: String::new(),
     })
 }
 

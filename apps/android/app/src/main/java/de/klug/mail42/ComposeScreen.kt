@@ -152,7 +152,10 @@ fun ComposeScreen(model: AppModel, start: Draft) {
     fun hasContent() = draft.to.isNotBlank() || draft.subject.isNotBlank() || draft.body.isNotBlank() || draft.attachments.isNotEmpty()
 
     fun leave() {
-        if (hasContent()) model.saveDraft(draft)
+        // Nur wenn sich wirklich etwas geändert hat: bloßes Öffnen und Schließen legt keinen Entwurf an (Kai 09.12.2026).
+        val changed = draft.to != start.to || draft.cc != start.cc || draft.bcc != start.bcc || draft.subject != start.subject ||
+            draft.body != start.body || draft.attachments != start.attachments
+        if (changed && hasContent()) model.saveDraft(draft)
         model.closeCompose()
     }
 

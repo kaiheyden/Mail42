@@ -581,7 +581,9 @@ final class AppModel: ObservableObject {
             for a in list { b[a.id] = (try? AppCore.engine.accountBrand(accountId: a.id)) ?? "" }
             brands = b
         }
-XX, { try $0.home(dark: true) }) { home = h }
+        if let s = await AppCore.quiet("Ordner", { try $0.sidebar() }) { sidebar = s }
+        await loadFavorites()
+        if let h = await AppCore.quiet("Startseite", { try $0.home(dark: true) }) { home = h }
         await loadSuggestions()
         await loadRows()
     }

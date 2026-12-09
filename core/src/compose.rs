@@ -215,11 +215,20 @@ pub(crate) fn derived_draft(
 fn mailboxes(field: &str, label: &str) -> Result<Vec<Mailbox>> {
     let mut out = vec![];
     for part in split_recipients(field) {
-        let mb: Mailbox = part.parse().map_err(|_| {
-            invalid(format!(
-                "Im Feld „{label}“ stimmt diese Adresse nicht: {part}"
-            ))
-        })?;
+        let bad = || invalid(format!("Im Feld „{label}“ stimmt diese Adresse nicht: {part}"));
+        let mb: Mailbox = match part.parse() {
+            Ok(mb) => mb,
+            // „Wüstenhagen, Lara <lara@…>“ ohne Anführungszeichen (Outlook-Schreibweise):
+            // Name und Adresse getrennt nehmen, der Name wird beim Senden richtig gesetzt.
+            Err(_) => match (part.rfind('<'), part.rfind('>')) {
+                (Some(a), Some(b)) if a < b => {
+                    let name = part[..a].trim().trim_matches('"').trim().to_string();
+                    let email = part[a + 1..b].trim().parse().map_err(|_| bad())?;
+                    Mailbox::new((!name.is_empty()).then_some(name), email)
+                }
+                _ => return Err(bad()),
+            },
+        };
         out.push(mb);
     }
     Ok(out)
@@ -248,7 +257,23 @@ fn split_recipients(field: &str) -> Vec<String> {
     if !current.trim().is_empty() {
         out.push(current.trim().to_string());
     }
-    out
+    // „Nachname, Vorname <adresse>“: Teile ohne @ gehören zum nächsten Empfänger.
+    let mut merged: Vec<String> = vec![];
+    let mut carry = String::new();
+    for part in out {
+        if part.contains('@') {
+            merged.push(if carry.is_empty() { part } else { format!("{carry}, {part}") });
+            carry.clear();
+        } else if carry.is_empty() {
+            carry = part;
+        } else {
+            carry = format!("{carry}, {part}");
+        }
+    }
+    if !carry.is_empty() {
+        merged.push(carry);
+    }
+    merged
 }
 
 pub(crate) fn escape(text: &str) -> String {
@@ -764,6 +789,10 @@ mod tests {
             vec!["a@x.de", "Anna <b@x.de>", "\"Müller, Jo\" <c@x.de>"]
         );
         assert!(mailboxes("anna", "An").is_err());
+        let list = mailboxes("Wüstenhagen, Lara <Lara.Wuestenhagen@karben.de>, b@x.de", "An").unwrap();
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].name.as_deref(), Some("Wüstenhagen, Lara"));
+        assert_eq!(list[0].email.to_string(), "Lara.Wuestenhagen@karben.de");
         assert_eq!(mailboxes(" a@x.de ;", "An").unwrap().len(), 1);
     }
 

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Startseite: der Tag auf einen Blick, Kacheln wie im Leitstand, ruhig und aufgeräumt (wie Android).
 struct HomeView: View {
@@ -30,19 +31,10 @@ struct HomeView: View {
                         }
                         .padding(.vertical, 12)
                         if model.suggestionsOn && !model.suggestions.isEmpty { suggestions }
+                        // Kai 09.12.2026: kein Hinweissatz mehr unter den Kacheln, das Mail42-Zeichen sitzt
+                        // links in der Zeile von „Kacheln anpassen“ (wie Android).
                         tiles(home)
-                        // Die „Alles andere“-Pillen sind weg (Kai).
-                        if !home.note.isEmpty {
-                            T(home.note, size: 11.5, color: p.text3).padding(.top, 18).padding(.bottom, 24)
-                        }
                     }
-                    // Kai 07.12.2026: die 42 sitzt ganz unten als Abschluss, wie ein Copyright-Zeichen.
-                    HStack(spacing: 8) {
-                        OrbitLogo(active: model.syncing, size: 22, color: p.text3) {}
-                        T("Mail42", size: 12.5, color: p.text3)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 28).padding(.bottom, 8)
                     Spacer(minLength: 16)
                 }
                 .padding(.horizontal, 16)
@@ -54,7 +46,7 @@ struct HomeView: View {
 
     private func iconButton(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 18)).foregroundColor(p.text2).frame(width: 44, height: 44)
+            Image(systemName: icon).font(.system(size: 18)).foregroundColor(p.text2).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .accessibilityLabel(label)
     }
@@ -82,11 +74,11 @@ struct HomeView: View {
                             .padding(.horizontal, 12).padding(.vertical, 6)
                             .overlay(Capsule().stroke(orange.opacity(0.5), lineWidth: 1))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullTap())
                     Button { model.dismissSuggestion(sg.key) } label: {
                         Image(systemName: "xmark").font(.system(size: 12)).foregroundColor(p.text3).frame(width: 30, height: 30)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullTap())
                 }
                 .padding(.top, 10)
             }
@@ -102,27 +94,9 @@ struct HomeView: View {
     /// Raster wie auf dem Handy-Startbildschirm: kleine Kacheln zu zweit, mittlere und große über die ganze Breite.
     @ViewBuilder
     private func tiles(_ home: HomeScreen) -> some View {
-        let rows = Self.layout(home.widgets)
-        VStack(spacing: 10) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
-                HStack(spacing: 10) {
-                    ForEach(row, id: \.kind) { w in
-                        // Die letzte Reihe etwas höher, damit die Seite unten ruhig abschließt (Kai). Nicht beim Bearbeiten.
-                        HomeTileView(widget: w, editing: editing, extra: !editing && i == rows.count - 1 ? 44 : 0,
-                                     onRemove: { save(home.widgets.filter { $0.kind != w.kind }) },
-                                     onResize: {
-                                         save(home.widgets.map { x in
-                                             var c = x
-                                             if c.kind == w.kind { c.size = c.size == .small ? .medium : (c.size == .medium ? .large : .small) }
-                                             return c
-                                         })
-                                     })
-                    }
-                    if row.count == 1 && row[0].size == .small { Color.clear.frame(maxWidth: .infinity) }
-                }
-            }
-        }
-        .animation(Motion.spec, value: home.widgets.map(\.kind))
+        // Wie auf dem Handy-Startbildschirm: gedrückt halten, Kacheln wackeln, mit dem Finger verschieben,
+        // die anderen rutschen live zur Seite (wie Android).
+        HomeTileGrid(widgets: home.widgets, editing: $editing, onSave: save)
         if editing {
             let missing = home.available
             if !missing.isEmpty {
@@ -141,22 +115,24 @@ struct HomeView: View {
                 }
             }
         }
-        HStack {
+        HStack(spacing: 8) {
+            OrbitLogo(active: model.syncing, size: 22, color: p.text3) {}
+            Text("Mail42").font(Fonts.ui(12.5)).tracking(1).foregroundColor(p.text3)
             Spacer()
             Button { withAnimation(Motion.spec) { editing.toggle() } } label: {
                 T(editing ? "Fertig" : "Kacheln anpassen", size: 13.5, color: editing ? p.brand : p.text3, weight: editing ? .semibold : .regular)
                     .padding(.horizontal, 8).padding(.vertical, 6)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullTap())
         }
-        .padding(.top, 6)
+        .padding(.top, 10)
     }
 
     private func save(_ widgets: [HomeWidget]) {
         model.saveHomeLayout(widgets.map { HomeLayoutItem(kind: $0.kind, size: $0.size) })
     }
 
-    static func layout(_ widgets: [HomeWidget]) -> [[HomeWidget]] {
+    static func layoutRows(_ widgets: [HomeWidget]) -> [[HomeWidget]] {
         var rows: [[HomeWidget]] = []
         var pending: HomeWidget?
         for w in widgets {
@@ -169,6 +145,163 @@ struct HomeView: View {
         }
         if let left = pending { rows.append([left]) }
         return rows
+    }
+}
+
+/// Die Kacheln der Startseite, frei angeordnet: jede Kachel hat ihren Platz im Raster und gleitet dorthin.
+/// Gedrückt halten startet das Verschieben (und das Bearbeiten mit Wackeln). Kommt die Kachel über eine andere,
+/// rutscht diese weg und macht Platz. Beim Loslassen wird die neue Reihenfolge gespeichert.
+struct HomeTileGrid: View {
+    let widgets: [HomeWidget]
+    @Binding var editing: Bool
+    let onSave: ([HomeWidget]) -> Void
+    @State private var width: CGFloat = 0
+    @State private var live: [String]?
+    @State private var dragging: String?
+    @State private var dragBase: CGPoint = .zero
+    @State private var drag: CGSize = .zero
+
+    private static let gap: CGFloat = 10
+
+    private func height(_ w: HomeWidget) -> CGFloat { w.size == .large ? 210 : 128 }
+
+    /// Plätze für eine Reihenfolge: kleine Kacheln zu zweit, mittlere und große über die ganze Breite.
+    private func slots(_ order: [HomeWidget]) -> (rects: [String: CGRect], height: CGFloat) {
+        let gap = Self.gap
+        let half = max(0, (width - gap) / 2)
+        var rects: [String: CGRect] = [:]
+        var y: CGFloat = 0
+        var pending: HomeWidget?
+        for w in order {
+            if w.size == .small {
+                if let left = pending {
+                    let h = max(height(left), height(w))
+                    rects[w.kind] = CGRect(x: half + gap, y: y, width: half, height: h)
+                    y += h + gap; pending = nil
+                } else {
+                    rects[w.kind] = CGRect(x: 0, y: y, width: half, height: height(w)); pending = w
+                }
+            } else {
+                if let left = pending { y += height(left) + gap; pending = nil }
+                rects[w.kind] = CGRect(x: 0, y: y, width: width, height: height(w))
+                y += height(w) + gap
+            }
+        }
+        if let left = pending { y += height(left) + gap }
+        // Die letzte Reihe etwas höher, damit die Seite unten ruhig abschließt (Kai). Nicht beim Bearbeiten.
+        if !editing, let lastTop = rects.values.map(\.minY).max() {
+            for (k, r) in rects where r.minY == lastTop { rects[k] = CGRect(x: r.minX, y: r.minY, width: r.width, height: r.height + 44) }
+            y += 44
+        }
+        return (rects, max(0, y - gap))
+    }
+
+    var body: some View {
+        let byKind = Dictionary(widgets.map { ($0.kind, $0) }, uniquingKeysWith: { a, _ in a })
+        let order = (live ?? widgets.map(\.kind)).compactMap { byKind[$0] }
+        let layout = slots(order)
+        ZStack(alignment: .topLeading) {
+            Color.clear.frame(height: layout.height)
+            if width > 0 {
+                ForEach(widgets, id: \.kind) { w in
+                    if let r = layout.rects[w.kind] { tile(w, r, order: order, rects: layout.rects) }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(GeometryReader { g in
+            Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { width = $0 }
+        })
+        .animation(.spring(response: 0.32, dampingFraction: 0.78), value: order.map(\.kind))
+        .animation(.spring(response: 0.32, dampingFraction: 0.78), value: order.map { "\($0.size)" })
+        .animation(Motion.spec, value: editing)
+        .onChange(of: widgets.map(\.kind)) { _ in if dragging == nil { live = nil } }
+    }
+
+    @ViewBuilder
+    private func tile(_ w: HomeWidget, _ r: CGRect, order: [HomeWidget], rects: [String: CGRect]) -> some View {
+        let isDragged = dragging == w.kind
+        let origin = isDragged ? CGPoint(x: dragBase.x + drag.width, y: dragBase.y + drag.height) : r.origin
+        Wobble(on: editing && !isDragged, seed: w.kind.count) {
+            HomeTileView(widget: w, editing: editing, extra: r.height - height(w),
+                         onRemove: { onSave(widgets.filter { $0.kind != w.kind }) },
+                         onResize: {
+                             onSave(widgets.map { x in
+                                 var c = x
+                                 if c.kind == w.kind { c.size = c.size == .small ? .medium : (c.size == .medium ? .large : .small) }
+                                 return c
+                             })
+                         })
+        }
+        .frame(width: r.width, height: r.height)
+        .scaleEffect(isDragged ? 1.05 : 1)
+        .shadow(color: .black.opacity(isDragged ? 0.25 : 0), radius: isDragged ? 14 : 0, y: isDragged ? 6 : 0)
+        .opacity(isDragged ? 0.94 : 1)
+        .offset(x: origin.x, y: origin.y)
+        .zIndex(isDragged ? 2 : 0)
+        .transaction { if isDragged { $0.animation = nil } }
+        .gesture(
+            LongPressGesture(minimumDuration: editing ? 0.2 : 0.4, maximumDistance: 12)
+                .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .local))
+                .onChanged { value in
+                    switch value {
+                    case .first(true):
+                        break
+                    case .second(true, let d):
+                        if dragging == nil {
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            dragBase = r.origin
+                            live = widgets.map(\.kind)
+                            dragging = w.kind
+                            withAnimation(Motion.spec) { editing = true }
+                        }
+                        guard let d else { return }
+                        drag = d.translation
+                        moveIfOver(w.kind, size: r.size, rects: rects)
+                    default: break
+                    }
+                }
+                .onEnded { _ in finishDrag() }
+        )
+    }
+
+    private func moveIfOver(_ kind: String, size: CGSize, rects: [String: CGRect]) {
+        guard var cur = live else { return }
+        let c = CGPoint(x: dragBase.x + drag.width + size.width / 2, y: dragBase.y + drag.height + size.height / 2)
+        guard let over = rects.first(where: { $0.key != kind && $0.value.contains(c) })?.key,
+              let to = cur.firstIndex(of: over) else { return }
+        cur.removeAll { $0 == kind }
+        cur.insert(kind, at: min(to, cur.count))
+        if cur != live { live = cur }
+    }
+
+    private func finishDrag() {
+        guard dragging != nil else { return }
+        let final = live
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
+            if let final, final != widgets.map(\.kind) {
+                let byKind = Dictionary(widgets.map { ($0.kind, $0) }, uniquingKeysWith: { a, _ in a })
+                onSave(final.compactMap { byKind[$0] })
+            } else {
+                live = nil
+            }
+            dragging = nil
+            drag = .zero
+        }
+    }
+}
+
+/// Leises Wackeln wie auf dem iPhone-Startbildschirm, solange die Kacheln bearbeitet werden.
+private struct Wobble<Content: View>: View {
+    let on: Bool
+    let seed: Int
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        TimelineView(.animation(paused: !on || !animationsEnabled)) { tl in
+            let t = tl.date.timeIntervalSinceReferenceDate + Double(seed % 7) * 0.09
+            content().rotationEffect(.degrees(on && animationsEnabled ? sin(t * 2 * .pi * 3.2) * 0.9 : 0))
+        }
     }
 }
 
@@ -224,7 +357,7 @@ struct HomeTileView: View {
                             .frame(width: 28, height: 28).background(Circle().fill(p.surfaceStrong))
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullTap())
                 .padding(8)
                 .frame(maxHeight: .infinity, alignment: .bottom)
             }
@@ -234,7 +367,6 @@ struct HomeTileView: View {
         .clipShape(RoundedRectangle(cornerRadius: p.tileRadius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: p.tileRadius, style: .continuous)
             .stroke(editing ? p.brand.opacity(0.45) : p.separator, lineWidth: 1))
-        .rotationEffect(.degrees(editing && playful && animationsEnabled ? 0.4 : 0))
         .contentShape(Rectangle())
         .onTapGesture {
             if editing { return }

@@ -157,7 +157,7 @@ struct BigThoughtButton: View {
                     .background(BlackHoleMist(moving: app.playful).padding(.horizontal, -34).padding(.vertical, -10))
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullTap())
             .onHover { hover = $0 }
             .padding(.leading, 22)
             .help("Big Thought: mit der KI sprechen (Claude oder eigene KI)")
@@ -173,7 +173,7 @@ struct BigThoughtButton: View {
                 .overlay(Capsule().stroke(ember.opacity(hover ? 0.45 : 0.22), lineWidth: 1))
                 .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullTap())
             .onHover { hover = $0 }
             .padding(.leading, 4)
             .help("Big Thought: mit der KI sprechen (Claude oder eigene KI)")
@@ -344,7 +344,7 @@ struct BigThoughtView: View {
                 .background(Capsule().fill(Color.white.opacity(0.07)))
                 .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullTap())
                       }
           .padding(.trailing, 18)
         }
@@ -420,13 +420,13 @@ struct BigThoughtView: View {
                             .padding(.horizontal, 14).frame(height: 30)
                             .background(Capsule().fill(ember))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullTap())
                     Button { model.decide(line, yes: false) } label: {
                         Text("Nein").font(Fonts.ui(13)).foregroundColor(.white.opacity(0.85))
                             .padding(.horizontal, 14).frame(height: 30)
                             .background(Capsule().fill(Color.white.opacity(0.08)))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullTap())
                 }
                 .disabled(model.thinking)
             }
@@ -459,7 +459,7 @@ struct BigThoughtView: View {
                         .background(Circle().fill(ember))
                         .shadow(color: ember.opacity(0.55), radius: 8)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullTap())
                 .disabled(model.thinking || model.draft.trimmingCharacters(in: .whitespaces).isEmpty)
                 .opacity(model.thinking || model.draft.trimmingCharacters(in: .whitespaces).isEmpty ? 0.55 : 1)
                 .padding(.trailing, 6)

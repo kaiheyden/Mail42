@@ -34,7 +34,7 @@ struct MailListView: View {
                     .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(p.accent))
                     .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FullTap())
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 .padding(.trailing, 16).padding(.bottom, 8)
             }
@@ -66,9 +66,9 @@ struct MailListView: View {
         let primary = (account?.label ?? "Alle Konten").uppercased()
         return HStack(spacing: 0) {
             Button { withAnimation(Motion.spec) { drawer = true } } label: {
-                ProviderMark(account: account, size: 26).frame(width: 44, height: 44)
+                ProviderMark(account: account, size: 26).frame(width: 44, height: 44).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullTap())
             .accessibilityLabel("Ordner")
             Button { withAnimation(Motion.spec) { accountSheet = true } } label: {
                 Text(primary).font(Fonts.ui(11, .medium)).tracking(2).foregroundColor(.white.opacity(0.55)).lineLimit(1)
@@ -76,13 +76,13 @@ struct MailListView: View {
                     .padding(.leading, 8)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullTap())
             .accessibilityLabel("Konto wählen")
             Button { model.goHome() } label: {
                 Image(systemName: "house").font(.system(size: 20)).foregroundColor(.white.opacity(0.85))
                     .frame(width: 48, height: 44)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullTap())
             .accessibilityLabel("Übersicht")
         }
         .padding(.leading, 6).padding(.trailing, 4)
@@ -102,7 +102,7 @@ struct MailListView: View {
             Button { model.selectAll() } label: {
                 T(all ? "Keine" : "Alle", size: 14, color: p.link, weight: .medium).padding(.horizontal, 8).padding(.vertical, 6)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullTap())
             Spacer(minLength: 0)
             barButton("archivebox", "Archivieren") { model.archive(ids) }
             barButton("trash", "Löschen") { model.deleteWithDust(ids) }
@@ -245,7 +245,7 @@ struct MailListView: View {
                     } label: {
                         T("Abbrechen", size: 14, color: p.link).padding(.horizontal, 10).frame(height: 44)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullTap())
                 } else {
                     T(model.syncing ? "Deep Thought holt Mails ab …" : "\(model.mailboxTitle) · " + (unread > 0 ? "\(unread) ungelesen" : "\(model.rows.count) Mails"),
                       size: 13.5, color: p.text2, lines: 1)
@@ -255,9 +255,9 @@ struct MailListView: View {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { searchFocus = true }
                     } label: {
                         Image(systemName: "magnifyingglass").font(.system(size: 20, weight: .medium))
-                            .foregroundColor(Color(hex: "#58B4FF")).frame(width: 44, height: 44)
+                            .foregroundColor(Color(hex: "#58B4FF")).frame(width: 44, height: 44).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullTap())
                     .accessibilityLabel("Suchen")
                 }
             }
@@ -296,7 +296,7 @@ struct MailListView: View {
             .padding(.horizontal, 10)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FullTap())
     }
 }
 
@@ -399,7 +399,7 @@ private struct FolderDrawer: View {
     @State private var query = ""
     @State private var agenda: [AgendaDay] = []
 
-    private static let mainPlaces = ["all-inboxes", "flagged", "smart:waiting"]
+    /// Kai 07.12.2026: fest steht nur „Alle Eingänge“, darunter die Favoriten (Stern in den Ordnerlisten).
     private let dim = Color(hex: "#8A8A90")
 
     var body: some View {
@@ -454,25 +454,28 @@ private struct FolderDrawer: View {
         Button(action: action) {
             Text(title).font(Fonts.ui(14)).foregroundColor(dim).padding(.horizontal, 10).frame(height: 44)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FullTap())
     }
 
     private var accounts: [SidebarSection] { model.sidebar.filter { $0.accountId != 0 } }
 
+    /// „Mehr …“: die Orte über alle Konten (Markiert, Wartet, Gesendet, Entwürfe) und das Seltene.
     private var moreItems: [SidebarItem] {
-        let skip: Set<String> = Set(["home", "calendar"] + Self.mainPlaces)
-        return model.sidebar.filter { $0.accountId == 0 }.flatMap(\.items).filter { !skip.contains($0.key) }
+        let placeKeys = Set(model.places.map(\.key))
+        let skip: Set<String> = Set(["home", "calendar", "all-inboxes"]).union(placeKeys)
+        let rest = model.sidebar.filter { $0.accountId == 0 }.flatMap(\.items).filter { !skip.contains($0.key) }
+        var seen = Set<String>()
+        return (model.places + rest).filter { seen.insert($0.key).inserted }
     }
 
     private func overview(p: Palette) -> some View {
         let top = model.sidebar.first { $0.accountId == 0 && $0.title.isEmpty }?.items ?? []
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Self.mainPlaces, id: \.self) { key in
-                    if let item = top.first(where: { $0.key == key }) {
-                        placeRow(item.key == "all-inboxes" ? "Alle Eingänge" : (item.key == "smart:waiting" ? "Wartet auf Antwort" : item.title),
-                                 count: item.unread, accent: key == "all-inboxes", selected: model.mailboxKey == key, p: p) { pick(key) }
-                    }
+                let inbox = top.first { $0.key == "all-inboxes" }
+                placeRow("Alle Eingänge", count: inbox?.unread ?? 0, accent: true, selected: model.mailboxKey == "all-inboxes", p: p) { pick("all-inboxes") }
+                ForEach(model.favorites, id: \.key) { item in
+                    placeRow(item.title, count: item.unread, selected: model.mailboxKey == item.key, p: p) { pick(item.key) }
                 }
                 if !accounts.isEmpty {
                     Caps("Konten", color: Color(hex: "#77777D")).padding(.leading, 12).padding(.top, 20).padding(.bottom, 6)
@@ -499,9 +502,9 @@ private struct FolderDrawer: View {
             Spacer(minLength: 4)
             if let n = inbox?.unread, n > 0 { Text("\(n)").font(Fonts.ui(13)).foregroundColor(dim) }
             Button { withAnimation(Motion.spec) { drill = section.accountId } } label: {
-                Text("···").font(Fonts.ui(16, .semibold)).foregroundColor(dim).frame(width: 44, height: 44)
+                Text("···").font(Fonts.ui(16, .semibold)).foregroundColor(dim).frame(width: 44, height: 44).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullTap())
             .accessibilityLabel("Ordner von \(section.title)")
         }
         .padding(.leading, 12)
@@ -513,7 +516,8 @@ private struct FolderDrawer: View {
     }
 
     private func placeRow(_ title: String, count: UInt32, accent: Bool = false, selected: Bool = false, dim dimmed: Bool = false,
-                          chevron: Bool = false, indent: Int = 0, dot: String = "", p: Palette, action: @escaping () -> Void) -> some View {
+                          chevron: Bool = false, indent: Int = 0, dot: String = "", star: String? = nil,
+                          p: Palette, action: @escaping () -> Void) -> some View {
         HStack(spacing: 0) {
             if !dot.isEmpty { Circle().fill(Color(hex: dot)).frame(width: 8, height: 8).padding(.trailing, 10) }
             Text(title).font(Fonts.ui(15, selected || accent ? .medium : .regular))
@@ -521,8 +525,19 @@ private struct FolderDrawer: View {
             Spacer(minLength: 4)
             if count > 0 { Text("\(count)").font(Fonts.ui(13)).foregroundColor(accent ? Color(hex: "#FF9A3C") : dim) }
             if chevron { Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(dim).padding(.leading, 6) }
+            if let key = star {
+                // Stern: Ordner als Favorit nach vorne holen (oder lösen). Eigene große Tippfläche.
+                let on = model.isFavorite(key)
+                Button { model.toggleFavorite(key) } label: {
+                    Image(systemName: on ? "star.fill" : "star").font(.system(size: 15))
+                        .foregroundColor(on ? Color(hex: "#FF9A3C") : Color(hex: "#5A5A60"))
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(FullTap())
+                .accessibilityLabel(on ? "Aus Favoriten nehmen" : "Als Favorit")
+            }
         }
-        .padding(.leading, CGFloat(12 + 16 * indent)).padding(.trailing, 12)
+        .padding(.leading, CGFloat(12 + 16 * indent)).padding(.trailing, star == nil ? 12 : 0)
         .frame(height: 46)
         .background(RoundedRectangle(cornerRadius: 10).fill(selected ? Color(hex: "#1C1C1F") : Color.clear))
         .contentShape(Rectangle())
@@ -542,7 +557,7 @@ private struct FolderDrawer: View {
                 }
                 .foregroundColor(.white).padding(.horizontal, 16).frame(height: 44)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullTap())
             if d != -1 {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").font(.system(size: 15)).foregroundColor(dim)
@@ -558,7 +573,8 @@ private struct FolderDrawer: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(shown, id: \.key) { item in
                         placeRow(item.title, count: item.unread, selected: item.key == model.mailboxKey,
-                                 indent: q.isEmpty ? Int(item.depth) : 0, dot: item.icon == .category ? item.color : "", p: p) { pick(item.key) }
+                                 indent: q.isEmpty ? Int(item.depth) : 0, dot: item.icon == .category ? item.color : "",
+                                 star: item.key == "all-inboxes" ? nil : item.key, p: p) { pick(item.key) }
                     }
                     if shown.isEmpty {
                         Text("Kein Ordner gefunden").font(Fonts.ui(14)).foregroundColor(dim).padding(16)
@@ -618,7 +634,7 @@ private struct AccountSheet: View {
                         Text("KONTO WÄHLEN").font(Fonts.ui(13, .semibold)).tracking(2.5).foregroundColor(.white.opacity(0.7))
                         Spacer()
                         Button { close() } label: {
-                            Image(systemName: "xmark").font(.system(size: 15)).foregroundColor(.white.opacity(0.8)).frame(width: 44, height: 44)
+                            Image(systemName: "xmark").font(.system(size: 15)).foregroundColor(.white.opacity(0.8)).frame(width: 44, height: 44).contentShape(Rectangle())
                         }
                     }
                     .padding(.leading, 20).padding(.trailing, 6)

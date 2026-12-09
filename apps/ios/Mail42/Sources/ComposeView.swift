@@ -52,13 +52,13 @@ struct ComposeView: View {
             ScreenBar(title: title, onBack: close) {
                 Button { picking = true } label: {
                     Image(systemName: "paperclip").font(.system(size: 18)).foregroundColor(p.text)
-                        .frame(width: 44, height: 44)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .accessibilityLabel("Anhang")
                 Button { app.send(draft) } label: {
                     Image(systemName: "paperplane.fill").font(.system(size: 17))
                         .foregroundColor(to.trimmingCharacters(in: .whitespaces).isEmpty ? p.text3 : p.link)
-                        .frame(width: 44, height: 44)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .disabled(to.trimmingCharacters(in: .whitespaces).isEmpty)
                 .accessibilityLabel("Senden")
@@ -145,7 +145,7 @@ struct ComposeView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 84).padding(.vertical, 9)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullTap())
                 }
             }
             .background(p.surface)
@@ -186,7 +186,7 @@ struct ComposeView: View {
             .padding(.horizontal, 16).frame(height: 40)
             .background(p.surface.opacity(0.6))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FullTap())
         .sheet(isPresented: $showHistory) {
             ScrollView {
                 Text(box.draft.historyText)

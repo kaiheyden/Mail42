@@ -65,7 +65,7 @@ struct Pill: View {
             .background(Capsule().fill(filled ? p.accent : Color.clear))
             .overlay(Capsule().stroke(filled ? Color.clear : p.separator, lineWidth: 1))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FullTap())
     }
 }
 
@@ -429,7 +429,7 @@ struct ScreenBar<Trailing: View>: View {
         HStack(spacing: 4) {
             Button(action: onBack) {
                 Image(systemName: "chevron.left").font(.system(size: 18, weight: .medium)).foregroundColor(p.text)
-                    .frame(width: 44, height: 44)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             Text(title).font(Fonts.ui(18, .semibold)).foregroundColor(p.text).lineLimit(1)
             Spacer()
@@ -445,5 +445,15 @@ extension ScreenBar where Trailing == EmptyView {
         self.title = title
         self.onBack = onBack
         self.trailing = { EmptyView() }
+    }
+}
+
+/// Schlichter Knopf ohne Systemrahmen, aber mit voller Tippfläche: bei `.plain` zählen nur die gemalten
+/// Pixel (beim Zurück-Pfeil also fast nichts), deshalb musste man oft mehrmals tippen (Kai 09.12.2026).
+struct FullTap: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.55 : 1)
     }
 }

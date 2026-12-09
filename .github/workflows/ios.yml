@@ -109,6 +109,8 @@ jobs:
           mkdir -p screenshots
           shot() {
             name="$1"; wait_s="$2"; shift 2
+            # Intel-Simulator ist langsam: sonst ist die App beim Foto oft noch schwarz.
+            [ "$(uname -m)" = "x86_64" ] && wait_s=$(( wait_s * 2 + 4 ))
             xcrun simctl terminate "$dev" de.klug.mail42 2>/dev/null || true
             xcrun simctl launch "$dev" de.klug.mail42 --demo "$@" || true
             sleep "$wait_s"

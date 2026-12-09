@@ -73,7 +73,7 @@ struct SettingsView: View {
             .contentShape(Rectangle())
             .overlay(Rectangle().fill(p.separator).frame(height: 0.5).padding(.leading, 58), alignment: .bottom)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FullTap())
     }
 
     @ViewBuilder
@@ -142,7 +142,7 @@ struct SettingsChoice<V: Hashable>: View {
                             .frame(maxWidth: .infinity).frame(height: 34)
                             .background(RoundedRectangle(cornerRadius: 9).fill(v == value ? p.accent : p.surface))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullTap())
                 }
             }
         }
@@ -241,7 +241,7 @@ private struct AccountSettings: View {
                 .foregroundColor(p.link)
                 .padding(.horizontal, 16).frame(height: 50)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullTap())
         }
         .confirmationDialog("Konto entfernen?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { a in

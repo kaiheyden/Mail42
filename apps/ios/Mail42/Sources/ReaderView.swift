@@ -102,7 +102,7 @@ struct ReaderView: View {
             }
             .padding(.vertical, 6)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FullTap())
         .padding(.horizontal, 22)
     }
 
@@ -111,7 +111,7 @@ struct ReaderView: View {
     private var topBar: some View {
         HStack(spacing: 0) {
             Button { model.back() } label: {
-                Image(systemName: "chevron.left").font(.system(size: 18, weight: .medium)).foregroundColor(p.text).frame(width: 44, height: 44)
+                Image(systemName: "chevron.left").font(.system(size: 18, weight: .medium)).foregroundColor(p.text).frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .accessibilityLabel("Zurück")
             Spacer()
@@ -140,7 +140,7 @@ struct ReaderView: View {
                     } label: { Label("Kurz gesagt (KI)", systemImage: "sparkles") }
                 }
             } label: {
-                Image(systemName: "ellipsis").font(.system(size: 18)).foregroundColor(p.text).frame(width: 44, height: 44)
+                Image(systemName: "ellipsis").font(.system(size: 18)).foregroundColor(p.text).frame(width: 44, height: 44).contentShape(Rectangle())
             }
         }
         .padding(.horizontal, 4)
@@ -211,7 +211,7 @@ struct ReaderView: View {
             Image(systemName: icon).font(.system(size: 15)).foregroundColor(p.text2)
             T(text, size: 13.5, color: color).frame(maxWidth: .infinity, alignment: .leading)
             if let action {
-                Button(action: onAction) { T(action, size: 13.5, color: p.link, weight: .semibold) }.buttonStyle(.plain)
+                Button(action: onAction) { T(action, size: 13.5, color: p.link, weight: .semibold) }.buttonStyle(FullTap())
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
@@ -238,7 +238,7 @@ struct ReaderView: View {
                         .background(RoundedRectangle(cornerRadius: 12).fill(p.card))
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.separator, lineWidth: 1))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FullTap())
                 }
             }
             .padding(.horizontal, 18).padding(.vertical, 10)
@@ -285,7 +285,7 @@ struct ReaderView: View {
                 .padding(.horizontal, 22).padding(.vertical, 10)
                 .background(Capsule().fill(p.accent))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FullTap())
             Spacer()
             bottomButton("arrowshape.turn.up.right", "Weiterleiten") { model.forward(id) }
         }
@@ -296,7 +296,7 @@ struct ReaderView: View {
 
     private func bottomButton(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 18)).foregroundColor(p.text2).frame(width: 44, height: 44)
+            Image(systemName: icon).font(.system(size: 18)).foregroundColor(p.text2).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .accessibilityLabel(label)
     }
@@ -382,7 +382,7 @@ private struct WarningLine: View {
             Image(systemName: "exclamationmark.triangle").font(.system(size: 12)).foregroundColor(p.danger.opacity(0.8))
             T(text, size: 12.5, color: p.text2, lines: full ? 6 : 1).frame(maxWidth: .infinity, alignment: .leading)
             if let action {
-                Button(action: onAction) { T(action, size: 12.5, color: p.link, weight: .semibold) }.buttonStyle(.plain)
+                Button(action: onAction) { T(action, size: 12.5, color: p.link, weight: .semibold) }.buttonStyle(FullTap())
             }
         }
         .padding(.top, 8)

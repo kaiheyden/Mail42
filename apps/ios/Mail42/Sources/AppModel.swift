@@ -24,6 +24,14 @@ enum Screen: Equatable {
         }
     }
 
+    /// Ansichten, in denen ein Wisch vom linken Rand zurückführt.
+    var swipesBack: Bool {
+        switch self {
+        case .reader, .addAccount: return true
+        default: return false
+        }
+    }
+
     /// Schlüssel für Übergänge: jede Ansicht bekommt ihren eigenen.
     var key: String {
         switch self {
@@ -72,6 +80,11 @@ final class AppModel: ObservableObject {
     @Published private(set) var accounts: [Account] = []
     @Published private(set) var home: HomeScreen?
     @Published private(set) var sidebar: [SidebarSection] = []
+    /// Favoriten-Ordner der Seitenleiste (Kai 07.12.2026, wie Android/Mac): unter „Alle Eingänge“, per Stern gesetzt.
+    @Published private(set) var favorites: [SidebarItem] = []
+    @Published private(set) var favoriteKeys: [String] = []
+    /// Orte über alle Konten (Gesendet, Entwürfe, Markiert, Wartet), die sich als Favorit holen lassen.
+    @Published private(set) var places: [SidebarItem] = []
     @Published private(set) var palette = Palette.fallback
     @Published private(set) var paletteDark = Palette.fallback
     /// Anbieterzeichen je Konto ("google", "microsoft", "strato", "klug" oder leer), aus dem Kern.
@@ -485,7 +498,11 @@ final class AppModel: ObservableObject {
 
     func back() {
         if selecting && screen == .mail { endSelection(); return }
-        guard stack.count > 1 else { return }
+        // Ganz unten im Stapel (z. B. direkt in eine Mail gesprungen): zurück heißt dann Startseite.
+        guard stack.count > 1 else {
+            if screen != .home && !accounts.isEmpty { withAnimation(Motion.spec) { stack = [.home] }; refreshAll() }
+            return
+        }
         withAnimation(Motion.spec) { _ = stack.popLast() }
         if screen == .home || screen == .mail { refreshAll() }
     }
@@ -564,10 +581,28 @@ final class AppModel: ObservableObject {
             for a in list { b[a.id] = (try? AppCore.engine.accountBrand(accountId: a.id)) ?? "" }
             brands = b
         }
-        if let s = await AppCore.quiet("Ordner", { try $0.sidebar() }) { sidebar = s }
-        if let h = await AppCore.quiet("Startseite", { try $0.home(dark: true) }) { home = h }
+XX, { try $0.home(dark: true) }) { home = h }
         await loadSuggestions()
         await loadRows()
+    }
+
+    func loadFavorites() async {
+        if let f = await AppCore.quiet("Favoriten", { try $0.sidebarFavorites() }) { favorites = f }
+        if let pl = await AppCore.quiet("Orte", { try $0.sidebarPlaces() }) { places = pl }
+        favoriteKeys = AppCore.engine.sidebarFavoriteKeys()
+    }
+
+    func isFavorite(_ key: String) -> Bool { favoriteKeys.contains(key) }
+
+    /// Stern antippen: Ordner nach vorne holen oder wieder lösen.
+    func toggleFavorite(_ key: String) {
+        let on = !isFavorite(key)
+        if on { favoriteKeys.append(key) } else { favoriteKeys.removeAll { $0 == key } }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Task {
+            await AppCore.quiet("Favorit") { try $0.setSidebarFavorite(key: key, favorite: on) }
+            await loadFavorites()
+        }
     }
 
     private func loadSuggestions() async {
@@ -1024,7 +1059,11 @@ final class AppModel: ObservableObject {
     }
 
     func closeCompose() {
-        if case .compose = screen { withAnimation(Motion.spec) { _ = stack.popLast() } }
+        guard case .compose = screen else { return }
+        withAnimation(Motion.spec) {
+            _ = stack.popLast()
+            if stack.isEmpty { stack = [.home] }
+        }
     }
 
     // ---------------------------------------------------------------- Konten

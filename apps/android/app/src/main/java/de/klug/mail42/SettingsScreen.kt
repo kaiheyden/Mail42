@@ -539,7 +539,7 @@ private fun OAuthSetupRows(model: AppModel) {
     var setups by remember { mutableStateOf<List<de.klug.mail42.core.OAuthSetup>>(emptyList()) }
     LaunchedEffect(Unit) { setups = Core.call { it.oauthSetups() }.getOrDefault(emptyList()) }
     Column(Modifier.padding(16.dp)) {
-        T("Für Postfächer bei Microsoft 365 und Google: Anmeldung im Browser statt Passwort. Die Kennung trägt die IT einmal ein.", size = 12.5f, color = p.text3, modifier = Modifier.padding(bottom = 8.dp))
+        T("Für Postfächer bei Microsoft 365 und Google: Anmeldung im Browser statt Passwort. Die Kennung von Mail42 ist schon eingebaut; hier nur etwas eintragen, wenn ihr eine eigene nutzen wollt.", size = 12.5f, color = p.text3, modifier = Modifier.padding(bottom = 8.dp))
         for (s in setups) {
             var id by remember(s.provider) { mutableStateOf(s.clientId) }
             var secret by remember(s.provider) { mutableStateOf(s.clientSecret) }

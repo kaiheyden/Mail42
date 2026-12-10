@@ -2659,7 +2659,11 @@ impl MailEngine {
         let s = self.store();
         s.message(message_id)
             .and_then(|m| s.folder(m.folder_id))
-            .map(|f| f.role == FolderRole::Drafts)
+            .map(|f| {
+                // Auch Entwurfsordner ohne Kennzeichen vom Server (nur am Namen erkennbar) zählen.
+                let n = f.name.to_lowercase();
+                f.role == FolderRole::Drafts || n.contains("entwürfe") || n.contains("entwurf") || n.contains("draft")
+            })
             .unwrap_or(false)
     }
 
@@ -2789,7 +2793,9 @@ impl MailEngine {
             // Antwort oder Weiterleitung: nur, wenn die Ursprungsmail noch da ist.
             let original_there =
                 d.original_id == 0 || d.kind == DraftKind::Edit || s.message(d.original_id).is_ok();
-            if original_there {
+            // Ein gemerkter Stand ohne Inhalt, obwohl die Mail Text hat, ist veraltet: dann die Mail selbst nehmen.
+            let empty = d.to.trim().is_empty() && d.subject.trim().is_empty() && d.body.trim().is_empty();
+            if original_there && !empty {
                 if d.kind == DraftKind::Edit {
                     d.original_id = message_id;
                 }

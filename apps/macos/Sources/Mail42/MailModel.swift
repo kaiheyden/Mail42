@@ -922,7 +922,10 @@ final class MailListModel: ObservableObject {
 
     /// Doppelklick: die Mail in einem eigenen Fenster öffnen. Ein Entwurf öffnet sich zum Weiterschreiben.
     func openInWindow(_ row: MessageRow) {
-        if AppCore.engine.isDraft(messageId: row.id) {
+        // Im Ordner „Entwürfe“ immer zum Weiterschreiben öffnen, auch wenn der Ordner beim Server anders heißt.
+        let key = AppModel.shared.currentKey
+        let inDrafts = key == "all-drafts" || AppModel.shared.placeTitle.lowercased().contains("entw")
+        if AppCore.engine.isDraft(messageId: row.id) || inDrafts {
             Task { await AppModel.shared.compose("draft", messageId: row.id) }
         } else {
             MessageWindow.show(row)

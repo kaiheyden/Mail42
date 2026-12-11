@@ -36,6 +36,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -193,8 +194,12 @@ private fun Root(model: AppModel, activity: MainActivity) {
 
     M42Theme(palette) {
         CompositionLocalProvider(LocalPlayful provides model.playful) {
+        // Beim Start weich vom dunklen Startbild in die erste Seite blenden (Kai, 11.12.2026: nicht so hart).
+        var shown by remember { androidx.compose.runtime.mutableStateOf(false) }
+        LaunchedEffect(screen != null) { if (screen != null) shown = true }
         val behind by androidx.compose.animation.animateColorAsState(
-            if (screen is Screen.Intro) hex("#04060D") else palette.background, Motion.spec(), label = "grund",
+            if (screen is Screen.Intro || !shown) hex("#04060D") else palette.background,
+            if (shown) tween(550, easing = FastOutSlowInEasing) else Motion.spec(), label = "grund",
         )
         Box(Modifier.fillMaxSize().background(behind)) {
             AnimatedContent(
@@ -206,8 +211,8 @@ private fun Root(model: AppModel, activity: MainActivity) {
                     val opening = targetState is Screen.Reader && initialState is Screen.Mail
                     val closing = targetState is Screen.Mail && initialState is Screen.Reader
                     when {
-                        // Der allererste Bildschirm erscheint sofort, ohne Überblenden aus dem Leeren.
-                        initialState == null -> EnterTransition.None togetherWith ExitTransition.None
+                        // Der allererste Bildschirm blendet weich aus dem dunklen Startbild auf.
+                        initialState == null -> fadeIn(tween(550, easing = FastOutSlowInEasing)) togetherWith ExitTransition.None
                         opening -> (slideInHorizontally(Motion.spec()) { it / 3 } + fadeIn(Motion.spec())) togetherWith
                             (slideOutHorizontally(Motion.spec()) { -it / 8 } + fadeOut(Motion.spec()))
                         closing -> (slideInHorizontally(Motion.spec()) { -it / 8 } + fadeIn(Motion.spec())) togetherWith

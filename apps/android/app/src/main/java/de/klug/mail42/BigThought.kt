@@ -101,6 +101,20 @@ fun BigThoughtButton(model: AppModel, onBlack: Boolean = false, large: Boolean =
     if (large) {
         val moving = model.playful
         val dark = P.dark || onBlack
+        if (!dark) {
+            // Heller Modus (Kai, 11.12.2026): kein Nebel, sondern ein kleiner oranger Kreis, der atmet und über den
+            // ein Lichtfleck wandert. Gleich wie auf dem iPhone.
+            Row(
+                Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { open() }
+                    .padding(start = 18.dp, top = 8.dp, bottom = 8.dp, end = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OrangeOrb(Modifier.size(22.dp), moving)
+                T("Big Thought", size = 17f, color = Color(0xFF2A1406), weight = FontWeight.SemiBold, maxLines = 1, spacing = 0.3.sp,
+                    modifier = Modifier.padding(start = 10.dp))
+            }
+            return
+        }
         Box(
             Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { open() }
                 .padding(start = 22.dp, top = 8.dp, bottom = 8.dp, end = 14.dp)
@@ -170,6 +184,30 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.blackHoleMist(spin:
         if (j == 0) arc.moveTo(px, py) else arc.lineTo(px, py)
     }
     drawPath(arc, Brush.linearGradient(listOf(Color.Transparent, Amber.copy(alpha = 0.55f * breathe * k), Color.Transparent), start = Offset(c.x - rx, c.y), end = Offset(c.x + rx, c.y)), style = Stroke(1.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+}
+
+/** Der orange Kreis für den hellen Modus: atmet in 3,2 s, ein heller Fleck wandert in 6 s um ihn herum. */
+@Composable
+private fun OrangeOrb(modifier: Modifier, moving: Boolean) {
+    val t = rememberInfiniteTransition(label = "orb")
+    val scale by t.animateFloat(0.94f, 1.02f, infiniteRepeatable(tween(1600), RepeatMode.Reverse), label = "atmen")
+    val turn by t.animateFloat(0f, 360f, infiniteRepeatable(tween(6000, easing = LinearEasing)), label = "licht")
+    Canvas(modifier) {
+        val c = center
+        val r0 = size.minDimension / 2
+        if (r0 <= 0f) return@Canvas
+        val r = r0 * (if (moving) scale else 1f)
+        // Weicher Schein außen.
+        drawCircle(Brush.radialGradient(listOf(Ember.copy(alpha = 0.28f), Color.Transparent), c, r * 1.9f), r * 1.9f, c)
+        // Die Kugel mit Verlauf, das Licht kommt von dort, wo der Fleck gerade steht.
+        val a = Math.toRadians((if (moving) turn else 225f).toDouble())
+        val spot = c + Offset((cos(a) * r * 0.45f).toFloat(), (sin(a) * r * 0.45f).toFloat())
+        drawCircle(
+            Brush.radialGradient(0f to Color(0xFFFFC27A), 0.55f to Color(0xFFFF7A1A), 1f to Color(0xFFC2410C), center = spot, radius = r * 1.5f),
+            r, c,
+        )
+        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent), spot, r * 0.42f), r * 0.42f, spot)
+    }
 }
 
 /** Das Zeichen: glühender Kern, eine schräge Umlaufbahn und ein kleiner Gedankenfunke darauf. */

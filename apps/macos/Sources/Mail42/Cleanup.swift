@@ -382,3 +382,93 @@ struct CleanupSheet: View {
         Task { await app.applyCleanup(list) }
     }
 }
+
+
+/// Das Logo von Big Thought, „Funke“ (Kai, 11.12.2026): vierzackiger Stern mit orangem Verlauf
+/// (#FFB25C innen, #E86F00 außen), kleiner Punkt oben rechts, pulsiert weich. Seriös: steht still.
+struct SparkMark: View {
+    let moving: Bool
+
+    var body: some View {
+        TimelineView(.animation(paused: !moving || !animationsEnabled)) { time in
+            Canvas { ctx, size in
+                let t = time.date.timeIntervalSinceReferenceDate
+                // 0,55 bis 1 und zurück in 4,4 s (wie Android: 2,2 s hin, 2,2 s zurück).
+                let breathe: Double = moving ? 0.775 + 0.225 * Foundation.sin(t * Double.pi / 2.2) : 0.85
+                let r0 = Double(min(size.width, size.height)) / 2
+                guard r0 > 0 else { return }
+                let pulse = 0.9 + 0.12 * breathe
+                let c = CGPoint(x: Double(size.width) * 0.46, y: Double(size.height) * 0.54)
+                let r = r0 * 0.78 * pulse
+                let glowR = r * 1.5
+                ctx.fill(Path(ellipseIn: CGRect(x: Double(c.x) - glowR, y: Double(c.y) - glowR, width: glowR * 2, height: glowR * 2)),
+                         with: .radialGradient(Gradient(colors: [Color(hex: "#FF9A3C").opacity(0.30 * breathe), .clear]),
+                                               center: c, startRadius: 0, endRadius: CGFloat(glowR)))
+                let w = r * 0.24 * 0.35
+                var star = Path()
+                let cx = Double(c.x), cy = Double(c.y)
+                star.move(to: CGPoint(x: cx, y: cy - r))
+                star.addQuadCurve(to: CGPoint(x: cx + r, y: cy), control: CGPoint(x: cx + w, y: cy - w))
+                star.addQuadCurve(to: CGPoint(x: cx, y: cy + r), control: CGPoint(x: cx + w, y: cy + w))
+                star.addQuadCurve(to: CGPoint(x: cx - r, y: cy), control: CGPoint(x: cx - w, y: cy + w))
+                star.addQuadCurve(to: CGPoint(x: cx, y: cy - r), control: CGPoint(x: cx - w, y: cy - w))
+                star.closeSubpath()
+                ctx.fill(star, with: .radialGradient(Gradient(colors: [Color(hex: "#FFB25C"), Color(hex: "#E86F00")]),
+                                                     center: c, startRadius: 0, endRadius: CGFloat(r)))
+                let dot = CGPoint(x: cx + r0 * 0.78, y: cy - r0 * 0.78)
+                let dr = r0 * 0.13
+                ctx.fill(Path(ellipseIn: CGRect(x: Double(dot.x) - dr, y: Double(dot.y) - dr, width: dr * 2, height: dr * 2)),
+                         with: .color(Color(hex: "#FF9A3C").opacity(0.55 + 0.45 * breathe)))
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Der Funke oben in der schwarzen Leiste: ein Klick klappt die KI-Funktionen auf (Aufräumen, Rückgängig,
+/// Big Thought). Ersetzt die große Karte „Mails mit KI aufräumen“ in der Seitenleiste. Nur mit bereiter KI.
+struct AiSparkButton: View {
+    @EnvironmentObject var app: AppModel
+    @State private var open = false
+
+    var body: some View {
+        if app.aiReady {
+            Button { open.toggle() } label: {
+                SparkMark(moving: app.playful).frame(width: 22, height: 22)
+                    .frame(width: 30, height: 28).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Big Thought: KI-Funktionen")
+            .popover(isPresented: $open, arrowEdge: .bottom) {
+                let p = app.modePalette
+                VStack(alignment: .leading, spacing: 2) {
+                    row("Mails mit KI aufräumen", "sparkles", p) { app.openCleanup(hint: app.cleanupHint) }
+                    if let hint = app.cleanupHint, !hint.key.isEmpty {
+                        Text(hint.text).font(Fonts.ui(12)).foregroundColor(Color(hex: "#E86F00"))
+                            .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 260, alignment: .leading)
+                            .padding(.horizontal, 12).padding(.bottom, 4)
+                    }
+                    if app.cleanupLast.count > 0 {
+                        row("Letztes Aufräumen rückgängig", "arrow.uturn.backward", p) { Task { await app.undoCleanup() } }
+                    }
+                    row("Big Thought fragen", "bubble.left", p) { app.openBigThought() }
+                }
+                .padding(8)
+                .frame(minWidth: 240, alignment: .leading)
+            }
+        }
+    }
+
+    private func row(_ title: String, _ icon: String, _ p: Palette, _ action: @escaping () -> Void) -> some View {
+        Button { open = false; action() } label: {
+            HStack(spacing: 10) {
+                Image(systemName: icon).font(.system(size: 13)).frame(width: 18)
+                Text(title).font(Fonts.ui(13))
+                Spacer(minLength: 0)
+            }
+            .foregroundColor(p.textPrimary)
+            .padding(.horizontal, 10).frame(height: 30).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}

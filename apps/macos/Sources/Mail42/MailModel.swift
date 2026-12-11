@@ -1106,7 +1106,8 @@ final class ReaderModel: ObservableObject {
                 let list = try await AppCore.run { try $0.aiReplyOptions(messageId: id) }
                 if v == version { replyOptions = list }
             } catch {
-                if v == version { AppModel.shared.showToast(error.text, seconds: 4) }
+                // Automatisch geholt: kein Fehler-Toast (z. B. Mails ohne Text, Kai 11.12.2026).
+                if v == version { replyOptions = [] }
             }
             if v == version { optionsBusy = false }
         }

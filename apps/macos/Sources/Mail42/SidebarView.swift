@@ -79,7 +79,7 @@ struct SidebarView: View {
             Spacer(minLength: 0)
             // Kai, 06.12.2026: unter den Terminen der Knopf zum Aufräumen mit KI, nur wenn eine KI an ist.
             // Er steht fest über der Fußzeile, damit er auch in einem kleinen Fenster nie abgeschnitten ist.
-            if app.aiReady { CleanupButton().padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4) }
+            // Aufräumen mit KI steht jetzt hinter dem Funken oben in der Leiste (Kai, 11.12.2026).
             HStack(spacing: 18) {
                 Button { app.sheet = .addAccount } label: {
                     Text("+ Konto").font(Fonts.ui(12.5)).foregroundColor(p.textTertiary).contentShape(Rectangle())

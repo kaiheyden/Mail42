@@ -206,6 +206,7 @@ struct TitleBar: View {
                         HeaderAgenda(palette: p)
                         Spacer(minLength: 0)
                     }
+                    AiSparkButton()
                     AiButton(palette: p)
                     // Kalender direkt links neben dem Home-Knopf, gleiche Größe (Kai, 08.12.2026).
                     if app.currentKey != "calendar" {

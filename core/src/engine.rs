@@ -798,18 +798,22 @@ impl MailEngine {
     /// Push statt Abholen: wartet höchstens `max_seconds`, bis bei einem Konto eine neue Mail ankommt (IMAP
     /// IDLE, alle Konten gleichzeitig). `true` heißt: jetzt [`Self::sync_inbox`] aufrufen. Konten ohne IDLE
     /// oder ohne Netz melden sich nach höchstens zwei Minuten mit `true`, damit die App dort selbst nachsieht.
-    /// [`Self::stop_waiting`] beendet das Warten nach spätestens 10 Sekunden.
-    pub fn wait_for_mail(&self, max_seconds: u32) -> bool {
+    pub fn wait_for_mail(self: Arc<Self>, max_seconds: u32) -> bool {
         self.wait_for_mail_every(max_seconds, 10)
     }
 
     /// Wie [`MailEngine::wait_for_mail`], aber die IDLE-Verbindung meldet sich nur alle `slice_seconds`
     /// beim Server (5 bis 600). Für eine dauerhafte Verbindung im Hintergrund: Eine neue Mail kommt
-    /// trotzdem sofort an, das Handy funkt aber seltener (Akku). [`MailEngine::stop_waiting`] wirkt
-    /// spätestens nach einem solchen Abschnitt.
-    pub fn wait_for_mail_every(&self, max_seconds: u32, slice_seconds: u32) -> bool {
-        use std::sync::atomic::Ordering;
-        let slice = std::time::Duration::from_secs(slice_seconds.clamp(5, 600) as u64);
+    /// trotzdem sofort an, das Handy funkt aber seltener (Akku).
+    ///
+    /// Meldet ein Konto etwas, kommt die Antwort sofort, ohne auf die anderen Konten zu warten (deren
+    /// Verbindungen enden von selbst nach ihrem Abschnitt). Früher wartete es auf alle: mit zwei Konten kam
+    /// eine neue Mail erst nach bis zu einem Abschnitt an (Kai, 11.12.2026). [`MailEngine::stop_waiting`]
+    /// wirkt ebenso sofort.
+    pub fn wait_for_mail_every(self: Arc<Self>, max_seconds: u32, slice_seconds: u32) -> bool {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::time::{Duration, Instant};
+        let slice = Duration::from_secs(slice_seconds.clamp(5, 600) as u64);
         self.idle_stop.store(false, Ordering::Relaxed);
         let accounts: Vec<_> = match self.store().accounts() {
             Ok(a) => a
@@ -821,49 +825,55 @@ impl MailEngine {
         if accounts.is_empty() {
             return false;
         }
-        let max = std::time::Duration::from_secs(max_seconds.clamp(30, 29 * 60) as u64);
-        let store = &self.store;
-        // Meldet ein Konto etwas, hören die anderen auf zu warten.
-        let any = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let stop = &self.idle_stop;
-        std::thread::scope(|scope| {
-            for a in &accounts {
-                let any = any.clone();
-                scope.spawn(move || {
-                    let local = std::sync::atomic::AtomicBool::new(false);
-                    let watch = |flag: &std::sync::atomic::AtomicBool| {
-                        flag.load(Ordering::Relaxed) || any.load(Ordering::Relaxed)
-                    };
-                    let result = std::thread::scope(|inner| {
-                        let waiter =
-                            inner.spawn(|| imap_sync::wait_for_inbox(store, a, max, slice, &local));
-                        while !waiter.is_finished() {
-                            if watch(stop) {
-                                local.store(true, Ordering::Relaxed);
-                            }
-                            std::thread::sleep(std::time::Duration::from_millis(250));
+        let max = Duration::from_secs(max_seconds.clamp(30, 29 * 60) as u64);
+        // Beendet die Warter dieser Runde (bei IDLE nach ihrem laufenden Abschnitt).
+        let done = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = std::sync::mpsc::channel::<bool>();
+        let count = accounts.len();
+        for a in accounts {
+            let me = self.clone();
+            let tx = tx.clone();
+            let done = done.clone();
+            std::thread::spawn(move || {
+                let hit = match imap_sync::wait_for_inbox(&me.store, &a, max, slice, &done) {
+                    Ok(changed) => changed,
+                    // Kein IDLE oder kein Netz: nach einer Minute soll die App selbst nachsehen.
+                    Err(_) => {
+                        let until = Instant::now() + max.min(Duration::from_secs(60));
+                        while Instant::now() < until && !done.load(Ordering::Relaxed) {
+                            std::thread::sleep(Duration::from_millis(500));
                         }
-                        waiter.join().unwrap_or(Ok(false))
-                    });
-                    match result {
-                        Ok(true) => any.store(true, Ordering::Relaxed),
-                        Ok(false) => {}
-                        // Kein IDLE oder kein Netz: kurz warten, dann soll die App selbst nachsehen.
-                        Err(_) => {
-                            let until = std::time::Instant::now()
-                                + max.min(std::time::Duration::from_secs(120));
-                            while std::time::Instant::now() < until && !watch(stop) {
-                                std::thread::sleep(std::time::Duration::from_millis(500));
-                            }
-                            if !stop.load(Ordering::Relaxed) {
-                                any.store(true, Ordering::Relaxed);
-                            }
-                        }
+                        !done.load(Ordering::Relaxed)
                     }
-                });
+                };
+                let _ = tx.send(hit);
+            });
+        }
+        drop(tx);
+        let deadline = Instant::now() + max + slice + Duration::from_secs(5);
+        let mut finished = 0;
+        let result = loop {
+            if self.idle_stop.load(Ordering::Relaxed) {
+                break false;
             }
-        });
-        any.load(Ordering::Relaxed) && !self.idle_stop.load(Ordering::Relaxed)
+            match rx.recv_timeout(Duration::from_millis(250)) {
+                Ok(true) => break !self.idle_stop.load(Ordering::Relaxed),
+                Ok(false) => {
+                    finished += 1;
+                    if finished == count {
+                        break false;
+                    }
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    if Instant::now() > deadline {
+                        break false;
+                    }
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break false,
+            }
+        };
+        done.store(true, Ordering::Relaxed);
+        result
     }
 
     /// Neue Mails, die eine Benachrichtigung wert sind (Kai: nur Wichtiges): ungelesen im Posteingang,

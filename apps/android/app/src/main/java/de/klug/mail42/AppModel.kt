@@ -454,7 +454,10 @@ class AppModel : ViewModel() {
                 if (accounts.isNotEmpty() && !options.demo) sync(manual = false)
                 while (isActive) {
                     delay(60_000)
-                    if (accounts.isNotEmpty() && System.currentTimeMillis() - lastSync > 3 * 60_000) sync(manual = false)
+                    // Mit der dauerhaften Verbindung meldet der Server neue Mails selbst; dann reicht der große Abgleich
+                    // (alle Ordner, blockiert den schnellen Posteingang solange) alle 15 Minuten.
+                    val every = if (PushService.active) 15 * 60_000 else 3 * 60_000
+                    if (accounts.isNotEmpty() && System.currentTimeMillis() - lastSync > every) sync(manual = false)
                     status = statusLine()
                 }
             }

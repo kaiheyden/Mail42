@@ -130,11 +130,12 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.blackHoleMist(spin:
     val c = center
     val rx = size.width * 0.62f
     val ry = size.height * 0.95f
-    val k = if (dark) 1f else 0.7f
-    // Kern: im Dunkeln ein tiefes Schwarz, im Hellen nur ein Hauch Rauch.
-    drawOval(
+    // Im Hellen kräftiger orange und ohne dunklen Kern (Kai, 11.12.2026: wirkte schwärzlich).
+    val k = if (dark) 1f else 1.5f
+    // Kern: nur im Dunkeln ein tiefes Schwarz, das das Licht schluckt.
+    if (dark) drawOval(
         Brush.radialGradient(
-            0f to Color.Black.copy(alpha = if (dark) 0.65f else 0.08f), 0.55f to Color.Black.copy(alpha = if (dark) 0.32f else 0.03f), 1f to Color.Transparent,
+            0f to Color.Black.copy(alpha = 0.65f), 0.55f to Color.Black.copy(alpha = 0.32f), 1f to Color.Transparent,
             center = c, radius = rx * 0.9f,
         ),
         topLeft = Offset(c.x - rx * 0.9f, c.y - ry * 0.75f), size = androidx.compose.ui.geometry.Size(rx * 1.8f, ry * 1.5f),
@@ -156,7 +157,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.blackHoleMist(spin:
         // Vorne (unten) heller, hinten (oben) schwächer: wirkt wie eine Scheibe im Raum.
         val front = (0.55f + 0.45f * sin(ang).toFloat()).coerceIn(0.15f, 1f)
         val rr = size.height * (1.0f + 0.35f * ((i * 37) % 5) / 5f) * (0.9f + 0.1f * breathe)
-        val col = when (i % 3) { 0 -> Ember; 1 -> Amber; else -> DeepRed }
+        val col = when (i % 3) { 0 -> Ember; 1 -> Amber; else -> if (dark) DeepRed else Ember }
         drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.26f * front * breathe * k), Color.Transparent), p, rr), rr, p)
     }
     // Ein feiner, heller Lichtbogen am Rand (die „Photonensphäre“), nur angedeutet.
@@ -238,7 +239,7 @@ private fun Nebula(modifier: Modifier, thinking: Boolean) {
             val dist = base * (0.18f + b[2] * 0.42f)
             val p = c + Offset(cos(ph) * dist, sin(ph * 0.8f + i) * dist * 0.75f)
             val r = base * (0.55f + b[3] * 0.55f) * boost * (0.92f + 0.08f * sin(ph * 1.7f))
-            val col = when (i % 3) { 0 -> Ember; 1 -> Amber; else -> DeepRed }
+            val col = when (i % 3) { 0 -> Ember; 1 -> Amber; else -> if (dark) DeepRed else Ember }
             drawCircle(Brush.radialGradient(listOf(col.copy(alpha = (0.30f + b[4] * 0.25f) * glow), Color.Transparent), p, r), r, p)
         }
         drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE7C2).copy(alpha = 0.55f * glow), Ember.copy(alpha = 0.18f), Color.Transparent), c, base * 0.55f * boost), base * 0.55f * boost, c)

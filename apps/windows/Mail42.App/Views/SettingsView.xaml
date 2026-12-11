@@ -257,7 +257,7 @@
             <Border Tag="pro" Style="{StaticResource Card}">
                 <StackPanel Spacing="12">
                     <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap"
-                               Text="Für Postfächer bei Microsoft 365 oder Google meldet man sich im Browser an statt mit einem Passwort in Mail42. Die Kennung dafür ist in Mail42 schon eingebaut. Hier trägt nur etwas ein, wer eine eigene Kennung seiner Firma verwenden möchte. Für den eigenen Mailserver ist das nicht nötig." />
+                               Text="Nur nötig, wenn deine Firma eine eigene Google- oder Microsoft-Kennung vorgibt. Normalerweise leer lassen." />
                     <StackPanel x:Name="OAuthSetupList" Spacing="12" />
                 </StackPanel>
             </Border>

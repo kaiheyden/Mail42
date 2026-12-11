@@ -154,11 +154,22 @@ struct BigThoughtButton: View {
             // Startseite (Kai, 05.12.2026): nur der Schriftzug, etwas eingerückt, umgeben von einem warmen
             // Nebel wie um ein schwarzes Loch, der sich langsam dreht und wabert. Seriös: steht still.
             Button { app.openBigThought() } label: {
-                Text("Big Thought").font(Fonts.ui(15, .semibold)).tracking(0.3)
-                    .foregroundColor(.white.opacity(hover ? 1 : 0.92))
+                if app.isDark {
+                    Text("Big Thought").font(Fonts.ui(15, .semibold)).tracking(0.3)
+                        .foregroundColor(.white.opacity(hover ? 1 : 0.92))
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(BlackHoleMist(moving: app.playful).padding(.horizontal, -34).padding(.vertical, -10))
+                        .contentShape(Rectangle())
+                } else {
+                    // Hell (Kai, 11.12.2026): kein Nebel, nur ein animierter oranger Kreis vor dem Schriftzug.
+                    HStack(spacing: 10) {
+                        OrangeOrb(moving: app.playful).frame(width: 18, height: 18)
+                        Text("Big Thought").font(Fonts.ui(15, .semibold)).tracking(0.3)
+                            .foregroundColor(app.modePalette.textPrimary.opacity(hover ? 1 : 0.9))
+                    }
                     .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(BlackHoleMist(moving: app.playful).padding(.horizontal, -34).padding(.vertical, -10))
                     .contentShape(Rectangle())
+                }
             }
             .buttonStyle(.plain)
             .onHover { hover = $0 }
@@ -607,6 +618,34 @@ struct PixelDissolveView: View {
                     context.opacity = sharp
                     context.draw(Image(nsImage: state.image), in: CGRect(origin: .zero, size: size))
                 }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+
+/// Heller Modus: ein oranger Kreis, der sanft atmet und dessen Lichtpunkt am Rand umläuft.
+struct OrangeOrb: View {
+    let moving: Bool
+
+    var body: some View {
+        TimelineView(.animation(paused: !moving || !animationsEnabled)) { time in
+            Canvas { ctx, size in
+                let t: Double = moving ? time.date.timeIntervalSinceReferenceDate : 0
+                let breathe: Double = 0.9 + 0.1 * Foundation.sin(t * 2 * Double.pi / 3.2)
+                let w = Double(size.width), h = Double(size.height)
+                let c = CGPoint(x: w / 2, y: h / 2)
+                let r: Double = min(w, h) / 2 * 0.78 * breathe
+                let disc = Path(ellipseIn: CGRect(x: w / 2 - r, y: h / 2 - r, width: r * 2, height: r * 2))
+                let fill: [Color] = [Color(hex: "#FFB347"), Color(hex: "#FF7A1A"), Color(hex: "#E8590C")]
+                ctx.fill(disc, with: .radialGradient(Gradient(colors: fill), center: CGPoint(x: w / 2 - r * 0.3, y: h / 2 - r * 0.3),
+                                                     startRadius: 0, endRadius: CGFloat(r * 1.6)))
+                // Lichtpunkt, der am Rand umläuft.
+                let a: Double = (t / 2.6).truncatingRemainder(dividingBy: 1) * 2 * Double.pi
+                let p = CGPoint(x: Double(c.x) + Foundation.cos(a) * r * 0.72, y: Double(c.y) + Foundation.sin(a) * r * 0.72)
+                let dot = Path(ellipseIn: CGRect(x: Double(p.x) - r * 0.28, y: Double(p.y) - r * 0.28, width: r * 0.56, height: r * 0.56))
+                ctx.fill(dot, with: .radialGradient(Gradient(colors: [.white.opacity(0.85), .clear]), center: p, startRadius: 0, endRadius: CGFloat(r * 0.28)))
             }
         }
         .allowsHitTesting(false)

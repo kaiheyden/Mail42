@@ -152,12 +152,22 @@ struct BigThoughtButton: View {
             // Startseite (Kai, 05.12.2026): nur der Schriftzug, etwas eingerückt, umgeben von einem warmen
             // Nebel wie um ein schwarzes Loch, der sich langsam dreht und wabert. Seriös: steht still.
             Button { app.openBigThought() } label: {
-                Text("Big Thought").font(Fonts.ui(15, .semibold)).tracking(0.3)
-                    // Hell (Kai 11.12.2026): kein dunkler Kern, dafür kräftiger orange; Schrift dunkel.
-                    .foregroundColor(p.dark ? .white.opacity(hover ? 1 : 0.92) : Color(hex: "#3A1A06"))
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(BlackHoleMist(moving: app.playful, light: !p.dark).padding(.horizontal, -34).padding(.vertical, -10))
+                if p.dark {
+                    Text("Big Thought").font(Fonts.ui(15, .semibold)).tracking(0.3)
+                        .foregroundColor(.white.opacity(hover ? 1 : 0.92))
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(BlackHoleMist(moving: app.playful).padding(.horizontal, -34).padding(.vertical, -10))
+                        .contentShape(Rectangle())
+                } else {
+                    // Hell (Kai 11.12.2026): kein Nebel, sondern ein oranger Kreis, der lebt; Schrift dunkel.
+                    HStack(spacing: 9) {
+                        OrangeOrb(moving: app.playful, size: 22)
+                        Text("Big Thought").font(Fonts.ui(15, .semibold)).tracking(0.3)
+                            .foregroundColor(Color(hex: "#2A1406"))
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 8)
                     .contentShape(Rectangle())
+                }
             }
             .buttonStyle(FullTap())
             .onHover { hover = $0 }
@@ -181,6 +191,36 @@ struct BigThoughtButton: View {
             .help("Big Thought: mit der KI sprechen (Claude oder eigene KI)")
             .accessibilityLabel("Big Thought öffnen")
         }
+    }
+}
+
+/// Heller Modus: ein oranger Kreis statt Nebel. Er atmet leise, ein heller Lichtfleck wandert langsam
+/// um ihn herum, außen ein weicher Schein. Seriös: steht still.
+struct OrangeOrb: View {
+    let moving: Bool
+    var size: CGFloat = 22
+
+    var body: some View {
+        TimelineView(.animation(paused: !moving || !animationsEnabled)) { time in
+            let t: Double = moving && animationsEnabled ? time.date.timeIntervalSinceReferenceDate : 0
+            let breathe: Double = 0.5 + 0.5 * Foundation.sin(t * 2 * Double.pi / 3.2)
+            let ang: Double = (t / 6).truncatingRemainder(dividingBy: 1) * 2 * Double.pi - Double.pi * 0.75
+            let hx: Double = 0.5 + 0.28 * Foundation.cos(ang)
+            let hy: Double = 0.5 + 0.28 * Foundation.sin(ang)
+            ZStack {
+                Circle()
+                    .fill(RadialGradient(colors: [Color(hex: "#FF7A1A").opacity(0.35 + 0.15 * breathe), .clear],
+                                         center: .center, startRadius: size * 0.3, endRadius: size * 0.95))
+                    .frame(width: size * 2, height: size * 2)
+                Circle()
+                    .fill(RadialGradient(colors: [Color(hex: "#FFC27A"), Color(hex: "#FF7A1A"), Color(hex: "#C2410C")],
+                                         center: UnitPoint(x: hx, y: hy), startRadius: 0, endRadius: size * 0.75))
+                    .frame(width: size, height: size)
+                    .scaleEffect(0.94 + 0.08 * breathe)
+            }
+            .frame(width: size, height: size)
+        }
+        .allowsHitTesting(false)
     }
 }
 

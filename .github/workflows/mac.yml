@@ -41,6 +41,9 @@ jobs:
       - name: Mail42.app und Mail42.dmg bauen
         env:
           MAIL42_UPDATE_KEY: ${{ vars.MAIL42_UPDATE_KEY }}
+          MAIL42_GOOGLE_CLIENT_ID: ${{ secrets.MAIL42_GOOGLE_CLIENT_ID }}
+          MAIL42_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIL42_GOOGLE_CLIENT_SECRET }}
+          MAIL42_MICROSOFT_CLIENT_ID: ${{ secrets.MAIL42_MICROSOFT_CLIENT_ID }}
         run: apps/macos/build.sh
       - name: Startet die App? (Bildschirmfotos)
         # Jede Aufnahme startet die App mit Beispielmails, wartet kurz, legt ein Bild ab und beendet sie.

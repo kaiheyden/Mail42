@@ -452,7 +452,7 @@ struct SettingsView: View {
 
                 if pro {
                 section("Anmeldung über Microsoft und Google", p) {
-                    note("Für Postfächer bei Microsoft 365 oder Google meldet man sich im Browser an statt mit einem Passwort in Mail42. Dafür trägt die Firma Mail42 einmalig beim Anbieter ein und bekommt eine Kennung, die hier hineingehört. Für den eigenen Mailserver ist das nicht nötig. Solange ein Feld leer ist, bietet Mail42 diesen Weg nicht an.", p)
+                    note("Für Postfächer bei Microsoft 365 oder Google meldet man sich im Browser an statt mit einem Passwort in Mail42. Die Kennung für Google ist schon eingebaut. Hier nur etwas eintragen, wenn eine eigene Kennung genutzt werden soll. Für den eigenen Mailserver ist das nicht nötig.", p)
                     ForEach(oauth.indices, id: \.self) { i in
                         field(oauth[i].provider == .microsoft ? "Microsoft: Anwendungs-ID (Client-ID)" : "Google: Client-ID", p) {
                             TextField("noch nicht eingerichtet", text: oauthBinding(i, secret: false))

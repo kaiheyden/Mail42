@@ -34,14 +34,19 @@ struct Mail42App: App {
 /// Das Hauptfenster. Beim ersten Erscheinen wird das Fenster eingerichtet und die App gestartet.
 private struct RootView: View {
     @ObservedObject private var app = AppModel.shared
+    /// Weicher Start (Kai, 11.12.2026): vom dunklen Grund in die erste Seite blenden, 550 ms.
+    @State private var shown = false
 
     var body: some View {
         MainView()
             .environmentObject(app)
+            .opacity(shown ? 1 : 0)
+            .background(Color.black)
             .background(WindowAccessor())
             .onAppear {
                 app.start()
                 Snapshot.scheduleIfRequested()
+                withAnimation(.easeOut(duration: 0.55)) { shown = true }
             }
     }
 }

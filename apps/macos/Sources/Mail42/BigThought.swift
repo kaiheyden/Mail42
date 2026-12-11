@@ -163,9 +163,9 @@ struct BigThoughtButton: View {
                 } else {
                     // Hell (Kai, 11.12.2026): kein Nebel, nur ein animierter oranger Kreis vor dem Schriftzug.
                     HStack(spacing: 10) {
-                        OrangeOrb(moving: app.playful).frame(width: 18, height: 18)
+                        OrangeOrb(moving: app.playful).frame(width: 34, height: 34).padding(-6)
                         Text("Big Thought").font(Fonts.ui(15, .semibold)).tracking(0.3)
-                            .foregroundColor(app.modePalette.textPrimary.opacity(hover ? 1 : 0.9))
+                            .foregroundColor(Color(hex: "#2A1406").opacity(hover ? 1 : 0.92))
                     }
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .contentShape(Rectangle())
@@ -625,7 +625,8 @@ struct PixelDissolveView: View {
 }
 
 
-/// Heller Modus: ein oranger Kreis, der sanft atmet und dessen Lichtpunkt am Rand umläuft.
+/// Heller Modus: ein oranger Kreis, der sanft atmet (0,94–1,02 in 3,2 s), mit kreisendem Lichtfleck (6 s)
+/// und weichem Schein außen. Seriös: steht still. Gleich wie Android und iPhone.
 struct OrangeOrb: View {
     let moving: Bool
 
@@ -633,19 +634,24 @@ struct OrangeOrb: View {
         TimelineView(.animation(paused: !moving || !animationsEnabled)) { time in
             Canvas { ctx, size in
                 let t: Double = moving ? time.date.timeIntervalSinceReferenceDate : 0
-                let breathe: Double = 0.9 + 0.1 * Foundation.sin(t * 2 * Double.pi / 3.2)
+                let breathe: Double = 0.98 + 0.04 * Foundation.sin(t * 2 * Double.pi / 3.2)
                 let w = Double(size.width), h = Double(size.height)
                 let c = CGPoint(x: w / 2, y: h / 2)
-                let r: Double = min(w, h) / 2 * 0.78 * breathe
+                let r: Double = min(w, h) / 2 * 0.62 * breathe
+                // Weicher Schein außen.
+                let glowR = r * 1.6
+                let glow = Path(ellipseIn: CGRect(x: w / 2 - glowR, y: h / 2 - glowR, width: glowR * 2, height: glowR * 2))
+                ctx.fill(glow, with: .radialGradient(Gradient(colors: [Color(hex: "#FF7A1A").opacity(0.35), .clear]),
+                                                     center: c, startRadius: CGFloat(r * 0.8), endRadius: CGFloat(glowR)))
                 let disc = Path(ellipseIn: CGRect(x: w / 2 - r, y: h / 2 - r, width: r * 2, height: r * 2))
-                let fill: [Color] = [Color(hex: "#FFB347"), Color(hex: "#FF7A1A"), Color(hex: "#E8590C")]
+                let fill: [Color] = [Color(hex: "#FFC27A"), Color(hex: "#FF7A1A"), Color(hex: "#C2410C")]
                 ctx.fill(disc, with: .radialGradient(Gradient(colors: fill), center: CGPoint(x: w / 2 - r * 0.3, y: h / 2 - r * 0.3),
-                                                     startRadius: 0, endRadius: CGFloat(r * 1.6)))
-                // Lichtpunkt, der am Rand umläuft.
-                let a: Double = (t / 2.6).truncatingRemainder(dividingBy: 1) * 2 * Double.pi
-                let p = CGPoint(x: Double(c.x) + Foundation.cos(a) * r * 0.72, y: Double(c.y) + Foundation.sin(a) * r * 0.72)
-                let dot = Path(ellipseIn: CGRect(x: Double(p.x) - r * 0.28, y: Double(p.y) - r * 0.28, width: r * 0.56, height: r * 0.56))
-                ctx.fill(dot, with: .radialGradient(Gradient(colors: [.white.opacity(0.85), .clear]), center: p, startRadius: 0, endRadius: CGFloat(r * 0.28)))
+                                                     startRadius: 0, endRadius: CGFloat(r * 1.5)))
+                // Lichtfleck, der im Kreis umläuft.
+                let a: Double = (t / 6).truncatingRemainder(dividingBy: 1) * 2 * Double.pi
+                let p = CGPoint(x: Double(c.x) + Foundation.cos(a) * r * 0.5, y: Double(c.y) + Foundation.sin(a) * r * 0.5)
+                let spot = Path(ellipseIn: CGRect(x: Double(p.x) - r * 0.4, y: Double(p.y) - r * 0.4, width: r * 0.8, height: r * 0.8))
+                ctx.fill(spot, with: .radialGradient(Gradient(colors: [.white.opacity(0.7), .clear]), center: p, startRadius: 0, endRadius: CGFloat(r * 0.4)))
             }
         }
         .allowsHitTesting(false)

@@ -178,6 +178,7 @@ pub(crate) fn wait_for_inbox(
     store: &Mutex<Store>,
     account: &AccountRow,
     max: std::time::Duration,
+    slice: std::time::Duration,
     stop: &std::sync::atomic::AtomicBool,
 ) -> Result<bool> {
     use std::sync::atomic::Ordering;
@@ -199,7 +200,6 @@ pub(crate) fn wait_for_inbox(
     }
     session.examine(&inbox).map_err(conn_err)?;
     let started = std::time::Instant::now();
-    let slice = std::time::Duration::from_secs(10);
     let mut changed = false;
     while !stop.load(Ordering::Relaxed) && started.elapsed() < max {
         let outcome = session

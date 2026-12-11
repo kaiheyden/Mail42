@@ -1208,12 +1208,18 @@ final class AppModel: ObservableObject {
     private var pushRunning = false
     private var pathMonitor: NWPathMonitor?
     private var netWasDown = false
+    private var lastRoute: String?
+    private var pushActivity: NSObjectProtocol?
 
     /// Push statt Abholen (wie Android): Der Kern wartet per IMAP IDLE, bis der Server eine neue Mail meldet,
-    /// dann wird nur der Posteingang leise abgeglichen. Der Abgleich alle drei Minuten bleibt als Netz darunter.
+    /// dann wird nur der Posteingang leise abgeglichen. Läuft auch bei minimiertem oder verdecktem Fenster.
+    /// Der Abgleich alle drei Minuten bleibt als Netz darunter.
     func startPush() {
         if pushRunning || LaunchOptions.current.view != nil { return }
         pushRunning = true
+        // Kein App Nap, solange gewartet wird: sonst kommen Mails bei verdecktem Fenster verspätet an.
+        pushActivity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
+                                                             reason: "Mail42 wartet auf neue Mails")
         watchNetwork()
         Task { [weak self] in
             var quiet = 0
@@ -1247,6 +1253,8 @@ final class AppModel: ObservableObject {
 
     func stopPush() {
         pushRunning = false
+        if let a = pushActivity { ProcessInfo.processInfo.endActivity(a) }
+        pushActivity = nil
         pathMonitor?.cancel()
         pathMonitor = nil
         Thread.detachNewThread { AppCore.engine.stopWaiting() }
@@ -1258,11 +1266,22 @@ final class AppModel: ObservableObject {
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { [weak self] path in
             let up = path.status == .satisfied
+            let route = path.availableInterfaces.map(\.name).joined(separator: ",")
             Task { @MainActor in
                 guard let self else { return }
                 if !up { self.netWasDown = true; return }
+                // Netzwechsel (z. B. WLAN → Kabel): die alte IDLE-Verbindung ist tot. Sofort neu warten und
+                // den Eingang abgleichen, damit keine Mail verloren geht (Kai, 11.12.2026: neue Mails sofort).
+                let switched = self.lastRoute != nil && self.lastRoute != route
+                self.lastRoute = route
+                if switched && !self.netWasDown {
+                    Thread.detachNewThread { AppCore.engine.stopWaiting() }
+                    await self.pushSync()
+                    return
+                }
                 guard self.netWasDown else { return }
                 self.netWasDown = false
+                Thread.detachNewThread { AppCore.engine.stopWaiting() }
                 if let r = await AppCore.quiet("Postausgang", { $0.networkBack() }) {
                     for line in r.sent { self.showToast(line) }
                 }

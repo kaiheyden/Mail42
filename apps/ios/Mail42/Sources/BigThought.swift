@@ -144,6 +144,7 @@ struct BigThoughtButton: View {
     /// Groß links im Kopf der Startseite.
     var large = false
     @EnvironmentObject var app: AppModel
+    @Environment(\.palette) private var p
     @State private var hover = false
 
     var body: some View {
@@ -152,9 +153,10 @@ struct BigThoughtButton: View {
             // Nebel wie um ein schwarzes Loch, der sich langsam dreht und wabert. Seriös: steht still.
             Button { app.openBigThought() } label: {
                 Text("Big Thought").font(Fonts.ui(15, .semibold)).tracking(0.3)
-                    .foregroundColor(.white.opacity(hover ? 1 : 0.92))
+                    // Hell (Kai 11.12.2026): kein dunkler Kern, dafür kräftiger orange; Schrift dunkel.
+                    .foregroundColor(p.dark ? .white.opacity(hover ? 1 : 0.92) : Color(hex: "#3A1A06"))
                     .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(BlackHoleMist(moving: app.playful).padding(.horizontal, -34).padding(.vertical, -10))
+                    .background(BlackHoleMist(moving: app.playful, light: !p.dark).padding(.horizontal, -34).padding(.vertical, -10))
                     .contentShape(Rectangle())
             }
             .buttonStyle(FullTap())
@@ -187,12 +189,14 @@ struct BigThoughtButton: View {
 /// heller als hinten, dazu ein feiner Lichtbogen am Rand.
 struct BlackHoleMist: View {
     let moving: Bool
+    /// Heller Hintergrund: der dunkle Kern wirkte dort wie ein grauer Fleck (Kai 11.12.2026).
+    var light = false
 
     var body: some View {
         TimelineView(.animation(paused: !moving || !animationsEnabled)) { time in
             Canvas { ctx, size in
                 let t: Double = moving ? time.date.timeIntervalSinceReferenceDate : 0
-                BlackHoleMist.draw(ctx, size: size, t: t, moving: moving)
+                BlackHoleMist.draw(ctx, size: size, t: t, moving: moving, light: light)
             }
         }
         // Weich nach außen auslaufen lassen, sonst sieht man den Rand des Zeichenfelds als Kasten.
@@ -212,7 +216,7 @@ struct BlackHoleMist: View {
         Path(ellipseIn: CGRect(x: Double(p.x) - r, y: Double(p.y) - r, width: r * 2, height: r * 2))
     }
 
-    static func draw(_ ctx: GraphicsContext, size: CGSize, t: Double, moving: Bool) {
+    static func draw(_ ctx: GraphicsContext, size: CGSize, t: Double, moving: Bool, light: Bool = false) {
         let w = Double(size.width), h = Double(size.height)
         let spin: Double = (t / 26).truncatingRemainder(dividingBy: 1) * 360 + (moving ? 0 : 40)
         let breathe: Double = moving ? 0.875 + 0.125 * Foundation.sin(t * 2 * Double.pi / 7.6) : 0.9
@@ -224,9 +228,12 @@ struct BlackHoleMist: View {
         let coreStops: [Gradient.Stop] = [.init(color: .black.opacity(0.65), location: 0),
                                           .init(color: .black.opacity(0.32), location: 0.55),
                                           .init(color: .clear, location: 1)]
-        ctx.fill(core, with: .radialGradient(Gradient(stops: coreStops), center: c, startRadius: 0, endRadius: CGFloat(rx * 0.9)))
+        let lightStops: [Gradient.Stop] = [.init(color: emberC.opacity(0.30), location: 0),
+                                           .init(color: amber.opacity(0.20), location: 0.55),
+                                           .init(color: .clear, location: 1)]
+        ctx.fill(core, with: .radialGradient(Gradient(stops: light ? lightStops : coreStops), center: c, startRadius: 0, endRadius: CGFloat(rx * 0.9)))
         let haze = Path(ellipseIn: CGRect(x: w / 2 - rx * 1.1, y: h / 2 - ry * 0.9, width: rx * 2.2, height: ry * 1.8))
-        let hazeColors: [Color] = [emberC.opacity(0.10 * breathe), amber.opacity(0.05), .clear]
+        let hazeColors: [Color] = [emberC.opacity((light ? 0.26 : 0.10) * breathe), amber.opacity(light ? 0.14 : 0.05), .clear]
         ctx.fill(haze, with: .radialGradient(Gradient(colors: hazeColors), center: c, startRadius: 0, endRadius: CGFloat(rx * 1.1)))
         let tilt: Double = -8.0 * Double.pi / 180
         var mist = ctx
@@ -242,7 +249,7 @@ struct BlackHoleMist: View {
             let size5: Double = Double((i * 37) % 5) / 5
             let rr: Double = (h - 36) * (1.0 + 0.35 * size5) * (0.9 + 0.1 * breathe)
             let col: Color = i % 3 == 0 ? emberC : (i % 3 == 1 ? amber : deep)
-            let colors: [Color] = [col.opacity(0.26 * front * breathe), .clear]
+            let colors: [Color] = [col.opacity((light ? 0.48 : 0.26) * front * breathe), .clear]
             mist.fill(circle(p, rr), with: .radialGradient(Gradient(colors: colors), center: p, startRadius: 0, endRadius: CGFloat(rr)))
         }
         var arc = Path()
@@ -253,7 +260,7 @@ struct BlackHoleMist: View {
             let q = pt(c, x, y, tilt)
             if j == 0 { arc.move(to: q) } else { arc.addLine(to: q) }
         }
-        let arcColors: [Color] = [.clear, amber.opacity(0.55 * breathe), .clear]
+        let arcColors: [Color] = [.clear, (light ? emberC : amber).opacity((light ? 0.85 : 0.55) * breathe), .clear]
         ctx.stroke(arc, with: .linearGradient(Gradient(colors: arcColors),
                                               startPoint: CGPoint(x: w / 2 - rx, y: h / 2), endPoint: CGPoint(x: w / 2 + rx, y: h / 2)),
                    style: StrokeStyle(lineWidth: 1, lineCap: .round))

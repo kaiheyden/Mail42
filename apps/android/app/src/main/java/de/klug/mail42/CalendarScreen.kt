@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -603,6 +604,8 @@ fun EventScreen(model: AppModel, start: EventDraft, hintMessage: Long = 0) {
     var repeatMenu by remember { mutableStateOf(false) }
     var calendarMenu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var deleteDays by remember { mutableStateOf<List<CalendarEvent>>(emptyList()) }
+    var pickedDays by remember { mutableStateOf<Set<Pair<Long, Long>>>(emptySet()) }
     var saving by remember { mutableIntStateOf(0) }
     var reminders by remember { mutableStateOf<List<ReminderChoice>>(emptyList()) }
     var reminderMenu by remember { mutableStateOf(false) }
@@ -675,7 +678,18 @@ fun EventScreen(model: AppModel, start: EventDraft, hintMessage: Long = 0) {
     Column(Modifier.fillMaxSize().background(p.background).imePadding()) {
         val existing = d.id != 0L || single
         ScreenBar(if (!existing) "Neuer Termin" else if (single) "Einzeltermin" else "Termin", onBack = { model.back() }) {
-            if (existing) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, "Löschen", tint = p.text2) }
+            if (existing) IconButton(onClick = {
+                // Serie oder mehrere Tage: erst die Tage holen und fragen, welche wegfallen (Kai, 11.12.2026).
+                scope.launch {
+                    val key = if (d.id != 0L) d.id else d.seriesId
+                    val list = if (key > 0) Core.call { it.seriesDays(key) }.getOrDefault(emptyList()) else emptyList()
+                    if (list.size > 1) {
+                        deleteDays = list
+                        val pre = if (single) occurrenceStart else model.tappedStart
+                        pickedDays = list.filter { it.start == pre }.map { it.id to it.start }.toSet()
+                    } else confirmDelete = true
+                }
+            }) { Icon(Icons.Outlined.Delete, "Löschen", tint = p.text2) }
             val sends = d.canInvite && d.attendees.isNotEmpty()
             TextButton(onClick = { save() }) { T(if (sends) "Senden" else "Sichern", size = 15f, color = p.brand, weight = FontWeight.SemiBold) }
         }
@@ -818,6 +832,61 @@ fun EventScreen(model: AppModel, start: EventDraft, hintMessage: Long = 0) {
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 24.dp).heightIn(min = 120.dp),
             )
         }
+    }
+
+    if (deleteDays.isNotEmpty()) {
+        val all = pickedDays.size == deleteDays.size
+        AlertDialog(
+            onDismissRequest = { deleteDays = emptyList() },
+            containerColor = p.card,
+            title = { T("Welche Tage löschen?", size = 19f, weight = FontWeight.SemiBold) },
+            text = {
+                Column {
+                    T("„${d.title}“ steht an mehreren Tagen. Tippe an, was ausfällt.", size = 14f, color = p.text2)
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp)) {
+                        T(if (all) "Keine auswählen" else "Alle auswählen", size = 13.5f, color = p.accent, weight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { pickedDays = if (all) emptySet() else deleteDays.map { it.id to it.start }.toSet() })
+                    }
+                    Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
+                        for (day in deleteDays) {
+                            val key = day.id to day.start
+                            val on = key in pickedDays
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                    .clickable { pickedDays = if (on) pickedDays - key else pickedDays + key }
+                                    .padding(vertical = 9.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    Modifier.size(20.dp).clip(CircleShape)
+                                        .background(if (on) p.danger else Color.Transparent)
+                                        .border(1.5.dp, if (on) p.danger else p.text3, CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) { if (on) Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
+                                T(day.whenLabel, size = 14.5f, color = if (on) p.text else p.text2, modifier = Modifier.padding(start = 12.dp))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                val n = pickedDays.size
+                TextButton(enabled = n > 0, onClick = {
+                    val chosen = deleteDays.filter { (it.id to it.start) in pickedDays }
+                    val key = if (d.id != 0L) d.id else d.seriesId
+                    deleteDays = emptyList()
+                    scope.launch {
+                        Core.call { it.deleteSeriesDays(key, chosen) }
+                            .onSuccess { o -> model.calendarChanged(); model.back(); tell(o) }
+                            .onFailure { model.toast(it.message ?: "Löschen ging nicht") }
+                    }
+                }) {
+                    T(when { n == 0 -> "Löschen"; all -> "Alle löschen"; n == 1 -> "1 Tag löschen"; else -> "$n Tage löschen" },
+                        size = 14f, color = if (n > 0) p.danger else p.text3, weight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = { TextButton(onClick = { deleteDays = emptyList() }) { T("Abbrechen", size = 14f, color = p.text) } },
+        )
     }
 
     if (confirmDelete) {

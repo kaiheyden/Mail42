@@ -1339,7 +1339,11 @@ class AppModel : ViewModel() {
     /** Ein Termin einer Serie wurde angetippt: erst fragen, ob nur dieser oder die ganze Serie gemeint ist. */
     var seriesQuestion by mutableStateOf<CalendarEvent?>(null)
 
+    /** Beginn des zuletzt angetippten Termins: beim Löschen einer Serie ist dieser Tag schon ausgewählt. */
+    var tappedStart = 0L
+
     fun openEvent(ev: CalendarEvent) {
+        tappedStart = ev.start
         if (ev.series) seriesQuestion = ev else editEvent(ev.id)
     }
 

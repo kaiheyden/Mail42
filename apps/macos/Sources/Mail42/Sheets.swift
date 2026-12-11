@@ -300,7 +300,7 @@ private struct AddAccountSheet: View {
         }
         .onAppear {
             providers = AppCore.engine.oauthSetups()
-                .filter { !$0.clientId.trimmingCharacters(in: .whitespaces).isEmpty }
+                .filter { !$0.clientId.trimmingCharacters(in: .whitespaces).isEmpty || $0.builtIn }
                 .map(\.provider)
             if !app.testAccountEmail.isEmpty { email = app.testAccountEmail }
         }

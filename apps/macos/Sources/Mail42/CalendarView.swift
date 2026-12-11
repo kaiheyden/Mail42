@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Der Kalender wie unter Windows: links der Monat mit sechs Wochen, rechts „Als Nächstes“ und die Liste der Kalender.
@@ -749,6 +750,24 @@ struct EventSheet: View {
 
     private func delete() async {
         let id = draft.id, series = draft.seriesId, original = draft.start
+        // Serie oder mehrere Tage: erst fragen, welche Tage wegfallen, nicht einfach alle (Kai, 11.12.2026).
+        let key = id != 0 ? id : series
+        if key > 0, let days = try? await AppCore.run({ try $0.seriesDays(eventId: key) }), days.count > 1 {
+            guard let chosen = Self.pickDays(days, preselect: original, title: draft.title) else { return }
+            do {
+                let outcome = try await AppCore.run { try $0.deleteSeriesDays(eventId: key, picked: chosen) }
+                app.sheet = nil
+                app.calendarVersion += 1
+                app.showOutcome(outcome)
+                if let after = app.onEventSaved {
+                    app.onEventSaved = nil
+                    await after()
+                }
+            } catch {
+                self.error = error.text
+            }
+            return
+        }
         do {
             // Ein noch nie geänderter Einzeltermin hat keine eigene Nummer: Er wird aus der Serie gestrichen.
             let outcome: SendOutcome = try await AppCore.run { e in
@@ -769,4 +788,59 @@ struct EventSheet: View {
             self.error = error.text
         }
     }
+}
+
+
+extension EventSheet {
+    /// Fragt mit Häkchen je Tag, welche Tage gelöscht werden. Der gerade offene Tag ist vorausgewählt.
+    /// nil = abgebrochen.
+    @MainActor
+    static func pickDays(_ days: [CalendarEvent], preselect: Int64, title: String) -> [CalendarEvent]? {
+        let fmt = DateFormatter()
+        fmt.locale = Locale(identifier: "de_DE")
+        fmt.dateFormat = "EEEE, d. MMMM yyyy"
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 6
+        var boxes: [NSButton] = []
+        let all = NSButton(checkboxWithTitle: "Alle auswählen", target: nil, action: nil)
+        all.font = .boldSystemFont(ofSize: 12)
+        stack.addArrangedSubview(all)
+        for d in days {
+            let day = fmt.string(from: Date(timeIntervalSince1970: TimeInterval(d.start)))
+            let label = d.allDay ? day : "\(day) · \(d.timeLabel)"
+            let b = NSButton(checkboxWithTitle: label, target: nil, action: nil)
+            b.state = d.start == preselect ? .on : .off
+            boxes.append(b)
+            stack.addArrangedSubview(b)
+        }
+        let toggler = DayToggler(boxes)
+        all.target = toggler
+        all.action = #selector(DayToggler.flip(_:))
+        stack.layoutSubtreeIfNeeded()
+        let height = min(320, stack.fittingSize.height)
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 360, height: height))
+        scroll.hasVerticalScroller = stack.fittingSize.height > 320
+        scroll.drawsBackground = false
+        stack.frame = NSRect(x: 0, y: 0, width: 340, height: stack.fittingSize.height)
+        scroll.documentView = stack
+        let alert = NSAlert()
+        alert.messageText = "Welche Tage löschen?"
+        alert.informativeText = "„\(title)“ gibt es an mehreren Tagen. Nur die angehakten Tage werden gelöscht."
+        alert.accessoryView = scroll
+        alert.addButton(withTitle: "Löschen")
+        alert.addButton(withTitle: "Abbrechen")
+        let answer = withExtendedLifetime(toggler) { alert.runModal() }
+        guard answer == .alertFirstButtonReturn else { return nil }
+        let picked = zip(days, boxes).filter { $0.1.state == .on }.map { $0.0 }
+        return picked.isEmpty ? nil : picked
+    }
+}
+
+/// „Alle auswählen“ im Dialog „Welche Tage löschen?“.
+final class DayToggler: NSObject {
+    let boxes: [NSButton]
+    init(_ b: [NSButton]) { boxes = b }
+    @objc func flip(_ sender: NSButton) { for b in boxes { b.state = sender.state } }
 }

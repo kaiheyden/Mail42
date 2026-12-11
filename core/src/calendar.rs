@@ -1242,6 +1242,98 @@ pub(crate) fn delete_occurrence(store: &Store, id: i64, start: i64) -> Result<()
     skip_occurrence(store, &mut st, at)
 }
 
+/// Die einzelnen Tage eines Termins zum Auswählen beim Löschen (Kai, 11.12.2026: nicht einfach alle löschen,
+/// es kann ja nur ein Tag ausfallen). Bei einer Serie jedes Vorkommen samt einzeln geänderter Termine, bei einem
+/// ganztägigen Termin über mehrere Tage jeder Tag. Sonst nur der Termin selbst. Lange Serien: höchstens 60
+/// Termine, ab gestern.
+pub(crate) fn series_days(store: &Store, id: i64, today: NaiveDate) -> Result<Vec<CalendarEvent>> {
+    let st = get(store, id)?;
+    let master = if st.override_of.is_empty() {
+        st.clone()
+    } else {
+        match master_of(store, &st)? {
+            Some(m) => m,
+            None => return Ok(vec![view_of(&st)]),
+        }
+    };
+    if master.ev.rrule.is_empty() {
+        let (start, end) = local_span(&master.ev);
+        if !master.ev.all_day || (end.date() - start.date()).num_days() <= 1 {
+            return Ok(vec![view_of(&master)]);
+        }
+        return Ok((0..(end.date() - start.date()).num_days())
+            .map(|i| {
+                let d = start.date() + Duration::days(i);
+                event_view(&master, midnight(d), midnight(d + Duration::days(1)))
+            })
+            .collect());
+    }
+    let singles = overrides_of(store, &master)?;
+    let mut ev = master.ev.clone();
+    ev.exdates.extend(singles.iter().filter_map(override_at));
+    let (first, _) = local_span(&master.ev);
+    let mut all: Vec<CalendarEvent> = occurrences(&ev, first.date(), first.date() + Duration::days(3 * 366))
+        .into_iter()
+        .map(|(b, e)| event_view(&master, b, e))
+        .chain(singles.iter().map(view_of))
+        .collect();
+    all.sort_by_key(|e| e.start);
+    if all.len() > 60 {
+        let from = local_ts(midnight(today - Duration::days(1)));
+        all.retain(|e| e.end > from);
+        all.truncate(60);
+    }
+    Ok(all)
+}
+
+/// Die Serie hinter einem Termin (bei einem einzeln geänderten Termin ihre Nummer), sonst er selbst.
+pub(crate) fn root_id(store: &Store, id: i64) -> Result<i64> {
+    let st = get(store, id)?;
+    if st.override_of.is_empty() {
+        return Ok(id);
+    }
+    Ok(master_of(store, &st)?.map_or(id, |m| m.id))
+}
+
+fn view_of(st: &Stored) -> CalendarEvent {
+    let (b, e) = local_span(&st.ev);
+    event_view(st, b, e)
+}
+
+/// Ganztägiger Termin über mehrere Tage: nur die genannten Tage (Beginn wie in [`series_days`]) fallen weg.
+/// Was übrig bleibt, wird zu einem oder mehreren zusammenhängenden Terminen. Gibt die Entwürfe zum
+/// Speichern zurück (der erste ersetzt den Termin, die weiteren sind neu); leer = alles weg.
+pub(crate) fn drop_days(store: &Store, id: i64, starts: &[i64], own: &std::collections::HashSet<String>) -> Result<Vec<EventDraft>> {
+    let st = get(store, id)?;
+    let (start, end) = local_span(&st.ev);
+    let gone: Vec<NaiveDate> = starts.iter().map(|t| local_naive(*t).date()).collect();
+    let mut runs: Vec<(NaiveDate, NaiveDate)> = vec![];
+    for i in 0..(end.date() - start.date()).num_days() {
+        let d = start.date() + Duration::days(i);
+        if gone.contains(&d) {
+            continue;
+        }
+        match runs.last_mut() {
+            Some((_, last)) if *last + Duration::days(1) == d => *last = d,
+            _ => runs.push((d, d)),
+        }
+    }
+    let base = single_draft(store, &st, own)?;
+    Ok(runs
+        .into_iter()
+        .enumerate()
+        .map(|(i, (a, b))| {
+            let mut d = base.clone();
+            if i > 0 {
+                d.id = 0;
+            }
+            d.start = local_ts(midnight(a) + Duration::hours(12));
+            d.end = local_ts(midnight(b) + Duration::hours(12));
+            d
+        })
+        .collect())
+}
+
 /// Verschiebt den Entwurf auf einen neuen Beginn; die Dauer bleibt. Ganztägige Termine wandern um ganze Tage.
 pub(crate) fn shift_draft(draft: &mut EventDraft, new_start: i64) {
     if draft.all_day {
@@ -3729,6 +3821,39 @@ BEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-P1D\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:
         assert_eq!(reminder_label(60), "1 Stunde vorher");
         assert_eq!(reminder_label(10_080), "1 Woche vorher");
         assert_eq!(reminder_choices(15).len(), 11);
+    }
+
+    #[test]
+    fn deleting_asks_per_day_for_series_and_multi_day_events() {
+        let store = Store::open_in_memory().unwrap();
+        let own = Default::default();
+        let at = |day: u32, h: u32| local_ts(d(2026, 12, day).and_hms_opt(h, 0, 0).unwrap());
+        let mut series = new_draft(&store, at(1, 9), Local::now()).unwrap();
+        series.title = "Montage".into();
+        series.repeat = RepeatRule::Daily;
+        let id = save(&store, &series).unwrap();
+        let mut one = occurrence_draft(&store, id, at(3, 9), &own).unwrap();
+        one.start = at(3, 11);
+        one.end = at(3, 12);
+        let single = save(&store, &one).unwrap();
+        let days = series_days(&store, single, d(2026, 12, 1)).unwrap();
+        assert_eq!(days.len(), 60);
+        assert_eq!((days[0].id, days[0].start), (id, at(1, 9)));
+        assert_eq!((days[2].id, days[2].start), (single, at(3, 11)));
+        assert_eq!(root_id(&store, single).unwrap(), id);
+
+        // Ganztägig vom 1. bis 3.: drei Tage; der mittlere fällt aus, es bleiben zwei Termine.
+        let mut trip = new_draft(&store, at(1, 9), Local::now()).unwrap();
+        trip.title = "Messe".into();
+        trip.all_day = true;
+        trip.end = at(3, 9);
+        let tid = save(&store, &trip).unwrap();
+        let days = series_days(&store, tid, d(2026, 12, 1)).unwrap();
+        assert_eq!(days.len(), 3);
+        let rest = drop_days(&store, tid, &[days[1].start], &own).unwrap();
+        assert_eq!(rest.len(), 2);
+        assert_eq!((rest[0].id, rest[1].id), (tid, 0));
+        assert_eq!(local_naive(rest[1].start).date(), d(2026, 12, 3));
     }
 
     #[test]

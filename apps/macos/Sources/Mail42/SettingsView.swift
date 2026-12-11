@@ -897,7 +897,9 @@ struct SettingsView: View {
             if changed {
                 Text("Noch nicht gespeichert").font(Fonts.ui(12)).foregroundColor(p.textTertiary)
             } else if !saved.clientId.isEmpty {
-                Text("✓ Eingerichtet").font(Fonts.ui(12, .medium)).foregroundColor(Color(hex: "#34C759"))
+                Text("✓ Eigene Kennung eingerichtet").font(Fonts.ui(12, .medium)).foregroundColor(Color(hex: "#34C759"))
+            } else if saved.builtIn {
+                Text("Eingebaute Kennung aktiv").font(Fonts.ui(12)).foregroundColor(p.textSecondary)
             } else {
                 Text("Nicht eingerichtet").font(Fonts.ui(12)).foregroundColor(p.textTertiary)
             }

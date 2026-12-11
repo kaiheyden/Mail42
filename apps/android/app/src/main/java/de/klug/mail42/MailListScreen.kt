@@ -517,6 +517,7 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit, onFolders: () -> Unit) 
             Row(Modifier.weight(1f).height(40.dp).clickable(onClick = onMenu).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 T(primary, size = 11f, color = Color.White.copy(alpha = 0.55f), weight = FontWeight.Medium, spacing = 2.sp, maxLines = 1)
             }
+            AiSparkMenu(model)
             // Kai 08.12.2026: Kalender wieder oben, direkt links neben dem Haus, gleich groß.
             Box(
                 Modifier.padding(start = 6.dp).clip(RoundedCornerShape(10.dp))
@@ -1095,8 +1096,7 @@ fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
             SidebarWeek(model, open, onPick)
             Spacer(Modifier.height(12.dp))
         }
-        // Kai, 06.12.2026: der Knopf zum Aufräumen mit KI steht hier an der Seite, fest über der Fußzeile.
-        CleanupButton(model, Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp))
+        // Kai 11.12.2026: Aufräumen mit KI steht nicht mehr hier, sondern hinter dem Funken oben in der Leiste.
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             T("+ Konto", size = 14f, color = Color(0xFF8A8A90),
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { model.go(Screen.AddAccount) }.padding(horizontal = 10.dp, vertical = 12.dp))

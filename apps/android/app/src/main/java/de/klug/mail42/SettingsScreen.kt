@@ -308,7 +308,7 @@ fun SettingsScreen(model: AppModel) {
                 SwitchRow("42-Intro zeigen", "Mit Start-Knopf", s.showIntro) { model.saveSettings(s.copy(showIntro = it)) }
             }
             Section("Mails", "Wischen, Mitteilungen, Signatur, Senden rückgängig", androidx.compose.material.icons.Icons.Outlined.MailOutline) {
-                val swipes = listOf("archive" to "Archivieren", "delete" to "Löschen", "later" to "Später", "pin" to "Anheften", "read" to "Gelesen")
+                val swipes = listOf("archive" to "Archivieren", "delete" to "Löschen", "later" to "Später", "pin" to "Anheften", "read" to "Gelesen / Ungelesen")
                 Choice("Wischen nach rechts", swipes, model.swipeRight) { model.changeSwipe(false, it) }
                 Choice("Wischen nach links", swipes, model.swipeLeft) { model.changeSwipe(true, it) }
                 SwitchRow("Morgenbriefing", "Big Thought sagt um 7:30, was heute ansteht", model.briefing) { model.changeBriefing(it) }

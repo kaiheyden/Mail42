@@ -15,6 +15,7 @@ struct ReaderView: View {
     @State private var gist: String?
     @State private var bodyHeight: CGFloat = 200
     @State private var moving = false
+    @State private var team = false
     @State private var preview: URL?
     @State private var reload = 0
     @State private var tidy: AiTidy?
@@ -59,6 +60,7 @@ struct ReaderView: View {
             .environment(\.palette, p)
         }
         .quickLookPreview($preview)
+        .sheet(isPresented: $team) { TeamSheet(ids: [id]) { team = false }.environment(\.palette, p) }
         .swipeBack { model.back() }
     }
 
@@ -126,6 +128,7 @@ struct ReaderView: View {
                 let pinned = model.rows.contains { $0.id == id && $0.pinned }
                 Button { model.setPinned([id], !pinned) } label: { Label(pinned ? "Lösen" : "Anheften", systemImage: "pin") }
                 Button { moving = true } label: { Label("Verschieben …", systemImage: "folder") }
+                Button { team = true } label: { Label("Bearbeitung und Kategorie …", systemImage: "person.2") }
                 if detail?.cleanDocument.isEmpty == false {
                     Button { original.toggle() } label: {
                         Label(original ? "Aufgeräumt anzeigen" : "Original anzeigen", systemImage: "doc.plaintext")

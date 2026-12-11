@@ -84,10 +84,10 @@ struct SettingsView: View {
         switch s {
         case .look: LookSettings()
         case .list: ListSettings()
-        case .accounts: AccountSettings()
+        case .accounts: VStack(spacing: 0) { AccountSettings(); TeamNameSettings() }
         case .calendar: CalendarSettings()
         case .signature: SignatureSettings()
-        case .ai: AiSettings()
+        case .ai: VStack(spacing: 0) { AiSettings(); AiExtraSettings() }
         case .about: AboutSettings()
         }
     }

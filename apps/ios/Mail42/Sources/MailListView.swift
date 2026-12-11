@@ -9,6 +9,7 @@ struct MailListView: View {
     @State private var drawer = false
     @State private var accountSheet = false
     @State private var moving: [Int64]?
+    @State private var team: [Int64]?
     @State private var searching = false
     @FocusState private var searchFocus: Bool
 
@@ -53,6 +54,9 @@ struct MailListView: View {
                 }
                 .environment(\.palette, p)
             }
+        }
+        .sheet(isPresented: Binding(get: { team != nil }, set: { if !$0 { team = nil } })) {
+            if let ids = team { TeamSheet(ids: ids) { team = nil }.environment(\.palette, p) }
         }
         .swipeBack { model.back() }
     }
@@ -130,6 +134,7 @@ struct MailListView: View {
                 }
                 Button { moving = ids } label: { Label("Verschieben …", systemImage: "folder") }
                 Button { model.snoozeTomorrow(ids) } label: { Label("Bis morgen weglegen", systemImage: "moon.zzz") }
+                Button { team = ids } label: { Label("Bearbeitung und Kategorie …", systemImage: "person.2") }
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: 17)).foregroundColor(p.text).frame(width: 40, height: 44)
             }

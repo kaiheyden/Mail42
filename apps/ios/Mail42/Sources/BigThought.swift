@@ -45,6 +45,7 @@ final class BigThoughtModel: ObservableObject {
                 let answer = try await AppCore.run { try $0.aiChat(turns: turns) }
                 lines.append(ThoughtLine(fromMe: false, text: answer.text, source: answer.note.isEmpty ? answer.source : "\(answer.source) · \(answer.note)",
                                          action: answer.action, actionText: answer.actionText))
+                if Voice.shared.on { Voice.shared.speak(answer.text) }
             } catch {
                 Log.write("Big Thought: \(error.text)")
                 lines.append(ThoughtLine(fromMe: false, text: error.text, failed: true))
@@ -350,6 +351,7 @@ struct BigThoughtView: View {
     @ObservedObject var model: BigThoughtModel
     @EnvironmentObject var app: AppModel
     @FocusState private var focused: Bool
+    @ObservedObject private var voice = Voice.shared
 
     var body: some View {
         ZStack {
@@ -369,7 +371,7 @@ struct BigThoughtView: View {
             }
         }
         .environment(\.colorScheme, .dark)
-        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { focused = true } }
+        .onAppear { Voice.shared.load(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { focused = true } }
     }
 
     private var topBar: some View {
@@ -381,7 +383,18 @@ struct BigThoughtView: View {
         }
         .overlay(alignment: .trailing) {
           HStack(spacing: 8) {
-            Button { app.back() } label: {
+            // Lautsprecher: Big Thought liest die Antworten vor (wie Android/Mac).
+            Button { Voice.shared.toggle() } label: {
+                Image(systemName: voice.on ? "speaker.wave.2.fill" : "speaker.slash")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(voice.on ? Color(hex: "#FF9A3C") : .white.opacity(0.6))
+                    .frame(width: 34, height: 28)
+                    .background(Capsule().fill(Color.white.opacity(0.07)))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(FullTap())
+            .accessibilityLabel(voice.on ? "Vorlesen aus" : "Vorlesen an")
+            Button { Voice.shared.stop(); app.back() } label: {
                 HStack(spacing: 6) {
                     Text("Schließen").font(Fonts.ui(12))
                     Image(systemName: "xmark").font(.system(size: 11, weight: .medium))

@@ -59,6 +59,8 @@ final class RootHost: UIHostingController<AnyView> {
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.colorScheme) private var system
+    /// Sanftes Einblenden beim Start (wie Android): erst schwarz, dann in 550 ms die erste Ansicht.
+    @State private var faded = false
 
     private var dark: Bool {
         switch model.settings?.themeMode {
@@ -72,7 +74,7 @@ struct RootView: View {
         let p = dark || (model.screen == .settings && model.settingsDark)
             || (model.screen == .home && model.settings?.homeDark == true) ? model.paletteDark : model.palette
         ZStack(alignment: .bottom) {
-            p.background.ignoresSafeArea()
+            (faded ? p.background : Color.black).ignoresSafeArea()
             if !model.startError.isEmpty {
                 VStack(spacing: 12) {
                     Text("Mail42 konnte nicht starten").font(.headline)
@@ -86,6 +88,10 @@ struct RootView: View {
                     .id(screen.key)
                     .transition(transition(for: screen))
                     .zIndex(Double(model.stack.count))
+                    .opacity(faded ? 1 : 0)
+                    .onAppear {
+                        if !faded { withAnimation(.easeOut(duration: animationsEnabled ? 0.55 : 0)) { faded = true } }
+                    }
             }
             if let t = model.toast {
                 ToastView(toast: t) { withAnimation(Motion.spec) { model.toast = nil } }

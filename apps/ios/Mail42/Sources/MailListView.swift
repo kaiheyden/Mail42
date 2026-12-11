@@ -78,6 +78,20 @@ struct MailListView: View {
             }
             .buttonStyle(FullTap())
             .accessibilityLabel("Konto wählen")
+            if model.aiReady {
+                // Funke (wie Android): KI-Menü mit Aufräumen, Rückgängig und Big Thought.
+                Menu {
+                    Button { model.openCleanup(model.cleanupHint) } label: { Label("Mails mit KI aufräumen", systemImage: "sparkles") }
+                    if let hint = model.cleanupHint { Text(hint.text) }
+                    if model.cleanupLast.count > 0 {
+                        Button { model.undoCleanup() } label: { Label("Letztes Aufräumen rückgängig", systemImage: "arrow.uturn.backward") }
+                    }
+                    Button { model.openBigThought() } label: { Label("Big Thought fragen", systemImage: "bubble.left") }
+                } label: {
+                    BigThoughtMark(size: 24, spin: model.playful).frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("KI")
+            }
             Button { model.goHome() } label: {
                 Image(systemName: "house").font(.system(size: 20)).foregroundColor(.white.opacity(0.85))
                     .frame(width: 48, height: 44)
@@ -264,6 +278,24 @@ struct MailListView: View {
             .padding(.leading, 16).padding(.trailing, 6)
             .frame(height: 52)
             tabs
+            if let hint = model.cleanupHint {
+                // Gelegentlicher Vorschlag als schmale Zeile über der Liste (wie Android).
+                HStack(spacing: 8) {
+                    Circle().fill(p.brand).frame(width: 6, height: 6)
+                    T(hint.text, size: 13, color: p.text2, lines: 2)
+                    Spacer(minLength: 4)
+                    Button { model.openCleanup(hint) } label: {
+                        T("Aufräumen", size: 13.5, color: p.brand, weight: .semibold).padding(.horizontal, 8).frame(height: 40)
+                    }
+                    .buttonStyle(FullTap())
+                    Button { model.dismissCleanupHint() } label: {
+                        Image(systemName: "xmark").font(.system(size: 12)).foregroundColor(p.text3).frame(width: 36, height: 40)
+                    }
+                    .buttonStyle(FullTap())
+                }
+                .padding(.leading, 16).padding(.trailing, 6)
+                .background(p.surface)
+            }
         }
     }
 
@@ -492,6 +524,7 @@ private struct FolderDrawer: View {
                     placeRow("Mehr …", count: 0, dim: true, chevron: true, p: p) { withAnimation(Motion.spec) { drill = -1 } }
                         .padding(.top, 10)
                 }
+                placeRow("Anhänge", count: 0, dim: true, p: p) { close(); model.go(.attachments) }
                 week(p: p)
             }
             .padding(.horizontal, 10).padding(.bottom, 12)

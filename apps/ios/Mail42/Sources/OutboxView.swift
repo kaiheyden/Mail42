@@ -33,7 +33,7 @@ struct OutboxView: View {
             T(e.subject.isEmpty ? "(Ohne Betreff)" : e.subject, size: 14, lines: 2).padding(.top, 2)
             if !e.error.isEmpty {
                 T("Ging nicht raus: " + e.error, size: 14, color: p.danger).padding(.top, 8)
-                T("Nächster Versuch " + e.dueLabel.prefix(1).lowercased() + e.dueLabel.dropFirst() + ".", size: 12.5, color: p.text3).padding(.top, 2)
+                T("Nächster Versuch " + e.dueLabel.prefix(1).lowercased() + String(e.dueLabel.dropFirst()) + ".", size: 12.5, color: p.text3).padding(.top, 2)
             } else {
                 T("Wird gesendet: " + e.dueLabel, size: 14, color: p.text2).padding(.top, 8)
             }

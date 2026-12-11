@@ -10,6 +10,7 @@ struct SettingsView: View {
         case look = "Aussehen"
         case list = "Liste und Wischen"
         case accounts = "Konten"
+        case calendar = "Kalender"
         case signature = "Signatur"
         case ai = "KI und Big Thought"
         case about = "Über Mail42"
@@ -19,6 +20,7 @@ struct SettingsView: View {
             case .look: return "paintbrush"
             case .list: return "list.bullet"
             case .accounts: return "person.crop.circle"
+            case .calendar: return "calendar"
             case .signature: return "signature"
             case .ai: return "sparkles"
             case .about: return "info.circle"
@@ -29,6 +31,7 @@ struct SettingsView: View {
             case .look: return "Hell, dunkel, Schrift, Panik-Modus"
             case .list: return "Abstand, Vorschau, Wischgesten"
             case .accounts: return "Postfächer hinzufügen und entfernen"
+            case .calendar: return "Kalender wählen, Google, iCloud, Abo"
             case .signature: return "Text unter jeder neuen Mail"
             case .ai: return "Claude oder eigene KI, Vorschläge"
             case .about: return "Version, Fehler melden"
@@ -82,6 +85,7 @@ struct SettingsView: View {
         case .look: LookSettings()
         case .list: ListSettings()
         case .accounts: AccountSettings()
+        case .calendar: CalendarSettings()
         case .signature: SignatureSettings()
         case .ai: AiSettings()
         case .about: AboutSettings()

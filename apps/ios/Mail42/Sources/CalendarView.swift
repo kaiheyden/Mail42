@@ -187,7 +187,7 @@ struct CalendarView: View {
         let (y, m) = target
         do {
             let (data, days) = try await AppCore.run { e in
-                (y == 0 ? try e.calendarToday() : try e.calendarMonth(year: y, month: m), try e.calendarAgenda(days: 14))
+                (try (y == 0 ? e.calendarToday() : e.calendarMonth(year: y, month: m)), try e.calendarAgenda(days: 14))
             }
             month = data
             agenda = days
@@ -396,7 +396,7 @@ struct EventEditor: View {
         .swipeBack { app.back() }
         .task {
             let start = box.draft.reminderMinutes
-            if let (c, r) = await AppCore.quiet("Kalender", { e in (try e.calendars(), e.reminderChoices(current: start)) }) {
+            if case let (c, r)? = await AppCore.quiet("Kalender", { e in (try e.calendars(), e.reminderChoices(current: start)) }) {
                 calendars = c
                 reminders = r
             }
@@ -464,13 +464,14 @@ struct EventEditor: View {
     }
 
     private func whenRow(_ label: String, value: Int64, set: @escaping (Int64) -> Void) -> some View {
-        HStack {
+        let comps: DatePickerComponents = d.allDay ? [.date] : [.date, .hourAndMinute]
+        return HStack {
             T(label, size: 15.5)
             Spacer()
             DatePicker("", selection: Binding(
                 get: { Date(timeIntervalSince1970: TimeInterval(value)) },
                 set: { set(Int64($0.timeIntervalSince1970)) }
-            ), displayedComponents: d.allDay ? [.date] : [.date, .hourAndMinute])
+            ), displayedComponents: comps)
             .labelsHidden()
             .environment(\.locale, Locale(identifier: "de_DE"))
         }
@@ -478,7 +479,8 @@ struct EventEditor: View {
     }
 
     private func menuRow<M: View>(_ label: String, value: String, dot: String? = nil, @ViewBuilder items: () -> M) -> some View {
-        Menu { items() } label: {
+        let content = items()
+        return Menu { content } label: {
             HStack(spacing: 8) {
                 T(label, size: 15.5)
                 Spacer()
@@ -614,8 +616,8 @@ struct EventEditor: View {
         Task {
             do {
                 let o = try await AppCore.run { e in
-                    single && draft.id == 0 ? try e.deleteOccurrenceAndCancel(eventId: draft.seriesId, start: occ)
-                        : try e.deleteEventAndCancel(eventId: draft.id)
+                    try (single && draft.id == 0 ? e.deleteOccurrenceAndCancel(eventId: draft.seriesId, start: occ)
+                        : e.deleteEventAndCancel(eventId: draft.id))
                 }
                 app.calendarChanged()
                 app.back()

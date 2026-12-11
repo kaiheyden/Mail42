@@ -15,15 +15,19 @@ enum Screen: Equatable {
     case calendar
     case event(EventBox)
     case outbox
+    case attachments
+    case cleanup(Int64, Int64)
 
     static func == (a: Screen, b: Screen) -> Bool {
         switch (a, b) {
         case (.intro, .intro), (.welcome, .welcome), (.home, .home), (.mail, .mail), (.settings, .settings),
-             (.addAccount, .addAccount), (.bigThought, .bigThought), (.calendar, .calendar), (.outbox, .outbox):
+             (.addAccount, .addAccount), (.bigThought, .bigThought), (.calendar, .calendar), (.outbox, .outbox),
+             (.attachments, .attachments):
             return true
         case let (.reader(x), .reader(y)): return x == y
         case let (.compose(x), .compose(y)): return x === y
         case let (.event(x), .event(y)): return x === y
+        case let (.cleanup(a, b), .cleanup(c, d)): return a == c && b == d
         default: return false
         }
     }
@@ -43,6 +47,8 @@ enum Screen: Equatable {
         case .calendar: return "calendar"
         case let .event(box): return "event-\(ObjectIdentifier(box).hashValue)"
         case .outbox: return "outbox"
+        case .attachments: return "attachments"
+        case .cleanup: return "cleanup"
         }
     }
 }
@@ -604,6 +610,7 @@ final class AppModel: ObservableObject {
         if let h = await AppCore.quiet("Startseite", { try $0.home(dark: true) }) { home = h }
         await loadSuggestions()
         await loadRows()
+        await refreshCleanup()
     }
 
     func loadFavorites() async {
@@ -1142,7 +1149,7 @@ final class AppModel: ObservableObject {
 
     func openOccurrence(_ ev: CalendarEvent, whole: Bool) {
         seriesQuestion = nil
-        loadEvent("Termin ließ sich nicht öffnen") { whole ? try $0.editSeries(eventId: ev.id) : try $0.editOccurrence(eventId: ev.id, start: ev.start) }
+        loadEvent("Termin ließ sich nicht öffnen") { try (whole ? $0.editSeries(eventId: ev.id) : $0.editOccurrence(eventId: ev.id, start: ev.start)) }
     }
 
     /// Neuer Termin; start 0 heißt: nächste volle Stunde.
@@ -1165,6 +1172,71 @@ final class AppModel: ObservableObject {
                 let d = try await AppCore.run(work)
                 go(.event(EventBox(d)))
             } catch { show(error.text.isEmpty ? fail : error.text) }
+        }
+    }
+
+    // ---------------------------------------------------------------- KI-Aufräumen
+
+    /// Ob gerade eine KI eingeschaltet und eingerichtet ist (dann gibt es den Funken und das Aufräumen).
+    @Published var aiReady = false
+    /// Gelegentlicher Vorschlag, was sich aufzuräumen lohnt (nil = keiner).
+    @Published var cleanupHint: CleanupHint?
+    /// Das letzte Aufräumen, solange es sich zurücknehmen lässt.
+    @Published var cleanupLast = CleanupLast(count: 0, label: "")
+
+    func refreshCleanup() async {
+        let demo = options.demo
+        guard case let (ready, hint, last)? = await AppCore.quiet("Aufräumen", { e in
+            // Das Beispielkonto zeigt das Aufräumen auch ohne verbundene KI (mit Beispielvorschlägen).
+            (e.aiSetup().ready || (demo && e.settings().aiEnabled), e.cleanupHint(), e.cleanupLast())
+        }) else { return }
+        aiReady = ready
+        cleanupHint = ready && !hint.key.isEmpty ? hint : nil
+        cleanupLast = last
+    }
+
+    func openCleanup(_ hint: CleanupHint? = nil) {
+        if !aiReady { show("Aufräumen geht nur mit eingeschalteter KI (Einstellungen, „KI und Big Thought“)."); return }
+        go(.cleanup(hint?.from ?? 0, hint?.to ?? 0))
+    }
+
+    func dismissCleanupHint() {
+        cleanupHint = nil
+        Task { await AppCore.quiet("Aufräumen") { try $0.cleanupHintDismiss() } }
+    }
+
+    func applyCleanup(_ choices: [CleanupChoice]) {
+        if case .cleanup = screen { withAnimation(Motion.spec) { _ = stack.popLast() } }
+        if choices.isEmpty { return }
+        Task {
+            do {
+                let o = try await AppCore.run { try $0.cleanupApply(choices: choices) }
+                cleanupHint = nil
+                show(o.message, action: "Rückgängig") { [weak self] in self?.undoCleanup() }
+                schedulePush(Double(o.undoSeconds))
+                await refreshNow()
+            } catch { show(error.text.isEmpty ? "Das Aufräumen hat nicht geklappt" : error.text) }
+            await refreshCleanup()
+        }
+    }
+
+    /// Das letzte Aufräumen zurücknehmen. Was der Server schon bewegt hat, wird nach einem Abgleich gesucht.
+    func undoCleanup() {
+        Task {
+            var back: CleanupUndone
+            do { back = try await AppCore.run { try $0.cleanupUndo() } }
+            catch { show(error.text.isEmpty ? "Ließ sich nicht zurücknehmen" : error.text); return }
+            if back.missing > 0 {
+                show("Hole die Mails zurück …")
+                await AppCore.quiet("Aufräumen") { e in _ = e.flushChanges(); _ = e.syncAll() }
+                if let again = await AppCore.quiet("Aufräumen", { try $0.cleanupUndo() }) {
+                    let n = back.restored + again.restored
+                    back = CleanupUndone(restored: n, missing: again.missing,
+                                         message: again.missing == 0 ? "\(n) Mails wieder an ihrem Platz" : "\(n) Mails wieder an ihrem Platz, \(again.missing) noch nicht gefunden")
+                }
+            }
+            show(back.message)
+            await refreshNow()
         }
     }
 

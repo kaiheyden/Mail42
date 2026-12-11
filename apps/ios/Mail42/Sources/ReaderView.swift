@@ -228,9 +228,9 @@ struct ReaderView: View {
                 ForEach(Array(d.attachments.enumerated()), id: \.offset) { i, a in
                     Button { open(i) } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            Image(systemName: icon(for: a)).font(.system(size: 24)).foregroundColor(p.text2)
+                            // Bilder und PDFs mit Vorschau (wie Android), sonst ein Symbol.
+                            AttachmentThumb(messageId: id, index: UInt32(i), name: a.name, mimeType: a.mimeType)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .background(RoundedRectangle(cornerRadius: 8).fill(p.surface))
                             T(a.name, size: 12.5, lines: 1)
                             T(a.sizeLabel, size: 11.5, color: p.text3, lines: 1)
                         }

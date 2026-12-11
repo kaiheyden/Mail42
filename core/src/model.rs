@@ -44,11 +44,13 @@ pub struct OAuthSetup {
     pub provider: OAuthProvider,
     /// „Microsoft“ oder „Google“
     pub name: String,
-    /// Die Kennung, unter der Mail42 beim Anbieter eingetragen ist. Leer = noch nicht eingerichtet.
+    /// Eine selbst eingetragene Kennung (Pro). Leer = die eingebaute gilt, falls es eine gibt.
     pub client_id: String,
-    /// Nur Google: das mitgelieferte Clientgeheimnis.
+    /// Nur Google: das selbst eingetragene Clientgeheimnis.
     pub client_secret: String,
     pub needs_secret: bool,
+    /// Mail42 bringt für diesen Anbieter eine Kennung mit: Anmelden geht auch ohne Eintrag.
+    pub built_in: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]

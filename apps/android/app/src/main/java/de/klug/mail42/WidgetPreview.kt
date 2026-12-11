@@ -44,9 +44,9 @@ fun WidgetPreviewScreen() {
                 }
                 val host = FrameLayout(ctx)
                 fun apply(rv: android.widget.RemoteViews) = rv.apply(ctx, host)
-                add(apply(Widgets.inbox(ctx, s)), 1, 250)
-                add(apply(Widgets.count(ctx, s)), 1, 160, apply(Widgets.bigThought(ctx)))
-                add(apply(Widgets.agenda(ctx, s)), 1, 250)
+                add(apply(Widgets.inbox(ctx, s, 3)), 1, 270)
+                add(apply(Widgets.count(ctx, s)), 1, 160, apply(Widgets.bigThought(ctx, wide = false)))
+                add(apply(Widgets.agenda(ctx, s, 4)), 1, 290)
                 add(apply(Widgets.bigThought(ctx)), 1, 70)
                 col
             },

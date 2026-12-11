@@ -559,13 +559,14 @@ impl MailEngine {
         [OAuthProvider::Microsoft, OAuthProvider::Google]
             .into_iter()
             .map(|provider| {
-                let app = oauth::client_app(&s, provider);
+                let app = oauth::stored_app(&s, provider);
                 OAuthSetup {
                     provider,
                     name: oauth::provider_name(provider).to_string(),
                     client_id: app.id,
                     client_secret: app.secret,
                     needs_secret: provider == OAuthProvider::Google,
+                    built_in: !oauth::built_in_app(provider).id.is_empty(),
                 }
             })
             .collect()

@@ -10,6 +10,11 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Sofort-Zustellung: dauerhafte IMAP-IDLE-Verbindung als Dienst im Vordergrund (PushService). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
         android:name=".Mail42App"
@@ -51,6 +56,10 @@
             </intent-filter>
         </activity>
 
+        <service android:name=".PushService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Hält die IMAP-IDLE-Verbindung zum eigenen Mailserver, damit neue Mails sofort ankommen (kein Push-Dienst eines Anbieters)." />
+        </service>
         <receiver android:name=".ReminderReceiver" android:exported="false" />
         <receiver android:name=".MailWidget" android:exported="false" android:label="Mail42 Eingang">
             <intent-filter>

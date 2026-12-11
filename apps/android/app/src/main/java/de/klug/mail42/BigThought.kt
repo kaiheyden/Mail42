@@ -101,6 +101,20 @@ fun BigThoughtButton(model: AppModel, onBlack: Boolean = false, large: Boolean =
     if (large) {
         val moving = model.playful
         val dark = P.dark || onBlack
+        if (!dark) {
+            // Heller Modus (Kai, 11.12.2026): kein Nebel, sondern ein kleiner oranger Kreis, der atmet und über den
+            // ein Lichtfleck wandert. Gleich wie auf dem iPhone.
+            Row(
+                Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { open() }
+                    .padding(start = 18.dp, top = 8.dp, bottom = 8.dp, end = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OrangeOrb(Modifier.size(22.dp), moving)
+                T("Big Thought", size = 17f, color = Color(0xFF2A1406), weight = FontWeight.SemiBold, maxLines = 1, spacing = 0.3.sp,
+                    modifier = Modifier.padding(start = 10.dp))
+            }
+            return
+        }
         Box(
             Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { open() }
                 .padding(start = 22.dp, top = 8.dp, bottom = 8.dp, end = 14.dp)
@@ -172,52 +186,59 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.blackHoleMist(spin:
     drawPath(arc, Brush.linearGradient(listOf(Color.Transparent, Amber.copy(alpha = 0.55f * breathe * k), Color.Transparent), start = Offset(c.x - rx, c.y), end = Offset(c.x + rx, c.y)), style = Stroke(1.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
 }
 
-/** Das Zeichen: glühender Kern, eine schräge Umlaufbahn und ein kleiner Gedankenfunke darauf. */
+/** Der orange Kreis für den hellen Modus: atmet in 3,2 s, ein heller Fleck wandert in 6 s um ihn herum. */
 @Composable
-fun BigThoughtMark(modifier: Modifier, spin: Float, breathe: Float) {
+private fun OrangeOrb(modifier: Modifier, moving: Boolean) {
+    val t = rememberInfiniteTransition(label = "orb")
+    val scale by t.animateFloat(0.94f, 1.02f, infiniteRepeatable(tween(1600), RepeatMode.Reverse), label = "atmen")
+    val turn by t.animateFloat(0f, 360f, infiniteRepeatable(tween(6000, easing = LinearEasing)), label = "licht")
     Canvas(modifier) {
         val c = center
-        val r = size.minDimension / 2
-        // Ein Verlauf mit Radius 0 lässt Android abstürzen (Kai, 06.12.2026: Absturz beim Öffnen der Mails).
-        if (r <= 0f) return@Canvas
-        // Halo: weicher Lichtschein rund um das Zeichen und ein feiner leuchtender Ring, der mitatmet.
-        val haloR = r * 1.3f
+        val r0 = size.minDimension / 2
+        if (r0 <= 0f) return@Canvas
+        val r = r0 * (if (moving) scale else 1f)
+        // Weicher Schein außen.
+        drawCircle(Brush.radialGradient(listOf(Ember.copy(alpha = 0.28f), Color.Transparent), c, r * 1.9f), r * 1.9f, c)
+        // Die Kugel mit Verlauf, das Licht kommt von dort, wo der Fleck gerade steht.
+        val a = Math.toRadians((if (moving) turn else 225f).toDouble())
+        val spot = c + Offset((cos(a) * r * 0.45f).toFloat(), (sin(a) * r * 0.45f).toFloat())
         drawCircle(
-            Brush.radialGradient(
-                0f to Color.Transparent, 0.5f to Ember.copy(alpha = 0.04f * breathe), 0.66f to Amber.copy(alpha = 0.12f * breathe),
-                0.76f to Ember.copy(alpha = 0.05f * breathe), 1f to Color.Transparent, center = c, radius = haloR,
-            ),
-            haloR, c,
+            Brush.radialGradient(0f to Color(0xFFFFC27A), 0.55f to Color(0xFFFF7A1A), 1f to Color(0xFFC2410C), center = spot, radius = r * 1.5f),
+            r, c,
         )
-        // Leichter orangener Nebel im Halo: drei weiche Schwaden, die langsam um das Zeichen ziehen.
-        for (i in 0 until 3) {
-            val ang = Math.toRadians((spin * 0.35f + i * 120f).toDouble())
-            val pos = c + Offset((cos(ang) * r * 0.75f).toFloat(), (sin(ang) * r * 0.5f).toFloat())
-            val rr = r * (0.7f + 0.1f * i)
-            val col = if (i == 1) Amber else Ember
-            drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.07f * breathe), Color.Transparent), pos, rr), rr, pos)
+        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent), spot, r * 0.42f), r * 0.42f, spot)
+    }
+}
+
+/**
+ * Das Logo von Big Thought (Kai, 11.12.2026: Entwurf „Funke“): ein vierzackiger Stern mit orangem Verlauf
+ * (#FFB25C innen, #E86F00 außen) und ein kleiner Punkt oben rechts. Er pulsiert weich mit `breathe`
+ * (0,6 bis 1); im seriösen Modus übergeben die Aufrufer einen festen Wert. `spin` bleibt für die Aufrufer
+ * erhalten, der Funke dreht sich nicht.
+ */
+@Composable
+fun BigThoughtMark(modifier: Modifier, @Suppress("UNUSED_PARAMETER") spin: Float, breathe: Float) {
+    Canvas(modifier) {
+        val r0 = size.minDimension / 2
+        // Ein Verlauf mit Radius 0 lässt Android abstürzen (Kai, 06.12.2026: Absturz beim Öffnen der Mails).
+        if (r0 <= 0f) return@Canvas
+        val pulse = 0.9f + 0.12f * breathe.coerceIn(0f, 1f)
+        val c = Offset(size.width * 0.46f, size.height * 0.54f)
+        val r = r0 * 0.78f * pulse
+        // Weicher Schein, der mitatmet.
+        drawCircle(Brush.radialGradient(listOf(Color(0xFFFF9A3C).copy(alpha = 0.30f * breathe), Color.Transparent), c, r * 1.5f), r * 1.5f, c)
+        val star = androidx.compose.ui.graphics.Path().apply {
+            val w = r * 0.24f // wie schlank die Zacken sind
+            moveTo(c.x, c.y - r)
+            quadraticTo(c.x + w * 0.35f, c.y - w * 0.35f, c.x + r, c.y)
+            quadraticTo(c.x + w * 0.35f, c.y + w * 0.35f, c.x, c.y + r)
+            quadraticTo(c.x - w * 0.35f, c.y + w * 0.35f, c.x - r, c.y)
+            quadraticTo(c.x - w * 0.35f, c.y - w * 0.35f, c.x, c.y - r)
+            close()
         }
-        drawCircle(Amber.copy(alpha = 0.16f * breathe), r * 1.05f, c, style = Stroke(0.8.dp.toPx()))
-        drawCircle(Brush.radialGradient(listOf(Ember.copy(alpha = 0.35f * breathe), Color.Transparent), c, r * 0.8f), r * 0.8f, c)
-        val core = (r * 0.42f * breathe).coerceAtLeast(0.5f)
-        drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE0B0), Ember, DeepRed), c, core), core, c)
-        val tilt = Math.toRadians(-28.0)
-        val a = r * 0.92f
-        val b = r * 0.36f
-        // Umlaufbahn als gekippte Ellipse
-        val path = androidx.compose.ui.graphics.Path()
-        for (i in 0..48) {
-            val th = i / 48.0 * 2 * Math.PI
-            val x = a * cos(th); val y = b * sin(th)
-            val px = (x * cos(tilt) - y * sin(tilt)).toFloat() + c.x
-            val py = (x * sin(tilt) + y * cos(tilt)).toFloat() + c.y
-            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
-        }
-        drawPath(path, Amber.copy(alpha = 0.7f), style = Stroke(1.2.dp.toPx()))
-        val th = Math.toRadians(spin.toDouble())
-        val x = a * cos(th); val y = b * sin(th)
-        val spark = Offset((x * cos(tilt) - y * sin(tilt)).toFloat() + c.x, (x * sin(tilt) + y * cos(tilt)).toFloat() + c.y)
-        drawCircle(Color.White, 1.8.dp.toPx(), spark)
+        drawPath(star, Brush.radialGradient(listOf(Color(0xFFFFB25C), Color(0xFFE86F00)), c, r))
+        val dot = Offset(c.x + r0 * 0.78f, c.y - r0 * 0.78f)
+        drawCircle(Color(0xFFFF9A3C).copy(alpha = 0.55f + 0.45f * breathe), r0 * 0.13f, dot)
     }
 }
 

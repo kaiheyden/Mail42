@@ -308,10 +308,27 @@ fun SettingsScreen(model: AppModel) {
                 SwitchRow("42-Intro zeigen", "Mit Start-Knopf", s.showIntro) { model.saveSettings(s.copy(showIntro = it)) }
             }
             Section("Mails", "Wischen, Mitteilungen, Signatur, Senden rückgängig", androidx.compose.material.icons.Icons.Outlined.MailOutline) {
-                val swipes = listOf("archive" to "Archivieren", "delete" to "Löschen", "later" to "Später", "pin" to "Anheften", "read" to "Gelesen")
+                val swipes = listOf("archive" to "Archivieren", "delete" to "Löschen", "later" to "Später", "pin" to "Anheften", "read" to "Gelesen / Ungelesen")
                 Choice("Wischen nach rechts", swipes, model.swipeRight) { model.changeSwipe(false, it) }
                 Choice("Wischen nach links", swipes, model.swipeLeft) { model.changeSwipe(true, it) }
                 SwitchRow("Morgenbriefing", "Big Thought sagt um 7:30, was heute ansteht", model.briefing) { model.changeBriefing(it) }
+                SwitchRow("Neue Mails sofort", "Dauerhafte Verbindung zum Server. Aus: alle 15 Minuten", model.pushAlways) { model.changePushAlways(it) }
+                if (model.pushAlways) {
+                    // Android verlangt für die Verbindung eine Meldung. Ausblenden lässt sie sich, die Verbindung bleibt (Kai).
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        T("Hinweis „Mail42 ist verbunden“ in der Leiste", size = 13f, color = P.text3, modifier = Modifier.weight(1f))
+                        Pill("Ausblenden") {
+                            runCatching {
+                                ctx.startActivity(
+                                    android.content.Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                                        .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, PushService.CHANNEL),
+                                )
+                            }
+                        }
+                    }
+                }
                 SwitchRow("Neue Mails melden", "Nur Wichtiges, keine Newsletter", s.notifications) {
                     model.saveSettings(s.copy(notifications = it))
                 }

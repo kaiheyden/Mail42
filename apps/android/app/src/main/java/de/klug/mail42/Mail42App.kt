@@ -46,6 +46,10 @@ class Mail42App : Application() {
         @Volatile
         var visible = false
 
+        /** Die offene App hört hier, wenn der Dauer-Dienst neue Mails abgeglichen hat (Zahl der neuen). */
+        @Volatile
+        var onNewMail: ((Int) -> Unit)? = null
+
         /** Holt alle 15 Minuten (so oft erlaubt Android es) neue Mails, auch wenn die App zu ist. */
         fun scheduleBackgroundSync(context: Context) {
             val request = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
@@ -126,35 +130,6 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
     }
 
-    private fun notifyNew(ctx: Context, mails: List<de.klug.mail42.core.MessageRow>) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-        val open = PendingIntent.getActivity(
-            ctx, 0,
-            Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                .putExtra("view", "list"),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val first = mails.first()
-        val title = if (mails.size == 1) first.sender else "${mails.size} neue Mails"
-        val text = if (mails.size == 1) first.subject else mails.joinToString(", ") { it.sender }
-        val style = if (mails.size == 1) NotificationCompat.BigTextStyle().bigText(listOf(first.subject, first.preview).filter { it.isNotBlank() }.joinToString("\n"))
-        else NotificationCompat.InboxStyle().also { st -> mails.take(6).forEach { m -> st.addLine("${m.sender}: ${m.subject}") } }
-        val notification = NotificationCompat.Builder(ctx, Mail42App.CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setStyle(style)
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-        try {
-            NotificationManagerCompat.from(ctx).notify(42, notification)
-        } catch (e: SecurityException) {
-            Core.log("Benachrichtigung: ${e.message}")
-        }
-    }
 }
 
 /** Das Morgenbriefing von Big Thought als Meldung, mit „Vorlesen“. Abschaltbar in den Einstellungen. */
@@ -192,5 +167,36 @@ class BriefingWorker(context: Context, params: WorkerParameters) : CoroutineWork
             Core.log("Morgenbriefing: ${e.message}")
         }
         return Result.success()
+    }
+}
+
+/** Meldet neue Mails; eine einzelne öffnet sich beim Antippen direkt. */
+internal fun notifyNew(ctx: Context, mails: List<de.klug.mail42.core.MessageRow>) {
+    if (Build.VERSION.SDK_INT >= 33 &&
+        ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    ) return
+    val open = PendingIntent.getActivity(
+        ctx, 0,
+        Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra("view", "list"),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+    val first = mails.first()
+    val title = if (mails.size == 1) first.sender else "${mails.size} neue Mails"
+    val text = if (mails.size == 1) first.subject else mails.joinToString(", ") { it.sender }
+    val style = if (mails.size == 1) NotificationCompat.BigTextStyle().bigText(listOf(first.subject, first.preview).filter { it.isNotBlank() }.joinToString("\n"))
+    else NotificationCompat.InboxStyle().also { st -> mails.take(6).forEach { m -> st.addLine("${m.sender}: ${m.subject}") } }
+    val notification = NotificationCompat.Builder(ctx, Mail42App.CHANNEL)
+        .setSmallIcon(R.drawable.ic_launcher_monochrome)
+        .setContentTitle(title)
+        .setContentText(text)
+        .setStyle(style)
+        .setContentIntent(open)
+        .setAutoCancel(true)
+        .build()
+    try {
+        NotificationManagerCompat.from(ctx).notify(42, notification)
+    } catch (e: SecurityException) {
+        Core.log("Benachrichtigung: ${e.message}")
     }
 }

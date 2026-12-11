@@ -624,7 +624,7 @@ fn sync_against_real_server() {
     let _ = imap.logout();
 
     // Push: Während Mail42 wartet (IDLE), kommt eine Mail an. Das Warten endet sofort mit „ja“.
-    let engine = std::sync::Arc::new(engine);
+    let engine = engine; // schon ein Arc
     let waiter = {
         let engine = engine.clone();
         std::thread::spawn(move || {
@@ -654,4 +654,49 @@ fn sync_against_real_server() {
     assert!(!waiter.join().unwrap());
     assert!(stopped.elapsed() < std::time::Duration::from_secs(25));
     let _ = imap.logout();
+}
+
+/// Push: Eine neue Mail im Posteingang beendet das Warten sofort (Kai, 11.12.2026: Mails müssen sofort da sein).
+#[test]
+fn idle_reports_new_mail_at_once() {
+    let Some(s) = server() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let engine = MailEngine::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    engine.add_imap_account(settings(&s, &s.pass)).unwrap();
+    engine.sync_all();
+    let waiter = {
+        let e = engine.clone();
+        std::thread::spawn(move || {
+            let t = std::time::Instant::now();
+            let changed = e.clone().wait_for_mail_every(120, 90);
+            (changed, t.elapsed())
+        })
+    };
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    let mut sess = session(&s);
+    sess.append("INBOX", &mail("a@b.de", "kai@test.example", "Push-Test", "Hallo")).finish().unwrap();
+    let _ = sess.logout();
+    let (changed, took) = waiter.join().unwrap();
+    eprintln!("IDLE: changed={changed} nach {took:?}");
+    assert!(changed);
+    assert!(took < std::time::Duration::from_secs(10), "zu langsam: {took:?}");
+}
+
+/// Abbrechen wirkt sofort, auch mitten in einem langen IDLE-Abschnitt.
+#[test]
+fn idle_stops_at_once() {
+    let Some(s) = server() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let engine = MailEngine::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    engine.add_imap_account(settings(&s, &s.pass)).unwrap();
+    let e = engine.clone();
+    let waiter = std::thread::spawn(move || {
+        let t = std::time::Instant::now();
+        (e.clone().wait_for_mail_every(600, 300), t.elapsed())
+    });
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    engine.stop_waiting();
+    let (changed, took) = waiter.join().unwrap();
+    assert!(!changed);
+    assert!(took < std::time::Duration::from_secs(4), "zu langsam: {took:?}");
 }

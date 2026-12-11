@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +33,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -117,6 +121,41 @@ fun CleanupButton(model: AppModel, modifier: Modifier = Modifier) {
                 "Letztes Aufräumen rückgängig", size = 12.5f, color = P.text3,
                 modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).clickable { model.undoCleanup() }.padding(horizontal = 6.dp, vertical = 8.dp),
             )
+        }
+    }
+}
+
+/**
+ * Der Funke von Big Thought oben in der schwarzen Leiste (Kai, 11.12.2026: statt der großen Karte in der
+ * Seitenleiste). Er pulsiert weich; ein Tipp klappt die KI-Funktionen auf. Nur, wenn eine KI bereit ist.
+ */
+@Composable
+fun AiSparkMenu(model: AppModel) {
+    if (!model.aiReady) return
+    var open by remember { mutableStateOf(false) }
+    val moving = model.playful
+    val breathe = if (moving) {
+        val t = rememberInfiniteTransition(label = "funke")
+        t.animateFloat(0.55f, 1f, infiniteRepeatable(tween(2200), RepeatMode.Reverse), label = "atmen").value
+    } else 0.85f
+    Box {
+        Box(
+            Modifier.padding(start = 6.dp).clip(RoundedCornerShape(10.dp))
+                .clickable { open = true }
+                .padding(horizontal = 7.dp, vertical = 3.dp),
+        ) {
+            BigThoughtMark(Modifier.size(24.dp), 0f, breathe)
+        }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = P.card) {
+            val hint = model.cleanupHint
+            MenuItem("Mails mit KI aufräumen", Icons.Outlined.AutoAwesome) { open = false; model.openCleanup(hint) }
+            if (hint != null) {
+                T(hint.text, size = 12.5f, color = GlutHell, maxLines = 2, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp).widthIn(max = 260.dp))
+            }
+            if (model.cleanupLast.count > 0u) {
+                MenuItem("Letztes Aufräumen rückgängig", Icons.AutoMirrored.Outlined.Undo) { open = false; model.undoCleanup() }
+            }
+            MenuItem("Big Thought fragen", Icons.Outlined.ChatBubbleOutline) { open = false; model.openBigThought(null) }
         }
     }
 }

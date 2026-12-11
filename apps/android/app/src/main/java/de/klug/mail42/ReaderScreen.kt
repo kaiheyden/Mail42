@@ -393,6 +393,10 @@ fun ReaderScreen(model: AppModel, id: Long) {
         ) {
             IconButton(onClick = { model.back() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück", tint = p.text) }
             Box(Modifier.weight(1f))
+            // Gut sichtbar: wieder ungelesen machen und zurück zur Liste (Kai, 11.12.2026).
+            IconButton(onClick = { model.setRead(listOf(id), false); model.back(); model.toast("Als ungelesen markiert") }) {
+                Icon(Icons.Outlined.MarkEmailUnread, "Als ungelesen markieren", tint = p.text)
+            }
             Box {
                 IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, "Mehr", tint = p.text) }
                 DropdownMenu(expanded = more, onDismissRequest = { more = false }, containerColor = p.card) {
@@ -569,15 +573,16 @@ private fun ReplyOptions(model: AppModel, id: Long, auto: Boolean) {
     val scope = rememberCoroutineScope()
     var options by remember(id) { mutableStateOf<List<de.klug.mail42.core.ReplyOption>?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
-    fun load() {
+    // Von selbst geladen bleibt ein Fehler still (z. B. Mail ohne Text, Kai 11.12.2026); nur auf Tipp gibt es einen Hinweis.
+    fun load(manual: Boolean = true) {
         if (busy) return
         busy = true
         scope.launch {
-            Core.call { it.aiReplyOptions(id) }.onSuccess { options = it }.onFailure { model.toast(it.message ?: "Keine Vorschläge") }
+            Core.call { it.aiReplyOptions(id) }.onSuccess { options = it }.onFailure { if (manual) model.toast(it.message ?: "Keine Vorschläge") else options = emptyList() }
             busy = false
         }
     }
-    LaunchedEffect(id, auto) { if (auto && options == null) load() }
+    LaunchedEffect(id, auto) { if (auto && options == null) load(manual = false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.AutoAwesome, null, tint = p.brand, modifier = Modifier.size(15.dp))

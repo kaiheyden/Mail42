@@ -36,6 +36,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -80,6 +81,11 @@ class MainActivity : ComponentActivity() {
         handleSpeak(intent)
         handleWidget(intent)
         Mail42App.scheduleBackgroundSync(applicationContext)
+        if (!intent.getBooleanExtra("demo", false)) {
+            Thread { PushService.sync(applicationContext) }.start()
+            model.askBattery = { askBatteryOnce(force = true) }
+            askBatteryOnce(force = false)
+        }
         if (Build.VERSION.SDK_INT >= 33 && !intent.getBooleanExtra("demo", false)) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
@@ -102,6 +108,29 @@ class MainActivity : ComponentActivity() {
         handleMailto(intent)
         handleSpeak(intent)
         handleWidget(intent)
+    }
+
+    /**
+     * Für die Sofort-Zustellung muss Mail42 vom Akkusparen ausgenommen sein, sonst trennt Android die Verbindung
+     * im Ruhezustand. Fragt einmal (oder wenn der Schalter eingeschaltet wird), nur bei eingeschalteter Verbindung.
+     */
+    private fun askBatteryOnce(force: Boolean) {
+        Thread {
+            val e = runCatching { Core.open(applicationContext) }.getOrNull() ?: return@Thread
+            if (!PushService.enabled(applicationContext) || e.accounts().isEmpty()) return@Thread
+            val pm = getSystemService(android.os.PowerManager::class.java) ?: return@Thread
+            if (pm.isIgnoringBatteryOptimizations(packageName)) return@Thread
+            if (!force && runCatching { e.uiState("push_battery_asked") }.getOrDefault("") == "1") return@Thread
+            runCatching { e.setUiState("push_battery_asked", "1") }
+            runOnUiThread {
+                runCatching {
+                    startActivity(
+                        Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                            .setData(android.net.Uri.parse("package:$packageName")),
+                    )
+                }.onFailure { Core.log("Akku-Ausnahme: ${it.message}") }
+            }
+        }.start()
     }
 
     /** Ein Tipp auf ein Widget: Mail, Neue Mail, Kalender, Big Thought. */
@@ -193,8 +222,12 @@ private fun Root(model: AppModel, activity: MainActivity) {
 
     M42Theme(palette) {
         CompositionLocalProvider(LocalPlayful provides model.playful) {
+        // Beim Start weich vom dunklen Startbild in die erste Seite blenden (Kai, 11.12.2026: nicht so hart).
+        var shown by remember { androidx.compose.runtime.mutableStateOf(false) }
+        LaunchedEffect(screen != null) { if (screen != null) shown = true }
         val behind by androidx.compose.animation.animateColorAsState(
-            if (screen is Screen.Intro) hex("#04060D") else palette.background, Motion.spec(), label = "grund",
+            if (screen is Screen.Intro || !shown) hex("#04060D") else palette.background,
+            if (shown) tween(550, easing = FastOutSlowInEasing) else Motion.spec(), label = "grund",
         )
         Box(Modifier.fillMaxSize().background(behind)) {
             AnimatedContent(
@@ -206,8 +239,8 @@ private fun Root(model: AppModel, activity: MainActivity) {
                     val opening = targetState is Screen.Reader && initialState is Screen.Mail
                     val closing = targetState is Screen.Mail && initialState is Screen.Reader
                     when {
-                        // Der allererste Bildschirm erscheint sofort, ohne Überblenden aus dem Leeren.
-                        initialState == null -> EnterTransition.None togetherWith ExitTransition.None
+                        // Der allererste Bildschirm blendet weich aus dem dunklen Startbild auf.
+                        initialState == null -> fadeIn(tween(550, easing = FastOutSlowInEasing)) togetherWith ExitTransition.None
                         opening -> (slideInHorizontally(Motion.spec()) { it / 3 } + fadeIn(Motion.spec())) togetherWith
                             (slideOutHorizontally(Motion.spec()) { -it / 8 } + fadeOut(Motion.spec()))
                         closing -> (slideInHorizontally(Motion.spec()) { -it / 8 } + fadeIn(Motion.spec())) togetherWith

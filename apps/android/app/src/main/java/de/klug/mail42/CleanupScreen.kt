@@ -33,6 +33,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -145,14 +148,14 @@ fun AiSparkMenu(model: AppModel) {
         }
         androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = P.card) {
             val hint = model.cleanupHint
-            MenuItem("Mails mit KI aufräumen", androidx.compose.material.icons.Icons.Outlined.AutoAwesome) { open = false; model.openCleanup(hint) }
+            MenuItem("Mails mit KI aufräumen", Icons.Outlined.AutoAwesome) { open = false; model.openCleanup(hint) }
             if (hint != null) {
                 T(hint.text, size = 12.5f, color = GlutHell, maxLines = 2, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp).widthIn(max = 260.dp))
             }
             if (model.cleanupLast.count > 0u) {
-                MenuItem("Letztes Aufräumen rückgängig", androidx.compose.material.icons.Icons.AutoMirrored.Outlined.Undo) { open = false; model.undoCleanup() }
+                MenuItem("Letztes Aufräumen rückgängig", Icons.AutoMirrored.Outlined.Undo) { open = false; model.undoCleanup() }
             }
-            MenuItem("Big Thought fragen", androidx.compose.material.icons.Icons.Outlined.ChatBubbleOutline) { open = false; model.openBigThought(null) }
+            MenuItem("Big Thought fragen", Icons.Outlined.ChatBubbleOutline) { open = false; model.openBigThought(null) }
         }
     }
 }

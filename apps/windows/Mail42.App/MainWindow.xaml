@@ -27,8 +27,8 @@
                 <!-- Ordner-Symbol: klappt die Ordnerliste links auf eine schmale Leiste mit Symbolen ein und wieder aus.
                      Beim Klick springt der Ordner kurz auf (wie unter Android). -->
                 <Button x:Name="SidebarButton" Width="32" Height="28" MinHeight="28" Padding="0" AutomationProperties.AutomationId="SidebarToggle"
-                        AutomationProperties.Name="Ordnerliste ein- oder ausklappen" Background="Transparent" BorderThickness="0"
-                        Click="SidebarToggle_Click" ToolTipService.ToolTip="Ordnerliste ein- oder ausklappen (Strg+B)">
+                        AutomationProperties.Name="Ansicht wechseln" Background="Transparent" BorderThickness="0"
+                        Click="SidebarToggle_Click" ToolTipService.ToolTip="Ansicht wechseln: mit oder ohne Ordnerleiste (Strg+B)">
                     <Button.KeyboardAccelerators>
                         <KeyboardAccelerator Key="B" Modifiers="Control" />
                     </Button.KeyboardAccelerators>
@@ -73,6 +73,19 @@
                                CharacterSpacing="200" FontSize="12" FontWeight="Medium" Foreground="{ThemeResource M42TextPrimary}"
                                TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
                 </StackPanel>
+                <!-- Ansicht ohne Ordnerleiste (Kai, 6.12.2026): Hier steht, wo man gerade ist. Ein Klick klappt alle Orte auf. -->
+                <Button x:Name="PlaceButton" Height="28" MinHeight="28" Padding="10,0,10,0" AutomationProperties.AutomationId="PlaceButton"
+                        Background="#1C1C1E" BorderThickness="0" Click="Place_Click" CornerRadius="14" IsTabStop="False"
+                        ToolTipService.ToolTip="Wohin? Postfächer, Ordner, Kalender (Strg+O)" Visibility="Collapsed">
+                    <Button.KeyboardAccelerators>
+                        <KeyboardAccelerator Key="O" Modifiers="Control" />
+                    </Button.KeyboardAccelerators>
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <TextBlock x:Name="PlaceLabel" MaxWidth="200" VerticalAlignment="Center" CharacterSpacing="140" FontSize="11.5" FontWeight="SemiBold"
+                                   Foreground="#FFFFFF" TextTrimming="CharacterEllipsis" />
+                        <FontIcon FontSize="8" Foreground="#8E8E93" Glyph="&#xE70D;" />
+                    </StackPanel>
+                </Button>
                 <TextBlock x:Name="StatusText" MaxWidth="220" VerticalAlignment="Center" FontSize="12"
                            Foreground="{ThemeResource M42TextSecondary}" Text="" TextTrimming="CharacterEllipsis" />
             </StackPanel>
@@ -82,15 +95,6 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <!-- Kalender als kleiner Knopf neben der Suche: zeigt den nächsten Termin, ein Klick klappt die nächsten drei Tage auf. -->
-                <Button x:Name="CalendarPeekButton" Grid.Column="1" Height="30" MinHeight="30" Padding="11,0,12,0"
-                        AutomationProperties.AutomationId="CalendarPeek" AutomationProperties.Name="Nächste Termine" Background="{ThemeResource M42Surface}"
-                        BorderThickness="0" CornerRadius="15" IsTabStop="False" ToolTipService.ToolTip="Nächste Termine">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <FontIcon x:Name="CalendarPeekIcon" FontSize="14" Glyph="&#xE787;" />
-                        <TextBlock x:Name="CalendarPeekLabel" VerticalAlignment="Center" FontSize="12" FontWeight="Medium" Visibility="Collapsed" />
-                    </StackPanel>
-                </Button>
             <TextBox x:Name="SearchBox" Height="30" MinHeight="30"
                      Padding="12,5,8,5" VerticalAlignment="Center" Background="{ThemeResource M42Surface}" BorderThickness="0" CornerRadius="15" FontSize="13"
                      KeyDown="SearchBox_KeyDown" PlaceholderText="Suchen in allen Konten   (Strg+K)" TextChanged="SearchBox_TextChanged">
@@ -130,6 +134,17 @@
                         <TextBlock x:Name="AiLabel" FontSize="12" FontWeight="SemiBold" Text="KI" />
                         <FontIcon x:Name="AiChevron" FontSize="8" Glyph="&#xE70D;" />
                     </StackPanel>
+                </Button>
+                <!-- Ohne Ordnerleiste fehlt deren Knopf „Neue Mail“: Dann steht er hier als Stift. -->
+                <Button x:Name="NewMailTop" Width="32" Height="28" MinHeight="28" Padding="0" AutomationProperties.AutomationId="NewMailTop"
+                        AutomationProperties.Name="Neue Mail" Background="Transparent" BorderThickness="0" Click="NewMail_Click"
+                        ToolTipService.ToolTip="Neue Mail schreiben (Strg+N)" Visibility="Collapsed">
+                    <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE70F;" />
+                </Button>
+                <!-- Kalender: gleich groß direkt links neben dem Haus (Kai, 8.12.2026). Im Kalender selbst und auf der Startseite steht er nicht. -->
+                <Button x:Name="CalendarButton" Width="32" Height="28" MinHeight="28" Padding="0" AutomationProperties.AutomationId="CalendarButton"
+                        AutomationProperties.Name="Kalender" Background="Transparent" BorderThickness="0" Click="CalendarButton_Click">
+                    <FontIcon x:Name="CalendarButtonIcon" FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE787;" />
                 </Button>
                 <!-- Nur das Haus: führt zur Startseite. -->
                 <Button x:Name="OverviewButton" Width="32" Height="28" MinHeight="28" Padding="0" AutomationProperties.AutomationId="OverviewButton"

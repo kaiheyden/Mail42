@@ -212,6 +212,7 @@ public sealed partial class HomeView : UserControl
             DateLabel.Text = home.dateLabel;
             Brief.Text = home.brief;
             Note.Text = home.note;
+            Note.Visibility = Ui.Visible(home.note.Length > 0);
             _widgets = home.widgets;
             _available = home.available;
             _chips = home.chips;

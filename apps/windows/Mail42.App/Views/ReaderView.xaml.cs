@@ -338,6 +338,7 @@ public sealed partial class ReaderView : UserControl
         ProtectionNote.Visibility = Ui.Visible(protection.encrypted);
         ShowInvitation(detail);
         ShowEventHint(detail.id, detail.eventHint);
+        ShowContactHint(detail.id, detail.contactHint);
 
         // Bilder: gesperrt (mit Angebot zum Laden) oder geladen, weil dem Absender vertraut wird.
         var blocked = detail.remoteContentBlocked;
@@ -490,7 +491,9 @@ public sealed partial class ReaderView : UserControl
             // Mail42 fragt direkt, wie auf dem Mac und unter Android.
             var question = new TextBlock
             {
-                Text = "Termin gefunden. Soll ich ihn in deinen Kalender eintragen?",
+                Text = hint.undated
+                    ? "Klingt nach einer Anfrage für einen Termin vor Ort. Soll ich einen Kalendereintrag anlegen?"
+                    : "Termin gefunden. Soll ich ihn in deinen Kalender eintragen?",
                 FontSize = 13,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Foreground = Ui.Brush(c.textPrimary),
@@ -500,8 +503,16 @@ public sealed partial class ReaderView : UserControl
             text.Children.Add(question);
         }
         var first = new TextBlock { FontSize = hint.entered ? 13 : 12.5, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.Brush(c.textPrimary) };
-        first.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = hint.entered ? hint.headline : hint.whenLabel, FontWeight = hint.entered ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal });
-        first.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "  ·  " + (hint.entered ? hint.whenLabel : hint.headline), Foreground = Ui.Brush(c.textSecondary) });
+        if (hint.undated && !hint.entered)
+        {
+            // Ohne Datum steht dort, worum es geht (und wo), kein erfundener Zeitpunkt.
+            first.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = hint.draft.location.Length > 0 ? hint.headline + "  ·  " + hint.draft.location : hint.headline, Foreground = Ui.Brush(c.textSecondary) });
+        }
+        else
+        {
+            first.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = hint.entered ? hint.headline : hint.whenLabel, FontWeight = hint.entered ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal });
+            first.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "  ·  " + (hint.entered ? hint.whenLabel : hint.headline), Foreground = Ui.Brush(c.textSecondary) });
+        }
         AutomationProperties.SetAutomationId(first, "EventHintWhen");
         AutomationProperties.SetName(first, $"{hint.headline}: {hint.whenLabel}");
         if (!hint.entered && hint.quote.Length > 0) ToolTipService.SetToolTip(first, $"„{hint.quote}“");
@@ -581,7 +592,8 @@ public sealed partial class ReaderView : UserControl
                 if (_detail?.id == messageId) ShowEventHint(messageId, done);
                 App.Window?.CheckReminders();
             }, "Termin eintragen");
-            var adjust = Pill("Anpassen", "EventHintAdjust", false);
+            // Ohne Datum gibt es nichts blind einzutragen: Dann öffnet der starke Knopf gleich den Termin-Dialog.
+            var adjust = Pill(hint.undated ? "Termin anlegen" : "Anpassen", "EventHintAdjust", hint.undated);
             ToolTipService.SetToolTip(adjust, "Vor dem Eintragen Zeit, Titel oder Ort ändern");
             adjust.Click += async (_, _) => await Do(async () =>
             {
@@ -605,13 +617,123 @@ public sealed partial class ReaderView : UserControl
                 await AppCore.Run(en => en.DismissEventHint(messageId));
                 if (_detail?.id == messageId) ShowEventHint(messageId, null);
             }, "Terminfrage ausblenden");
-            buttons.Children.Add(enter);
+            if (!hint.undated) buttons.Children.Add(enter);
             buttons.Children.Add(adjust);
             buttons.Children.Add(dismiss);
         }
         Grid.SetColumn(buttons, 2);
         grid.Children.Add(buttons);
         EventHintBar.Child = grid;
+    }
+
+    /// <summary>
+    /// Kai, 7.12.2026: Geht es in der Mail um einen Termin, fragt Mail42 auch, ob der Absender als Kontakt gespeichert
+    /// werden soll. Name, Firma, Telefon und Anschrift liest der Kern aus Mail und Signatur.
+    /// </summary>
+    private void ShowContactHint(long messageId, ContactHint? hint)
+    {
+        ContactHintBar.Visibility = Ui.Visible(hint != null);
+        if (hint == null)
+        {
+            ContactHintBar.Child = null;
+            return;
+        }
+        var c = ThemeService.For(ActualTheme).colors;
+        var saved = hint.savedId != 0;
+        ContactHintBar.Background = Ui.Brush(c.surface);
+        var grid = new Grid { ColumnSpacing = 11 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.Children.Add(new FontIcon
+        {
+            Glyph = saved ? "\uE73E" : "\uE734",
+            FontSize = 15,
+            Foreground = Ui.Brush(saved ? c.textSecondary : c.accent),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        var text = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+        var question = new TextBlock
+        {
+            Text = saved ? "Als Kontakt gespeichert" : "Soll ich den Absender als Kontakt anlegen?",
+            FontSize = 13,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = Ui.Brush(c.textPrimary),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        AutomationProperties.SetAutomationId(question, "ContactHintQuestion");
+        text.Children.Add(question);
+        var address = hint.contact.address.Replace("\r", string.Empty).Replace("\n", ", ");
+        var summary = new TextBlock
+        {
+            Text = address.Length > 0 ? hint.summary + "  ·  " + address : hint.summary,
+            FontSize = 12.5,
+            Foreground = Ui.Brush(c.textSecondary),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        AutomationProperties.SetAutomationId(summary, "ContactHintSummary");
+        ToolTipService.SetToolTip(summary, summary.Text);
+        text.Children.Add(summary);
+        Grid.SetColumn(text, 1);
+        grid.Children.Add(text);
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        Button Pill(string label, string id, bool strong)
+        {
+            var button = new Button
+            {
+                Content = label,
+                Height = 28,
+                MinHeight = 28,
+                Padding = new Thickness(13, 0, 13, 0),
+                CornerRadius = new CornerRadius(14),
+                FontSize = 12.5,
+                BorderThickness = new Thickness(strong ? 0 : 1),
+                BorderBrush = Ui.Brush(c.separator),
+                Background = Ui.Brush(strong ? c.textPrimary : c.list),
+                Foreground = Ui.Brush(strong ? c.list : c.textPrimary),
+            };
+            AutomationProperties.SetAutomationId(button, id);
+            return button;
+        }
+        if (!saved)
+        {
+            var save = Pill("Ja, speichern", "ContactHintSave", true);
+            save.Click += async (_, _) =>
+            {
+                save.IsEnabled = false; // kein doppelter Kontakt durch Doppelklick
+                try
+                {
+                    var done = await AppCore.Run(en => en.SaveContactHint(messageId, hint.contact));
+                    if (_detail?.id == messageId) ShowContactHint(messageId, done);
+                    Tell("Kontakt gespeichert");
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("Kontakt speichern: " + ex);
+                    Tell(ex.Message);
+                    save.IsEnabled = true;
+                }
+            };
+            buttons.Children.Add(save);
+        }
+        var dismiss = Pill(saved ? "Ausblenden" : "Nein", "ContactHintDismiss", false);
+        dismiss.Click += async (_, _) =>
+        {
+            try
+            {
+                await AppCore.Run(en => en.DismissContactHint(messageId));
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Kontaktfrage ausblenden: " + ex);
+            }
+            if (_detail?.id == messageId) ShowContactHint(messageId, null);
+        };
+        buttons.Children.Add(dismiss);
+        Grid.SetColumn(buttons, 2);
+        grid.Children.Add(buttons);
+        ContactHintBar.Child = grid;
     }
 
     private async Task AnswerInvitationAsync(InviteAnswer answer, Panel buttons)

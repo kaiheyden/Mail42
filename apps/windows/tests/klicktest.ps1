@@ -341,6 +341,48 @@ try {
     Write-Host "Mails in der Liste:"
     foreach ($row in (Get-Rows)) { Write-Host ("  " + (Name-Of $row)) }
 
+    Test "Ansicht ohne Ordnerleiste: Orte-Menü im Kopf mit Favoriten, dann die Ordnerleiste einschalten" {
+        function Open-Places {
+            Click (Need (Wait-For { Find-One (ById "PlaceButton") $script:Main } 10) "Im Kopf fehlt der Knopf mit dem Ort")
+        }
+        # Standard ist die Ansicht ohne Leiste: Die Mailliste beginnt am linken Fensterrand.
+        $place = Need (Wait-For { Find-One (ById "PlaceButton") $script:Main } 10) "Im Kopf fehlt der Knopf mit dem Ort"
+        if ((Name-Of $place) -notlike "Ort: Alle Eing*nge") { throw "Der Knopf im Kopf nennt '$(Name-Of $place)' statt 'Alle Eingänge'" }
+        $left = $script:Main.Current.BoundingRectangle.X
+        $x = (Need (Find-One (ById "List") $script:Main) "Die Mailliste fehlt").Current.BoundingRectangle.X
+        if ($x - $left -gt 40) { throw "Ohne Ordnerleiste beginnt die Mailliste nicht am linken Rand ($([int]($x - $left)) Pixel)" }
+        Need (Find-One (ById "NewMailTop") $script:Main) "Ohne Ordnerleiste fehlt im Kopf der Knopf für eine neue Mail" | Out-Null
+        Save-Shot "ansicht-ohne-leiste.png"
+        Open-Places
+        Need (Menu-Entry "Alle Eing*nge*") "Im Orte-Menü fehlt 'Alle Eingänge'" | Out-Null
+        Need (Menu-Entry "Gesendet*") "Im Orte-Menü fehlt der Favorit 'Gesendet'" | Out-Null
+        Need (Menu-Entry "Entw*rfe*") "Im Orte-Menü fehlt der Favorit 'Entwürfe'" | Out-Null
+        Need (Menu-Entry "Mehr") "Im Orte-Menü fehlt 'Mehr'" | Out-Null
+        Start-Sleep -Milliseconds 400
+        Save-Shot "orte-menue.png"
+        Activate (Need (Menu-Entry "Kalender") "Im Orte-Menü fehlt der Kalender")
+        Need (Wait-For { Find-One (ById "CalendarModeWeek") $script:Main } 10) "'Kalender' im Orte-Menü öffnet den Kalender nicht" | Out-Null
+        Need (Wait-For { if ((Name-Of (Find-One (ById "PlaceButton") $script:Main)) -like "*Kalender") { $true } } 6) "Im Kalender nennt der Knopf im Kopf nicht 'Kalender'" | Out-Null
+        Open-Places
+        Activate (Need (Menu-Entry "Gesendet*") "Im Orte-Menü fehlt 'Gesendet'")
+        Need (Wait-For { if ((Name-Of (Find-One (ById "PlaceButton") $script:Main)) -like "*Gesendet") { $true } } 8) "'Gesendet' im Orte-Menü öffnet die gesendeten Mails nicht" | Out-Null
+        Open-Places
+        Activate (Need (Menu-Entry "Alle Eing*nge*") "Im Orte-Menü fehlt 'Alle Eingänge'")
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Zurück in 'Alle Eingänge' fehlt die Liste" | Out-Null
+        # Wer die Ordnerleiste lieber hat, schaltet sie ein. Oben stehen dort nur Eingang und die Favoriten, der Rest unter "Mehr".
+        Open-Places
+        Activate (Need (Menu-Entry "Ordnerleiste zeigen") "Im Orte-Menü fehlt 'Ordnerleiste zeigen'")
+        Need (Wait-For { $l = Find-One (ById "List") $script:Main; if ($l -and $l.Current.BoundingRectangle.X - $left -gt 150) { $true } } 8) "'Ordnerleiste zeigen' bringt die Leiste nicht" | Out-Null
+        Need (Wait-For { Find-One (ById "Nav_all-sent") $script:Main } 8) "In der Ordnerleiste fehlt der Favorit 'Gesendet'" | Out-Null
+        Need (Find-One (ById "Nav_all-drafts") $script:Main) "In der Ordnerleiste fehlt der Favorit 'Entwürfe'" | Out-Null
+        if (Find-One (ById "Nav_flagged") $script:Main) { throw "'Markiert' steht offen in der Leiste statt unter 'Mehr'" }
+        $more = Need (Find-One (ById "Group_more:mehr") $script:Main) "In der Ordnerleiste fehlt 'Mehr'"
+        $more.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+        Need (Wait-For { Find-One (ById "Nav_flagged") $script:Main } 8) "'Mehr' lässt sich nicht aufklappen" | Out-Null
+        Start-Sleep -Milliseconds 500
+        Save-Shot "ordnerleiste-favoriten.png"
+    }
+
     Test "Mail öffnen" {
         $rows = Get-Rows
         Open-Row $rows[1] | Out-Null
@@ -626,13 +668,11 @@ try {
         Click $toggle
         Need (Wait-For { $l = Find-One (ById "List") $script:Main; if ($l -and $l.Current.BoundingRectangle.X -lt $wide - 80) { $true } } 8) "Nach dem Einklappen ist die Seitenleiste nicht schmaler geworden" | Out-Null
         if ($app.HasExited) { throw "Mail42 ist beim Einklappen der Seitenleiste abgestürzt (Exitcode $($app.ExitCode))" }
-        # Eingeklappt darf die Seitenleiste nichts verdecken: Ihre Einträge sind schmal und enden vor der Mailliste.
+        # Ohne Leiste beginnt die Mailliste am Fensterrand, und im Kopf steht der Knopf mit dem Ort.
         Start-Sleep -Seconds 1
-        $entry = Need (Find-One (ById "Nav_all-inboxes") $script:Main) "Eingeklappt fehlt der Eintrag Eingang in der Seitenleiste"
-        $e = $entry.Current.BoundingRectangle
         $l = (Find-One (ById "List") $script:Main).Current.BoundingRectangle
-        if ($e.Width -gt 90) { throw "Eingeklappt ist die Seitenleiste noch $([int]$e.Width) Pixel breit" }
-        if ($e.Right -gt $l.X + 2) { throw "Eingeklappt liegt die Seitenleiste über der Mailliste ($([int]$e.Right) > $([int]$l.X))" }
+        if ($l.X - $script:Main.Current.BoundingRectangle.X -gt 40) { throw "Ohne Ordnerleiste beginnt die Mailliste nicht am Rand ($([int]$l.X))" }
+        Need (Find-One (ById "PlaceButton") $script:Main) "Ohne Ordnerleiste fehlt der Orte-Knopf im Kopf" | Out-Null
         Open-Row (Get-Rows)[1] | Out-Null
         Start-Sleep -Milliseconds 600
         Save-Shot "seitenleiste-eingeklappt.png"
@@ -650,14 +690,6 @@ try {
         Click $toggle
         Need (Wait-For { if (@((Find-All (ByType $Type::ListItem) $script:Main) | Where-Object { $_.Current.AutomationId -like "Nav_folder:*" }).Count -le $before) { $true } } 8) "Eingeklappt stehen die Unterordner noch in der Seitenleiste (halb abgeschnitten)" | Out-Null
         Start-Sleep -Seconds 1
-        $paneRight = (Find-One (ById "List") $script:Main).Current.BoundingRectangle.X
-        foreach ($item in (Find-All (ByType $Type::ListItem) $script:Main)) {
-            $id = $item.Current.AutomationId
-            if ($id -notlike "Nav_*" -and $id -notlike "Group_*" -and $id -notlike "Account_*") { continue }
-            $r = $item.Current.BoundingRectangle
-            if ($r.Width -le 0) { continue }
-            if ($r.Right -gt $paneRight + 2 -or $r.Width -lt 30) { throw "Eingeklappt passt der Eintrag $id nicht in die Leiste (links $([int]$r.X), Breite $([int]$r.Width))" }
-        }
         Save-Shot "seitenleiste-eingeklappt-ordner.png"
         Click $toggle
         Need (Wait-For { if (@((Find-All (ByType $Type::ListItem) $script:Main) | Where-Object { $_.Current.AutomationId -like "Nav_folder:*" }).Count -gt $before) { $true } } 8) "Nach dem Ausklappen sind die vorher offenen Ordner nicht wieder da" | Out-Null
@@ -1642,6 +1674,13 @@ try {
             if ((Name-Of $enter) -ne "Ja, eintragen") { throw "Der Knopf zum Eintragen heißt '$(Name-Of $enter)'" }
             Start-Sleep -Milliseconds 400
             Save-Shot "terminfrage.png"
+            # Zur Terminfrage gehört die Kontaktfrage: Der Absender steht noch nicht im Adressbuch.
+            $who = Name-Of (Need (Find-One (ById "ContactHintSummary") $script:Main) "Zur Terminfrage fehlt die Frage, ob der Absender als Kontakt gespeichert werden soll")
+            if ($who -notlike "Markus Becker*Logistik Becker*") { throw "Die Kontaktfrage nennt '$who'" }
+            Click (Need (Find-One (ById "ContactHintSave") $script:Main) "An der Kontaktfrage fehlt 'Ja, speichern'")
+            Need (Wait-For { if ((Name-Of (Find-One (ById "ContactHintQuestion") $script:Main)) -like "Als Kontakt gespeichert") { $true } } 8) "'Ja, speichern' speichert den Kontakt nicht" | Out-Null
+            Click (Need (Find-One (ById "ContactHintDismiss") $script:Main) "An der gespeicherten Kontaktfrage fehlt 'Ausblenden'")
+            Need (Wait-For { if (-not (Find-One (ById "ContactHintQuestion") $script:Main)) { $true } } 6) "Die Kontaktfrage lässt sich nicht ausblenden" | Out-Null
             # In den Pro-Einstellungen lässt sich die Frage abschalten: Dann bleibt die Mail ohne Leiste.
             function Set-Hints([bool]$on) {
                 Open-Nav "settings"
@@ -2438,24 +2477,27 @@ try {
         Need (Wait-For { if ([Math]::Abs((List-Width) - $before) -le 12) { $true } } 6) "Ziehen am Trenner (unten) bringt die Liste nicht zurück: $before, danach $(List-Width)" | Out-Null
     }
 
-    Test "Kalender-Knopf neben der Suche: nächste Termine, ein Klick öffnet den Kalender" {
+    Test "Kalender-Knopf links neben dem Haus öffnet den Kalender" {
         Open-Nav "all-inboxes"
         Need (Wait-For { Find-One (ById "Nav_calendar") $script:Main } 10) "In der Seitenleiste fehlt der Kalender" | Out-Null
-        if (Find-One (ById "Agenda0") $script:Main) { throw "Unten in der Seitenleiste steht noch die Kalender-Vorschau" }
-        $peek = Need (Wait-For { Find-One (ById "CalendarPeek") $script:Main } 10) "Neben der Suche fehlt der Kalender-Knopf"
-        $r = $peek.Current.BoundingRectangle
-        Click-Screen ([int]($r.X + $r.Width / 2)) ([int]($r.Y + $r.Height / 2))
-        $open = Need (Menu-Entry "Kalender*ffnen") "Der Kalender-Knopf klappt keine Termine auf"
-        Need (Menu-Entry "N*chste Termine") "Im aufgeklappten Kalender-Knopf fehlt die Überschrift" | Out-Null
-        Start-Sleep -Milliseconds 400
+        if (Find-One (ById "CalendarPeek") $script:Main) { throw "Neben der Suche steht noch der alte Kalender-Knopf" }
+        $button = Need (Wait-For { Find-One (ById "CalendarButton") $script:Main } 10) "Neben dem Haus fehlt der Kalender-Knopf"
+        $house = Need (Find-One (ById "OverviewButton") $script:Main) "Im Kopf fehlt das Haus"
+        $b = $button.Current.BoundingRectangle
+        $h = $house.Current.BoundingRectangle
+        if ($b.Right -gt $h.X + 2 -or $h.X - $b.Right -gt 16) { throw "Der Kalender-Knopf steht nicht direkt links neben dem Haus ($([int]$b.Right) / $([int]$h.X))" }
+        if ([Math]::Abs($b.Width - $h.Width) -gt 2) { throw "Kalender-Knopf und Haus sind nicht gleich groß" }
+        Start-Sleep -Milliseconds 300
         Save-Shot "kalender-knopf.png"
-        Activate $open
-        Need (Wait-For { Find-One (ById "CalendarModeWeek") $script:Main } 10) "'Kalender öffnen' öffnet den Kalender nicht" | Out-Null
-        # Auf der Startseite steht der kleine Knopf nicht: Dort gibt es die große Kalenderkachel.
+        Click $button
+        Need (Wait-For { Find-One (ById "CalendarModeWeek") $script:Main } 10) "Der Kalender-Knopf öffnet den Kalender nicht" | Out-Null
+        # Im Kalender selbst und auf der Startseite (große Kalenderkachel) steht der Knopf nicht.
+        Need (Wait-For { if (-not (Find-One (ById "CalendarButton") $script:Main)) { $true } } 8) "Im Kalender steht der Kalender-Knopf noch im Kopf" | Out-Null
         Open-Nav "home"
-        Need (Wait-For { if (-not (Find-One (ById "CalendarPeek") $script:Main)) { $true } } 8) "Auf der Startseite steht der kleine Kalender-Knopf" | Out-Null
+        Start-Sleep -Milliseconds 800
+        if (Find-One (ById "CalendarButton") $script:Main) { throw "Auf der Startseite steht der kleine Kalender-Knopf" }
         Open-Nav "all-inboxes"
-        Need (Wait-For { Find-One (ById "CalendarPeek") $script:Main } 8) "Zurück in der Mailliste fehlt der Kalender-Knopf" | Out-Null
+        Need (Wait-For { Find-One (ById "CalendarButton") $script:Main } 8) "Zurück in der Mailliste fehlt der Kalender-Knopf" | Out-Null
     }
 
     Test "Server-Einstellungen eines Kontos öffnen" {

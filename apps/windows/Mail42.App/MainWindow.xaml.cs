@@ -70,7 +70,7 @@ public sealed partial class MainWindow : Window
         {
             if (_accountPanelOpen) SizeAccountPanel();
         };
-        _sidebarCollapsed = AppCore.Engine.UiState("sidebar_collapsed") == "1";
+        _sidebarCollapsed = AppCore.Engine.UiState("sidebar_view") != "d";
         ApplySidebarCollapsed();
 
         var sidebar = ThemeService.Light.metrics.sidebarWidth;
@@ -296,8 +296,11 @@ public sealed partial class MainWindow : Window
     }
 
     private bool _sidebarCollapsed;
-    /// <summary>Eingeklappt bleibt gerade Platz für die Symbole.</summary>
-    private const double CollapsedSidebarWidth = 48;
+    /// <summary>
+    /// Zwei Ansichten (Kai, 6.12.2026, UiState <c>sidebar_view</c>): „G“ ganz ohne Ordnerleiste, die Orte stehen im
+    /// Menü im Kopf (Standard), und „D“ mit der Ordnerleiste. Eingeklappt heißt hier: Ansicht G, die Leiste ist weg.
+    /// </summary>
+    private const double CollapsedSidebarWidth = 0;
 
     private void SidebarToggle_Click(object sender, RoutedEventArgs e)
     {
@@ -340,8 +343,8 @@ public sealed partial class MainWindow : Window
         ApplySidebarCollapsed();
         // Unterordner zuklappen (eingeklappt) oder so wiederherstellen, wie sie vorher offen waren.
         _ = RefreshSidebarAsync();
-        var value = _sidebarCollapsed ? "1" : "0";
-        _ = AppCore.Run(en => en.SetUiState("sidebar_collapsed", value));
+        var value = _sidebarCollapsed ? "g" : "d";
+        _ = AppCore.Run(en => en.SetUiState("sidebar_view", value));
     }
 
     /// <summary>
@@ -360,6 +363,7 @@ public sealed partial class MainWindow : Window
             NewMailButton.Padding = _sidebarCollapsed ? new Thickness(13, 0, 13, 0) : new Thickness(12, 0, 14, 0);
             PaneFooterPanel.Visibility = Ui.Visible(!_sidebarCollapsed);
             SidebarToggleIcon.Glyph = _sidebarCollapsed ? "\uE8B7" : "\uE838"; // Ordner zu oder offen
+            UpdatePlaceButton();
         }
         catch (Exception e)
         {
@@ -744,8 +748,10 @@ public sealed partial class MainWindow : Window
             var show = accounts.Count > 0 && _currentKey is not ("home" or "welcome");
             AccountHost.Visibility = Ui.Visible(show);
             WordmarkHost.Visibility = Ui.Visible(!show);
-            // Kai, 6.12.2026: Der kleine Kalender-Knopf gehört nur zur Mailliste. Die Startseite hat die große Kalenderkachel.
-            CalendarPeekButton.Visibility = Ui.Visible(_currentKey is not ("home" or "welcome" or "settings" or "calendar"));
+            // Kai, 6. und 8.12.2026: Der Kalender-Knopf steht links neben dem Haus. Die Startseite hat die große
+            // Kalenderkachel, dort und im Kalender selbst braucht es ihn nicht.
+            CalendarButton.Visibility = Ui.Visible(_currentKey is not ("home" or "welcome" or "calendar"));
+            UpdatePlaceButton();
             if (!show && _accountPanelOpen) SetAccountPanel(false);
             AccountSwitchLabel.Visibility = Ui.Visible(_accountPanelOpen);
             ShowCompany();
@@ -1038,6 +1044,15 @@ public sealed partial class MainWindow : Window
         _sections = sections;
         try
         {
+            _favorites = await AppCore.Run(e => e.SidebarFavorites());
+            _places = await AppCore.Run(e => e.SidebarPlaces());
+        }
+        catch (Exception e)
+        {
+            Log.Write("Favoriten der Leiste: " + e.Message);
+        }
+        try
+        {
             var accounts = await AppCore.Run(e => e.Accounts());
             _accountEmails = accounts.ToDictionary(a => a.id, a => a.email);
             _accountBrands = await AppCore.Run(e => accounts.ToDictionary(a => a.id, a => e.AccountBrand(a.id)));
@@ -1052,6 +1067,10 @@ public sealed partial class MainWindow : Window
         _navItems.Clear();
         var groups = new Dictionary<string, NavigationViewItem>();
         SidebarItem? calendar = null;
+        // Oben steht nur „Start“, „Alle Eingänge“ und was man sich als Favorit geholt hat (Kai, 7.12.2026).
+        // Alles andere Allgemeine liegt zugeklappt unter „Mehr“, nach den Konten.
+        var general = sections.FirstOrDefault(x => x.accountId == 0 && string.IsNullOrEmpty(x.title));
+        var later = MoreItems(general).ToList();
         foreach (var section in sections)
         {
             // Für mehr Ruhe: Von jedem Konto steht nur der Posteingang offen da, die übrigen Ordner liegen
@@ -1075,6 +1094,8 @@ public sealed partial class MainWindow : Window
                     calendar = item;
                     continue;
                 }
+                if (ReferenceEquals(section, general) && later.Contains(item)) continue;
+                if (ReferenceEquals(section, general) && _favorites.Any(f => f.key == item.key)) continue;
                 var nav = MakeItem(item, section.color);
                 _navItems[item.key] = nav;
                 // Unterordner hängen aufklappbar unter ihrem Elterneintrag (der Kern liefert Eltern zuerst).
@@ -1096,6 +1117,36 @@ public sealed partial class MainWindow : Window
                 Nav.MenuItems.Add(group);
                 groups[groupKey] = group;
             }
+            if (ReferenceEquals(section, general))
+            {
+                foreach (var favorite in _favorites)
+                {
+                    var star = MakeItem(favorite, string.Empty);
+                    // Ein Ordner als Favorit steht noch einmal bei seinem Konto: Dort behält er die übliche Kennung.
+                    if (favorite.key.StartsWith("folder:", StringComparison.Ordinal))
+                    {
+                        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(star, "Fav_" + favorite.key);
+                    }
+                    else
+                    {
+                        _navItems[favorite.key] = star;
+                    }
+                    Nav.MenuItems.Add(star);
+                }
+            }
+        }
+        if (later.Count > 0)
+        {
+            var more = MakeGroup("more:mehr", "Mehr", "\uE712");
+            more.Margin = new Thickness(0, 10, 0, 0);
+            foreach (var item in later)
+            {
+                var nav = MakeItem(item, string.Empty);
+                _navItems[item.key] = nav;
+                more.MenuItems.Add(nav);
+            }
+            Nav.MenuItems.Add(more);
+            groups["more:mehr"] = more;
         }
         if (calendar != null)
         {
@@ -1117,14 +1168,13 @@ public sealed partial class MainWindow : Window
         await RefreshAgendaAsync();
     }
 
-    // ---------- Kalender-Knopf neben der Suche ----------
+    // ---------- Kalender-Knopf und Orte-Menü im Kopf ----------
 
     private int _agendaVersion;
 
     /// <summary>
-    /// Kleiner Kalenderknopf neben der Suche (Kai, 6.12.2026, statt der Vorschau unten in der Seitenleiste):
-    /// Er zeigt, wann der nächste Termin ist (heute in Orange). Ein Klick klappt die Termine der nächsten
-    /// drei Tage auf; von dort geht es in den Kalender. Wird nach jedem Abgleich und nach Änderungen neu geholt.
+    /// Der Kalender-Knopf neben dem Haus leuchtet orange, wenn heute noch ein Termin ansteht; der Tooltip nennt ihn.
+    /// Wird nach jedem Abgleich und nach Änderungen neu geholt.
     /// </summary>
     public async Task RefreshAgendaAsync()
     {
@@ -1133,41 +1183,157 @@ public sealed partial class MainWindow : Window
         {
             var days = await AppCore.Run(x => x.CalendarAgenda(3));
             if (version != _agendaVersion) return;
-            var busy = days.Where(d => d.events.Count > 0).ToList();
-            var first = busy.FirstOrDefault();
+            var first = days.FirstOrDefault(d => d.events.Count > 0);
             var next = first?.events.FirstOrDefault();
             var today = first?.title == "Heute";
-            var label = next == null ? "" : today ? (next.allDay ? "Heute" : next.timeLabel.Split('–')[0].Trim()) : (first!.title.Length > 6 ? first.title.Substring(0, 6) : first.title);
-            CalendarPeekLabel.Text = label;
-            CalendarPeekLabel.Visibility = Ui.Visible(label.Length > 0);
-            var tint = today ? Ui.Brush("#FF9A3C") : Ui.Brush("#FFFFFF", 170);
-            CalendarPeekIcon.Foreground = tint;
-            CalendarPeekLabel.Foreground = tint;
-
-            var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
-            menu.Items.Add(new MenuFlyoutItem { Text = "Nächste Termine", IsEnabled = false });
-            if (busy.Count == 0) menu.Items.Add(new MenuFlyoutItem { Text = "Keine Termine in den nächsten 3 Tagen", IsEnabled = false });
-            foreach (var day in busy)
-            {
-                foreach (var ev in day.events)
-                {
-                    var time = ev.allDay ? "ganztägig" : ev.timeLabel.Split('–')[0].Trim();
-                    var item = new MenuFlyoutItem { Text = $"{day.title} · {time}   {ev.title}" };
-                    ToolTipService.SetToolTip(item, string.IsNullOrEmpty(ev.location) ? ev.timeLabel : $"{ev.timeLabel} · {ev.location}");
-                    item.Click += (_, _) => Navigate("calendar");
-                    menu.Items.Add(item);
-                }
-            }
-            menu.Items.Add(new MenuFlyoutSeparator());
-            var open = new MenuFlyoutItem { Text = "Kalender öffnen", Icon = new FontIcon { Glyph = "\uE787" } };
-            open.Click += (_, _) => Navigate("calendar");
-            menu.Items.Add(open);
-            CalendarPeekButton.Flyout = menu;
-            UpdateTitleBarLayout();
+            CalendarButtonIcon.Foreground = today ? Ui.Brush("#FF9A3C") : (Brush)Application.Current.Resources["M42TextSecondary"];
+            var tip = next == null ? "Kalender" : $"Kalender · {first!.title} {(next.allDay ? "ganztägig" : next.timeLabel.Split('–')[0].Trim())} {next.title}";
+            ToolTipService.SetToolTip(CalendarButton, tip);
         }
         catch (Exception e)
         {
             Log.Write("Kalender-Knopf: " + e.Message);
+        }
+    }
+
+    private void CalendarButton_Click(object sender, RoutedEventArgs e) => Navigate("calendar");
+
+    /// <summary>Wie der Ort heißt, der gerade offen ist (für den Knopf im Kopf).</summary>
+    private string PlaceTitle()
+    {
+        foreach (var section in _sections)
+        {
+            var item = section.items.FirstOrDefault(i => i.key == _currentKey);
+            if (item == null) continue;
+            if (item.key == "all-inboxes") return "Alle Eingänge";
+            return section.accountId != 0 && item.icon == SidebarIcon.Inbox ? section.title : item.title;
+        }
+        if (_favorites.FirstOrDefault(f => f.key == _currentKey) is { } favorite) return favorite.title;
+        return _currentKey switch
+        {
+            "settings" => "Einstellungen",
+            "calendar" => "Kalender",
+            "search" => "Suche",
+            _ => "Mails",
+        };
+    }
+
+    private void UpdatePlaceButton()
+    {
+        var mails = _currentKey is not ("home" or "welcome");
+        PlaceButton.Visibility = Ui.Visible(_sidebarCollapsed && mails);
+        NewMailTop.Visibility = Ui.Visible(_sidebarCollapsed && mails);
+        PlaceLabel.Text = PlaceTitle().ToUpperInvariant();
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(PlaceButton, "Ort: " + PlaceTitle());
+        TitleBarChangedSoon();
+    }
+
+    private void Place_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            BuildPlaceMenu().ShowAt(PlaceButton);
+        }
+        catch (Exception x)
+        {
+            Log.Write("Orte-Menü: " + x);
+        }
+    }
+
+    /// <summary>
+    /// Das Orte-Menü der Ansicht ohne Ordnerleiste: „Alle Eingänge“, die Favoriten, je Konto ein Untermenü mit
+    /// seinen Ordnern, „Mehr“, Kalender und Einstellungen. Unterordner stehen nie offen da (Kai, 6.12.2026).
+    /// </summary>
+    private MenuFlyout BuildPlaceMenu()
+    {
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        MenuFlyoutItem Entry(string key, string title, string glyph, uint unread = 0, int depth = 0)
+        {
+            var text = new string('\u2003', depth) + title + (unread > 0 ? $"   {unread}" : string.Empty);
+            var item = new MenuFlyoutItem { Text = text };
+            if (glyph.Length > 0) item.Icon = new FontIcon { Glyph = glyph };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(item, "Place_" + key);
+            item.Click += (_, _) => Navigate(key);
+            return item;
+        }
+        var general = _sections.FirstOrDefault(s => s.accountId == 0 && string.IsNullOrEmpty(s.title));
+        var inbox = general?.items.FirstOrDefault(i => i.key == "all-inboxes");
+        menu.Items.Add(Entry("all-inboxes", "Alle Eingänge", "\uE715", inbox?.unread ?? 0));
+        foreach (var favorite in _favorites)
+        {
+            menu.Items.Add(Entry(favorite.key, favorite.title, "\uE734", favorite.unread));
+        }
+        menu.Items.Add(new MenuFlyoutSeparator());
+        foreach (var section in _sections.Where(s => s.accountId != 0))
+        {
+            var account = new MenuFlyoutSubItem { Text = section.title, Icon = new FontIcon { Glyph = "\uE77B" } };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(account, "PlaceAccount_" + section.accountId);
+            foreach (var item in section.items)
+            {
+                account.Items.Add(Entry(item.key, item.title, item.depth == 0 ? Ui.Glyph(item.icon) : string.Empty, item.unread, (int)item.depth));
+            }
+            if (account.Items.Count > 0) menu.Items.Add(account);
+        }
+        var more = new MenuFlyoutSubItem { Text = "Mehr", Icon = new FontIcon { Glyph = "\uE712" } };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(more, "PlaceMore");
+        foreach (var item in MoreItems(general))
+        {
+            more.Items.Add(Entry(item.key, item.title, Ui.Glyph(item.icon), item.unread));
+        }
+        foreach (var section in _sections.Where(s => s.accountId == 0 && !string.IsNullOrEmpty(s.title)))
+        {
+            var sub = new MenuFlyoutSubItem { Text = section.title, Icon = new FontIcon { Glyph = "\uE8EC" } };
+            foreach (var item in section.items) sub.Items.Add(Entry(item.key, item.title, string.Empty, item.unread));
+            if (sub.Items.Count > 0) more.Items.Add(sub);
+        }
+        var stars = new MenuFlyoutSubItem { Text = "Favoriten oben zeigen", Icon = new FontIcon { Glyph = "\uE734" } };
+        foreach (var place in _places)
+        {
+            var toggle = new ToggleMenuFlyoutItem { Text = place.title, IsChecked = _favorites.Any(f => f.key == place.key) };
+            var key = place.key;
+            toggle.Click += (_, _) => _ = SetFavoriteAsync(key, toggle.IsChecked);
+            stars.Items.Add(toggle);
+        }
+        if (stars.Items.Count > 0) more.Items.Add(stars);
+        if (more.Items.Count > 0) menu.Items.Add(more);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(Entry("calendar", "Kalender", "\uE787"));
+        menu.Items.Add(Entry("home", "Start", "\uE80F"));
+        var settings = new MenuFlyoutItem { Text = "Einstellungen", Icon = new FontIcon { Glyph = "\uE713" } };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(settings, "Place_settings");
+        settings.Click += (_, _) => OpenSettings();
+        menu.Items.Add(settings);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        var add = new MenuFlyoutItem { Text = "Konto hinzufügen", Icon = new FontIcon { Glyph = "\uE710" } };
+        add.Click += AddAccount_Click;
+        menu.Items.Add(add);
+        var bar = new MenuFlyoutItem { Text = "Ordnerleiste zeigen", Icon = new FontIcon { Glyph = "\uE838" } };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(bar, "PlaceShowBar");
+        bar.Click += (_, _) => SetSidebarCollapsed(false);
+        menu.Items.Add(bar);
+        return menu;
+    }
+
+    private List<SidebarItem> _favorites = new();
+    private List<SidebarItem> _places = new();
+
+    /// <summary>Was unter „Mehr“ liegt: alles Allgemeine außer Start, „Alle Eingänge“, Kalender und den Favoriten.</summary>
+    private IEnumerable<SidebarItem> MoreItems(SidebarSection? general) =>
+        (general?.items ?? new List<SidebarItem>()).Where(i => i.key is not ("home" or "all-inboxes" or "calendar") && !_favorites.Any(f => f.key == i.key));
+
+    private static bool CanBeFavorite(string key) =>
+        key.StartsWith("folder:", StringComparison.Ordinal) || key is "all-sent" or "all-drafts" or "flagged" or "smart:waiting";
+
+    private async Task SetFavoriteAsync(string key, bool favorite)
+    {
+        try
+        {
+            await AppCore.Run(e => e.SetSidebarFavorite(key, favorite));
+            await RefreshSidebarAsync();
+        }
+        catch (Exception e)
+        {
+            ShowMessage(e.Message);
         }
     }
 
@@ -1367,6 +1533,17 @@ public sealed partial class MainWindow : Window
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(nav, item.unread > 0 ? $"{item.title}, {item.unread} ungelesen" : item.title);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(nav, "Nav_" + item.key);
         ToolTipService.SetToolTip(nav, item.title);
+        if (CanBeFavorite(item.key))
+        {
+            // Rechtsklick: als Favorit nach oben holen oder wieder lösen.
+            var isFavorite = _favorites.Any(f => f.key == item.key);
+            var star = new MenuFlyoutItem { Text = isFavorite ? "Favorit lösen" : "Als Favorit nach oben", Icon = new FontIcon { Glyph = isFavorite ? "\uE8D9" : "\uE734" } };
+            var favoriteKey = item.key;
+            star.Click += (_, _) => _ = SetFavoriteAsync(favoriteKey, !isFavorite);
+            var menu = new MenuFlyout();
+            menu.Items.Add(star);
+            nav.ContextFlyout = menu;
+        }
         if (item.key.StartsWith("folder:", StringComparison.Ordinal))
         {
             // Mails aus der Liste lassen sich auf einen Ordner ziehen.
@@ -1411,6 +1588,7 @@ public sealed partial class MainWindow : Window
             HideHome();
             Nav.Content = new SettingsView();
             Ui.FadeIn(Nav.Content as UIElement);
+            UpdateAccountSwitch();
             return;
         }
         if (args.SelectedItem is NavigationViewItem { Tag: string key })
@@ -2143,6 +2321,7 @@ public sealed partial class MainWindow : Window
         HideHome();
         Nav.Content = new SettingsView();
         Ui.FadeIn(Nav.Content as UIElement);
+        UpdateAccountSwitch();
     }
 
     /// <summary>Fenster zum Schreiben öffnen: new, reply, reply-all oder forward (die letzten drei zu einer Mail).</summary>
@@ -2531,7 +2710,7 @@ public sealed partial class MainWindow : Window
             if (inset > 0) CaptionColumn.Width = new GridLength(inset);
 
             var rects = new List<RectInt32>();
-            foreach (var element in new FrameworkElement[] { SidebarButton, OrbitButton, WordmarkHost, AccountLogoButton, SearchBox, CalendarPeekButton, AiButton, OverviewButton, ThemeButton })
+            foreach (var element in new FrameworkElement[] { SidebarButton, OrbitButton, WordmarkHost, AccountLogoButton, SearchBox, PlaceButton, NewMailTop, CalendarButton, AiButton, OverviewButton, ThemeButton })
             {
                 if (element.ActualWidth <= 0) continue;
                 var bounds = element.TransformToVisual(null)

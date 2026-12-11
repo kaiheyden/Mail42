@@ -164,7 +164,8 @@ public static class BigThoughtMist
     {
         var canvas = new Canvas { Width = width, Height = height, IsHitTestVisible = false };
         double cx = width / 2, cy = height / 2, rx = width * 0.62, ry = height * 0.95;
-        var k = dark ? 1.0 : 0.7;
+        // Im Hellen kräftiger orange und ohne dunklen Kern (Kai, 11.12.2026: wirkte schwärzlich).
+        var k = dark ? 1.0 : 1.5;
         Ellipse Oval(double w, double h, Brush fill)
         {
             var e = new Ellipse { Width = w, Height = h, Fill = fill };
@@ -174,7 +175,7 @@ public static class BigThoughtMist
             return e;
         }
         var black = Microsoft.UI.Colors.Black;
-        Oval(rx * 1.8, ry * 1.5, Ember.Radial((0, Ember.With(black, dark ? 0.65 : 0.08)), (0.55, Ember.With(black, dark ? 0.32 : 0.03)), (1, Ember.With(black, 0))));
+        if (dark) Oval(rx * 1.8, ry * 1.5, Ember.Radial((0, Ember.With(black, 0.65)), (0.55, Ember.With(black, 0.32)), (1, Ember.With(black, 0))));
         var haze = Oval(rx * 2.2, ry * 1.8, Ember.Radial((0, Ember.With(Ember.Orange, 0.06 * k)), (0.5, Ember.With(Ember.Amber, 0.03 * k)), (1, Ember.With(Ember.Orange, 0))));
 
         const int count = 14;
@@ -183,7 +184,7 @@ public static class BigThoughtMist
         for (var i = 0; i < count; i++)
         {
             var radius = height * (0.55 + 0.25 * ((i * 37) % 5) / 5.0);
-            var color = (i % 3) switch { 0 => Ember.Orange, 1 => Ember.Amber, _ => Ember.DeepRed };
+            var color = (i % 3) switch { 0 => Ember.Orange, 1 => Ember.Amber, _ => dark ? Ember.DeepRed : Ember.Orange };
             var move = new TranslateTransform();
             var puff = new Ellipse
             {

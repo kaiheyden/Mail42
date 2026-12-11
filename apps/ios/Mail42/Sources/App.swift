@@ -1,11 +1,19 @@
 import SwiftUI
 import UIKit
+import UserNotifications
 
 // UIKit-Start statt SwiftUI-`App`: nur so lässt sich die Farbe der Statusleiste je Ansicht wählen
 // (weiß über dem schwarzen Kopf der Mailliste, dunkel auf der hellen Startseite).
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        BackgroundMail.register()
+        UNUserNotificationCenter.current().delegate = NotificationRouter.shared
+        return true
+    }
+
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         let config = UISceneConfiguration(name: nil, sessionRole: session.role)

@@ -49,6 +49,8 @@ enum AppCore {
     }()
 
     static func initialize() throws {
+        // Kann zweimal kommen: erst ein Abruf im Hintergrund, dann der normale Start.
+        if engine != nil { return }
         try FileManager.default.createDirectory(atPath: dataDir, withIntermediateDirectories: true)
         engine = try MailEngine.open(dataDir: dataDir)
     }

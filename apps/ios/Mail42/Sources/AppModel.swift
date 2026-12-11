@@ -366,6 +366,13 @@ final class AppModel: ObservableObject {
             ready = true
             if !accounts.isEmpty { await applyView(o.view) }
             startLoops()
+            // Neue Mails sofort, solange die App offen ist (ohne auf das nächste Aktivwerden zu warten).
+            if !accounts.isEmpty && !o.demo {
+                startPush()
+                BackgroundMail.askPermission()
+                _ = await AppCore.quiet("Mitteilungen") { $0.mailsToNotify() }
+            }
+            if let id = pendingOpen { pendingOpen = nil; go(.reader(id)) }
         }
     }
 
@@ -419,6 +426,14 @@ final class AppModel: ObservableObject {
         }
     }
 
+    private var pendingOpen: Int64?
+
+    /// Tippen auf eine Mitteilung: die Mail öffnen (oder nach dem Start).
+    func openFromNotification(_ id: Int64) {
+        guard ready else { pendingOpen = id; return }
+        go(.reader(id))
+    }
+
     /// App kommt nach vorn: gleich abgleichen und auf neue Mails warten (IMAP IDLE).
     func becameActive() {
         guard ready, !accounts.isEmpty, !options.demo else { return }
@@ -430,6 +445,7 @@ final class AppModel: ObservableObject {
     func wentBackground() {
         pushTask?.cancel()
         pushTask = nil
+        if !accounts.isEmpty && !options.demo { BackgroundMail.schedule() }
         guard AppCore.engine != nil else { return }
         let engine = AppCore.engine!
         let bg = UIApplication.shared.beginBackgroundTask(withName: "Mail42 Änderungen", expirationHandler: nil)
@@ -464,6 +480,8 @@ final class AppModel: ObservableObject {
         if syncing { return }
         guard let report = await AppCore.quiet("Abgleich", { $0.syncInbox() }) else { return }
         lastSync = Date()
+        // Was vorn schon als „neue Mail“ angezeigt wurde, soll im Hintergrund nicht noch einmal melden.
+        _ = await AppCore.quiet("Mitteilungen") { $0.mailsToNotify() }
         let n = Int(report.newMessages)
         if n > 0 {
             show(n == 1 ? "Keine Panik. 1 neue Mail." : "Keine Panik. \(n) neue Mails.")

@@ -47,6 +47,9 @@ targets:
           [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown,
            UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIViewControllerBasedStatusBarAppearance: true
+        # Neue Mails im Hintergrund abholen, so oft iOS es zulässt (Mitteilungen bei wichtigen Mails).
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [de.klug.mail42.refresh]
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         # Nur übliche, offene Verfahren (TLS, OpenPGP) in einer frei erhältlichen App; siehe docs/IOS.md.

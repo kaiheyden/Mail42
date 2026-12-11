@@ -206,8 +206,9 @@ struct TitleBar: View {
                         HeaderAgenda(palette: p)
                         Spacer(minLength: 0)
                     }
-                    AiSparkButton()
                     AiButton(palette: p)
+                    // Funke von Big Thought direkt links neben dem Kalender (wie Android).
+                    AiSparkButton()
                     // Kalender direkt links neben dem Home-Knopf, gleiche Größe (Kai, 08.12.2026).
                     if app.currentKey != "calendar" {
                         Button { app.navigate("calendar") } label: {

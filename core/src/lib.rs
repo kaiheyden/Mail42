@@ -8,19 +8,59 @@
 
 uniffi::setup_scaffolding!();
 
+/// So stellt sich Mail42 bei Servern vor. Manche Schutzfilter weisen Programme ohne erkennbaren Namen
+/// (etwa „ureq/2.x“) mit 403 ab, noch bevor die eigentliche Anmeldung beginnt.
+pub(crate) const USER_AGENT: &str = concat!(
+    "Mail42/",
+    env!("CARGO_PKG_VERSION"),
+    " (Mailprogramm; +https://github.com/kaiheyden/Mail42)"
+);
+
+mod ai;
+mod bimi;
+mod bt_calendar;
+mod bt_suggest;
+mod calendar;
+mod chat;
+mod chips;
+mod clean;
+mod cleanup;
+mod compose;
+mod contacts;
+mod dav;
 mod demo;
+mod drafts;
 mod engine;
 mod error;
 mod format;
+mod game;
 mod home;
 mod imap_sync;
+mod mcp;
+mod mcp_auth;
 mod mime;
 mod model;
+mod oauth;
+mod order;
+mod outbox;
+#[allow(dead_code)]
+mod pgp;
+mod safety;
+mod search;
 mod secrets;
 mod settings;
+mod sieve;
+mod signature;
+mod snippets;
 mod store;
+mod team;
 mod theme;
+mod threads;
+mod unsubscribe;
+mod update;
+mod voice;
 
+pub use cleanup::*;
 pub use engine::MailEngine;
 pub use error::Mail42Error;
 pub use model::*;

@@ -3,11 +3,23 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Mail42.Views"
-    xmlns:vm="using:Mail42.ViewModels">
+    xmlns:vm="using:Mail42.ViewModels"
+    KeyDown="OnKeyDown">
+
+    <UserControl.Resources>
+        <Style x:Key="Chip" TargetType="Button">
+            <Setter Property="Height" Value="26" />
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="Padding" Value="10,0,10,0" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+    </UserControl.Resources>
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="ListColumn" Width="360" />
+            <ColumnDefinition x:Name="ListColumn" Width="384" />
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
@@ -16,66 +28,240 @@
         <Grid Background="{ThemeResource M42List}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <Grid Padding="16,10,10,6">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel>
+            <StackPanel Padding="16,16,10,10" Spacing="10">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button Grid.Column="3" Width="32" Height="28" MinHeight="28" Padding="0" Background="Transparent" BorderThickness="0"
+                            AutomationProperties.AutomationId="ViewMenu" AutomationProperties.Name="Sortieren und Ansicht"
+                            ToolTipService.ToolTip="Sortieren und Ansicht">
+                        <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE8CB;" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <RadioMenuFlyoutItem x:Name="SortNewest" Click="Sort_Click" GroupName="m42sort" Tag="newest" Text="Neueste zuerst" />
+                                <RadioMenuFlyoutItem x:Name="SortOldest" Click="Sort_Click" GroupName="m42sort" Tag="oldest" Text="Älteste zuerst" />
+                                <RadioMenuFlyoutItem x:Name="SortSender" Click="Sort_Click" GroupName="m42sort" Tag="sender" Text="Nach Absender" />
+                                <RadioMenuFlyoutItem x:Name="SortSubject" Click="Sort_Click" GroupName="m42sort" Tag="subject" Text="Nach Betreff" />
+                                <MenuFlyoutSeparator />
+                                <ToggleMenuFlyoutItem x:Name="FocusToggle" Click="Focus_Click" Text="Fokus-Posteingang (Wichtiges oben, Newsletter getrennt)" />
+                                <ToggleMenuFlyoutItem x:Name="ThreadsToggle" Click="Threads_Click" Text="Unterhaltungen zusammenfassen" />
+                                <MenuFlyoutSubItem Text="Vorschau">
+                                    <RadioMenuFlyoutItem x:Name="Preview0" Click="Preview_Click" GroupName="m42preview" Tag="0" Text="Nur Betreff" />
+                                    <RadioMenuFlyoutItem x:Name="Preview1" Click="Preview_Click" GroupName="m42preview" Tag="1" Text="1 Zeile" />
+                                    <RadioMenuFlyoutItem x:Name="Preview2" Click="Preview_Click" GroupName="m42preview" Tag="2" Text="2 Zeilen" />
+                                    <RadioMenuFlyoutItem x:Name="Preview3" Click="Preview_Click" GroupName="m42preview" Tag="3" Text="3 Zeilen" />
+                                </MenuFlyoutSubItem>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
                     <TextBlock x:Name="MailboxTitle" FontSize="{StaticResource M42Title}" FontWeight="SemiBold"
                                Foreground="{ThemeResource M42TextPrimary}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock x:Name="CountLabel" FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" />
-                </StackPanel>
-                <Grid Grid.Column="1" VerticalAlignment="Center">
-                    <Button x:Name="RefreshButton" Width="36" Height="36" Padding="0" Background="Transparent" BorderThickness="0"
-                            Click="Refresh_Click" ToolTipService.ToolTip="Neue Mails abrufen (F5)">
+                    <TextBlock x:Name="CountLabel" Grid.Column="1" Margin="0,0,0,3" VerticalAlignment="Bottom"
+                               FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}"
+                               TextTrimming="CharacterEllipsis" />
+                    <Button x:Name="RefreshButton" Grid.Column="2" Width="32" Height="28" MinHeight="28" Padding="0"
+                            Background="Transparent" BorderThickness="0" Click="Refresh_Click"
+                            ToolTipService.ToolTip="Neue Mails abrufen (F5)">
                         <Button.KeyboardAccelerators>
                             <KeyboardAccelerator Key="F5" />
                         </Button.KeyboardAccelerators>
-                        <FontIcon FontSize="15" Glyph="&#xE72C;" />
+                        <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE72C;" />
                     </Button>
-                    <ProgressRing x:Name="Busy" Width="18" Height="18" IsActive="False" IsHitTestVisible="False" />
                 </Grid>
-            </Grid>
+                <!-- Suchfeld über der Liste: sucht nur im geöffneten Ordner, schon beim Tippen. -->
+                <TextBox x:Name="ListSearch" Height="30" MinHeight="30" Margin="0,0,6,0" Padding="10,5,6,5" AutomationProperties.AutomationId="ListSearch"
+                         Background="{ThemeResource M42Surface}" BorderThickness="0" CornerRadius="7" FontSize="12.5" KeyDown="ListSearch_KeyDown"
+                         PlaceholderText="In diesem Ordner suchen" TextChanged="ListSearch_TextChanged" />
+                <!-- Passen nicht alle Filter in eine schmale Liste, lässt sich die Reihe seitlich schieben. -->
+                <ScrollViewer HorizontalScrollBarVisibility="Hidden" HorizontalScrollMode="Enabled" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <!-- Mit Fokus-Posteingang: „Alle“ zeigt wirklich alles, auch Newsletter und Werbung. -->
+                    <Button x:Name="ChipEverything" AutomationProperties.AutomationId="ChipEverything" Click="Chip_Click" Content="Alle"
+                            Style="{StaticResource Chip}" Tag="everything" ToolTipService.ToolTip="Alle Mails, auch Newsletter und Werbung"
+                            Visibility="Collapsed" />
+                    <Button x:Name="ChipAll" AutomationProperties.AutomationId="ChipAll" Click="Chip_Click" Content="Alle" Style="{StaticResource Chip}" Tag="all" />
+                    <!-- Fokus-Posteingang: Newsletter und Werbung liegen hier, nicht zwischen der Post. -->
+                    <Button x:Name="ChipOther" Click="Chip_Click" Content="Sonstige" Style="{StaticResource Chip}" Tag="other"
+                            ToolTipService.ToolTip="Newsletter und Werbung" Visibility="Collapsed" />
+                    <Button x:Name="ChipUnread" Click="Chip_Click" Content="Ungelesen" Style="{StaticResource Chip}" Tag="unread" />
+                    <Button x:Name="ChipImportant" Click="Chip_Click" Content="Wichtig" Style="{StaticResource Chip}" Tag="important" />
+                    <!-- Frei bestimmbare Filter (Werbung, Rechnungen, eigene): baut MailView.xaml.cs aus dem Kern. -->
+                    <StackPanel x:Name="CustomChips" Orientation="Horizontal" Spacing="5" />
+                    <Button x:Name="ChipEdit" Width="26" Padding="0" AutomationProperties.AutomationId="ChipEdit" AutomationProperties.Name="Filter bestimmen"
+                            Click="ChipEdit_Click" Style="{StaticResource Chip}" ToolTipService.ToolTip="Filter oben bestimmen">
+                        <FontIcon FontSize="10" Glyph="&#xE710;" />
+                    </Button>
+                </StackPanel>
+                </ScrollViewer>
+                <!-- Suche eingrenzen: nur in der Trefferliste sichtbar. -->
+                <StackPanel x:Name="SearchFilters" Orientation="Horizontal" Spacing="6" Visibility="Collapsed">
+                    <Button x:Name="FilterAttachment" Click="FilterAttachment_Click" Content="Mit Anhang" Style="{StaticResource Chip}" />
+                    <Button x:Name="FilterPeriod" Click="FilterPeriod_Click" Content="Zeitraum" Style="{StaticResource Chip}" />
+                    <Button x:Name="FilterSender" Click="FilterSender_Click" Content="Absender" Style="{StaticResource Chip}" />
+                    <Button x:Name="FilterAccount" Click="FilterAccount_Click" Content="Konto" Style="{StaticResource Chip}" />
+                </StackPanel>
+                <!-- Mehrere Mails markieren: kleines Handtuch vorn an jeder Mail,
+                     Strg+Klick, Umschalt+Klick, Strg+A und hier „Alle auswählen“. -->
+                <StackPanel Margin="-4,-2,0,-4" Orientation="Horizontal" Spacing="2">
+                    <Button x:Name="SelectAllButton" Height="26" MinHeight="26" Padding="4,0,8,0" AutomationProperties.AutomationId="SelectAll"
+                            AutomationProperties.Name="Alle auswählen" Background="Transparent" BorderThickness="0" Click="SelectAll_Click"
+                            ToolTipService.ToolTip="Alle Mails dieser Liste markieren (Strg+A)">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Viewbox Width="16" Height="16" VerticalAlignment="Center">
+                                <Canvas Width="14" Height="14">
+                                    <Rectangle Width="14" Height="1.6" Fill="{ThemeResource M42TextSecondary}" RadiusX="0.8" RadiusY="0.8" />
+                                    <Rectangle Canvas.Left="2.5" Canvas.Top="2.1" Width="9" Height="11" RadiusX="2" RadiusY="2"
+                                               Stroke="{ThemeResource M42TextSecondary}" StrokeThickness="1" />
+                                    <Rectangle Canvas.Left="4" Canvas.Top="7.9" Width="6" Height="1" Fill="{ThemeResource M42TextSecondary}" />
+                                    <Rectangle Canvas.Left="4" Canvas.Top="10.5" Width="6" Height="1" Fill="{ThemeResource M42TextSecondary}" />
+                                    <Canvas x:Name="SelectAllMark" Opacity="0">
+                                        <Rectangle Width="14" Height="1.6" Fill="{ThemeResource M42Accent}" RadiusX="0.8" RadiusY="0.8" />
+                                        <Rectangle Canvas.Left="2" Canvas.Top="1.6" Width="10" Height="12" Fill="{ThemeResource M42Accent}" RadiusX="2" RadiusY="2" />
+                                        <Rectangle Canvas.Left="3" Canvas.Top="7.9" Width="8" Height="1" Fill="#E6FFFFFF" />
+                                        <Rectangle Canvas.Left="3" Canvas.Top="10.5" Width="8" Height="1" Fill="#E6FFFFFF" />
+                                    </Canvas>
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock x:Name="SelectAllLabel" VerticalAlignment="Center" FontSize="12"
+                                       Foreground="{ThemeResource M42TextSecondary}" Text="Alle auswählen" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="ClearSelectionButton" Height="26" MinHeight="26" Padding="8,0,8,0" AutomationProperties.AutomationId="ClearSelection"
+                            Background="Transparent" BorderThickness="0" Click="ClearSelection_Click" Visibility="Collapsed">
+                        <TextBlock FontSize="12" Foreground="{ThemeResource M42TextSecondary}" Text="Auswahl aufheben" />
+                    </Button>
+                </StackPanel>
+            </StackPanel>
 
-            <AutoSuggestBox x:Name="SearchBox" Grid.Row="1" Margin="12,0,12,8" PlaceholderText="Suchen"
-                            QueryIcon="Find" TextChanged="Search_TextChanged">
-                <AutoSuggestBox.KeyboardAccelerators>
-                    <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="FocusSearch_Invoked" />
-                </AutoSuggestBox.KeyboardAccelerators>
-            </AutoSuggestBox>
-
-            <ListView x:Name="List" Grid.Row="2" Padding="6,0,6,12" IsItemClickEnabled="False"
-                      SelectionChanged="List_SelectionChanged" SelectionMode="Single">
+            <ListView x:Name="List" Grid.Row="1" Padding="8,0,8,12" CanDragItems="True" DragItemsCompleted="List_DragItemsCompleted"
+                      DragItemsStarting="List_DragItemsStarting" DoubleTapped="List_DoubleTapped" IsItemClickEnabled="False"
+                      RightTapped="List_RightTapped" SelectionChanged="List_SelectionChanged" SelectionMode="Extended">
+                <ListView.Resources>
+                    <!-- Mails in zartem, durchscheinendem Blau statt Grau. Das Überfahren zeichnet die Zeile selbst
+                         (weich eingeblendet), deshalb ist die eingebaute, harte Hervorhebung hier unsichtbar. -->
+                    <ResourceDictionary>
+                        <ResourceDictionary.ThemeDictionaries>
+                            <ResourceDictionary x:Key="Light">
+                                <SolidColorBrush x:Key="M42RowHover" Color="#172F7BF6" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="#1F2F7BF6" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#262F7BF6" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#262F7BF6" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#302F7BF6" />
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="Dark">
+                                <SolidColorBrush x:Key="M42RowHover" Color="#1F6AA5FF" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="#2A6AA5FF" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#336AA5FF" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#336AA5FF" />
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#3D6AA5FF" />
+                            </ResourceDictionary>
+                        </ResourceDictionary.ThemeDictionaries>
+                    </ResourceDictionary>
+                </ListView.Resources>
+                <ListView.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <ItemsStackPanel AreStickyGroupHeadersEnabled="False" />
+                    </ItemsPanelTemplate>
+                </ListView.ItemsPanel>
+                <ListView.GroupStyle>
+                    <GroupStyle HidesIfEmpty="False">
+                        <GroupStyle.HeaderContainerStyle>
+                            <Style TargetType="ListViewHeaderItem">
+                                <Setter Property="MinHeight" Value="0" />
+                                <Setter Property="Margin" Value="0" />
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListViewHeaderItem">
+                                            <ContentPresenter Content="{TemplateBinding Content}"
+                                                              ContentTemplate="{TemplateBinding ContentTemplate}" />
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </GroupStyle.HeaderContainerStyle>
+                        <GroupStyle.HeaderTemplate>
+                            <DataTemplate x:DataType="vm:MessageGroup">
+                                <!-- Leise Überschrift; ältere Wochen lassen sich mit einem Klick ein- und ausklappen (MailView.xaml.cs). -->
+                                <Button Padding="16,12,12,5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{x:Bind HeaderName}"
+                                        Background="Transparent" BorderThickness="0" Click="WeekHeader_Click" IsHitTestVisible="{x:Bind Foldable}" IsTabStop="False"
+                                        Tag="{x:Bind WeekKey}" Visibility="{x:Bind TitleVisibility}">
+                                    <Grid ColumnSpacing="6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock FontSize="12" FontWeight="Medium" Foreground="{ThemeResource M42TextTertiary}" Text="{x:Bind Title}" />
+                                        <TextBlock Grid.Column="1" FontSize="12" Foreground="{ThemeResource M42TextTertiary}" Text="{x:Bind CountText}" />
+                                        <FontIcon Grid.Column="2" FontSize="10" Foreground="{ThemeResource M42TextTertiary}" Glyph="{x:Bind Chevron}"
+                                                  Visibility="{x:Bind ChevronVisibility}" />
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </GroupStyle.HeaderTemplate>
+                    </GroupStyle>
+                </ListView.GroupStyle>
                 <ListView.ItemContainerStyle>
                     <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
                         <Setter Property="Padding" Value="0" />
-                        <Setter Property="Margin" Value="0,1,0,1" />
+                        <Setter Property="Margin" Value="0,0,0,1" />
                         <Setter Property="MinHeight" Value="0" />
                         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                        <Setter Property="CornerRadius" Value="8" />
+                        <Setter Property="CornerRadius" Value="10" />
                     </Style>
                 </ListView.ItemContainerStyle>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="vm:MessageItem">
-                        <Grid Padding="{StaticResource M42RowPadding}" ColumnSpacing="10">
+                        <Grid Background="Transparent" PointerCanceled="Row_PointerExited"
+                              PointerEntered="Row_PointerEntered" PointerExited="Row_PointerExited">
+                            <!-- Beim Überfahren blendet ein zartes Blau weich ein und wieder aus. -->
+                            <Border Background="{ThemeResource M42RowHover}" CornerRadius="10" IsHitTestVisible="False"
+                                    Opacity="{x:Bind HoverOpacity, Mode=OneWay}">
+                                <Border.OpacityTransition>
+                                    <ScalarTransition Duration="0:0:0.28" />
+                                </Border.OpacityTransition>
+                            </Border>
+                            <!-- Feine Trennlinie zwischen den Mails: dünn, dunkel und mittig, an beiden Seiten gleich weit eingerückt. -->
+                            <Border Height="1" Margin="16,0,16,0" VerticalAlignment="Bottom" Background="{ThemeResource M42TextPrimary}"
+                                    IsHitTestVisible="False" Opacity="0.12" />
+                            <!-- Ältere Mails einer Unterhaltung: eingerückt, mit einem feinen Strich davor. -->
+                            <Border Width="2" Margin="30,10,0,10" HorizontalAlignment="Left" Background="{ThemeResource M42Separator}"
+                                    CornerRadius="1" IsHitTestVisible="False" Visibility="{x:Bind ThreadLineVisibility, Mode=OneWay}" />
+                        <Grid Padding="{StaticResource M42RowPadding}">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="8" />
-                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="18" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Ellipse Width="8" Height="8" Margin="0,6,0,0" VerticalAlignment="Top"
+                            <Ellipse Width="8" Height="8" Margin="0,6,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
                                      Fill="{ThemeResource M42UnreadDot}" Opacity="{x:Bind UnreadDotOpacity, Mode=OneWay}" />
-                            <Grid Grid.Column="1" VerticalAlignment="Top" Visibility="{x:Bind AvatarVisibility}">
-                                <Ellipse Width="{StaticResource M42AvatarSize}" Height="{StaticResource M42AvatarSize}" Fill="{x:Bind AvatarBrush}" />
-                                <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold"
-                                           Foreground="White" Text="{x:Bind Initials}" />
-                            </Grid>
-                            <StackPanel Grid.Column="2" Spacing="1">
+                            <!-- Markieren wie unter Android: ein kleiner zarter Kreis im Rand, so groß wie der Ungelesen-Punkt.
+                                 Markiert = kleiner roter Punkt, der sanft pulsiert. -->
+                            <!-- Die Trefferfläche ist deutlich größer als der Kreis, damit der Klick sicher ankommt. -->
+                            <Button Grid.ColumnSpan="2" Width="32" Height="36" MinWidth="0" MinHeight="0" Margin="-11,-8,0,0" Padding="0" HorizontalAlignment="Left"
+                                    VerticalAlignment="Top" AutomationProperties.Name="Mail markieren" Background="Transparent" Canvas.ZIndex="1"
+                                    BorderThickness="0" Click="RowCheck_Click" IsTabStop="False"
+                                    Opacity="{x:Bind CheckOpacity, Mode=OneWay}" ToolTipService.ToolTip="Markieren">
+                                <Button.OpacityTransition>
+                                    <ScalarTransition Duration="0:0:0.22" />
+                                </Button.OpacityTransition>
+                                <Grid Width="16" Height="16">
+                                    <Ellipse Width="9" Height="9" Opacity="{x:Bind TowelEmptyOpacity, Mode=OneWay}" Stroke="{ThemeResource M42TextTertiary}" StrokeThickness="1.2" />
+                                    <Grid Opacity="{x:Bind CheckMarkOpacity, Mode=OneWay}">
+                                        <Ellipse Width="9" Height="9" Fill="{ThemeResource M42Danger}" Loaded="MarkDot_Loaded" />
+                                    </Grid>
+                                </Grid>
+                            </Button>
+                            <StackPanel Grid.Column="1" Margin="{x:Bind ThreadMargin, Mode=OneWay}" Spacing="2">
                                 <Grid ColumnSpacing="6">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -83,51 +269,116 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
+                                    <!-- Kompakte Liste: Der Pfeil klappt die Mail auf und zeigt mehr Vorschau, ohne sie zu öffnen. -->
+                                    <Button Grid.Column="6" Width="24" Height="20" MinWidth="0" MinHeight="0" Margin="0,-2,-4,-2" Padding="0"
+                                            VerticalAlignment="Center" AutomationProperties.Name="Vorschau aufklappen" Background="Transparent"
+                                            BorderThickness="0" Click="RowExpand_Click" IsTabStop="False"
+                                            Opacity="{x:Bind ExpandOpacity, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind ExpandTip, Mode=OneWay}"
+                                            Visibility="{x:Bind ExpandVisibility}">
+                                        <FontIcon FontSize="10" Foreground="{ThemeResource M42TextSecondary}" Glyph="{x:Bind ExpandGlyph, Mode=OneWay}" />
+                                    </Button>
                                     <TextBlock FontSize="{StaticResource M42Body}" FontWeight="{x:Bind SenderWeight, Mode=OneWay}"
                                                Foreground="{ThemeResource M42TextPrimary}" Text="{x:Bind Sender}" TextTrimming="CharacterEllipsis" />
-                                    <FontIcon Grid.Column="1" FontSize="11" Foreground="{ThemeResource M42TextTertiary}" Glyph="&#xE97A;"
+                                    <FontIcon Grid.Column="1" FontSize="11" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE97A;"
                                               Visibility="{x:Bind AnsweredVisibility}" ToolTipService.ToolTip="Beantwortet" />
-                                    <FontIcon Grid.Column="2" FontSize="11" Foreground="{ThemeResource M42TextTertiary}" Glyph="&#xE723;"
+                                    <FontIcon Grid.Column="2" FontSize="11" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE723;"
                                               Visibility="{x:Bind AttachmentVisibility}" ToolTipService.ToolTip="Anhang" />
-                                    <FontIcon Grid.Column="3" FontSize="11" Foreground="{ThemeResource M42Flag}" Glyph="&#xE7C1;"
-                                              Visibility="{x:Bind FlagVisibility, Mode=OneWay}" />
-                                    <TextBlock Grid.Column="4" FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}"
-                                               Text="{x:Bind Date}" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6">
+                                        <FontIcon FontSize="11" Foreground="{ThemeResource M42Brand}" Glyph="&#xE718;"
+                                                  Visibility="{x:Bind PinVisibility}" ToolTipService.ToolTip="Angeheftet" />
+                                        <FontIcon FontSize="11" Foreground="{ThemeResource M42Flag}" Glyph="&#xE7C1;"
+                                                  Visibility="{x:Bind FlagVisibility, Mode=OneWay}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="4" VerticalAlignment="Center" FontSize="{StaticResource M42Caption}"
+                                               Foreground="{ThemeResource M42TextSecondary}" Text="{x:Bind Date}" />
+                                    <!-- So viele Mails gehören zu dieser Unterhaltung. -->
+                                    <Border Grid.Column="5" MinWidth="18" Padding="5,0,5,1" VerticalAlignment="Center"
+                                            Background="{ThemeResource M42Separator}" CornerRadius="8"
+                                            ToolTipService.ToolTip="Mails in dieser Unterhaltung"
+                                            Visibility="{x:Bind ThreadCountVisibility, Mode=OneWay}">
+                                        <TextBlock HorizontalAlignment="Center" FontSize="10.5" FontWeight="SemiBold"
+                                                   Foreground="{ThemeResource M42TextSecondary}" Text="{x:Bind ThreadCountText, Mode=OneWay}" />
+                                    </Border>
                                 </Grid>
-                                <Grid ColumnSpacing="6">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock FontSize="{StaticResource M42Body}" Foreground="{ThemeResource M42TextPrimary}"
-                                               Text="{x:Bind Subject}" TextTrimming="CharacterEllipsis" />
-                                    <ItemsControl Grid.Column="1" VerticalAlignment="Center" ItemsSource="{x:Bind Categories}">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <StackPanel Orientation="Horizontal" Spacing="3" />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:CategoryChip">
-                                                <Ellipse Width="8" Height="8" Fill="{x:Bind Brush}" ToolTipService.ToolTip="{x:Bind Name}" />
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </Grid>
-                                <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" MaxLines="2"
-                                           Text="{x:Bind Preview}" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" />
+                                <TextBlock FontSize="{StaticResource M42Body}" FontWeight="{x:Bind StrongWeight, Mode=OneWay}"
+                                           Foreground="{ThemeResource M42TextPrimary}" TextTrimming="CharacterEllipsis">
+                                    <Run Text="{x:Bind Subject}" /><Run FontSize="12.5" FontWeight="Normal" Foreground="{ThemeResource M42TextSecondary}" Text="{x:Bind InlinePreview, Mode=OneWay}" />
+                                </TextBlock>
+                                <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" LineHeight="17.5"
+                                           MaxLines="{x:Bind PreviewLines, Mode=OneWay}" Text="{x:Bind Preview, Mode=OneWay}" TextTrimming="CharacterEllipsis"
+                                           TextWrapping="Wrap" Visibility="{x:Bind PreviewVisibility, Mode=OneWay}" />
+                                <ItemsControl Margin="0,3,0,0" ItemsSource="{x:Bind Categories}" Visibility="{x:Bind CategoriesVisibility, Mode=OneWay}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal" Spacing="6" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:CategoryChip">
+                                            <Border Padding="8,1,8,2" Background="{x:Bind Background}" CornerRadius="9">
+                                                <TextBlock FontSize="11" Foreground="{x:Bind Foreground}" Text="{x:Bind Name}" />
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </StackPanel>
+                        </Grid>
+                            <!-- Schnellaktionen: erscheinen beim Überfahren unten rechts, ohne die Mail zu öffnen. -->
+                            <Border Margin="0,0,8,5" Padding="2" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                    Background="{ThemeResource M42Surface}" BorderBrush="{ThemeResource M42Separator}" BorderThickness="1"
+                                    CornerRadius="9" Visibility="{x:Bind QuickVisibility, Mode=OneWay}">
+                                <StackPanel Orientation="Horizontal" Spacing="1">
+                                <Button Width="28" Height="24" MinWidth="0" MinHeight="0" Padding="0" AutomationProperties.AutomationId="QuickArchive"
+                                        AutomationProperties.Name="Archivieren" Background="Transparent" BorderThickness="0" Click="RowQuick_Click"
+                                        CornerRadius="7" IsTabStop="False" Tag="archive" ToolTipService.ToolTip="Archivieren">
+                                    <FontIcon FontSize="12" Foreground="{ThemeResource M42TextPrimary}" Glyph="&#xE7B8;" />
+                                </Button>
+                                <Button Width="28" Height="24" MinWidth="0" MinHeight="0" Padding="0" AutomationProperties.AutomationId="QuickSnooze"
+                                        AutomationProperties.Name="Zurückstellen" Background="Transparent" BorderThickness="0" Click="RowQuick_Click"
+                                        CornerRadius="7" IsTabStop="False" Tag="snooze" ToolTipService.ToolTip="Zurückstellen">
+                                    <FontIcon FontSize="12" Foreground="{ThemeResource M42TextPrimary}" Glyph="&#xE823;" />
+                                </Button>
+                                <Button Width="28" Height="24" MinWidth="0" MinHeight="0" Padding="0" AutomationProperties.AutomationId="QuickDelete"
+                                        AutomationProperties.Name="Löschen" Background="Transparent" BorderThickness="0" Click="RowQuick_Click"
+                                        CornerRadius="7" IsTabStop="False" Tag="delete" ToolTipService.ToolTip="Löschen">
+                                    <FontIcon FontSize="12" Foreground="{ThemeResource M42TextPrimary}" Glyph="&#xE74D;" />
+                                </Button>
+                                </StackPanel>
+                            </Border>
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
 
-            <TextBlock x:Name="EmptyLabel" Grid.Row="2" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Top"
+            <!-- Hier zerfällt eine gelöschte Mail zu Pixelstaub (MailView.xaml.cs, RowDustAsync). -->
+            <Canvas x:Name="RowDust" Grid.Row="1" IsHitTestVisible="False" />
+
+            <TextBlock x:Name="EmptyLabel" Grid.Row="1" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Top"
                        Foreground="{ThemeResource M42TextTertiary}" Text="Keine Nachrichten" Visibility="Collapsed" />
         </Grid>
 
-        <Rectangle Grid.Column="1" Width="1" Fill="{ThemeResource M42Separator}" />
+        <!-- Trennlinie zum Ziehen, über die ganze Höhe greifbar: Breite der Liste anpassen, Doppelklick stellt den Standard
+             wieder her. Der Doppelpfeil erscheint nur direkt über der Linie. -->
+        <local:SplitterBar x:Name="Splitter" Grid.Column="1" Width="14" Margin="-7,0,-6,0" Background="Transparent"
+                           Canvas.ZIndex="1" DoubleTapped="Splitter_DoubleTapped" PointerCanceled="Splitter_PointerReleased"
+                           PointerCaptureLost="Splitter_PointerReleased" PointerEntered="Splitter_PointerEntered"
+                           PointerExited="Splitter_PointerExited" PointerMoved="Splitter_PointerMoved"
+                           PointerPressed="Splitter_PointerPressed" PointerReleased="Splitter_PointerReleased"
+                           ToolTipService.ToolTip="Ziehen, um die Breite zu ändern">
+            <Rectangle x:Name="SplitterLine" Width="1" HorizontalAlignment="Center" Fill="{ThemeResource M42Separator}" />
+            <!-- Kleine Griffmarke in der Mitte (Kapsel mit drei Punkten): zeigt, dass sich hier ziehen lässt. -->
+            <Border x:Name="SplitterGrip" Width="6" Height="30" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Background="{ThemeResource M42Separator}" CornerRadius="3" IsHitTestVisible="False">
+                <StackPanel VerticalAlignment="Center" Spacing="3">
+                    <Ellipse x:Name="SplitterDot1" Width="2" Height="2" Fill="{ThemeResource M42Background}" />
+                    <Ellipse x:Name="SplitterDot2" Width="2" Height="2" Fill="{ThemeResource M42Background}" />
+                    <Ellipse x:Name="SplitterDot3" Width="2" Height="2" Fill="{ThemeResource M42Background}" />
+                </StackPanel>
+            </Border>
+        </local:SplitterBar>
 
         <local:ReaderView x:Name="Reader" Grid.Column="2" />
     </Grid>

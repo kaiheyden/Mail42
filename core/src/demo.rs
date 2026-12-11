@@ -97,9 +97,12 @@ anderem die Einbruchmeldeanlage und die Zutrittskontrolle.\n\nGruß\nThomas",
             keywords: &["Kunde"],
             extra_headers: "In-Reply-To: <wartung-1@mail42.example>\r\n",
             body: Body::Text(
-                "Hallo Kai,\n\nder 9. Dezember passt uns grundsätzlich. Können eure Techniker schon um 7 Uhr da sein? \
-Dann ist die Halle noch leer.\n\nBeste Grüße\nMarkus\n\nAm 27.11.2026 schrieb Kai Muster:\n\
-> Hallo Markus,\n> wir würden die jährliche Wartung gern im Dezember machen.\n",
+                "Hallo Kai,\n\nder kommende Dienstag passt uns grundsätzlich. Können eure Techniker schon um 7 Uhr da sein? \
+Dann ist die Halle noch leer.\n\nBeste Grüße\nMarkus Becker\nLeiter Haustechnik\nLogistik Becker GmbH\nTelefon 0000 12345\n\n\
+Am 27.11.2026 um 09:14 schrieb Kai Muster <kai@mail42.example>:\n\
+> Hallo Markus,\n>\n> wir würden die jährliche Wartung gern im Dezember machen. Passt euch der kommende Dienstag?\n>\n\
+> Viele Grüße\n> Kai\n>\n> Markus Becker schrieb am 25.11.2026 um 16:02 Uhr:\n\
+>> Hallo Kai,\n>>\n>> wann steht bei uns die nächste Wartung der Alarmanlage an?\n>>\n>> Gruß\n>> Markus\n",
             ),
         },
         DemoMail {
@@ -222,6 +225,19 @@ Freundliche Grüße\nSteuerbüro Lindner",
             body: Body::Text("Hallo Frau Schmidt,\nwie wäre Donnerstag um 14 Uhr?\nViele Grüße\nKai Muster"),
         },
         DemoMail {
+            folder: FolderRole::Sent,
+            from: ME,
+            to: "Jonas Weber <j.weber@weber-elektro.example>",
+            subject: "Angebot Zutrittskontrolle Bürogebäude",
+            minutes_ago: 60 * 24 * 2,
+            seen: true,
+            flagged: false,
+            answered: false,
+            keywords: &[],
+            extra_headers: "",
+            body: Body::Text("Hallo Herr Weber,\nanbei wie besprochen unser Angebot für die Zutrittskontrolle. Passt Ihnen der Zeitplan?\nViele Grüße\nKai Muster"),
+        },
+        DemoMail {
             folder: FolderRole::Drafts,
             from: ME,
             to: "Anna Schmidt <anna.schmidt@bau-schmidt.example>",
@@ -278,7 +294,19 @@ fn build_raw(m: &DemoMail, ts: i64, n: usize) -> Vec<u8> {
             "Content-Type: multipart/mixed; boundary=\"b1\"\r\n\r\n--b1\r\nContent-Type: text/plain; charset=utf-8\r\n\
 Content-Transfer-Encoding: 8bit\r\n\r\n{}\r\n--b1\r\nContent-Type: application/pdf; name=\"{name}\"\r\n\
 Content-Disposition: attachment; filename=\"{name}\"\r\nContent-Transfer-Encoding: base64\r\n\r\n\
-JVBERi0xLjQKJcK1wrYKMSAwIG9iago8PC9UeXBlL0NhdGFsb2c+PgplbmRvYmoKdHJhaWxlcgo8PC9Sb290IDEgMCBSPj4KJSVFT0YK\r\n--b1--\r\n",
+JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2Jq\r\n\
+CjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2Jq\r\n\
+CjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUg\r\n\
+ODQyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4g\r\n\
+Pj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAxNjEgPj4Kc3RyZWFtCkJUIC9GMSAyMiBU\r\n\
+ZiA2MCA3NjAgVGQgKFJlY2hudW5nKSBUaiAwIC0zNCBUZCAvRjEgMTIgVGYgKEJlaXNwaWVsIGF1\r\n\
+cyBkZW0gRGVtby1Qb3N0ZmFjaCB2b24gTWFpbDQyKSBUaiAwIC0yMiBUZCAoQmV0cmFnOiAxLjI4\r\n\
+NCw2MCBFVVIsIHphaGxiYXIgaW4gMTQgVGFnZW4pIFRqIEVUCmVuZHN0cmVhbQplbmRvYmoKNSAw\r\n\
+IG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2Eg\r\n\
+Pj4KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBu\r\n\
+IAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMTUgMDAwMDAgbiAKMDAwMDAwMDI0MSAwMDAw\r\n\
+MCBuIAowMDAwMDAwNDUzIDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNiAvUm9vdCAxIDAgUiA+\r\n\
+PgpzdGFydHhyZWYKNTIzCiUlRU9GCg==\r\n--b1--\r\n",
             crlf(t)
         ),
         Body::WithInvite(t) => {
@@ -288,7 +316,9 @@ JVBERi0xLjQKJcK1wrYKMSAwIG9iago8PC9UeXBlL0NhdGFsb2c+PgplbmRvYmoKdHJhaWxlcgo8PC9S
                 "Content-Type: multipart/mixed; boundary=\"b2\"\r\n\r\n--b2\r\nContent-Type: text/plain; charset=utf-8\r\n\
 Content-Transfer-Encoding: 8bit\r\n\r\n{}\r\n--b2\r\nContent-Type: text/calendar; method=REQUEST; charset=utf-8\r\n\r\n\
 BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Mail42//Demo//DE\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:demo-kita@mail42.example\r\n\
-DTSTART:{dt}T090000Z\r\nDTEND:{dt}T103000Z\r\nSUMMARY:Baubesprechung Neubau Kita\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n--b2--\r\n",
+DTSTART:{dt}T090000Z\r\nDTEND:{dt}T103000Z\r\nSUMMARY:Baubesprechung Neubau Kita\r\nLOCATION:Baubüro Kita Nord\\, Parkweg 2\r\n\
+ORGANIZER;CN=Thomas Weber:mailto:t.weber@stadtwerke-nord.example\r\n\
+ATTENDEE;CN=Kai Muster;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:kai@mail42.example\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n--b2--\r\n",
                 crlf(t)
             )
         }
@@ -344,15 +374,26 @@ pub(crate) fn create(store: &Store) -> Result<i64> {
     ];
     let mut ids = std::collections::HashMap::new();
     for (role, path, name) in folders {
-        ids.insert(role, store.upsert_folder(account_id, path, name, role, 0)?);
+        ids.insert(
+            role,
+            store.upsert_folder(account_id, path, name, role, 0, "/")?,
+        );
     }
-    store.upsert_folder(account_id, "Projekte", "Projekte", FolderRole::Other, 0)?;
     store.upsert_folder(
+        account_id,
+        "Projekte",
+        "Projekte",
+        FolderRole::Other,
+        0,
+        "/",
+    )?;
+    let kita = store.upsert_folder(
         account_id,
         "Projekte/Kita Nord",
         "Kita Nord",
         FolderRole::Other,
         1,
+        "/",
     )?;
 
     let now = chrono::Utc::now().timestamp();
@@ -371,6 +412,51 @@ pub(crate) fn create(store: &Store) -> Result<i64> {
                 flagged: m.flagged,
                 answered: m.answered,
                 keywords: &keywords,
+                raw: Some(&raw),
+            },
+        )?;
+    }
+    // Zwei ältere Mails liegen schon im Projektordner. Daran lernt „Mails in Ordner sortieren“,
+    // wohin neue Mails desselben Absenders gehören.
+    let filed = [
+        (
+            "Baubeginn Kita Nord",
+            "Hallo Kai,\n\nder Baubeginn ist bestätigt.\n\nGruß\nThomas",
+            60 * 24 * 12,
+        ),
+        (
+            "Pläne Kita Nord, Stand November",
+            "Hallo Kai,\n\nanbei der aktuelle Stand der Pläne.\n\nGruß\nThomas",
+            60 * 24 * 6,
+        ),
+    ];
+    for (n, (subject, text, minutes_ago)) in filed.into_iter().enumerate() {
+        let m = DemoMail {
+            folder: FolderRole::Other,
+            from: "Thomas Weber <t.weber@stadtwerke-nord.example>",
+            to: ME,
+            subject,
+            minutes_ago,
+            seen: true,
+            flagged: false,
+            answered: false,
+            keywords: &[],
+            extra_headers: "",
+            body: Body::Text(text),
+        };
+        let ts = now - m.minutes_ago * 60;
+        let raw = build_raw(&m, ts, 900 + n);
+        let parsed = mime::summarize(&raw, ts);
+        store.insert_message(
+            account_id,
+            kita,
+            &NewMessage {
+                uid: (n + 1) as u32,
+                parsed: &parsed,
+                seen: true,
+                flagged: false,
+                answered: false,
+                keywords: &[],
                 raw: Some(&raw),
             },
         )?;

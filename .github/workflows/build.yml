@@ -3,9 +3,20 @@ name: Build
 # Baut und prüft bei jedem Push:
 #  1. den gemeinsamen Kern (Rust) samt Tests und der erzeugten C#-Brücke (Linux),
 #  2. die Windows-App (WinUI 3) und legt sie als ZIP zum Herunterladen ab.
+# Nur einmal pro Änderung bauen (spart Build-Minuten): bei Pull Requests und auf main.
 on:
   push:
+    branches: [main]
   pull_request:
+    # Die Mac-App hat ihren eigenen Ablauf (mac.yml); Änderungen nur dort brauchen keinen Windows-Build.
+    paths-ignore:
+      - 'apps/macos/**'
+      - '.github/workflows/mac.yml'
+      - 'docs/MAC.md'
+      # Ebenso die Android-App (android.yml).
+      - 'apps/android/**'
+      - '.github/workflows/android.yml'
+      - 'docs/ANDROID.md'
   workflow_dispatch:
 
 concurrency:
@@ -56,6 +67,8 @@ jobs:
   windows:
     name: Windows-App
     runs-on: windows-latest
+    permissions:
+      contents: write # für die Testversion als Release
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -64,6 +77,13 @@ jobs:
         with:
           dotnet-version: "8.0.x"
       - name: Kern bauen (Release)
+        # Der öffentliche Schlüssel für Updates (kein Geheimnis) kommt aus den Einstellungen des Repos.
+        # Ohne ihn baut Mail42 trotzdem, sucht dann aber nicht nach Updates.
+        env:
+          MAIL42_UPDATE_KEY: ${{ vars.MAIL42_UPDATE_KEY }}
+          MAIL42_GOOGLE_CLIENT_ID: ${{ secrets.MAIL42_GOOGLE_CLIENT_ID }}
+          MAIL42_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIL42_GOOGLE_CLIENT_SECRET }}
+          MAIL42_MICROSOFT_CLIENT_ID: ${{ secrets.MAIL42_MICROSOFT_CLIENT_ID }}
         run: cargo build -p mail42-core --release
       - name: Tests des Kerns unter Windows
         run: cargo test -p mail42-core
@@ -74,6 +94,7 @@ jobs:
           dotnet publish apps/windows/Mail42.App/Mail42.App.csproj
           -c Release -r win-x64 -p:Platform=x64 --self-contained
           -p:Mail42NativeDir=${{ github.workspace }}\target\release
+          -p:Version=0.1.${{ github.run_number }}
           -o publish\Mail42
       - name: Prüfen, dass alles drin ist
         shell: pwsh
@@ -102,3 +123,129 @@ jobs:
           name: Mail42-Windows-x64
           path: publish/Mail42
           retention-days: 30
+      - name: Installationsprogramm bauen (eine Datei)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          if (-not (Test-Path $iscc)) { Write-Error "Inno Setup fehlt"; exit 1 }
+          $version = "0.1.${{ github.run_number }}"
+          & $iscc "/DSourceDir=$PWD\publish\Mail42" "/DAppVersion=$version" "/O$PWD\publish\installer" apps\windows\installer\Mail42.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "Größe: {0:N0} MB" -f ((Get-Item publish\installer\Mail42-Setup.exe).Length / 1MB)
+      - name: Lässt sich Mail42 damit installieren und starten?
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP "m42-install"
+          $setup = Start-Process -FilePath "publish\installer\Mail42-Setup.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=`"$target`"" -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { Write-Error "Installation meldet Fehler $($setup.ExitCode)"; exit 1 }
+          foreach ($f in @("Mail42.exe", "mail42_core.dll", "Assets\Mail42.ico", "unins000.exe")) {
+            if (-not (Test-Path (Join-Path $target $f))) { Write-Error "$f fehlt nach der Installation"; exit 1 }
+          }
+          $p = Start-Process -FilePath (Join-Path $target "Mail42.exe") -ArgumentList "--data-dir=$(Join-Path $env:RUNNER_TEMP 'm42-install-data')", "--no-intro" -PassThru
+          Start-Sleep -Seconds 10
+          if ($p.HasExited) { Write-Error "Die installierte App hat sich sofort beendet (Exitcode $($p.ExitCode))"; exit 1 }
+          Stop-Process -Id $p.Id -Force
+          Write-Host "Installiert und gestartet."
+      - name: Installationsprogramm als Download ablegen
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mail42-Setup
+          path: publish/installer/Mail42-Setup.exe
+          retention-days: 30
+          compression-level: 0
+      - name: Klicktests der Grundfunktionen
+        # Bedient die App wie ein Mensch: öffnen, antworten, löschen, verschieben, Doppelklick, Anhang.
+        # Schlägt einer fehl, wird der Build rot. Die Downloads oben sind dann trotzdem schon abgelegt.
+        shell: powershell
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host "Auflösung: $_" }
+          & apps\windows\tests\klicktest.ps1 -Exe publish\Mail42\Mail42.exe -ShotDir screenshots
+          exit $LASTEXITCODE
+      - name: Geprüfte Testversion als Release ablegen
+        # Nicht aus Pull Requests, die auf einem anderen Zweig aufbauen (z. B. die Mac-App): Deren Stand
+        # kann älter sein und würde die Testversion sonst überschreiben.
+        if: github.event_name != 'pull_request' || github.base_ref == 'main'
+        # Nur wenn alle Klicktests bestanden sind. Der Link bleibt immer derselbe und führt direkt
+        # zur Installationsdatei: .../releases/download/testversion/Mail42-Setup.exe
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $sha = "${{ github.event.pull_request.head.sha || github.sha }}"
+          $title = "Mail42 Testversion 0.1.${{ github.run_number }}"
+          $notes = "Automatisch gebaute Testversion aus $($sha.Substring(0, 7)). Alle Klicktests bestanden."
+          gh release view testversion --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create testversion --repo "${{ github.repository }}" --target $sha --prerelease --title $title --notes $notes
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            gh release edit testversion --repo "${{ github.repository }}" --title $title --notes $notes
+          }
+          gh release upload testversion publish\installer\Mail42-Setup.exe --repo "${{ github.repository }}" --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Das kleine Werkzeug für die Firma: Doppelklick erzeugt den Schlüssel für sichere Updates,
+          # mit Angaben gibt es Versionen frei (siehe docs/UPDATES.md).
+          cargo build -p mail42-freigabe --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item target\release\mail42-freigabe.exe publish\Mail42-Schluessel.exe
+          gh release upload testversion publish\Mail42-Schluessel.exe --repo "${{ github.repository }}" --clobber
+          exit $LASTEXITCODE
+      - name: Bildschirmfotos der App
+        # Damit das Aussehen bei jeder Änderung geprüft werden kann. Darf den Build nicht aufhalten.
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host "Auflösung: $_" }
+          New-Item -ItemType Directory -Force screenshots | Out-Null
+          function Shot([string]$name, [string[]]$options, [int]$wait = 9) {
+            $dir = Join-Path $env:RUNNER_TEMP "m42-$name"
+            $all = @("--data-dir=$dir", "--demo", "--maximized") + $options
+            $p = Start-Process -FilePath "publish\Mail42\Mail42.exe" -ArgumentList $all -PassThru
+            Start-Sleep -Seconds $wait
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save((Join-Path (Resolve-Path screenshots) "$name.png"))
+            $g.Dispose(); $bmp.Dispose()
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+            Start-Sleep -Seconds 1
+            Get-Content (Join-Path $dir "mail42.log") -ErrorAction SilentlyContinue
+          }
+          Shot "home-hell" @("--view=home", "--theme=light", "--no-intro")
+          Shot "home-dunkel" @("--view=home", "--theme=dark", "--no-intro")
+          Shot "mail-hell" @("--view=message", "--theme=light", "--no-intro")
+          Shot "mail-dunkel" @("--view=message", "--theme=dark", "--no-intro")
+          Shot "auswahl" @("--view=selection", "--theme=light", "--no-intro") 11
+          Shot "schreiben" @("--view=compose", "--theme=light", "--no-intro")
+          Shot "kacheln" @("--view=widgets", "--theme=light", "--no-intro")
+          Shot "drucken" @("--view=print", "--theme=light", "--no-intro") 14
+          Shot "signatur" @("--view=signature", "--theme=light", "--no-intro")
+          Shot "fenster" @("--view=window", "--theme=light", "--no-intro") 12
+          Shot "pdf" @("--view=pdf", "--theme=light", "--no-intro") 14
+          Shot "sortieren" @("--view=sort", "--theme=light", "--no-intro")
+          Shot "einstellungen" @("--view=settings", "--theme=light", "--no-intro")
+          Shot "intro" @("--view=intro", "--theme=light", "--animations") 10
+          Shot "spiel-demo" @("--view=game", "--theme=light", "--no-intro", "--animations") 7
+          Shot "big-thought" @("--view=bigthought", "--theme=light", "--no-intro", "--animations") 9
+          Shot "bildbetrachter" @("--view=pictures", "--theme=light", "--no-intro") 9
+          # Die Bilder zusätzlich ins Protokoll schreiben (für die automatische Sichtprüfung).
+          foreach ($f in Get-ChildItem screenshots -Filter *.png) {
+            $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName))
+            Write-Host "M42SHOT-BEGIN $($f.Name)"
+            for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Host ("M42SHOT " + $b64.Substring($i, [Math]::Min(4000, $b64.Length - $i))) }
+            Write-Host "M42SHOT-END $($f.Name)"
+          }
+      - name: Bildschirmfotos ablegen
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bildschirmfotos
+          path: screenshots
+          retention-days: 7

@@ -82,6 +82,7 @@ WAIT=8 shot spiel --es view game
 WAIT=8 shot spiel-boss --es view spiel-boss
 WAIT=8 shot spiel-wahnsinn --es view spiel-wahnsinn
 WAIT=6 shot bigthought --es view bigthought
+WAIT=8 shot widgets --es view widgets --es theme dark
 # Zuletzt: das Intro mitten im Rollen der Ziffern
 shot angeheftet --es view angeheftet --es theme light
 WAIT=7 shot verlauf --es view verlauf --es theme light

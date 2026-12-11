@@ -14,6 +14,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.slideInHorizontally
@@ -75,17 +78,37 @@ class MainActivity : ComponentActivity() {
         )
         handleMailto(intent)
         handleSpeak(intent)
+        handleWidget(intent)
         Mail42App.scheduleBackgroundSync(applicationContext)
         if (Build.VERSION.SDK_INT >= 33 && !intent.getBooleanExtra("demo", false)) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
         setContent { Root(model, this) }
+        // Erst zeichnen, wenn die erste Seite feststeht: Sonst blitzt kurz eine leere Fläche auf, bevor die
+        // (oft helle) Startseite kommt (Kai, 11.12.2026). Höchstens 3 s, damit nichts hängen bleibt.
+        val since = android.os.SystemClock.uptimeMillis()
+        val content = findViewById<android.view.View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (model.screen == null && android.os.SystemClock.uptimeMillis() - since < 3000) return false
+                content.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleMailto(intent)
         handleSpeak(intent)
+        handleWidget(intent)
+    }
+
+    /** Ein Tipp auf ein Widget: Mail, Neue Mail, Kalender, Big Thought. */
+    private fun handleWidget(intent: Intent?) {
+        val action = intent?.getStringExtra("widget") ?: return
+        intent.removeExtra("widget")
+        model.widgetAction(action)
     }
 
     /** „Vorlesen“ aus dem Morgenbriefing. */
@@ -145,6 +168,8 @@ private fun Root(model: AppModel, activity: MainActivity) {
         val blackTop = (screen is Screen.Mail && !model.selecting) || screen is Screen.Calendar
         bars.isAppearanceLightStatusBars = !screenDark && !blackTop
         bars.isAppearanceLightNavigationBars = !screenDark
+        // Fenstergrund wie die Seite, damit beim Wechsel nie ein dunkler Rand durchscheint.
+        if (screen != null && screen !is Screen.Intro) activity.window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(palette.background.toArgb()))
     }
 
     BackHandler(enabled = model.canGoBack) {
@@ -181,6 +206,8 @@ private fun Root(model: AppModel, activity: MainActivity) {
                     val opening = targetState is Screen.Reader && initialState is Screen.Mail
                     val closing = targetState is Screen.Mail && initialState is Screen.Reader
                     when {
+                        // Der allererste Bildschirm erscheint sofort, ohne Überblenden aus dem Leeren.
+                        initialState == null -> EnterTransition.None togetherWith ExitTransition.None
                         opening -> (slideInHorizontally(Motion.spec()) { it / 3 } + fadeIn(Motion.spec())) togetherWith
                             (slideOutHorizontally(Motion.spec()) { -it / 8 } + fadeOut(Motion.spec()))
                         closing -> (slideInHorizontally(Motion.spec()) { -it / 8 } + fadeIn(Motion.spec())) togetherWith
@@ -210,6 +237,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
                     Screen.Game -> GameScreen(demo = model.options.view, intro = model.gameSnapshot, onIntroDone = { model.gameSnapshot = null }, onClose = { model.back() })
                     Screen.Calendar -> CalendarScreen(model)
                     Screen.BigThought -> BigThoughtScreen(model)
+                    Screen.WidgetPreview -> WidgetPreviewScreen()
                     Screen.Attachments -> AttachmentsScreen(model)
                     is Screen.Event -> EventScreen(model, current.draft, current.hintMessage)
                     is Screen.Cleanup -> CleanupScreen(model, current.from, current.to)

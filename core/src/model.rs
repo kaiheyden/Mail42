@@ -811,8 +811,10 @@ pub struct WidgetSummary {
     pub unread: u32,
     /// Die neuesten ungelesenen Mails (höchstens vier).
     pub mails: Vec<HomeCard>,
-    /// Die nächsten Termine (höchstens drei).
+    /// Die nächsten Termine (höchstens fünf).
     pub events: Vec<WidgetEvent>,
+    /// „Freitag, 11. Dezember“
+    pub today: String,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -822,6 +824,11 @@ pub struct WidgetEvent {
     /// „10:00“ oder „ganztägig“
     pub time: String,
     pub title: String,
+    /// Farbe des Kalenders als `#RRGGBB`.
+    pub color: String,
+    pub location: String,
+    /// Ende „11:30“, leer bei ganztägigen Terminen.
+    pub end: String,
 }
 
 /// Ein Tag in der Liste „Als Nächstes“.

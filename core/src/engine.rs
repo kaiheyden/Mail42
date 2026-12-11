@@ -1046,8 +1046,11 @@ impl MailEngine {
             .into_iter()
             .flat_map(|d| d.events.into_iter().map(move |e| (d.title.clone(), e)))
             .filter(|(_, e)| e.end > ts)
-            .take(3)
+            .take(5)
             .map(|(day, e)| WidgetEvent {
+                color: e.color.clone(),
+                location: e.location.clone(),
+                end: if e.all_day { String::new() } else { e.time_label.split(['–', '-']).nth(1).unwrap_or("").trim().to_string() },
                 day,
                 time: if e.all_day {
                     "ganztägig".into()
@@ -1062,10 +1065,20 @@ impl MailEngine {
                 title: e.title,
             })
             .collect();
+        use chrono::Datelike as _;
+        let today = format!(
+            "{}, {}. {}",
+            ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+                [now.weekday().num_days_from_monday() as usize],
+            now.day(),
+            ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
+                [now.month0() as usize]
+        );
         WidgetSummary {
             unread,
             mails,
             events,
+            today,
         }
     }
 
@@ -3526,6 +3539,58 @@ impl MailEngine {
         self.send_cancellation(gone)
     }
 
+    /// Die Tage eines Termins zum Auswählen beim Löschen: jedes Vorkommen einer Serie, jeder Tag eines
+    /// ganztägigen Termins über mehrere Tage. Ein gewöhnlicher Termin gibt nur sich selbst zurück.
+    pub fn series_days(&self, event_id: i64) -> Result<Vec<CalendarEvent>> {
+        crate::calendar::series_days(&self.store(), event_id, Local::now().date_naive())
+    }
+
+    /// Löscht nur die gewählten Tage (je `id` und `start` aus [`MailEngine::series_days`]); der Rest bleibt.
+    /// Sind alle gewählt, verschwindet der ganze Termin. Teilnehmer bekommen jeweils die Absage.
+    pub fn delete_series_days(&self, event_id: i64, picked: Vec<CalendarEvent>) -> Result<SendOutcome> {
+        use crate::calendar as cal;
+        let all = self.series_days(event_id)?;
+        let chosen: Vec<&CalendarEvent> = all
+            .iter()
+            .filter(|d| picked.iter().any(|p| p.id == d.id && p.start == d.start))
+            .collect();
+        if chosen.is_empty() {
+            return Err(Mail42Error::InvalidInput("Kein Tag gewählt.".into()));
+        }
+        let master = cal::root_id(&self.store(), event_id)?;
+        let series = {
+            let s = self.store();
+            !cal::get(&s, master)?.ev.rrule.is_empty()
+        };
+        if chosen.len() == all.len() || all.len() <= 1 {
+            return self.delete_event_and_cancel(master);
+        }
+        if !series {
+            // Mehrtägiger ganztägiger Termin: kürzen oder in Stücke teilen.
+            let drafts = {
+                let s = self.store();
+                let starts: Vec<i64> = chosen.iter().map(|d| d.start).collect();
+                cal::drop_days(&s, master, &starts, &s.own_addresses()?)?
+            };
+            let mut last = None;
+            for d in drafts {
+                last = Some(self.save_event_and_invite(d)?);
+            }
+            return Ok(last.map(|mut o| {
+                o.message = gone_label(chosen.len());
+                o
+            }).unwrap_or(SendOutcome { message: gone_label(chosen.len()), warning: String::new() }));
+        }
+        let mut warnings = vec![];
+        for d in &chosen {
+            let o = self.delete_occurrence_and_cancel(d.id, d.start)?;
+            if !o.warning.is_empty() && !warnings.contains(&o.warning) {
+                warnings.push(o.warning);
+            }
+        }
+        Ok(SendOutcome { message: gone_label(chosen.len()), warning: warnings.join(" ") })
+    }
+
     /// Löscht einen einzelnen Termin einer Serie; die Serie selbst bleibt. Hat man selbst dazu eingeladen,
     /// bekommen die Teilnehmer eine Absage nur für diesen einen Termin.
     /// `event_id` ist die Serie (oder ein schon einzeln geänderter Termin), `start` der Beginn des Termins.
@@ -3545,6 +3610,10 @@ impl MailEngine {
         cal::delete_occurrence(&self.store(), event_id, start)?;
         self.send_cancellation(gone)
     }
+}
+
+fn gone_label(n: usize) -> String {
+    if n == 1 { "1 Termin gelöscht".into() } else { format!("{n} Termine gelöscht") }
 }
 
 impl MailEngine {

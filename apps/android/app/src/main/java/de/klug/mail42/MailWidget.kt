@@ -23,6 +23,7 @@ import de.klug.mail42.core.WidgetSummary
  */
 class MailWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = Widgets.later(this, context)
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: android.os.Bundle) = Widgets.later(this, context)
 
     companion object {
         /** Alle Widgets neu zeichnen. Nicht auf dem Hauptfaden aufrufen (fragt den Kern). */
@@ -38,6 +39,7 @@ class MailWidget : AppWidgetProvider() {
 
 class AgendaWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = Widgets.later(this, context)
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: android.os.Bundle) = Widgets.later(this, context)
 }
 
 class CountWidget : AppWidgetProvider() {
@@ -46,6 +48,7 @@ class CountWidget : AppWidgetProvider() {
 
 class BigThoughtWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = Widgets.later(this, context)
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: android.os.Bundle) = Widgets.later(this, context)
 }
 
 object Widgets {
@@ -65,7 +68,10 @@ object Widgets {
         val agenda = ids(AgendaWidget::class.java)
         val count = ids(CountWidget::class.java)
         val bt = ids(BigThoughtWidget::class.java)
-        if (bt.isNotEmpty()) manager.updateAppWidget(bt, bigThought(context))
+        // Größe in dp (hochkant zählt die größte Höhe und die kleinste Breite).
+        fun height(id: Int) = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+        fun width(id: Int) = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+        for (id in bt) manager.updateAppWidget(id, bigThought(context, width(id).let { it == 0 || it >= 220 }))
         if (inbox.isEmpty() && agenda.isEmpty() && count.isEmpty()) return
         val summary = try {
             Core.open(context).widgetSummary()
@@ -73,8 +79,9 @@ object Widgets {
             Core.log("Widget: $e")
             return
         }
-        if (inbox.isNotEmpty()) manager.updateAppWidget(inbox, inbox(context, summary))
-        if (agenda.isNotEmpty()) manager.updateAppWidget(agenda, agenda(context, summary))
+        // So viele Zeilen, wie ganz hineinpassen: nie eine abgeschnittene Zeile am unteren Rand.
+        for (id in inbox) manager.updateAppWidget(id, inbox(context, summary, height(id).let { if (it == 0) 4 else ((it - 120) / 48).coerceIn(1, 4) }))
+        for (id in agenda) manager.updateAppWidget(id, agenda(context, summary, height(id).let { if (it == 0) 4 else ((it - 92) / 48).coerceIn(1, 5) }))
         if (count.isNotEmpty()) manager.updateAppWidget(count, count(context, summary))
     }
 
@@ -99,11 +106,11 @@ object Widgets {
         listOf(R.id.mail3, R.id.mail3_from, R.id.mail3_text, R.id.mail3_time),
     )
 
-    fun inbox(context: Context, s: WidgetSummary): RemoteViews {
+    fun inbox(context: Context, s: WidgetSummary, rows: Int = 3): RemoteViews {
         val v = RemoteViews(context.packageName, R.layout.widget_mail42)
         v.setTextViewText(R.id.unread, s.unread.toString())
         MAILS.forEachIndexed { i, (row, from, text, time) ->
-            val m = s.mails.getOrNull(i)
+            val m = if (i < rows) s.mails.getOrNull(i) else null
             v.setViewVisibility(row, if (m == null) View.GONE else View.VISIBLE)
             if (m != null) {
                 v.setTextViewText(from, m.sender)
@@ -113,7 +120,8 @@ object Widgets {
             }
         }
         v.setViewVisibility(R.id.empty, if (s.mails.isEmpty()) View.VISIBLE else View.GONE)
-        val next = s.events.firstOrNull()
+        // Der nächste Termin nur, wenn unten noch Platz ist (oder gar keine Mail wartet).
+        val next = s.events.firstOrNull()?.takeIf { s.mails.size < rows || rows >= 3 }
         v.setViewVisibility(R.id.next, if (next == null) View.GONE else View.VISIBLE)
         if (next != null) {
             v.setTextViewText(R.id.next_when, whenText(next))
@@ -135,11 +143,11 @@ object Widgets {
         listOf(R.id.ev4, R.id.ev4_bar, R.id.ev4_start, R.id.ev4_end, R.id.ev4_title, R.id.ev4_sub),
     )
 
-    fun agenda(context: Context, s: WidgetSummary): RemoteViews {
+    fun agenda(context: Context, s: WidgetSummary, rows: Int = 4): RemoteViews {
         val v = RemoteViews(context.packageName, R.layout.widget_agenda)
         v.setTextViewText(R.id.today, s.today)
         EVENTS.forEachIndexed { i, ids ->
-            val e = s.events.getOrNull(i)
+            val e = if (i < rows) s.events.getOrNull(i) else null
             v.setViewVisibility(ids[0], if (e == null) View.GONE else View.VISIBLE)
             if (e != null) {
                 v.setInt(ids[1], "setColorFilter", color(e.color))
@@ -168,8 +176,11 @@ object Widgets {
         return v
     }
 
-    fun bigThought(context: Context): RemoteViews {
+    fun bigThought(context: Context, wide: Boolean = true): RemoteViews {
         val v = RemoteViews(context.packageName, R.layout.widget_bigthought)
+        // Schmal: nur Funke und Schriftzug, ohne Knopf für Neue Mail.
+        v.setViewVisibility(R.id.compose, if (wide) View.VISIBLE else View.GONE)
+        if (!wide) v.setTextViewText(R.id.bt_title, "BIG\nTHOUGHT")
         v.setOnClickPendingIntent(R.id.widget_root, open(context, 140, "bigthought"))
         v.setOnClickPendingIntent(R.id.compose, open(context, 141, "compose"))
         return v

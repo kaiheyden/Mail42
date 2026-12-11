@@ -352,7 +352,7 @@ fun SettingsScreen(model: AppModel) {
             }
             if (pro && s.aiEnabled) Section("Stimme von Big Thought", "Vorlesen und Gespräch", androidx.compose.material.icons.Icons.Outlined.RecordVoiceOver) { VoiceSetupRows(model) }
             Section("Kalender", "Google, iCloud, eigener Server, Abos per Link", androidx.compose.material.icons.Icons.Outlined.Event) { CalendarSourcesRows(model) }
-            if (pro) Section("Anmeldung über Microsoft und Google", "Für Konten mit moderner Anmeldung", androidx.compose.material.icons.Icons.Outlined.Key) { OAuthSetupRows(model) }
+            if (pro) Section("Anmeldung über Microsoft und Google", "Eigene Kennung, meist nicht nötig", androidx.compose.material.icons.Icons.Outlined.Key) { OAuthSetupRows(model) }
             Section("Über Mail42", "Version, Fehler melden", androidx.compose.material.icons.Icons.Outlined.Info) {
                 val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
                 RowLine()
@@ -428,7 +428,7 @@ fun AddAccountScreen(model: AppModel) {
     // Adresse. So geht es auch mit eigener Domain bei Google Workspace oder Microsoft 365.
     var providers by remember { mutableStateOf<List<de.klug.mail42.core.OAuthProvider>>(emptyList()) }
     LaunchedEffect(Unit) {
-        providers = Core.call { e -> e.oauthSetups().filter { it.clientId.isNotBlank() }.map { it.provider } }.getOrDefault(emptyList())
+        providers = Core.call { e -> e.oauthSetups().filter { it.clientId.isNotBlank() || it.builtIn }.map { it.provider } }.getOrDefault(emptyList())
     }
     // Die Anmeldung wartet im Modell weiter, auch während der Browser vorne ist (kein Abbruch beim Verlassen).
     val waiting = model.oauthWaiting
@@ -539,7 +539,7 @@ private fun OAuthSetupRows(model: AppModel) {
     var setups by remember { mutableStateOf<List<de.klug.mail42.core.OAuthSetup>>(emptyList()) }
     LaunchedEffect(Unit) { setups = Core.call { it.oauthSetups() }.getOrDefault(emptyList()) }
     Column(Modifier.padding(16.dp)) {
-        T("Für Postfächer bei Microsoft 365 und Google: Anmeldung im Browser statt Passwort. Die Kennung von Mail42 ist schon eingebaut; hier nur etwas eintragen, wenn ihr eine eigene nutzen wollt.", size = 12.5f, color = p.text3, modifier = Modifier.padding(bottom = 8.dp))
+        T("Die Anmeldung über Google und Microsoft funktioniert ohne Eintrag, Mail42 bringt seine Kennung mit. Nur nötig, wenn deine Firma eine eigene Google- oder Microsoft-Kennung vorgibt. Normalerweise leer lassen.", size = 12.5f, color = p.text3, modifier = Modifier.padding(bottom = 8.dp))
         for (s in setups) {
             var id by remember(s.provider) { mutableStateOf(s.clientId) }
             var secret by remember(s.provider) { mutableStateOf(s.clientSecret) }
@@ -550,22 +550,23 @@ private fun OAuthSetupRows(model: AppModel) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)) {
                 // Immer sichtbar, damit klar ist, wie die Eingabe übernommen wird (Kai).
                 Pill("Speichern", filled = changed) {
-                    if (!changed) { model.toast(if (s.clientId.isEmpty()) "Erst die Client-ID eintragen" else "${s.name}: schon gespeichert"); return@Pill }
+                    if (!changed) { model.toast(if (s.clientId.isEmpty()) (if (s.builtIn) "${s.name}: die eingebaute Kennung ist aktiv" else "Erst die Client-ID eintragen") else "${s.name}: schon gespeichert"); return@Pill }
                     scope.launch {
                         Core.call { it.setOauthSetup(s.provider, id, secret) }
                             .onSuccess {
                                 setups = Core.call { it.oauthSetups() }.getOrDefault(setups)
-                                model.toast(if (id.isEmpty()) "${s.name}: Anmeldung abgeschaltet" else "Gespeichert. „Mit ${s.name} anmelden“ steht jetzt beim Konto hinzufügen")
+                                model.toast(if (id.isEmpty()) (if (s.builtIn) "${s.name}: wieder die eingebaute Kennung" else "${s.name}: Anmeldung abgeschaltet") else "Gespeichert. „Mit ${s.name} anmelden“ steht jetzt beim Konto hinzufügen")
                             }
                             .onFailure { model.toast(it.message ?: "Speichern ging nicht") }
                     }
                 }
                 val status = when {
                     changed -> "Noch nicht gespeichert"
-                    s.clientId.isNotEmpty() -> "✓ Eingerichtet"
+                    s.clientId.isNotEmpty() -> "✓ Eigene Kennung"
+                    s.builtIn -> "Eingebaute Kennung aktiv"
                     else -> "Nicht eingerichtet"
                 }
-                T(status, size = 12.5f, color = if (!changed && s.clientId.isNotEmpty()) Color(0xFF34C759) else p.text3, modifier = Modifier.padding(start = 12.dp))
+                T(status, size = 12.5f, color = if (!changed && (s.clientId.isNotEmpty() || s.builtIn)) Color(0xFF34C759) else p.text3, modifier = Modifier.padding(start = 12.dp))
             }
         }
     }

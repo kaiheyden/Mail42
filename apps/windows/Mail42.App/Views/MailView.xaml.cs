@@ -22,6 +22,7 @@ public sealed partial class MailView : UserControl
     private string? _search;
     // Ein Postfach öffnet immer auf „Alle“ (Kai, 2026-12-05), nie auf einem gemerkten Filter.
     private string _filter = "everything";
+    private bool _everythingPaused;
     private List<MessageItem> _all = new();
     private List<MessageItem> _items = new();
     private string _sort = "newest";
@@ -219,7 +220,17 @@ public sealed partial class MailView : UserControl
     {
         // Fokus-Posteingang: Der Kern kennzeichnet Newsletter und Werbung, sie liegen unter „Sonstige“.
         var other = _all.Count(i => i.Row.bulk);
-        if (_filter is "other" or "everything" && other == 0) _filter = "all";
+        if (_filter is "other" or "everything" && other == 0)
+        {
+            // Ohne Newsletter gibt es nur „Alle“. Kommen wieder welche dazu (z. B. nach „Rückgängig“), gilt wieder „Alle“ statt „Fokus“.
+            _everythingPaused = _filter == "everything";
+            _filter = "all";
+        }
+        else if (_everythingPaused && other > 0)
+        {
+            if (_filter == "all") _filter = "everything";
+            _everythingPaused = false;
+        }
         ChipEverything.Visibility = Ui.Visible(other > 0);
         ChipOther.Visibility = Ui.Visible(other > 0);
         ChipOther.Content = other > 0 ? $"Sonstige {other}" : "Sonstige";
@@ -619,6 +630,7 @@ public sealed partial class MailView : UserControl
     {
         if (sender is not Button { Tag: string filter } || filter == _filter) return;
         _filter = filter;
+        _everythingPaused = false;
         UpdateChips();
         ShowItems(Selected.Select(i => i.Id).ToHashSet());
     }

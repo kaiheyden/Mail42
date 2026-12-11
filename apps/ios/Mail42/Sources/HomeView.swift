@@ -323,6 +323,8 @@ struct HomeTileView: View {
             if large || widget.kind == "news" { OrangeHalo(phase: widget.kind == "news" ? 0.5 : 0) }
             if widget.kind == "news" {
                 NewsTile(widget: widget)
+            } else if widget.kind == "calendar" {
+                CalendarTile(large: large, editing: editing)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     Caps(widget.title)
@@ -370,6 +372,7 @@ struct HomeTileView: View {
         .contentShape(Rectangle())
         .onTapGesture {
             if editing { return }
+            if widget.kind == "calendar" { model.openCalendar(); return }
             if !widget.mailboxKey.isEmpty { model.openMailbox(widget.mailboxKey) }
         }
     }
@@ -507,5 +510,75 @@ struct WelcomeView: View {
         .padding(28)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(p.background.ignoresSafeArea())
+    }
+}
+
+
+/// Termine-Kachel wie auf Android: die nächsten Termine statt einer Zahl; Zeitraum 1, 3 oder 7 Tage
+/// (beim Bearbeiten der Kacheln umschaltbar, gemerkt in `home_calendar_days`).
+private struct CalendarTile: View {
+    let large: Bool
+    let editing: Bool
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.palette) private var p
+    @State private var days: UInt32 = 3
+    @State private var agenda: [AgendaDay] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Caps("Termine")
+                Spacer()
+                if editing {
+                    Button {
+                        days = days == 1 ? 3 : (days == 3 ? 7 : 1)
+                        let v = days
+                        Task { await AppCore.quiet("Termine") { try $0.setUiState(key: "home_calendar_days", value: "\(v)") } }
+                    } label: {
+                        Text(days == 1 ? "Heute" : "\(days) Tage").font(Fonts.ui(12, .semibold)).foregroundColor(p.text)
+                            .padding(.horizontal, 10).frame(height: 26).background(Capsule().fill(p.surfaceStrong))
+                    }
+                } else {
+                    Text(days == 1 ? "Heute" : "\(days) Tage").font(Fonts.ui(11.5)).foregroundColor(p.text3)
+                }
+            }
+            let events = agenda.flatMap { a in a.events.map { (a.title, $0) } }
+            if events.isEmpty {
+                Spacer(minLength: 0)
+                T(days == 1 ? "Heute keine Termine" : "Keine Termine in den nächsten \(days) Tagen", size: 13, color: p.text2, lines: 2)
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(events.prefix(large ? 5 : 2).enumerated()), id: \.offset) { _, item in
+                        HStack(spacing: 8) {
+                            RoundedRectangle(cornerRadius: 1.5).fill(Color(hex: item.1.color)).frame(width: 3, height: 28)
+                            VStack(alignment: .leading, spacing: 0) {
+                                T(item.1.title.isEmpty ? "(Ohne Titel)" : item.1.title, size: 13.5, weight: .medium, lines: 1)
+                                T((item.0 == "Heute" ? "" : item.0 + " · ") + (item.1.allDay ? "ganztägig" : item.1.timeLabel), size: 11.5, color: p.text2, lines: 1)
+                            }
+                        }
+                    }
+                }
+                .padding(.top, 10)
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(16)
+        .task(id: "\(model.calendarVersion)") {
+            let stored = (await AppCore.quiet("Termine") { $0.uiState(key: "home_calendar_days") }) ?? ""
+            if let n = UInt32(stored), [1, 3, 7].contains(n) { days = n }
+            await load()
+        }
+        .onChange(of: days) { _ in Task { await load() } }
+    }
+
+    private func load() async {
+        let d = days
+        let now = Int64(Date().timeIntervalSince1970)
+        let list = (await AppCore.quiet("Termine") { try $0.calendarAgenda(days: d) }) ?? []
+        agenda = list.map { a in
+            var a = a
+            a.events = a.events.filter { $0.allDay || $0.end > now }
+            return a
+        }.filter { !$0.events.isEmpty }
     }
 }

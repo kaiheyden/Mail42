@@ -184,6 +184,7 @@ struct ReaderView: View {
         }
         if let s = summary { banner("sparkles", s, color: p.text, background: p.aiBackground) }
         if let h = d.eventHint { EventHintCard(id: id, hint: h) { detail?.eventHint = $0 } }
+        if let c = d.contactHint { ContactHintCard(id: id, hint: c) { detail?.contactHint = $0 } }
         if d.remoteContentBlocked && !d.remoteContentLoaded {
             banner("photo", "Bilder aus dem Internet wurden zum Schutz nicht geladen.", color: p.text2, action: "Laden") { images = true }
         }
@@ -392,6 +393,69 @@ private struct WarningLine: View {
 }
 
 /// Mail42 hat einen Termin erkannt: die KI fragt direkt, ob er in den Kalender soll (Kai).
+/// Kontaktfrage (wie Android): neue Adresse mit Namen/Telefon in der Mail, „Speichern“ legt den Kontakt an,
+/// danach öffnen/teilen als Visitenkarte (.vcf).
+private struct ContactHintCard: View {
+    let id: Int64
+    let hint: ContactHint
+    let changed: (ContactHint?) -> Void
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: "person.crop.circle.badge.plus").foregroundColor(p.link)
+                T(hint.savedId != 0 ? "Kontakt gespeichert" : "Als Kontakt speichern?", size: 14, weight: .semibold)
+            }
+            T(hint.summary, size: 13.5, color: p.text2, lines: 4)
+            HStack(spacing: 10) {
+                if hint.savedId == 0 {
+                    Pill(text: "Speichern", filled: true) {
+                        Task {
+                            do {
+                                let c = hint.contact
+                                let h = try await AppCore.run { try $0.saveContactHint(messageId: id, contact: c) }
+                                changed(h)
+                                model.show("Kontakt gespeichert")
+                            } catch { model.show(error.text) }
+                        }
+                    }
+                    Pill(text: "Nein") {
+                        Task {
+                            await AppCore.quiet("Kontaktfrage") { try $0.dismissContactHint(messageId: id) }
+                            changed(nil)
+                        }
+                    }
+                }
+                if !hint.vcard.isEmpty, let url = vcardFile() {
+                    ShareLink(item: url) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "square.and.arrow.up").font(.system(size: 13))
+                            Text("Visitenkarte").font(Fonts.ui(13.5, .medium))
+                        }
+                        .foregroundColor(p.text).padding(.horizontal, 14).frame(height: 36)
+                        .overlay(Capsule().stroke(p.separator, lineWidth: 1))
+                    }
+                }
+            }
+            .padding(.top, 4)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14).fill(p.aiBackground))
+        .padding(.top, 10)
+    }
+
+    /// Visitenkarte als Datei, damit iOS sie in „Kontakte“ öffnen oder teilen kann.
+    private func vcardFile() -> URL? {
+        let name = hint.contact.name.isEmpty ? "Kontakt" : hint.contact.name
+        let safe = name.components(separatedBy: CharacterSet(charactersIn: "/\\:?*\"<>|")).joined()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe).vcf")
+        do { try hint.vcard.write(to: url, atomically: true, encoding: .utf8); return url } catch { return nil }
+    }
+}
+
 private struct EventHintCard: View {
     let id: Int64
     let hint: EventHint
@@ -411,7 +475,9 @@ private struct EventHintCard: View {
                 T("Im Kalender eingetragen", size: 13, color: p.success, weight: .medium)
             } else {
                 HStack(spacing: 10) {
-                    Pill(text: "Ja, eintragen", filled: true) {
+                    Pill(text: hint.undated ? "Termin anlegen" : "Ja, eintragen", filled: true) {
+                        // Ohne Datum (z. B. Begehung vor Ort): gleich den Termin zum Ausfüllen öffnen.
+                        if hint.undated { model.eventFromMessage(id, draft: hint.draft); return }
                         Task {
                             do {
                                 let h = try await AppCore.run { try $0.enterEventHint(messageId: id) }
@@ -420,6 +486,7 @@ private struct EventHintCard: View {
                             } catch { model.show(error.text) }
                         }
                     }
+                    if !hint.undated { Pill(text: "Anpassen") { model.eventFromMessage(id, draft: hint.draft) } }
                     Pill(text: "Nein") {
                         Task {
                             await AppCore.quiet("Terminfrage") { try $0.dismissEventHint(messageId: id) }

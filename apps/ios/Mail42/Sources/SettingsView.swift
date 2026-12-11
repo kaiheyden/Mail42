@@ -165,6 +165,9 @@ private struct LookSettings: View {
                 SettingsChoice(title: "Farbschema", options: [("System", ThemeMode.system), ("Hell", .light), ("Dunkel", .dark)],
                                value: s.themeMode) { v in var n = s; n.themeMode = v; app.saveSettings(n) }
                 Divide()
+                SettingsToggle(title: "Startseite immer dunkel", note: "Wie im Leitstand",
+                               isOn: s.homeDark) { v in var n = s; n.homeDark = v; app.saveSettings(n) }
+                Divide()
                 SettingsToggle(title: "Einstellungen immer dunkel", note: "Wie die Übersicht",
                                isOn: app.settingsDark) { app.changeSettingsDark($0) }
                 Divide()

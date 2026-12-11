@@ -12,14 +12,18 @@ enum Screen: Equatable {
     case settings
     case addAccount
     case bigThought
+    case calendar
+    case event(EventBox)
+    case outbox
 
     static func == (a: Screen, b: Screen) -> Bool {
         switch (a, b) {
         case (.intro, .intro), (.welcome, .welcome), (.home, .home), (.mail, .mail), (.settings, .settings),
-             (.addAccount, .addAccount), (.bigThought, .bigThought):
+             (.addAccount, .addAccount), (.bigThought, .bigThought), (.calendar, .calendar), (.outbox, .outbox):
             return true
         case let (.reader(x), .reader(y)): return x == y
         case let (.compose(x), .compose(y)): return x === y
+        case let (.event(x), .event(y)): return x === y
         default: return false
         }
     }
@@ -36,6 +40,9 @@ enum Screen: Equatable {
         case .settings: return "settings"
         case .addAccount: return "account"
         case .bigThought: return "bigthought"
+        case .calendar: return "calendar"
+        case let .event(box): return "event-\(ObjectIdentifier(box).hashValue)"
+        case .outbox: return "outbox"
         }
     }
 }
@@ -507,6 +514,7 @@ final class AppModel: ObservableObject {
     }
 
     func back() {
+        Haptics.tap()
         if selecting && screen == .mail { endSelection(); return }
         // Ganz unten im Stapel (z. B. direkt in eine Mail gesprungen): zurück heißt dann Startseite.
         guard stack.count > 1 else {
@@ -768,7 +776,7 @@ final class AppModel: ObservableObject {
         while syncing { try? await Task.sleep(nanoseconds: 150_000_000) }
     }
 
-    private func sendDue() async {
+    func sendDue() async {
         guard let r = await AppCore.quiet("Postausgang", { $0.sendDue() }) else { return }
         for s in r.sent { show(s) }
         for f in r.failed { show(f) }
@@ -1110,4 +1118,66 @@ final class AppModel: ObservableObject {
 
     /// Big Thought im Vollbild (Gespräch und Rückfragen: BigThoughtModel).
     func openBigThought() { go(.bigThought) }
+
+    // ---------------------------------------------------------------- Kalender
+
+    /// Wird nach jeder Änderung erhöht, damit Monatsansicht und Agenda neu laden.
+    @Published var calendarVersion = 0
+    /// Ein Termin einer Serie wurde angetippt: erst fragen, ob nur dieser oder die ganze Serie.
+    @Published var seriesQuestion: CalendarEvent?
+    /// Beginn des zuletzt angetippten Termins: beim Löschen einer Serie ist dieser Tag schon ausgewählt.
+    var tappedStart: Int64 = 0
+
+    func calendarChanged() { calendarVersion += 1 }
+
+    func openCalendar() {
+        if screen == .calendar { return }
+        go(.calendar)
+    }
+
+    func openEvent(_ ev: CalendarEvent) {
+        tappedStart = ev.start
+        if ev.series { seriesQuestion = ev } else { loadEvent("Termin ließ sich nicht öffnen") { try $0.editEvent(eventId: ev.id) } }
+    }
+
+    func openOccurrence(_ ev: CalendarEvent, whole: Bool) {
+        seriesQuestion = nil
+        loadEvent("Termin ließ sich nicht öffnen") { whole ? try $0.editSeries(eventId: ev.id) : try $0.editOccurrence(eventId: ev.id, start: ev.start) }
+    }
+
+    /// Neuer Termin; start 0 heißt: nächste volle Stunde.
+    func newEvent(start: Int64) { loadEvent("Neuer Termin ging nicht") { try $0.newEvent(start: start) } }
+
+    /// Termin aus einer Mail (Terminfrage „Anpassen“ oder Menü): Betreff als Titel, erkanntes Datum.
+    func eventFromMessage(_ id: Int64, draft: EventDraft? = nil) {
+        if let draft { go(.event(EventBox(draft, hintMessage: id))); return }
+        Task {
+            do {
+                let d = try await AppCore.run { try $0.eventFromMessage(messageId: id) }
+                go(.event(EventBox(d, hintMessage: id)))
+            } catch { show(error.text.isEmpty ? "Termin aus Mail ging nicht" : error.text) }
+        }
+    }
+
+    private func loadEvent(_ fail: String, _ work: @escaping (MailEngine) throws -> EventDraft) {
+        Task {
+            do {
+                let d = try await AppCore.run(work)
+                go(.event(EventBox(d)))
+            } catch { show(error.text.isEmpty ? fail : error.text) }
+        }
+    }
+
+    // ---------------------------------------------------------------- Postausgang
+
+    @Published var outbox: [OutboxEntry] = []
+
+    func loadOutbox() async {
+        outbox = (await AppCore.quiet("Postausgang") { $0.outbox() }) ?? []
+    }
+
+    func openOutbox() {
+        Task { await loadOutbox() }
+        go(.outbox)
+    }
 }

@@ -69,7 +69,8 @@ struct RootView: View {
     }
 
     var body: some View {
-        let p = dark || (model.screen == .settings && model.settingsDark) ? model.paletteDark : model.palette
+        let p = dark || (model.screen == .settings && model.settingsDark)
+            || (model.screen == .home && model.settings?.homeDark == true) ? model.paletteDark : model.palette
         ZStack(alignment: .bottom) {
             p.background.ignoresSafeArea()
             if !model.startError.isEmpty {
@@ -92,6 +93,15 @@ struct RootView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .zIndex(1000)
             }
+        }
+        .confirmationDialog("Wiederkehrender Termin", isPresented: Binding(
+            get: { model.seriesQuestion != nil }, set: { if !$0 { model.seriesQuestion = nil } }
+        ), titleVisibility: .visible, presenting: model.seriesQuestion) { ev in
+            Button("Nur diesen") { model.openOccurrence(ev, whole: false) }
+            Button("Ganze Serie") { model.openOccurrence(ev, whole: true) }
+            Button("Abbrechen", role: .cancel) { model.seriesQuestion = nil }
+        } message: { ev in
+            Text("„\(ev.title)“ gehört zu einer Serie. Nur diesen einen Termin öffnen oder die ganze Serie?")
         }
         .environment(\.palette, p)
         .environment(\.playful, model.playful)
@@ -118,6 +128,9 @@ struct RootView: View {
         case .settings: SettingsView()
         case .addAccount: AddAccountView()
         case .bigThought: BigThoughtView(model: BigThoughtModel.shared)
+        case .calendar: CalendarView()
+        case let .event(box): EventEditor(box: box)
+        case .outbox: OutboxView()
         }
     }
 
@@ -136,7 +149,7 @@ struct RootView: View {
         if p.dark || !model.ready { return true }
         switch model.screen {
         case .mail?: return !model.selecting
-        case .intro?, .bigThought?: return true
+        case .intro?, .bigThought?, .calendar?: return true
         default: return false
         }
     }
@@ -151,28 +164,37 @@ struct RootView: View {
 }
 
 /// Wischen vom linken Rand geht eine Ansicht zurück (wie überall am iPhone).
+/// Früher lag dafür ein 22 pt breiter unsichtbarer Streifen ÜBER der Ansicht: der schluckte jeden Tipp auf
+/// die linke Hälfte des Zurück-Knopfs (Kai 11.12.2026: „reagiert kaum“). Jetzt hört die Geste nur mit
+/// (simultaneousGesture) und zählt nur, wenn sie am Rand beginnt; Tipps gehen ungehindert an die Knöpfe.
 struct EdgeSwipeBack: ViewModifier {
     let action: () -> Void
     @State private var offset: CGFloat = 0
+    @State private var active = false
 
     func body(content: Content) -> some View {
         content
             .offset(x: offset)
-            .overlay(alignment: .leading) {
-                Color.clear.frame(width: 22).contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 12)
-                            .onChanged { v in offset = max(0, v.translation.width) }
-                            .onEnded { v in
-                                if v.translation.width > 90 || v.predictedEndTranslation.width > 220 {
-                                    offset = 0
-                                    action()
-                                } else {
-                                    withAnimation(Motion.spec) { offset = 0 }
-                                }
-                            }
-                    )
-            }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 14, coordinateSpace: .global)
+                    .onChanged { v in
+                        if !active {
+                            guard v.startLocation.x < 28, abs(v.translation.width) > abs(v.translation.height) else { return }
+                            active = true
+                        }
+                        offset = max(0, v.translation.width)
+                    }
+                    .onEnded { v in
+                        guard active else { return }
+                        active = false
+                        if v.translation.width > 90 || v.predictedEndTranslation.width > 220 {
+                            offset = 0
+                            action()
+                        } else {
+                            withAnimation(Motion.spec) { offset = 0 }
+                        }
+                    }
+            )
     }
 }
 

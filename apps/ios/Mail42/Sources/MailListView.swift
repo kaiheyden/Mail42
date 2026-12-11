@@ -444,7 +444,10 @@ private struct FolderDrawer: View {
         .animation(Motion.spec, value: open)
         .onChange(of: open) { o in
             if !o { drill = nil; query = "" }
-            else { Task { agenda = ((await AppCore.quiet("Termine") { try $0.calendarAgenda(days: 7) }) ?? []).filter { !$0.events.isEmpty } } }
+            else {
+                Task { agenda = ((await AppCore.quiet("Termine") { try $0.calendarAgenda(days: 7) }) ?? []).filter { !$0.events.isEmpty } }
+                Task { await model.loadOutbox() }
+            }
         }
     }
 
@@ -476,6 +479,10 @@ private struct FolderDrawer: View {
                 placeRow("Alle Eingänge", count: inbox?.unread ?? 0, accent: true, selected: model.mailboxKey == "all-inboxes", p: p) { pick("all-inboxes") }
                 ForEach(model.favorites, id: \.key) { item in
                     placeRow(item.title, count: item.unread, selected: model.mailboxKey == item.key, p: p) { pick(item.key) }
+                }
+                // Postausgang immer sichtbar (Kai: muss bei den Ordnern stehen), Zahl = noch nicht verschickt.
+                placeRow("Postausgang", count: UInt32(model.outbox.count), accent: model.outbox.contains { !$0.error.isEmpty }, p: p) {
+                    close(); model.openOutbox()
                 }
                 if !accounts.isEmpty {
                     Caps("Konten", color: Color(hex: "#77777D")).padding(.leading, 12).padding(.top, 20).padding(.bottom, 6)
@@ -588,7 +595,16 @@ private struct FolderDrawer: View {
     /// Termine der nächsten 7 Tage; Tage ohne Termin fallen weg.
     private func week(p: Palette) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Caps("Termine", color: Color(hex: "#77777D")).padding(.horizontal, 12).padding(.top, 22).padding(.bottom, 4)
+            Button { close(); model.openCalendar() } label: {
+                HStack(spacing: 6) {
+                    Caps("Termine", color: Color(hex: "#77777D"))
+                    Spacer()
+                    Text("Kalender").font(Fonts.ui(12.5)).foregroundColor(Color(hex: "#58B4FF"))
+                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundColor(Color(hex: "#58B4FF"))
+                }
+                .padding(.horizontal, 12).padding(.top, 22).padding(.bottom, 4)
+            }
+            .buttonStyle(FullTap())
             if agenda.isEmpty {
                 Text("Keine Termine in den nächsten 7 Tagen").font(Fonts.ui(13)).foregroundColor(Color(hex: "#77777D"))
                     .padding(.horizontal, 12).padding(.vertical, 4)
@@ -607,6 +623,8 @@ private struct FolderDrawer: View {
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 12).frame(height: 34)
+                    .contentShape(Rectangle())
+                    .onTapGesture { close(); model.openEvent(ev) }
                 }
             }
         }

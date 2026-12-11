@@ -2558,6 +2558,38 @@ try {
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 10) "Nach dem Spiel ist die Mailliste nicht mehr da" | Out-Null
     }
 
+    Test "Mails mit KI aufräumen: Vorschläge je Gruppe, aufräumen und zurücknehmen" {
+        function Open-Cleanup {
+            Click (Need (Find-One (ById "AiButton") $script:Main) "Oben rechts fehlt der KI-Knopf")
+            Activate (Need (Menu-Entry "Mails mit KI aufr*umen*") "Im KI-Menü fehlt 'Mails mit KI aufräumen'")
+            Need (Wait-For { Find-One (ById "CleanupAsk") $script:Main } 10) "Das Fenster zum Aufräumen erscheint nicht" | Out-Null
+        }
+        Open-Nav "all-inboxes"
+        Need (Wait-For { if ((Get-Rows).Count -ge 3) { $true } } 15) "Die Mailliste erscheint nicht" | Out-Null
+        $before = (Get-Rows).Count
+        Open-Cleanup
+        try {
+            Click (Find-One (ById "CleanupAsk") $script:Main)
+            Need (Wait-For { Find-One (ById "CleanupGroup0") $script:Main } 30) "Zum Aufräumen kommt kein Vorschlag: $(Name-Of (Find-One (ById 'CleanupStatus') $script:Main))" | Out-Null
+            Need (Find-One (ById "CleanupAction0") $script:Main) "Am Vorschlag fehlt die Auswahl, was geschehen soll" | Out-Null
+            Start-Sleep -Milliseconds 400
+            Save-Shot "aufraeumen.png"
+            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Aufräumen")) $script:Main) "Im Fenster fehlt 'Aufräumen'")
+            Need (Wait-For { if (-not (Find-One (ById "CleanupAsk") $script:Main)) { $true } } 10) "Nach 'Aufräumen' bleibt das Fenster offen" | Out-Null
+            Need (Wait-For { if ((Get-Rows).Count -lt $before) { $true } } 12) "Nach dem Aufräumen liegen noch gleich viele Mails im Eingang ($before)" | Out-Null
+            # Das letzte Aufräumen lässt sich im selben Fenster zurücknehmen.
+            Open-Cleanup
+            Click (Need (Wait-For { Find-One (ById "CleanupUndo") $script:Main } 8) "Im Fenster fehlt 'Rückgängig' für das letzte Aufräumen")
+            Need (Wait-For { if ((Name-Of (Find-One (ById "CleanupStatus") $script:Main)) -ne "") { $true } } 30) "'Rückgängig' meldet nichts" | Out-Null
+            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Schließen")) $script:Main) "Im Fenster fehlt 'Schließen'")
+            Need (Wait-For { if ((Get-Rows).Count -ge $before) { $true } } 15) "Nach 'Rückgängig' fehlen Mails im Eingang (vorher $before, jetzt $((Get-Rows).Count))" | Out-Null
+        }
+        finally {
+            $close = Find-One (Both (ByType $Type::Button) (ByName "Schließen")) $script:Main
+            if ($close -and (Find-One (ById "CleanupAsk") $script:Main)) { Click $close }
+        }
+    }
+
     Test "Die App läuft danach noch" {
         if ($app.HasExited) { throw "Mail42 hat sich während der Tests beendet (Exitcode $($app.ExitCode))" }
         Open-Row (Get-Rows)[0] | Out-Null

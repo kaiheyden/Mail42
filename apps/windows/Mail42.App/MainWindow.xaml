@@ -125,6 +125,11 @@
                                     <FontIcon Glyph="&#xE8B7;" />
                                 </MenuFlyoutItem.Icon>
                             </MenuFlyoutItem>
+                            <MenuFlyoutItem AutomationProperties.AutomationId="AiCleanup" Click="AiCleanup_Click" Text="Mails mit KI aufräumen …">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE74D;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
                             <MenuFlyoutSeparator />
                             <ToggleMenuFlyoutItem x:Name="AiToggleItem" Click="Ai_Click" Text="KI eingeschaltet" />
                         </MenuFlyout>

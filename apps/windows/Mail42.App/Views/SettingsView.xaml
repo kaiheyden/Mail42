@@ -141,6 +141,8 @@
                     <ComboBox x:Name="AiProviderChoice" MinWidth="260" Header="Anbieter" SelectionChanged="Selection_Changed">
                         <x:String>Claude</x:String>
                         <x:String>Eigene KI im Firmennetz</x:String>
+                        <x:String>OpenAI (ChatGPT)</x:String>
+                        <x:String>Gemini (Google)</x:String>
                     </ComboBox>
                     <StackPanel x:Name="AiLocalPanel" Spacing="10">
                         <TextBox x:Name="AiLocalUrl" MaxWidth="460" HorizontalAlignment="Left" MinWidth="460" Header="Adresse der eigenen KI"
@@ -151,6 +153,15 @@
                         </StackPanel>
                     </StackPanel>
                     <PasswordBox x:Name="AiClaudeKey" Width="460" HorizontalAlignment="Left" Header="Schlüssel für Claude (von console.anthropic.com)" />
+                    <!-- OpenAI oder Gemini mit eigenem Schlüssel: Das Modell wählt man aus der Liste, die der Anbieter nennt. -->
+                    <StackPanel x:Name="AiCloudPanel" Spacing="10" Visibility="Collapsed">
+                        <PasswordBox x:Name="AiCloudKey" Width="460" HorizontalAlignment="Left" AutomationProperties.AutomationId="AiCloudKey" />
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <ComboBox x:Name="AiCloudModel" Width="300" VerticalAlignment="Bottom" AutomationProperties.AutomationId="AiCloudModel"
+                                      IsEditable="True" PlaceholderText="Modell wählen" />
+                            <Button x:Name="AiCloudLoad" VerticalAlignment="Bottom" AutomationProperties.AutomationId="AiCloudLoad" Click="AiCloudLoad_Click" Content="Modelle laden" />
+                        </StackPanel>
+                    </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <Button x:Name="AiSave" Click="AiSave_Click" Content="KI-Verbindung speichern" />
                         <TextBlock x:Name="AiSetupHint" VerticalAlignment="Center" FontSize="{StaticResource M42Caption}"
@@ -267,6 +278,15 @@
                         <Button x:Name="UpdateInstallButton" Click="UpdateInstall_Click" Content="Installieren und neu starten" Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed" />
                     </StackPanel>
                     <TextBlock x:Name="UpdateStatus" Foreground="{ThemeResource M42TextPrimary}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="Kalender" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel Spacing="10">
+                    <TextBlock Foreground="{ThemeResource M42TextSecondary}" FontSize="{StaticResource M42Caption}" TextWrapping="Wrap"
+                               Text="Kalender und Kontakte von Google, von einem eigenen Server (CalDAV) oder per Link (ICS) einbinden, abgleichen und wieder trennen." />
+                    <Button x:Name="CalendarSourcesButton" AutomationProperties.AutomationId="CalendarSources" Click="CalendarSources_Click" Content="Kalender einbinden …" />
                 </StackPanel>
             </Border>
 

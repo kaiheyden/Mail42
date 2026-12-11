@@ -1875,6 +1875,27 @@ public sealed partial class MainWindow : Window
 
     private async void AiSort_Click(object sender, RoutedEventArgs e) => await ShowFolderSortAsync();
 
+    private async void AiCleanup_Click(object sender, RoutedEventArgs e) => await ShowCleanupAsync();
+
+    /// <summary>„Mails mit KI aufräumen“: Vorschläge je Gruppe, ausgeführt wird erst nach Bestätigung.</summary>
+    public async Task ShowCleanupAsync(long from = 0, long to = 0)
+    {
+        try
+        {
+            var outcome = await CleanupDialog.ShowAsync(Root.XamlRoot, Root.ActualTheme, from, to);
+            if (outcome == null) return;
+            if (outcome.ids.Count > 0) ShowMoved(outcome);
+            else SetUnreadCountsChanged();
+            if (Home is { } home) await home.LoadAsync();
+            else if (Nav.Content == _mailView && _mailView != null) await _mailView.RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Aufräumen: " + ex);
+            ShowMessage(ex.Message);
+        }
+    }
+
     public async Task ShowFolderSortAsync()
     {
         try

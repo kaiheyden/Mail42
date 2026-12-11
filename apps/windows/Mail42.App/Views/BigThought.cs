@@ -844,8 +844,8 @@ public sealed class BigThoughtView : UserControl
         {
             var settings = AppCore.Engine.Settings();
             if (!settings.aiEnabled) return "KI ist ausgeschaltet";
-            var who = settings.aiProvider == AiProvider.Local ? "Eigene KI" : "Claude";
-            return AppCore.Engine.McpSetup().url.Length > 0 && settings.aiProvider != AiProvider.Local ? who + " · mit Postfach" : who;
+            var who = settings.aiProvider switch { AiProvider.Local => "Eigene KI", AiProvider.OpenAi => "OpenAI", AiProvider.Gemini => "Gemini", _ => "Claude" };
+            return AppCore.Engine.McpSetup().url.Length > 0 && settings.aiProvider == AiProvider.Claude ? who + " · mit Postfach" : who;
         }
         catch
         {

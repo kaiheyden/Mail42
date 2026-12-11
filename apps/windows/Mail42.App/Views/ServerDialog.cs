@@ -260,6 +260,59 @@ public static class ServerDialog
         panel.Children.Add(login);
         panel.Children.Add(connectRow);
 
+        // Kalender-Abo per Link (ICS/webcal), z. B. Feiertage, Müllabfuhr oder ein freigegebener Kalender. Nur lesend.
+        var feed = new TextBox { Header = "Link zum Kalender", PlaceholderText = "https://… oder webcal://… (.ics)" };
+        var feedName = new TextBox { Header = "Name (wenn leer, nimmt Mail42 den aus dem Kalender)" };
+        var subscribe = new Button { Content = "Abonnieren", CornerRadius = new CornerRadius(8) };
+        var feedStatus = new TextBlock { FontSize = 12.5, Foreground = Ui.Brush(c.textSecondary), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetAutomationId(feed, "FeedAddress");
+        AutomationProperties.SetAutomationId(feedName, "FeedName");
+        AutomationProperties.SetAutomationId(subscribe, "FeedSubscribe");
+        AutomationProperties.SetAutomationId(feedStatus, "FeedStatus");
+        subscribe.Click += async (_, _) =>
+        {
+            var (link, title) = (feed.Text.Trim(), feedName.Text.Trim());
+            feedStatus.Foreground = Ui.Brush(c.danger);
+            if (link == "")
+            {
+                feedStatus.Text = "Bitte den Link zum Kalender eintragen.";
+                return;
+            }
+            subscribe.IsEnabled = false;
+            feedStatus.Foreground = Ui.Brush(c.textSecondary);
+            feedStatus.Text = "Kalender wird geholt …";
+            try
+            {
+                var added = await AppCore.Run(en => en.AddCalendarSubscription(link, title));
+                changed = true;
+                feed.Text = "";
+                feedName.Text = "";
+                feedStatus.Text = $"{added.name} ist abonniert und wird bei jedem Abgleich aufgefrischt.";
+                await LoadAsync();
+            }
+            catch (Exception e)
+            {
+                feedStatus.Foreground = Ui.Brush(c.danger);
+                feedStatus.Text = e.Message;
+            }
+            subscribe.IsEnabled = true;
+        };
+        var feedRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        feedRow.Children.Add(subscribe);
+        feedRow.Children.Add(feedStatus);
+        panel.Children.Add(new Border { Height = 1, Background = Ui.Brush(c.separator), Margin = new Thickness(0, 6, 0, 2) });
+        panel.Children.Add(Heading("Kalender per Link abonnieren"));
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Für Kalender, die es als Link gibt (ICS oder webcal): Feiertage, Müllabfuhr, Vereinstermine oder ein freigegebener Kalender. Solche Kalender lassen sich nur lesen.",
+            FontSize = 12.5,
+            Foreground = Ui.Brush(c.textSecondary),
+            TextWrapping = TextWrapping.Wrap,
+        });
+        panel.Children.Add(feed);
+        panel.Children.Add(feedName);
+        panel.Children.Add(feedRow);
+
         var dialog = new ContentDialog
         {
             XamlRoot = root,

@@ -60,7 +60,7 @@ public sealed partial class SettingsView : UserControl
         ShowCompanyLogo();
         AiToggle.IsOn = s.aiEnabled;
         SignatureBox.Text = s.signature;
-        AiProviderChoice.SelectedIndex = s.aiProvider == AiProvider.Local ? 1 : 0;
+        AiProviderChoice.SelectedIndex = s.aiProvider switch { AiProvider.Local => 1, AiProvider.OpenAi => 2, AiProvider.Gemini => 3, _ => 0 };
         AiProviderChoice.IsEnabled = s.aiEnabled;
         ShowAiSetup(AppCore.Engine.AiSetup());
         TeamNameBox.Text = AppCore.Engine.TeamName();
@@ -751,6 +751,18 @@ public sealed partial class SettingsView : UserControl
         ShowSections();
     }
 
+    private async void CalendarSources_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (await ServerDialog.ShowAsync(XamlRoot, ActualTheme)) App.Window?.SetUnreadCountsChanged();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Kalender einbinden: " + ex);
+        }
+    }
+
     private void Bug_Click(object sender, RoutedEventArgs e) => _ = App.Window?.ReportBugAsync();
 
     private HyperlinkButton? _expandAll;
@@ -1095,7 +1107,7 @@ public sealed partial class SettingsView : UserControl
             companyName = CompanyBox.Text.Trim(),
             companyLogo = _companyLogo,
             aiEnabled = AiToggle.IsOn,
-            aiProvider = AiProviderChoice.SelectedIndex == 1 ? AiProvider.Local : AiProvider.Claude,
+            aiProvider = AiProviderChoice.SelectedIndex switch { 1 => AiProvider.Local, 2 => AiProvider.OpenAi, 3 => AiProvider.Gemini, _ => AiProvider.Claude },
             signature = SignatureBox.Text.Replace("\r\n", "\n").Replace('\r', '\n').TrimEnd(),
         };
         AiProviderChoice.IsEnabled = s.aiEnabled;
@@ -1120,6 +1132,7 @@ public sealed partial class SettingsView : UserControl
 
     private void ShowAiSetup(AiSetup setup)
     {
+        _aiSetup = setup;
         ShowAiProvider();
         AiLocalUrl.Text = setup.localUrl;
         AiLocalModel.Text = setup.localModel;
@@ -1133,15 +1146,61 @@ public sealed partial class SettingsView : UserControl
     /// <summary>Nur die Felder des gewählten Anbieters zeigen.</summary>
     private void ShowAiProvider()
     {
-        var local = AiProviderChoice.SelectedIndex == 1;
-        AiLocalPanel.Visibility = local ? Visibility.Visible : Visibility.Collapsed;
-        AiClaudeKey.Visibility = local ? Visibility.Collapsed : Visibility.Visible;
+        var index = AiProviderChoice.SelectedIndex;
+        AiLocalPanel.Visibility = Ui.Visible(index == 1);
+        AiClaudeKey.Visibility = Ui.Visible(index <= 0);
+        AiCloudPanel.Visibility = Ui.Visible(index >= 2);
+        if (index < 2) return;
+        var openAi = index == 2;
+        var has = openAi ? _aiSetup?.hasOpenaiKey == true : _aiSetup?.hasGeminiKey == true;
+        AiCloudKey.Header = openAi ? "Schlüssel für OpenAI (von platform.openai.com)" : "Schlüssel für Gemini (von aistudio.google.com)";
+        AiCloudKey.Password = string.Empty;
+        AiCloudKey.PlaceholderText = has ? "Hinterlegt (leer lassen = unverändert)" : string.Empty;
+        var model = (openAi ? _aiSetup?.openaiModel : _aiSetup?.geminiModel) ?? string.Empty;
+        AiCloudModel.Items.Clear();
+        if (model.Length > 0) AiCloudModel.Items.Add(model);
+        AiCloudModel.SelectedItem = model.Length > 0 ? model : null;
+        AiCloudModel.Text = model;
+    }
+
+    private AiSetup? _aiSetup;
+
+    private AiProvider CloudProvider => AiProviderChoice.SelectedIndex == 3 ? AiProvider.Gemini : AiProvider.OpenAi;
+
+    /// <summary>Holt mit dem hinterlegten (oder gerade eingetippten) Schlüssel die Modelle des Anbieters zur Auswahl.</summary>
+    private async void AiCloudLoad_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var provider = CloudProvider;
+            var (model, key) = (AiCloudModel.Text ?? string.Empty, AiCloudKey.Password);
+            AiSetupHint.Text = "Modelle werden geladen …";
+            if (key.Length > 0) _aiSetup = await AppCore.Run(en => en.SetAiCloud(provider, model, key));
+            var models = await AppCore.Run(en => en.AiModels(provider));
+            AiCloudModel.Items.Clear();
+            foreach (var one in models) AiCloudModel.Items.Add(one);
+            if (models.Contains(model)) AiCloudModel.SelectedItem = model;
+            AiCloudKey.Password = string.Empty;
+            if (key.Length > 0) AiCloudKey.PlaceholderText = "Hinterlegt (leer lassen = unverändert)";
+            AiSetupHint.Text = models.Count > 0 ? $"{models.Count} Modelle gefunden. Bitte eins wählen und speichern." : "Der Anbieter nennt keine Modelle.";
+        }
+        catch (Exception ex)
+        {
+            AiSetupHint.Text = ex.Message;
+        }
     }
 
     private async void AiSave_Click(object sender, RoutedEventArgs e)
     {
         try
         {
+            if (AiProviderChoice.SelectedIndex >= 2)
+            {
+                var provider = CloudProvider;
+                var (cloudModel, cloudKey) = ((AiCloudModel.SelectedItem as string) ?? AiCloudModel.Text ?? string.Empty, AiCloudKey.Password);
+                ShowAiSetup(await AppCore.Run(en => en.SetAiCloud(provider, cloudModel, cloudKey)));
+                return;
+            }
             var (url, model, localKey, claudeKey) = (AiLocalUrl.Text, AiLocalModel.Text, AiLocalKey.Password, AiClaudeKey.Password);
             ShowAiSetup(await AppCore.Run(en => en.SetAiSetup(url, model, localKey, claudeKey)));
         }

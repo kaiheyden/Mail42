@@ -162,6 +162,7 @@ public static class BigThoughtMist
 {
     public static FrameworkElement Make(double width, double height, bool dark)
     {
+        if (!dark) return MakeRing(width, height);
         var canvas = new Canvas { Width = width, Height = height, IsHitTestVisible = false };
         double cx = width / 2, cy = height / 2, rx = width * 0.62, ry = height * 0.95;
         // Im Hellen kräftiger orange und ohne dunklen Kern (Kai, 11.12.2026: wirkte schwärzlich).
@@ -222,6 +223,64 @@ public static class BigThoughtMist
         {
             var t = clock.Elapsed.TotalSeconds;
             Place(40 + t * 360 / 26, 0.875 + 0.125 * Math.Sin(t * 2 * Math.PI / 7.6));
+        }
+        canvas.Loaded += (_, _) =>
+        {
+            if (running || !Ui.AnimationsEnabled || !Ui.Playful) return;
+            running = true;
+            CompositionTarget.Rendering += Frame;
+        };
+        canvas.Unloaded += (_, _) =>
+        {
+            if (!running) return;
+            running = false;
+            CompositionTarget.Rendering -= Frame;
+        };
+        return canvas;
+    }
+    /// <summary>
+    /// Heller Modus (Kai, 11.12.2026): kein Nebel, sondern ein oranger Kreis um den Schriftzug, der sich wie der Nebel
+    /// bewegt: Er atmet leicht, und ein heller Punkt läuft auf ihm um.
+    /// </summary>
+    private static FrameworkElement MakeRing(double width, double height)
+    {
+        var canvas = new Canvas { Width = width, Height = height, IsHitTestVisible = false };
+        double cx = width / 2, cy = height / 2, rx = width * 0.58, ry = height * 0.72;
+        var tilt = -8 * Math.PI / 180;
+        var ring = new Ellipse
+        {
+            Width = rx * 2,
+            Height = ry * 2,
+            Stroke = new SolidColorBrush(Ember.Orange),
+            StrokeThickness = 1.6,
+            RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5),
+            RenderTransform = new RotateTransform { Angle = -8 },
+        };
+        Canvas.SetLeft(ring, cx - rx);
+        Canvas.SetTop(ring, cy - ry);
+        canvas.Children.Add(ring);
+        var move = new TranslateTransform();
+        var dot = new Ellipse { Width = 6, Height = 6, Fill = new SolidColorBrush(Ember.Orange), RenderTransform = move };
+        Canvas.SetLeft(dot, cx - 3);
+        Canvas.SetTop(dot, cy - 3);
+        canvas.Children.Add(dot);
+
+        void Place(double spin, double breathe)
+        {
+            ring.Opacity = breathe;
+            var angle = spin * Math.PI / 180;
+            double x = rx * Math.Cos(angle), y = ry * Math.Sin(angle);
+            move.X = x * Math.Cos(tilt) - y * Math.Sin(tilt);
+            move.Y = x * Math.Sin(tilt) + y * Math.Cos(tilt);
+        }
+
+        Place(40, 0.85);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var running = false;
+        void Frame(object? sender, object e)
+        {
+            var t = clock.Elapsed.TotalSeconds;
+            Place(40 + t * 360 / 9, 0.7 + 0.3 * (0.5 + 0.5 * Math.Sin(t * 2 * Math.PI / 3.8)));
         }
         canvas.Loaded += (_, _) =>
         {

@@ -85,7 +85,7 @@ struct AddAccountView: View {
         .swipeBack(close)
         .onAppear {
             providers = AppCore.engine.oauthSetups()
-                .filter { !$0.clientId.trimmingCharacters(in: .whitespaces).isEmpty }
+                .filter { $0.builtIn || !$0.clientId.trimmingCharacters(in: .whitespaces).isEmpty }
                 .map(\.provider)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { focused = 0 }
         }

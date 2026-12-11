@@ -24,14 +24,6 @@ enum Screen: Equatable {
         }
     }
 
-    /// Ansichten, in denen ein Wisch vom linken Rand zurückführt.
-    var swipesBack: Bool {
-        switch self {
-        case .reader, .addAccount: return true
-        default: return false
-        }
-    }
-
     /// Schlüssel für Übergänge: jede Ansicht bekommt ihren eigenen.
     var key: String {
         switch self {

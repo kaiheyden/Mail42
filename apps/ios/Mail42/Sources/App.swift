@@ -85,15 +85,6 @@ struct RootView: View {
                     .zIndex(1000)
             }
         }
-        .overlay(alignment: .leading) {
-            // Vom linken Rand wischen geht zurück, wie in jeder iPhone-App.
-            if let s = model.screen, s.swipesBack {
-                Color.clear.frame(width: 22).contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 12).onEnded { v in
-                        if v.translation.width > 70 && abs(v.translation.height) < 120 { model.back() }
-                    })
-            }
-        }
         .environment(\.palette, p)
         .environment(\.playful, model.playful)
         // Schlichte Knöpfe überall: sonst zeichnet „Tastenformen“ (Bedienungshilfen) Unterstriche und

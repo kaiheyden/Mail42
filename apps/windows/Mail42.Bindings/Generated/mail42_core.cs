@@ -12646,10 +12646,13 @@ class FfiConverterTypeMoveOutcome: FfiConverterRustBuffer<MoveOutcome> {
 /// „Microsoft“ oder „Google“
 /// </param>
 /// <param name="client_id">
-/// Die Kennung, unter der Mail42 beim Anbieter eingetragen ist. Leer = noch nicht eingerichtet.
+/// Eine selbst eingetragene Kennung (Pro). Leer = die eingebaute gilt, falls es eine gibt.
 /// </param>
 /// <param name="client_secret">
-/// Nur Google: das mitgelieferte Clientgeheimnis.
+/// Nur Google: das selbst eingetragene Clientgeheimnis.
+/// </param>
+/// <param name="built_in">
+/// Mail42 bringt für diesen Anbieter eine Kennung mit: Anmelden geht auch ohne Eintrag.
 /// </param>
 public record OAuthSetup (
     OAuthProvider @provider, 
@@ -12658,14 +12661,18 @@ public record OAuthSetup (
     /// </summary>
     string @name, 
     /// <summary>
-    /// Die Kennung, unter der Mail42 beim Anbieter eingetragen ist. Leer = noch nicht eingerichtet.
+    /// Eine selbst eingetragene Kennung (Pro). Leer = die eingebaute gilt, falls es eine gibt.
     /// </summary>
     string @clientId, 
     /// <summary>
-    /// Nur Google: das mitgelieferte Clientgeheimnis.
+    /// Nur Google: das selbst eingetragene Clientgeheimnis.
     /// </summary>
     string @clientSecret, 
-    bool @needsSecret
+    bool @needsSecret, 
+    /// <summary>
+    /// Mail42 bringt für diesen Anbieter eine Kennung mit: Anmelden geht auch ohne Eintrag.
+    /// </summary>
+    bool @builtIn
 ) {
 }
 
@@ -12678,7 +12685,8 @@ class FfiConverterTypeOAuthSetup: FfiConverterRustBuffer<OAuthSetup> {
             @name: FfiConverterString.INSTANCE.Read(stream),
             @clientId: FfiConverterString.INSTANCE.Read(stream),
             @clientSecret: FfiConverterString.INSTANCE.Read(stream),
-            @needsSecret: FfiConverterBoolean.INSTANCE.Read(stream)
+            @needsSecret: FfiConverterBoolean.INSTANCE.Read(stream),
+            @builtIn: FfiConverterBoolean.INSTANCE.Read(stream)
         );
     }
 
@@ -12688,7 +12696,8 @@ class FfiConverterTypeOAuthSetup: FfiConverterRustBuffer<OAuthSetup> {
             + FfiConverterString.INSTANCE.AllocationSize(value.@name)
             + FfiConverterString.INSTANCE.AllocationSize(value.@clientId)
             + FfiConverterString.INSTANCE.AllocationSize(value.@clientSecret)
-            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@needsSecret);
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@needsSecret)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@builtIn);
     }
 
     public override void Write(OAuthSetup value, BigEndianStream stream) {
@@ -12697,6 +12706,7 @@ class FfiConverterTypeOAuthSetup: FfiConverterRustBuffer<OAuthSetup> {
             FfiConverterString.INSTANCE.Write(value.@clientId, stream);
             FfiConverterString.INSTANCE.Write(value.@clientSecret, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@needsSecret, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@builtIn, stream);
     }
 }
 

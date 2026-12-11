@@ -239,7 +239,7 @@ private fun Nebula(modifier: Modifier, thinking: Boolean) {
             val dist = base * (0.18f + b[2] * 0.42f)
             val p = c + Offset(cos(ph) * dist, sin(ph * 0.8f + i) * dist * 0.75f)
             val r = base * (0.55f + b[3] * 0.55f) * boost * (0.92f + 0.08f * sin(ph * 1.7f))
-            val col = when (i % 3) { 0 -> Ember; 1 -> Amber; else -> if (dark) DeepRed else Ember }
+            val col = when (i % 3) { 0 -> Ember; 1 -> Amber; else -> DeepRed }
             drawCircle(Brush.radialGradient(listOf(col.copy(alpha = (0.30f + b[4] * 0.25f) * glow), Color.Transparent), p, r), r, p)
         }
         drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE7C2).copy(alpha = 0.55f * glow), Ember.copy(alpha = 0.18f), Color.Transparent), c, base * 0.55f * boost), base * 0.55f * boost, c)

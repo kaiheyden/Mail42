@@ -81,6 +81,11 @@ class MainActivity : ComponentActivity() {
         handleSpeak(intent)
         handleWidget(intent)
         Mail42App.scheduleBackgroundSync(applicationContext)
+        if (!intent.getBooleanExtra("demo", false)) {
+            Thread { PushService.sync(applicationContext) }.start()
+            model.askBattery = { askBatteryOnce(force = true) }
+            askBatteryOnce(force = false)
+        }
         if (Build.VERSION.SDK_INT >= 33 && !intent.getBooleanExtra("demo", false)) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
@@ -103,6 +108,29 @@ class MainActivity : ComponentActivity() {
         handleMailto(intent)
         handleSpeak(intent)
         handleWidget(intent)
+    }
+
+    /**
+     * Für die Sofort-Zustellung muss Mail42 vom Akkusparen ausgenommen sein, sonst trennt Android die Verbindung
+     * im Ruhezustand. Fragt einmal (oder wenn der Schalter eingeschaltet wird), nur bei eingeschalteter Verbindung.
+     */
+    private fun askBatteryOnce(force: Boolean) {
+        Thread {
+            val e = runCatching { Core.open(applicationContext) }.getOrNull() ?: return@Thread
+            if (!PushService.enabled(applicationContext) || e.accounts().isEmpty()) return@Thread
+            val pm = getSystemService(android.os.PowerManager::class.java) ?: return@Thread
+            if (pm.isIgnoringBatteryOptimizations(packageName)) return@Thread
+            if (!force && runCatching { e.uiState("push_battery_asked") }.getOrDefault("") == "1") return@Thread
+            runCatching { e.setUiState("push_battery_asked", "1") }
+            runOnUiThread {
+                runCatching {
+                    startActivity(
+                        Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                            .setData(android.net.Uri.parse("package:$packageName")),
+                    )
+                }.onFailure { Core.log("Akku-Ausnahme: ${it.message}") }
+            }
+        }.start()
     }
 
     /** Ein Tipp auf ein Widget: Mail, Neue Mail, Kalender, Big Thought. */

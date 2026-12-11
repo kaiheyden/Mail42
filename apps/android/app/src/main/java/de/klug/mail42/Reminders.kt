@@ -146,7 +146,11 @@ class ReminderBootReceiver : BroadcastReceiver() {
         val done = goAsync()
         val ctx = context.applicationContext
         thread(name = "erinnerung") {
-            try { Reminders.schedule(ctx) } finally { done.finish() }
+            try {
+                Reminders.schedule(ctx)
+                // Nach dem Neustart des Handys oder einem Update gleich wieder verbunden sein.
+                runCatching { PushService.sync(ctx) }
+            } finally { done.finish() }
         }
     }
 }

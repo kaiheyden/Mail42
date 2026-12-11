@@ -243,6 +243,7 @@ class AppModel : ViewModel() {
                 chatView = runCatching { e.uiState("chat_view") }.getOrDefault("") == "1"
                 settingsDark = runCatching { e.uiState("settings_dark") }.getOrDefault("") == "1"
                 briefing = runCatching { e.uiState("briefing") }.getOrDefault("") != "0"
+                pushAlways = runCatching { e.uiState("push_always") }.getOrDefault("") != "0"
                 swipeRight = runCatching { e.uiState("swipe_right") }.getOrDefault("").ifEmpty { "archive" }
                 swipeLeft = runCatching { e.uiState("swipe_left") }.getOrDefault("").ifEmpty { "delete" }
                 previewLines = if (runCatching { e.uiState("preview_lines") }.getOrDefault("") == "2") 2 else 1
@@ -705,10 +706,20 @@ class AppModel : ViewModel() {
     fun startPush() {
         if (options.demo || idleJob?.isActive == true) return
         watchNetwork()
+        // Neue Mail über den Dauer-Dienst: Liste sofort auffrischen.
+        Mail42App.onNewMail = { n ->
+            viewModelScope.launch {
+                lastSync = System.currentTimeMillis()
+                if (n > 0) toast(if (n == 1) "Keine Panik. 1 neue Mail." else "Keine Panik. $n neue Mails.")
+                refreshNow()
+            }
+        }
         idleJob = viewModelScope.launch {
             var quiet = 0
             while (isActive && Mail42App.visible) {
-                if (accounts.isEmpty()) { delay(5_000); continue }
+                // Läuft die dauerhafte Verbindung, wartet sie schon auf neue Mails: keine zweite aufmachen.
+                if (PushService.active) { delay(3_000); continue }
+                if (accounts.isEmpty()) { delay(1_000); continue }
                 val changed = Core.call { it.waitForMail(25u * 60u) }.getOrDefault(false)
                 if (!Mail42App.visible || !isActive) break
                 if (changed) {
@@ -749,7 +760,8 @@ class AppModel : ViewModel() {
         netCallback = null
         idleJob?.cancel()
         idleJob = null
-        Thread { runCatching { Core.e.stopWaiting() } }.start()
+        // Die dauerhafte Verbindung läuft weiter; nur die eigene Wartezeit der App beenden.
+        if (!PushService.active) Thread { runCatching { Core.e.stopWaiting() } }.start()
     }
 
     private suspend fun pushSync() {
@@ -1196,6 +1208,22 @@ class AppModel : ViewModel() {
     /** Morgenbriefing von Big Thought (Meldung um 7:30, auf Wunsch vorgelesen). */
     var briefing by mutableStateOf(true)
         private set
+
+    /** Dauerhafte Verbindung im Hintergrund (PushService), Standard an. */
+    var pushAlways by mutableStateOf(true)
+
+    fun changePushAlways(on: Boolean) {
+        pushAlways = on
+        viewModelScope.launch {
+            Core.quiet("Sofort-Zustellung") { it.setUiState("push_always", if (on) "1" else "0") }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PushService.sync(Mail42App.app) }
+            if (on) askBattery?.invoke()
+            startPush()
+        }
+    }
+
+    /** Fragt Android, ob Mail42 vom Akkusparen ausgenommen werden darf (sonst trennt Doze die Verbindung). */
+    var askBattery: (() -> Unit)? = null
 
     fun changeBriefing(on: Boolean) {
         briefing = on

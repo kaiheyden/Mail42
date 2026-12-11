@@ -312,6 +312,7 @@ fun SettingsScreen(model: AppModel) {
                 Choice("Wischen nach rechts", swipes, model.swipeRight) { model.changeSwipe(false, it) }
                 Choice("Wischen nach links", swipes, model.swipeLeft) { model.changeSwipe(true, it) }
                 SwitchRow("Morgenbriefing", "Big Thought sagt um 7:30, was heute ansteht", model.briefing) { model.changeBriefing(it) }
+                SwitchRow("Neue Mails sofort", "Dauerhafte Verbindung zum Server, mit leisem Symbol in der Leiste. Aus: alle 15 Minuten", model.pushAlways) { model.changePushAlways(it) }
                 SwitchRow("Neue Mails melden", "Nur Wichtiges, keine Newsletter", s.notifications) {
                     model.saveSettings(s.copy(notifications = it))
                 }

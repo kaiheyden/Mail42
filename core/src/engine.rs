@@ -800,7 +800,16 @@ impl MailEngine {
     /// oder ohne Netz melden sich nach höchstens zwei Minuten mit `true`, damit die App dort selbst nachsieht.
     /// [`Self::stop_waiting`] beendet das Warten nach spätestens 10 Sekunden.
     pub fn wait_for_mail(&self, max_seconds: u32) -> bool {
+        self.wait_for_mail_every(max_seconds, 10)
+    }
+
+    /// Wie [`MailEngine::wait_for_mail`], aber die IDLE-Verbindung meldet sich nur alle `slice_seconds`
+    /// beim Server (5 bis 600). Für eine dauerhafte Verbindung im Hintergrund: Eine neue Mail kommt
+    /// trotzdem sofort an, das Handy funkt aber seltener (Akku). [`MailEngine::stop_waiting`] wirkt
+    /// spätestens nach einem solchen Abschnitt.
+    pub fn wait_for_mail_every(&self, max_seconds: u32, slice_seconds: u32) -> bool {
         use std::sync::atomic::Ordering;
+        let slice = std::time::Duration::from_secs(slice_seconds.clamp(5, 600) as u64);
         self.idle_stop.store(false, Ordering::Relaxed);
         let accounts: Vec<_> = match self.store().accounts() {
             Ok(a) => a
@@ -827,7 +836,7 @@ impl MailEngine {
                     };
                     let result = std::thread::scope(|inner| {
                         let waiter =
-                            inner.spawn(|| imap_sync::wait_for_inbox(store, a, max, &local));
+                            inner.spawn(|| imap_sync::wait_for_inbox(store, a, max, slice, &local));
                         while !waiter.is_finished() {
                             if watch(stop) {
                                 local.store(true, Ordering::Relaxed);

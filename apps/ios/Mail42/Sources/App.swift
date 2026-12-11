@@ -139,6 +139,7 @@ struct RootView: View {
         case .outbox: OutboxView()
         case .attachments: AttachmentsView()
         case let .cleanup(from, to): CleanupView(from: from, to: to)
+        case let .game(g): GameView(model: g)
         }
     }
 
@@ -157,7 +158,7 @@ struct RootView: View {
         if p.dark || !model.ready { return true }
         switch model.screen {
         case .mail?: return !model.selecting
-        case .intro?, .bigThought?, .calendar?: return true
+        case .intro?, .bigThought?, .calendar?, .game?: return true
         default: return false
         }
     }

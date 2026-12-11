@@ -17,6 +17,7 @@ enum Screen: Equatable {
     case outbox
     case attachments
     case cleanup(Int64, Int64)
+    case game(GameModel)
 
     static func == (a: Screen, b: Screen) -> Bool {
         switch (a, b) {
@@ -28,6 +29,7 @@ enum Screen: Equatable {
         case let (.compose(x), .compose(y)): return x === y
         case let (.event(x), .event(y)): return x === y
         case let (.cleanup(a, b), .cleanup(c, d)): return a == c && b == d
+        case let (.game(x), .game(y)): return x === y
         default: return false
         }
     }
@@ -49,6 +51,7 @@ enum Screen: Equatable {
         case .outbox: return "outbox"
         case .attachments: return "attachments"
         case .cleanup: return "cleanup"
+        case .game: return "game"
         }
     }
 }
@@ -415,6 +418,7 @@ final class AppModel: ObservableObject {
             BigThoughtModel.shared.showExample()
             stack.append(.bigThought)
         case "intro": stack.append(.intro)
+        case "game": openGame(demo: true)
         case "account": stack.append(.addAccount)
         case "welcome": stack = [.welcome]
         default: break
@@ -1125,6 +1129,13 @@ final class AppModel: ObservableObject {
 
     /// Big Thought im Vollbild (Gespräch und Rückfragen: BigThoughtModel).
     func openBigThought() { go(.bigThought) }
+
+    /// Das Spiel „Keine Panik“ (hochkant, Finger steuert).
+    func openGame(demo: Bool = false) {
+        let g = GameModel(spec: AppCore.engine.game(), demo: demo)
+        g.onClose = { [weak self] in Task { @MainActor in self?.back() } }
+        go(.game(g))
+    }
 
     // ---------------------------------------------------------------- Kalender
 

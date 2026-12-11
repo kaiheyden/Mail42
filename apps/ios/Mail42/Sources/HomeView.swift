@@ -116,7 +116,8 @@ struct HomeView: View {
             }
         }
         HStack(spacing: 8) {
-            OrbitLogo(active: model.syncing, size: 22, color: p.text3) {}
+            // Hinter der 42 wartet das Spiel „Keine Panik“ (nur im Panik-Modus, wie Android).
+            OrbitLogo(active: model.syncing, size: 22, color: p.text3) { if model.playful { model.openGame() } }
             Text("Mail42").font(Fonts.ui(12.5)).tracking(1).foregroundColor(p.text3)
             Spacer()
             Button { withAnimation(Motion.spec) { editing.toggle() } } label: {

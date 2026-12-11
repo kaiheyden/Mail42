@@ -428,20 +428,27 @@ struct SparkMark: View {
 /// Der Funke oben in der schwarzen Leiste: ein Klick klappt die KI-Funktionen auf (Aufräumen, Rückgängig,
 /// Big Thought). Ersetzt die große Karte „Mails mit KI aufräumen“ in der Seitenleiste. Nur mit bereiter KI.
 struct AiSparkButton: View {
+    /// Größe des Sterns (Titelleiste 22, Kopf der Mailliste 18).
+    var size: CGFloat = 22
     @EnvironmentObject var app: AppModel
     @State private var open = false
 
     var body: some View {
-        if app.aiReady {
-            Button { open.toggle() } label: {
-                SparkMark(moving: app.playful).frame(width: 22, height: 22)
-                    .frame(width: 30, height: 28).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Big Thought: KI-Funktionen")
-            .popover(isPresented: $open, arrowEdge: .bottom) {
-                let p = app.modePalette
-                VStack(alignment: .leading, spacing: 2) {
+        let on = app.settings.aiEnabled
+        Button { open.toggle() } label: {
+            SparkMark(moving: app.playful && app.aiReady).frame(width: size, height: size)
+                .opacity(on ? 1 : 0.4)
+                .frame(width: size + 8, height: 28).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Big Thought: KI-Funktionen")
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            let p = app.modePalette
+            VStack(alignment: .leading, spacing: 2) {
+                if app.aiReady {
+                    row("Mail zusammenfassen", "text.alignleft", p) { app.askAi(reply: false) }
+                    row("Antwort vorschlagen", "arrowshape.turn.up.left", p) { app.askAi(reply: true) }
+                    row("Mails in Ordner sortieren …", "folder", p) { Task { await app.showFolderSort() } }
                     row("Mails mit KI aufräumen", "sparkles", p) { app.openCleanup(hint: app.cleanupHint) }
                     if let hint = app.cleanupHint, !hint.key.isEmpty {
                         Text(hint.text).font(Fonts.ui(12)).foregroundColor(Color(hex: "#E86F00"))
@@ -452,10 +459,16 @@ struct AiSparkButton: View {
                         row("Letztes Aufräumen rückgängig", "arrow.uturn.backward", p) { Task { await app.undoCleanup() } }
                     }
                     row("Big Thought fragen", "bubble.left", p) { app.openBigThought() }
+                    Divider().padding(.vertical, 4)
                 }
-                .padding(8)
-                .frame(minWidth: 240, alignment: .leading)
+                Toggle(isOn: Binding(get: { app.settings.aiEnabled }, set: { _ in app.toggleAi() })) {
+                    Text("KI eingeschaltet").font(Fonts.ui(13)).foregroundColor(p.textPrimary)
+                }
+                .toggleStyle(.checkbox)
+                .padding(.horizontal, 10).frame(height: 30)
             }
+            .padding(8)
+            .frame(minWidth: 240, alignment: .leading)
         }
     }
 

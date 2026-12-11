@@ -165,7 +165,9 @@ struct BigThoughtButton: View {
                     HStack(spacing: 10) {
                         OrangeOrb(moving: app.playful).frame(width: 34, height: 34).padding(-6)
                         Text("Big Thought").font(Fonts.ui(15, .semibold)).tracking(0.3)
-                            .foregroundColor(Color(hex: "#2A1406").opacity(hover ? 1 : 0.92))
+                            // Die Startseite kann auch im hellen Modus dunkel sein („Startseite immer dunkel“):
+                            // dann helle Schrift, sonst war sie dunkelbraun auf Schwarz kaum lesbar (Kai, 11.12.2026).
+                            .foregroundColor((app.windowDark ? Color.white : Color(hex: "#2A1406")).opacity(hover ? 1 : 0.92))
                     }
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .contentShape(Rectangle())

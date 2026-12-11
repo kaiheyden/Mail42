@@ -206,8 +206,8 @@ struct TitleBar: View {
                         HeaderAgenda(palette: p)
                         Spacer(minLength: 0)
                     }
-                    AiButton(palette: p)
-                    // Funke von Big Thought direkt links neben dem Kalender (wie Android).
+                    // Funke von Big Thought direkt links neben dem Kalender (wie Android). Der alte „☆ KI“-Knopf ist
+                    // weg (Kai, 11.12.2026), seine Punkte stehen jetzt im Menü des Funkens.
                     AiSparkButton()
                     // Kalender direkt links neben dem Home-Knopf, gleiche Größe (Kai, 08.12.2026).
                     if app.currentKey != "calendar" {
@@ -485,39 +485,6 @@ struct Wordmark: View {
             .tracking(1.1)
             .foregroundColor(palette.textPrimary)
             .shadow(color: palette.brand.opacity(palette.dark ? 0.59 : 0.35), radius: 9)
-    }
-}
-
-/// „KI“-Knopf mit Menü: Mails in Ordner sortieren, KI an/aus.
-struct AiButton: View {
-    let palette: Palette
-    @EnvironmentObject var app: AppModel
-
-    var body: some View {
-        let on = app.settings.aiEnabled
-        let color = on ? palette.accent : palette.textSecondary
-        Menu {
-            Button("Mail zusammenfassen") { app.askAi(reply: false) }
-            Button("Antwort vorschlagen") { app.askAi(reply: true) }
-            Button("Mails in Ordner sortieren …") { Task { await app.showFolderSort() } }
-            Divider()
-            Toggle("KI eingeschaltet", isOn: Binding(get: { app.settings.aiEnabled }, set: { _ in app.toggleAi() }))
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "star").font(.system(size: 10, weight: .semibold))
-                Text(on ? "KI" : "KI aus").font(Fonts.ui(12, .semibold))
-                Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
-            }
-            .foregroundColor(color)
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .padding(.horizontal, 12)
-        .frame(height: 28)
-        .background(Capsule().fill(on ? palette.aiBackground : Color.clear))
-        .overlay(Capsule().stroke(palette.separator))
-        .help("KI-Funktionen")
     }
 }
 

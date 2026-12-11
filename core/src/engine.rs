@@ -1046,8 +1046,11 @@ impl MailEngine {
             .into_iter()
             .flat_map(|d| d.events.into_iter().map(move |e| (d.title.clone(), e)))
             .filter(|(_, e)| e.end > ts)
-            .take(3)
+            .take(5)
             .map(|(day, e)| WidgetEvent {
+                color: e.color.clone(),
+                location: e.location.clone(),
+                end: if e.all_day { String::new() } else { e.time_label.split(['–', '-']).nth(1).unwrap_or("").trim().to_string() },
                 day,
                 time: if e.all_day {
                     "ganztägig".into()
@@ -1062,10 +1065,20 @@ impl MailEngine {
                 title: e.title,
             })
             .collect();
+        use chrono::Datelike as _;
+        let today = format!(
+            "{}, {}. {}",
+            ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+                [now.weekday().num_days_from_monday() as usize],
+            now.day(),
+            ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
+                [now.month0() as usize]
+        );
         WidgetSummary {
             unread,
             mails,
             events,
+            today,
         }
     }
 

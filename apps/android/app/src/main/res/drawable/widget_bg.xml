@@ -1,7 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Hintergrund des Startbildschirm-Widgets: dunkel wie die Startseite, runde Ecken wie die Kacheln. -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#F20D0D0D" />
-    <corners android:radius="20dp" />
-    <stroke android:width="1dp" android:color="#262624" />
-</shape>
+<!-- Hintergrund der Widgets: OLED-Schwarz, runde Ecken, oben rechts ein leiser oranger Schein (Kai, 11.12.2026). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#FF000000" />
+            <corners android:radius="26dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:type="radial" android:centerX="1.0" android:centerY="0.0" android:gradientRadius="260dp"
+                android:startColor="#38FF7A1A" android:centerColor="#10FF7A1A" android:endColor="#00000000" />
+            <corners android:radius="26dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#00000000" />
+            <stroke android:width="1dp" android:color="#1C1C1C" />
+            <corners android:radius="26dp" />
+        </shape>
+    </item>
+</layer-list>

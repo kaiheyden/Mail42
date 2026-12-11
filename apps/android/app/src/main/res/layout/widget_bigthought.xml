@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Big Thought als Knopf auf dem Startbildschirm. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/widget_bg_bt"
+    android:paddingStart="20dp" android:paddingEnd="18dp">
+    <ImageView android:layout_width="30dp" android:layout_height="30dp" android:src="@drawable/widget_spark" android:layout_marginEnd="14dp" />
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="BIG THOUGHT" android:textColor="#FFF4F4F2" android:textSize="15sp" android:letterSpacing="0.18"
+            android:fontFamily="sans-serif-medium" android:maxLines="1" />
+        <TextView android:id="@+id/bt_sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="Frag mich etwas" android:textColor="#FFFFB46E" android:textSize="12sp" android:maxLines="1" />
+    </LinearLayout>
+    <ImageView android:id="@+id/compose" android:layout_width="34dp" android:layout_height="34dp"
+        android:background="@drawable/widget_button" android:padding="8dp" android:src="@drawable/widget_plus" />
+</LinearLayout>

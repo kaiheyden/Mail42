@@ -42,6 +42,8 @@ sealed interface Screen {
     data object Game : Screen
     data object Calendar : Screen
     data object BigThought : Screen
+    /** Nur für Bildschirmfotos: die Widgets. */
+    data object WidgetPreview : Screen
     /** Anhänge in Alltagssprache finden („letzte Rechnung von PayPal“). */
     data object Attachments : Screen
     /** hintMessage: Der Termin kommt aus der Terminfrage dieser Mail; nach dem Sichern wird sie ausgeblendet. */
@@ -279,7 +281,31 @@ class AppModel : ViewModel() {
             senderLogos = Core.call { it.uiState("sender_logos") }.getOrDefault("") == "1"
             voiceOn = Core.call { it.uiState("bt_voice") }.getOrDefault("") == "1"
             if (accounts.isNotEmpty()) applyView(options.view)
+            ready = true
+            pendingWidget?.let { pendingWidget = null; widgetAction(it) }
             startLoops()
+        }
+    }
+
+    private var ready = false
+    private var pendingWidget: String? = null
+
+    /** Ein Tipp auf ein Widget des Startbildschirms (siehe Widgets in MailWidget.kt). */
+    fun widgetAction(action: String) {
+        if (!ready) { pendingWidget = action; return }
+        if (accounts.isEmpty()) return
+        // Vom Startbildschirm aus immer von der Startseite her: Zurück führt dorthin.
+        while (stack.size > 1) stack.removeAt(stack.lastIndex)
+        when {
+            action == "inbox" -> go(Screen.Mail)
+            action == "compose" -> newMail()
+            action == "bigthought" -> openBigThought(null)
+            action == "calendar" -> go(Screen.Calendar)
+            action == "new-event" -> { go(Screen.Calendar); newEvent(0L) }
+            action.startsWith("message:") -> action.removePrefix("message:").toLongOrNull()?.let {
+                go(Screen.Mail)
+                go(Screen.Reader(it))
+            }
         }
     }
 
@@ -399,6 +425,7 @@ class AppModel : ViewModel() {
             }
             "game", "spiel-boss", "spiel-wahnsinn" -> stack.add(Screen.Game)
             "bigthought" -> stack.add(Screen.BigThought)
+            "widgets" -> stack.add(Screen.WidgetPreview)
             "intro" -> stack.add(Screen.Intro)
             "account" -> stack.add(Screen.AddAccount)
             "welcome" -> { stack.clear(); stack.add(Screen.Welcome) }

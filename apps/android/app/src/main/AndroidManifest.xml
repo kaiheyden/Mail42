@@ -52,11 +52,29 @@
         </activity>
 
         <receiver android:name=".ReminderReceiver" android:exported="false" />
-        <receiver android:name=".MailWidget" android:exported="false" android:label="Mail42">
+        <receiver android:name=".MailWidget" android:exported="false" android:label="Mail42 Eingang">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/mail42_widget_info" />
+        </receiver>
+        <receiver android:name=".AgendaWidget" android:exported="false" android:label="Mail42 Termine">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_agenda_info" />
+        </receiver>
+        <receiver android:name=".CountWidget" android:exported="false" android:label="Mail42 Kompakt">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_count_info" />
+        </receiver>
+        <receiver android:name=".BigThoughtWidget" android:exported="false" android:label="Big Thought">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_bigthought_info" />
         </receiver>
         <receiver android:name=".ReminderBootReceiver" android:exported="true">
             <intent-filter>

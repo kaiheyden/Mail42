@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_description">Ungelesene Mails und die nächsten Termine</string>
+    <string name="widget_description">Neue Mails, schreiben und Big Thought</string>
+    <string name="widget_agenda_description">Heute und die nächsten Termine</string>
+    <string name="widget_count_description">Ungelesene Mails auf einen Blick</string>
+    <string name="widget_bigthought_description">Big Thought mit einem Tipp öffnen</string>
 </resources>

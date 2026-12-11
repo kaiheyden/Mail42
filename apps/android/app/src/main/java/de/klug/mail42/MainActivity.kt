@@ -78,6 +78,7 @@ class MainActivity : ComponentActivity() {
         )
         handleMailto(intent)
         handleSpeak(intent)
+        handleWidget(intent)
         Mail42App.scheduleBackgroundSync(applicationContext)
         if (Build.VERSION.SDK_INT >= 33 && !intent.getBooleanExtra("demo", false)) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
@@ -100,6 +101,14 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         handleMailto(intent)
         handleSpeak(intent)
+        handleWidget(intent)
+    }
+
+    /** Ein Tipp auf ein Widget: Mail, Neue Mail, Kalender, Big Thought. */
+    private fun handleWidget(intent: Intent?) {
+        val action = intent?.getStringExtra("widget") ?: return
+        intent.removeExtra("widget")
+        model.widgetAction(action)
     }
 
     /** „Vorlesen“ aus dem Morgenbriefing. */
@@ -228,6 +237,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
                     Screen.Game -> GameScreen(demo = model.options.view, intro = model.gameSnapshot, onIntroDone = { model.gameSnapshot = null }, onClose = { model.back() })
                     Screen.Calendar -> CalendarScreen(model)
                     Screen.BigThought -> BigThoughtScreen(model)
+                    Screen.WidgetPreview -> WidgetPreviewScreen()
                     Screen.Attachments -> AttachmentsScreen(model)
                     is Screen.Event -> EventScreen(model, current.draft, current.hintMessage)
                     is Screen.Cleanup -> CleanupScreen(model, current.from, current.to)

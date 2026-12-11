@@ -85,6 +85,9 @@ jobs:
         # Ohne ihn baut Mail42 trotzdem, sucht dann aber nicht nach Updates.
         env:
           MAIL42_UPDATE_KEY: ${{ vars.MAIL42_UPDATE_KEY }}
+          MAIL42_GOOGLE_CLIENT_ID: ${{ secrets.MAIL42_GOOGLE_CLIENT_ID }}
+          MAIL42_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIL42_GOOGLE_CLIENT_SECRET }}
+          MAIL42_MICROSOFT_CLIENT_ID: ${{ secrets.MAIL42_MICROSOFT_CLIENT_ID }}
         run: cargo build -p mail42-core --release
       - name: Tests des Kerns unter Windows
         run: cargo test -p mail42-core

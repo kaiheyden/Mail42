@@ -84,7 +84,36 @@ pub(crate) struct ClientApp {
     pub secret: String,
 }
 
+/// Die Kennung, die beim Bauen mitgegeben wurde (GitHub-Geheimnisse MAIL42_GOOGLE_CLIENT_ID,
+/// MAIL42_GOOGLE_CLIENT_SECRET, MAIL42_MICROSOFT_CLIENT_ID). Damit klappt „Mit Google anmelden“
+/// sofort, wie bei anderen Mail-Programmen, ohne dass jemand etwas einträgt. Bei Programmen auf
+/// Rechner und Telefon gilt das Clientgeheimnis laut Google nicht als geheim; die Sicherheit kommt
+/// von PKCE. Im öffentlichen Quelltext steht trotzdem nichts davon.
+pub(crate) fn built_in_app(provider: OAuthProvider) -> ClientApp {
+    let (id, secret) = match provider {
+        OAuthProvider::Google => (
+            option_env!("MAIL42_GOOGLE_CLIENT_ID"),
+            option_env!("MAIL42_GOOGLE_CLIENT_SECRET"),
+        ),
+        OAuthProvider::Microsoft => (option_env!("MAIL42_MICROSOFT_CLIENT_ID"), None),
+    };
+    ClientApp {
+        id: id.unwrap_or_default().trim().to_string(),
+        secret: secret.unwrap_or_default().trim().to_string(),
+    }
+}
+
+/// Eine von Hand eingetragene Kennung (Einstellungen › Pro) geht vor, sonst gilt die eingebaute.
 pub(crate) fn client_app(store: &Store, provider: OAuthProvider) -> ClientApp {
+    let own = stored_app(store, provider);
+    if own.id.is_empty() {
+        built_in_app(provider)
+    } else {
+        own
+    }
+}
+
+fn stored_app(store: &Store, provider: OAuthProvider) -> ClientApp {
     let key = provider_key(provider);
     ClientApp {
         id: store
@@ -669,6 +698,21 @@ mod tests {
             authorize: "https://anmeldung.example/authorize".into(),
             token: token.to_string(),
             ..endpoints(OAuthProvider::Microsoft)
+        }
+    }
+
+    #[test]
+    fn eingetragene_kennung_geht_vor_sonst_die_eingebaute() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = Store::open(&dir.path().join("t.db")).unwrap();
+        for provider in [OAuthProvider::Google, OAuthProvider::Microsoft] {
+            // Nichts eingetragen: die beim Bauen mitgegebene Kennung (im Test meist leer).
+            assert_eq!(client_app(&s, provider), built_in_app(provider));
+            set_client_app(&s, provider, &app()).unwrap();
+            assert_eq!(client_app(&s, provider), app());
+            // Wieder geleert: zurück zur eingebauten.
+            set_client_app(&s, provider, &ClientApp::default()).unwrap();
+            assert_eq!(client_app(&s, provider), built_in_app(provider));
         }
     }
 

@@ -182,7 +182,7 @@ fn preview_text(m: &Message<'_>) -> String {
 
 /// HTML grob in Text: Kopf, Stile, Skripte und Kommentare weg, Blöcke als Zeilen, übrige Marken weg.
 /// Zeichen-Codes löst danach [`tidy_text`] auf.
-fn html_text(html: &str) -> String {
+pub(crate) fn html_text(html: &str) -> String {
     let lower = html.to_ascii_lowercase();
     let mut out = String::with_capacity(html.len() / 2);
     let mut i = 0;

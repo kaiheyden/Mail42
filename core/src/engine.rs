@@ -2651,14 +2651,42 @@ impl MailEngine {
         let s = self.store();
         s.message(message_id)
             .and_then(|m| s.folder(m.folder_id))
-            .map(|f| f.role == FolderRole::Drafts)
+            .map(|f| {
+                // Auch Entwurfsordner ohne Kennzeichen vom Server (nur am Namen erkennbar) zählen.
+                let n = f.name.to_lowercase();
+                f.role == FolderRole::Drafts || n.contains("entwürfe") || n.contains("entwurf") || n.contains("draft")
+            })
             .unwrap_or(false)
     }
 
     /// Speichert den Entwurf im Ordner „Entwürfe“ des Kontos (auf dem Server, damit er überall da ist).
     /// Eine frühere Fassung wird ersetzt. Liefert den Entwurf mit seiner neuen Nummer zurück.
     pub fn save_draft(&self, draft: Draft) -> Result<Draft> {
+        let mut draft = draft;
         let account = self.store().account(draft.account_id)?;
+        // Kai 09.12.2026: nie mehrere Entwürfe derselben Mail. Antwort oder Weiterleitung, zu der schon
+        // ein Entwurf liegt, ersetzt diesen; unveränderter Entwurf wird nicht neu gespeichert.
+        {
+            let s = self.store();
+            if draft.draft_id == 0 && draft.original_id != 0 && draft.kind != DraftKind::Edit {
+                if let Some(id) = draft_for(&s, &draft) {
+                    draft.draft_id = id;
+                }
+            }
+            if draft.draft_id != 0 {
+                if let Some(old) = drafts::recall(&s, &s.message_id_header(draft.draft_id), account.id) {
+                    let same = old.to.trim() == draft.to.trim()
+                        && old.cc.trim() == draft.cc.trim()
+                        && old.bcc.trim() == draft.bcc.trim()
+                        && old.subject.trim() == draft.subject.trim()
+                        && old.body.trim_end() == draft.body.trim_end()
+                        && old.attachments.len() == draft.attachments.len();
+                    if same && s.message(draft.draft_id).is_ok() {
+                        return Ok(draft);
+                    }
+                }
+            }
+        }
         // Die Ursprungsmail kann inzwischen weg sein (gelöscht, verschoben, neu abgeglichen). Eine Antwort
         // darf daran nicht hängen bleiben: Sie geht dann ohne die Verweise auf das Original raus. Nur wenn
         // Anhänge aus dem Original mitgehen sollen, ist es wirklich nötig.
@@ -2757,7 +2785,9 @@ impl MailEngine {
             // Antwort oder Weiterleitung: nur, wenn die Ursprungsmail noch da ist.
             let original_there =
                 d.original_id == 0 || d.kind == DraftKind::Edit || s.message(d.original_id).is_ok();
-            if original_there {
+            // Ein gemerkter Stand ohne Inhalt, obwohl die Mail Text hat, ist veraltet: dann die Mail selbst nehmen.
+            let empty = d.to.trim().is_empty() && d.subject.trim().is_empty() && d.body.trim().is_empty();
+            if original_there && !empty {
                 if d.kind == DraftKind::Edit {
                     d.original_id = message_id;
                 }
@@ -6242,6 +6272,22 @@ fn contact_summary(c: &Contact) -> String {
     parts.join(" · ")
 }
 
+/// Ein schon gespeicherter Entwurf zur selben Antwort/Weiterleitung (gleiche Art, gleiche Ursprungsmail).
+fn draft_for(s: &crate::store::Store, draft: &Draft) -> Option<i64> {
+    let folders = s.folders(draft.account_id).ok()?;
+    for f in folders.into_iter().filter(|f| f.role == FolderRole::Drafts) {
+        for row in s.list(&MessageFilter::Folder(f.id), None, 300).ok()? {
+            if let Some(d) = drafts::recall(s, &s.message_id_header(row.id), draft.account_id) {
+                if d.kind == draft.kind && d.original_id == draft.original_id {
+                    return Some(row.id);
+                }
+            }
+        }
+    }
+    None
+}
+
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -7416,6 +7462,26 @@ pub(crate) mod tests {
         e.set_flagged(invoice.id, true).unwrap();
         let again = e.messages("flagged".into(), None).unwrap();
         assert!(again.iter().any(|m| m.id == invoice.id && !m.unread));
+    }
+
+    #[test]
+    fn same_reply_never_gives_two_drafts() {
+        let (e, _d) = engine();
+        e.add_demo_account().unwrap();
+        let first = e.messages("all-inboxes".into(), None).unwrap()[0].clone();
+        let count = |e: &MailEngine| e.messages("all-drafts".into(), None).map(|l| l.len()).unwrap_or(0);
+        let before = count(&e);
+        let mut a = e.reply_draft(first.id, false).unwrap();
+        a.body = "Erster Stand\n".into();
+        let saved = e.save_draft(a).unwrap();
+        // Unverändert noch einmal schließen: nichts Neues.
+        let again = e.save_draft(e.edit_draft(saved.draft_id).unwrap()).unwrap();
+        assert_eq!(again.draft_id, saved.draft_id);
+        // Dieselbe Mail noch einmal beantworten: ersetzt den Entwurf statt einen zweiten anzulegen.
+        let mut b = e.reply_draft(first.id, false).unwrap();
+        b.body = "Zweiter Stand\n".into();
+        e.save_draft(b).unwrap();
+        assert_eq!(count(&e), before + 1);
     }
 
     #[test]

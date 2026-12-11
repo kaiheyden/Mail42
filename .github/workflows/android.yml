@@ -59,6 +59,12 @@ jobs:
           exit 1
 
       - name: Kern für Android bauen (arm64 für Telefone, x86_64 für den Emulator)
+        # Google-/Microsoft-Kennung für „Mit Google anmelden“ ohne Eintragen (Geheimnisse des Repos, nie im Code).
+        # Kai hat MAIL42_GOOGLE_CLIENT_ID und MAIL42_GOOGLE_CLIENT_SECRET am 2026-12-11 hinterlegt; ohne sie baut die App trotzdem.
+        env:
+          MAIL42_GOOGLE_CLIENT_ID: ${{ secrets.MAIL42_GOOGLE_CLIENT_ID }}
+          MAIL42_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIL42_GOOGLE_CLIENT_SECRET }}
+          MAIL42_MICROSOFT_CLIENT_ID: ${{ secrets.MAIL42_MICROSOFT_CLIENT_ID }}
         run: |
           command -v cargo-ndk >/dev/null || cargo install cargo-ndk --locked
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"

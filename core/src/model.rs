@@ -359,6 +359,9 @@ pub struct MessageDetail {
     pub invitation: Option<Invitation>,
     /// Die Mail handelt von einem Termin: die Frage, ob er in den Kalender soll. Sonst `None`.
     pub event_hint: Option<EventHint>,
+    /// Zur Terminfrage: den Absender als Kontakt speichern? `None`, wenn er schon im Adressbuch steht
+    /// oder die Frage weggeklickt wurde.
+    pub contact_hint: Option<ContactHint>,
     /// Verschlüsselung und Unterschrift dieser Mail.
     pub protection: Protection,
 }
@@ -847,6 +850,23 @@ pub struct EventHint {
     pub event_id: i64,
     /// Der Vorschlag, fertig zum Speichern oder zum Anpassen im Termin-Dialog.
     pub draft: EventDraft,
+    /// Anfrage ohne festes Datum (z. B. „Können Sie für eine Begehung vorbeikommen?“). Dann steht im
+    /// Vorschlag nur ein Platzhalter (nächster Werktag, 9 Uhr): Die Apps öffnen gleich den Termin-Dialog.
+    pub undated: bool,
+}
+
+/// Kai, 07.12.2026: Geht es in der Mail um einen Termin, fragt Mail42 auch, ob der Absender als Kontakt
+/// gespeichert werden soll. Name, Firma, Telefon und Anschrift kommen aus Mail und Signatur.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ContactHint {
+    /// Der Vorschlag, fertig zum Speichern (id 0) oder zum Anpassen.
+    pub contact: Contact,
+    /// „Max Müller · Bau Schmidt GmbH · 0171 2345678“.
+    pub summary: String,
+    /// Der Kontakt als vCard 3.0, zum Teilen oder Speichern als .vcf-Datei.
+    pub vcard: String,
+    /// Über diese Frage schon gespeichert: der Kontakt (sonst 0).
+    pub saved_id: i64,
 }
 
 /// Ein Termin beim Anlegen oder Bearbeiten.
@@ -925,6 +945,8 @@ pub struct CalendarInfo {
     pub source: String,
     /// Hier landen neue Termine.
     pub is_default: bool,
+    /// Verbindung, aus der der Kalender kommt (0 = auf diesem Gerät).
+    pub source_id: i64,
 }
 
 /// Was eine Einladung will.
@@ -1079,6 +1101,11 @@ pub struct AiSetup {
     pub local_model: String,
     pub has_local_key: bool,
     pub has_claude_key: bool,
+    pub has_openai_key: bool,
+    pub has_gemini_key: bool,
+    /// Gewähltes Modell bei OpenAI bzw. Gemini. Leer = noch keins gewählt.
+    pub openai_model: String,
+    pub gemini_model: String,
     /// Ob der gewählte Anbieter alles hat, was er braucht.
     pub ready: bool,
     /// Ein Satz dazu, was noch fehlt oder wohin die Mails gehen.

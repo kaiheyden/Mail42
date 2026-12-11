@@ -231,6 +231,8 @@ pub(crate) enum MessageFilter {
     Everything,
     /// Alles aus „Gesendet“.
     Sent,
+    /// Alles aus „Entwürfe“, über alle Konten.
+    Drafts,
     /// Mails mit dieser Kategorie (IMAP-Schlagwort).
     Category(String),
     /// Alles mit Anhang, außer Papierkorb und Spam.
@@ -569,6 +571,24 @@ impl Store {
              ORDER BY id DESC LIMIT 1",
         )?;
         let mut rows = st.query(params![folder_id, bare, format!("<{bare}>")])?;
+        Ok(match rows.next()? {
+            Some(r) => Some(r.get(0)?),
+            None => None,
+        })
+    }
+
+    /// Eine Mail eines Kontos anhand ihrer Message-ID, die gerade NICHT in `home` liegt
+    /// (für „Aufräumen rückgängig“: wohin auch immer sie verschoben wurde).
+    pub fn find_moved(&self, account_id: i64, home: i64, message_id: &str) -> Result<Option<i64>> {
+        let bare = message_id.trim_matches(|c| c == '<' || c == '>' || c == ' ');
+        if bare.is_empty() {
+            return Ok(None);
+        }
+        let mut st = self.conn.prepare(
+            "SELECT id FROM messages WHERE account_id=?1 AND folder_id<>?2 AND (message_id=?3 OR message_id=?4) AND expunge=0
+             ORDER BY id DESC LIMIT 1",
+        )?;
+        let mut rows = st.query(params![account_id, home, bare, format!("<{bare}>")])?;
         Ok(match rows.next()? {
             Some(r) => Some(r.get(0)?),
             None => None,
@@ -1303,6 +1323,7 @@ impl Store {
             }
             MessageFilter::Everything => sql.push_str("f.role NOT IN ('trash','junk')"),
             MessageFilter::Sent => sql.push_str("f.role='sent'"),
+            MessageFilter::Drafts => sql.push_str("f.role='drafts'"),
             MessageFilter::Attachments => {
                 sql.push_str("m.has_attachments=1 AND f.role NOT IN ('trash','junk')")
             }

@@ -1044,6 +1044,7 @@ pub(crate) fn calendars(store: &Store) -> Result<Vec<CalendarInfo>> {
                 r.get(5)?
             },
             is_default: id == default,
+            source_id: source,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -3160,15 +3161,56 @@ pub(crate) fn mail_hint(
             entered: true,
             event_id: st.id,
             draft: draft_of(&st, &store.own_addresses()?),
+            undated: false,
         }));
     }
     let today = now.date_naive();
+    // Bitte um einen Termin vor Ort (Begehung, Besichtigung, Aufmaß): Ort und Firma aus der Signatur.
+    let visit = site_visit(subject, text);
+    let own_text = crate::order::request(text);
+    let place = crate::order::address(&own_text);
     let Some(found) = suggest(subject, text, local_naive(written).date(), today) else {
-        return Ok(None);
+        let Some(quote) = visit else {
+            return Ok(None);
+        };
+        // Kein Datum genannt: Platzhalter am nächsten Werktag um neun, die App öffnet damit den Dialog.
+        let mut day = today + Duration::days(1);
+        while matches!(day.weekday(), Weekday::Sat | Weekday::Sun) {
+            day += Duration::days(1);
+        }
+        let start = midnight(day) + Duration::hours(9);
+        let mut draft = draft_from_mail(store, subject, "", now)?;
+        let company = crate::order::company(&own_text);
+        let who = if company.is_empty() { sender.to_string() } else { company };
+        draft.title = format!("Begehung {who}").trim().to_string();
+        draft.start = local_ts(start);
+        draft.end = local_ts(start + Duration::hours(1));
+        draft.all_day = false;
+        draft.reminder_minutes = DEFAULT_REMINDER;
+        draft.location = place.clone();
+        let phone = crate::order::phone(&own_text);
+        let mut notes = format!("„{quote}“\n\nAus der Mail von {sender}");
+        if !phone.is_empty() {
+            notes.push_str(&format!("\nTelefon: {phone}"));
+        }
+        draft.notes = notes;
+        return Ok(Some(EventHint {
+            headline: "Anfrage für einen Termin vor Ort".into(),
+            when_label: "Noch kein Datum genannt".into(),
+            quote,
+            conflict: String::new(),
+            entered: false,
+            event_id: 0,
+            draft,
+            undated: true,
+        }));
     };
     let mut draft = draft_from_mail(store, subject, "", now)?;
     if draft.title.is_empty() {
         draft.title = format!("Termin mit {sender}");
+    }
+    if visit.is_some() && draft.location.is_empty() {
+        draft.location = place;
     }
     draft.start = local_ts(found.found.start);
     draft.end = local_ts(found.found.end);
@@ -3203,7 +3245,50 @@ pub(crate) fn mail_hint(
         entered: false,
         event_id: 0,
         draft,
+        undated: false,
     }))
+}
+
+/// Klingt die Mail nach der Bitte um einen Termin vor Ort (Begehung, Besichtigung, Aufmaß …)?
+/// Gibt dann den Satz zurück, in dem das steht. Zitierte ältere Mails zählen nicht.
+pub(crate) fn site_visit(subject: &str, text: &str) -> Option<String> {
+    const WORDS: [&str; 16] = [
+        "begehung",
+        "besichtigung",
+        "vor-ort-termin",
+        "vor ort termin",
+        "vor-ort termin",
+        "termin vor ort",
+        "vor ort anschauen",
+        "vor ort ansehen",
+        "ortstermin",
+        "aufmaß",
+        "aufmass",
+        "beratungstermin",
+        "vorbeikommen",
+        "vorbei kommen",
+        "termin vereinbaren",
+        "termin ausmachen",
+    ];
+    let own = crate::order::request(text);
+    let hit = |t: &str| {
+        let low = t.to_lowercase();
+        WORDS.iter().any(|w| low.contains(w))
+    };
+    // Der Satz aus dem Text, sonst der Betreff.
+    for line in own.lines() {
+        let line = line.trim();
+        if line.is_empty() || !hit(line) {
+            continue;
+        }
+        let sentence = line
+            .split_inclusive(['.', '?', '!'])
+            .find(|s| hit(s))
+            .unwrap_or(line)
+            .trim();
+        return Some(sentence.chars().take(160).collect());
+    }
+    hit(subject).then(|| subject.trim().to_string())
 }
 
 /// Ein Terminvorschlag aus einer Mail: Betreff als Titel, das erkannte Datum, sonst morgen um neun.
@@ -4101,6 +4186,31 @@ BEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-P1D\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:
         )
         .unwrap();
         assert_eq!(fresh.found.start, at(12, 1, 9, 0));
+    }
+
+    #[test]
+    fn a_request_for_a_site_visit_without_date_still_asks() {
+        let store = Store::open_in_memory().unwrap();
+        // Freitag: der Platzhalter springt über das Wochenende auf Montag.
+        let now = Local.with_ymd_and_hms(2026, 12, 4, 12, 0, 0).unwrap();
+        let text = "Hallo Herr Heyden,\nwir planen eine Alarmanlage. Können Sie für eine Begehung vorbeikommen?\n\n\
+                    Mit freundlichen Grüßen\nPeter Lang\nLang Immobilien GmbH\nHauptstraße 5\n61118 Bad Vilbel\nTel. 06101 123456\n\n\
+                    Am 01.12.2026 schrieb Kai:\n> Gerne am 20.12. um 10 Uhr";
+        let hint = mail_hint(&store, 11, "Anfrage Alarmanlage", text, "Peter Lang", now.timestamp(), now)
+            .unwrap()
+            .unwrap();
+        assert!(hint.undated);
+        assert_eq!(hint.when_label, "Noch kein Datum genannt");
+        assert_eq!(hint.quote, "Können Sie für eine Begehung vorbeikommen?");
+        assert_eq!(hint.draft.title, "Begehung Lang Immobilien GmbH");
+        assert_eq!(hint.draft.location, "Hauptstraße 5, 61118 Bad Vilbel");
+        assert!(hint.draft.notes.contains("06101 123456"));
+        let start = local_naive(hint.draft.start);
+        assert_eq!(start, NaiveDate::from_ymd_opt(2026, 12, 7).unwrap().and_hms_opt(9, 0, 0).unwrap());
+        // Ohne Bitte um einen Termin vor Ort und ohne Datum: keine Frage.
+        assert!(mail_hint(&store, 12, "Frage", "Wie geht es?", "Peter", now.timestamp(), now)
+            .unwrap()
+            .is_none());
     }
 
     #[test]

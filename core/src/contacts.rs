@@ -455,6 +455,32 @@ pub(crate) fn contact(store: &Store, id: i64) -> Result<Contact> {
     Ok(view(&get(store, id)?))
 }
 
+/// Ein (noch nicht gespeicherter) Kontakt als vCard, z. B. zum Teilen als .vcf-Datei.
+pub(crate) fn vcard_of(contact: &Contact) -> String {
+    let mut card = Card {
+        uid: new_uid(),
+        first_name: contact.first_name.trim().to_string(),
+        last_name: contact.last_name.trim().to_string(),
+        company: contact.company.trim().to_string(),
+        emails: clean(&contact.emails, true),
+        phones: clean(&contact.phones, false),
+        address: contact.address.trim().to_string(),
+        notes: contact.notes.trim().to_string(),
+        ..Card::default()
+    };
+    if card.first_name.is_empty() && card.last_name.is_empty() {
+        let name = contact.name.trim();
+        match name.rsplit_once(' ') {
+            Some((first, last)) => {
+                card.first_name = first.trim().to_string();
+                card.last_name = last.trim().to_string();
+            }
+            None => card.first_name = name.to_string(),
+        }
+    }
+    write_vcard(&card, "")
+}
+
 fn new_uid() -> String {
     let mut bytes = [0u8; 12];
     let _ = getrandom::getrandom(&mut bytes);

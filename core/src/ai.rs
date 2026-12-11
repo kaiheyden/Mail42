@@ -19,6 +19,14 @@ pub(crate) const LOCAL_SECRET_ID: i64 = -1_000_000_044;
 pub(crate) const LOCAL_URL_SETTING: &str = "ai_local_url";
 pub(crate) const LOCAL_MODEL_SETTING: &str = "ai_local_model";
 pub(crate) const CLAUDE_URL: &str = "https://api.anthropic.com";
+/// OpenAI und Gemini sprechen dieselbe Chat-Schnittstelle wie die eigene KI, nur mit fester Adresse.
+pub(crate) const OPENAI_URL: &str = "https://api.openai.com/v1";
+pub(crate) const GEMINI_URL: &str = "https://generativelanguage.googleapis.com/v1beta/openai";
+/// Der OpenAI-Schlüssel ist derselbe wie für die Stimme von Big Thought.
+pub(crate) const OPENAI_SECRET_ID: i64 = crate::voice::OPENAI_SECRET_ID;
+pub(crate) const GEMINI_SECRET_ID: i64 = -1_000_000_049;
+pub(crate) const OPENAI_MODEL_SETTING: &str = "ai_openai_model";
+pub(crate) const GEMINI_MODEL_SETTING: &str = "ai_gemini_model";
 
 const CLAUDE_MODEL: &str = "claude-opus-5-5";
 /// Mehr Text als das geht nicht in einem Stück an die KI; der Rest wird weggelassen und das gesagt.
@@ -371,17 +379,38 @@ pub(crate) fn ask_local_turns(
     system: &str,
     turns: &[(bool, String)],
 ) -> Result<String> {
-    let url = url.trim().trim_end_matches('/');
-    if url.is_empty() {
+    if url.trim().is_empty() {
         return Err(Mail42Error::InvalidInput(
             "Die eigene KI ist noch nicht eingerichtet (Einstellungen, Pro, „KI“).".into(),
         ));
     }
+    ask_compatible("Die eigene KI", url, model, key, system, turns)
+}
+
+/// Jede KI mit der verbreiteten Chat-Schnittstelle `…/chat/completions`: eigene KI, OpenAI, Gemini.
+/// `who` steht in den Fehlermeldungen („Die eigene KI“, „OpenAI“, „Gemini“).
+pub(crate) fn ask_compatible(
+    who: &str,
+    url: &str,
+    model: &str,
+    key: &str,
+    system: &str,
+    turns: &[(bool, String)],
+) -> Result<String> {
+    let url = url.trim().trim_end_matches('/');
+    let local = who == "Die eigene KI";
     check_local_url(url)?;
+    if !local && key.trim().is_empty() {
+        return Err(Mail42Error::InvalidInput(format!(
+            "Für {who} fehlt noch der Schlüssel (Einstellungen, Pro, „KI“)."
+        )));
+    }
     if model.trim().is_empty() {
-        return Err(Mail42Error::InvalidInput(
-            "Für die eigene KI fehlt noch der Name des Modells (Einstellungen, Pro, „KI“).".into(),
-        ));
+        return Err(Mail42Error::InvalidInput(if local {
+            "Für die eigene KI fehlt noch der Name des Modells (Einstellungen, Pro, „KI“).".into()
+        } else {
+            format!("Für {who} ist noch kein Modell gewählt (Einstellungen, Pro, „KI“).")
+        }));
     }
     let endpoint = if url.ends_with("/chat/completions") {
         url.to_string()
@@ -411,25 +440,96 @@ pub(crate) fn ask_local_turns(
             finish(
                 strip_thinking(text),
                 choice["finish_reason"] == "length",
-                "Die eigene KI",
+                who,
             )
         }
-        Err(ureq::Error::Status(401 | 403, _)) => Err(Mail42Error::Authentication(
-            "Die eigene KI hat den Schlüssel abgelehnt. Bitte in den Einstellungen prüfen.".into(),
-        )),
+        Err(ureq::Error::Status(401 | 403, _)) => Err(Mail42Error::Authentication(format!(
+            "{who} hat den Schlüssel abgelehnt. Bitte in den Einstellungen prüfen."
+        ))),
         Err(ureq::Error::Status(404, response)) => Err(Mail42Error::Connection(format!(
-            "Die eigene KI kennt die Adresse oder das Modell nicht. {}",
+            "{who} kennt die Adresse oder das Modell nicht. {}",
             detail(response)
+        ))),
+        Err(ureq::Error::Status(429, _)) => Err(Mail42Error::Connection(format!(
+            "{who} ist gerade ausgelastet oder das Kontingent ist aufgebraucht. Bitte gleich noch einmal versuchen."
         ))),
         Err(ureq::Error::Status(code, response)) => Err(Mail42Error::Connection(format!(
-            "Die eigene KI hat nicht geantwortet (Fehler {code}). {}",
+            "{who} hat nicht geantwortet (Fehler {code}). {}",
             detail(response)
         ))),
-        Err(_) => Err(Mail42Error::Connection(
+        Err(_) => Err(Mail42Error::Connection(if local {
             "Die eigene KI ist nicht erreichbar. Bitte die Adresse prüfen und ob der Rechner läuft."
-                .into(),
-        )),
+                .into()
+        } else {
+            format!("{who} ist nicht erreichbar. Bitte die Internetverbindung prüfen.")
+        })),
     }
+}
+
+/// Welche Modelle ein Anbieter kennt (`…/models`), nur solche zum Schreiben von Text.
+pub(crate) fn list_models(who: &str, url: &str, key: &str) -> Result<Vec<String>> {
+    let url = url.trim().trim_end_matches('/');
+    check_local_url(url)?;
+    if url.is_empty() {
+        return Ok(vec![]);
+    }
+    let mut request = agent()?.get(&format!("{url}/models"));
+    if !key.trim().is_empty() {
+        request = request.set("Authorization", &format!("Bearer {}", key.trim()));
+    }
+    match request.call() {
+        Ok(response) => {
+            let answer: serde_json::Value = response
+                .into_string()
+                .ok()
+                .and_then(|t| serde_json::from_str(&t).ok())
+                .unwrap_or_default();
+            Ok(model_names(&answer))
+        }
+        Err(ureq::Error::Status(401 | 403, _)) => Err(Mail42Error::Authentication(format!(
+            "{who} hat den Schlüssel abgelehnt. Bitte in den Einstellungen prüfen."
+        ))),
+        Err(ureq::Error::Status(code, response)) => Err(Mail42Error::Connection(format!(
+            "{who} hat die Liste der Modelle nicht geliefert (Fehler {code}). {}",
+            detail(response)
+        ))),
+        Err(_) => Err(Mail42Error::Connection(format!(
+            "{who} ist nicht erreichbar."
+        ))),
+    }
+}
+
+/// Namen aus der Antwort von `…/models`, ohne Modelle für Bilder, Sprache und Einbettungen.
+pub(crate) fn model_names(answer: &serde_json::Value) -> Vec<String> {
+    const NOT_FOR_TEXT: [&str; 14] = [
+        "embed",
+        "tts",
+        "whisper",
+        "audio",
+        "image",
+        "imagen",
+        "dall-e",
+        "moderation",
+        "realtime",
+        "transcribe",
+        "veo",
+        "sora",
+        "aqa",
+        "search",
+    ];
+    let mut names: Vec<String> = answer["data"]
+        .as_array()
+        .map(|list| {
+            list.iter()
+                .filter_map(|m| m["id"].as_str())
+                .map(|id| id.trim_start_matches("models/").to_string())
+                .filter(|id| !id.is_empty() && !NOT_FOR_TEXT.iter().any(|w| id.contains(w)))
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names.dedup();
+    names
 }
 
 /// Nachrichten für die Schnittstelle. Mit `system` steht die Anweisung vorne (Schnittstelle der eigenen KI).
@@ -819,7 +919,10 @@ mod tidy_tests {
     fn splits_gist_and_text() {
         let (g, t) = super::parse_tidy("KURZ: Erstattung über 897,99 € kommt bis 10.12.\n---\n\nHallo Kai,\n\n\n\nDeine Erstattung wurde veranlasst.\nViele Grüße");
         assert_eq!(g, "Erstattung über 897,99 € kommt bis 10.12.");
-        assert_eq!(t, "Hallo Kai,\n\nDeine Erstattung wurde veranlasst.\nViele Grüße");
+        assert_eq!(
+            t,
+            "Hallo Kai,\n\nDeine Erstattung wurde veranlasst.\nViele Grüße"
+        );
         let (g, t) = super::parse_tidy("Nur Text");
         assert!(g.is_empty());
         assert_eq!(t, "Nur Text");
@@ -841,9 +944,17 @@ pub(crate) fn list_prompt(items: &[(i64, String, String, String)]) -> (String, S
 pub(crate) fn parse_list_lines(raw: &str, ids: &[i64]) -> Vec<(i64, String)> {
     raw.lines()
         .filter_map(|l| {
-            let (n, t) = l.trim().trim_start_matches(['-', '*', ' ']).split_once(':')?;
+            let (n, t) = l
+                .trim()
+                .trim_start_matches(['-', '*', ' '])
+                .split_once(':')?;
             let id: i64 = n.trim().parse().ok()?;
-            let t = t.trim().trim_end_matches('.').trim_matches(['"', '„', '“']).trim_end_matches('.').trim();
+            let t = t
+                .trim()
+                .trim_end_matches('.')
+                .trim_matches(['"', '„', '“'])
+                .trim_end_matches('.')
+                .trim();
             (ids.contains(&id) && !t.is_empty()).then(|| (id, t.chars().take(90).collect()))
         })
         .collect()
@@ -853,7 +964,16 @@ pub(crate) fn parse_list_lines(raw: &str, ids: &[i64]) -> Vec<(i64, String)> {
 mod list_tests {
     #[test]
     fn reads_numbered_lines() {
-        let out = super::parse_list_lines("12: Newsletter, Werbung\n- 13: „Rechnung über 50 €“.\n99: fremd\nquatsch", &[12, 13]);
-        assert_eq!(out, vec![(12, "Newsletter, Werbung".to_string()), (13, "Rechnung über 50 €".to_string())]);
+        let out = super::parse_list_lines(
+            "12: Newsletter, Werbung\n- 13: „Rechnung über 50 €“.\n99: fremd\nquatsch",
+            &[12, 13],
+        );
+        assert_eq!(
+            out,
+            vec![
+                (12, "Newsletter, Werbung".to_string()),
+                (13, "Rechnung über 50 €".to_string())
+            ]
+        );
     }
 }

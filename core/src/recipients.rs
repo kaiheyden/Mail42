@@ -24,14 +24,37 @@ pub(crate) fn mine(store: &Store, account_id: i64) -> HashSet<String> {
         .collect()
 }
 
-/// Alle Konten mit Auswahl, für viele Mails auf einmal.
+/// Die Adressen der eingerichteten Konten selbst (klein geschrieben). Sie gehören immer dem Nutzer.
+pub(crate) fn account_addresses(store: &Store) -> HashSet<String> {
+    let mut out: HashSet<String> = store.accounts().unwrap_or_default().into_iter().map(|a| a.email.trim().to_lowercase()).collect();
+    // gmail.com und googlemail.com sind dasselbe Postfach.
+    for a in out.clone() {
+        if let Some(user) = a.strip_suffix("@googlemail.com") {
+            out.insert(format!("{user}@gmail.com"));
+        } else if let Some(user) = a.strip_suffix("@gmail.com") {
+            out.insert(format!("{user}@googlemail.com"));
+        }
+    }
+    out.remove("");
+    out
+}
+
+/// Alle Konten mit Auswahl, für viele Mails auf einmal. Kai 12.12.2026: Mails an die Adresse eines anderen
+/// eigenen Kontos (z. B. an die Googlemail-Adresse, die ins Familienpostfach weitergeleitet wird) gelten auch
+/// als meine, sonst fielen sie durch die Auswahl.
 pub(crate) fn all_mine(store: &Store) -> HashMap<i64, HashSet<String>> {
+    let own = account_addresses(store);
     store
         .accounts()
         .unwrap_or_default()
         .into_iter()
-        .map(|a| (a.id, mine(store, a.id)))
-        .filter(|(_, set)| !set.is_empty())
+        .map(|a| (a.id, a.email.trim().to_lowercase(), mine(store, a.id)))
+        .filter(|(_, _, set)| !set.is_empty())
+        .map(|(id, this, mut set)| {
+            // Die Adresse dieses Kontos selbst wählt der Nutzer (Familienpostfach), die der anderen Konten zählen immer.
+            set.extend(own.iter().filter(|a| **a != this).cloned());
+            (id, set)
+        })
         .collect()
 }
 
@@ -53,6 +76,10 @@ impl MailEngine {
     pub fn recipient_addresses(&self, account_id: i64) -> Result<Vec<AddressCount>> {
         let s = self.store();
         let chosen = mine(&s, account_id);
+        // Adressen anderer eigener Konten zeigt die Auswahl nicht (die zählen ohnehin als meine), nur die
+        // Adresse dieses Kontos selbst und fremde Adressen. Sonst stünde die Googlemail-Adresse doppelt da.
+        let this = s.account(account_id).map(|a| a.email.trim().to_lowercase()).unwrap_or_default();
+        let others: HashSet<String> = account_addresses(&s).into_iter().filter(|a| *a != this).collect();
         let mut st = s.conn.prepare(
             "SELECT m.to_list FROM messages m JOIN folders f ON f.id=m.folder_id
              WHERE m.account_id=?1 AND f.role NOT IN ('sent','drafts')",
@@ -66,7 +93,9 @@ impl MailEngine {
                 .filter(|a| a.contains('@'))
                 .collect();
             for a in seen {
-                *count.entry(a).or_default() += 1;
+                if !others.contains(&a) {
+                    *count.entry(a).or_default() += 1;
+                }
             }
         }
         // Eigene Adressen, die (noch) in keiner Mail stehen, trotzdem zeigen.

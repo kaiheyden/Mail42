@@ -284,6 +284,11 @@ struct HomeView: View {
                 Text(model.screen?.dateLabel ?? "").font(Fonts.ui(13)).foregroundColor(p.textSecondary)
                 // Keine Begrüßung („Guten Morgen …“) mehr: bringt nur Unruhe (Kai, 04.12.2026).
                 Text(model.screen?.brief ?? "").font(Fonts.ui(15)).foregroundColor(p.textSecondary)
+                // Volltext-Index im Aufbau (Kai, 12.12.2026: gehört auf die Startseite, nicht über die Liste).
+                if let st = app.indexState, st.total > st.indexed + 300 {
+                    Text("Mail-Index wird erstellt … \(Int(Double(st.indexed) * 100 / Double(max(st.total, 1)))) %")
+                        .font(Fonts.ui(12)).foregroundColor(p.textTertiary)
+                }
             }
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 10) {

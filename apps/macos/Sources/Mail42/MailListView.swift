@@ -259,12 +259,7 @@ struct MailListView: View {
         let p = app.palette
         VStack(alignment: .leading, spacing: 0) {
             header(p)
-            // Volltext-Index im Aufbau, Suche auf dem Server: dezente Zeile über der Liste.
-            if let st = app.indexState, st.total > st.indexed + 300 {
-                Text("Mail-Index wird erstellt … \(Int(Double(st.indexed) * 100 / Double(max(st.total, 1)))) %")
-                    .font(Fonts.ui(11.5)).foregroundColor(p.textTertiary)
-                    .padding(.horizontal, 16).padding(.bottom, 6)
-            }
+            // Suche auf dem Server: dezente Zeile über der Liste (der Index-Hinweis steht auf der Startseite).
             if model.serverSearching {
                 Text("Suche auch auf dem Server …").font(Fonts.ui(11.5)).foregroundColor(p.textTertiary)
                     .padding(.horizontal, 16).padding(.bottom, 6)

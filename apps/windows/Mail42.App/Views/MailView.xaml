@@ -10,8 +10,8 @@
         <Style x:Key="Chip" TargetType="Button">
             <Setter Property="Height" Value="26" />
             <Setter Property="MinHeight" Value="26" />
-            <Setter Property="Padding" Value="12,0,12,0" />
-            <Setter Property="CornerRadius" Value="13" />
+            <Setter Property="Padding" Value="10,0,10,0" />
+            <Setter Property="CornerRadius" Value="8" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="BorderThickness" Value="1" />
         </Style>
@@ -75,14 +75,31 @@
                         <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE72C;" />
                     </Button>
                 </Grid>
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Button x:Name="ChipAll" Click="Chip_Click" Content="Alle" Style="{StaticResource Chip}" Tag="all" />
+                <!-- Suchfeld über der Liste: sucht nur im geöffneten Ordner, schon beim Tippen. -->
+                <TextBox x:Name="ListSearch" Height="30" MinHeight="30" Margin="0,0,6,0" Padding="10,5,6,5" AutomationProperties.AutomationId="ListSearch"
+                         Background="{ThemeResource M42Surface}" BorderThickness="0" CornerRadius="7" FontSize="12.5" KeyDown="ListSearch_KeyDown"
+                         PlaceholderText="In diesem Ordner suchen" TextChanged="ListSearch_TextChanged" />
+                <!-- Passen nicht alle Filter in eine schmale Liste, lässt sich die Reihe seitlich schieben. -->
+                <ScrollViewer HorizontalScrollBarVisibility="Hidden" HorizontalScrollMode="Enabled" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <!-- Mit Fokus-Posteingang: „Alle“ zeigt wirklich alles, auch Newsletter und Werbung. -->
+                    <Button x:Name="ChipEverything" AutomationProperties.AutomationId="ChipEverything" Click="Chip_Click" Content="Alle"
+                            Style="{StaticResource Chip}" Tag="everything" ToolTipService.ToolTip="Alle Mails, auch Newsletter und Werbung"
+                            Visibility="Collapsed" />
+                    <Button x:Name="ChipAll" AutomationProperties.AutomationId="ChipAll" Click="Chip_Click" Content="Alle" Style="{StaticResource Chip}" Tag="all" />
                     <!-- Fokus-Posteingang: Newsletter und Werbung liegen hier, nicht zwischen der Post. -->
                     <Button x:Name="ChipOther" Click="Chip_Click" Content="Sonstige" Style="{StaticResource Chip}" Tag="other"
                             ToolTipService.ToolTip="Newsletter und Werbung" Visibility="Collapsed" />
                     <Button x:Name="ChipUnread" Click="Chip_Click" Content="Ungelesen" Style="{StaticResource Chip}" Tag="unread" />
                     <Button x:Name="ChipImportant" Click="Chip_Click" Content="Wichtig" Style="{StaticResource Chip}" Tag="important" />
+                    <!-- Frei bestimmbare Filter (Werbung, Rechnungen, eigene): baut MailView.xaml.cs aus dem Kern. -->
+                    <StackPanel x:Name="CustomChips" Orientation="Horizontal" Spacing="5" />
+                    <Button x:Name="ChipEdit" Width="26" Padding="0" AutomationProperties.AutomationId="ChipEdit" AutomationProperties.Name="Filter bestimmen"
+                            Click="ChipEdit_Click" Style="{StaticResource Chip}" ToolTipService.ToolTip="Filter oben bestimmen">
+                        <FontIcon FontSize="10" Glyph="&#xE710;" />
+                    </Button>
                 </StackPanel>
+                </ScrollViewer>
                 <!-- Suche eingrenzen: nur in der Trefferliste sichtbar. -->
                 <StackPanel x:Name="SearchFilters" Orientation="Horizontal" Spacing="6" Visibility="Collapsed">
                     <Button x:Name="FilterAttachment" Click="FilterAttachment_Click" Content="Mit Anhang" Style="{StaticResource Chip}" />
@@ -90,20 +107,28 @@
                     <Button x:Name="FilterSender" Click="FilterSender_Click" Content="Absender" Style="{StaticResource Chip}" />
                     <Button x:Name="FilterAccount" Click="FilterAccount_Click" Content="Konto" Style="{StaticResource Chip}" />
                 </StackPanel>
-                <!-- Mehrere Mails markieren wie in Outlook: Kreis vorn an jeder Mail (erscheint beim Überfahren),
+                <!-- Mehrere Mails markieren: kleines Handtuch vorn an jeder Mail,
                      Strg+Klick, Umschalt+Klick, Strg+A und hier „Alle auswählen“. -->
                 <StackPanel Margin="-4,-2,0,-4" Orientation="Horizontal" Spacing="2">
                     <Button x:Name="SelectAllButton" Height="26" MinHeight="26" Padding="4,0,8,0" AutomationProperties.AutomationId="SelectAll"
                             AutomationProperties.Name="Alle auswählen" Background="Transparent" BorderThickness="0" Click="SelectAll_Click"
                             ToolTipService.ToolTip="Alle Mails dieser Liste markieren (Strg+A)">
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Grid Width="16" Height="16" VerticalAlignment="Center">
-                                <Ellipse Stroke="{ThemeResource M42TextSecondary}" StrokeThickness="1.2" />
-                                <Grid x:Name="SelectAllMark" Opacity="0">
-                                    <Ellipse Fill="{ThemeResource M42Accent}" />
-                                    <FontIcon FontSize="9" Foreground="{ThemeResource M42OnAccent}" Glyph="&#xE73E;" />
-                                </Grid>
-                            </Grid>
+                            <Viewbox Width="16" Height="16" VerticalAlignment="Center">
+                                <Canvas Width="14" Height="14">
+                                    <Rectangle Width="14" Height="1.6" Fill="{ThemeResource M42TextSecondary}" RadiusX="0.8" RadiusY="0.8" />
+                                    <Rectangle Canvas.Left="2.5" Canvas.Top="2.1" Width="9" Height="11" RadiusX="2" RadiusY="2"
+                                               Stroke="{ThemeResource M42TextSecondary}" StrokeThickness="1" />
+                                    <Rectangle Canvas.Left="4" Canvas.Top="7.9" Width="6" Height="1" Fill="{ThemeResource M42TextSecondary}" />
+                                    <Rectangle Canvas.Left="4" Canvas.Top="10.5" Width="6" Height="1" Fill="{ThemeResource M42TextSecondary}" />
+                                    <Canvas x:Name="SelectAllMark" Opacity="0">
+                                        <Rectangle Width="14" Height="1.6" Fill="{ThemeResource M42Accent}" RadiusX="0.8" RadiusY="0.8" />
+                                        <Rectangle Canvas.Left="2" Canvas.Top="1.6" Width="10" Height="12" Fill="{ThemeResource M42Accent}" RadiusX="2" RadiusY="2" />
+                                        <Rectangle Canvas.Left="3" Canvas.Top="7.9" Width="8" Height="1" Fill="#E6FFFFFF" />
+                                        <Rectangle Canvas.Left="3" Canvas.Top="10.5" Width="8" Height="1" Fill="#E6FFFFFF" />
+                                    </Canvas>
+                                </Canvas>
+                            </Viewbox>
                             <TextBlock x:Name="SelectAllLabel" VerticalAlignment="Center" FontSize="12"
                                        Foreground="{ThemeResource M42TextSecondary}" Text="Alle auswählen" />
                         </StackPanel>
@@ -157,7 +182,7 @@
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="ListViewHeaderItem">
-                                            <ContentPresenter Margin="10,12,10,4" Content="{TemplateBinding Content}"
+                                            <ContentPresenter Content="{TemplateBinding Content}"
                                                               ContentTemplate="{TemplateBinding ContentTemplate}" />
                                         </ControlTemplate>
                                     </Setter.Value>
@@ -166,8 +191,8 @@
                         </GroupStyle.HeaderContainerStyle>
                         <GroupStyle.HeaderTemplate>
                             <DataTemplate x:DataType="vm:MessageGroup">
-                                <TextBlock CharacterSpacing="40" FontSize="11" FontWeight="SemiBold"
-                                           Foreground="{ThemeResource M42TextTertiary}" Text="{x:Bind Title}" />
+                                <TextBlock Margin="10,12,10,4" CharacterSpacing="40" FontSize="11" FontWeight="SemiBold"
+                                           Foreground="{ThemeResource M42TextTertiary}" Text="{x:Bind Title}" Visibility="{x:Bind TitleVisibility}" />
                             </DataTemplate>
                         </GroupStyle.HeaderTemplate>
                     </GroupStyle>
@@ -192,9 +217,9 @@
                                     <ScalarTransition Duration="0:0:0.28" />
                                 </Border.OpacityTransition>
                             </Border>
-                            <!-- Feine Trennlinie zwischen den Mails, wie in Outlook. -->
-                            <Border Height="1" Margin="30,0,10,0" VerticalAlignment="Bottom" Background="{ThemeResource M42TextTertiary}"
-                                    IsHitTestVisible="False" Opacity="0.34" />
+                            <!-- Feine Trennlinie zwischen den Mails: dünn, dunkel und mittig, an beiden Seiten gleich weit eingerückt. -->
+                            <Border Height="1" Margin="16,0,16,0" VerticalAlignment="Bottom" Background="{ThemeResource M42TextPrimary}"
+                                    IsHitTestVisible="False" Opacity="0.12" />
                             <!-- Ältere Mails einer Unterhaltung: eingerückt, mit einem feinen Strich davor. -->
                             <Border Width="2" Margin="30,10,0,10" HorizontalAlignment="Left" Background="{ThemeResource M42Separator}"
                                     CornerRadius="1" IsHitTestVisible="False" Visibility="{x:Bind ThreadLineVisibility, Mode=OneWay}" />
@@ -205,17 +230,20 @@
                             </Grid.ColumnDefinitions>
                             <Ellipse Width="8" Height="8" Margin="0,6,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
                                      Fill="{ThemeResource M42UnreadDot}" Opacity="{x:Bind UnreadDotOpacity, Mode=OneWay}" />
-                            <!-- Kreis zum Markieren: erscheint beim Überfahren und bleibt, solange mehrere Mails markiert sind. -->
+                            <!-- Markieren wie unter Android: ein kleiner zarter Kreis im Rand, so groß wie der Ungelesen-Punkt.
+                                 Markiert = kleiner roter Punkt, der sanft pulsiert. -->
                             <!-- Die Trefferfläche ist deutlich größer als der Kreis, damit der Klick sicher ankommt. -->
                             <Button Grid.ColumnSpan="2" Width="32" Height="36" MinWidth="0" MinHeight="0" Margin="-11,-8,0,0" Padding="0" HorizontalAlignment="Left"
                                     VerticalAlignment="Top" AutomationProperties.Name="Mail markieren" Background="Transparent" Canvas.ZIndex="1"
                                     BorderThickness="0" Click="RowCheck_Click" IsTabStop="False"
                                     Opacity="{x:Bind CheckOpacity, Mode=OneWay}" ToolTipService.ToolTip="Markieren">
+                                <Button.OpacityTransition>
+                                    <ScalarTransition Duration="0:0:0.22" />
+                                </Button.OpacityTransition>
                                 <Grid Width="16" Height="16">
-                                    <Ellipse Fill="{ThemeResource M42List}" Stroke="{ThemeResource M42TextSecondary}" StrokeThickness="1.2" />
+                                    <Ellipse Width="9" Height="9" Opacity="{x:Bind TowelEmptyOpacity, Mode=OneWay}" Stroke="{ThemeResource M42TextTertiary}" StrokeThickness="1.2" />
                                     <Grid Opacity="{x:Bind CheckMarkOpacity, Mode=OneWay}">
-                                        <Ellipse Fill="{ThemeResource M42Accent}" />
-                                        <FontIcon FontSize="9" Foreground="{ThemeResource M42OnAccent}" Glyph="&#xE73E;" />
+                                        <Ellipse Width="9" Height="9" Fill="{ThemeResource M42Danger}" Loaded="MarkDot_Loaded" />
                                     </Grid>
                                 </Grid>
                             </Button>
@@ -238,14 +266,18 @@
                                             Visibility="{x:Bind ExpandVisibility}">
                                         <FontIcon FontSize="10" Foreground="{ThemeResource M42TextSecondary}" Glyph="{x:Bind ExpandGlyph, Mode=OneWay}" />
                                     </Button>
-                                    <TextBlock FontSize="{StaticResource M42Body}" FontWeight="{x:Bind StrongWeight, Mode=OneWay}"
+                                    <TextBlock FontSize="{StaticResource M42Body}" FontWeight="{x:Bind SenderWeight, Mode=OneWay}"
                                                Foreground="{ThemeResource M42TextPrimary}" Text="{x:Bind Sender}" TextTrimming="CharacterEllipsis" />
                                     <FontIcon Grid.Column="1" FontSize="11" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE97A;"
                                               Visibility="{x:Bind AnsweredVisibility}" ToolTipService.ToolTip="Beantwortet" />
                                     <FontIcon Grid.Column="2" FontSize="11" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE723;"
                                               Visibility="{x:Bind AttachmentVisibility}" ToolTipService.ToolTip="Anhang" />
-                                    <FontIcon Grid.Column="3" FontSize="11" Foreground="{ThemeResource M42Flag}" Glyph="&#xE7C1;"
-                                              Visibility="{x:Bind FlagVisibility, Mode=OneWay}" />
+                                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6">
+                                        <FontIcon FontSize="11" Foreground="{ThemeResource M42Brand}" Glyph="&#xE718;"
+                                                  Visibility="{x:Bind PinVisibility}" ToolTipService.ToolTip="Angeheftet" />
+                                        <FontIcon FontSize="11" Foreground="{ThemeResource M42Flag}" Glyph="&#xE7C1;"
+                                                  Visibility="{x:Bind FlagVisibility, Mode=OneWay}" />
+                                    </StackPanel>
                                     <TextBlock Grid.Column="4" VerticalAlignment="Center" FontSize="{StaticResource M42Caption}"
                                                Foreground="{ThemeResource M42TextSecondary}" Text="{x:Bind Date}" />
                                     <!-- So viele Mails gehören zu dieser Unterhaltung. -->
@@ -307,11 +339,15 @@
                 </ListView.ItemTemplate>
             </ListView>
 
+            <!-- Hier zerfällt eine gelöschte Mail zu Pixelstaub (MailView.xaml.cs, RowDustAsync). -->
+            <Canvas x:Name="RowDust" Grid.Row="1" IsHitTestVisible="False" />
+
             <TextBlock x:Name="EmptyLabel" Grid.Row="1" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Top"
                        Foreground="{ThemeResource M42TextTertiary}" Text="Keine Nachrichten" Visibility="Collapsed" />
         </Grid>
 
-        <!-- Trennlinie zum Ziehen: Breite der Liste anpassen, Doppelklick stellt den Standard wieder her. -->
+        <!-- Trennlinie zum Ziehen, über die ganze Höhe greifbar: Breite der Liste anpassen, Doppelklick stellt den Standard
+             wieder her. Der Doppelpfeil erscheint nur direkt über der Linie. -->
         <local:SplitterBar x:Name="Splitter" Grid.Column="1" Width="14" Margin="-7,0,-6,0" Background="Transparent"
                            Canvas.ZIndex="1" DoubleTapped="Splitter_DoubleTapped" PointerCanceled="Splitter_PointerReleased"
                            PointerCaptureLost="Splitter_PointerReleased" PointerEntered="Splitter_PointerEntered"
@@ -319,9 +355,15 @@
                            PointerPressed="Splitter_PointerPressed" PointerReleased="Splitter_PointerReleased"
                            ToolTipService.ToolTip="Ziehen, um die Breite zu ändern">
             <Rectangle x:Name="SplitterLine" Width="1" HorizontalAlignment="Center" Fill="{ThemeResource M42Separator}" />
-            <!-- Kleine Griffmarke in der Mitte: zeigt, dass sich hier ziehen lässt. -->
-            <Rectangle x:Name="SplitterGrip" Width="4" Height="34" RadiusX="2" RadiusY="2" HorizontalAlignment="Center"
-                       VerticalAlignment="Center" Fill="{ThemeResource M42Separator}" IsHitTestVisible="False" />
+            <!-- Kleine Griffmarke in der Mitte (Kapsel mit drei Punkten): zeigt, dass sich hier ziehen lässt. -->
+            <Border x:Name="SplitterGrip" Width="6" Height="30" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Background="{ThemeResource M42Separator}" CornerRadius="3" IsHitTestVisible="False">
+                <StackPanel VerticalAlignment="Center" Spacing="3">
+                    <Ellipse x:Name="SplitterDot1" Width="2" Height="2" Fill="{ThemeResource M42Background}" />
+                    <Ellipse x:Name="SplitterDot2" Width="2" Height="2" Fill="{ThemeResource M42Background}" />
+                    <Ellipse x:Name="SplitterDot3" Width="2" Height="2" Fill="{ThemeResource M42Background}" />
+                </StackPanel>
+            </Border>
         </local:SplitterBar>
 
         <local:ReaderView x:Name="Reader" Grid.Column="2" />

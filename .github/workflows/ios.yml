@@ -1,0 +1,227 @@
+name: iPhone
+
+# Baut die iPhone-App (SwiftUI über dem gemeinsamen Rust-Kern), macht Bildschirmfotos im Simulator
+# und lädt sie, sobald die App-Store-Connect-Schlüssel als Secrets hinterlegt sind, zu TestFlight hoch.
+# Von Hand: Actions › iPhone › „Run workflow“ oder `gh api -X POST repos/<repo>/actions/workflows/ios.yml/dispatches -f ref=<zweig>`. Änderungen gebündelt bauen.
+# Anleitung: docs/IOS.md
+on:
+  # Läuft bei Pushes, die die iPhone-App betreffen (Änderungen daher gebündelt pushen), und von Hand.
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - 'apps/ios/**'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: "Zu TestFlight hochladen (wenn die Schlüssel hinterlegt sind)"
+        type: boolean
+        default: true
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  ios:
+    name: iPhone-App
+    runs-on: macos-15-intel
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sind die TestFlight-Schlüssel da?
+        id: keys
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          WANTED: ${{ inputs.testflight }}
+        run: |
+          if [ -n "$KEY_ID" ] && [ -n "$ISSUER" ] && [ -n "$KEY_P8" ] && [ -n "$TEAM" ] && [ "$WANTED" != "false" ]; then
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+            echo "TestFlight: Schlüssel gefunden, es wird hochgeladen."
+          else
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+            echo "TestFlight: keine (vollständigen) Schlüssel, nur Simulator-Bau."
+          fi
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ios
+          workspaces: |
+            . -> target
+            apps/macos/tools/uniffi-bindgen -> target
+
+      - name: Werkzeuge
+        run: |
+          # Apple nimmt Uploads nur noch mit dem iOS-26-SDK an (Xcode 26 oder neuer).
+          ls -d /Applications/Xcode_*.app || true
+          x=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$x" ]; then sudo xcode-select -s "$x"; else echo "::warning::Kein Xcode 26 auf diesem Runner"; fi
+          brew install xcodegen
+          xcodebuild -version
+          xcrun simctl list runtimes | grep -i ios || true
+
+      - name: Kern für das iPhone bauen
+        # Google-/Microsoft-Kennung für „Mit Google anmelden“ ohne Eintragen (Geheimnisse des Repos, nie im Code).
+        env:
+          MAIL42_GOOGLE_CLIENT_ID: ${{ secrets.MAIL42_GOOGLE_CLIENT_ID }}
+          MAIL42_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIL42_GOOGLE_CLIENT_SECRET }}
+          MAIL42_MICROSOFT_CLIENT_ID: ${{ secrets.MAIL42_MICROSOFT_CLIENT_ID }}
+        run: |
+          if [ "${{ steps.keys.outputs.upload }}" = "true" ]; then apps/ios/build-core.sh; else apps/ios/build-core.sh sim; fi
+
+      - name: Xcode-Projekt erzeugen
+        env:
+          M42_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: cd apps/ios && xcodegen generate
+
+      - name: Für den Simulator bauen
+        run: |
+          log="$RUNNER_TEMP/sim-build.log"
+          status=0
+          xcodebuild -project apps/ios/Mail42.xcodeproj -scheme Mail42 -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} build > "$log" 2>&1 || status=$?
+          # Nur Fehler und Warnungen aus dem eigenen Code zeigen (das volle Protokoll ist sehr lang).
+          grep -E "error:|warning: .*Mail42/Sources|BUILD (SUCCEEDED|FAILED)" "$log" | sort -u | head -300 || true
+          if [ $status -ne 0 ]; then tail -60 "$log"; exit $status; fi
+
+      - name: Startet die App? (Bildschirmfotos im Simulator)
+        run: |
+          app="$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator/Mail42.app"
+          test -d "$app"
+          dev=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          d=json.load(sys.stdin)["devices"]
+          c=[x for r,l in d.items() if "iOS" in r for x in l if x["name"].startswith("iPhone")]
+          pref=[x for n in ("iPhone 17 Pro Max","iPhone 16 Pro Max","iPhone 16 Pro") for x in c if x["name"]==n]
+          print((pref or c)[0]["udid"])')
+          echo "Simulator: $dev"
+          xcrun simctl boot "$dev"
+          xcrun simctl bootstatus "$dev" -b
+          xcrun simctl status_bar "$dev" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 || true
+          xcrun simctl install "$dev" "$app"
+          mkdir -p screenshots
+          shot() {
+            name="$1"; wait_s="$2"; shift 2
+            # Intel-Simulator ist langsam: sonst ist die App beim Foto oft noch schwarz.
+            [ "$(uname -m)" = "x86_64" ] && wait_s=$(( wait_s * 2 + 4 ))
+            xcrun simctl terminate "$dev" de.klug.mail42 2>/dev/null || true
+            xcrun simctl launch "$dev" de.klug.mail42 --demo "$@" || true
+            sleep "$wait_s"
+            xcrun simctl io "$dev" screenshot "screenshots/$name.png" || true
+          }
+          shot start 8 --view=home --theme=dark --no-intro
+          data=$(xcrun simctl get_app_container "$dev" de.klug.mail42 data || true)
+          cat "$data/Library/Application Support/Mail42/mail42.log" 2>/dev/null | tail -60 || true
+          test -s screenshots/start.png || (echo "::error::Die iPhone-App ist nicht gestartet." && exit 1)
+          shot start-hell 6 --view=home --theme=light --no-intro
+          shot liste 6 --view=list --theme=light --no-intro
+          shot liste-dunkel 6 --view=list --theme=dark --no-intro
+          shot auswahl 6 --view=selection --theme=light --no-intro
+          shot konto-waehlen 6 --view=kopf-offen --theme=light --no-intro
+          shot ordner 6 --view=drawer --theme=light --no-intro
+          shot mail 8 --view=message --theme=light --no-intro
+          shot mail-dunkel 8 --view=message --theme=dark --no-intro
+          shot liste-ki 8 --view=liste-ki --theme=light --no-intro
+          shot aufbereitet 8 --view=aufbereitet --theme=light --no-intro
+          shot schreiben 6 --view=compose --theme=light --no-intro
+          shot einstellungen 6 --view=settings --theme=light --no-intro
+          shot konto 6 --view=account --theme=light --no-intro
+          shot willkommen 6 --view=welcome --theme=dark --no-intro
+          shot big-thought 7 --view=bigthought --theme=dark --no-intro
+          shot intro 7 --view=intro --theme=dark
+          shot aussehen 6 --view=settings-look --theme=dark --no-intro
+          # Große Schrift (Bedienungshilfen): Mail42 soll trotzdem sauber aussehen.
+          xcrun simctl ui "$dev" content_size accessibility-large || true
+          shot gross-liste 6 --view=list --theme=dark --no-intro
+          shot gross-einstellungen 6 --view=settings --theme=dark --no-intro
+          shot gross-schreiben 6 --view=compose --theme=light --no-intro
+          shot gross-intro 7 --view=intro --theme=dark
+          xcrun simctl ui "$dev" content_size large || true
+          cat "$data/Library/Application Support/Mail42/mail42.log" 2>/dev/null | tail -40 || true
+          ls -la screenshots
+          # Verkleinert ins Protokoll (für die automatische Sichtprüfung).
+          for f in screenshots/*.png; do
+            n=$(basename "$f" .png).jpg
+            sips -s format jpeg -s formatOptions 70 -Z 1200 "$f" --out "$RUNNER_TEMP/$n" >/dev/null
+            echo "M42SHOT-BEGIN $n"
+            base64 -i "$RUNNER_TEMP/$n" | tr -d '\n' | fold -w 4000 | sed 's/^/M42SHOT /'
+            echo
+            echo "M42SHOT-END $n"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-bildschirmfotos
+          path: screenshots/
+          if-no-files-found: ignore
+
+      - name: Archiv bauen und zu TestFlight hochladen
+        if: steps.keys.outputs.upload == 'true'
+        timeout-minutes: 45
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          key="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+          printf '%s\n' "$KEY_P8" > "$key"
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
+          build=$(( 100 + ${{ github.run_number }} ))
+          status=0
+          # Platz schaffen: Simulator-Bau, Simulator-Geräte und Rust-Zwischenstände werden nicht mehr gebraucht.
+          echo "Platz vorher:"; df -h "$RUNNER_TEMP" | tail -1
+          rm -rf "$RUNNER_TEMP/dd" ~/Library/Developer/CoreSimulator/Caches 2>/dev/null || true
+          xcrun simctl shutdown all 2>/dev/null || true
+          for t in target/*/release; do rm -rf "$t/deps" "$t/build" "$t/incremental"; done
+          rm -rf target/release apps/macos/tools/uniffi-bindgen/target/release/deps 2>/dev/null || true
+          echo "Platz nachher:"; df -h "$RUNNER_TEMP" | tail -1
+          # Eigener Schlüsselbund ohne Sperre: sonst kann codesign auf einen Passwortdialog warten, den niemand sieht.
+          security create-keychain -p m42 "$RUNNER_TEMP/m42.keychain-db" || true
+          security set-keychain-settings -lut 21600 "$RUNNER_TEMP/m42.keychain-db"
+          security unlock-keychain -p m42 "$RUNNER_TEMP/m42.keychain-db"
+          security list-keychains -d user -s "$RUNNER_TEMP/m42.keychain-db" $(security list-keychains -d user | tr -d '"')
+          security default-keychain -s "$RUNNER_TEMP/m42.keychain-db"
+          # Fortschritt alle 2 Minuten ins Protokoll, damit ein Hänger sichtbar wird.
+          ( while sleep 120; do for f in "$RUNNER_TEMP/archive.log" "$RUNNER_TEMP/export.log"; do [ -f "$f" ] && echo "… $(date +%H:%M) $(basename $f): $(tail -1 "$f" | cut -c1-160) | frei: $(df -h "$RUNNER_TEMP" | tail -1 | awk '{print $4}')"; done; done ) &
+          ticker=$!; trap "kill $ticker 2>/dev/null || true" EXIT
+          echo "Archiv startet $(date +%H:%M)"
+          xcodebuild -project apps/ios/Mail42.xcodeproj -scheme Mail42 -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Mail42.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION=$build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive > "$RUNNER_TEMP/archive.log" 2>&1 || status=$?
+          # Das Archiv bleibt unsigniert (eine Entwickler-Signatur bräuchte ein registriertes Gerät).
+          # Signiert wird beim Export mit dem Verteilungszertifikat, das Xcode über den API-Schlüssel selbst anlegt.
+          grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)|[Ss]igning|[Pp]rovisioning" "$RUNNER_TEMP/archive.log" | sort -u | head -200 || true
+          if [ $status -ne 0 ]; then tail -60 "$RUNNER_TEMP/archive.log"; rm -f "$key"; exit $status; fi
+          echo "Archiv fertig $(date +%H:%M), Export und Hochladen startet"
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>testFlightInternalTestingOnly</key><true/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Mail42.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" "${auth[@]}" > "$RUNNER_TEMP/export.log" 2>&1 || status=$?
+          rm -f "$key"; kill $ticker 2>/dev/null || true
+          grep -E -i "error|upload|EXPORT (SUCCEEDED|FAILED)" "$RUNNER_TEMP/export.log" | sort -u | head -200 || true
+          if [ $status -ne 0 ]; then tail -60 "$RUNNER_TEMP/export.log"; exit $status; fi
+          echo "::notice::Build $build ist zu TestFlight unterwegs. Apple prüft ihn ein paar Minuten, dann erscheint er in der TestFlight-App."

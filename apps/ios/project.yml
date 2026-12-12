@@ -1,0 +1,64 @@
+# Xcode-Projekt der iPhone-App, beschrieben für XcodeGen (`xcodegen generate` erzeugt Mail42.xcodeproj).
+# Das .xcodeproj wird nicht eingecheckt; gebaut wird in .github/workflows/ios.yml.
+name: Mail42
+options:
+  bundleIdPrefix: de.klug
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    DEVELOPMENT_TEAM: ${M42_TEAM_ID}
+    CODE_SIGN_STYLE: Automatic
+targets:
+  Mail42:
+    type: application
+    platform: iOS
+    scheme: {}
+    sources:
+      - path: Mail42/Sources
+      - path: Mail42/Generated
+      - path: Mail42/Assets.xcassets
+      - path: Mail42/Fonts
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - framework: Mail42CoreFFI.xcframework
+        embed: false
+      - sdk: Security.framework
+      - sdk: SystemConfiguration.framework
+      - sdk: WebKit.framework
+      - sdk: libiconv.tbd
+      - sdk: libresolv.tbd
+    info:
+      path: Mail42/Info.plist
+      properties:
+        CFBundleDisplayName: Mail42
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad:
+          [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown,
+           UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIViewControllerBasedStatusBarAppearance: true
+        # Neue Mails im Hintergrund abholen, so oft iOS es zulässt (Mitteilungen bei wichtigen Mails).
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [de.klug.mail42.refresh]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        # Nur übliche, offene Verfahren (TLS, OpenPGP) in einer frei erhältlichen App; siehe docs/IOS.md.
+        ITSAppUsesNonExemptEncryption: false
+        NSPhotoLibraryAddUsageDescription: Mail42 legt Bilder aus Anhängen in deinen Fotos ab, wenn du „In Fotos sichern“ wählst.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.klug.mail42
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_BITCODE: false
+        OTHER_LDFLAGS: ["-lc++"]

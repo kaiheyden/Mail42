@@ -13,7 +13,7 @@
         <!-- Eigene Titelleiste: links „Deep Thought“ (zeigt, ob Mail42 arbeitet), Mitte Suche, rechts KI und Hell/Dunkel. -->
         <!-- Der Kopf ist immer tiefschwarz (wie in der Klug Zentrale), auch in der hellen Ansicht. Darum gilt
              hier fest die dunkle Farbpalette. Der helle Bereich darunter setzt mit runden Ecken an. -->
-        <Grid x:Name="AppTitleBar" Height="48" RequestedTheme="Dark">
+        <Grid x:Name="AppTitleBar" Height="42" Canvas.ZIndex="5" RequestedTheme="Dark">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="TitleSidebarColumn" Width="Auto" />
                 <ColumnDefinition Width="*" />
@@ -24,14 +24,19 @@
 
             <!-- Wie im Leitstand: Deep Thought, Wortmarke, Firmenname, dann was Mail42 gerade tut. -->
             <StackPanel Margin="8,0,8,0" VerticalAlignment="Center" Orientation="Horizontal" Spacing="12">
-                <!-- Seitenleiste auf eine schmale Leiste mit Symbolen einklappen und wieder ausklappen. -->
+                <!-- Ordner-Symbol: klappt die Ordnerliste links auf eine schmale Leiste mit Symbolen ein und wieder aus.
+                     Beim Klick springt der Ordner kurz auf (wie unter Android). -->
                 <Button x:Name="SidebarButton" Width="32" Height="28" MinHeight="28" Padding="0" AutomationProperties.AutomationId="SidebarToggle"
-                        AutomationProperties.Name="Seitenleiste ein- oder ausklappen" Background="Transparent" BorderThickness="0"
-                        Click="SidebarToggle_Click" ToolTipService.ToolTip="Seitenleiste ein- oder ausklappen (Strg+B)">
+                        AutomationProperties.Name="Ordnerliste ein- oder ausklappen" Background="Transparent" BorderThickness="0"
+                        Click="SidebarToggle_Click" ToolTipService.ToolTip="Ordnerliste ein- oder ausklappen (Strg+B)">
                     <Button.KeyboardAccelerators>
                         <KeyboardAccelerator Key="B" Modifiers="Control" />
                     </Button.KeyboardAccelerators>
-                    <FontIcon x:Name="SidebarToggleIcon" FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE89F;" />
+                    <FontIcon x:Name="SidebarToggleIcon" FontSize="15" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE838;" RenderTransformOrigin="0.5,0.6">
+                        <FontIcon.RenderTransform>
+                            <ScaleTransform x:Name="SidebarToggleScale" />
+                        </FontIcon.RenderTransform>
+                    </FontIcon>
                 </Button>
                 <!-- Wer auf die 42 klickt, findet ein kleines Spiel. Absichtlich ohne Hinweis. -->
                 <Button x:Name="OrbitButton" Width="28" Height="28" MinWidth="28" MinHeight="28" Margin="-4,0,-4,0" Padding="0"
@@ -39,48 +44,35 @@
                         Click="Orbit_Click" CornerRadius="14" IsTabStop="False">
                     <views:OrbitLogo x:Name="Orbit" />
                 </Button>
-                <Grid x:Name="WordmarkHost" VerticalAlignment="Center">
-                    <Canvas x:Name="WordmarkGlow" />
-                    <TextBlock x:Name="Wordmark" CharacterSpacing="80" FontFamily="{StaticResource M42Wordmark}" FontSize="14"
-                               Foreground="{ThemeResource M42TextPrimary}" Text="MAIL42" />
-                </Grid>
+                <!-- Der Schriftzug ist das Logo: Ein Klick blendet den Firmennamen ein oder aus. -->
+                <Button x:Name="WordmarkHost" Height="30" MinHeight="30" Padding="4,0,4,0" Margin="-4,0,-4,0" VerticalAlignment="Center"
+                        AutomationProperties.AutomationId="WordmarkToggle" AutomationProperties.Name="Mail42" Background="Transparent"
+                        BorderThickness="0" Click="HeaderName_Click" CornerRadius="8" IsTabStop="False">
+                    <Grid VerticalAlignment="Center">
+                        <Canvas x:Name="WordmarkGlow" />
+                        <TextBlock x:Name="Wordmark" CharacterSpacing="80" FontFamily="{StaticResource M42Wordmark}" FontSize="14"
+                                   Foreground="{ThemeResource M42TextPrimary}" Text="MAIL42" />
+                    </Grid>
+                </Button>
                 <Border x:Name="CompanyDivider" Width="1" Height="16" Background="{ThemeResource M42Separator}" Visibility="Collapsed" />
                 <TextBlock x:Name="CompanyLabel" MaxWidth="260" VerticalAlignment="Center" CharacterSpacing="80" FontSize="11" FontWeight="Medium"
                            Foreground="{ThemeResource M42TextSecondary}" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
-                <!-- Welches Konto gerade zu sehen ist: Logo oder Farbpunkt, Name in gesperrten Großbuchstaben, Pfeil zum Wechseln. -->
-                <Button x:Name="AccountSwitch" Height="30" MinHeight="30" Padding="8,0,8,0" AutomationProperties.AutomationId="AccountSwitch"
-                        Background="Transparent" BorderThickness="0" CornerRadius="8" ToolTipService.ToolTip="Konto wechseln">
-                    <Button.Flyout>
-                        <MenuFlyout x:Name="AccountMenu" Opening="AccountMenu_Opening" Placement="BottomEdgeAlignedLeft" />
-                    </Button.Flyout>
-                    <StackPanel Orientation="Horizontal" Spacing="9">
+                <!-- Welches Konto gerade zu sehen ist: nur sein Zeichen, ohne Pfeil. Ein Klick darauf lässt „Konto wählen“
+                     unter dem Kopf herunterfahren und blendet daneben den Kontonamen (gesperrte Großbuchstaben) ein. -->
+                <StackPanel x:Name="AccountHost" VerticalAlignment="Center" Orientation="Horizontal" Spacing="6">
+                    <Button x:Name="AccountLogoButton" Width="32" Height="30" MinHeight="30" Padding="0" AutomationProperties.AutomationId="AccountLogoToggle"
+                            Background="Transparent" BorderThickness="0" Click="AccountLogo_Click" CornerRadius="8" IsTabStop="False"
+                            ToolTipService.ToolTip="Konto wählen">
                         <Grid Width="20" Height="20" VerticalAlignment="Center">
-                            <!-- Ohne eigenes Logo: Anfangsbuchstabe in der Kontofarbe auf einem zart getönten Kreis. -->
-                            <Border x:Name="AccountDot" Width="20" Height="20" CornerRadius="10">
-                                <TextBlock x:Name="AccountInitial" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" />
-                            </Border>
                             <FontIcon x:Name="AccountAllIcon" FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE715;" Visibility="Collapsed" />
-                            <!-- Dezentes farbiges Zeichen des Anbieters, damit man das Konto auf einen Blick erkennt (wie unter Android). -->
-                            <Canvas x:Name="AccountGoogle" Width="20" Height="20" AutomationProperties.AutomationId="AccountMarkGoogle" Visibility="Collapsed">
-                                <Path Data="M18,10 A8,8 0 0 1 15.657,15.657" Stroke="#4285F4" StrokeThickness="4" />
-                                <Path Data="M15.657,15.657 A8,8 0 0 1 4.343,15.657" Stroke="#34A853" StrokeThickness="4" />
-                                <Path Data="M4.343,15.657 A8,8 0 0 1 2.750,6.619" Stroke="#FBBC05" StrokeThickness="4" />
-                                <Path Data="M2.750,6.619 A8,8 0 0 1 16.128,4.858" Stroke="#EA4335" StrokeThickness="4" />
-                                <Rectangle Canvas.Left="10" Canvas.Top="8" Width="10" Height="4" Fill="#4285F4" />
-                            </Canvas>
-                            <Canvas x:Name="AccountMicrosoft" Width="20" Height="20" AutomationProperties.AutomationId="AccountMarkMicrosoft" Visibility="Collapsed">
-                                <Rectangle Width="9.2" Height="9.2" Fill="#F25022" />
-                                <Rectangle Canvas.Left="10.8" Width="9.2" Height="9.2" Fill="#7FBA00" />
-                                <Rectangle Canvas.Top="10.8" Width="9.2" Height="9.2" Fill="#00A4EF" />
-                                <Rectangle Canvas.Left="10.8" Canvas.Top="10.8" Width="9.2" Height="9.2" Fill="#FFB900" />
-                            </Canvas>
-                            <Image x:Name="AccountLogo" Width="20" Height="20" Visibility="Collapsed" />
+                            <!-- Eigenes Logo, sonst das farbige Zeichen des Anbieters, sonst der Anfangsbuchstabe. Nie ein Kreis dahinter. -->
+                            <Border x:Name="AccountMarkHost" Width="20" Height="20" />
                         </Grid>
-                        <TextBlock x:Name="AccountSwitchLabel" MaxWidth="220" VerticalAlignment="Center" CharacterSpacing="200" FontSize="12" FontWeight="Medium"
-                                   Foreground="{ThemeResource M42TextPrimary}" TextTrimming="CharacterEllipsis" />
-                        <FontIcon VerticalAlignment="Center" FontSize="8" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE70D;" />
-                    </StackPanel>
-                </Button>
+                    </Button>
+                    <TextBlock x:Name="AccountSwitchLabel" MaxWidth="220" VerticalAlignment="Center" AutomationProperties.AutomationId="AccountSwitchLabel"
+                               CharacterSpacing="200" FontSize="12" FontWeight="Medium" Foreground="{ThemeResource M42TextPrimary}"
+                               TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
+                </StackPanel>
                 <TextBlock x:Name="StatusText" MaxWidth="220" VerticalAlignment="Center" FontSize="12"
                            Foreground="{ThemeResource M42TextSecondary}" Text="" TextTrimming="CharacterEllipsis" />
             </StackPanel>
@@ -124,12 +116,11 @@
                         <FontIcon x:Name="AiChevron" FontSize="8" Glyph="&#xE70D;" />
                     </StackPanel>
                 </Button>
-                <Button x:Name="OverviewButton" Height="28" MinHeight="28" Padding="10,0,10,0" AutomationProperties.AutomationId="OverviewButton"
-                        Background="Transparent" BorderThickness="0" Click="Overview_Click" ToolTipService.ToolTip="Zur Startseite">
-                    <StackPanel Orientation="Horizontal" Spacing="7">
-                        <FontIcon FontSize="13" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE80F;" />
-                        <TextBlock FontSize="12" Foreground="{ThemeResource M42TextSecondary}" Text="Übersicht" />
-                    </StackPanel>
+                <!-- Nur das Haus: führt zur Startseite. -->
+                <Button x:Name="OverviewButton" Width="32" Height="28" MinHeight="28" Padding="0" AutomationProperties.AutomationId="OverviewButton"
+                        AutomationProperties.Name="Zur Startseite" Background="Transparent" BorderThickness="0" Click="Overview_Click"
+                        ToolTipService.ToolTip="Zur Startseite">
+                    <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE80F;" />
                 </Button>
                 <Button x:Name="ThemeButton" Width="32" Height="28" MinHeight="28" Padding="0" Background="Transparent" BorderThickness="0"
                         Click="Theme_Click" ToolTipService.ToolTip="Hell oder dunkel">
@@ -137,6 +128,9 @@
                 </Button>
             </StackPanel>
         </Grid>
+
+        <!-- Schwarz hinter der Ordnerliste, damit über ihr kein heller Streifen durchscheint. -->
+        <Border x:Name="PaneBack" Grid.Row="1" HorizontalAlignment="Left" Background="#000000" />
 
         <NavigationView
             x:Name="Nav"
@@ -172,6 +166,10 @@
             </NavigationView.PaneFooter>
         </NavigationView>
 
+        <!-- Neben der schwarzen Ordnerliste setzt der helle Bereich ebenfalls mit einer runden Ecke an. -->
+        <Path x:Name="ContentCorner" Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Top" Data="M0,0 L14,0 A14,14 0 0 0 0,14 Z" Fill="#000000"
+              IsHitTestVisible="False" />
+
         <!-- Die Startseite liegt über der Mailansicht und deckt sie ganz ab. Die Seitenleiste darunter bleibt
              unverändert bestehen; so gibt es beim Wechsel nichts, was ein- oder ausgeblendet werden müsste.
              Sie ist von Anfang an Teil des Fensters und wird nur sichtbar geschaltet, damit auch
@@ -181,6 +179,37 @@
         <!-- Runde Ecken, mit denen der helle Bereich unter dem schwarzen Kopf ansetzt. -->
         <Path Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Top" Data="M0,0 L14,0 A14,14 0 0 0 0,14 Z" Fill="#000000" IsHitTestVisible="False" />
         <Path Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Top" Data="M0,0 L14,0 L14,14 A14,14 0 0 0 0,0 Z" Fill="#000000" IsHitTestVisible="False" />
+
+        <!-- „Konto wählen“: fährt unter dem schwarzen Kopf herunter. Kontokarten mit Zeichen, Name, Adresse und der Zahl
+             ungelesener Mails; die gewählte Karte leuchtet in der Farbe ihres Anbieters. Ein Klick daneben schließt es. -->
+        <!-- Als Popup, damit Bildschirmleser und Klicktests die Karten finden (ein später eingeblendeter Bereich im
+             Fenster selbst bleibt für sie unsichtbar). Der Ausschnitt verhindert, dass es beim Herunterfahren den Kopf überdeckt. -->
+        <Popup x:Name="AccountPanelHost" Grid.Row="1" IsOpen="False">
+          <Grid x:Name="AccountPanelRoot" RequestedTheme="Dark">
+            <Grid.Clip>
+                <RectangleGeometry x:Name="AccountPanelClip" />
+            </Grid.Clip>
+            <Border x:Name="AccountPanelShade" Background="#73000000" Tapped="AccountPanelShade_Tapped" />
+            <Border x:Name="AccountPanel" Padding="22,6,22,18" VerticalAlignment="Top" Background="#000000" CornerRadius="0,0,26,26">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="AccountPanelMove" />
+                </Border.RenderTransform>
+                <StackPanel Spacing="10">
+                    <Grid>
+                        <TextBlock VerticalAlignment="Center" CharacterSpacing="220" FontSize="11" FontWeight="Medium" Foreground="#8E8E93" Text="KONTO WÄHLEN" />
+                        <Button x:Name="AccountPanelClose" Width="30" Height="30" MinHeight="30" Padding="0" HorizontalAlignment="Right"
+                                AutomationProperties.AutomationId="AccountPanelClose" AutomationProperties.Name="Schließen" Background="Transparent"
+                                BorderThickness="0" Click="AccountPanelClose_Click" CornerRadius="15" IsTabStop="False" ToolTipService.ToolTip="Schließen">
+                            <FontIcon FontSize="11" Foreground="#8E8E93" Glyph="&#xE711;" />
+                        </Button>
+                    </Grid>
+                    <ScrollViewer x:Name="AccountScroller" AutomationProperties.AutomationId="AccountPanel" AutomationProperties.Name="Konto wählen" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
+                        <StackPanel x:Name="AccountCards" Padding="2,2,2,12" Orientation="Horizontal" Spacing="12" />
+                    </ScrollViewer>
+                </StackPanel>
+            </Border>
+          </Grid>
+        </Popup>
 
         <!-- Erinnerungen an Termine: Karten unten rechts über der kurzen Meldung (MainWindow.Reminders.cs). -->
         <StackPanel x:Name="Reminders" Grid.Row="1" Width="340" Margin="0,0,24,76" HorizontalAlignment="Right" VerticalAlignment="Bottom"

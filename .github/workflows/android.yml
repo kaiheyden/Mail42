@@ -146,6 +146,9 @@ jobs:
           retention-days: 30
 
       - name: Geprüfte Testversion als Release ablegen
+        # Nur vom Android-Zweig (oder main): andere Zweige haben einen eigenen Signaturschlüssel im Cache,
+        # ihr APK ließe sich nicht über die installierte App spielen.
+        if: github.ref == 'refs/heads/claude/project-thread-6pph67' || github.ref == 'refs/heads/main'
         # Der Link bleibt immer derselbe: .../releases/download/testversion-android/Mail42.apk
         # Nur vom Android-Zweig: Andere Zweige haben eigene Signaturschlüssel im Cache, ihr APK ließe sich
         # nicht über Kais App installieren (11.12.2026, „App nicht installiert“).

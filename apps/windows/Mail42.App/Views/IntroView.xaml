@@ -29,31 +29,7 @@
                 </DoubleAnimation>
                 <DoubleAnimation BeginTime="0:0:0.25" Storyboard.TargetName="Ring" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:1" />
 
-                <!-- Punkt kreist -->
-                <DoubleAnimation BeginTime="0:0:0.5" Storyboard.TargetName="OrbitDot" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.75" />
-                <DoubleAnimation BeginTime="0:0:0.5" RepeatBehavior="Forever" Storyboard.TargetName="OrbitTurn"
-                                 Storyboard.TargetProperty="Angle" From="0" To="360" Duration="0:0:6" />
-
-                <!-- Die Zahl springt herein -->
-                <DoubleAnimation BeginTime="0:0:0.38" Storyboard.TargetName="Digits" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.9" />
-                <DoubleAnimationUsingKeyFrames BeginTime="0:0:0.38" Storyboard.TargetName="DigitsScale" Storyboard.TargetProperty="ScaleX">
-                    <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0.6" />
-                    <EasingDoubleKeyFrame KeyTime="0:0:0.9" Value="1.06">
-                        <EasingDoubleKeyFrame.EasingFunction>
-                            <CubicEase EasingMode="EaseOut" />
-                        </EasingDoubleKeyFrame.EasingFunction>
-                    </EasingDoubleKeyFrame>
-                    <LinearDoubleKeyFrame KeyTime="0:0:1.5" Value="1" />
-                </DoubleAnimationUsingKeyFrames>
-                <DoubleAnimationUsingKeyFrames BeginTime="0:0:0.38" Storyboard.TargetName="DigitsScale" Storyboard.TargetProperty="ScaleY">
-                    <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0.6" />
-                    <EasingDoubleKeyFrame KeyTime="0:0:0.9" Value="1.06">
-                        <EasingDoubleKeyFrame.EasingFunction>
-                            <CubicEase EasingMode="EaseOut" />
-                        </EasingDoubleKeyFrame.EasingFunction>
-                    </EasingDoubleKeyFrame>
-                    <LinearDoubleKeyFrame KeyTime="0:0:1.5" Value="1" />
-                </DoubleAnimationUsingKeyFrames>
+                <!-- Der kreisende Punkt, die zweite Bahn und das Zählwerk der 42 laufen Bild für Bild im Code (IntroView.xaml.cs). -->
 
                 <!-- Schriftzug, Satz, Balken, Fußzeile -->
                 <DoubleAnimation BeginTime="0:0:2" Storyboard.TargetName="Wordmark" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:1" />
@@ -79,6 +55,21 @@
                     </DoubleAnimation.EasingFunction>
                 </DoubleAnimation>
                 <DoubleAnimation BeginTime="0:0:5.7" Storyboard.TargetName="StartHint" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.7" />
+                <!-- Der Pfeil wippt ab und zu ein Stück nach rechts. -->
+                <DoubleAnimationUsingKeyFrames BeginTime="0:0:6.4" RepeatBehavior="Forever" Storyboard.TargetName="StartArrowMove" Storyboard.TargetProperty="X">
+                    <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0" />
+                    <EasingDoubleKeyFrame KeyTime="0:0:0.7" Value="4">
+                        <EasingDoubleKeyFrame.EasingFunction>
+                            <CubicEase EasingMode="EaseInOut" />
+                        </EasingDoubleKeyFrame.EasingFunction>
+                    </EasingDoubleKeyFrame>
+                    <EasingDoubleKeyFrame KeyTime="0:0:1.4" Value="0">
+                        <EasingDoubleKeyFrame.EasingFunction>
+                            <CubicEase EasingMode="EaseInOut" />
+                        </EasingDoubleKeyFrame.EasingFunction>
+                    </EasingDoubleKeyFrame>
+                    <LinearDoubleKeyFrame KeyTime="0:0:2.3" Value="0" />
+                </DoubleAnimationUsingKeyFrames>
                 <DoubleAnimation AutoReverse="True" BeginTime="0:0:6.4" RepeatBehavior="Forever" Storyboard.TargetName="StartHalo"
                                  Storyboard.TargetProperty="Opacity" From="0.4" To="1" Duration="0:0:1.6" />
             </Storyboard>
@@ -104,30 +95,34 @@
                 <Ellipse x:Name="Ring" Canvas.Left="545" Canvas.Top="225" Width="350" Height="350" Opacity="0"
                          StrokeDashArray="550 550" StrokeDashOffset="550" StrokeThickness="2" />
 
-                <Grid x:Name="OrbitDot" Canvas.Left="545" Canvas.Top="225" Width="350" Height="350" Opacity="0"
-                      RenderTransformOrigin="0.5,0.5">
-                    <Grid.RenderTransform>
-                        <RotateTransform x:Name="OrbitTurn" />
-                    </Grid.RenderTransform>
-                    <Ellipse Width="44" Height="44" Margin="0,-22,0,0" HorizontalAlignment="Center" VerticalAlignment="Top">
-                        <Ellipse.Fill>
-                            <RadialGradientBrush>
-                                <GradientStop Offset="0" Color="#B38FB4FF" />
-                                <GradientStop Offset="1" Color="#008FB4FF" />
-                            </RadialGradientBrush>
-                        </Ellipse.Fill>
-                    </Ellipse>
-                    <Ellipse Width="12" Height="12" Margin="0,-6,0,0" HorizontalAlignment="Center" VerticalAlignment="Top" Fill="White" />
-                </Grid>
+                <!-- Schockwelle, wenn die 42 einrastet -->
+                <Ellipse x:Name="ShockGlow" Canvas.Left="545" Canvas.Top="225" Width="350" Height="350" IsHitTestVisible="False" Opacity="0" />
+                <Ellipse x:Name="Shock" Canvas.Left="545" Canvas.Top="225" Width="350" Height="350" IsHitTestVisible="False" Opacity="0"
+                         RenderTransformOrigin="0.5,0.5" Stroke="#8FB4FF" StrokeThickness="2">
+                    <Ellipse.RenderTransform>
+                        <ScaleTransform x:Name="ShockScale" />
+                    </Ellipse.RenderTransform>
+                </Ellipse>
+
+                <!-- Zweite, geneigte Bahn mit einem kleinen roten Begleiter, der gegenläufig kreist -->
+                <Canvas x:Name="Moon" Width="1440" Height="900" IsHitTestVisible="False" Opacity="0">
+                    <Canvas.RenderTransform>
+                        <RotateTransform Angle="-28" CenterX="720" CenterY="400" />
+                    </Canvas.RenderTransform>
+                    <Ellipse Canvas.Left="489" Canvas.Top="326.5" Width="462" Height="147" Stroke="#1A8FB4FF" StrokeThickness="1" />
+                </Canvas>
+
+                <!-- Der Punkt auf dem Ring mit Kometenschweif und Funken -->
+                <Canvas x:Name="Orbit" Width="1440" Height="900" IsHitTestVisible="False" Opacity="0" />
 
                 <StackPanel Canvas.Left="490" Canvas.Top="170" Width="460" Height="460">
-                    <TextBlock x:Name="Digits" Margin="0,118,0,0" HorizontalAlignment="Center" CharacterSpacing="-40"
-                               FontFamily="ms-appx:///Assets/Fonts/SpaceGrotesk.ttf#Space Grotesk" FontSize="168" FontWeight="Bold"
-                               LineHeight="168" LineStackingStrategy="BlockLineHeight" Opacity="0" RenderTransformOrigin="0.5,0.5" Text="00">
-                        <TextBlock.RenderTransform>
+                    <!-- Die 42 als Zählwerk: Die Ziffern legt IntroView.xaml.cs hinein und rollt sie. -->
+                    <Canvas x:Name="Digits" Width="460" Height="168" Margin="0,118,0,0" HorizontalAlignment="Center" Opacity="0"
+                            RenderTransformOrigin="0.5,0.5">
+                        <Canvas.RenderTransform>
                             <ScaleTransform x:Name="DigitsScale" />
-                        </TextBlock.RenderTransform>
-                    </TextBlock>
+                        </Canvas.RenderTransform>
+                    </Canvas>
                     <TextBlock x:Name="Wordmark" Margin="10,8,0,0" HorizontalAlignment="Center" CharacterSpacing="320"
                                FontFamily="ms-appx:///Assets/Fonts/SpaceGrotesk.ttf#Space Grotesk" FontSize="30" FontWeight="Medium"
                                Opacity="0">
@@ -158,36 +153,50 @@
                         <TranslateTransform x:Name="StartMove" />
                     </Grid.RenderTransform>
                     <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <!-- Weiches Leuchten hinter dem Knopf, es atmet langsam. -->
-                        <Ellipse x:Name="StartHalo" Height="150" Margin="-70,-40,-70,-40" IsHitTestVisible="False" Opacity="0" />
+                        <!-- Weiches blaues Leuchten hinter dem Knopf, es atmet langsam. -->
+                        <Ellipse x:Name="StartHalo" Height="110" Margin="-60,-32,-60,-32" IsHitTestVisible="False" Opacity="0" />
+                        <!-- Dezent statt kräftig: gläserne Kapsel mit feinem Rand von Blau nach Rot. Beim Klick steht
+                             kurz „Keine Panik“ darauf, dann zerfällt der Knopf in blauen Pixelstaub (wie auf dem Mac). -->
                         <Button x:Name="StartButton" Padding="8" AllowFocusOnInteraction="False" AutomationProperties.AutomationId="IntroStart"
-                                Background="Transparent" BorderThickness="0" Click="Start_Click" CornerRadius="40" IsTabStop="False"
-                                PointerCanceled="Start_PointerExited" PointerEntered="Start_PointerEntered" PointerExited="Start_PointerExited">
-                            <Grid Height="58" RenderTransformOrigin="0.5,0.5">
-                                <Grid.RenderTransform>
-                                    <ScaleTransform x:Name="StartScale" />
-                                </Grid.RenderTransform>
-                                <!-- Kräftiger Verlauf, oben ein feiner Lichtrand, rechts ein weißer Kreis mit Pfeil. -->
-                                <Border x:Name="StartFill" CornerRadius="29" />
-                                <Border BorderThickness="1" CornerRadius="29">
-                                    <Border.BorderBrush>
+                                AutomationProperties.Name="Mail42 starten" Background="Transparent" BorderThickness="0" Click="Start_Click"
+                                CornerRadius="34" IsTabStop="False" PointerCanceled="Start_PointerExited" PointerEntered="Start_PointerEntered"
+                                PointerExited="Start_PointerExited">
+                            <Grid x:Name="StartBody" Height="52">
+                                <!-- Gläserne Fläche: oben ein Hauch Weiß, unten fast nichts. -->
+                                <Border CornerRadius="26">
+                                    <Border.Background>
                                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                            <GradientStop Offset="0" Color="#8CFFFFFF" />
-                                            <GradientStop Offset="1" Color="#14FFFFFF" />
+                                            <GradientStop Offset="0" Color="#12FFFFFF" />
+                                            <GradientStop Offset="1" Color="#04FFFFFF" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                </Border>
+                                <!-- Feiner Rand, von Blau nach Rot. -->
+                                <Border x:Name="StartEdge" BorderThickness="1" CornerRadius="26" Opacity="0.75">
+                                    <Border.BorderBrush>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                            <GradientStop Offset="0" Color="#995B8CFF" />
+                                            <GradientStop Offset="0.5" Color="#3D5B8CFF" />
+                                            <GradientStop Offset="1" Color="#77FF4D6A" />
                                         </LinearGradientBrush>
                                     </Border.BorderBrush>
                                 </Border>
-                                <StackPanel Margin="32,0,8,0" Orientation="Horizontal" Spacing="20">
-                                    <TextBlock x:Name="StartLabel" VerticalAlignment="Center" CharacterSpacing="240"
-                                               FontFamily="ms-appx:///Assets/Fonts/SpaceGrotesk.ttf#Space Grotesk" FontSize="17" FontWeight="Bold"
-                                               Foreground="White" />
-                                    <Grid Width="42" Height="42" VerticalAlignment="Center">
-                                        <Ellipse Fill="White" />
-                                        <FontIcon x:Name="StartArrow" FontSize="16" FontWeight="Bold" Glyph="&#xE72A;" />
-                                    </Grid>
+                                <StackPanel Margin="30,0,30,0" Orientation="Horizontal" Spacing="12">
+                                    <TextBlock x:Name="StartLabel" VerticalAlignment="Center" CharacterSpacing="308"
+                                               FontFamily="ms-appx:///Assets/Fonts/SpaceGrotesk.ttf#Space Grotesk" FontSize="13" FontWeight="Medium"
+                                               Foreground="#F0FFFFFF" Text="MAIL42 STARTEN" />
+                                    <FontIcon x:Name="StartArrow" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="#9DBBFF"
+                                              Glyph="&#xE72A;">
+                                        <FontIcon.RenderTransform>
+                                            <TranslateTransform x:Name="StartArrowMove" />
+                                        </FontIcon.RenderTransform>
+                                    </FontIcon>
                                 </StackPanel>
+                                <!-- Ein kleiner Komet läuft am Rand entlang, wie der Punkt um die 42 (bewegt von IntroView.xaml.cs). -->
+                                <Canvas x:Name="StartComet" IsHitTestVisible="False" Visibility="Collapsed" />
                             </Grid>
                         </Button>
+                        <Canvas x:Name="StartDust" IsHitTestVisible="False" />
                     </Grid>
                 </Grid>
 

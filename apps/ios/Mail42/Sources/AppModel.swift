@@ -1,0 +1,1266 @@
+import SwiftUI
+import UIKit
+
+/// Die Ansichten der App. Es gibt nur ein Fenster; „Zurück“ geht eine Ansicht zurück (wie auf Android).
+enum Screen: Equatable {
+    case intro
+    case welcome
+    case home
+    case mail
+    case reader(Int64)
+    case compose(DraftBox)
+    case settings
+    case addAccount
+    case bigThought
+    case calendar
+    case event(EventBox)
+    case outbox
+    case attachments
+    case cleanup(Int64, Int64)
+    case game(GameModel)
+
+    static func == (a: Screen, b: Screen) -> Bool {
+        switch (a, b) {
+        case (.intro, .intro), (.welcome, .welcome), (.home, .home), (.mail, .mail), (.settings, .settings),
+             (.addAccount, .addAccount), (.bigThought, .bigThought), (.calendar, .calendar), (.outbox, .outbox),
+             (.attachments, .attachments):
+            return true
+        case let (.reader(x), .reader(y)): return x == y
+        case let (.compose(x), .compose(y)): return x === y
+        case let (.event(x), .event(y)): return x === y
+        case let (.cleanup(a, b), .cleanup(c, d)): return a == c && b == d
+        case let (.game(x), .game(y)): return x === y
+        default: return false
+        }
+    }
+
+    /// Schlüssel für Übergänge: jede Ansicht bekommt ihren eigenen.
+    var key: String {
+        switch self {
+        case .intro: return "intro"
+        case .welcome: return "welcome"
+        case .home: return "home"
+        case .mail: return "mail"
+        case let .reader(id): return "reader-\(id)"
+        case let .compose(box): return "compose-\(ObjectIdentifier(box).hashValue)"
+        case .settings: return "settings"
+        case .addAccount: return "account"
+        case .bigThought: return "bigthought"
+        case .calendar: return "calendar"
+        case let .event(box): return "event-\(ObjectIdentifier(box).hashValue)"
+        case .outbox: return "outbox"
+        case .attachments: return "attachments"
+        case .cleanup: return "cleanup"
+        case .game: return "game"
+        }
+    }
+}
+
+/// Ein Entwurf, der beim Schreiben verändert wird (als Klasse, damit die Ansicht ihn behält).
+final class DraftBox {
+    var draft: Draft
+    init(_ d: Draft) { draft = d }
+}
+
+/// Kurze Meldung unten am Rand, wahlweise mit „Rückgängig“.
+struct Toast: Identifiable {
+    let id = UUID()
+    let text: String
+    var action: String?
+    var onAction: (@MainActor () -> Void)?
+}
+
+/// Filter über der Liste (wie Android): „Alle“ zeigt wirklich alles, „Fokus“ ohne Newsletter, „Sonstige“ nur diese.
+enum ListFilter { case everything, focus, other }
+
+@MainActor
+final class AppModel: ObservableObject {
+    static let shared = AppModel()
+
+    // ---------------------------------------------------------------- Zustand
+
+    @Published var stack: [Screen] = []
+    var screen: Screen? { stack.last }
+
+    @Published private(set) var ready = false
+    @Published private(set) var startError = ""
+    @Published private(set) var settings: AppSettings?
+    @Published private(set) var accounts: [Account] = []
+    @Published private(set) var home: HomeScreen?
+    @Published private(set) var sidebar: [SidebarSection] = []
+    /// Favoriten-Ordner der Seitenleiste (Kai 07.12.2026, wie Android/Mac): unter „Alle Eingänge“, per Stern gesetzt.
+    @Published private(set) var favorites: [SidebarItem] = []
+    @Published private(set) var favoriteKeys: [String] = []
+    /// Orte über alle Konten (Gesendet, Entwürfe, Markiert, Wartet), die sich als Favorit holen lassen.
+    @Published private(set) var places: [SidebarItem] = []
+    @Published private(set) var palette = Palette.fallback
+    @Published private(set) var paletteDark = Palette.fallback
+    /// Anbieterzeichen je Konto ("google", "microsoft", "strato", "klug" oder leer), aus dem Kern.
+    @Published private(set) var brands: [Int64: String] = [:]
+
+    @Published private(set) var mailboxKey = "all-inboxes" { didSet { rowsCache = nil } }
+    @Published private(set) var mailboxTitle = "Eingang"
+    @Published private(set) var allRows: [MessageRow] = [] { didSet { rowsCache = nil } }
+    /// Wie Outlook (Kai 06.12.2026): zwei Reiter Fokus und Sonstige, man landet immer auf Fokus.
+    @Published var filter: ListFilter = .focus { didSet { rowsCache = nil } }
+    @Published var chip: String? { didSet { rowsCache = nil } }
+    @Published private(set) var chips: [ListChip] = []
+    @Published private(set) var search = ""
+    @Published private(set) var loadingList = false
+    /// Zeilen, die gerade gelöscht oder verschoben wurden und bis zur Bestätigung durch den Kern verschwinden.
+    @Published private(set) var hidden: Set<Int64> = [] { didSet { rowsCache = nil } }
+    @Published var selection: Set<Int64> = []
+    @Published var marking = false
+    var selecting: Bool { marking || !selection.isEmpty }
+    /// Mails, die gerade zu Pixelstaub zerfallen.
+    @Published private(set) var dusting: Set<Int64> = []
+
+    @Published private(set) var syncing = false
+    @Published var toast: Toast?
+
+    @Published private(set) var playful = true
+    @Published private(set) var showAddresses = false
+    @Published private(set) var previewLines = 1
+    @Published private(set) var swipeRight = "archive"
+    @Published private(set) var swipeLeft = "delete"
+    @Published private(set) var aiAuto = false
+
+    @Published private(set) var suggestions: [BtSuggestion] = []
+    @Published private(set) var suggestionsOn = true
+
+    let options = LaunchOptions.current
+    private var started = false
+    private var loops: Task<Void, Never>?
+    private var lastSync = Date.distantPast
+    private var searchTask: Task<Void, Never>?
+    private var pushTask: Task<Void, Never>?
+
+    var accountsCount: Int { accounts.count }
+
+    /// Fertig aufbereitete Mails (nach Id und hell/dunkel), damit sie sich ohne Warten öffnen.
+    private var prepared: [String: MessageDetail] = [:]
+
+    // ---------------------------------------------------------------- Ableitungen
+
+    var otherCount: Int {
+        if rowsCache == nil { otherCache = nil }
+        if let o = otherCache { return o }
+        let o = allRows.filter { $0.bulk && !hidden.contains($0.id) }.count
+        otherCache = o
+        return o
+    }
+
+    /// Die sichtbaren Zeilen (Filter, Chip, ausgeblendete, Angeheftete oben).
+    /// Einmal berechnet und gemerkt, bis sich Ordner, Filter oder ausgeblendete Zeilen ändern. Vorher lief
+    /// das Filtern und Sortieren von bis zu 5000 Mails bei jedem Zugriff, auch mitten im Scrollen (Ruckeln).
+    private var rowsCache: [MessageRow]?
+    private var otherCache: Int?
+
+    var rows: [MessageRow] {
+        if let c = rowsCache { return c }
+        let r = computeRows()
+        rowsCache = r
+        return r
+    }
+
+    private func computeRows() -> [MessageRow] {
+        Self.weekContext = Self.WeekContext()
+        let other = otherCount
+        let chosen = chip
+        let f: ListFilter = chosen != nil ? .everything : (other == 0 && filter == .other ? .focus : filter)
+        let list = allRows.filter { r in
+            if hidden.contains(r.id) { return false }
+            if let chosen, !r.chips.contains(chosen) { return false }
+            switch f {
+            case .everything: return true
+            case .focus: return other == 0 || !r.bulk
+            case .other: return r.bulk
+            }
+        }
+        let focusSections: Set<String> = ["Wichtig", "Newsletter und Werbung", "Braucht dich", "Alles andere"]
+        var sorted = list
+        if !(f == .focus || f == .other || !list.contains { focusSections.contains($0.section) }) {
+            sorted = list.sorted { $0.timestamp > $1.timestamp }.map { r in
+                var c = r
+                if !r.pinned { c.section = Self.dateGroup(r.timestamp) }
+                return c
+            }
+        }
+        // Nach Wochen (Kai): leise Überschriften, ältere Wochen lassen sich einklappen.
+        if weekGroups && f != .focus && f != .other && mailboxKey != "smart:snoozed" {
+            sorted = sorted.sorted { $0.timestamp > $1.timestamp }.map { r in
+                var c = r
+                if !r.pinned { c.section = Self.weekSection(r.timestamp) }
+                return c
+            }
+        }
+        if !sorted.contains(where: \.pinned) { return sorted }
+        let pinned = sorted.filter(\.pinned).map { r -> MessageRow in var c = r; c.section = "Angeheftet"; return c }
+        return pinned + sorted.filter { !$0.pinned }
+    }
+
+    /// „W:2026-48|Diese Woche“: Schlüssel der Woche (ISO) und die leise Überschrift dazu.
+    /// Kalender, Formatierer und der laufende Montag nur einmal je Berechnung (nicht je Zeile).
+    struct WeekContext {
+        let cal: Calendar
+        let thisMonday: Date
+        let format: DateFormatter
+        var cache: [Date: String] = [:]
+        init() {
+            var c = Calendar(identifier: .iso8601)
+            c.timeZone = .current
+            cal = c
+            thisMonday = c.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+            let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = "d. MMM"
+            format = f
+        }
+    }
+    static var weekContext = WeekContext()
+
+    static func weekSection(_ ts: Int64) -> String {
+        let cal = weekContext.cal
+        let date = Date(timeIntervalSince1970: TimeInterval(ts))
+        let monday = cal.dateInterval(of: .weekOfYear, for: date)?.start ?? date
+        if let hit = weekContext.cache[monday] { return hit }
+        let thisMonday = weekContext.thisMonday
+        let week = cal.component(.weekOfYear, from: date)
+        let key = "\(cal.component(.yearForWeekOfYear, from: date))-\(week)"
+        let ago = cal.dateComponents([.weekOfYear], from: monday, to: thisMonday).weekOfYear ?? 0
+        let label: String
+        if ago <= 0 { label = "Diese Woche" }
+        else if ago == 1 { label = "Letzte Woche" }
+        else {
+            let sunday = cal.date(byAdding: .day, value: 6, to: monday) ?? monday
+            let f = weekContext.format
+            let sameMonth = cal.component(.month, from: monday) == cal.component(.month, from: sunday)
+            let from = sameMonth ? "\(cal.component(.day, from: monday))." : f.string(from: monday)
+            let year = cal.component(.year, from: monday)
+            label = "KW \(week) · \(from)–\(f.string(from: sunday))" + (year != cal.component(.year, from: Date()) ? " \(year)" : "")
+        }
+        let result = "W:\(key)|\(label)"
+        weekContext.cache[monday] = result
+        return result
+    }
+
+    /// Mailliste nach Wochen gruppieren (UiState „week_groups“, Standard an).
+    @Published private(set) var weekGroups = true { didSet { rowsCache = nil } }
+    /// Eingeklappte Wochen (Schlüssel wie „2026-47“), gemerkt in UiState „weeks_closed“.
+    @Published private(set) var closedWeeks: [String] = []
+
+    func changeWeekGroups(_ on: Bool) {
+        weekGroups = on
+        Task { await AppCore.quiet("Wochen") { try $0.setUiState(key: "week_groups", value: on ? "1" : "0") } }
+    }
+
+    func toggleWeek(_ key: String) {
+        withAnimation(Motion.spec) {
+            if let i = closedWeeks.firstIndex(of: key) { closedWeeks.remove(at: i) } else { closedWeeks.append(key) }
+        }
+        let v = closedWeeks.suffix(60).joined(separator: ",")
+        Task { await AppCore.quiet("Wochen") { try $0.setUiState(key: "weeks_closed", value: v) } }
+    }
+
+    // ---------------------------------------------------------------- KI in Liste und Lesen
+
+    /// Mailliste mit KI vereinfacht (Kai): statt der Vorschau eine kurze Einordnung. In Pro abschaltbar.
+    @Published private(set) var aiList = true
+    @Published private(set) var aiLines: [Int64: String] = [:]
+    /// Mails beim Öffnen von der KI aufbereitet zeigen („Original“ zeigt sie unverändert).
+    @Published private(set) var aiTidy = true
+    private var aiLinesTask: Task<Void, Never>?
+
+    func listLine(_ row: MessageRow) -> String {
+        (aiList && (settings?.aiEnabled ?? false) ? aiLines[row.id] : nil) ?? row.preview
+    }
+
+    func changeAiList(_ on: Bool) {
+        aiList = on
+        Task { await AppCore.quiet("KI") { try $0.setUiState(key: "ai_list", value: on ? "1" : "0") } }
+        if on { loadAiLines() }
+    }
+
+    func changeAiTidy(_ on: Bool) {
+        aiTidy = on
+        Task { await AppCore.quiet("KI") { try $0.setUiState(key: "ai_tidy", value: on ? "1" : "0") } }
+    }
+
+    /// Gemerkte KI-Zeilen sofort, fehlende für die obersten Mails im Hintergrund (je 20 in einem Aufruf).
+    func loadAiLines() {
+        guard aiList, settings?.aiEnabled == true else { return }
+        aiLinesTask?.cancel()
+        let ids = allRows.prefix(300).map(\.id)
+        aiLinesTask = Task {
+            if let l = await AppCore.quiet("KI-Zeilen", { try $0.aiListLines(ids: Array(ids), fetchMissing: false) }) {
+                for x in l { aiLines[x.id] = x.text }
+            }
+            let missing = ids.prefix(60).filter { aiLines[$0] == nil }
+            var start = 0
+            while start < missing.count, !Task.isCancelled {
+                let batch = Array(missing[start..<min(start + 20, missing.count)])
+                start += 20
+                guard let got = await AppCore.quiet("KI-Zeilen", { try $0.aiListLines(ids: batch, fetchMissing: true) }),
+                      !got.isEmpty else { break }
+                for x in got { aiLines[x.id] = x.text }
+            }
+        }
+    }
+
+    static func dateGroup(_ ts: Int64) -> String {
+        let cal = Calendar.current
+        let day = cal.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(ts)))
+        let days = cal.dateComponents([.day], from: day, to: cal.startOfDay(for: Date())).day ?? 0
+        if days <= 0 { return "Heute" }
+        if days == 1 { return "Gestern" }
+        if days <= 6 { return "Diese Woche" }
+        return "Früher"
+    }
+
+    /// Das Konto, zu dem die offene Liste gehört (oder das einzige Konto). nil bei „Alle Konten“.
+    var currentAccount: Account? {
+        let key = mailboxKey
+        if key.hasPrefix("account:"), let id = Int64(key.dropFirst("account:".count)) {
+            return accounts.first { $0.id == id }
+        }
+        if let s = sidebar.first(where: { $0.accountId != 0 && $0.items.contains { $0.key == key } }),
+           let a = accounts.first(where: { $0.id == s.accountId }) {
+            return a
+        }
+        return accounts.count == 1 ? accounts.first : nil
+    }
+
+    // ---------------------------------------------------------------- Start
+
+    func start() {
+        if started { return }
+        started = true
+        Fonts.register()
+        do {
+            try AppCore.initialize()
+        } catch {
+            startError = error.text
+            return
+        }
+        Task {
+            let o = options
+            await AppCore.quiet("Start") { e in
+                if o.demo, (try? e.accounts().isEmpty) ?? true { _ = try e.addDemoAccount() }
+                if o.funMode == "serious" { try e.setUiState(key: "fun_mode", value: "0") }
+                var s = e.settings()
+                switch o.density {
+                case "compact": s.density = .compact
+                case "medium": s.density = .medium
+                default: break
+                }
+                switch o.theme {
+                case "dark": s.themeMode = .dark
+                case "light": s.themeMode = .light
+                default: break
+                }
+                try e.saveSettings(settings: s)
+            }
+            let e = AppCore.engine!
+            playful = e.uiState(key: "fun_mode") != "0"
+            showAddresses = e.uiState(key: "header_addresses") == "1"
+            previewLines = e.uiState(key: "preview_lines") == "2" ? 2 : 1
+            swipeRight = e.uiState(key: "swipe_right").isEmpty ? "archive" : e.uiState(key: "swipe_right")
+            swipeLeft = e.uiState(key: "swipe_left").isEmpty ? "delete" : e.uiState(key: "swipe_left")
+            chips = e.listChips()
+            aiAuto = e.aiAuto()
+            weekGroups = e.uiState(key: "week_groups") != "0"
+            closedWeeks = e.uiState(key: "weeks_closed").split(separator: ",").map(String.init).filter { !$0.isEmpty }
+            aiList = e.uiState(key: "ai_list") != "0"
+            aiTidy = e.uiState(key: "ai_tidy") != "0"
+            settingsDark = e.uiState(key: "settings_dark") == "1"
+            await reloadSettings()
+            await refreshNow()
+            let first: Screen = accounts.isEmpty ? .welcome : ((settings?.startOnHome ?? true) ? .home : .mail)
+            if (settings?.showIntro ?? true) && !o.noIntro && o.view.isEmpty {
+                stack = [first, .intro]
+            } else {
+                stack = [first]
+            }
+            ready = true
+            if !accounts.isEmpty { await applyView(o.view) }
+            startLoops()
+            // Neue Mails sofort, solange die App offen ist (ohne auf das nächste Aktivwerden zu warten).
+            if !accounts.isEmpty && !o.demo {
+                startPush()
+                BackgroundMail.askPermission()
+                _ = await AppCore.quiet("Mitteilungen") { $0.mailsToNotify() }
+            }
+            if let id = pendingOpen { pendingOpen = nil; go(.reader(id)) }
+        }
+    }
+
+    /// Springt für Bildschirmfotos direkt in eine Ansicht.
+    private func applyView(_ view: String) async {
+        switch view {
+        case "list", "selection", "message", "compose", "kopf-offen", "drawer":
+            stack.append(.mail)
+            if view == "selection", let first = rows.first {
+                selection.insert(first.id)
+                if rows.count > 2 { selection.insert(rows[2].id) }
+            }
+            if view == "message", let first = rows.first { stack.append(.reader(first.id)) }
+            if view == "compose" { newMail() }
+        case "liste-ki", "aufbereitet":
+            // Bildschirmfoto: KI an (das Beispielkonto antwortet ohne echte KI).
+            if var s = settings {
+                s.aiEnabled = true
+                await AppCore.quiet("KI") { [s] in try $0.saveSettings(settings: s) }
+                await reloadSettings()
+            }
+            stack.append(.mail)
+            loadAiLines()
+            if view == "aufbereitet", rows.count > 1 { stack.append(.reader(rows[1].id)) }
+        case "settings", "settings-look": stack.append(.settings)
+        case "bigthought":
+            BigThoughtModel.shared.showExample()
+            stack.append(.bigThought)
+        case "intro": stack.append(.intro)
+        case "game": openGame(demo: true)
+        case "account": stack.append(.addAccount)
+        case "welcome": stack = [.welcome]
+        default: break
+        }
+    }
+
+    private func startLoops() {
+        loops?.cancel()
+        loops = Task { [weak self] in
+            guard let self else { return }
+            if !self.accounts.isEmpty && !self.options.demo { self.sync(manual: false) }
+            var tick = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                tick += 1
+                if !self.accounts.isEmpty { await self.sendDue() }
+                if tick % 30 == 0, !self.accounts.isEmpty, !self.options.demo,
+                   Date().timeIntervalSince(self.lastSync) > 180 {
+                    self.sync(manual: false)
+                }
+            }
+        }
+    }
+
+    private var pendingOpen: Int64?
+
+    /// Tippen auf eine Mitteilung: die Mail öffnen (oder nach dem Start).
+    func openFromNotification(_ id: Int64) {
+        guard ready else { pendingOpen = id; return }
+        go(.reader(id))
+    }
+
+    /// App kommt nach vorn: gleich abgleichen und auf neue Mails warten (IMAP IDLE).
+    func becameActive() {
+        guard ready, !accounts.isEmpty, !options.demo else { return }
+        if Date().timeIntervalSince(lastSync) > 60 { sync(manual: false) }
+        startPush()
+    }
+
+    /// App geht in den Hintergrund: Änderungen sofort zum Server, das Warten beenden.
+    func wentBackground() {
+        pushTask?.cancel()
+        pushTask = nil
+        if !accounts.isEmpty && !options.demo { BackgroundMail.schedule() }
+        guard AppCore.engine != nil else { return }
+        let engine = AppCore.engine!
+        let bg = UIApplication.shared.beginBackgroundTask(withName: "Mail42 Änderungen", expirationHandler: nil)
+        DispatchQueue.global(qos: .utility).async {
+            engine.stopWaiting()
+            _ = engine.flushChanges()
+            DispatchQueue.main.async { UIApplication.shared.endBackgroundTask(bg) }
+        }
+    }
+
+    /// Push statt Abholen, solange die App vorn ist: der Kern wartet per IMAP IDLE auf neue Mails.
+    private func startPush() {
+        if pushTask != nil { return }
+        pushTask = Task { [weak self] in
+            var quiet = 0
+            while !Task.isCancelled {
+                guard let self else { return }
+                let changed = (await AppCore.quiet("Warten") { $0.waitForMail(maxSeconds: 25 * 60) }) ?? false
+                if Task.isCancelled { break }
+                if changed {
+                    quiet = 0
+                    await self.pushSync()
+                } else {
+                    quiet += 1
+                    if quiet > 3 { try? await Task.sleep(nanoseconds: 30_000_000_000) }
+                }
+            }
+        }
+    }
+
+    private func pushSync() async {
+        if syncing { return }
+        guard let report = await AppCore.quiet("Abgleich", { $0.syncInbox() }) else { return }
+        lastSync = Date()
+        // Was vorn schon als „neue Mail“ angezeigt wurde, soll im Hintergrund nicht noch einmal melden.
+        _ = await AppCore.quiet("Mitteilungen") { $0.mailsToNotify() }
+        let n = Int(report.newMessages)
+        if n > 0 {
+            show(n == 1 ? "Keine Panik. 1 neue Mail." : "Keine Panik. \(n) neue Mails.")
+            await refreshNow()
+        }
+    }
+
+    // ---------------------------------------------------------------- Navigation
+
+    func go(_ s: Screen) {
+        if s == .mail, screen == .mail { return }
+        if s == .mail { filter = .focus; chip = nil }
+        withAnimation(Motion.spec) { stack.append(s) }
+    }
+
+    /// Im Lesefenster zur nächsten oder vorigen Mail blättern.
+    func showMessage(_ id: Int64) {
+        if let i = stack.lastIndex(where: { if case .reader = $0 { return true }; return false }) {
+            stack[i] = .reader(id)
+        } else {
+            stack.append(.reader(id))
+        }
+    }
+
+    func back() {
+        Haptics.tap()
+        if selecting && screen == .mail { endSelection(); return }
+        // Ganz unten im Stapel (z. B. direkt in eine Mail gesprungen): zurück heißt dann Startseite.
+        guard stack.count > 1 else {
+            if screen != .home && !accounts.isEmpty { withAnimation(Motion.spec) { stack = [.home] }; refreshAll() }
+            return
+        }
+        withAnimation(Motion.spec) { _ = stack.popLast() }
+        if screen == .home || screen == .mail { refreshAll() }
+    }
+
+    func goHome() {
+        withAnimation(Motion.spec) {
+            while stack.count > 1 { stack.removeLast() }
+            if screen != .home { stack.append(.home) }
+        }
+        refreshAll()
+    }
+
+    /// Nach dem Start-Knopf: immer erst die Startseite mit den Kacheln (ohne Konto: Willkommen).
+    func finishIntro() {
+        withAnimation(.easeInOut(duration: 0.4)) {
+            if screen == .intro { stack.removeLast() }
+            if screen != .home && !accounts.isEmpty { stack = [.home] }
+        }
+    }
+
+    /// Für das Intro (gleiche Schnittstelle wie auf dem Mac).
+    func navigate(_ where: String) { if `where` == "home" { finishIntro() } }
+
+    func openMailbox(_ key: String) {
+        endSelection()
+        filter = .focus
+        chip = nil
+        search = ""
+        mailboxKey = key
+        Task {
+            mailboxTitle = (await AppCore.quiet("Titel") { $0.mailboxTitle(mailboxKey: key) }) ?? mailboxTitle
+            await loadRows()
+        }
+        if screen != .mail {
+            withAnimation(Motion.spec) {
+                while stack.count > 1, stack.last != .home { stack.removeLast() }
+                stack.append(.mail)
+            }
+        }
+    }
+
+    func show(_ text: String, action: String? = nil, onAction: (@MainActor () -> Void)? = nil) {
+        withAnimation(Motion.spec) { toast = Toast(text: text, action: action, onAction: onAction) }
+        let id = toast?.id
+        Task {
+            try? await Task.sleep(nanoseconds: action == nil ? 3_000_000_000 : 6_000_000_000)
+            if toast?.id == id { withAnimation(Motion.spec) { toast = nil } }
+        }
+    }
+
+    // ---------------------------------------------------------------- Laden
+
+    func reloadSettings() async {
+        guard let e = AppCore.engine else { return }
+        let s = e.settings()
+        settings = s
+        Fonts.scale = Palette(e.theme(dark: false), fontScale: s.fontScale).scale
+        palette = Palette(e.theme(dark: false), fontScale: s.fontScale)
+        paletteDark = Palette(e.theme(dark: true), fontScale: s.fontScale)
+    }
+
+    func saveSettings(_ s: AppSettings) {
+        settings = s
+        Task {
+            await AppCore.quiet("Einstellungen") { try $0.saveSettings(settings: s) }
+            await reloadSettings()
+        }
+    }
+
+    func refreshAll() { Task { await refreshNow() } }
+
+    func refreshNow() async {
+        if let list = await AppCore.quiet("Konten", { try $0.accounts() }) {
+            accounts = list
+            var b: [Int64: String] = [:]
+            for a in list { b[a.id] = (try? AppCore.engine.accountBrand(accountId: a.id)) ?? "" }
+            brands = b
+        }
+        if let s = await AppCore.quiet("Ordner", { try $0.sidebar() }) { sidebar = s }
+        await loadFavorites()
+        if let h = await AppCore.quiet("Startseite", { try $0.home(dark: true) }) { home = h }
+        await loadSuggestions()
+        await loadRows()
+        await refreshCleanup()
+    }
+
+    func loadFavorites() async {
+        if let f = await AppCore.quiet("Favoriten", { try $0.sidebarFavorites() }) { favorites = f }
+        if let pl = await AppCore.quiet("Orte", { try $0.sidebarPlaces() }) { places = pl }
+        favoriteKeys = AppCore.engine.sidebarFavoriteKeys()
+    }
+
+    func isFavorite(_ key: String) -> Bool { favoriteKeys.contains(key) }
+
+    /// Stern antippen: Ordner nach vorne holen oder wieder lösen.
+    func toggleFavorite(_ key: String) {
+        let on = !isFavorite(key)
+        if on { favoriteKeys.append(key) } else { favoriteKeys.removeAll { $0 == key } }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Task {
+            await AppCore.quiet("Favorit") { try $0.setSidebarFavorite(key: key, favorite: on) }
+            await loadFavorites()
+        }
+    }
+
+    private func loadSuggestions() async {
+        let on = AppCore.engine.uiState(key: "bt_suggestions") != "0"
+        suggestionsOn = on
+        if let s = await AppCore.quiet("Vorschläge", { try $0.bigThoughtSuggestions(limit: 3) }) { suggestions = s }
+    }
+
+    func dismissSuggestion(_ key: String) {
+        suggestions.removeAll { $0.key == key }
+        Task {
+            await AppCore.quiet("Vorschlag") { try $0.dismissSuggestion(key: key) }
+            await loadSuggestions()
+        }
+    }
+
+    func actOnSuggestion(_ sg: BtSuggestion) {
+        switch sg.kind {
+        case "termin":
+            Task {
+                do {
+                    _ = try await AppCore.run { try $0.enterEventHint(messageId: sg.messageId) }
+                    show("Im Kalender eingetragen")
+                } catch { show(error.text) }
+                await loadSuggestions()
+            }
+        case "antwort": reply(sg.messageId, all: false)
+        default: if sg.messageId != 0 { go(.reader(sg.messageId)) }
+        }
+    }
+
+    func loadRows() async {
+        loadingList = true
+        let key = mailboxKey
+        let query = search.trimmingCharacters(in: .whitespaces).isEmpty ? nil : search.trimmingCharacters(in: .whitespaces)
+        do {
+            let list = try await AppCore.run { try $0.messages(mailboxKey: key, search: query) }
+            if key == mailboxKey {
+                allRows = list
+                let ids = Set(list.map(\.id))
+                hidden = hidden.intersection(ids)
+                selection = selection.intersection(ids)
+                preload()
+                loadAiLines()
+            }
+        } catch {
+            show(error.text)
+        }
+        loadingList = false
+    }
+
+    func preparedDetail(_ id: Int64, dark: Bool) -> MessageDetail? { prepared["\(id):\(dark)"] }
+
+    func forgetPrepared(_ id: Int64) {
+        prepared["\(id):true"] = nil
+        prepared["\(id):false"] = nil
+    }
+
+    private var preloadTask: Task<Void, Never>?
+    /// Ob das Lesefenster gerade dunkel ist (setzt die Oberfläche).
+    var readerDark = false
+
+    /// Die obersten 20 Mails leise vorbereiten, damit sie sich ohne Warten öffnen.
+    private func preload() {
+        if options.demo && !options.view.isEmpty { return }
+        preloadTask?.cancel()
+        let dark = readerDark
+        let wanted = rows.prefix(20).map(\.id)
+        preloadTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            for id in wanted {
+                guard let self, !Task.isCancelled else { return }
+                let key = "\(id):\(dark)"
+                if self.prepared[key] != nil { continue }
+                if let d = await AppCore.quiet("Vorladen", { try $0.messageDetail(messageId: id, dark: dark, images: false) }) {
+                    self.prepared[key] = d
+                }
+            }
+            if let self, self.prepared.count > 80 {
+                for k in self.prepared.keys where !wanted.contains(where: { k.hasPrefix("\($0):") }) { self.prepared[k] = nil }
+            }
+        }
+    }
+
+    func updateSearch(_ text: String) {
+        search = text
+        searchTask?.cancel()
+        searchTask = Task {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            if Task.isCancelled { return }
+            await loadRows()
+        }
+    }
+
+    // ---------------------------------------------------------------- Abgleich
+
+    private var offlineSince: Date?
+    private var offlineTold = false
+    private var restSyncing = false
+
+    /// Abgleich: erst die Posteingänge (schnell), die übrigen Ordner danach leise im Hintergrund.
+    /// Ist der Server nur kurz weg, bleibt es still; erst nach 15 Minuten kommt ein Hinweis.
+    func sync(manual: Bool = true) {
+        if syncing { return }
+        Task {
+            syncing = true
+            let result: Result<SyncReport, Error>
+            do {
+                let r = try await AppCore.run { $0.syncInbox() }
+                result = .success(r)
+            } catch { result = .failure(error) }
+            lastSync = Date()
+            syncing = false
+            if !restSyncing {
+                restSyncing = true
+                let told = ((try? result.get())?.errors.isEmpty == false)
+                Task {
+                    if let r = await AppCore.quiet("Abgleich", { $0.syncAll() }), !told, let first = r.errors.first { show(first) }
+                    restSyncing = false
+                    await refreshNow()
+                }
+            }
+            switch result {
+            case let .success(r):
+                let n = Int(r.newMessages)
+                if n > 0 { show(n == 1 ? "Keine Panik. 1 neue Mail." : "Keine Panik. \(n) neue Mails.") }
+                if let first = r.errors.first { show(first) }
+                if r.offline.isEmpty {
+                    offlineSince = nil; offlineTold = false
+                } else {
+                    let since = offlineSince ?? Date()
+                    offlineSince = since
+                    let long = Date().timeIntervalSince(since) > 15 * 60
+                    if manual || (long && !offlineTold) {
+                        offlineTold = true
+                        show(long ? "Der Mailserver ist seit einer Weile nicht erreichbar. Mail42 versucht es weiter."
+                                  : "Gerade keine Verbindung zum Mailserver. Mail42 versucht es gleich noch einmal.")
+                    }
+                }
+            case let .failure(err):
+                if manual { show(err.text) }
+            }
+            await refreshNow()
+        }
+    }
+
+    /// Für „nach unten ziehen“: wartet, bis der Posteingang abgeglichen ist.
+    func syncAndWait() async {
+        sync(manual: true)
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        while syncing { try? await Task.sleep(nanoseconds: 150_000_000) }
+    }
+
+    func sendDue() async {
+        guard let r = await AppCore.quiet("Postausgang", { $0.sendDue() }) else { return }
+        for s in r.sent { show(s) }
+        for f in r.failed { show(f) }
+        if !r.sent.isEmpty { await refreshNow() }
+    }
+
+    // ---------------------------------------------------------------- Aktionen auf Mails
+
+    func endSelection() {
+        selection.removeAll()
+        marking = false
+    }
+
+    func toggleSelect(_ id: Int64) {
+        if selection.contains(id) {
+            selection.remove(id)
+            if selection.isEmpty { marking = false }
+        } else {
+            selection.insert(id)
+        }
+        Haptics.tap()
+    }
+
+    func selectAll() {
+        let ids = Set(rows.map(\.id))
+        selection = selection.count == ids.count ? [] : ids
+    }
+
+    func delete(_ ids: [Int64]) { remove(ids) { try $0.deleteMessages(messageIds: ids) } }
+    func archive(_ ids: [Int64]) { remove(ids) { try $0.archiveMessages(messageIds: ids) } }
+    func move(_ ids: [Int64], to key: String) { remove(ids) { try $0.moveMessages(messageIds: ids, folderKey: key) } }
+
+    /// Löschen mit Pixelstaub (Panik-Modus): die Zeile zerfällt erst, dann ist die Mail weg.
+    func deleteWithDust(_ ids: [Int64]) {
+        guard playful, !ids.isEmpty, animationsEnabled else { delete(ids); return }
+        endSelection()
+        dusting.formUnion(ids)
+        Task {
+            try? await Task.sleep(nanoseconds: 640_000_000)
+            dusting.subtract(ids)
+            delete(ids)
+        }
+    }
+
+    /// Gemeinsamer Ablauf: sofort ausblenden, im Kern erledigen, „Rückgängig“ anbieten, später zum Server.
+    private func remove(_ ids: [Int64], _ work: @escaping (MailEngine) throws -> MoveOutcome) {
+        if ids.isEmpty { return }
+        withAnimation(Motion.spec) { hidden.formUnion(ids) }
+        endSelection()
+        Task {
+            do {
+                let outcome = try await AppCore.run(work)
+                show(outcome.message, action: "Rückgängig") { [weak self] in self?.undo(outcome.ids) }
+                schedulePush(Double(outcome.undoSeconds))
+                await refreshNow()
+            } catch {
+                hidden.subtract(ids)
+                show(error.text)
+            }
+        }
+    }
+
+    private func undo(_ ids: [Int64]) {
+        Task {
+            await AppCore.quiet("Rückgängig") { try $0.undoMove(messageIds: ids) }
+            hidden.subtract(ids)
+            await refreshNow()
+        }
+    }
+
+    private var serverPush: Task<Void, Never>?
+
+    private func schedulePush(_ seconds: Double) {
+        serverPush?.cancel()
+        serverPush = Task {
+            try? await Task.sleep(nanoseconds: UInt64((seconds + 1) * 1_000_000_000))
+            if Task.isCancelled { return }
+            await AppCore.quiet("Zum Server") { $0.pushChanges() }
+        }
+    }
+
+    func setRead(_ ids: [Int64], _ read: Bool) {
+        Task {
+            await AppCore.quiet("Gelesen") { try $0.setReadMany(messageIds: ids, read: read) }
+            endSelection()
+            await refreshNow()
+            schedulePush(0)
+        }
+    }
+
+    func setFlagged(_ ids: [Int64], _ flagged: Bool) {
+        Task {
+            await AppCore.quiet("Markiert") { try $0.setFlaggedMany(messageIds: ids, flagged: flagged) }
+            endSelection()
+            await refreshNow()
+            schedulePush(0)
+        }
+    }
+
+    func setPinned(_ ids: [Int64], _ pinned: Bool) {
+        Task {
+            await AppCore.quiet("Angeheftet") { try $0.setPinned(messageIds: ids, pinned: pinned) }
+            endSelection()
+            await refreshNow()
+            schedulePush(0)
+        }
+    }
+
+    /// Später: Die Mail verschwindet bis morgen früh um 8 und kommt dann wieder nach oben.
+    func snoozeTomorrow(_ ids: [Int64]) {
+        guard !ids.isEmpty else { return }
+        let cal = Calendar.current
+        let tomorrow = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: Date()))!
+        let at = Int64(cal.date(bySettingHour: 8, minute: 0, second: 0, of: tomorrow)!.timeIntervalSince1970)
+        withAnimation(Motion.spec) { hidden.formUnion(ids) }
+        endSelection()
+        Task {
+            do {
+                let msg = try await AppCore.run { try $0.snoozeMessages(messageIds: ids, until: at) }
+                show(msg.isEmpty ? "Bis morgen früh weggelegt." : msg)
+                await refreshNow()
+            } catch {
+                hidden.subtract(ids)
+                show(error.text)
+            }
+        }
+    }
+
+    /// Wisch-Aktion ausführen.
+    func swipe(_ action: String, _ row: MessageRow) {
+        switch action {
+        case "delete": deleteWithDust([row.id])
+        case "later": snoozeTomorrow([row.id])
+        case "pin": setPinned([row.id], !row.pinned)
+        case "read": setRead([row.id], row.unread)
+        default: archive([row.id])
+        }
+    }
+
+    // ---------------------------------------------------------------- Einstellungen der Oberfläche
+
+    func togglePlayful() {
+        playful.toggle()
+        let v = playful ? "1" : "0"
+        Task { await AppCore.quiet("Modus") { try $0.setUiState(key: "fun_mode", value: v) } }
+        show(playful ? "Panik-Modus: alles Verspielte ist an" : "Seriöser Modus: ohne Effekte")
+    }
+
+    func changeShowAddresses(_ on: Bool) {
+        showAddresses = on
+        Task { await AppCore.quiet("Ansicht") { try $0.setUiState(key: "header_addresses", value: on ? "1" : "0") } }
+    }
+
+    func changePreviewLines(_ n: Int) {
+        previewLines = n
+        Task { await AppCore.quiet("Vorschau") { try $0.setUiState(key: "preview_lines", value: String(n)) } }
+    }
+
+    func changeSwipe(left: Bool, _ action: String) {
+        if left { swipeLeft = action } else { swipeRight = action }
+        Task { await AppCore.quiet("Wischen") { try $0.setUiState(key: left ? "swipe_left" : "swipe_right", value: action) } }
+    }
+
+    /// Einstellungen immer dunkel, wie die Startseite (Kai, 06.12.2026); UiState „settings_dark“.
+    @Published private(set) var settingsDark = false
+
+    func changeSettingsDark(_ on: Bool) {
+        settingsDark = on
+        Task { await AppCore.quiet("Aussehen") { try $0.setUiState(key: "settings_dark", value: on ? "1" : "0") } }
+    }
+
+    func changeAiAuto(_ on: Bool) {
+        aiAuto = on
+        Task { await AppCore.quiet("KI") { try $0.setUiState(key: "ai_auto", value: on ? "1" : "0") } }
+    }
+
+    func changeSuggestionsOn(_ on: Bool) {
+        suggestionsOn = on
+        Task {
+            await AppCore.quiet("Vorschläge") { try $0.setUiState(key: "bt_suggestions", value: on ? "1" : "0") }
+            await loadSuggestions()
+        }
+    }
+
+    func saveHomeLayout(_ items: [HomeLayoutItem]) {
+        Task {
+            await AppCore.quiet("Kacheln") { try $0.setHomeLayout(items: items) }
+            if let h = await AppCore.quiet("Startseite", { try $0.home(dark: true) }) { home = h }
+        }
+    }
+
+    // ---------------------------------------------------------------- Schreiben
+
+    func newMail(to: String = "") {
+        Task {
+            guard let accountId = accounts.first?.id else { show("Bitte zuerst ein Konto hinzufügen"); return }
+            do {
+                var d = try await AppCore.run { try $0.newDraft(accountId: accountId) }
+                if !to.isEmpty { d.to = to }
+                go(.compose(DraftBox(d)))
+            } catch { show(error.text) }
+        }
+    }
+
+    /// Wohin „Fehler melden“ schreibt (auf dem Gerät gemerkt, nicht im Code: das Repo ist öffentlich).
+    var bugAddress: String { AppCore.engine?.uiState(key: "bug_address") ?? "" }
+
+    func changeBugAddress(_ a: String) {
+        let v = a.trimmingCharacters(in: .whitespaces)
+        Task { await AppCore.quiet("Fehler melden") { try $0.setUiState(key: "bug_address", value: v) } }
+    }
+
+    /// Mail an den Entwickler mit Version, Gerät und den letzten Zeilen des Protokolls.
+    func reportBug(to address: String) {
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        var sys = utsname(); uname(&sys)
+        let model = withUnsafeBytes(of: &sys.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        let info = "Mail42 \(v) (\(b)) · iOS \(UIDevice.current.systemVersion) · \(model) · Schrift \(UIApplication.shared.preferredContentSizeCategory.rawValue)"
+        let log = Log.tail(lines: 40)
+        Task {
+            guard let accountId = accounts.first?.id else { show("Bitte zuerst ein Konto hinzufügen"); return }
+            do {
+                var d = try await AppCore.run { try $0.newDraft(accountId: accountId) }
+                d.to = address
+                d.subject = "Mail42 Fehler (iPhone): "
+                d.body = "Was ist passiert?\n\n\nWas hast du davor gemacht?\n\n\n---\n\(info)\n\nProtokoll:\n\(log)\n" + d.body
+                go(.compose(DraftBox(d)))
+            } catch { show(error.text) }
+        }
+    }
+
+    func reply(_ id: Int64, all: Bool) {
+        Task {
+            do {
+                let (warning, d) = try await AppCore.run { e -> (String, Draft) in
+                    let w = (try? e.replyWarning(messageId: id)) ?? ""
+                    return (w, try e.replyDraft(messageId: id, all: all))
+                }
+                if !warning.isEmpty { show(warning) }
+                go(.compose(DraftBox(d)))
+            } catch { show(error.text) }
+        }
+    }
+
+    func replyWith(_ id: Int64, _ text: String) {
+        Task {
+            do { go(.compose(DraftBox(try await AppCore.run { try $0.replyDraftWith(messageId: id, text: text) }))) }
+            catch { show(error.text) }
+        }
+    }
+
+    func forward(_ id: Int64) {
+        Task {
+            do { go(.compose(DraftBox(try await AppCore.run { try $0.forwardDraft(messageId: id) }))) }
+            catch { show(error.text) }
+        }
+    }
+
+    func editDraft(_ id: Int64) {
+        Task {
+            do {
+                let d = try await AppCore.run { try $0.editDraft(messageId: id) }
+                if case .reader = screen { stack.removeLast() }
+                go(.compose(DraftBox(d)))
+            } catch { show(error.text) }
+        }
+    }
+
+    /// Senden mit Bedenkzeit: Die Mail wartet kurz im Postausgang und lässt sich zurückholen.
+    func send(_ draft: Draft) {
+        Task {
+            do {
+                let entry = try await AppCore.run { try $0.sendWithUndo(draft: draft) }
+                closeCompose()
+                if entry.undo {
+                    show("Wird gesendet …", action: "Rückgängig") { [weak self] in
+                        Task {
+                            do {
+                                let d = try await AppCore.run { try $0.cancelOutbox(id: entry.id) }
+                                self?.go(.compose(DraftBox(d)))
+                            } catch { self?.show(error.text) }
+                        }
+                    }
+                } else {
+                    show(entry.error.isEmpty ? "Gesendet" : entry.error)
+                }
+            } catch { show(error.text) }
+        }
+    }
+
+    func saveDraft(_ draft: Draft) {
+        Task {
+            do {
+                _ = try await AppCore.run { try $0.saveDraft(draft: draft) }
+                show("Als Entwurf gespeichert")
+            } catch { show(error.text) }
+            await refreshNow()
+        }
+    }
+
+    func closeCompose() {
+        guard case .compose = screen else { return }
+        withAnimation(Motion.spec) {
+            _ = stack.popLast()
+            if stack.isEmpty { stack = [.home] }
+        }
+    }
+
+    // ---------------------------------------------------------------- Konten
+
+    func addDemo() {
+        Task {
+            await AppCore.quiet("Beispiel") { try $0.addDemoAccount() }
+            await refreshNow()
+            stack = [.home]
+            startLoops()
+        }
+    }
+
+    func accountAdded() {
+        Task {
+            await refreshNow()
+            withAnimation(Motion.spec) { stack = [.home] }
+            startLoops()
+            sync()
+        }
+    }
+
+    func removeAccount(_ id: Int64) {
+        Task {
+            do { try await AppCore.run { try $0.removeAccount(accountId: id) } } catch { show(error.text) }
+            await refreshNow()
+            if accounts.isEmpty { stack = [.welcome] }
+        }
+    }
+
+    // ---------------------------------------------------------------- Big Thought
+
+    /// Big Thought im Vollbild (Gespräch und Rückfragen: BigThoughtModel).
+    func openBigThought() { go(.bigThought) }
+
+    /// Das Spiel „Keine Panik“ (hochkant, Finger steuert).
+    func openGame(demo: Bool = false) {
+        let g = GameModel(spec: AppCore.engine.game(), demo: demo)
+        g.onClose = { [weak self] in Task { @MainActor in self?.back() } }
+        go(.game(g))
+    }
+
+    // ---------------------------------------------------------------- Kalender
+
+    /// Wird nach jeder Änderung erhöht, damit Monatsansicht und Agenda neu laden.
+    @Published var calendarVersion = 0
+    /// Ein Termin einer Serie wurde angetippt: erst fragen, ob nur dieser oder die ganze Serie.
+    @Published var seriesQuestion: CalendarEvent?
+    /// Beginn des zuletzt angetippten Termins: beim Löschen einer Serie ist dieser Tag schon ausgewählt.
+    var tappedStart: Int64 = 0
+
+    func calendarChanged() { calendarVersion += 1 }
+
+    func openCalendar() {
+        if screen == .calendar { return }
+        go(.calendar)
+    }
+
+    func openEvent(_ ev: CalendarEvent) {
+        tappedStart = ev.start
+        if ev.series { seriesQuestion = ev } else { loadEvent("Termin ließ sich nicht öffnen") { try $0.editEvent(eventId: ev.id) } }
+    }
+
+    func openOccurrence(_ ev: CalendarEvent, whole: Bool) {
+        seriesQuestion = nil
+        loadEvent("Termin ließ sich nicht öffnen") { try (whole ? $0.editSeries(eventId: ev.id) : $0.editOccurrence(eventId: ev.id, start: ev.start)) }
+    }
+
+    /// Neuer Termin; start 0 heißt: nächste volle Stunde.
+    func newEvent(start: Int64) { loadEvent("Neuer Termin ging nicht") { try $0.newEvent(start: start) } }
+
+    /// Termin aus einer Mail (Terminfrage „Anpassen“ oder Menü): Betreff als Titel, erkanntes Datum.
+    func eventFromMessage(_ id: Int64, draft: EventDraft? = nil) {
+        if let draft { go(.event(EventBox(draft, hintMessage: id))); return }
+        Task {
+            do {
+                let d = try await AppCore.run { try $0.eventFromMessage(messageId: id) }
+                go(.event(EventBox(d, hintMessage: id)))
+            } catch { show(error.text.isEmpty ? "Termin aus Mail ging nicht" : error.text) }
+        }
+    }
+
+    private func loadEvent(_ fail: String, _ work: @escaping (MailEngine) throws -> EventDraft) {
+        Task {
+            do {
+                let d = try await AppCore.run(work)
+                go(.event(EventBox(d)))
+            } catch { show(error.text.isEmpty ? fail : error.text) }
+        }
+    }
+
+    // ---------------------------------------------------------------- KI-Aufräumen
+
+    /// Ob gerade eine KI eingeschaltet und eingerichtet ist (dann gibt es den Funken und das Aufräumen).
+    @Published var aiReady = false
+    /// Gelegentlicher Vorschlag, was sich aufzuräumen lohnt (nil = keiner).
+    @Published var cleanupHint: CleanupHint?
+    /// Das letzte Aufräumen, solange es sich zurücknehmen lässt.
+    @Published var cleanupLast = CleanupLast(count: 0, label: "")
+
+    func refreshCleanup() async {
+        let demo = options.demo
+        guard case let (ready, hint, last)? = await AppCore.quiet("Aufräumen", { e in
+            // Das Beispielkonto zeigt das Aufräumen auch ohne verbundene KI (mit Beispielvorschlägen).
+            (e.aiSetup().ready || (demo && e.settings().aiEnabled), e.cleanupHint(), e.cleanupLast())
+        }) else { return }
+        aiReady = ready
+        cleanupHint = ready && !hint.key.isEmpty ? hint : nil
+        cleanupLast = last
+    }
+
+    func openCleanup(_ hint: CleanupHint? = nil) {
+        if !aiReady { show("Aufräumen geht nur mit eingeschalteter KI (Einstellungen, „KI und Big Thought“)."); return }
+        go(.cleanup(hint?.from ?? 0, hint?.to ?? 0))
+    }
+
+    func dismissCleanupHint() {
+        cleanupHint = nil
+        Task { await AppCore.quiet("Aufräumen") { try $0.cleanupHintDismiss() } }
+    }
+
+    func applyCleanup(_ choices: [CleanupChoice]) {
+        if case .cleanup = screen { withAnimation(Motion.spec) { _ = stack.popLast() } }
+        if choices.isEmpty { return }
+        Task {
+            do {
+                let o = try await AppCore.run { try $0.cleanupApply(choices: choices) }
+                cleanupHint = nil
+                show(o.message, action: "Rückgängig") { [weak self] in self?.undoCleanup() }
+                schedulePush(Double(o.undoSeconds))
+                await refreshNow()
+            } catch { show(error.text.isEmpty ? "Das Aufräumen hat nicht geklappt" : error.text) }
+            await refreshCleanup()
+        }
+    }
+
+    /// Das letzte Aufräumen zurücknehmen. Was der Server schon bewegt hat, wird nach einem Abgleich gesucht.
+    func undoCleanup() {
+        Task {
+            var back: CleanupUndone
+            do { back = try await AppCore.run { try $0.cleanupUndo() } }
+            catch { show(error.text.isEmpty ? "Ließ sich nicht zurücknehmen" : error.text); return }
+            if back.missing > 0 {
+                show("Hole die Mails zurück …")
+                await AppCore.quiet("Aufräumen") { e in _ = e.flushChanges(); _ = e.syncAll() }
+                if let again = await AppCore.quiet("Aufräumen", { try $0.cleanupUndo() }) {
+                    let n = back.restored + again.restored
+                    back = CleanupUndone(restored: n, missing: again.missing,
+                                         message: again.missing == 0 ? "\(n) Mails wieder an ihrem Platz" : "\(n) Mails wieder an ihrem Platz, \(again.missing) noch nicht gefunden")
+                }
+            }
+            show(back.message)
+            await refreshNow()
+        }
+    }
+
+    // ---------------------------------------------------------------- Postausgang
+
+    @Published var outbox: [OutboxEntry] = []
+
+    func loadOutbox() async {
+        outbox = (await AppCore.quiet("Postausgang") { $0.outbox() }) ?? []
+    }
+
+    func openOutbox() {
+        Task { await loadOutbox() }
+        go(.outbox)
+    }
+}

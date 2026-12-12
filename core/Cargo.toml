@@ -33,7 +33,7 @@ resvg = { version = "0.45", default-features = false }
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3.6", features = ["windows-native"] }
 
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 keyring = { version = "3.6", features = ["apple-native"] }
 
 # Android hat kein System-OpenSSL: native-tls bekommt dort eine mitgebaute Fassung.

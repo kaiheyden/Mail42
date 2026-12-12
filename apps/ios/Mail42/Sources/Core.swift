@@ -1,3 +1,4 @@
+// Kern-Stand: Android-Zweig bis 890e820 (Fokus/Sonstige mit KI, Fahne = angeheftet, Terminfrage bei Zusage).
 import Foundation
 import UIKit
 

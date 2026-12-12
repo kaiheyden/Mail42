@@ -27,6 +27,7 @@ struct SidebarNode: Identifiable {
 /// aufklappbar unter „Weitere Ordner“), Kategorien, unten „Konto hinzufügen“ und „Einstellungen“.
 struct SidebarView: View {
     @EnvironmentObject var app: AppModel
+    @State private var accountsClosed = AppCore.engine.uiState(key: "sidebar_accounts_closed") == "1"
 
     /// Eingeklappt bleibt gerade Platz für die Symbole.
     static let collapsedWidth: CGFloat = 48
@@ -63,10 +64,14 @@ struct SidebarView: View {
                                  selected: app.currentKey == item.key && app.page == .mail) { app.navigate(item.key) }
                             .contextMenu { Button("Aus den Favoriten nehmen") { app.toggleFavorite(item.key) } }
                     }
-                    Text("KONTEN").font(Fonts.ui(10.5, .semibold)).tracking(1.3).foregroundColor(Color(hex: "#77777D"))
-                        .padding(.leading, 12).padding(.top, 18).padding(.bottom, 4)
-                    ForEach(app.sections.filter { $0.accountId != 0 }, id: \.accountId) { section in
-                        SidebarAccountRow(section: section)
+                    // Kai, 12.12.2026 (alle Plattformen): „KONTEN“ klappt die Kontozeilen ein und aus, gemerkt in
+                    // UiState `sidebar_accounts_closed` („1“ = zu). Eingeklappt steht rechts leise „N · X neu“.
+                    let accounts = app.sections.filter { $0.accountId != 0 }
+                    accountsHeader(accounts)
+                    if !accountsClosed {
+                        ForEach(accounts, id: \.accountId) { section in
+                            SidebarAccountRow(section: section)
+                        }
                     }
                     SidebarMoreRow().padding(.top, 10)
                     // Kai, 06.12.2026: unten ist jetzt Platz, dort stehen die Termine der kommenden 7 Tage.
@@ -97,6 +102,33 @@ struct SidebarView: View {
         .frame(width: sidebarWidth)
         .background(Color.black)
         .environment(\.colorScheme, .dark)
+    }
+
+    private func accountsHeader(_ accounts: [SidebarSection]) -> some View {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.22)) { accountsClosed.toggle() }
+                    let v = accountsClosed ? "1" : ""
+                    Task { await AppCore.quiet("Seitenleiste") { try $0.setUiState(key: "sidebar_accounts_closed", value: v) } }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("KONTEN").font(Fonts.ui(10.5, .semibold)).tracking(1.3).foregroundColor(Color(hex: "#77777D"))
+                        Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+                            .foregroundColor(Color(hex: "#77777D"))
+                            .rotationEffect(.degrees(accountsClosed ? -90 : 0))
+                        Spacer(minLength: 0)
+                        if accountsClosed {
+                            let fresh = accounts.reduce(UInt32(0)) { sum, sec in
+                                sum + ((sec.items.first(where: { $0.icon == .inbox }) ?? sec.items.first)?.unread ?? 0)
+                            }
+                            Text(fresh > 0 ? "\(accounts.count) · \(fresh) neu" : "\(accounts.count)")
+                                .font(Fonts.ui(11)).foregroundColor(Color(hex: "#6E6E74"))
+                        }
+                    }
+                    .padding(.leading, 12).padding(.trailing, 10).padding(.top, 18).padding(.bottom, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(accountsClosed ? "Konten zeigen" : "Konten einklappen")
     }
 
     private var sidebarWidth: CGFloat { CGFloat(app.lightTheme.metrics.sidebarWidth) }
@@ -845,13 +877,25 @@ struct HeaderAgenda: View {
 }
 
 /// Termine der kommenden 7 Tage, untereinander in der schwarzen Leiste. Tage ohne Termin fehlen.
+/// Kai, 12.12.2026 (alle Plattformen): feine Linie darüber, „Heute“ orange mit Punkt und Datum, jeder Termin
+/// als dunkle Karte mit Farbstreifen links.
 struct SidebarWeek: View {
     @EnvironmentObject var app: AppModel
     @State private var days: [AgendaDay] = []
 
+    private static let orange = Color(hex: "#FF8A2A")
+    private static let dayMonth: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "de_DE")
+        f.dateFormat = "d. MMMM"
+        return f
+    }()
+
     var body: some View {
         let busy = days.filter { !$0.events.isEmpty }
         VStack(alignment: .leading, spacing: 0) {
+            Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+                .padding(.horizontal, 12).padding(.bottom, 10)
             Button { app.navigate("calendar") } label: {
                 HStack {
                     Text("TERMINE").font(Fonts.ui(10.5, .semibold)).tracking(1.3).foregroundColor(Color(hex: "#77777D"))
@@ -866,15 +910,33 @@ struct SidebarWeek: View {
                     .padding(.horizontal, 12).padding(.top, 2)
             }
             ForEach(busy, id: \.dateKey) { day in
-                Text(day.title).font(Fonts.ui(11.5, .medium)).foregroundColor(Color(hex: "#A9A9AF"))
-                    .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 2)
-                ForEach(Array(day.events.enumerated()), id: \.offset) { _, ev in
-                    SidebarWeekRow(event: ev)
+                dayTitle(day).padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 6)
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(day.events.enumerated()), id: \.offset) { _, ev in
+                        SidebarWeekRow(event: ev)
+                    }
                 }
+                .padding(.horizontal, 6)
             }
         }
         .task(id: "\(app.calendarVersion)-\(app.accountsVersion)") { await load() }
         .onReceive(Timer.publish(every: 300, on: .main, in: .common).autoconnect()) { _ in Task { await load() } }
+    }
+
+    /// „Heute“ orange mit Punkt, bei Heute und Morgen dahinter grau das Datum („12. Dezember“).
+    private func dayTitle(_ day: AgendaDay) -> some View {
+        let today = day.title == "Heute"
+        let tomorrow = day.title == "Morgen"
+        let date = Calendar.current.date(byAdding: .day, value: tomorrow ? 1 : 0, to: Date()) ?? Date()
+        return HStack(spacing: 6) {
+            if today { Circle().fill(Self.orange).frame(width: 6, height: 6) }
+            Text(day.title).font(Fonts.ui(12, .semibold))
+                .foregroundColor(today ? Self.orange : Color(hex: "#C8C8CD"))
+            if today || tomorrow {
+                Text(Self.dayMonth.string(from: date)).font(Fonts.ui(11.5)).foregroundColor(Color(hex: "#77777D"))
+            }
+            Spacer(minLength: 0)
+        }
     }
 
     private func load() async {
@@ -890,24 +952,24 @@ struct SidebarWeekRow: View {
     var body: some View {
         let ev = event
         Button { Task { await app.openEvent(ev) } } label: {
-            // Zeit klein oben, darunter der ganze Titel (bricht um statt abgeschnitten zu werden).
-            HStack(alignment: .top, spacing: 9) {
+            // Dunkle Karte: Zeit klein oben, darunter der Titel (bis 3 Zeilen), dann der Ort.
+            HStack(alignment: .top, spacing: 10) {
                 RoundedRectangle(cornerRadius: 1.5).fill(Color(hex: ev.color)).frame(width: 3)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(ev.allDay ? "Ganztägig" : ev.timeLabel)
-                        .font(Fonts.ui(11)).foregroundColor(Color(hex: "#8A8A90")).lineLimit(1)
-                    Text(ev.title).font(Fonts.ui(12.5)).foregroundColor(Color(hex: "#D8D8DC"))
-                        .lineLimit(4).fixedSize(horizontal: false, vertical: true)
+                        .font(Fonts.ui(11.5)).foregroundColor(Color(hex: "#8A8A90")).lineLimit(1)
+                    Text(ev.title).font(Fonts.ui(14, .medium)).foregroundColor(Color(hex: "#E8E8EC"))
+                        .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                     if !ev.location.isEmpty {
-                        Text(ev.location).font(Fonts.ui(11)).foregroundColor(Color(hex: "#6E6E74"))
+                        Text(ev.location).font(Fonts.ui(11.5)).foregroundColor(Color(hex: "#77777D"))
                             .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer(minLength: 0)
             }
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 12).padding(.vertical, 5)
-            .background(RoundedRectangle(cornerRadius: 7).fill(hover ? Color(hex: "#141416") : Color.clear))
+            .padding(EdgeInsets(top: 9, leading: 8, bottom: 9, trailing: 10))
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: hover ? "#1B1B1F" : "#141417")))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -3138,8 +3138,11 @@ pub(crate) fn suggest(
         "lieferung",
         "abmelden",
     ];
-    const STEMS: [&str; 26] = [
+    const STEMS: [&str; 29] = [
         "termin",
+        "ruf",
+        "rückruf",
+        "sprech",
         "treff",
         "besprech",
         "passt",
@@ -4453,6 +4456,21 @@ BEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-P1D\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:
         let again = mail_hint(&store, 23, "Re: Fragen", text, "Milan Kulich", now.timestamp(), now).unwrap().unwrap();
         assert!(again.entered);
         assert!(again.headline.starts_with("Steht schon im Kalender"));
+    }
+
+    #[test]
+    fn outlook_reply_confirms_a_call_from_the_quoted_mail() {
+        // Echte Form (Kai 12.12.2026): Outlook-Zitat mit Strichlinie, „Ich rufe Sie am Montag um 10 Uhr an“.
+        let store = Store::open_in_memory().unwrap();
+        let now = Local.with_ymd_and_hms(2026, 12, 12, 9, 0, 0).unwrap();
+        let written = Local.with_ymd_and_hms(2026, 12, 11, 21, 34, 0).unwrap().timestamp();
+        let text = "Ok, Danke Ihnen.\r\n\r\n________________________________\r\nFrom: Kai <kai@example.org>\r\nSent: Friday, 11 December 2026 21:09:26\r\nTo: Kunde <kunde@example.org>\r\nSubject: RE: Fragen\r\n\r\nCAUTION: External Sender\r\n\r\nHallo Herr Kunde,\r\n\r\nvielen Dank für Ihre Rückmeldung. Montagvormittag passt gut. Ich rufe Sie am Montag um 10 Uhr an, dann gehen wir alle Punkte in Ruhe durch.\r\n\r\nViele Grüße\r\nKai\r\n\r\nVon: Kunde <kunde@example.org>\r\nGesendet: Freitag, 11. Dezember 2026 um 19:13\r\n\r\nAber besten wäre Montagvormittag zwischen 9:30-11:30.\r\n";
+        let hint = mail_hint(&store, 31, "Re: Fragen", text, "Kunde", written, now)
+            .unwrap()
+            .expect("bestätigter Anruf aus dem Outlook-Zitat");
+        assert_eq!(hint.headline, "Bestätigter Termin, noch nicht im Kalender");
+        let start = Local.timestamp_opt(hint.draft.start, 0).unwrap();
+        assert_eq!((start.day(), start.hour()), (14, 10));
     }
 
     #[test]

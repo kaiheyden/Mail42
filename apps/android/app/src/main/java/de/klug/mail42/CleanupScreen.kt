@@ -293,6 +293,7 @@ fun CleanupScreen(model: AppModel, from: Long, to: Long) {
                             android.app.DatePickerDialog(context, { _, y, m, d -> end = LocalDate.of(y, m + 1, d); preset = "" }, end.year, end.monthValue - 1, end.dayOfMonth).show()
                         }
                     }
+                    OnlyTo(model)
                     T("Eigener Wunsch (freiwillig)", size = 13f, color = p.text2, weight = FontWeight.Medium, modifier = Modifier.padding(top = 20.dp, bottom = 6.dp))
                     Box(
                         Modifier.fillMaxWidth().heightIn(min = 96.dp).clip(RoundedCornerShape(12.dp)).background(p.surface)
@@ -502,4 +503,42 @@ private fun ActionChip(text: String, on: Boolean, color: Color, onClick: () -> U
             .border(1.dp, if (on) color else p.separator, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 9.dp),
     )
+}
+
+/**
+ * „Nur Mails an“ (Kai 12.12.2026, Familienpostfach): je Konto mit mehreren Empfänger-Adressen die eigenen
+ * anhaken. Die Wahl gilt gleich und bleibt gemerkt, auch für Big Thought und den Reiter „An mich“.
+ */
+@Composable
+private fun OnlyTo(model: AppModel) {
+    val p = P
+    val scope = rememberCoroutineScope()
+    var lists by remember { mutableStateOf<List<Pair<de.klug.mail42.core.Account, List<de.klug.mail42.core.AddressCount>>>>(emptyList()) }
+    var version by remember { mutableStateOf(0) }
+    LaunchedEffect(model.accounts, version) {
+        lists = model.accounts.mapNotNull { a ->
+            val found = Core.call { it.recipientAddresses(a.id) }.getOrDefault(emptyList())
+            if (found.size >= 2) a to found else null
+        }
+    }
+    if (lists.isEmpty()) return
+    T("Nur Mails an", size = 13f, color = p.text2, weight = FontWeight.Medium, modifier = Modifier.padding(top = 20.dp, bottom = 2.dp))
+    T("Hak deine Adressen an. Mails an andere (z. B. die Familie) bleiben unberührt. Nichts angehakt = alle.",
+        size = 12.5f, color = p.text3, modifier = Modifier.padding(bottom = 6.dp))
+    for ((account, found) in lists) {
+        if (lists.size > 1) T(account.label.ifBlank { account.email }, size = 12.5f, color = p.text2, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (a in found.take(12)) {
+                Pill("${a.address} (${a.count})", a.mine) {
+                    val now = found.filter { it.mine }.map { it.address }.toMutableList()
+                    if (a.mine) now.remove(a.address) else now.add(a.address)
+                    scope.launch {
+                        Core.call { it.setMyAddresses(account.id, now) }
+                        version++
+                        model.refreshAll()
+                    }
+                }
+            }
+        }
+    }
 }

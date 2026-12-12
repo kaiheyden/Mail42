@@ -744,7 +744,7 @@ private fun FilterRow(model: AppModel) {
     // Nur zwei Reiter wie in Outlook (Kai 06.12.2026), unterstrichen statt Kästchen. Ohne Newsletter
     // im Ordner gibt es nichts zu trennen, dann nur die feine Linie.
     Column(Modifier.fillMaxWidth().background(p.list)) {
-        if (other > 0) {
+        if (other > 0 || model.hasMine) {
             Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.Bottom) {
                 @Composable
                 fun Tab(title: String, on: Boolean, onClick: () -> Unit) {
@@ -759,9 +759,11 @@ private fun FilterRow(model: AppModel) {
                         Box(Modifier.fillMaxWidth().height(2.5.dp).clip(RoundedCornerShape(2.dp)).background(if (on) p.brand else Color.Transparent))
                     }
                 }
-                val focus = model.chip == null && model.filter != ListFilter.OTHER
+                val focus = model.chip == null && model.filter != ListFilter.OTHER && model.filter != ListFilter.TO_ME
                 Tab("Fokus", focus) { model.chip = null; model.filter = ListFilter.ALL }
-                Tab("Sonstige ($other)", !focus) { model.chip = null; model.filter = ListFilter.OTHER }
+                if (other > 0) Tab("Sonstige ($other)", model.chip == null && model.filter == ListFilter.OTHER) { model.chip = null; model.filter = ListFilter.OTHER }
+                // Kai 12.12.2026: nur Mails an die eigenen Adressen (Familienpostfach).
+                if (model.hasMine) Tab("An mich", model.chip == null && model.filter == ListFilter.TO_ME) { model.chip = null; model.filter = ListFilter.TO_ME }
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(p.separator))

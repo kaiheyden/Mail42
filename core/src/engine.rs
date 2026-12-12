@@ -4435,6 +4435,14 @@ impl MailEngine {
 
     /// Drei kurze Antwort-Bausteine zur Mail. Antippen öffnet die Antwort mit diesem Text.
     pub fn ai_reply_options(&self, message_id: i64) -> Result<Vec<ReplyOption>> {
+        // Kai 12.12.2026: Zu einer Phishing-Mail bot die KI einen Baustein („Als Phishing melden“) an, der
+        // eine Antwort an den Betrüger vorbereitete. Auf Spam, Papierkorb und Mails mit Täuschungs-Warnung
+        // gibt es deshalb keine Antwort-Bausteine, und Bausteine, die melden statt antworten, fallen weg.
+        if self.looks_suspicious(message_id) {
+            return Err(Mail42Error::InvalidInput(
+                "Auf verdächtige Mails schlägt Mail42 keine Antwort vor.".into(),
+            ));
+        }
         let key = format!("ai.opts.{message_id}");
         let cached = self.store().setting(&key).unwrap_or_default();
         let raw = if cached.is_empty() {
@@ -4448,6 +4456,7 @@ impl MailEngine {
         };
         let out: Vec<ReplyOption> = crate::ai::parse_options(&raw)
             .into_iter()
+            .filter(|(label, text)| !crate::ai::reports_instead_of_answering(label, text))
             .map(|(label, text)| ReplyOption { label, text })
             .collect();
         if out.is_empty() {
@@ -5783,6 +5792,38 @@ fn folder_icon(role: FolderRole) -> SidebarIcon {
 
 impl MailEngine {
     /// Nachricht samt Konto und vollständigem Inhalt. Große Mails werden bei Bedarf nachgeladen.
+    /// Liegt im Spam oder Papierkorb, oder Mail42 warnt vor Täuschung (gefälschter Absender, falsche Links).
+    pub(crate) fn looks_suspicious(&self, message_id: i64) -> bool {
+        let Ok((row, _account, raw)) = self.loaded(message_id) else {
+            return false;
+        };
+        let (role, own_names, own_addresses) = {
+            let s = self.store();
+            let role = s.folder(row.folder_id).map(|f| f.role).ok();
+            let names: std::collections::HashSet<String> = s
+                .accounts()
+                .unwrap_or_default()
+                .iter()
+                .filter(|a| a.kind == AccountKind::Imap && !a.name.trim().is_empty())
+                .map(|a| a.name.trim().to_lowercase())
+                .collect();
+            (role, names, s.own_addresses().unwrap_or_default())
+        };
+        if matches!(role, Some(FolderRole::Junk) | Some(FolderRole::Trash)) {
+            return true;
+        }
+        mime::parse(&raw)
+            .map(|m| {
+                let html = m
+                    .html_part(0)
+                    .filter(|p| matches!(p.body, mail_parser::PartType::Html(_)))
+                    .and_then(|_| m.body_html(0))
+                    .map(|h| h.into_owned());
+                !safety::warnings(&m, html.as_deref(), &own_names, &own_addresses).is_empty()
+            })
+            .unwrap_or(false)
+    }
+
     fn loaded(
         &self,
         message_id: i64,

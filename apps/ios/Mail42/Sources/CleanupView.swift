@@ -57,7 +57,7 @@ struct CleanupView: View {
 
     @ViewBuilder
     private var range: some View {
-        T("Für welchen Zeitraum soll Big Thought den Eingang ansehen? Es schlägt vor, was gelöscht, einsortiert oder liegen gelassen wird. Es passiert nichts, bevor du bestätigst. Markierte und angeheftete Mails bleiben immer unberührt.",
+        T("Für welchen Zeitraum soll Big Thought den Eingang ansehen? Es schlägt vor, was gelöscht, einsortiert oder liegen gelassen wird. Es passiert nichts, bevor du bestätigst. Markierte Mails sortiert es mit ein, kennzeichnet sie aber deutlich mit ⚑ Achtung.",
           size: 14, color: p.text2)
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {

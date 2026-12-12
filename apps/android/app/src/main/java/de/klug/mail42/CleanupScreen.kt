@@ -189,6 +189,7 @@ private val presets = listOf("7" to "7 Tage", "30" to "30 Tage", "90" to "3 Mona
  * bestätigen (Löschen, Einsortieren mit Ordnerwahl, Archiv, Nichts tun), einzelne Mails abwählbar.
  * Es passiert nichts ohne Bestätigung; danach lässt sich alles zurücknehmen.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun CleanupScreen(model: AppModel, from: Long, to: Long) {
     val p = P

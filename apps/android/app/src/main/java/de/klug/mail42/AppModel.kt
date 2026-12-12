@@ -824,8 +824,23 @@ class AppModel : ViewModel() {
         searchJob = viewModelScope.launch {
             delay(250)
             loadRows()
+            // Danach auch auf den Servern nach älteren Mails suchen, deren Text nicht auf dem Gerät liegt.
+            if (text.trim().length >= 3) {
+                delay(1200)
+                serverSearching = true
+                try {
+                    val n = Core.call { it.searchServer(text) }.getOrDefault(0u)
+                    if (n > 0u && search == text) loadRows()
+                } finally {
+                    serverSearching = false
+                }
+            }
         }
     }
+
+    /** Läuft gerade die Suche auf dem Server (kleiner Hinweis unter der Suchzeile)? */
+    var serverSearching by mutableStateOf(false)
+        private set
 
     private fun statusLine(): String {
         if (syncing) return "Deep Thought holt Mails ab …"

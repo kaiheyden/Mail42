@@ -3789,6 +3789,54 @@ impl MailEngine {
         Ok(SearchIndexState { indexed, total, done: worked == 0 })
     }
 
+    /// Sucht die Wörter auch auf den Mailservern, in Ordnern mit Mails, deren Text Mail42 nicht gespeichert
+    /// hat (ältere Mails), lädt bis zu 60 Treffer nach und nimmt sie in den Suchindex auf. Danach findet die
+    /// normale Suche sie. Liefert, wie viele Mails neu dazukamen. Fehler eines Kontos halten die anderen nicht auf.
+    pub fn search_server(&self, text: String) -> Result<u32> {
+        let query = crate::search::parse(&text, Local::now());
+        let words: Vec<String> = query
+            .text
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| w.chars().count() >= 2)
+            .map(str::to_string)
+            .collect();
+        if words.is_empty() {
+            return Ok(0);
+        }
+        let work: Vec<(crate::store::AccountRow, Vec<(i64, String)>)> = {
+            let s = self.store();
+            let mut out = vec![];
+            for a in s.accounts()? {
+                if a.kind != AccountKind::Imap {
+                    continue;
+                }
+                let mut st = s.conn.prepare(
+                    "SELECT DISTINCT f.id, f.path FROM messages m JOIN folders f ON f.id=m.folder_id
+                     LEFT JOIN bodies b ON b.message_id=m.id
+                     WHERE m.account_id=?1 AND b.message_id IS NULL AND m.expunge=0 AND f.role NOT IN ('trash','junk')",
+                )?;
+                let folders: Vec<(i64, String)> = st
+                    .query_map([a.id], |r| Ok((r.get(0)?, r.get(1)?)))?
+                    .collect::<rusqlite::Result<_>>()?;
+                if !folders.is_empty() {
+                    out.push((a, folders));
+                }
+            }
+            out
+        };
+        let mut loaded = 0;
+        for (account, folders) in &work {
+            match crate::imap_sync::server_search(&self.store, account, folders, &words, 60usize.saturating_sub(loaded as usize)) {
+                Ok(n) => loaded += n,
+                Err(_) => continue,
+            }
+        }
+        if loaded > 0 {
+            self.store().fts_step(loaded + 10)?;
+        }
+        Ok(loaded)
+    }
+
     /// Wie weit der Suchindex ist, ohne etwas zu tun.
     pub fn search_index_state(&self) -> Result<SearchIndexState> {
         let (indexed, total) = self.store().fts_state()?;

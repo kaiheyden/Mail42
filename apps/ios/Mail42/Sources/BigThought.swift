@@ -68,6 +68,7 @@ final class BigThoughtModel: ObservableObject {
             do {
                 let result = try await AppCore.run { try $0.aiConfirm(action: action) }
                 lines.append(ThoughtLine(fromMe: false, text: result))
+                AppModel.shared.afterBigThought(action)
             } catch {
                 Log.write("Big Thought ausführen: \(error.text)")
                 lines.append(ThoughtLine(fromMe: false, text: error.text, failed: true))

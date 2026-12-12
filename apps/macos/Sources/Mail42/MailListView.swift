@@ -259,6 +259,16 @@ struct MailListView: View {
         let p = app.palette
         VStack(alignment: .leading, spacing: 0) {
             header(p)
+            // Volltext-Index im Aufbau, Suche auf dem Server: dezente Zeile über der Liste.
+            if let st = app.indexState, st.total > st.indexed + 300 {
+                Text("Mail-Index wird erstellt … \(Int(Double(st.indexed) * 100 / Double(max(st.total, 1)))) %")
+                    .font(Fonts.ui(11.5)).foregroundColor(p.textTertiary)
+                    .padding(.horizontal, 16).padding(.bottom, 6)
+            }
+            if model.serverSearching {
+                Text("Suche auch auf dem Server …").font(Fonts.ui(11.5)).foregroundColor(p.textTertiary)
+                    .padding(.horizontal, 16).padding(.bottom, 6)
+            }
             // Ohne Ordnerleiste steht der gelegentliche Aufräum-Vorschlag hier über der Liste.
             if app.sidebarCollapsed, let hint = app.cleanupHint {
                 CleanupHintStrip(hint: hint, palette: p)
@@ -348,8 +358,16 @@ struct MailListView: View {
                         Text("3 Zeilen").tag(3)
                     }
                     .pickerStyle(.menu)
+                    Divider()
+                    Picker("Zeigen", selection: Binding(get: { model.show }, set: { model.setShow($0) })) {
+                        ForEach(MailListModel.showTitles.filter { $0.id != "tome" || model.hasMine }, id: \.id) { item in
+                            Text(item.title).tag(item.id)
+                        }
+                    }
+                    .pickerStyle(.inline)
                 } label: {
-                    Image(systemName: "arrow.up.arrow.down").font(.system(size: 13)).foregroundColor(p.textSecondary)
+                    Image(systemName: "arrow.up.arrow.down").font(.system(size: 13))
+                        .foregroundColor(model.show.isEmpty ? p.textSecondary : p.link)
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .frame(width: 32, height: 28)
@@ -368,9 +386,11 @@ struct MailListView: View {
                         chip("Sonstige \(model.otherCount)", active: model.chip == nil && model.filter == "other", p) { model.setFilter("other") }
                             .help("Newsletter und Werbung")
                     }
-                    if model.hasMine {
-                        chip("An mich", active: model.chip == nil && model.filter == "tome", p) { model.setFilter("tome") }
-                            .help("Nur Mails an deine eigenen Adressen")
+                    // Aktiver „Zeigen“-Filter aus dem Sortiermenü als eigener Reiter; Klick hebt ihn auf.
+                    if !model.show.isEmpty {
+                        let title = MailListModel.showTitles.first { $0.id == model.show }?.title ?? model.show
+                        chip(title + "  ×", active: true, p) { model.setShow("") }
+                            .help("Filter aufheben")
                     }
                     ForEach(model.chips.filter(\.visible), id: \.id) { c in
                         chip(c.name, active: model.chip == c.id, p) { model.setChip(model.chip == c.id ? nil : c.id) }

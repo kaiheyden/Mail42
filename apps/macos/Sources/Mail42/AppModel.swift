@@ -914,6 +914,28 @@ final class AppModel: ObservableObject {
             keyBeforeSearch = ["settings", "home", "attachments", "outbox", "calendar", "contacts"].contains(currentKey) ? "all-inboxes" : currentKey
         }
         show("everything", select: 0)
+        mail.searchServerLater(query)
+    }
+
+    // ---------- Volltext-Index ----------
+
+    /// Stand des Suchindex (Kai, 12.12.2026): solange viel fehlt, steht dezent „Mail-Index wird erstellt … N %“.
+    @Published var indexState: SearchIndexState?
+    private var indexing = false
+
+    /// Baut den Volltext-Index im Hintergrund in kleinen Schritten auf (nach jedem Abgleich).
+    func buildSearchIndex() {
+        guard !indexing else { return }
+        indexing = true
+        Task {
+            defer { indexing = false }
+            while true {
+                guard let state = try? await AppCore.run({ try $0.searchIndexStep(limit: 150) }) else { break }
+                indexState = state
+                if state.done { break }
+                try? await Task.sleep(nanoseconds: 150_000_000)
+            }
+        }
     }
 
     // ---------- KI und Hell/Dunkel ----------
@@ -1104,6 +1126,7 @@ final class AppModel: ObservableObject {
             if report.newMessages > 0 { await announceNewMails(report.newMessages) } else { showIdleStatus(force: true) }
             await notifySuggestion()
             refreshCleanup()
+            buildSearchIndex()
         }
         if !restSyncing {
             restSyncing = true

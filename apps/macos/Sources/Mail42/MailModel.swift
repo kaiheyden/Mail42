@@ -71,6 +71,36 @@ final class MailListModel: ObservableObject {
     @Published var otherCount = 0
     /// Kai, 12.12.2026: ein Konto hat eigene Adressen gewählt (Familienpostfach), dann gibt es „An mich“.
     @Published var hasMine = false
+    /// „Zeigen“ im Sortiermenü (Kai, 12.12.2026, wie Android): "" alle, "unread", "flagged", "attach", "tome".
+    @Published var show = ""
+    /// Läuft gerade die Suche auf dem Server (ältere Mails ohne gespeicherten Text)?
+    @Published var serverSearching = false
+    private var serverSearchTask: Task<Void, Never>?
+
+    static let showTitles: [(id: String, title: String)] = [
+        ("", "Alle"), ("unread", "Ungelesen"), ("flagged", "Markiert"), ("attach", "Mit Anhang"), ("tome", "An mich"),
+    ]
+
+    func setShow(_ value: String) {
+        show = value
+        showItems()
+    }
+
+    /// Nach kurzer Pause auch auf dem Server suchen (ab 3 Zeichen); bei Treffern die Liste neu laden.
+    func searchServerLater(_ text: String) {
+        serverSearchTask?.cancel()
+        let query = text.trimmingCharacters(in: .whitespaces)
+        guard query.count >= 3 else { serverSearching = false; return }
+        serverSearchTask = Task {
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            if Task.isCancelled { return }
+            serverSearching = true
+            let found = (try? await AppCore.run { try $0.searchServer(text: query) }) ?? 0
+            if Task.isCancelled { return }
+            serverSearching = false
+            if found > 0 { await refresh() }
+        }
+    }
     @Published var listWidth: Double
     /// Ordner zum Verschieben, je Konto.
     @Published var moveTargets: [Int64: [SidebarItem]] = [:]
@@ -100,6 +130,7 @@ final class MailListModel: ObservableObject {
             try? await Task.sleep(nanoseconds: 250_000_000)
             if Task.isCancelled { return }
             search = text.isEmpty ? nil : text
+            searchServerLater(text)
             if search == nil {
                 withAttachment = false
                 period = ""; periodTitle = ""; searchSender = ""; searchAccountTitle = ""
@@ -430,6 +461,7 @@ final class MailListModel: ObservableObject {
         if filter == "other" && other == 0 { filter = "all" }
         hasMine = AppCore.engine.hasMyAddresses()
         if filter == "tome" && !hasMine { filter = "all" }
+        if show == "tome" && !hasMine { show = "" }
         switch chip ?? filter {
         case "tome": list = all.filter(\.row.toMe)
         case "unread": list = all.filter(\.unread)
@@ -440,6 +472,13 @@ final class MailListModel: ObservableObject {
         default:
             let c = chip ?? ""
             list = all.filter { $0.row.chips.contains(c) }
+        }
+        switch show {
+        case "unread": list = list.filter(\.unread)
+        case "flagged": list = list.filter { $0.row.flagged || $0.row.pinned }
+        case "attach": list = list.filter(\.row.hasAttachments)
+        case "tome": list = list.filter(\.row.toMe)
+        default: break
         }
         var section: (MailRow) -> String = { $0.row.section }
         // Nur „Fokus“ teilt in „Wichtig“, Datum und „Newsletter und Werbung“. „Alle“, „Ungelesen“ und

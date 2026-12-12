@@ -81,6 +81,48 @@ const INVOICE_WORDS: [&str; 7] = [
     "gutschrift",
 ];
 
+/// Der ganze lesbare Text einer Mail für die Volltextsuche (Kai, 12.12.2026): Textteil oder HTML als Text,
+/// dazu die Namen der Anhänge. Verschlüsseltes bleibt leer. Höchstens etwa 30.000 Zeichen.
+pub(crate) fn search_text(raw: &[u8]) -> String {
+    let Some(m) = parse(raw) else { return String::new() };
+    if mail_parser::MimeHeaders::is_content_type(&m, "multipart", "encrypted") {
+        return String::new();
+    }
+    let html_only = m
+        .text_body
+        .first()
+        .and_then(|&i| m.parts.get(i as usize))
+        .map(|p| matches!(p.body, mail_parser::PartType::Html(_)))
+        .unwrap_or(false);
+    let mut text = if html_only {
+        m.body_html(0).map(|h| html_text(&h)).unwrap_or_default()
+    } else {
+        let t = m.body_text(0).map(|t| t.into_owned()).unwrap_or_default();
+        if looks_like_html(&t) { html_text(&t) } else { t }
+    };
+    if text.contains("-----BEGIN PGP MESSAGE-----") {
+        text.clear();
+    }
+    let mut out: String = text.chars().take(30_000).collect();
+    for p in m.attachments() {
+        if let Some(name) = p.attachment_name() {
+            out.push('\n');
+            out.push_str(name);
+        }
+    }
+    out
+}
+
+/// Suchbegriffe als FTS5-Abfrage: jedes Wort als Wortanfang, alle müssen vorkommen. None, wenn nichts übrig bleibt.
+pub(crate) fn fts_query(text: &str) -> Option<String> {
+    let words: Vec<String> = text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(|w| format!("\"{}\"*", w))
+        .collect();
+    (!words.is_empty()).then(|| words.join(" "))
+}
+
 pub(crate) fn summarize(raw: &[u8], fallback_date: i64) -> Parsed {
     let Some(m) = parse(raw) else {
         return Parsed {

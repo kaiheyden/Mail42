@@ -269,6 +269,17 @@ pub struct MessageRow {
     pub to_me: bool,
 }
 
+/// Stand des Volltext-Suchindex (Kai, 12.12.2026: „Mail-Index wird erstellt …“).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SearchIndexState {
+    /// Mails im Index.
+    pub indexed: u64,
+    /// Alle Mails.
+    pub total: u64,
+    /// Nichts mehr zu tun.
+    pub done: bool,
+}
+
 /// Eine Empfänger-Adresse in einem Konto und wie oft sie vorkommt (für „Nur Mails an“).
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct AddressCount {

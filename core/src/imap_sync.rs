@@ -4,6 +4,7 @@
 //! Mails pro Ordner werden geholt, Lese- und Markierungsstatus abgeglichen,
 //! lokale Änderungen zurückgeschrieben. IDLE (Push) und QRESYNC folgen.
 
+use rusqlite::OptionalExtension;
 use std::collections::{BTreeSet, HashSet};
 use std::net::TcpStream;
 use std::sync::Mutex;
@@ -870,6 +871,85 @@ fn push_pending_flags(
         }
     }
     Ok(())
+}
+
+/// Volltextsuche auf dem Server (Kai, 12.12.2026) für Mails, deren Text Mail42 nicht gespeichert hat:
+/// sucht in den Ordnern `folders` (id, Pfad) nach allen `words` (IMAP TEXT), lädt bis zu `max` Treffer,
+/// die lokal nur als Kopf da sind, vollständig nach und legt den Text ab. Liefert die Zahl der geladenen Mails.
+pub(crate) fn server_search(
+    store: &Mutex<Store>,
+    account: &AccountRow,
+    folders: &[(i64, String)],
+    words: &[String],
+    max: usize,
+) -> Result<u32> {
+    if words.is_empty() || folders.is_empty() {
+        return Ok(0);
+    }
+    let query = {
+        let parts: Vec<String> = words
+            .iter()
+            .map(|w| format!("TEXT \"{}\"", w.replace(['"', '\\'], "")))
+            .collect();
+        let ascii = words.iter().all(|w| w.is_ascii());
+        if ascii { parts.join(" ") } else { format!("CHARSET UTF-8 {}", parts.join(" ")) }
+    };
+    let mut session = connect_account(store, account)?;
+    let mut loaded = 0u32;
+    for (folder_id, path) in folders {
+        if loaded as usize >= max {
+            break;
+        }
+        if session.examine(path).is_err() {
+            continue;
+        }
+        let Ok(found) = session.uid_search(&query) else { continue };
+        if found.is_empty() {
+            continue;
+        }
+        // Nur, was lokal da ist, aber ohne Text; neueste (höchste UID) zuerst.
+        let missing: Vec<(i64, u32)> = {
+            let s = store.lock().map_err(|_| Mail42Error::Storage("Speicher gesperrt".into()))?;
+            let mut hits: Vec<u32> = found.into_iter().collect();
+            hits.sort_unstable_by(|a, b| b.cmp(a));
+            let mut out = vec![];
+            for uid in hits {
+                if out.len() + loaded as usize >= max {
+                    break;
+                }
+                let row: Option<(i64, i64)> = s
+                    .conn
+                    .query_row(
+                        "SELECT m.id, (SELECT COUNT(*) FROM bodies b WHERE b.message_id=m.id) FROM messages m
+                         WHERE m.folder_id=?1 AND m.uid=?2 AND m.expunge=0",
+                        rusqlite::params![folder_id, uid],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()
+                    .ok()
+                    .flatten();
+                if let Some((id, 0)) = row {
+                    out.push((id, uid));
+                }
+            }
+            out
+        };
+        if missing.is_empty() {
+            continue;
+        }
+        let uids: Vec<u32> = missing.iter().map(|(_, u)| *u).collect();
+        let Ok(fetches) = session.uid_fetch(uid_set(&uids), "(UID BODY.PEEK[])") else { continue };
+        let s = store.lock().map_err(|_| Mail42Error::Storage("Speicher gesperrt".into()))?;
+        for f in fetches.iter() {
+            let (Some(uid), Some(body)) = (f.uid, f.body()) else { continue };
+            if let Some((id, _)) = missing.iter().find(|(_, u)| *u == uid) {
+                s.set_raw(*id, body)?;
+                loaded += 1;
+            }
+        }
+    }
+    let _ = session.logout();
+    Ok(loaded)
 }
 
 /// Eine einzelne große Mail beim Öffnen nachladen.

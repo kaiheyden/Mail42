@@ -135,7 +135,13 @@ fn line(m: &MsgRow) -> String {
 }
 
 /// Die Liste für die KI: eine Zeile je Mail, Nummern ab 1.
+#[allow(dead_code)]
 pub(crate) fn listing(mails: &[MsgRow], folders: &[String]) -> String {
+    listing_with(mails, folders, &[])
+}
+
+/// Wie `listing`, aber mit einem Textauszug je Mail (bis 280 Zeichen) statt der kurzen Vorschau, wo vorhanden.
+pub(crate) fn listing_with(mails: &[MsgRow], folders: &[String], texts: &[String]) -> String {
     let mut out = String::from("Ordner:\n");
     if folders.is_empty() {
         out.push_str("(keine eigenen Ordner)\n");
@@ -174,7 +180,10 @@ pub(crate) fn listing(mails: &[MsgRow], folders: &[String]) -> String {
             clip(&m.from_email, 60),
             clip(&m.subject, 110),
             crate::format::long_date(m.date),
-            clip(&m.preview, 110),
+            match texts.get(i).map(|t| t.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|t| !t.is_empty()) {
+                Some(t) => clip(&t, 280),
+                None => clip(&m.preview, 110),
+            },
             marks.join(", ")
         ));
     }
@@ -393,7 +402,13 @@ impl MailEngine {
                     };
                     demo_plan(batch, &names)
                 } else {
-                    let (answer, who) = self.ask_provider(&system, &listing(batch, &names))?;
+                    // Kai, 12.12.2026: nicht nur die Vorschau, sondern ein etwas längerer Auszug aus dem Text, damit
+                    // auch Mails mit nichtssagendem Betreff (z. B. Befunde) richtig erkannt werden.
+                    let texts: Vec<String> = {
+                        let s = self.store();
+                        batch.iter().map(|m| s.raw(m.id).ok().flatten().map(|r| crate::mime::search_text(&r)).unwrap_or_default()).collect()
+                    };
+                    let (answer, who) = self.ask_provider(&system, &listing_with(batch, &names, &texts))?;
                     source = who.to_string();
                     parse(&answer, batch.len()).ok_or_else(|| {
                         Mail42Error::Connection(

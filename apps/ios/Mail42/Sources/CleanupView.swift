@@ -87,7 +87,7 @@ struct CleanupView: View {
         .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 12).fill(p.surface))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.separator, lineWidth: 1))
-        T("Big Thought richtet sich danach und zeigt dir vorher alles zum Prüfen. Ordner legt es nicht neu an, es nimmt nur vorhandene.",
+        T("Big Thought richtet sich danach und zeigt dir vorher alles zum Prüfen. Neue Ordner legt es erst an, wenn du zustimmst.",
           size: 12.5, color: p.text3)
             .padding(.top, 6)
         if let error { T(error, size: 14, color: p.danger).padding(.top, 14) }
@@ -131,7 +131,7 @@ struct CleanupView: View {
 
     private var thinking: some View {
         VStack(spacing: 0) {
-            BigThoughtMark(size: 64)
+            BigThoughtMark(size: 64, working: true)
             T("Big Thought sieht sich den Eingang an …", size: 15, weight: .semibold).padding(.top, 16)
             T("Das dauert je nach Menge einen Moment. Noch wird nichts verändert.", size: 13, color: p.text2)
                 .multilineTextAlignment(.center).padding(.top, 6)

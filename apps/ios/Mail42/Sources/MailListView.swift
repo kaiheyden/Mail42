@@ -92,7 +92,7 @@ struct MailListView: View {
                     }
                     Button { model.openBigThought() } label: { Label("Big Thought fragen", systemImage: "bubble.left") }
                 } label: {
-                    BigThoughtMark(size: 24, spin: model.playful).frame(width: 44, height: 44).contentShape(Rectangle())
+                    BigThoughtMark(size: 24, spin: model.playful, follow: true).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .accessibilityLabel("KI")
             }

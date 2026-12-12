@@ -1,4 +1,4 @@
-// Kern-Stand: Android-Zweig bis 0ede679 (Big Thought Mail-Werkzeuge, Aufräumen mit Wunsch).
+// Kern-Stand: Android-Zweig bis b2f9918 (Ordner anlegen, Big Thought Mail-Werkzeuge, Aufräumen mit Wunsch).
 import Foundation
 import UIKit
 

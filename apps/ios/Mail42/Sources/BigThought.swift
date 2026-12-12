@@ -95,20 +95,36 @@ final class BigThoughtModel: ObservableObject {
 struct BigThoughtMark: View {
     var size: CGFloat = 22
     var spin = true
+    /// Kai 12.12.2026 (wie Android b2f9918): während Big Thought arbeitet, kreist der Punkt schneller
+    /// (Umlauf 1,4 s) mit kleinem Schweif. `follow` hängt sich an das laufende Gespräch.
+    var working = false
+    var follow = false
+    @ObservedObject private var talk = BigThoughtModel.shared
 
     var body: some View {
-        TimelineView(.animation(paused: !spin || !animationsEnabled)) { time in
+        let busy = working || (follow && talk.thinking)
+        TimelineView(.animation(paused: !(spin || busy) || !animationsEnabled)) { time in
             Canvas { context, canvas in
                 let c = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
                 let r = canvas.width / 2
                 let tilt = -24.0 * Double.pi / 180
-                let angle = time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.4) / 2.4 * 2 * .pi
+                let period = busy ? 1.4 : 2.4
+                let angle = time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period * 2 * .pi
                 func onRing(_ a: Double) -> CGPoint {
                     let x = Double(r) * 0.92 * cos(a), y = Double(r) * 0.36 * sin(a)
                     return CGPoint(x: c.x + CGFloat(x * cos(tilt) - y * sin(tilt)), y: c.y + CGFloat(x * sin(tilt) + y * cos(tilt)))
                 }
                 let behind = sin(angle) < 0
                 func spark() {
+                    if busy {
+                        // Kurzer Schweif hinter dem Punkt.
+                        for k in 1...3 {
+                            let t = onRing(angle - Double(k) * 0.25)
+                            let d = r * 0.09
+                            context.fill(Path(ellipseIn: CGRect(x: t.x - d, y: t.y - d, width: d * 2, height: d * 2)),
+                                         with: .color(ember.opacity(0.4 / Double(k))))
+                        }
+                    }
                     let s = onRing(angle)
                     var glow = context
                     glow.addFilter(.blur(radius: r * 0.18))
@@ -378,7 +394,7 @@ struct BigThoughtView: View {
     private var topBar: some View {
         HStack(spacing: 10) {
             Spacer()
-            BigThoughtMark(size: 20)
+            BigThoughtMark(size: 20, working: model.thinking)
             Text("BIG THOUGHT").font(Fonts.ui(12, .semibold)).tracking(3).foregroundColor(.white.opacity(0.85))
             Spacer()
         }

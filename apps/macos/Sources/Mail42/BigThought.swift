@@ -68,6 +68,13 @@ final class BigThoughtModel: ObservableObject {
                 lines.append(ThoughtLine(fromMe: false, text: result))
                 // Big Thought kann auch Termine anlegen, ändern oder löschen: Kalender neu zeichnen.
                 AppModel.shared.calendarVersion += 1
+                // Mail-Werkzeuge (verschieben, löschen, markieren, Entwurf, senden): Liste neu laden und zum Server.
+                if action.contains("mail42_") {
+                    let app = AppModel.shared
+                    await app.mail.refresh()
+                    await app.refreshSidebar()
+                    app.pushChangesSoon()
+                }
             } catch {
                 Log.write("Big Thought ausführen: \(error.text)")
                 lines.append(ThoughtLine(fromMe: false, text: error.text, failed: true))

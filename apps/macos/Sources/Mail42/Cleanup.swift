@@ -430,16 +430,30 @@ struct SparkMark: View {
 struct AiSparkButton: View {
     /// Größe des Sterns (Titelleiste 22, Kopf der Mailliste 18).
     var size: CGFloat = 22
+    /// Im Kopf der Mailliste: schlichter Knopf wie die Nachbarn.
+    var inList = false
     @EnvironmentObject var app: AppModel
     @State private var open = false
+    @State private var hover = false
 
     var body: some View {
         let on = app.settings.aiEnabled
         Button { open.toggle() } label: {
-            SparkMark(moving: app.playful && app.aiReady).frame(width: size, height: size)
-                .opacity(on ? 1 : 0.4)
-                .frame(width: size + 8, height: 28).contentShape(Rectangle())
+            if inList {
+                // In der Mailliste genau wie „Mails holen“ und Sortieren: gleiche Größe, gleiche Höhe; grau,
+                // solange die KI aus ist, orange, wenn sie an ist (Kai, 12.12.2026).
+                Image(systemName: "sparkle").font(.system(size: 13))
+                    .foregroundColor(on && app.aiReady ? Color(hex: "#E86F00") : app.modePalette.textSecondary)
+                    .frame(width: 32, height: 28)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(hover ? app.modePalette.hover : Color.clear))
+                    .contentShape(Rectangle())
+            } else {
+                SparkMark(moving: app.playful && app.aiReady).frame(width: size, height: size)
+                    .opacity(on ? 1 : 0.4)
+                    .frame(width: size + 8, height: 28).contentShape(Rectangle())
+            }
         }
+        .onHover { hover = $0 }
         .buttonStyle(.plain)
         .help("Big Thought: KI-Funktionen")
         .popover(isPresented: $open, arrowEdge: .bottom) {

@@ -325,7 +325,7 @@ struct MailListView: View {
                     .foregroundColor(p.textSecondary).lineLimit(1)
                 Spacer(minLength: 0)
                 // Oranger Funke mit allen KI-Funktionen, direkt neben „Mails holen“ (Kai, 11.12.2026).
-                AiSparkButton(size: 18)
+                AiSparkButton(inList: true)
                 IconButton(icon: "arrow.clockwise", tip: "Neue Mails abrufen (⇧⌘N)", palette: p) {
                     Task { await app.sync(manual: true) }
                 }

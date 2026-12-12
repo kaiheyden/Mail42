@@ -143,6 +143,10 @@ struct TitleBar: View {
                     // Fensterknöpfen (Kai, 06.12.2026: „gequetscht“). Der Kopf bleibt links frei.
                     Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
                 } else {
+                // Mit Ordnerleiste beginnt „Alles aktuell“ bündig mit dem Titel der weißen Mailliste
+                // (Kai, 12.12.2026). Leistenbreite + 16 (Innenabstand der Liste) − 76 (Ampelknöpfe).
+                let alignStatus = !app.sidebarCollapsed
+                HStack(spacing: 0) {
                 HStack(spacing: 12) {
                     // Die 42 sitzt jetzt unten rechts in der Ordnerleiste (Kai, 12.12.2026: „zu überladen“).
                     // Ansicht wechseln (Kai, 06.12.2026): ohne Leiste mit Ortsmenü im Kopf, oder mit ruhiger Ordnerleiste.
@@ -170,6 +174,9 @@ struct TitleBar: View {
                     } else {
                         AccountSwitcher(palette: p)
                     }
+                }
+                .frame(width: alignStatus ? max(0, CGFloat(app.lightTheme.metrics.sidebarWidth) + 16 - 76) : nil, alignment: .leading)
+                .padding(.trailing, alignStatus ? 0 : 12)
                     Text(app.statusText).font(Fonts.ui(12)).foregroundColor(p.textSecondary).lineLimit(1)
                         .frame(maxWidth: 200, alignment: .leading)
                         .help(app.statusDetail ?? "")

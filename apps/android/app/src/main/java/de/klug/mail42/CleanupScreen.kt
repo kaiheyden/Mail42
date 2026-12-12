@@ -145,7 +145,7 @@ fun AiSparkMenu(model: AppModel) {
                 .clickable { open = true }
                 .padding(horizontal = 7.dp, vertical = 3.dp),
         ) {
-            BigThoughtMark(Modifier.size(24.dp), 0f, breathe)
+            BigThoughtMark(Modifier.size(24.dp), 0f, breathe, working = model.bigThinking)
         }
         androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = P.card) {
             val hint = model.cleanupHint
@@ -307,7 +307,7 @@ fun CleanupScreen(model: AppModel, from: Long, to: Long) {
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    T("Big Thought richtet sich danach und zeigt dir vorher alles zum Prüfen. Ordner legt es nicht neu an, es nimmt nur vorhandene.",
+                    T("Big Thought richtet sich danach und zeigt dir vorher alles zum Prüfen. Neue Ordner legt es erst an, wenn du zustimmst.",
                         size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 6.dp))
                     error?.let { T(it, size = 14f, color = p.danger, modifier = Modifier.padding(top = 14.dp)) }
                     if (model.cleanupLast.count > 0u) {
@@ -385,7 +385,7 @@ private fun Thinking(model: AppModel) {
         Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.Black).padding(vertical = 48.dp, horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        BigThoughtMark(Modifier.size(60.dp), if (model.playful) spin else 40f, if (model.playful) 0.6f + 0.4f * breathe else 0.9f)
+        BigThoughtMark(Modifier.size(60.dp), if (model.playful) spin else 40f, if (model.playful) 0.6f + 0.4f * breathe else 0.9f, working = true)
         T("Big Thought sieht sich den Eingang an …", size = 15f, weight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(top = 16.dp))
         T("Das dauert je nach Menge einen Moment. Noch wird nichts verändert.", size = 13f, color = Color(0xFF8A8A90), modifier = Modifier.padding(top = 6.dp))
     }

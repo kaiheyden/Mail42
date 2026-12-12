@@ -130,7 +130,7 @@ fun BigThoughtButton(model: AppModel, onBlack: Boolean = false, large: Boolean =
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BigThoughtMark(Modifier.size(24.dp), spin, breathe)
+        BigThoughtMark(Modifier.size(24.dp), spin, breathe, working = model.bigThinking)
         T("Big Thought", size = 12.5f, color = if (onBlack) Color.White.copy(alpha = 0.85f) else P.text2, weight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp), maxLines = 1)
     }
 }
@@ -217,7 +217,12 @@ private fun OrangeOrb(modifier: Modifier, moving: Boolean) {
  * erhalten, der Funke dreht sich nicht.
  */
 @Composable
-fun BigThoughtMark(modifier: Modifier, @Suppress("UNUSED_PARAMETER") spin: Float, breathe: Float) {
+fun BigThoughtMark(modifier: Modifier, @Suppress("UNUSED_PARAMETER") spin: Float, breathe: Float, working: Boolean = false) {
+    // Kai 12.12.2026: Während Big Thought arbeitet, kreist der kleine Punkt um den Funken.
+    val angle = if (working) {
+        val t = rememberInfiniteTransition(label = "kreisen")
+        t.animateFloat(-45f, 315f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "winkel").value
+    } else -45f
     Canvas(modifier) {
         val r0 = size.minDimension / 2
         // Ein Verlauf mit Radius 0 lässt Android abstürzen (Kai, 06.12.2026: Absturz beim Öffnen der Mails).
@@ -237,8 +242,17 @@ fun BigThoughtMark(modifier: Modifier, @Suppress("UNUSED_PARAMETER") spin: Float
             close()
         }
         drawPath(star, Brush.radialGradient(listOf(Color(0xFFFFB25C), Color(0xFFE86F00)), c, r))
-        val dot = Offset(c.x + r0 * 0.78f, c.y - r0 * 0.78f)
-        drawCircle(Color(0xFFFF9A3C).copy(alpha = 0.55f + 0.45f * breathe), r0 * 0.13f, dot)
+        val a = Math.toRadians(angle.toDouble())
+        val reach = r0 * 0.78f * 1.4142f * (if (working) 0.72f else 1f)
+        val dot = Offset(c.x + (reach * cos(a)).toFloat(), c.y + (reach * sin(a)).toFloat())
+        if (working) {
+            // Kurzer Schweif hinter dem Punkt.
+            for (k in 1..3) {
+                val b = Math.toRadians(angle.toDouble() - k * 14)
+                drawCircle(Color(0xFFFF9A3C).copy(alpha = 0.35f / k), r0 * 0.11f, Offset(c.x + (reach * cos(b)).toFloat(), c.y + (reach * sin(b)).toFloat()))
+            }
+        }
+        drawCircle(Color(0xFFFF9A3C).copy(alpha = if (working) 1f else 0.55f + 0.45f * breathe), r0 * 0.13f, dot)
     }
 }
 
@@ -398,7 +412,10 @@ fun BigThoughtScreen(model: AppModel) {
                     }
                 }
                 if (thinking) item {
-                    T(thinkingLines[line % thinkingLines.size], size = 13.5f, color = Amber, modifier = Modifier.padding(top = 4.dp))
+                    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        BigThoughtMark(Modifier.size(22.dp), 0f, 1f, working = true)
+                        T(thinkingLines[line % thinkingLines.size], size = 13.5f, color = Amber, modifier = Modifier.padding(start = 8.dp))
+                    }
                 }
             }
             if (model.bigThoughtNote.isNotEmpty()) {

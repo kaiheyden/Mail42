@@ -1091,6 +1091,86 @@ fn display_name(path: &str, delim: &str, role: FolderRole) -> String {
     }
 }
 
+/// Gegenstück zu [`decode_utf7`]: „Entwürfe“ wird „Entw&APw-rfe“.
+pub(crate) fn encode_utf7(s: &str) -> String {
+    use base64::Engine as _;
+    let engine = base64::engine::GeneralPurpose::new(
+        &base64::alphabet::STANDARD,
+        base64::engine::GeneralPurposeConfig::new().with_encode_padding(false),
+    );
+    let mut out = String::new();
+    let mut wide: Vec<u16> = vec![];
+    let flush = |wide: &mut Vec<u16>, out: &mut String| {
+        if wide.is_empty() {
+            return;
+        }
+        let bytes: Vec<u8> = wide.iter().flat_map(|u| u.to_be_bytes()).collect();
+        out.push('&');
+        out.push_str(&engine.encode(bytes).replace('/', ","));
+        out.push('-');
+        wide.clear();
+    };
+    for c in s.chars() {
+        if (' '..='~').contains(&c) {
+            flush(&mut wide, &mut out);
+            if c == '&' {
+                out.push_str("&-");
+            } else {
+                out.push(c);
+            }
+        } else {
+            let mut buf = [0u16; 2];
+            wide.extend_from_slice(c.encode_utf16(&mut buf));
+        }
+    }
+    flush(&mut wide, &mut out);
+    out
+}
+
+/// Legt einen Ordner auf dem Server an (unter `parent`, sonst oben) und merkt ihn gleich in der Datenbank.
+/// Gibt die Nummer des Ordners zurück.
+pub(crate) fn create_folder(
+    store: &Mutex<Store>,
+    account: &AccountRow,
+    name: &str,
+    parent: Option<(String, String, u32)>,
+) -> Result<i64> {
+    let mut session = connect_account(store, account)?;
+    let r = (|| {
+        let delim = match &parent {
+            Some((_, d, _)) => d.clone(),
+            None => session
+                .list(Some(""), Some(""))
+                .ok()
+                .and_then(|l| l.iter().next().and_then(|n| n.delimiter().map(str::to_string)))
+                .unwrap_or_else(|| "/".into()),
+        };
+        let leaf = encode_utf7(name);
+        let path = match &parent {
+            Some((p, d, _)) => format!("{p}{d}{leaf}"),
+            None => leaf,
+        };
+        if let Err(e) = session.create(&path) {
+            // Gibt es ihn schon, ist das kein Fehler.
+            let exists = session
+                .list(Some(""), Some(&path))
+                .map(|l| l.iter().next().is_some())
+                .unwrap_or(false);
+            if !exists {
+                return Err(conn_err(e));
+            }
+        }
+        let _ = session.subscribe(&path);
+        let depth = path.matches(delim.as_str()).count() as u32;
+        store
+            .lock()
+            .unwrap()
+            .upsert_folder(account.id, &path, name, FolderRole::Other, depth, &delim)
+    })();
+    let _ = session.logout();
+    r
+}
+
 /// Ordnernamen in IMAP sind „modified UTF-7“ kodiert (RFC 3501), z. B. „Entw&APw-rfe“.
 pub(crate) fn decode_utf7(s: &str) -> String {
     use base64::Engine as _;
@@ -1146,6 +1226,10 @@ mod tests {
         assert_eq!(decode_utf7("Gel&APY-schte Elemente"), "Gelöschte Elemente");
         assert_eq!(decode_utf7("A&-B"), "A&B");
         assert_eq!(decode_utf7("Plain"), "Plain");
+        for name in ["Entwürfe", "Gelöschte Elemente", "A&B", "Plain", "Büro/Ä", "日本"] {
+            assert_eq!(decode_utf7(&encode_utf7(name)), name);
+        }
+        assert_eq!(encode_utf7("Entwürfe"), "Entw&APw-rfe");
     }
 
     #[test]

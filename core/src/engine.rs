@@ -2500,6 +2500,53 @@ impl MailEngine {
         Ok(n)
     }
 
+    /// Legt einen neuen Ordner an (Kai 12.12.2026: auch Big Thought soll das können). `parent_key` ist
+    /// `folder:N` für einen Unterordner, leer für oben. Gibt den Schlüssel `folder:N` des neuen Ordners zurück.
+    pub fn create_folder(&self, account_id: i64, name: String, parent_key: String) -> Result<String> {
+        let name = name.trim().to_string();
+        if name.is_empty() || name.chars().count() > 120 {
+            return Err(Mail42Error::InvalidInput("Der Ordner braucht einen Namen.".into()));
+        }
+        let (account, parent) = {
+            let s = self.store();
+            let account = s.account(account_id)?;
+            let parent = match parent_key.strip_prefix("folder:").and_then(|v| v.parse::<i64>().ok()) {
+                Some(id) => {
+                    let f = s.folder(id)?;
+                    if f.account_id != account_id {
+                        return Err(Mail42Error::InvalidInput("Der Oberordner gehört zu einem anderen Konto.".into()));
+                    }
+                    Some((f.path, f.delim, f.depth))
+                }
+                None => None,
+            };
+            // Gleichnamigen Ordner an derselben Stelle nicht doppelt anlegen.
+            if let Some(f) = s.folders(account_id)?.into_iter().find(|f| {
+                f.name.eq_ignore_ascii_case(&name)
+                    && match &parent {
+                        Some((p, d, _)) => f.path.starts_with(&format!("{p}{d}")),
+                        None => f.depth == 0,
+                    }
+            }) {
+                return Ok(format!("folder:{}", f.id));
+            }
+            (account, parent)
+        };
+        let id = if account.kind == AccountKind::Imap {
+            crate::imap_sync::create_folder(&self.store, &account, &name, parent)?
+        } else if account.kind != AccountKind::Demo {
+            return Err(Mail42Error::InvalidInput("Bei diesem Konto kann Mail42 noch keine Ordner anlegen.".into()));
+        } else {
+            let s = self.store();
+            let (path, depth) = match &parent {
+                Some((p, d, depth)) => (format!("{p}{d}{name}"), depth + 1),
+                None => (name.clone(), 0),
+            };
+            s.upsert_folder(account_id, &path, &name, FolderRole::Other, depth, "/")?
+        };
+        Ok(format!("folder:{id}"))
+    }
+
     /// Ordner, in die sich diese Nachricht verschieben lässt (gleiches Konto, ohne den aktuellen).
     pub fn move_targets(&self, message_id: i64) -> Result<Vec<SidebarItem>> {
         let s = self.store();

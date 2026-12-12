@@ -265,6 +265,16 @@ pub struct MessageRow {
     pub handled_by_me: bool,
     /// Kennungen der Filter-Chips, in die diese Mail gehört (siehe `list_chips`).
     pub chips: Vec<String>,
+    /// Geht an eine der eigenen Adressen des Kontos (Reiter „An mich“). Ohne Auswahl im Konto immer wahr.
+    pub to_me: bool,
+}
+
+/// Eine Empfänger-Adresse in einem Konto und wie oft sie vorkommt (für „Nur Mails an“).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct AddressCount {
+    pub address: String,
+    pub count: u32,
+    pub mine: bool,
 }
 
 /// Ein Filter-Chip über der Mailliste. „Alle“ ist kein Chip und steht immer zuerst.

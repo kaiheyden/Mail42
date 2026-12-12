@@ -61,7 +61,7 @@ class Toast(val text: String, val action: String? = null, val onAction: (() -> U
  * Filter über der Liste. ALL ist der Fokus-Posteingang (ohne Newsletter und Werbung, sobald es welche gibt),
  * EVERYTHING zeigt wirklich alles, OTHER nur Newsletter und Werbung (wie auf dem Mac).
  */
-enum class ListFilter(val title: String) { EVERYTHING("Alle"), ALL("Fokus"), OTHER("Sonstige"), UNREAD("Ungelesen"), IMPORTANT("Wichtig") }
+enum class ListFilter(val title: String) { EVERYTHING("Alle"), ALL("Fokus"), OTHER("Sonstige"), UNREAD("Ungelesen"), IMPORTANT("Wichtig"), TO_ME("An mich") }
 
 /** Startoptionen für Tests und Bildschirmfotos (siehe .github/workflows/android.yml). */
 data class LaunchOptions(
@@ -106,6 +106,9 @@ class AppModel : ViewModel() {
     /** Zeilen, die gerade gelöscht oder verschoben wurden und bis zur Bestätigung durch den Kern verschwinden. */
     private val hidden = mutableStateListOf<Long>()
 
+    /** Kai 12.12.2026: Ein Konto hat eigene Adressen gewählt (Familienpostfach), dann gibt es den Reiter „An mich“. */
+    var hasMine by mutableStateOf(false)
+
     /** Newsletter und Werbung im geöffneten Ordner (für „Sonstige“). */
     val otherCount: Int get() = allRows.count { it.bulk && it.id !in hidden }
 
@@ -128,6 +131,7 @@ class AppModel : ViewModel() {
                 ListFilter.OTHER -> r.bulk
                 ListFilter.UNREAD -> r.unread
                 ListFilter.IMPORTANT -> r.important
+                ListFilter.TO_ME -> r.toMe
             }
             }
             // „Fokus“ und „Sonstige“ behalten die Bereiche des Kerns („Wichtig“ mit den markierten Mails oben,
@@ -607,6 +611,7 @@ class AppModel : ViewModel() {
         }
         Core.call { it.sidebar() }.onSuccess { sidebar = it }
         Core.call { it.home(true) }.onSuccess { home = it }
+        hasMine = Core.call { it.hasMyAddresses() }.getOrDefault(hasMine)
         loadSuggestions()
         loadRows()
         status = statusLine()

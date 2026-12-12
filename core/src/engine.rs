@@ -198,6 +198,7 @@ impl MailEngine {
             handler: crate::team::read(&m.keywords).1,
             handled_by_me: false,
             chips: vec![],
+            to_me: true,
         }
     }
 }
@@ -1450,6 +1451,7 @@ impl MailEngine {
         needs_you.extend(home::important(&s)?.iter().map(|m| m.id));
         let threads = crate::threads::assign(&rows);
         let chips = crate::chips::load(&s);
+        let my = crate::recipients::all_mine(&s);
         let mut out: Vec<MessageRow> = rows
             .iter()
             .zip(threads)
@@ -1457,6 +1459,7 @@ impl MailEngine {
                 let mut row = self.row(m, &palette, now);
                 row.important = m.flagged || needs_you.contains(&m.id);
                 row.thread_id = thread;
+                row.to_me = crate::recipients::to_me(&my, m.account_id, &m.to_list);
                 row.chips = crate::chips::chips_for(
                     &chips,
                     &crate::chips::Facts {

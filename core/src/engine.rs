@@ -2528,7 +2528,8 @@ impl MailEngine {
                 f.name.eq_ignore_ascii_case(&name)
                     && match &parent {
                         Some((p, d, _)) => f.path.starts_with(&format!("{p}{d}")),
-                        None => f.depth == 0,
+                        // Server mit allem unter „INBOX.“: dort liegt ein Ordner „oben“ eine Ebene tiefer.
+                        None => f.depth == 0 || (f.depth == 1 && f.path.to_uppercase().starts_with(&format!("INBOX{}", f.delim))),
                     }
             }) {
                 return Ok(format!("folder:{}", f.id));

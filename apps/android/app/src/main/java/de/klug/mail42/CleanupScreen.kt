@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import de.klug.mail42.core.CleanupAction
 import de.klug.mail42.core.CleanupChoice
 import de.klug.mail42.core.CleanupGroup
@@ -195,6 +196,8 @@ fun CleanupScreen(model: AppModel, from: Long, to: Long) {
     var start by remember { mutableStateOf(LocalDate.now().minusDays(30)) }
     var end by remember { mutableStateOf(LocalDate.now()) }
     var preset by remember { mutableStateOf("30") }
+    // Kai 12.12.2026: eigener Wunsch in Worten, zusätzlich zu dem, was Big Thought von sich aus vorschlägt.
+    var wish by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var plan by remember { mutableStateOf<CleanupPlan?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -227,7 +230,7 @@ fun CleanupScreen(model: AppModel, from: Long, to: Long) {
         loading = true
         error = null
         scope.launch {
-            Core.call { it.cleanupPlan(a, b) }
+            Core.call { it.cleanupPlanWith(a, b, wish.trim()) }
                 .onSuccess { found ->
                     action.clear(); folderKey.clear(); folderName.clear(); skipped.clear(); open.clear()
                     plan = found
@@ -290,6 +293,22 @@ fun CleanupScreen(model: AppModel, from: Long, to: Long) {
                             android.app.DatePickerDialog(context, { _, y, m, d -> end = LocalDate.of(y, m + 1, d); preset = "" }, end.year, end.monthValue - 1, end.dayOfMonth).show()
                         }
                     }
+                    T("Eigener Wunsch (freiwillig)", size = 13f, color = p.text2, weight = FontWeight.Medium, modifier = Modifier.padding(top = 20.dp, bottom = 6.dp))
+                    Box(
+                        Modifier.fillMaxWidth().heightIn(min = 96.dp).clip(RoundedCornerShape(12.dp)).background(p.surface)
+                            .border(1.dp, p.separator, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+                    ) {
+                        if (wish.isEmpty()) T("z. B. „Rechnungen in den Ordner Buchhaltung, Newsletter von Zalando löschen, alles von der Telekom archivieren“",
+                            size = 14f, color = p.text3)
+                        androidx.compose.foundation.text.BasicTextField(
+                            wish, { wish = it.take(1500) },
+                            textStyle = androidx.compose.ui.text.TextStyle(color = p.text, fontSize = 15.sp),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(p.brand),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    T("Big Thought richtet sich danach und zeigt dir vorher alles zum Prüfen. Ordner legt es nicht neu an, es nimmt nur vorhandene.",
+                        size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 6.dp))
                     error?.let { T(it, size = 14f, color = p.danger, modifier = Modifier.padding(top = 14.dp)) }
                     if (model.cleanupLast.count > 0u) {
                         Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {

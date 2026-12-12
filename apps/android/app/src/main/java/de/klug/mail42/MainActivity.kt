@@ -185,6 +185,10 @@ private fun Root(model: AppModel, activity: MainActivity) {
         Palette.from(e.theme(false), fontScale) to Palette.from(e.theme(true), fontScale)
     }
     val screen = model.screen
+    // Tablet (Kai, 12.12.2026): breit genug für Liste + Lesefenster nebeneinander, quer zusätzlich feste Seitenleiste.
+    val widthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    model.wide = widthDp >= 700
+    model.sideFixed = widthDp >= 1000
     // Die Startseite ist wie im Leitstand dunkel, wenn so eingestellt.
     fun darkFor(sc: Screen?) = dark || (sc is Screen.Home && s?.homeDark == true) || (sc is Screen.Settings && model.settingsDark) || sc is Screen.Intro || sc is Screen.Game || sc is Screen.BigThought
     val screenDark = darkFor(screen)
@@ -194,7 +198,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
     SideEffect {
         val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
         // Die Mailliste hat oben einen schwarzen Kopf: dann helle Symbole in der Statusleiste.
-        val blackTop = (screen is Screen.Mail && !model.selecting) || screen is Screen.Calendar
+        val blackTop = ((screen is Screen.Mail || (model.wide && screen is Screen.Reader)) && !model.selecting) || screen is Screen.Calendar
         bars.isAppearanceLightStatusBars = !screenDark && !blackTop
         bars.isAppearanceLightNavigationBars = !screenDark
         // Fenstergrund wie die Seite, damit beim Wechsel nie ein dunkler Rand durchscheint.
@@ -249,7 +253,8 @@ private fun Root(model: AppModel, activity: MainActivity) {
                             (fadeOut(Motion.spec()) + androidx.compose.animation.scaleOut(Motion.spec(), targetScale = 1.02f))
                     }
                 },
-                contentKey = { it?.let { s -> s::class } },
+                // Nebeneinander sind Liste und Lesefenster eine Seite: kein Wechsel-Übergang zwischen beiden.
+                contentKey = { it?.let { s -> if (model.wide && s is Screen.Reader) Screen.Mail::class else s::class } },
                 label = "ansicht",
             ) { current ->
                 // Jede Seite behält während des Übergangs ihre eigenen Farben: Die dunkle Startseite wird beim
@@ -262,8 +267,8 @@ private fun Root(model: AppModel, activity: MainActivity) {
                     Screen.Intro -> IntroScreen(onStart = { model.finishIntro() }, onGame = { model.openGame() })
                     Screen.Welcome -> WelcomeScreen(model)
                     Screen.Home -> HomeScreen(model)
-                    Screen.Mail -> MailListScreen(model)
-                    is Screen.Reader -> ReaderScreen(model, current.id)
+                    Screen.Mail -> if (model.wide) WideMail(model, (model.screen as? Screen.Reader)?.id) else MailListScreen(model)
+                    is Screen.Reader -> if (model.wide) WideMail(model, (model.screen as? Screen.Reader)?.id ?: current.id) else ReaderScreen(model, current.id)
                     is Screen.Compose -> ComposeScreen(model, current.draft)
                     Screen.Settings -> SettingsScreen(model)
                     Screen.AddAccount -> AddAccountScreen(model)

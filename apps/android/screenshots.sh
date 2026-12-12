@@ -93,4 +93,13 @@ WAIT=5 shot anhang-suche --es view anhang-suche --es theme light
 WAIT=7 shot anhaenge --es view anhaenge --es theme light
 WAIT=7 shot pdf --es view pdf --es theme light
 WAIT=2 shot intro-rollen --es view intro
+# Tablet quer (Kai, 12.12.2026): Bildschirm des Emulators umstellen, Seitenleiste + Liste + Lesefenster.
+adb shell wm size 2560x1600 || true
+adb shell wm density 320 || true
+sleep 3
+WAIT=8 shot tablet --es view list --es theme light
+WAIT=8 shot tablet-mail --es view message --es theme light
+WAIT=8 shot tablet-dunkel --es view message --es theme dark
+adb shell wm size reset || true
+adb shell wm density reset || true
 exit $fail

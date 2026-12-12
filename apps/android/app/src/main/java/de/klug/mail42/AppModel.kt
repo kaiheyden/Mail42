@@ -482,8 +482,14 @@ class AppModel : ViewModel() {
 
     // ---------------------------------------------------------------- Navigation
 
+    /** Tablet: Liste und Lesefenster nebeneinander (ab ~700 dp); sideFixed: Seitenleiste fest links (ab ~1000 dp). */
+    var wide by mutableStateOf(false)
+    var sideFixed by mutableStateOf(false)
+
     fun go(s: Screen) {
         if (s is Screen.Mail && stack.lastOrNull() is Screen.Mail) return
+        // Nebeneinander ersetzt eine neu gewählte Mail die offene, statt sich darüber zu stapeln.
+        if (wide && s is Screen.Reader && stack.lastOrNull() is Screen.Reader) { stack[stack.lastIndex] = s; return }
         if (s is Screen.Mail) { filter = ListFilter.ALL; chip = null }
         stack.add(s)
     }

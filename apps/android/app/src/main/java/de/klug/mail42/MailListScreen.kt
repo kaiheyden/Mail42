@@ -153,16 +153,21 @@ fun sidebarIcon(icon: SidebarIcon): ImageVector = when (icon) {
 
 /** Die Mailliste: Wischen nach rechts archiviert, nach links löscht, langes Drücken wählt aus. */
 @Composable
-fun MailListScreen(model: AppModel) {
+fun MailListScreen(model: AppModel, fixedSidebar: Boolean = false) {
     val p = P
     val drawer = rememberDrawerState(DrawerValue.Closed)
-    LaunchedEffect(Unit) { if (model.options.view == "drawer") drawer.open() }
+    LaunchedEffect(Unit) { if (model.options.view == "drawer" && !fixedSidebar) drawer.open() }
     val scope = rememberCoroutineScope()
     var moving by remember { mutableStateOf<List<Long>?>(null) }
     // Zurück schließt zuerst die offene Ordnerleiste.
     BackHandler(drawer.isOpen || drawer.targetValue == DrawerValue.Open) { scope.launch { drawer.close() } }
 
-    ModalNavigationDrawer(
+    // Tablet quer (Kai, 12.12.2026): die Seitenleiste steht fest links daneben, kein Schubfach.
+    val listContent: @Composable () -> Unit = {
+      var accountSheet by remember { mutableStateOf(model.options.view == "kopf-offen") }
+      ListBody(model, accountSheet, { accountSheet = it }, moving = { moving = it }, openDrawer = { if (!fixedSidebar) scope.launch { drawer.open() } })
+    }
+    if (fixedSidebar) listContent() else ModalNavigationDrawer(
         drawerState = drawer,
         gesturesEnabled = !model.selecting,
         drawerContent = {
@@ -183,14 +188,29 @@ fun MailListScreen(model: AppModel) {
             }
             }
         },
-    ) {
-      var accountSheet by remember { mutableStateOf(model.options.view == "kopf-offen") }
+    ) { listContent() }
+
+    if (model.chipEditor) ChipEditor(model) { model.chipEditor = false }
+    model.chipPicker?.let { ids -> ChipPicker(model, ids) { model.chipPicker = null } }
+    model.teamDialog?.let { ids -> TeamDialog(model, ids, onDismiss = { model.teamDialog = null; model.endSelection() }) }
+    moving?.let { ids ->
+        MoveDialog(ids, onDismiss = { moving = null }) { key ->
+            moving = null
+            model.move(ids, key)
+        }
+    }
+}
+
+/** Kopf, Liste und „Neue Mail“; auf dem Handy im Schubfach-Rahmen, auf dem Tablet neben der festen Seitenleiste. */
+@Composable
+private fun ListBody(model: AppModel, accountSheet: Boolean, setAccountSheet: (Boolean) -> Unit, moving: (List<Long>) -> Unit, openDrawer: () -> Unit) {
+    val p = P
       Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(p.list)) {
             if (model.selecting) {
-                SelectionBar(model, onMove = { moving = model.selection.toList() }, onTeam = { model.teamDialog = model.selection.toList() })
+                SelectionBar(model, onMove = { moving(model.selection.toList()) }, onTeam = { model.teamDialog = model.selection.toList() })
             } else {
-                ListBar(model, onMenu = { accountSheet = true }, onFolders = { scope.launch { drawer.open() } })
+                ListBar(model, onMenu = { setAccountSheet(true) }, onFolders = { openDrawer() })
             }
             // Die Liste verschwindet sauber an der runden weißen Kante unter dem schwarzen Streifen.
             Box(
@@ -202,7 +222,7 @@ fun MailListScreen(model: AppModel) {
                     val rows = model.rows
                     if (rows.isEmpty() && !model.loadingList && !model.syncing) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                        if (!model.selecting) ListControls(model, onFolders = { scope.launch { drawer.open() } }) else FilterRow(model)
+                        if (!model.selecting) ListControls(model, onFolders = { openDrawer() }) else FilterRow(model)
                         Column(
                             Modifier.fillMaxWidth().padding(32.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -222,7 +242,7 @@ fun MailListScreen(model: AppModel) {
                         )
                         LazyColumn(Modifier.fillMaxSize()) {
                             item(key = "bedienung", contentType = "bedienung") {
-                                if (!model.selecting) ListControls(model, onFolders = { scope.launch { drawer.open() } }) else FilterRow(model)
+                                if (!model.selecting) ListControls(model, onFolders = { openDrawer() }) else FilterRow(model)
                             }
                             // Beim Laden ruhige, kurz schimmernde Platzhalterzeilen statt leerer Fläche.
                             if (rows.isEmpty()) item(key = "platzhalter", contentType = "platzhalter") { PlaceholderRows() }
@@ -291,19 +311,8 @@ fun MailListScreen(model: AppModel) {
                 }
             }
         }
-        AccountSheet(model, accountSheet, onClose = { accountSheet = false })
+        AccountSheet(model, accountSheet, onClose = { setAccountSheet(false) })
       }
-    }
-
-    if (model.chipEditor) ChipEditor(model) { model.chipEditor = false }
-    model.chipPicker?.let { ids -> ChipPicker(model, ids) { model.chipPicker = null } }
-    model.teamDialog?.let { ids -> TeamDialog(model, ids, onDismiss = { model.teamDialog = null; model.endSelection() }) }
-    moving?.let { ids ->
-        MoveDialog(ids, onDismiss = { moving = null }) { key ->
-            moving = null
-            model.move(ids, key)
-        }
-    }
 }
 
 /** Das Konto, zu dem die offene Liste gehört (oder das einzige Konto). Null bei „Alle Konten“. */
@@ -908,7 +917,7 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
         Modifier
             .fillMaxWidth()
             .dissolve(row.id in model.dusting, p.text2)
-            .background(if (selected) p.selection else p.list)
+            .background(if (selected || (model.wide && (model.screen as? Screen.Reader)?.id == row.id)) p.selection else p.list)
             .combinedClickable(
                 onClick = {
                     if (model.selecting) model.toggleSelect(row.id) else model.go(Screen.Reader(row.id))
@@ -1449,3 +1458,48 @@ private fun AccountSheet(model: AppModel, open: Boolean, onClose: () -> Unit) {
     }
 }
 
+
+/**
+ * Tablet (Kai, 12.12.2026): Liste und Lesefenster nebeneinander wie am Mac. Ab etwa 1000 dp Breite (Tablet quer)
+ * steht links zusätzlich die Seitenleiste fest, schwarz wie das Schubfach. Auf dem Handy wird das nie benutzt.
+ */
+@Composable
+fun WideMail(model: AppModel, readerId: Long?) {
+    val p = P
+    Row(Modifier.fillMaxSize().background(Color.Black)) {
+        if (model.sideFixed) {
+            val fs = model.settings?.fontScale ?: FontScale.MEDIUM
+            val oled = remember(fs) { Palette.from(Core.e.theme(true), fs).let { it.copy(page = Color.Black, background = Color.Black, list = Color.Black) } }
+            androidx.compose.runtime.CompositionLocalProvider(LocalPalette provides oled) {
+                Box(Modifier.width(280.dp).fillMaxHeight().background(Color.Black).navigationBarsPadding()) {
+                    Sidebar(model, open = true) { key ->
+                        when (key) {
+                            "home" -> model.goHome()
+                            "settings" -> model.go(Screen.Settings)
+                            "calendar" -> model.go(Screen.Calendar)
+                            else -> {
+                                // Anderer Ordner: das offene Lesefenster schließt, die Liste wechselt.
+                                if (model.screen is Screen.Reader) model.back()
+                                model.openMailbox(key)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Box(Modifier.width(if (model.sideFixed) 400.dp else 380.dp).fillMaxHeight()) {
+            MailListScreen(model, fixedSidebar = model.sideFixed)
+        }
+        Box(Modifier.width(1.dp).fillMaxHeight().background(p.separator))
+        Box(Modifier.weight(1f).fillMaxHeight().background(p.background)) {
+            if (readerId != null) {
+                androidx.compose.runtime.key(readerId) { ReaderScreen(model, readerId) }
+            } else {
+                Column(Modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Mail42Mark(44.dp)
+                    T("Keine Mail ausgewählt", size = 15f, color = p.text3, modifier = Modifier.padding(top = 12.dp))
+                }
+            }
+        }
+    }
+}

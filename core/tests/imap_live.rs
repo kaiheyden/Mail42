@@ -700,3 +700,24 @@ fn idle_stops_at_once() {
     assert!(!changed);
     assert!(took < std::time::Duration::from_secs(4), "zu langsam: {took:?}");
 }
+
+/// Kai 12.12.2026: Big Thought legt Ordner an, auch mit Umlauten und als Unterordner.
+#[test]
+fn creates_folders_on_the_server() {
+    let Some(s) = server() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let engine = MailEngine::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    engine.add_imap_account(settings(&s, &s.pass)).unwrap();
+    engine.sync_all();
+    let account = engine.accounts().unwrap()[0].id;
+    let name = format!("Bürokram {}", std::process::id());
+    let key = engine.create_folder(account, name.clone(), String::new()).unwrap();
+    let sub = engine.create_folder(account, "Lieferanten".into(), key.clone()).unwrap();
+    assert_ne!(key, sub);
+    assert_eq!(engine.create_folder(account, name.clone(), String::new()).unwrap(), key);
+    let mut imap = session(&s);
+    let names: Vec<String> = imap.list(Some(""), Some("*")).unwrap().iter().map(|n| n.name().to_string()).collect();
+    let _ = imap.logout();
+    assert!(names.iter().any(|n| n.starts_with("B&APw-rokram")), "{names:?}");
+    assert!(names.iter().any(|n| n.contains("rokram") && n.ends_with("Lieferanten")), "{names:?}");
+}

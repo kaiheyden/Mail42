@@ -101,6 +101,8 @@ final class AppModel: ObservableObject {
     @Published var imageViewer: ImageViewerState?
     /// Big Thought: KI-Chat im Vollbild (nil, solange zu).
     @Published var bigThought: BigThoughtModel?
+    /// Big Thought oder das Aufräumen arbeitet gerade: der Funke zeigt einen kreisenden Punkt.
+    @Published var aiWorking = false
     /// Standbild, das beim Öffnen von Big Thought in Pixel zerfällt.
     @Published var dissolve: PixelDissolveState?
 

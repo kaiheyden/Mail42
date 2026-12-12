@@ -29,7 +29,10 @@ struct ThoughtLine: Identifiable, Equatable {
 final class BigThoughtModel: ObservableObject {
     @Published var lines: [ThoughtLine] = []
     @Published var draft = ""
-    @Published var thinking = false
+    @Published var thinking = false {
+        // Der Funke oben in der Leiste zeigt mit, dass Big Thought arbeitet.
+        didSet { AppModel.shared.aiWorking = thinking }
+    }
 
     func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -404,7 +407,8 @@ struct BigThoughtView: View {
                         lineView(line).id(line.id)
                     }
                     if model.thinking {
-                        Text("…").font(Fonts.ui(22, .light)).foregroundColor(emberLight.opacity(0.8)).id("thinking")
+                        // Denk-Zeile: der Punkt kreist um den Funken (wie Android).
+                        SparkMark(moving: true, working: true).frame(width: 26, height: 26).id("thinking")
                     }
                 }
                 .frame(maxWidth: 720)

@@ -224,7 +224,7 @@ struct CleanupSheet: View {
 
     private func thinking(_ p: Palette) -> some View {
         VStack(spacing: 14) {
-            BigThoughtMark(size: 54, spin: app.playful)
+            SparkMark(moving: true, working: true).frame(width: 54, height: 54)
             Text("Big Thought sieht sich den Eingang an …").font(Fonts.ui(14, .semibold)).foregroundColor(p.textPrimary)
             Text("Das dauert je nach Menge einen Moment. Noch wird nichts verändert.")
                 .font(Fonts.ui(12.5)).foregroundColor(p.textSecondary)
@@ -292,6 +292,11 @@ struct CleanupSheet: View {
                 HStack(spacing: 8) {
                     Text("nach").font(Fonts.ui(12.5)).foregroundColor(p.textSecondary)
                     Menu {
+                        // Vorschlag „neuer Ordner“ (Schlüssel „neu:…“): wird erst beim Aufräumen angelegt.
+                        if g.folderKey.hasPrefix("neu:") {
+                            Button(g.folderName) { folderKey[g.key] = g.folderKey; folderName[g.key] = g.folderName }
+                            Divider()
+                        }
                         ForEach(targets[g.accountId] ?? [], id: \.key) { f in
                             Button(String(repeating: "   ", count: Int(f.depth)) + f.title) {
                                 folderKey[g.key] = f.key
@@ -382,7 +387,7 @@ struct CleanupSheet: View {
         let cal = Calendar.current
         let a = Int64(cal.startOfDay(for: min(start, end)).timeIntervalSince1970)
         let b = Int64((cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: max(start, end))) ?? end).timeIntervalSince1970) - 1
-        loading = true
+        loading = true; app.aiWorking = true
         error = nil
         Task {
             do {
@@ -395,7 +400,7 @@ struct CleanupSheet: View {
                 Log.write("Aufräumen: \(error.text)")
                 self.error = error.text
             }
-            loading = false
+            loading = false; app.aiWorking = false
         }
     }
 
@@ -411,9 +416,11 @@ struct CleanupSheet: View {
 /// (#FFB25C innen, #E86F00 außen), kleiner Punkt oben rechts, pulsiert weich. Seriös: steht still.
 struct SparkMark: View {
     let moving: Bool
+    /// Während Big Thought arbeitet, kreist der kleine Punkt um den Stern (Umlauf 1,4 s, kurzer Schweif).
+    var working = false
 
     var body: some View {
-        TimelineView(.animation(paused: !moving || !animationsEnabled)) { time in
+        TimelineView(.animation(paused: !(moving || working) || !animationsEnabled)) { time in
             Canvas { ctx, size in
                 let t = time.date.timeIntervalSinceReferenceDate
                 // 0,55 bis 1 und zurück in 4,4 s (wie Android: 2,2 s hin, 2,2 s zurück).
@@ -438,10 +445,24 @@ struct SparkMark: View {
                 star.closeSubpath()
                 ctx.fill(star, with: .radialGradient(Gradient(colors: [Color(hex: "#FFB25C"), Color(hex: "#E86F00")]),
                                                      center: c, startRadius: 0, endRadius: CGFloat(r)))
-                let dot = CGPoint(x: cx + r0 * 0.78, y: cy - r0 * 0.78)
                 let dr = r0 * 0.13
-                ctx.fill(Path(ellipseIn: CGRect(x: Double(dot.x) - dr, y: Double(dot.y) - dr, width: dr * 2, height: dr * 2)),
-                         with: .color(Color(hex: "#FF9A3C").opacity(0.55 + 0.45 * breathe)))
+                if working {
+                    // Punkt kreist auf etwas engerer Bahn, dahinter drei blassere Punkte als Schweif.
+                    let orbit = r0 * 0.86
+                    let base = -Double.pi / 4 + t.truncatingRemainder(dividingBy: 1.4) / 1.4 * 2 * Double.pi
+                    for k in stride(from: 3, through: 0, by: -1) {
+                        let a = base - Double(k) * 0.32
+                        let px = cx + orbit * Foundation.cos(a), py = cy + orbit * Foundation.sin(a)
+                        let rr = dr * (1 - Double(k) * 0.18)
+                        let alpha = k == 0 ? 1.0 : 0.5 - Double(k) * 0.12
+                        ctx.fill(Path(ellipseIn: CGRect(x: px - rr, y: py - rr, width: rr * 2, height: rr * 2)),
+                                 with: .color(Color(hex: "#FF9A3C").opacity(alpha)))
+                    }
+                } else {
+                    let dot = CGPoint(x: cx + r0 * 0.78, y: cy - r0 * 0.78)
+                    ctx.fill(Path(ellipseIn: CGRect(x: Double(dot.x) - dr, y: Double(dot.y) - dr, width: dr * 2, height: dr * 2)),
+                             with: .color(Color(hex: "#FF9A3C").opacity(0.55 + 0.45 * breathe)))
+                }
             }
         }
         .allowsHitTesting(false)
@@ -471,7 +492,7 @@ struct AiSparkButton: View {
                     .background(RoundedRectangle(cornerRadius: 6).fill(hover ? app.modePalette.hover : Color.clear))
                     .contentShape(Rectangle())
             } else {
-                SparkMark(moving: app.playful && app.aiReady).frame(width: size, height: size)
+                SparkMark(moving: app.playful && app.aiReady, working: app.aiWorking).frame(width: size, height: size)
                     .opacity(on ? 1 : 0.4)
                     .frame(width: size + 8, height: 28).contentShape(Rectangle())
             }

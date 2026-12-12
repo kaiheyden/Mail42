@@ -457,9 +457,12 @@ struct EventHintBar: View {
     @ObservedObject var model: ReaderModel
     let palette: Palette
     @State private var busy = false
+    /// Mehr als ein Kalender: „In welchen Kalender?“ (Kai, 12.12.2026).
+    @State private var choices: [CalendarInfo] = []
 
     var body: some View {
         let p = palette
+        VStack(alignment: .leading, spacing: 8) {
         HStack(spacing: 11) {
             // Die KI fragt direkt (Kai, 03.12.2026): „Termin gefunden. Soll ich ihn eintragen?“
             Image(systemName: hint.entered ? "checkmark" : "sparkles")
@@ -500,6 +503,32 @@ struct EventHintBar: View {
                     .help("Nicht eintragen und bei dieser Mail nicht mehr fragen")
             }
         }
+        if !choices.isEmpty {
+            Text("In welchen Kalender?").font(Fonts.ui(12.5, .semibold)).foregroundColor(p.textSecondary)
+                .padding(.leading, 25)
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(choices, id: \.id) { c in
+                    Button { let id = c.id; choices = []; run { await enter(in: id) } } label: {
+                        HStack(spacing: 9) {
+                            Circle().fill(Color(hex: c.color)).frame(width: 9, height: 9)
+                            Text(c.name).font(Fonts.ui(13)).foregroundColor(p.textPrimary)
+                            Text(c.source + (c.isDefault ? " · Standard" : "")).font(Fonts.ui(12)).foregroundColor(p.textTertiary)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 10).frame(height: 28).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(busy)
+                }
+                Button { choices = [] } label: {
+                    Text("Abbrechen").font(Fonts.ui(12.5)).foregroundColor(p.link)
+                        .padding(.horizontal, 10).frame(height: 26).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.leading, 15)
+        }
+        }
         .padding(EdgeInsets(top: 9, leading: 14, bottom: 9, trailing: 8))
         .background(RoundedRectangle(cornerRadius: 10).fill(p.surface))
     }
@@ -528,10 +557,20 @@ struct EventHintBar: View {
         }
     }
 
+    /// Mit mehreren beschreibbaren Kalendern erst fragen, in welchen; sonst gleich eintragen.
     private func enter() async {
+        let found = (try? await AppCore.run { try $0.eventTargetCalendars() }) ?? []
+        if found.count > 1 {
+            choices = found
+            return
+        }
+        await enter(in: 0)
+    }
+
+    private func enter(in calendar: Int64) async {
         let id = messageId
         do {
-            _ = try await AppCore.run { try $0.enterEventHint(messageId: id) }
+            _ = try await AppCore.run { try $0.enterEventHintIn(messageId: id, calendarId: calendar) }
             AppModel.shared.calendarVersion += 1
             await model.reload()
             await AppModel.shared.checkReminders()

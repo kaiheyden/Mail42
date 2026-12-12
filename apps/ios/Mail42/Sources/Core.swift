@@ -1,4 +1,4 @@
-// Kern-Stand: Android-Zweig bis f739a95 (Aufräumen-Wunsch per Volltext, eigene Adressen, Sortieren/Filtern).
+// Kern-Stand: Android-Zweig bis 578786b (Ordner anlegen unter INBOX., Aufräumen-Wunsch per Volltext).
 import Foundation
 import UIKit
 

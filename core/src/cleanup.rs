@@ -323,13 +323,17 @@ impl MailEngine {
         let mut total = 0usize;
         {
             let s = self.store();
+            // Kai 12.12.2026: Hat ein Konto eigene Adressen gewählt, fasst das Aufräumen nur Mails an diese an.
+            let my = crate::recipients::all_mine(&s);
             for account in s.accounts()? {
                 let mut list: Vec<MsgRow> = s
                     .list(&MessageFilter::AccountInbox(account.id), None, 5000)?
                     .into_iter()
                     .filter(|m| {
                         // Kai 12.12.2026: Markierte Mails dürfen dabei sein, die Vorschau kennzeichnet sie deutlich.
-                        m.date >= lo && m.date <= hi
+                        m.date >= lo
+                            && m.date <= hi
+                            && crate::recipients::to_me(&my, m.account_id, &m.to_list)
                     })
                     .collect();
                 list.sort_by_key(|m| std::cmp::Reverse(m.date));

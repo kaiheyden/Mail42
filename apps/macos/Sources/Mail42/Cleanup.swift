@@ -172,6 +172,7 @@ struct CleanupSheet: View {
             }
             Spacer(minLength: 0)
         }
+        OnlyToSection()
         // Kai, 12.12.2026 (alle Plattformen): eigene Anweisungen in freiem Text.
         VStack(alignment: .leading, spacing: 6) {
             Text("Eigener Wunsch (freiwillig)").font(Fonts.ui(12, .semibold)).foregroundColor(p.textSecondary)
@@ -541,5 +542,66 @@ struct AiSparkButton: View {
             .padding(.horizontal, 10).frame(height: 30).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+
+/// „Nur Mails an“ (Kai, 12.12.2026, Familienpostfach): je Konto mit mehreren Empfänger-Adressen die eigenen
+/// anhaken. Die Wahl gilt sofort und bleibt gemerkt, auch für Big Thought und den Reiter „An mich“.
+struct OnlyToSection: View {
+    @EnvironmentObject var app: AppModel
+    @State private var lists: [(id: Int64, title: String, found: [AddressCount])] = []
+    @State private var version = 0
+
+    var body: some View {
+        let p = app.modePalette
+        VStack(alignment: .leading, spacing: 6) {
+            if !lists.isEmpty {
+                Text("Nur Mails an").font(Fonts.ui(12, .semibold)).foregroundColor(p.textSecondary)
+                Text("Hak deine Adressen an. Mails an andere (z. B. die Familie) bleiben unberührt. Nichts angehakt = alle.")
+                    .font(Fonts.ui(11.5)).foregroundColor(p.textTertiary).fixedSize(horizontal: false, vertical: true)
+                ForEach(lists, id: \.id) { entry in
+                    if lists.count > 1 {
+                        Text(entry.title).font(Fonts.ui(12)).foregroundColor(p.textSecondary).padding(.top, 4)
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(Array(entry.found.prefix(12)), id: \.address) { a in
+                                Button { toggle(entry.id, entry.found, a) } label: {
+                                    Text("\(a.address) (\(a.count))").font(Fonts.ui(12.5, a.mine ? .semibold : .regular))
+                                        .foregroundColor(a.mine ? p.onAccent : p.textPrimary)
+                                        .padding(.horizontal, 11).frame(height: 28)
+                                        .background(Capsule().fill(a.mine ? p.accent : p.surface))
+                                        .contentShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .task(id: "\(app.accountsVersion)-\(version)") { await load() }
+    }
+
+    private func load() async {
+        var out: [(id: Int64, title: String, found: [AddressCount])] = []
+        for sec in app.sections where sec.accountId != 0 {
+            let id = sec.accountId
+            let found = (try? await AppCore.run { try $0.recipientAddresses(accountId: id) }) ?? []
+            if found.count >= 2 { out.append((id, sec.title, found)) }
+        }
+        lists = out
+    }
+
+    private func toggle(_ account: Int64, _ found: [AddressCount], _ a: AddressCount) {
+        var now = found.filter(\.mine).map(\.address)
+        if a.mine { now.removeAll { $0 == a.address } } else { now.append(a.address) }
+        let list = now
+        Task {
+            _ = await AppCore.quiet("Eigene Adressen") { try $0.setMyAddresses(accountId: account, addresses: list) }
+            version += 1
+            app.mail.showItems()
+        }
     }
 }

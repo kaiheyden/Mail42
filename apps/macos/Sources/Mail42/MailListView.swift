@@ -368,6 +368,10 @@ struct MailListView: View {
                         chip("Sonstige \(model.otherCount)", active: model.chip == nil && model.filter == "other", p) { model.setFilter("other") }
                             .help("Newsletter und Werbung")
                     }
+                    if model.hasMine {
+                        chip("An mich", active: model.chip == nil && model.filter == "tome", p) { model.setFilter("tome") }
+                            .help("Nur Mails an deine eigenen Adressen")
+                    }
                     ForEach(model.chips.filter(\.visible), id: \.id) { c in
                         chip(c.name, active: model.chip == c.id, p) { model.setChip(model.chip == c.id ? nil : c.id) }
                     }

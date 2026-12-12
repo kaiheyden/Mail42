@@ -46,6 +46,7 @@ mod order;
 mod outbox;
 #[allow(dead_code)]
 mod pgp;
+mod recipients;
 mod safety;
 mod search;
 mod secrets;

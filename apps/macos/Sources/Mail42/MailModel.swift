@@ -69,6 +69,8 @@ final class MailListModel: ObservableObject {
     /// Fokus-Posteingang: Newsletter und Werbung (vom Kern gekennzeichnet) stehen unter „Sonstige“.
     @Published var focus: Bool
     @Published var otherCount = 0
+    /// Kai, 12.12.2026: ein Konto hat eigene Adressen gewählt (Familienpostfach), dann gibt es „An mich“.
+    @Published var hasMine = false
     @Published var listWidth: Double
     /// Ordner zum Verschieben, je Konto.
     @Published var moveTargets: [Int64: [SidebarItem]] = [:]
@@ -426,7 +428,10 @@ final class MailListModel: ObservableObject {
         let other = all.filter(\.row.bulk).count
         otherCount = other
         if filter == "other" && other == 0 { filter = "all" }
+        hasMine = AppCore.engine.hasMyAddresses()
+        if filter == "tome" && !hasMine { filter = "all" }
         switch chip ?? filter {
+        case "tome": list = all.filter(\.row.toMe)
         case "unread": list = all.filter(\.unread)
         case "important": list = all.filter(\.row.important)
         case "other": list = all.filter(\.row.bulk)

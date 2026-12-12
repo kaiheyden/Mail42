@@ -19,9 +19,14 @@ struct MainView: View {
                             SidebarView()
                                 .transition(.move(edge: .leading).combined(with: .opacity))
                         }
+                        // Neben der Ordnerleiste bekommt der Inhalt oben links dieselbe runde Ecke wie rechts
+                        // (Kai, 12.12.2026: keine spitze Ecke am Posteingang).
                         content
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(p.background)
+                            .clipShape(TopRounded(radius: app.page != .home && !app.sidebarCollapsed ? 14 : 0))
                     }
+                    .background(Color.black)
                     if app.page == .home {
                         HomeView(model: app.home)
                             // Fest obenauf, damit das Ausblenden sauber durchläuft und nicht als weiße Fläche hängen bleibt.
@@ -139,15 +144,7 @@ struct TitleBar: View {
                     Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
                 } else {
                 HStack(spacing: 12) {
-                    // Wer auf die 42 klickt, findet ein kleines Spiel. Absichtlich ohne Hinweis.
-                    // Als echter Knopf: Ein bloßer Tipp in der Titelleiste wird vom Mac sonst als Fenster-Ziehen gedeutet.
-                    Button { app.openGame() } label: {
-                        OrbitLogo(state: app.orbit, palette: p)
-                            .frame(width: 28, height: 28)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, -4)
+                    // Die 42 sitzt jetzt unten rechts in der Ordnerleiste (Kai, 12.12.2026: „zu überladen“).
                     // Ansicht wechseln (Kai, 06.12.2026): ohne Leiste mit Ortsmenü im Kopf, oder mit ruhiger Ordnerleiste.
                     Button { app.toggleSidebar() } label: {
                         Image(systemName: "sidebar.left").font(.system(size: 14))
@@ -177,7 +174,7 @@ struct TitleBar: View {
                         .frame(maxWidth: 200, alignment: .leading)
                         .help(app.statusDetail ?? "")
                 }
-                .padding(.leading, 80) // Platz für die Ampelknöpfe
+                .padding(.leading, 76) // Platz für die Ampelknöpfe
                 .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
@@ -262,8 +259,10 @@ struct AccountSwitcher: View {
                 if let now {
                     AccountMark(title: now.title, color: now.color, logo: now.logo,
                                 email: app.accountEmails[now.accountId] ?? "", brand: app.accountBrands[now.accountId] ?? "", size: 20)
+                        .overlay(SyncArc(on: app.orbit == .busy).frame(width: 28, height: 28))
                 } else {
-                    Mail42Mark(size: 20)
+                    // Beim Abholen dreht sich der orange Kreis um den Brief (Kai, 12.12.2026), statt der 42.
+                    Mail42Mark(size: 20, spinning: app.orbit == .busy)
                 }
             }
             .frame(width: 30, height: 30).contentShape(Rectangle())
@@ -310,8 +309,18 @@ final class ActionItem: NSMenuItem {
 /// Punkt, darin ein Briefumschlag in hellem Blau.
 struct Mail42Mark: View {
     var size: CGFloat = 20
+    /// Beim Abholen kreist der orange Punkt um den Brief.
+    var spinning = false
 
     var body: some View {
+        TimelineView(.animation(paused: !spinning)) { time in
+            let t = time.date.timeIntervalSinceReferenceDate
+            mark(angle: spinning ? -Double.pi / 4 + (t.truncatingRemainder(dividingBy: 1.1)) / 1.1 * 2 * Double.pi : -Double.pi / 4)
+        }
+        .frame(width: size, height: size)
+    }
+
+    private func mark(angle a: Double) -> some View {
         Canvas { ctx, area in
             let w: Double = Double(min(area.width, area.height))
             let c = CGPoint(x: w / 2, y: w / 2)
@@ -329,12 +338,27 @@ struct Mail42Mark: View {
             flap.addLine(to: CGPoint(x: Double(c.x), y: Double(c.y) + bh * 0.12))
             flap.addLine(to: CGPoint(x: Double(tl.x) + bw - sw, y: Double(tl.y) + sw))
             ctx.stroke(flap, with: .color(env), style: StrokeStyle(lineWidth: sw, lineCap: .round, lineJoin: .round))
-            let a: Double = -Double.pi / 4
             let dr: Double = w * 0.075
             let dx: Double = w / 2 + r * Foundation.cos(a), dy: Double = w / 2 + r * Foundation.sin(a)
             ctx.fill(Path(ellipseIn: CGRect(x: dx - dr, y: dy - dr, width: dr * 2, height: dr * 2)), with: .color(orange))
         }
-        .frame(width: size, height: size)
+    }
+}
+
+/// Dünner oranger Bogen, der sich beim Abholen um das Kontozeichen dreht.
+struct SyncArc: View {
+    let on: Bool
+
+    var body: some View {
+        if on {
+            TimelineView(.animation) { time in
+                let t = time.date.timeIntervalSinceReferenceDate
+                Circle().trim(from: 0, to: 0.3)
+                    .stroke(Color(hex: "#FFB05A"), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+                    .rotationEffect(.radians(t.truncatingRemainder(dividingBy: 1.1) / 1.1 * 2 * Double.pi))
+            }
+            .allowsHitTesting(false)
+        }
     }
 }
 

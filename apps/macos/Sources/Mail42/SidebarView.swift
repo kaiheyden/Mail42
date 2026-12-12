@@ -96,8 +96,15 @@ struct SidebarView: View {
                 }
                 .buttonStyle(.plain)
                 Spacer(minLength: 0)
+                // Die 42 rechts in der Fußzeile (Kai, 12.12.2026); wer draufklickt, findet das kleine Spiel.
+                Button { app.openGame() } label: {
+                    OrbitLogo(state: .idle, palette: p)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
             }
-            .padding(EdgeInsets(top: 10, leading: 22, bottom: 16, trailing: 12))
+            .padding(EdgeInsets(top: 10, leading: 22, bottom: 16, trailing: 16))
         }
         .frame(width: sidebarWidth)
         .background(Color.black)

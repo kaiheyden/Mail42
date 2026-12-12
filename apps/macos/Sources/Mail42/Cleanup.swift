@@ -93,6 +93,8 @@ struct CleanupSheet: View {
     @State private var start = Calendar.current.date(byAdding: .day, value: -30, to: Date()) ?? Date()
     @State private var end = Date()
     @State private var preset = "30"
+    /// Eigener Wunsch an Big Thought (freiwillig), z. B. „Rechnungen in den Ordner Buchhaltung“.
+    @State private var wish = ""
     @State private var loading = false
     @State private var plan: CleanupPlan?
     @State private var error: String?
@@ -169,6 +171,26 @@ struct CleanupSheet: View {
                     .labelsHidden().datePickerStyle(.field)
             }
             Spacer(minLength: 0)
+        }
+        // Kai, 12.12.2026 (alle Plattformen): eigene Anweisungen in freiem Text.
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Eigener Wunsch (freiwillig)").font(Fonts.ui(12, .semibold)).foregroundColor(p.textSecondary)
+            ZStack(alignment: .topLeading) {
+                if wish.isEmpty {
+                    Text("z. B. Rechnungen in den Ordner Buchhaltung, Newsletter von Zalando löschen …")
+                        .font(Fonts.ui(13)).foregroundColor(p.textTertiary)
+                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .allowsHitTesting(false)
+                }
+                TextEditor(text: $wish)
+                    .font(Fonts.ui(13))
+                    .scrollContentBackground(.hidden)
+                    .frame(height: 64)
+            }
+            .padding(8)
+            .background(RoundedRectangle(cornerRadius: 8).fill(p.surface))
+            Text("Big Thought richtet sich danach und zeigt dir vorher alles zum Prüfen. Ordner legt es nicht neu an, es nimmt nur vorhandene.")
+                .font(Fonts.ui(11.5)).foregroundColor(p.textTertiary).fixedSize(horizontal: false, vertical: true)
         }
         if let error {
             Text(error).font(Fonts.ui(13)).foregroundColor(p.danger).fixedSize(horizontal: false, vertical: true)
@@ -364,7 +386,8 @@ struct CleanupSheet: View {
         error = nil
         Task {
             do {
-                let found = try await AppCore.run { try $0.cleanupPlan(from: a, to: b) }
+                let w = wish.trimmingCharacters(in: .whitespacesAndNewlines)
+                let found = try await AppCore.run { try $0.cleanupPlanWith(from: a, to: b, wish: w) }
                 action = [:]; folderKey = [:]; folderName = [:]; skipped = []; open = []
                 plan = found
                 for g in found.groups where g.action == .move { await loadTargets(g) }

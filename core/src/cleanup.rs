@@ -280,6 +280,21 @@ impl MailEngine {
     /// Vorschläge zum Aufräumen des Eingangs für Mails zwischen `from` und `to` (Unix-Sekunden).
     /// Markierte und angeheftete Mails fasst die KI nie an. Es wird nichts verändert.
     pub fn cleanup_plan(&self, from: i64, to: i64) -> Result<CleanupPlan> {
+        self.cleanup_plan_with(from, to, String::new())
+    }
+
+    /// Wie [`cleanup_plan`], mit einem eigenen Wunsch des Nutzers in Worten („Rechnungen von Amazon in
+    /// Buchhaltung, alles von XY löschen“). Kai 12.12.2026. Die Schutzregeln (Markiertes, Angeheftetes,
+    /// Rechnungen nie löschen, keine erfundenen Ordner) gelten weiter, und vor dem Ausführen kommt die Vorschau.
+    pub fn cleanup_plan_with(&self, from: i64, to: i64, wish: String) -> Result<CleanupPlan> {
+        let wish: String = wish.trim().chars().take(1500).collect();
+        let system = if wish.is_empty() {
+            SYSTEM.to_string()
+        } else {
+            format!(
+                "{SYSTEM}\n\nDer Nutzer selbst wünscht sich dazu: „{wish}“. Richte die Gruppen und Aktionen nach diesem Wunsch, soweit die Mails dazu passen; was nicht dazu passt, darfst du wie oben vorschlagen oder weglassen. Auch mit diesem Wunsch gilt: nur die drei Aktionen, nur Ordner aus der Liste, Rechnungen nie löschen."
+            )
+        };
         let ai = self.ai_setup();
         let (lo, hi) = if from <= to { (from, to) } else { (to, from) };
         // Alles einsammeln, ohne den Speicher während der Fragen an die KI festzuhalten.
@@ -362,7 +377,7 @@ impl MailEngine {
                     };
                     demo_plan(batch, &names)
                 } else {
-                    let (answer, who) = self.ask_provider(SYSTEM, &listing(batch, &names))?;
+                    let (answer, who) = self.ask_provider(&system, &listing(batch, &names))?;
                     source = who.to_string();
                     parse(&answer, batch.len()).ok_or_else(|| {
                         Mail42Error::Connection(

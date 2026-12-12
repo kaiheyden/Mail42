@@ -591,6 +591,22 @@ impl Store {
         Ok(todo.len() as u32)
     }
 
+    /// Mails, in denen eines der Suchwörter vorkommt (Wortanfang), beste Treffer zuerst, höchstens `limit`.
+    pub fn fts_ranked(&self, terms: &[String], limit: u32) -> Result<Vec<i64>> {
+        let parts: Vec<String> = terms
+            .iter()
+            .filter_map(|t| crate::mime::fts_query(t))
+            .map(|q| format!("({q})"))
+            .collect();
+        if parts.is_empty() {
+            return Ok(vec![]);
+        }
+        let query = parts.join(" OR ");
+        let mut st = self.conn.prepare("SELECT rowid FROM mail_fts WHERE mail_fts MATCH ?1 ORDER BY rank LIMIT ?2")?;
+        let rows = st.query_map(params![query, limit], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Stand des Suchindex: (im Index, alle Mails).
     pub fn fts_state(&self) -> Result<(u64, u64)> {
         let total: i64 = self.conn.query_row("SELECT COUNT(*) FROM messages WHERE expunge=0", [], |r| r.get(0))?;
@@ -1410,13 +1426,31 @@ impl Store {
             let like = |text: &str| format!("%{}%", text.replace(['%', '_'], ""));
             if !query.text.is_empty() {
                 // Kopf und Vorschau wie bisher, dazu der Volltext aus dem Suchindex (Kai, 12.12.2026).
-                sql.push_str(" AND (m.subject LIKE ? OR m.from_name LIKE ? OR m.from_email LIKE ? OR m.preview LIKE ?");
-                for _ in 0..4 {
-                    args.push(like(&query.text).into());
+                // „arzt oder praxis oder befund“: eines davon reicht (für Big Thought und Themen-Suchen).
+                let lower = query.text.to_lowercase();
+                let alternatives: Vec<String> = lower
+                    .split(" oder ")
+                    .flat_map(|p| p.split(" or "))
+                    .map(|p| p.trim().to_string())
+                    .filter(|p| !p.is_empty())
+                    .collect();
+                sql.push_str(" AND (");
+                let mut fts_parts: Vec<String> = vec![];
+                for (i, alt) in alternatives.iter().enumerate() {
+                    if i > 0 {
+                        sql.push_str(" OR ");
+                    }
+                    sql.push_str("m.subject LIKE ? OR m.from_name LIKE ? OR m.from_email LIKE ? OR m.preview LIKE ?");
+                    for _ in 0..4 {
+                        args.push(like(alt).into());
+                    }
+                    if let Some(fts) = crate::mime::fts_query(alt) {
+                        fts_parts.push(format!("({fts})"));
+                    }
                 }
-                if let Some(fts) = crate::mime::fts_query(&query.text) {
+                if !fts_parts.is_empty() {
                     sql.push_str(" OR m.id IN (SELECT rowid FROM mail_fts WHERE mail_fts MATCH ?)");
-                    args.push(fts.into());
+                    args.push(fts_parts.join(" OR ").into());
                 }
                 sql.push(')');
             }

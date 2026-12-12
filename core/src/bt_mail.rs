@@ -47,7 +47,7 @@ pub(crate) fn tools() -> Vec<Tool> {
             schema: json!({
                 "type": "object",
                 "properties": {
-                    "text": { "type": "string", "description": "Suchwörter in Betreff, Absender und Text; leer = alle" },
+                    "text": { "type": "string", "description": "Suchwörter im ganzen Mailtext, Betreff und Absender (Volltext, Wortanfänge genügen). Mehrere Wörter müssen alle vorkommen; mit „oder“ reicht eines: „arzt oder praxis oder befund oder klinik“. Für ein Thema immer mehrere Fachwörter mit „oder“ verbinden. Leer = alle" },
                     "ort": { "type": "string", "description": "Schlüssel aus mail42_konten_und_ordner; Standard all-inboxes. everything durchsucht alles." },
                     "absender": { "type": "string", "description": "Teil von Name oder Adresse des Absenders" },
                     "von": { "type": "string", "description": "Frühester Tag, 2026-12-01" },

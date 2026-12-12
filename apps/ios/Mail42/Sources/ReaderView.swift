@@ -465,6 +465,8 @@ private struct EventHintCard: View {
     let changed: (EventHint?) -> Void
     @EnvironmentObject private var model: AppModel
     @Environment(\.palette) private var p
+    /// Kai 12.12.2026 (wie Android c6c798f): bei mehreren Kalendern erst fragen, in welchen.
+    @State private var choices: [CalendarInfo] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -482,11 +484,8 @@ private struct EventHintCard: View {
                         // Ohne Datum (z. B. Begehung vor Ort): gleich den Termin zum Ausfüllen öffnen.
                         if hint.undated { model.eventFromMessage(id, draft: hint.draft); return }
                         Task {
-                            do {
-                                let h = try await AppCore.run { try $0.enterEventHint(messageId: id) }
-                                changed(h)
-                                model.show("Im Kalender eingetragen")
-                            } catch { model.show(error.text) }
+                            let list = (await AppCore.quiet("Kalender") { try $0.eventTargetCalendars() }) ?? []
+                            if list.count > 1 { withAnimation(Motion.spec) { choices = list } } else { await enter(0) }
                         }
                     }
                     if !hint.undated { Pill(text: "Anpassen") { model.eventFromMessage(id, draft: hint.draft) } }
@@ -498,12 +497,41 @@ private struct EventHintCard: View {
                     }
                 }
                 .padding(.top, 4)
+                if !choices.isEmpty {
+                    T("In welchen Kalender?", size: 13, color: p.text2, weight: .medium).padding(.top, 8)
+                    ForEach(choices, id: \.id) { c in
+                        Button { Task { await enter(c.id) } } label: {
+                            HStack(spacing: 10) {
+                                Circle().fill(Color(hex: c.color.isEmpty ? "#58B4FF" : c.color)).frame(width: 10, height: 10)
+                                T(c.name, size: 14.5, weight: .medium, lines: 1)
+                                T((c.source.isEmpty ? "" : c.source) + (c.isDefault ? " · Standard" : ""), size: 12.5, color: p.text3, lines: 1)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.vertical, 8)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(FullTap())
+                    }
+                    Button("Abbrechen") { withAnimation(Motion.spec) { choices = [] } }
+                        .font(Fonts.ui(14, .medium)).foregroundColor(p.link)
+                }
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 14).fill(p.aiBackground))
         .padding(.top, 10)
+    }
+}
+
+extension EventHintCard {
+    fileprivate func enter(_ calendarId: Int64) async {
+        do {
+            let h = try await AppCore.run { try $0.enterEventHintIn(messageId: id, calendarId: calendarId) }
+            choices = []
+            changed(h)
+            model.show("Im Kalender eingetragen")
+        } catch { model.show(error.text) }
     }
 }
 

@@ -61,7 +61,7 @@ class Toast(val text: String, val action: String? = null, val onAction: (() -> U
  * Filter über der Liste. ALL ist der Fokus-Posteingang (ohne Newsletter und Werbung, sobald es welche gibt),
  * EVERYTHING zeigt wirklich alles, OTHER nur Newsletter und Werbung (wie auf dem Mac).
  */
-enum class ListFilter(val title: String) { EVERYTHING("Alle"), ALL("Fokus"), OTHER("Sonstige"), UNREAD("Ungelesen"), IMPORTANT("Wichtig"), TO_ME("An mich") }
+enum class ListFilter(val title: String) { EVERYTHING("Alle"), ALL("Fokus"), OTHER("Sonstige"), UNREAD("Ungelesen"), IMPORTANT("Wichtig"), TO_ME("An mich"), FLAGGED("Markiert"), ATTACHMENTS("Mit Anhang") }
 
 /** Startoptionen für Tests und Bildschirmfotos (siehe .github/workflows/android.yml). */
 data class LaunchOptions(
@@ -132,7 +132,21 @@ class AppModel : ViewModel() {
                 ListFilter.UNREAD -> r.unread
                 ListFilter.IMPORTANT -> r.important
                 ListFilter.TO_ME -> r.toMe
+                ListFilter.FLAGGED -> r.flagged || r.pinned
+                ListFilter.ATTACHMENTS -> r.hasAttachments
             }
+            }
+            // Sortieren über den Knopf neben der Lupe (Kai 12.12.2026, wie am Mac, UiState „sort“).
+            if (sort != "newest") {
+                val c = java.text.Collator.getInstance(java.util.Locale.GERMAN)
+                val plain = { t: String -> t.replace(Regex("^((re|aw|wg|fw|fwd)\\s*:\\s*)+", RegexOption.IGNORE_CASE), "") }
+                val ordered = when (sort) {
+                    "oldest" -> list.sortedBy { it.timestamp }.map { it.copy(section = if (it.pinned) it.section else dateGroup(it.timestamp)) }
+                    "sender" -> list.sortedWith(compareBy<MessageRow, String>(c) { it.sender }.thenByDescending { it.timestamp }).map { it.copy(section = it.sender) }
+                    else -> list.sortedWith(compareBy<MessageRow, String>(c) { plain(it.subject) }.thenByDescending { it.timestamp }).map { it.copy(section = "") }
+                }
+                if (ordered.none { it.pinned }) return ordered
+                return ordered.filter { it.pinned }.map { it.copy(section = "Angeheftet") } + ordered.filter { !it.pinned }
             }
             // „Fokus“ und „Sonstige“ behalten die Bereiche des Kerns („Wichtig“ mit den markierten Mails oben,
             // wie am iPhone, Kai 12.12.2026). „Alle“, „Ungelesen“ und „Wichtig“ zeigen jede Mail schlicht nach Datum.
@@ -169,6 +183,15 @@ class AppModel : ViewModel() {
             }
         }
         return "W:$key|$label"
+    }
+
+    /** Sortierung der Liste: newest, oldest, sender, subject (UiState „sort“, wie am Mac). */
+    var sort by mutableStateOf("newest")
+        private set
+
+    fun changeSort(value: String) {
+        sort = value
+        viewModelScope.launch { Core.quiet("Sortierung") { it.setUiState("sort", value) } }
     }
 
     /** Mailliste nach Wochen gruppieren (UiState „week_groups“, Standard an). */
@@ -266,6 +289,9 @@ class AppModel : ViewModel() {
                 aiTidy = runCatching { e.uiState("ai_tidy") }.getOrDefault("") != "0"
                 weekGroups = runCatching { e.uiState("week_groups") }.getOrDefault("") != "0"
                 accountsClosed = runCatching { e.uiState("sidebar_accounts_closed") }.getOrDefault("") == "1"
+                sort = runCatching { e.uiState("sort") }.getOrDefault("").ifEmpty { "newest" }
+                sideChoice = runCatching { e.uiState("tablet_sidebar") }.getOrDefault("").takeIf { it.isNotEmpty() }
+                runCatching { e.uiState("tablet_list_width") }.getOrDefault("").toFloatOrNull()?.let { listWidth = it }
                 bugAddress = runCatching { e.uiState("bug_address") }.getOrDefault("")
                 aiList = runCatching { e.uiState("ai_list") }.getOrDefault("") != "0"
                 closedWeeks.addAll(runCatching { e.uiState("weeks_closed") }.getOrDefault("").split(',').filter { it.isNotBlank() })
@@ -485,6 +511,19 @@ class AppModel : ViewModel() {
     /** Tablet: Liste und Lesefenster nebeneinander (ab ~700 dp); sideFixed: Seitenleiste fest links (ab ~1000 dp). */
     var wide by mutableStateOf(false)
     var sideFixed by mutableStateOf(false)
+    /** Tablet: Seitenleiste offen (gemerkt; ohne Wahl quer offen, hochkant zu) und Breite der Liste in dp. */
+    private var sideChoice by mutableStateOf<String?>(null)
+    val sideOpen: Boolean get() = sideChoice?.let { it == "1" } ?: sideFixed
+    fun toggleSide() {
+        val v = if (sideOpen) "0" else "1"
+        sideChoice = v
+        viewModelScope.launch { Core.quiet("Seitenleiste") { it.setUiState("tablet_sidebar", v) } }
+    }
+    var listWidth by mutableStateOf(400f)
+    fun saveListWidth() {
+        val v = listWidth.toInt().toString()
+        viewModelScope.launch { Core.quiet("Listenbreite") { it.setUiState("tablet_list_width", v) } }
+    }
 
     fun go(s: Screen) {
         if (s is Screen.Mail && stack.lastOrNull() is Screen.Mail) return
@@ -809,8 +848,23 @@ class AppModel : ViewModel() {
         searchJob = viewModelScope.launch {
             delay(250)
             loadRows()
+            // Danach auch auf den Servern nach älteren Mails suchen, deren Text nicht auf dem Gerät liegt.
+            if (text.trim().length >= 3) {
+                delay(1200)
+                serverSearching = true
+                try {
+                    val n = Core.call { it.searchServer(text) }.getOrDefault(0u)
+                    if (n > 0u && search == text) loadRows()
+                } finally {
+                    serverSearching = false
+                }
+            }
         }
     }
+
+    /** Läuft gerade die Suche auf dem Server (kleiner Hinweis unter der Suchzeile)? */
+    var serverSearching by mutableStateOf(false)
+        private set
 
     private fun statusLine(): String {
         if (syncing) return "Deep Thought holt Mails ab …"
@@ -850,6 +904,7 @@ class AppModel : ViewModel() {
                     Core.call { it.syncAll() }.onSuccess { r -> if (!told) r.errors.firstOrNull()?.let { toast(it) } }
                     restSyncing = false
                     refreshNow()
+                    buildIndex()
                 }
             }
             report.onSuccess { r ->
@@ -869,6 +924,35 @@ class AppModel : ViewModel() {
                 }
             }.onFailure { if (manual) toast(it.message ?: "Abgleich fehlgeschlagen") }
             refreshNow()
+        }
+    }
+
+    /**
+     * Volltextsuche (Kai, 12.12.2026): Der Suchindex baut sich nach dem Abgleich in kleinen Schritten im
+     * Hintergrund auf. Solange viel fehlt, steht dezent „Mail-Index wird erstellt … N %“ über der Liste.
+     */
+    var indexInfo by mutableStateOf<String?>(null)
+        private set
+    private var indexing = false
+
+    fun buildIndex() {
+        if (indexing) return
+        indexing = true
+        viewModelScope.launch {
+            var shown = false
+            while (true) {
+                val st = Core.call { it.searchIndexStep(150u) }.getOrNull() ?: break
+                val missing = st.total.toLong() - st.indexed.toLong()
+                if (!shown && missing > 300) shown = true
+                if (shown && st.total > 0u) {
+                    val pct = (st.indexed.toDouble() * 100 / st.total.toDouble()).toInt().coerceIn(0, 99)
+                    indexInfo = "Mail-Index wird erstellt … $pct %"
+                }
+                if (st.done) break
+                kotlinx.coroutines.delay(40)
+            }
+            indexInfo = null
+            indexing = false
         }
     }
 

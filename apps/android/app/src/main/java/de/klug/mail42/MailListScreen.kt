@@ -61,6 +61,11 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Drafts
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material.icons.outlined.ViewSidebar
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.filled.PushPin
@@ -154,6 +159,7 @@ fun sidebarIcon(icon: SidebarIcon): ImageVector = when (icon) {
 /** Die Mailliste: Wischen nach rechts archiviert, nach links löscht, langes Drücken wählt aus. */
 @Composable
 fun MailListScreen(model: AppModel, fixedSidebar: Boolean = false) {
+    // fixedSidebar = Tablet: Kopf, Seitenleiste und „Neue Mail“ stellt WideMail, hier nur die Liste.
     val p = P
     val drawer = rememberDrawerState(DrawerValue.Closed)
     LaunchedEffect(Unit) { if (model.options.view == "drawer" && !fixedSidebar) drawer.open() }
@@ -165,7 +171,7 @@ fun MailListScreen(model: AppModel, fixedSidebar: Boolean = false) {
     // Tablet quer (Kai, 12.12.2026): die Seitenleiste steht fest links daneben, kein Schubfach.
     val listContent: @Composable () -> Unit = {
       var accountSheet by remember { mutableStateOf(model.options.view == "kopf-offen") }
-      ListBody(model, accountSheet, { accountSheet = it }, moving = { moving = it }, openDrawer = { if (!fixedSidebar) scope.launch { drawer.open() } })
+      ListBody(model, accountSheet, { accountSheet = it }, moving = { moving = it }, openDrawer = { if (!fixedSidebar) scope.launch { drawer.open() } }, bare = fixedSidebar)
     }
     if (fixedSidebar) listContent() else ModalNavigationDrawer(
         drawerState = drawer,
@@ -203,13 +209,13 @@ fun MailListScreen(model: AppModel, fixedSidebar: Boolean = false) {
 
 /** Kopf, Liste und „Neue Mail“; auf dem Handy im Schubfach-Rahmen, auf dem Tablet neben der festen Seitenleiste. */
 @Composable
-private fun ListBody(model: AppModel, accountSheet: Boolean, setAccountSheet: (Boolean) -> Unit, moving: (List<Long>) -> Unit, openDrawer: () -> Unit) {
+private fun ListBody(model: AppModel, accountSheet: Boolean, setAccountSheet: (Boolean) -> Unit, moving: (List<Long>) -> Unit, openDrawer: () -> Unit, bare: Boolean = false) {
     val p = P
       Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(p.list)) {
             if (model.selecting) {
                 SelectionBar(model, onMove = { moving(model.selection.toList()) }, onTeam = { model.teamDialog = model.selection.toList() })
-            } else {
+            } else if (!bare) {
                 ListBar(model, onMenu = { setAccountSheet(true) }, onFolders = { openDrawer() })
             }
             // Die Liste verschwindet sauber an der runden weißen Kante unter dem schwarzen Streifen.
@@ -243,6 +249,11 @@ private fun ListBody(model: AppModel, accountSheet: Boolean, setAccountSheet: (B
                         LazyColumn(Modifier.fillMaxSize()) {
                             item(key = "bedienung", contentType = "bedienung") {
                                 if (!model.selecting) ListControls(model, onFolders = { openDrawer() }) else FilterRow(model)
+                            }
+                            (if (model.serverSearching && model.search.isNotEmpty()) "Suche auch auf dem Server …" else model.indexInfo)?.let { info ->
+                                item(key = "index", contentType = "index") {
+                                    T(info, size = 12f, color = p.text3, modifier = Modifier.padding(start = 32.dp, top = 2.dp, bottom = 6.dp))
+                                }
                             }
                             // Beim Laden ruhige, kurz schimmernde Platzhalterzeilen statt leerer Fläche.
                             if (rows.isEmpty()) item(key = "platzhalter", contentType = "platzhalter") { PlaceholderRows() }
@@ -298,7 +309,7 @@ private fun ListBody(model: AppModel, accountSheet: Boolean, setAccountSheet: (B
                     Modifier.align(Alignment.TopCenter).fillMaxWidth().height(18.dp)
                         .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(p.list, p.list.copy(alpha = 0f)))),
                 )
-                if (!model.selecting) {
+                if (!model.selecting && !bare) {
                     ExtendedFloatingActionButton(
                         onClick = { model.newMail() },
                         containerColor = p.accent,
@@ -505,7 +516,7 @@ private fun BrandLetter(letter: String, color: Color, size: Dp) {
  * mit Anbieter-Zeichen und Kontoname in Großbuchstaben, darunter der helle Bereich mit runder Kante.
  */
 @Composable
-private fun ListBar(model: AppModel, onMenu: () -> Unit, onFolders: () -> Unit) {
+private fun ListBar(model: AppModel, onMenu: () -> Unit, onFolders: () -> Unit, wide: Boolean = false) {
     val p = P
     val account = currentAccount(model)
     val primary = (account?.label ?: "Alle Konten").uppercase()
@@ -519,6 +530,12 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit, onFolders: () -> Unit) 
                 .padding(start = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // Tablet: links der Knopf zum Ein- und Ausklappen der Seitenleiste (wie am Mac).
+            if (wide) Box(
+                Modifier.padding(end = 6.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onFolders).padding(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                Icon(Icons.Outlined.ViewSidebar, "Seitenleiste", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(22.dp).graphicsLayer { scaleX = -1f })
+            }
             // Kai 07.12.2026: das Zeichen links (etwas größer) öffnet die Ordner, der Name daneben wechselt das Konto.
             Box(
                 Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onFolders).padding(4.dp),
@@ -526,6 +543,12 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit, onFolders: () -> Unit) 
             ) { ProviderMark(account, 26.dp) }
             Row(Modifier.weight(1f).height(40.dp).clickable(onClick = onMenu).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 T(primary, size = 11f, color = Color.White.copy(alpha = 0.55f), weight = FontWeight.Medium, spacing = 2.sp, maxLines = 1)
+            }
+            // Tablet mit eingeklappter Seitenleiste: „Neue Mail“ als Stift im Kopf.
+            if (wide && !model.sideOpen) Box(
+                Modifier.clip(RoundedCornerShape(10.dp)).clickable { model.newMail() }.padding(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                Icon(Icons.Outlined.Edit, "Neue Mail", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
             }
             AiSparkMenu(model)
             // Kai 08.12.2026: Kalender wieder oben, direkt links neben dem Haus, gleich groß.
@@ -589,6 +612,7 @@ private fun ListControls(model: AppModel, onFolders: () -> Unit) {
                 else -> model.mailboxTitle + " · " + (if (unread > 0) "$unread ungelesen" else "${model.rows.size} Mails")
             }
             T(line, size = 13.5f, color = p.text2, maxLines = 1, modifier = Modifier.weight(1f))
+            SortMenu(model)
             // Kai 07.12.2026: oben nur die Lupe, im Blau des Mail-Zeichens. Termine stehen in der Seitenleiste,
             // Ordner öffnet das Zeichen oben links, Auswählen geht mit langem Druck auf eine Mail.
             Icon(
@@ -599,6 +623,47 @@ private fun ListControls(model: AppModel, onFolders: () -> Unit) {
     }
     CleanupHintStrip(model)
     FilterRow(model)
+}
+
+/** Kai 12.12.2026: kleiner Knopf neben der Lupe zum Sortieren und Filtern (wie der Sortierknopf am Mac). */
+@Composable
+private fun SortMenu(model: AppModel) {
+    val p = P
+    var open by remember { mutableStateOf(false) }
+    val active = model.sort != "newest" || model.filter in setOf(ListFilter.UNREAD, ListFilter.FLAGGED, ListFilter.ATTACHMENTS, ListFilter.TO_ME)
+    Box {
+        Icon(
+            Icons.Outlined.SwapVert, "Sortieren und Filtern", tint = if (active) Color(0xFF58B4FF) else p.text3,
+            modifier = Modifier.clip(CircleShape).clickable { open = true }.padding(10.dp).size(22.dp),
+        )
+        androidx.compose.material3.DropdownMenu(open, onDismissRequest = { open = false }, containerColor = p.card) {
+            @Composable
+            fun Item(title: String, on: Boolean, onClick: () -> Unit) {
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { T(title, size = 15f, weight = if (on) FontWeight.SemiBold else FontWeight.Normal) },
+                    trailingIcon = { if (on) Icon(Icons.Outlined.Check, null, tint = p.brand, modifier = Modifier.size(18.dp)) },
+                    onClick = { onClick(); open = false },
+                )
+            }
+            Caps("Sortieren", modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp), color = p.text3)
+            for ((key, title) in listOf("newest" to "Neueste zuerst", "oldest" to "Älteste zuerst", "sender" to "Nach Absender", "subject" to "Nach Betreff")) {
+                Item(title, model.sort == key) { model.changeSort(key) }
+            }
+            Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(p.separator))
+            Caps("Zeigen", modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp), color = p.text3)
+            val filters = buildList {
+                add(ListFilter.ALL to "Alle")
+                add(ListFilter.UNREAD to "Ungelesen")
+                add(ListFilter.FLAGGED to "Markiert")
+                add(ListFilter.ATTACHMENTS to "Mit Anhang")
+                if (model.hasMine) add(ListFilter.TO_ME to "An mich")
+            }
+            for ((f, title) in filters) {
+                val on = model.chip == null && (model.filter == f || (f == ListFilter.ALL && model.filter in setOf(ListFilter.ALL, ListFilter.EVERYTHING, ListFilter.OTHER)))
+                Item(title, on) { model.chip = null; model.filter = f }
+            }
+        }
+    }
 }
 
 /**
@@ -753,7 +818,8 @@ private fun FilterRow(model: AppModel) {
     // Nur zwei Reiter wie in Outlook (Kai 06.12.2026), unterstrichen statt Kästchen. Ohne Newsletter
     // im Ordner gibt es nichts zu trennen, dann nur die feine Linie.
     Column(Modifier.fillMaxWidth().background(p.list)) {
-        if (other > 0 || model.hasMine) {
+        val extra = model.chip == null && model.filter in setOf(ListFilter.UNREAD, ListFilter.FLAGGED, ListFilter.ATTACHMENTS, ListFilter.TO_ME, ListFilter.IMPORTANT)
+        if (other > 0 || extra) {
             Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.Bottom) {
                 @Composable
                 fun Tab(title: String, on: Boolean, onClick: () -> Unit) {
@@ -768,11 +834,11 @@ private fun FilterRow(model: AppModel) {
                         Box(Modifier.fillMaxWidth().height(2.5.dp).clip(RoundedCornerShape(2.dp)).background(if (on) p.brand else Color.Transparent))
                     }
                 }
-                val focus = model.chip == null && model.filter != ListFilter.OTHER && model.filter != ListFilter.TO_ME
+                val focus = model.chip == null && (model.filter == ListFilter.ALL || model.filter == ListFilter.EVERYTHING)
                 Tab("Fokus", focus) { model.chip = null; model.filter = ListFilter.ALL }
                 if (other > 0) Tab("Sonstige ($other)", model.chip == null && model.filter == ListFilter.OTHER) { model.chip = null; model.filter = ListFilter.OTHER }
-                // Kai 12.12.2026: nur Mails an die eigenen Adressen (Familienpostfach).
-                if (model.hasMine) Tab("An mich", model.chip == null && model.filter == ListFilter.TO_ME) { model.chip = null; model.filter = ListFilter.TO_ME }
+                // Filter aus dem Sortierknopf (Kai 12.12.2026): als eigener Reiter mit ×, ein Tipp nimmt ihn weg.
+                if (extra) Tab("${model.filter.title}  ×", true) { model.filter = ListFilter.ALL }
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(p.separator))
@@ -1000,7 +1066,7 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
  * Suche, „Mehr …“ das Seltene (Kategorien, Anhänge …). Unten der Knopf zum Aufräumen mit KI.
  */
 @Composable
-fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
+fun Sidebar(model: AppModel, open: Boolean = true, fixed: Boolean = false, onPick: (String) -> Unit) {
     val p = P
     val account = currentAccount(model)
     // Welche Ordnerliste gerade offen ist: Konto-ID, -1 = „Mehr …“, null = Übersicht.
@@ -1029,8 +1095,17 @@ fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
         }
     }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        // Tablet: Konto steht schon im Kopf; oben stattdessen „Neue Mail“.
+        if (fixed) Row(
+            Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .background(p.accent).clickable { model.newMail() }.padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Edit, null, tint = p.onAccent, modifier = Modifier.size(18.dp))
+            T("Neue Mail", size = 15f, color = p.onAccent, weight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
+        }
         // Oben dasselbe Logo wie im Kopf; der Kontoname gleitet beim Öffnen sanft daneben ein.
-        Row(Modifier.height(50.dp).padding(start = 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!fixed) Row(Modifier.height(50.dp).padding(start = 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             ProviderMark(account)
             val shown = remember { androidx.compose.animation.core.MutableTransitionState(false) }
             shown.targetState = open
@@ -1460,46 +1535,89 @@ private fun AccountSheet(model: AppModel, open: Boolean, onClose: () -> Unit) {
 
 
 /**
- * Tablet (Kai, 12.12.2026): Liste und Lesefenster nebeneinander wie am Mac. Ab etwa 1000 dp Breite (Tablet quer)
- * steht links zusätzlich die Seitenleiste fest, schwarz wie das Schubfach. Auf dem Handy wird das nie benutzt.
+ * Tablet (Kai, 12.12.2026, Vorbild Mac): oben EIN schwarzer Kopf über die ganze Breite (Knopf für die
+ * Seitenleiste, Konto, Funke, Kalender, Haus). Darunter die einklappbare Seitenleiste mit „Neue Mail“,
+ * die Liste und das Lesefenster; die Trennung zwischen Liste und Mail lässt sich mit dem Finger verschieben.
+ * Auf dem Handy wird das nie benutzt.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun WideMail(model: AppModel, readerId: Long?) {
     val p = P
-    Row(Modifier.fillMaxSize().background(Color.Black)) {
-        if (model.sideFixed) {
-            val fs = model.settings?.fontScale ?: FontScale.MEDIUM
-            val oled = remember(fs) { Palette.from(Core.e.theme(true), fs).let { it.copy(page = Color.Black, background = Color.Black, list = Color.Black) } }
-            androidx.compose.runtime.CompositionLocalProvider(LocalPalette provides oled) {
-                Box(Modifier.width(280.dp).fillMaxHeight().background(Color.Black).navigationBarsPadding()) {
-                    Sidebar(model, open = true) { key ->
-                        when (key) {
-                            "home" -> model.goHome()
-                            "settings" -> model.go(Screen.Settings)
-                            "calendar" -> model.go(Screen.Calendar)
-                            else -> {
-                                // Anderer Ordner: das offene Lesefenster schließt, die Liste wechselt.
-                                if (model.screen is Screen.Reader) model.back()
-                                model.openMailbox(key)
+    var accountSheet by remember { mutableStateOf(false) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Column(Modifier.fillMaxSize()) {
+        ListBar(model, onMenu = { accountSheet = true }, onFolders = { model.toggleSide() }, wide = true)
+        androidx.compose.foundation.layout.BoxWithConstraints(
+            Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.statusBars),
+        ) {
+            val total = maxWidth
+            Row(Modifier.fillMaxSize()) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = model.sideOpen,
+                    enter = androidx.compose.animation.expandHorizontally(androidx.compose.animation.core.tween(Motion.MS)) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(Motion.MS)),
+                    exit = androidx.compose.animation.shrinkHorizontally(androidx.compose.animation.core.tween(Motion.MS)) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(Motion.MS)),
+                ) {
+                    val fs = model.settings?.fontScale ?: FontScale.MEDIUM
+                    val oled = remember(fs) { Palette.from(Core.e.theme(true), fs).let { it.copy(page = Color.Black, background = Color.Black, list = Color.Black) } }
+                    androidx.compose.runtime.CompositionLocalProvider(LocalPalette provides oled) {
+                        Box(Modifier.width(270.dp).fillMaxHeight().background(Color.Black).navigationBarsPadding()) {
+                            Sidebar(model, open = true, fixed = true) { key ->
+                                when (key) {
+                                    "home" -> model.goHome()
+                                    "settings" -> model.go(Screen.Settings)
+                                    "calendar" -> model.go(Screen.Calendar)
+                                    else -> {
+                                        // Anderer Ordner: das offene Lesefenster schließt, die Liste wechselt.
+                                        if (model.screen is Screen.Reader) model.back()
+                                        model.openMailbox(key)
+                                    }
+                                }
                             }
+                        }
+                    }
+                }
+                // Liste so breit, wie zuletzt gezogen; die Mail bekommt mindestens 340 dp.
+                val side = if (model.sideOpen) 270.dp else 0.dp
+                val maxList = (total - side - 340.dp).coerceAtLeast(300.dp)
+                val listWidth = model.listWidth.dp.coerceIn(300.dp, maxList)
+                Box(
+                    Modifier.width(listWidth).fillMaxHeight()
+                        .clip(RoundedCornerShape(topStart = p.tileRadius, topEnd = p.tileRadius)).background(p.list),
+                ) {
+                    MailListScreen(model, fixedSidebar = true)
+                }
+                // Griff zum Verschieben der Trennung.
+                Box(
+                    Modifier.width(12.dp).fillMaxHeight().background(Color.Black)
+                        .draggable(
+                            androidx.compose.foundation.gestures.rememberDraggableState { delta ->
+                                model.listWidth = (model.listWidth + with(density) { delta.toDp().value }).coerceIn(300f, maxList.value)
+                            },
+                            androidx.compose.foundation.gestures.Orientation.Horizontal,
+                            onDragStopped = { model.saveListWidth() },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.width(4.dp).height(40.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.25f)))
+                }
+                Box(
+                    Modifier.weight(1f).fillMaxHeight()
+                        .clip(RoundedCornerShape(topStart = p.tileRadius, topEnd = p.tileRadius)).background(p.background),
+                ) {
+                    if (readerId != null) {
+                        androidx.compose.runtime.key(readerId) { ReaderScreen(model, readerId) }
+                    } else {
+                        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            Mail42Mark(44.dp)
+                            T("Keine Mail ausgewählt", size = 15f, color = p.text3, modifier = Modifier.padding(top = 12.dp))
                         }
                     }
                 }
             }
         }
-        Box(Modifier.width(if (model.sideFixed) 400.dp else 380.dp).fillMaxHeight()) {
-            MailListScreen(model, fixedSidebar = model.sideFixed)
-        }
-        Box(Modifier.width(1.dp).fillMaxHeight().background(p.separator))
-        Box(Modifier.weight(1f).fillMaxHeight().background(p.background)) {
-            if (readerId != null) {
-                androidx.compose.runtime.key(readerId) { ReaderScreen(model, readerId) }
-            } else {
-                Column(Modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Mail42Mark(44.dp)
-                    T("Keine Mail ausgewählt", size = 15f, color = p.text3, modifier = Modifier.padding(top = 12.dp))
-                }
-            }
-        }
+    }
+    AccountSheet(model, accountSheet, onClose = { accountSheet = false })
     }
 }

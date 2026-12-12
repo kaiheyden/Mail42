@@ -30,6 +30,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.focus.onFocusEvent
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Check
@@ -186,6 +189,7 @@ private val presets = listOf("7" to "7 Tage", "30" to "30 Tage", "90" to "3 Mona
  * bestätigen (Löschen, Einsortieren mit Ordnerwahl, Archiv, Nichts tun), einzelne Mails abwählbar.
  * Es passiert nichts ohne Bestätigung; danach lässt sich alles zurücknehmen.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun CleanupScreen(model: AppModel, from: Long, to: Long) {
     val p = P
@@ -268,7 +272,10 @@ fun CleanupScreen(model: AppModel, from: Long, to: Long) {
     // Zurück: aus den Vorschlägen erst zurück zum Zeitraum, dann aus dem Aufräumen heraus.
     BackHandler(plan != null && !loading) { plan = null; error = null }
 
-    Column(Modifier.fillMaxSize().background(p.background)) {
+    // Kai, 12.12.2026: Die Tastatur deckte das Freitextfeld zu. Jetzt schrumpft die Seite über der Tastatur,
+    // und das Feld rollt beim Antippen in Sicht.
+    val wishView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    Column(Modifier.fillMaxSize().background(p.background).imePadding()) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { if (plan != null && !loading) { plan = null; error = null } else model.back() }) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Zurück", tint = p.text)
@@ -296,7 +303,7 @@ fun CleanupScreen(model: AppModel, from: Long, to: Long) {
                     OnlyTo(model)
                     T("Eigener Wunsch (freiwillig)", size = 13f, color = p.text2, weight = FontWeight.Medium, modifier = Modifier.padding(top = 20.dp, bottom = 6.dp))
                     Box(
-                        Modifier.fillMaxWidth().heightIn(min = 96.dp).clip(RoundedCornerShape(12.dp)).background(p.surface)
+                        Modifier.fillMaxWidth().bringIntoViewRequester(wishView).heightIn(min = 96.dp).clip(RoundedCornerShape(12.dp)).background(p.surface)
                             .border(1.dp, p.separator, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
                     ) {
                         if (wish.isEmpty()) T("z. B. „Rechnungen in den Ordner Buchhaltung, Newsletter von Zalando löschen, alles von der Telekom archivieren“",
@@ -305,7 +312,9 @@ fun CleanupScreen(model: AppModel, from: Long, to: Long) {
                             wish, { wish = it.take(1500) },
                             textStyle = androidx.compose.ui.text.TextStyle(color = p.text, fontSize = 15.sp),
                             cursorBrush = androidx.compose.ui.graphics.SolidColor(p.brand),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().onFocusEvent { f ->
+                                if (f.isFocused) scope.launch { kotlinx.coroutines.delay(350); wishView.bringIntoView() }
+                            },
                         )
                     }
                     T("Big Thought richtet sich danach und zeigt dir vorher alles zum Prüfen. Neue Ordner legt es erst an, wenn du zustimmst.",

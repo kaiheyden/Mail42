@@ -64,6 +64,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.klug.mail42.core.Account
@@ -869,13 +871,25 @@ private fun McpSetupRows(model: AppModel) {
 
 @Composable
 private fun Labeled(label: String, value: String, type: KeyboardType = KeyboardType.Text, secret: Boolean = false, onChange: (String) -> Unit) {
+    // Kai, 12.12.2026: Passwörter und Schlüssel lassen sich wie überall mit dem Auge sichtbar machen.
+    var visible by remember { mutableStateOf(false) }
     OutlinedTextField(
+        trailingIcon = if (secret) {
+            {
+                androidx.compose.material3.IconButton(onClick = { visible = !visible }) {
+                    androidx.compose.material3.Icon(
+                        if (visible) androidx.compose.material.icons.Icons.Outlined.VisibilityOff else androidx.compose.material.icons.Icons.Outlined.Visibility,
+                        if (visible) "Verbergen" else "Anzeigen", tint = P.text2,
+                    )
+                }
+            }
+        } else null,
         value = value,
         onValueChange = onChange,
         label = { T(label, size = 13f, color = P.text3) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = type),
-        visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        visualTransformation = if (secret && !visible) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
         textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Fonts.ui, fontSize = 15.sp, color = P.text),
         colors = fieldColors(),

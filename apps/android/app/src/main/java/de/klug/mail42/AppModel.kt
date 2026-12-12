@@ -130,12 +130,13 @@ class AppModel : ViewModel() {
                 ListFilter.IMPORTANT -> r.important
             }
             }
-            // Nur „Fokus“ teilt in Wichtig / Datum / Newsletter. „Alle“, „Ungelesen“ und „Wichtig“
-            // zeigen jede Mail schlicht nach Datum (Heute, Gestern, Diese Woche, Früher), wie auf dem Mac.
-            val sorted = if (list.none { it.section in focusSections }) list
+            // „Fokus“ und „Sonstige“ behalten die Bereiche des Kerns („Wichtig“ mit den markierten Mails oben,
+            // wie am iPhone, Kai 12.12.2026). „Alle“, „Ungelesen“ und „Wichtig“ zeigen jede Mail schlicht nach Datum.
+            val tabs = f == ListFilter.ALL || f == ListFilter.OTHER
+            val sorted = if (tabs || list.none { it.section in focusSections }) list
             else list.sortedByDescending { it.timestamp }.map { it.copy(section = if (it.pinned) it.section else dateGroup(it.timestamp)) }
-            // Nach Wochen (Kai): leise Überschriften, ältere Wochen lassen sich einklappen.
-            val weekly = if (weekGroups && mailboxKey != "smart:snoozed")
+            // Nach Wochen (Kai): leise Überschriften, ältere Wochen lassen sich einklappen. Nicht in Fokus/Sonstige.
+            val weekly = if (weekGroups && !(tabs && list.any { it.section in focusSections }) && mailboxKey != "smart:snoozed")
                 sorted.sortedByDescending { it.timestamp }.map { if (it.pinned) it else it.copy(section = weekSection(it.timestamp)) }
             else sorted
             // Angeheftete Mails bleiben oben, in jeder Ansicht (der Kern sortiert sie schon nach vorn).

@@ -3771,13 +3771,28 @@ impl MailEngine {
     /// Trägt den Termin, nach dem die Mail fragt, so in den Kalender ein, wie Mail42 ihn erkannt hat.
     /// Gibt die Frage in ihrem neuen Zustand zurück („Im Kalender eingetragen“).
     pub fn enter_event_hint(&self, message_id: i64) -> Result<EventHint> {
+        self.enter_event_hint_in(message_id, 0)
+    }
+
+    /// Kalender, die die Terminfrage zur Wahl stellt (sichtbar, beschreibbar, Standard zuerst). Bei mehr als
+    /// einem fragt die App bei „Ja, eintragen“, wohin (Kai, 12.12.2026).
+    pub fn event_target_calendars(&self) -> Result<Vec<CalendarInfo>> {
+        crate::calendar::writable_calendars(&self.store())
+    }
+
+    /// Wie `enter_event_hint`, aber in diesen Kalender (0 = Standardkalender).
+    pub fn enter_event_hint_in(&self, message_id: i64, calendar_id: i64) -> Result<EventHint> {
         let hint = self.message(message_id, false)?.event_hint.ok_or_else(|| {
             Mail42Error::NotFound("In dieser Mail steht kein Termin mehr zum Eintragen.".into())
         })?;
         if hint.entered {
             return Ok(hint);
         }
-        let event_id = self.save_event(hint.draft)?;
+        let mut draft = hint.draft;
+        if calendar_id != 0 {
+            draft.calendar_id = calendar_id;
+        }
+        let event_id = self.save_event(draft)?;
         crate::calendar::set_hint_state(&self.store(), message_id, "entered", event_id)?;
         self.message(message_id, false)?
             .event_hint
@@ -6598,7 +6613,23 @@ pub(crate) mod tests {
         );
         assert_eq!(hint.draft.title, "Wartungstermin Alarmanlage");
 
-        let done = e.enter_event_hint(id).unwrap();
+        // Kai, 12.12.2026: mehrere Kalender -> die App fragt, wohin. Link-Abos und ausgeblendete fehlen.
+        let second = {
+            let s = e.store();
+            s.conn.execute("INSERT INTO calendars (source_id, name, color) VALUES (0, 'Zweiter', '#22AA55')", []).unwrap();
+            let second = s.conn.last_insert_rowid();
+            s.conn.execute("INSERT INTO dav_sources (name, url) VALUES ('Ferien', 'ics:https://example.org/f.ics')", []).unwrap();
+            let sub = s.conn.last_insert_rowid();
+            s.conn.execute("INSERT INTO calendars (source_id, name, color) VALUES (?1, 'Ferien', '#999999')", [sub]).unwrap();
+            s.conn.execute("INSERT INTO calendars (source_id, name, color, visible) VALUES (0, 'Versteckt', '#000000', 0)", []).unwrap();
+            second
+        };
+        let targets = e.event_target_calendars().unwrap();
+        assert!(targets[0].is_default);
+        let names: Vec<&str> = targets.iter().map(|c| c.name.as_str()).collect();
+        assert!(names.contains(&"Zweiter") && !names.contains(&"Ferien") && !names.contains(&"Versteckt"));
+        let done = e.enter_event_hint_in(id, second).unwrap();
+        assert_eq!(e.edit_event(done.event_id).unwrap().calendar_id, second);
         assert!(done.entered && done.event_id != 0);
         assert_eq!(done.when_label, hint.when_label);
         assert_eq!(

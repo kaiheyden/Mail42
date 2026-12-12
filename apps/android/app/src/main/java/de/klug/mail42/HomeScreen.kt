@@ -163,6 +163,8 @@ fun HomeScreen(model: AppModel) {
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(),
         ) {
             if (home == null) return@Column
+            // Kai: der Hinweis zum Mail-Index steht oben auf der Startseite, nicht über der Mailliste.
+            model.indexInfo?.let { T(it, size = 12f, color = p.text3, modifier = Modifier.padding(top = 8.dp)) }
             Spacer(Modifier.height(10.dp))
             T(home.dateLabel, size = 13f, color = p.text2)
             // Ohne große Begrüßung (Kai): nur Datum und die kurze Lage, damit die Seite ruhig bleibt.

@@ -1476,13 +1476,15 @@ impl MailEngine {
                 row
             })
             .collect();
-        // Mit KI-Sortierung steht im Eingang oben, was dich braucht. Sonst nach Datum.
+        // Mit KI-Sortierung steht im Eingang oben, was dich braucht. Sonst nach Datum. Kai 12.12.2026: Der
+        // Fokus-Posteingang (Fokus/Sonstige, „Wichtig“ oben) geht vor; mit eingeschalteter KI verschwanden
+        // auf Android sonst die Reiter. „Braucht dich“ zählt dort ohnehin zu „Wichtig“.
         let inbox_like = mailbox_key == "all-inboxes"
             || mailbox_key.starts_with("account:")
             || rows
                 .first()
                 .is_some_and(|m| mailbox_key.starts_with("folder:") && m.role == FolderRole::Inbox);
-        if ai_sorting && inbox_like && search.is_none() {
+        if ai_sorting && !focus && inbox_like && search.is_none() {
             for row in &mut out {
                 row.section = if needs_you.contains(&row.id) {
                     "Braucht dich".into()

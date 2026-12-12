@@ -435,6 +435,8 @@ private struct FolderDrawer: View {
     @State private var drill: Int64?
     @State private var query = ""
     @State private var agenda: [AgendaDay] = []
+    /// „KONTEN“ eingeklappt (Kai 12.12.2026, wie Android 0.1.200), gemerkt in `sidebar_accounts_closed`.
+    @State private var accountsClosed = AppCore.engine?.uiState(key: "sidebar_accounts_closed") == "1"
 
     /// Kai 07.12.2026: fest steht nur „Alle Eingänge“, darunter die Favoriten (Stern in den Ordnerlisten).
     private let dim = Color(hex: "#8A8A90")
@@ -522,9 +524,26 @@ private struct FolderDrawer: View {
                     close(); model.openOutbox()
                 }
                 if !accounts.isEmpty {
-                    Caps("Konten", color: Color(hex: "#77777D")).padding(.leading, 12).padding(.top, 20).padding(.bottom, 6)
+                    Button {
+                        withAnimation(Motion.spec) { accountsClosed.toggle() }
+                        let v = accountsClosed ? "1" : "0"
+                        Task { await AppCore.quiet("Seitenleiste") { try $0.setUiState(key: "sidebar_accounts_closed", value: v) } }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Caps("Konten", color: Color(hex: "#77777D"))
+                            Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundColor(Color(hex: "#77777D"))
+                                .rotationEffect(.degrees(accountsClosed ? -90 : 0))
+                            Spacer()
+                        }
+                        .padding(.leading, 12).padding(.top, 20).padding(.bottom, 6)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(FullTap())
+                    .accessibilityLabel(accountsClosed ? "Konten aufklappen" : "Konten einklappen")
                 }
-                ForEach(accounts, id: \.accountId) { section in accountRow(section, p: p) }
+                if !accountsClosed {
+                    ForEach(accounts, id: \.accountId) { section in accountRow(section, p: p) }
+                }
                 if !moreItems.isEmpty {
                     placeRow("Mehr …", count: 0, dim: true, chevron: true, p: p) { withAnimation(Motion.spec) { drill = -1 } }
                         .padding(.top, 10)
@@ -648,24 +667,48 @@ private struct FolderDrawer: View {
                     .padding(.horizontal, 12).padding(.vertical, 4)
             }
             ForEach(agenda, id: \.dateKey) { day in
-                Text(day.title).font(Fonts.ui(12.5, .medium))
-                    .foregroundColor(day.title == "Heute" ? Color(hex: "#FF9A3C") : Color(hex: "#A9A9AF"))
-                    .padding(.leading, 12).padding(.top, 10).padding(.bottom, 2)
-                ForEach(day.events, id: \.id) { ev in
-                    HStack(spacing: 0) {
-                        RoundedRectangle(cornerRadius: 2).fill(Color(hex: ev.color)).frame(width: 3, height: 16)
-                        Text(ev.allDay ? "ganztägig" : String(ev.timeLabel.split(separator: "–").first ?? "").trimmingCharacters(in: .whitespaces))
-                            .font(Fonts.ui(13, exact: true)).foregroundColor(dim).lineLimit(1)
-                            .frame(width: 66, alignment: .leading).padding(.leading, 8)
-                        Text(ev.title.isEmpty ? "(Ohne Titel)" : ev.title).font(Fonts.ui(14)).foregroundColor(Color(hex: "#D8D8DC")).lineLimit(1)
-                        Spacer(minLength: 0)
+                // Kopf: „● Heute 12. Dezember“ (orange), „Morgen 13. Dezember“, sonst der volle Tag.
+                let today = day.title == "Heute"
+                HStack(spacing: 6) {
+                    if today { Circle().fill(Color(hex: "#FF9A3C")).frame(width: 6, height: 6) }
+                    Text(day.title).font(Fonts.ui(15, .semibold))
+                        .foregroundColor(today ? Color(hex: "#FF9A3C") : Color(hex: "#D8D8DC"))
+                    if today || day.title == "Morgen" {
+                        Text(Self.dayLabel(day.dateKey)).font(Fonts.ui(13)).foregroundColor(dim)
                     }
-                    .padding(.horizontal, 12).frame(height: 34)
+                }
+                .padding(.leading, 12).padding(.top, 16).padding(.bottom, 6)
+                ForEach(day.events, id: \.id) { ev in
+                    // Dunkle Karte mit Farbstreifen links, Zeit klein oben, Titel bis 3 Zeilen, Ort.
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(ev.allDay ? "ganztägig" : ev.timeLabel).font(Fonts.ui(12.5, exact: true)).foregroundColor(dim).lineLimit(1)
+                        Text(ev.title.isEmpty ? "(Ohne Titel)" : ev.title).font(Fonts.ui(15, .medium))
+                            .foregroundColor(Color(hex: "#F0F0F2")).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                        if !ev.location.isEmpty {
+                            Text(ev.location).font(Fonts.ui(13)).foregroundColor(dim).lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 14).padding(.trailing, 12).padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: "#141417")))
+                    .overlay(alignment: .leading) {
+                        Rectangle().fill(Color(hex: ev.color)).frame(width: 3)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .padding(.horizontal, 8).padding(.bottom, 8)
                     .contentShape(Rectangle())
                     .onTapGesture { close(); model.openEvent(ev) }
                 }
             }
         }
+    }
+
+    /// „2026-12-12“ → „12. Dezember“.
+    private static func dayLabel(_ key: String) -> String {
+        let parts = key.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return "" }
+        let months = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
+        return "\(parts[2]). \(months[max(0, min(11, parts[1] - 1))])"
     }
 
     private func pick(_ key: String) {
@@ -821,3 +864,4 @@ struct WeekHeader: View {
         .accessibilityAddTraits(.isButton)
     }
 }
+

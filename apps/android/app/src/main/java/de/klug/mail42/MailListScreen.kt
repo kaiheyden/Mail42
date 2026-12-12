@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -1067,7 +1068,29 @@ fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
             var waiting by remember { mutableStateOf(0) }
             LaunchedEffect(open, model.outboxVersion) { waiting = Core.call { it.outbox().size }.getOrDefault(0) }
             PlaceRow("Postausgang", waiting.toUInt(), accent = true) { onPick("outbox") }
-            if (accounts.isNotEmpty()) Caps("Konten", modifier = Modifier.padding(start = 12.dp, top = 20.dp, bottom = 6.dp), color = Color(0xFF77777D))
+            // Kai 12.12.2026: „Konten“ lässt sich einklappen (gemerkt); eingeklappt bleibt nur die Überschrift mit der Summe.
+            val closed = model.accountsClosed
+            if (accounts.isNotEmpty()) {
+                val turn by androidx.compose.animation.core.animateFloatAsState(if (closed) -90f else 0f, label = "konten")
+                Row(
+                    Modifier.padding(top = 14.dp).fillMaxWidth().height(36.dp).clip(RoundedCornerShape(8.dp))
+                        .clickable { model.toggleAccountsClosed() }.padding(start = 12.dp, end = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Caps("Konten", color = Color(0xFF77777D))
+                    T("⌄", size = 15f, color = Color(0xFF77777D), modifier = Modifier.padding(start = 6.dp, bottom = 4.dp).graphicsLayer { rotationZ = turn })
+                    Spacer(Modifier.weight(1f))
+                    if (closed) {
+                        val sum = accounts.sumOf { s -> (s.items.firstOrNull { it.icon == SidebarIcon.INBOX } ?: s.items.firstOrNull())?.unread?.toInt() ?: 0 }
+                        T(if (sum > 0) "${accounts.size} · $sum neu" else "${accounts.size}", size = 12.5f, color = Color(0xFF8A8A90))
+                    }
+                }
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !closed,
+                enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut(),
+            ) { Column {
             for (section in accounts) {
                 val inbox = section.items.firstOrNull { it.icon == SidebarIcon.INBOX } ?: section.items.firstOrNull()
                 val inside = section.items.any { it.key == model.mailboxKey }
@@ -1089,6 +1112,7 @@ fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
                     }
                 }
             }
+            } }
             if (moreItems(model, places).isNotEmpty()) {
                 PlaceRow("Mehr …", 0u, dim = true, chevron = true, modifier = Modifier.padding(top = 10.dp)) { drill = -1L }
             }
@@ -1107,35 +1131,48 @@ fun Sidebar(model: AppModel, open: Boolean = true, onPick: (String) -> Unit) {
     }
 }
 
-/** Termine der nächsten 7 Tage untereinander; Tage ohne Termin fallen weg. Tippen öffnet den Termin. */
+/**
+ * Termine der nächsten 7 Tage untereinander; Tage ohne Termin fallen weg. Kai 12.12.2026: schöner, wie am Mac:
+ * pro Tag eine ruhige Überschrift (Heute orange, mit Datum), jeder Termin als dunkle Karte mit Farbstreifen,
+ * Uhrzeit klein oben, Titel darf umbrechen, Ort darunter. Tippen öffnet den Termin.
+ */
 @Composable
 private fun SidebarWeek(model: AppModel, open: Boolean, onPick: (String) -> Unit) {
     var days by remember { mutableStateOf<List<de.klug.mail42.core.AgendaDay>>(emptyList()) }
     LaunchedEffect(model.calendarVersion, open) {
         days = Core.call { it.calendarAgenda(7u) }.getOrDefault(emptyList()).filter { it.events.isNotEmpty() }
     }
-    Column(Modifier.padding(top = 18.dp)) {
+    Column(Modifier.padding(top = 20.dp)) {
+        Box(Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(1.dp).background(Color(0xFF1E1E22)))
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onPick("calendar") }.padding(horizontal = 12.dp, vertical = 6.dp),
+            Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onPick("calendar") }.padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Caps("Termine", color = Color(0xFF77777D), modifier = Modifier.weight(1f))
             T("Kalender ›", size = 12.5f, color = Color(0xFF8A8A90))
         }
-        if (days.isEmpty()) T("Keine Termine in den nächsten 7 Tagen", size = 13f, color = Color(0xFF77777D), modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+        if (days.isEmpty()) T("Keine Termine in den nächsten 7 Tagen", size = 13f, color = Color(0xFF77777D), modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
         for (d in days) {
-            T(d.title, size = 12.5f, weight = FontWeight.Medium, color = if (d.title == "Heute") Color(0xFFFF9A3C) else Color(0xFFA9A9AF),
-                modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 2.dp))
+            val today = d.title == "Heute"
+            val date = runCatching { java.time.LocalDate.parse(d.dateKey).format(java.time.format.DateTimeFormatter.ofPattern("d. MMMM", java.util.Locale.GERMAN)) }.getOrDefault("")
+            Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (today) Box(Modifier.padding(end = 7.dp).size(6.dp).clip(CircleShape).background(Color(0xFFFF9A3C)))
+                T(d.title, size = 13f, weight = FontWeight.SemiBold, color = if (today) Color(0xFFFF9A3C) else Color(0xFFC8C8CE))
+                if (date.isNotEmpty() && !d.title.contains('.')) T("  $date", size = 12.5f, color = Color(0xFF66666C))
+            }
             for (ev in d.events) {
                 Row(
-                    Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(8.dp))
-                        .clickable { onPick("calendar"); model.openEvent(ev) }.padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    Modifier.padding(start = 8.dp, end = 4.dp, bottom = 6.dp).fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+                        .clip(RoundedCornerShape(10.dp)).background(Color(0xFF141417))
+                        .clickable { onPick("calendar"); model.openEvent(ev) },
                 ) {
-                    Box(Modifier.width(3.dp).height(16.dp).clip(RoundedCornerShape(2.dp)).background(hex(ev.color)))
-                    T(if (ev.allDay) "ganztägig" else ev.timeLabel.substringBefore('–').trim(), size = 13f, exact = true, color = Color(0xFF8A8A90), maxLines = 1,
-                        modifier = Modifier.padding(start = 8.dp).width(62.dp))
-                    T(ev.title.ifEmpty { "(Ohne Titel)" }, size = 14f, color = Color(0xFFD8D8DC), maxLines = 1, modifier = Modifier.weight(1f))
+                    Box(Modifier.width(3.dp).fillMaxHeight().background(hex(ev.color)))
+                    Column(Modifier.weight(1f).padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 9.dp)) {
+                        T(if (ev.allDay) "Ganztägig" else ev.timeLabel, size = 11.5f, exact = true, color = Color(0xFF8A8A90), maxLines = 1)
+                        T(ev.title.ifEmpty { "(Ohne Titel)" }, size = 14f, weight = FontWeight.Medium, color = Color(0xFFE6E6EA), maxLines = 3,
+                            modifier = Modifier.padding(top = 2.dp))
+                        if (ev.location.isNotBlank()) T(ev.location, size = 12f, color = Color(0xFF77777D), maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+                    }
                 }
             }
         }

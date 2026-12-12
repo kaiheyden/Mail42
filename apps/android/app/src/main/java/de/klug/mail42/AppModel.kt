@@ -170,6 +170,16 @@ class AppModel : ViewModel() {
     var weekGroups by mutableStateOf(true)
         private set
 
+    /** Kai 12.12.2026: „Konten“ in der Seitenleiste einklappbar, damit unten mehr Platz für die Termine bleibt. */
+    var accountsClosed by mutableStateOf(false)
+        private set
+
+    fun toggleAccountsClosed() {
+        accountsClosed = !accountsClosed
+        val v = if (accountsClosed) "1" else "0"
+        viewModelScope.launch { Core.quiet("Leiste") { it.setUiState("sidebar_accounts_closed", v) } }
+    }
+
     fun changeWeekGroups(on: Boolean) {
         weekGroups = on
         viewModelScope.launch { Core.quiet("Wochen") { it.setUiState("week_groups", if (on) "1" else "0") } }
@@ -250,6 +260,7 @@ class AppModel : ViewModel() {
                 chips = e.listChips()
                 aiTidy = runCatching { e.uiState("ai_tidy") }.getOrDefault("") != "0"
                 weekGroups = runCatching { e.uiState("week_groups") }.getOrDefault("") != "0"
+                accountsClosed = runCatching { e.uiState("sidebar_accounts_closed") }.getOrDefault("") == "1"
                 bugAddress = runCatching { e.uiState("bug_address") }.getOrDefault("")
                 aiList = runCatching { e.uiState("ai_list") }.getOrDefault("") != "0"
                 closedWeeks.addAll(runCatching { e.uiState("weeks_closed") }.getOrDefault("").split(',').filter { it.isNotBlank() })

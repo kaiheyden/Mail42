@@ -110,7 +110,7 @@ fun BigThoughtButton(model: AppModel, onBlack: Boolean = false, large: Boolean =
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OrangeOrb(Modifier.size(22.dp), moving)
-                T("Big Thought", size = 17f, color = Color(0xFF2A1406), weight = FontWeight.SemiBold, maxLines = 1, spacing = 0.3.sp,
+                T("Big Thought", size = 17f, color = P.text, weight = FontWeight.SemiBold, maxLines = 1, spacing = 0.3.sp,
                     modifier = Modifier.padding(start = 10.dp))
             }
             return

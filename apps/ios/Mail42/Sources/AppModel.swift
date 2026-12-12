@@ -71,7 +71,20 @@ struct Toast: Identifiable {
 }
 
 /// Filter über der Liste (wie Android): „Alle“ zeigt wirklich alles, „Fokus“ ohne Newsletter, „Sonstige“ nur diese.
-enum ListFilter { case everything, focus, other, toMe }
+enum ListFilter {
+    case everything, focus, other, toMe, unread, flagged, attachments
+    /// Filter aus dem Sortierknopf (Kai 12.12.2026): erscheinen als eigener Reiter mit ×.
+    var extra: Bool { [.toMe, .unread, .flagged, .attachments].contains(self) }
+    var title: String {
+        switch self {
+        case .unread: return "Ungelesen"
+        case .flagged: return "Markiert"
+        case .attachments: return "Mit Anhang"
+        case .toMe: return "An mich"
+        default: return "Fokus"
+        }
+    }
+}
 
 @MainActor
 final class AppModel: ObservableObject {
@@ -179,6 +192,9 @@ final class AppModel: ObservableObject {
             case .focus: return other == 0 || !r.bulk
             case .other: return r.bulk
             case .toMe: return r.toMe
+            case .unread: return r.unread
+            case .flagged: return r.flagged || r.pinned
+            case .attachments: return r.hasAttachments
             }
         }
         let focusSections: Set<String> = ["Wichtig", "Newsletter und Werbung", "Braucht dich", "Alles andere"]
@@ -196,6 +212,29 @@ final class AppModel: ObservableObject {
                 var c = r
                 if !r.pinned { c.section = Self.weekSection(r.timestamp) }
                 return c
+            }
+        }
+        // Sortieren über den Knopf neben der Lupe (Kai 12.12.2026, wie Mac/Android, UiState „sort“).
+        if sort != "newest" {
+            let plain: (String) -> String = { $0.replacingOccurrences(of: "^((re|aw|wg|fw|fwd)\\s*:\\s*)+", with: "", options: [.regularExpression, .caseInsensitive]) }
+            let de = Locale(identifier: "de_DE")
+            func less(_ a: String, _ b: String) -> Bool? {
+                let r = a.compare(b, options: [.caseInsensitive, .diacriticInsensitive], locale: de)
+                return r == .orderedSame ? nil : r == .orderedAscending
+            }
+            switch sort {
+            case "oldest":
+                sorted = list.sorted { $0.timestamp < $1.timestamp }.map { r in
+                    var c = r; if !r.pinned { c.section = Self.dateGroup(r.timestamp) }; return c
+                }
+            case "sender":
+                sorted = list.sorted { less($0.sender, $1.sender) ?? ($0.timestamp > $1.timestamp) }.map { r in
+                    var c = r; c.section = r.sender; return c
+                }
+            default:
+                sorted = list.sorted { less(plain($0.subject), plain($1.subject)) ?? ($0.timestamp > $1.timestamp) }.map { r in
+                    var c = r; c.section = ""; return c
+                }
             }
         }
         if !sorted.contains(where: \.pinned) { return sorted }
@@ -250,6 +289,14 @@ final class AppModel: ObservableObject {
     @Published private(set) var weekGroups = true { didSet { rowsCache = nil } }
     /// Eingeklappte Wochen (Schlüssel wie „2026-47“), gemerkt in UiState „weeks_closed“.
     @Published private(set) var closedWeeks: [String] = []
+
+    /// Sortierung der Liste: newest, oldest, sender, subject (UiState „sort“, wie Mac/Android).
+    @Published private(set) var sort = "newest" { didSet { rowsCache = nil } }
+
+    func changeSort(_ value: String) {
+        sort = value
+        Task { await AppCore.quiet("Sortierung") { try $0.setUiState(key: "sort", value: value) } }
+    }
 
     func changeWeekGroups(_ on: Bool) {
         weekGroups = on
@@ -371,6 +418,8 @@ final class AppModel: ObservableObject {
             chips = e.listChips()
             aiAuto = e.aiAuto()
             weekGroups = e.uiState(key: "week_groups") != "0"
+            let savedSort = e.uiState(key: "sort")
+            sort = savedSort.isEmpty ? "newest" : savedSort
             closedWeeks = e.uiState(key: "weeks_closed").split(separator: ",").map(String.init).filter { !$0.isEmpty }
             aiList = e.uiState(key: "ai_list") != "0"
             aiTidy = e.uiState(key: "ai_tidy") != "0"
@@ -730,6 +779,44 @@ final class AppModel: ObservableObject {
             try? await Task.sleep(nanoseconds: 250_000_000)
             if Task.isCancelled { return }
             await loadRows()
+            // Danach auch auf den Servern nach älteren Mails suchen, deren Text nicht auf dem Gerät liegt.
+            let trimmed = text.trimmingCharacters(in: .whitespaces)
+            guard trimmed.count >= 3 else { return }
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            if Task.isCancelled { return }
+            serverSearching = true
+            let n = (await AppCore.quiet("Serversuche") { try $0.searchServer(text: trimmed) }) ?? 0
+            serverSearching = false
+            if n > 0 && search == text { await loadRows() }
+        }
+    }
+
+    /// Läuft gerade die Suche auf dem Server (kleiner Hinweis unter der Suchzeile)?
+    @Published private(set) var serverSearching = false
+
+    /// Volltextsuche (Kai 12.12.2026): der Suchindex baut sich nach dem Abgleich in kleinen Schritten auf.
+    /// Solange viel fehlt, steht dezent „Mail-Index wird erstellt … N %“ über der Liste.
+    @Published private(set) var indexInfo: String?
+    private var indexing = false
+
+    func buildIndex() {
+        if indexing { return }
+        indexing = true
+        Task {
+            var shown = false
+            while true {
+                guard let st = await AppCore.quiet("Suchindex", { try $0.searchIndexStep(limit: 150) }) else { break }
+                let missing = Int64(st.total) - Int64(st.indexed)
+                if !shown && missing > 300 { shown = true }
+                if shown && st.total > 0 {
+                    let pct = min(99, max(0, Int(Double(st.indexed) * 100 / Double(st.total))))
+                    indexInfo = "Mail-Index wird erstellt … \(pct) %"
+                }
+                if st.done { break }
+                try? await Task.sleep(nanoseconds: 40_000_000)
+            }
+            indexInfo = nil
+            indexing = false
         }
     }
 
@@ -759,6 +846,7 @@ final class AppModel: ObservableObject {
                     if let r = await AppCore.quiet("Abgleich", { $0.syncAll() }), !told, let first = r.errors.first { show(first) }
                     restSyncing = false
                     await refreshNow()
+                    buildIndex()
                 }
             }
             switch result {

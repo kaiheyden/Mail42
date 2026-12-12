@@ -1,4 +1,4 @@
-// Kern-Stand: Android-Zweig bis c6c798f (Terminfrage fragt nach Kalender, Rückruf, „Nur Mails an“).
+// Kern-Stand: Android-Zweig bis 6d20149 (Volltextsuche, Serversuche, Sortieren/Filtern, Kalenderwahl).
 import Foundation
 import UIKit
 

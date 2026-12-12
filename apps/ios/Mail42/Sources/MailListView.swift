@@ -292,11 +292,18 @@ struct MailListView: View {
                     }
                     .buttonStyle(FullTap())
                     .accessibilityLabel("Suchen")
+                    sortMenu
                 }
             }
             .padding(.leading, 16).padding(.trailing, 6)
             .frame(height: 52)
+            if model.serverSearching && open {
+                T("Suche auch auf dem Server …", size: 12.5, color: p.text3).padding(.leading, 16).padding(.bottom, 6)
+            }
             tabs
+            if let info = model.indexInfo {
+                T(info, size: 12, color: p.text3).padding(.leading, 16).padding(.vertical, 4)
+            }
             if let hint = model.cleanupHint {
                 // Gelegentlicher Vorschlag als schmale Zeile über der Liste (wie Android).
                 HStack(spacing: 8) {
@@ -318,20 +325,52 @@ struct MailListView: View {
         }
     }
 
+    /// Kai 12.12.2026: kleiner Knopf neben der Lupe zum Sortieren und Filtern (wie Android/Mac).
+    private var sortMenu: some View {
+        let active = model.sort != "newest" || (model.chip == nil && model.filter.extra)
+        let sorts: [(String, String)] = [("newest", "Neueste zuerst"), ("oldest", "Älteste zuerst"), ("sender", "Nach Absender"), ("subject", "Nach Betreff")]
+        let shows: [(ListFilter, String)] = [(.focus, "Alle"), (.unread, "Ungelesen"), (.flagged, "Markiert"), (.attachments, "Mit Anhang")]
+            + (model.hasMine ? [(.toMe, "An mich")] : [])
+        return Menu {
+            Section("Sortieren") {
+                ForEach(sorts.indices, id: \.self) { i in
+                    let item = sorts[i]
+                    Button { model.changeSort(item.0) } label: {
+                        if model.sort == item.0 { Label(item.1, systemImage: "checkmark") } else { Text(item.1) }
+                    }
+                }
+            }
+            Section("Zeigen") {
+                ForEach(shows.indices, id: \.self) { i in
+                    let item = shows[i]
+                    let on = model.chip == nil && (model.filter == item.0 || (item.0 == .focus && !model.filter.extra))
+                    Button { model.chip = nil; model.filter = item.0 } label: {
+                        if on { Label(item.1, systemImage: "checkmark") } else { Text(item.1) }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium))
+                .foregroundColor(active ? Color(hex: "#58B4FF") : p.text3).frame(width: 40, height: 44).contentShape(Rectangle())
+        }
+        .accessibilityLabel("Sortieren und Filtern")
+    }
+
     /// Nur zwei Reiter wie in Outlook, unterstrichen statt Kästchen. Ohne Newsletter nur die feine Linie.
     private var tabs: some View {
         let other = model.otherCount
-        let focus = model.chip == nil && model.filter != .other && model.filter != .toMe
+        let extra = model.chip == nil && model.filter.extra
+        let focus = model.chip == nil && (model.filter == .focus || model.filter == .everything)
         return VStack(spacing: 0) {
-            if other > 0 || model.hasMine {
+            if other > 0 || extra {
                 HStack(alignment: .bottom, spacing: 0) {
                     tab("Fokus", on: focus) { model.chip = nil; model.filter = .focus }
                     if other > 0 {
                         tab("Sonstige (\(other))", on: model.chip == nil && model.filter == .other) { model.chip = nil; model.filter = .other }
                     }
-                    // Kai 12.12.2026: nur Mails an die eigenen Adressen (Familienpostfach).
-                    if model.hasMine {
-                        tab("An mich", on: model.chip == nil && model.filter == .toMe) { model.chip = nil; model.filter = .toMe }
+                    // Filter aus dem Sortierknopf (Kai 12.12.2026): eigener Reiter mit ×, ein Tipp nimmt ihn weg.
+                    if extra {
+                        tab("\(model.filter.title)  ×", on: true) { model.filter = .focus }
                     }
                     Spacer()
                 }

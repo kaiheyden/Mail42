@@ -191,7 +191,9 @@ impl MailEngine {
             important: false,
             bulk: false,
             thread_id: String::new(),
-            pinned: crate::team::is_pinned(&m.keywords),
+            // Kai 12.12.2026: In anderen Mailprogrammen angeheftete Mails tragen auf dem Server die Fahne
+            // (\\Flagged). Die stehen auf allen Geräten wie Angeheftetes oben, nicht nur Mail42s eigener Pin.
+            pinned: crate::team::is_pinned(&m.keywords) || m.flagged,
             work_state: crate::team::read(&m.keywords).0,
             handler: crate::team::read(&m.keywords).1,
             handled_by_me: false,
@@ -2025,6 +2027,7 @@ impl MailEngine {
     /// Mails anheften (bleiben oben in der Liste) oder wieder lösen. Liegt als Schlüsselwort
     /// am Server, damit es auf allen Geräten gilt.
     pub fn set_pinned(&self, message_ids: Vec<i64>, pinned: bool) -> Result<()> {
+        let mut unflag = vec![];
         let s = self.store();
         for id in message_ids {
             let row = s.message(id)?;
@@ -2041,6 +2044,14 @@ impl MailEngine {
             if s.account(row.account_id)?.kind == AccountKind::Imap {
                 s.queue_keyword(id, crate::team::PIN, pinned)?;
             }
+            // Lösen nimmt auch die Fahne weg, sonst bliebe die Mail oben (siehe `row`).
+            if !pinned && row.flagged {
+                unflag.push(id);
+            }
+        }
+        drop(s);
+        for id in unflag {
+            self.change_flags(id, None, Some(false))?;
         }
         Ok(())
     }
@@ -7060,6 +7071,7 @@ pub(crate) mod tests {
         // Hier geht es um die Liste nach Datum; der Fokus-Posteingang hat seinen eigenen Test.
         e.set_ui_state("focus".into(), "0".into()).unwrap();
         e.add_demo_account().unwrap();
+        unflag_demo(&e); // markierte Mails stünden sonst als angeheftet oben
         // Ohne KI: Gruppen nach Datum, neueste zuerst, jede Gruppe zusammenhängend.
         let rows = e.messages("all-inboxes".into(), None).unwrap();
         assert!(rows.iter().all(|r| !r.section.is_empty()));
@@ -7497,6 +7509,7 @@ pub(crate) mod tests {
     fn demo_account_fills_everything() {
         let (e, _d) = engine();
         e.add_demo_account().unwrap();
+        unflag_demo(&e); // markierte Mails stünden sonst als angeheftet oben
         e.add_demo_account().unwrap(); // nur einmal
         assert_eq!(e.accounts().unwrap().len(), 1);
 
@@ -7843,6 +7856,7 @@ pub(crate) mod tests {
     fn focus_inbox_puts_important_first_and_newsletters_apart() {
         let (e, _dir) = engine();
         e.add_demo_account().unwrap();
+        unflag_demo(&e); // markierte Mails stünden sonst als angeheftet oben
         let rows = e.messages("all-inboxes".into(), None).unwrap();
         let bulk: Vec<_> = rows.iter().filter(|r| r.bulk).collect();
         assert!(!bulk.is_empty(), "das Demo-Postfach hat einen Newsletter");
@@ -8178,10 +8192,40 @@ pub(crate) mod tests {
         assert!(said.text.contains("Ja das passt am montag."));
     }
 
+    /// Nimmt allen Demo-Mails die Fahne, damit Tests die reine Reihenfolge prüfen können.
+    fn unflag_demo(e: &MailEngine) {
+        let ids: Vec<i64> = e
+            .messages("all-inboxes".into(), None)
+            .unwrap()
+            .iter()
+            .filter(|r| r.flagged)
+            .map(|r| r.id)
+            .collect();
+        e.set_flagged_many(ids, false).unwrap();
+    }
+
+    #[test]
+    fn flagged_mails_from_other_programs_count_as_pinned() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        unflag_demo(&e);
+        let last = e.messages("all-inboxes".into(), None).unwrap().last().unwrap().id;
+        e.set_flagged(last, true).unwrap();
+        let rows = e.messages("all-inboxes".into(), None).unwrap();
+        assert_eq!(rows[0].id, last);
+        assert!(rows[0].pinned);
+        assert_eq!(rows[0].section, "Angeheftet");
+        // Lösen nimmt die Fahne mit weg.
+        e.set_pinned(vec![last], false).unwrap();
+        let rows = e.messages("all-inboxes".into(), None).unwrap();
+        assert!(rows.iter().all(|r| !r.pinned && !r.flagged));
+    }
+
     #[test]
     fn pinned_mails_stay_on_top() {
         let (e, _dir) = engine();
         e.add_demo_account().unwrap();
+        unflag_demo(&e); // markierte Mails stünden sonst als angeheftet oben
         let inbox = e.messages("all-inboxes".into(), None).unwrap();
         let last = inbox.last().unwrap().id;
         e.set_pinned(vec![last], true).unwrap();

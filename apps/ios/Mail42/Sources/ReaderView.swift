@@ -540,7 +540,7 @@ private struct ReplyOptionsView: View {
         if busy { return }
         busy = true
         Task {
-            do { options = try await AppCore.run { try $0.aiReplyOptions(messageId: id) } } catch { model.show(error.text) }
+            do { options = try await AppCore.run { try $0.aiReplyOptions(messageId: id) } } catch { Log.write("Antwortbausteine: \(error.text)") } // still, wie Android
             busy = false
         }
     }

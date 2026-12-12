@@ -14,6 +14,8 @@ use crate::store::{MessageFilter, MsgRow};
 
 /// Mehr Mails schaut sich die KI in einem Durchgang nicht an (Kosten und Wartezeit).
 const MAX_MAILS: usize = 300;
+/// Mit eigenem Wunsch sieht die KI mehr an (Kai 12.12.2026: ältere Arztbefunde wurden nicht gefunden).
+const MAX_MAILS_WISH: usize = 1000;
 /// So viele Mails gehen in einer Anfrage an die KI.
 const BATCH: usize = 100;
 const LAST_SETTING: &str = "cleanup_last";
@@ -158,6 +160,9 @@ pub(crate) fn listing(mails: &[MsgRow], folders: &[String]) -> String {
         if m.has_attachments {
             marks.push("Anhang");
         }
+        if m.flagged || crate::team::is_pinned(&m.keywords) {
+            marks.push("markiert");
+        }
         out.push_str(&format!(
             "{} | {} <{}> | {} | {} | {} | {}\n",
             i + 1,
@@ -297,9 +302,10 @@ impl MailEngine {
             SYSTEM.to_string()
         } else {
             format!(
-                "{SYSTEM}\n\nDer Nutzer selbst wünscht sich dazu: „{wish}“. Richte die Gruppen und Aktionen nach diesem Wunsch, soweit die Mails dazu passen; was nicht dazu passt, darfst du wie oben vorschlagen oder weglassen. Wünscht er neue Ordner, nimm dafür \"neuer_ordner\". Auch mit diesem Wunsch gilt: nur diese Aktionen, Rechnungen nie löschen."
+                "{SYSTEM}\n\nDer Nutzer selbst wünscht sich dazu: „{wish}“. Richte die Gruppen und Aktionen nach diesem Wunsch und nimm alle Mails, die inhaltlich dazu passen, auch persönliche, markierte und ältere (der Wunsch geht hier der Vorsicht oben vor; löschen nur, wenn der Wunsch es ausdrücklich verlangt). Achte auf Absender und Betreff, nicht nur auf den Text; was nicht dazu passt, darfst du wie oben vorschlagen oder weglassen. Wünscht er neue Ordner, nimm dafür \"neuer_ordner\". Auch mit diesem Wunsch gilt: nur diese Aktionen, Rechnungen nie löschen."
             )
         };
+        let has_wish = !wish.is_empty();
         let ai = self.ai_setup();
         let (lo, hi) = if from <= to { (from, to) } else { (to, from) };
         // Alles einsammeln, ohne den Speicher während der Fragen an die KI festzuhalten.
@@ -319,10 +325,11 @@ impl MailEngine {
                     .list(&MessageFilter::AccountInbox(account.id), None, 5000)?
                     .into_iter()
                     .filter(|m| {
+                        // Ohne Wunsch bleiben markierte und angeheftete Mails unberührt. Nennt der Nutzer selbst,
+                        // was er will (z. B. „gesundheitsrelevante Mails“), gehören sie dazu; vorher kommt die Vorschau.
                         m.date >= lo
                             && m.date <= hi
-                            && !m.flagged
-                            && !crate::team::is_pinned(&m.keywords)
+                            && (has_wish || (!m.flagged && !crate::team::is_pinned(&m.keywords)))
                     })
                     .collect();
                 list.sort_by_key(|m| std::cmp::Reverse(m.date));
@@ -363,7 +370,7 @@ impl MailEngine {
             )));
         }
         // Gerecht kürzen: das Neueste zuerst, insgesamt höchstens MAX_MAILS.
-        let mut left = MAX_MAILS;
+        let mut left = if has_wish { MAX_MAILS_WISH } else { MAX_MAILS };
         for p in parts.iter_mut() {
             p.mails.truncate(left);
             left -= p.mails.len();

@@ -150,7 +150,7 @@ struct CleanupView: View {
             T(shown.note.isEmpty ? "Big Thought hat \(shown.checked) Mails angesehen und nichts gefunden, das weg kann. Der Eingang ist in diesem Zeitraum aufgeräumt." : shown.note,
               size: 15).padding(.top, 8)
         } else {
-            T("\(shown.checked) Mails angesehen, \(shown.kept) bleiben liegen. Ändere, was nicht passt. Von: \(shown.source).", size: 13, color: p.text2)
+            T("\(shown.checked) Mails angesehen, \(shown.kept) bleiben liegen. Jede Karte ist eine Gruppe: Die Zahl sagt, wie viele Mails dazugehören, „Mails zeigen“ listet sie. Ändere, was nicht passt. Von: \(shown.source).", size: 13, color: p.text2)
             if !shown.note.isEmpty { T(shown.note, size: 12.5, color: p.text3).padding(.top, 4) }
             VStack(spacing: 10) {
                 ForEach(shown.groups, id: \.key) { g in groupCard(g) }
@@ -169,7 +169,7 @@ struct CleanupView: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 T(g.title, size: 15.5, color: now == .keep ? p.text3 : p.text, weight: .semibold, lines: 1)
-                T(left == 1 ? "1 Mail" : "\(left) Mails", size: 13, color: p.text2)
+                T(left == 1 ? "1 Mail" : "\(left) Mails", size: 13, color: now == .delete ? p.danger : p.text2, weight: .semibold)
             }
             T(g.accountName, size: 12, color: p.text3, lines: 1)
             if !g.reason.isEmpty { T(g.reason, size: 13.5, color: p.text2).padding(.top, 4) }
@@ -279,7 +279,7 @@ struct CleanupView: View {
                 else if list.isEmpty { app.back() }
                 else { app.applyCleanup(list) }
             } label: {
-                Text(plan == nil ? "Vorschläge holen" : (list.isEmpty ? "Schließen" : "Aufräumen"))
+                Text(plan == nil ? "Vorschläge holen" : (list.isEmpty ? "Schließen" : applyLabel(deleteCount, fileCount)))
                     .font(Fonts.ui(15.5, .semibold)).foregroundColor(active ? .white : p.text)
                     .frame(maxWidth: .infinity).frame(height: 50)
                     .background(RoundedRectangle(cornerRadius: 14).fill(active ? glut : p.surface))
@@ -287,6 +287,12 @@ struct CleanupView: View {
         }
         .padding(16)
         .background(p.background)
+    }
+
+    /// Kai 12.12.2026 (wie Android 22e0595): auf dem Knopf steht genau, was passiert.
+    private func applyLabel(_ deleteCount: Int, _ fileCount: Int) -> String {
+        let parts = [deleteCount > 0 ? "\(deleteCount) löschen" : "", fileCount > 0 ? "\(fileCount) einsortieren" : ""].filter { !$0.isEmpty }
+        return parts.isEmpty ? "Aufräumen" : parts.joined(separator: " · ")
     }
 
     // ---------------------------------------------------------------- Kern
@@ -317,5 +323,65 @@ struct CleanupView: View {
             self.error = error.text.isEmpty ? "Die KI hat nicht geantwortet." : error.text
         }
         loading = false
+    }
+}
+
+
+/// Der Funke von Big Thought (wie Android BigThoughtMark und Mac SparkMark): vierzackiger Stern mit Glut und
+/// kleinem Punkt oben rechts. Während Big Thought arbeitet, kreist der Punkt (Umlauf 1,4 s, kurzer Schweif).
+struct SparkMark: View {
+    var moving = true
+    var working = false
+    /// Grau, solange die KI aus ist (Kai 12.12.2026).
+    var off = false
+
+    var body: some View {
+        TimelineView(.animation(paused: !(moving || working) || !animationsEnabled)) { time in
+            Canvas { ctx, size in
+                let t = time.date.timeIntervalSinceReferenceDate
+                let breathe: Double = moving ? 0.775 + 0.225 * Foundation.sin(t * Double.pi / 2.2) : 0.85
+                let r0 = Double(min(size.width, size.height)) / 2
+                guard r0 > 0 else { return }
+                let hot = off ? Color(white: 0.55) : Color(hex: "#FF9A3C")
+                let inner = off ? Color(white: 0.7) : Color(hex: "#FFB25C")
+                let outer = off ? Color(white: 0.45) : Color(hex: "#E86F00")
+                let pulse = 0.9 + 0.12 * breathe
+                let c = CGPoint(x: Double(size.width) * 0.46, y: Double(size.height) * 0.54)
+                let r = r0 * 0.78 * pulse
+                let glowR = r * 1.5
+                if !off {
+                    ctx.fill(Path(ellipseIn: CGRect(x: Double(c.x) - glowR, y: Double(c.y) - glowR, width: glowR * 2, height: glowR * 2)),
+                             with: .radialGradient(Gradient(colors: [hot.opacity(0.30 * breathe), .clear]),
+                                                   center: c, startRadius: 0, endRadius: CGFloat(glowR)))
+                }
+                let w = r * 0.24 * 0.35
+                let cx = Double(c.x), cy = Double(c.y)
+                var star = Path()
+                star.move(to: CGPoint(x: cx, y: cy - r))
+                star.addQuadCurve(to: CGPoint(x: cx + r, y: cy), control: CGPoint(x: cx + w, y: cy - w))
+                star.addQuadCurve(to: CGPoint(x: cx, y: cy + r), control: CGPoint(x: cx + w, y: cy + w))
+                star.addQuadCurve(to: CGPoint(x: cx - r, y: cy), control: CGPoint(x: cx - w, y: cy + w))
+                star.addQuadCurve(to: CGPoint(x: cx, y: cy - r), control: CGPoint(x: cx - w, y: cy - w))
+                star.closeSubpath()
+                ctx.fill(star, with: .radialGradient(Gradient(colors: [inner, outer]), center: c, startRadius: 0, endRadius: CGFloat(r)))
+                let dr = r0 * 0.13
+                if working {
+                    let orbit = r0 * 0.86
+                    let base = -Double.pi / 4 + t.truncatingRemainder(dividingBy: 1.4) / 1.4 * 2 * Double.pi
+                    for k in stride(from: 3, through: 0, by: -1) {
+                        let a = base - Double(k) * 0.32
+                        let px = cx + orbit * Foundation.cos(a), py = cy + orbit * Foundation.sin(a)
+                        let rr = dr * (1 - Double(k) * 0.18)
+                        let alpha = k == 0 ? 1.0 : 0.5 - Double(k) * 0.12
+                        ctx.fill(Path(ellipseIn: CGRect(x: px - rr, y: py - rr, width: rr * 2, height: rr * 2)), with: .color(hot.opacity(alpha)))
+                    }
+                } else {
+                    let dx = cx + r0 * 0.78, dy = cy - r0 * 0.78
+                    ctx.fill(Path(ellipseIn: CGRect(x: dx - dr, y: dy - dr, width: dr * 2, height: dr * 2)),
+                             with: .color(hot.opacity(0.55 + 0.45 * breathe)))
+                }
+            }
+        }
+        .allowsHitTesting(false)
     }
 }

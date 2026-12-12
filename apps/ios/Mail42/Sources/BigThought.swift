@@ -99,60 +99,13 @@ struct BigThoughtMark: View {
     /// (Umlauf 1,4 s) mit kleinem Schweif. `follow` hängt sich an das laufende Gespräch.
     var working = false
     var follow = false
+    var off = false
     @ObservedObject private var talk = BigThoughtModel.shared
 
     var body: some View {
+        // Kai 12.12.2026: überall der Funke wie auf Android (vorher Planet mit Ring).
         let busy = working || (follow && talk.thinking)
-        TimelineView(.animation(paused: !(spin || busy) || !animationsEnabled)) { time in
-            Canvas { context, canvas in
-                let c = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
-                let r = canvas.width / 2
-                let tilt = -24.0 * Double.pi / 180
-                let period = busy ? 1.4 : 2.4
-                let angle = time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period * 2 * .pi
-                func onRing(_ a: Double) -> CGPoint {
-                    let x = Double(r) * 0.92 * cos(a), y = Double(r) * 0.36 * sin(a)
-                    return CGPoint(x: c.x + CGFloat(x * cos(tilt) - y * sin(tilt)), y: c.y + CGFloat(x * sin(tilt) + y * cos(tilt)))
-                }
-                let behind = sin(angle) < 0
-                func spark() {
-                    if busy {
-                        // Kurzer Schweif hinter dem Punkt.
-                        for k in 1...3 {
-                            let t = onRing(angle - Double(k) * 0.25)
-                            let d = r * 0.09
-                            context.fill(Path(ellipseIn: CGRect(x: t.x - d, y: t.y - d, width: d * 2, height: d * 2)),
-                                         with: .color(ember.opacity(0.4 / Double(k))))
-                        }
-                    }
-                    let s = onRing(angle)
-                    var glow = context
-                    glow.addFilter(.blur(radius: r * 0.18))
-                    glow.fill(Path(ellipseIn: CGRect(x: s.x - r * 0.15, y: s.y - r * 0.15, width: r * 0.3, height: r * 0.3)), with: .color(.white.opacity(0.45)))
-                    context.fill(Path(ellipseIn: CGRect(x: s.x - r * 0.11, y: s.y - r * 0.11, width: r * 0.22, height: r * 0.22)),
-                                 with: .color(.white.opacity(behind ? 0.55 : 1)))
-                }
-                if behind { spark() }
-                // Glut um den Kern
-                var halo = context
-                // Nur ein Hauch Glut um den Kern (Kai, 04.12.2026: vorher zu viel oranger Nebel).
-                halo.addFilter(.blur(radius: r * 0.16))
-                halo.fill(Path(ellipseIn: CGRect(x: c.x - r * 0.36, y: c.y - r * 0.36, width: r * 0.72, height: r * 0.72)), with: .color(ember.opacity(0.28)))
-                // Ring
-                var ring = Path()
-                for i in 0...48 {
-                    let p = onRing(Double(i) / 48 * 2 * .pi)
-                    if i == 0 { ring.move(to: p) } else { ring.addLine(to: p) }
-                }
-                context.stroke(ring, with: .color(.white.opacity(0.3)), lineWidth: max(0.7, r * 0.05))
-                // Kern
-                let core = CGRect(x: c.x - r * 0.3, y: c.y - r * 0.3, width: r * 0.6, height: r * 0.6)
-                context.fill(Path(ellipseIn: core), with: .radialGradient(
-                    Gradient(colors: [Color(hex: "#FFE2C2"), ember, Color(hex: "#C2410C")]),
-                    center: CGPoint(x: core.midX - r * 0.08, y: core.midY - r * 0.08), startRadius: 0, endRadius: r * 0.34))
-                if !behind { spark() }
-            }
-        }
+        SparkMark(moving: spin && !off, working: busy && !off, off: off)
         .frame(width: size, height: size)
     }
 }

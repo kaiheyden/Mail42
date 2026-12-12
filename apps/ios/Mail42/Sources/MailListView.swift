@@ -82,20 +82,34 @@ struct MailListView: View {
             }
             .buttonStyle(FullTap())
             .accessibilityLabel("Konto wählen")
-            if model.aiReady {
-                // Funke (wie Android): KI-Menü mit Aufräumen, Rückgängig und Big Thought.
-                Menu {
+            // Funke (wie Android/Mac, Kai 12.12.2026): immer da, grau bei KI aus, orange bei KI an.
+            Menu {
+                if model.aiReady {
                     Button { model.openCleanup(model.cleanupHint) } label: { Label("Mails mit KI aufräumen", systemImage: "sparkles") }
                     if let hint = model.cleanupHint { Text(hint.text) }
                     if model.cleanupLast.count > 0 {
                         Button { model.undoCleanup() } label: { Label("Letztes Aufräumen rückgängig", systemImage: "arrow.uturn.backward") }
                     }
-                    Button { model.openBigThought() } label: { Label("Big Thought fragen", systemImage: "bubble.left") }
-                } label: {
-                    BigThoughtMark(size: 24, spin: model.playful, follow: true).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
-                .accessibilityLabel("KI")
+                Button { model.openBigThought() } label: { Label("Big Thought fragen", systemImage: "bubble.left") }
+                Toggle(isOn: Binding(get: { model.settings?.aiEnabled ?? false }, set: { model.setAiEnabled($0) })) {
+                    Text("KI eingeschaltet")
+                }
+                if !model.aiReady {
+                    Button { model.go(.settings) } label: { Label("KI einrichten …", systemImage: "gearshape") }
+                }
+            } label: {
+                BigThoughtMark(size: 24, spin: model.playful && model.aiReady, follow: true, off: !model.aiReady)
+                    .frame(width: 40, height: 44).contentShape(Rectangle())
             }
+            .accessibilityLabel("KI")
+            // Kalender direkt links neben dem Haus, gleich groß (wie Android).
+            Button { model.openCalendar() } label: {
+                Image(systemName: "calendar").font(.system(size: 19)).foregroundColor(.white.opacity(0.85))
+                    .frame(width: 40, height: 44)
+            }
+            .buttonStyle(FullTap())
+            .accessibilityLabel("Kalender")
             Button { model.goHome() } label: {
                 Image(systemName: "house").font(.system(size: 20)).foregroundColor(.white.opacity(0.85))
                     .frame(width: 48, height: 44)

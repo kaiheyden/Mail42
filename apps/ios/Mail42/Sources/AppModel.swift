@@ -862,6 +862,14 @@ final class AppModel: ObservableObject {
 
     /// Nach einer bestätigten Big-Thought-Aktion (wie Android 0ede679): Mails wurden vielleicht verschoben
     /// oder markiert, also Liste neu und Änderungen zum Server; bei Terminen den Kalender neu zeichnen.
+    /// KI an/aus aus dem Funken-Menü (wie Mac „KI eingeschaltet“).
+    func setAiEnabled(_ on: Bool) {
+        guard var s = settings else { return }
+        s.aiEnabled = on
+        saveSettings(s)
+        Task { await refreshCleanup() }
+    }
+
     func afterBigThought(_ action: String) {
         if action.contains("\"mail42_") { schedulePush(8); Task { await refreshNow() } }
         if action.contains("\"kalender_") { calendarChanged() }

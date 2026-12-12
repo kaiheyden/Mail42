@@ -1,4 +1,4 @@
-// Kern-Stand: Android-Zweig bis f8f3ab9 („Nur Mails an“, eigene Adressen, Reiter „An mich“).
+// Kern-Stand: Android-Zweig bis c550886 (Terminfrage bei Rückruf, „Nur Mails an“, eigene Adressen).
 import Foundation
 import UIKit
 

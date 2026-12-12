@@ -2984,6 +2984,62 @@ pub(crate) struct Suggestion {
 }
 
 /// Der eigene Text einer Mail: ohne zitierte Antworten, ohne das, was nach dem Gruß kommt.
+/// Eine kurze Antwort, die nur zustimmt („Ok, danke“, „Passt“, „Geht klar“, „Bestätigt“).
+fn confirms(own: &str) -> bool {
+    let lower = own.to_lowercase();
+    if lower.split_whitespace().count() > 60 {
+        return false;
+    }
+    let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    ["ok", "okay", "passt", "einverstanden", "bestätigt", "bestätige", "gerne", "perfekt", "prima", "super", "klar"]
+        .iter()
+        .any(|w| words.contains(w))
+        || lower.contains("geht klar")
+        || lower.contains("so machen wir")
+}
+
+/// Die direkt zitierte, vorige Mail (ohne „>“ und ohne den Kopf „Am … schrieb“), bis zum nächsten Zitatkopf.
+fn quoted_part(text: &str) -> String {
+    let mut out = vec![];
+    let mut inside = false;
+    for line in text.lines() {
+        let t = line.trim();
+        let lower = t.to_lowercase();
+        let head = (lower.starts_with("-----") && lower.contains("nachricht"))
+            || lower.starts_with("-----original")
+            || (lower.starts_with("am ") && lower.contains("schrieb"))
+            || (lower.starts_with("on ") && lower.ends_with("wrote:"))
+            || lower.starts_with("von: ")
+            || lower.starts_with("from: ");
+        if head {
+            if inside && !out.is_empty() {
+                break;
+            }
+            inside = true;
+            continue;
+        }
+        if t.starts_with('>') {
+            inside = true;
+            let inner = t.trim_start_matches(|c: char| c == '>' || c == ' ');
+            let il = inner.to_lowercase();
+            if (il.starts_with("am ") && il.contains("schrieb")) || il.starts_with("von: ") {
+                break;
+            }
+            out.push(inner.to_string());
+        } else if inside {
+            // Kopfzeilen der zitierten Mail (An:, Betreff:, Gesendet:) gehören nicht zum Text.
+            if ["an: ", "to: ", "betreff: ", "subject: ", "gesendet: ", "sent: ", "datum: ", "date: ", "cc: "]
+                .iter()
+                .any(|h| lower.starts_with(h))
+            {
+                continue;
+            }
+            out.push(t.to_string());
+        }
+    }
+    out.join("\n")
+}
+
 fn own_lines(text: &str) -> Vec<&str> {
     let mut out = vec![];
     for line in text.lines() {
@@ -3261,7 +3317,44 @@ pub(crate) fn mail_hint(
     let visit = site_visit(subject, text);
     let own_text = crate::order::request(text);
     let place = crate::order::address(&own_text);
-    let Some(found) = suggest(subject, text, local_naive(written).date(), today) else {
+    // Kai 12.12.2026: „Ok, danke Ihnen.“ auf einen Terminvorschlag bestätigt den Termin aus der zitierten
+    // Mail. Dann gilt das Datum von dort, und die Frage sagt, dass er noch nicht eingetragen ist.
+    let mut confirmed = false;
+    let found = suggest(subject, text, local_naive(written).date(), today).or_else(|| {
+        if !confirms(&own_text) {
+            return None;
+        }
+        let earlier = quoted_part(text);
+        let f = suggest(subject, &earlier, local_naive(written).date(), today)?;
+        confirmed = true;
+        Some(f)
+    });
+    // Steht zu der Zeit schon ein Termin im Kalender, wird nicht gefragt, sondern nur gezeigt, wo er steht.
+    if let Some(f) = &found {
+        let start = local_ts(f.found.start);
+        let near: Option<i64> = store
+            .conn
+            .query_row(
+                "SELECT id FROM events WHERE deleted=0 AND ABS(start_ts - ?1) <= 900 ORDER BY ABS(start_ts - ?1) LIMIT 1",
+                [start],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(st) = near.and_then(|id| get(store, id).ok()) {
+            let (start, end) = local_span(&st.ev);
+            return Ok(Some(EventHint {
+                headline: format!("Steht schon im Kalender: {}", st.ev.title).trim_end_matches([':', ' ']).to_string(),
+                when_label: when_label(start, end, st.ev.all_day),
+                quote: String::new(),
+                conflict: String::new(),
+                entered: true,
+                event_id: st.id,
+                draft: draft_of(&st, &store.own_addresses()?),
+                undated: false,
+            }));
+        }
+    }
+    let Some(found) = found else {
         let Some(quote) = visit else {
             return Ok(None);
         };
@@ -3322,7 +3415,9 @@ pub(crate) fn mail_hint(
         found.found.end
     };
     Ok(Some(EventHint {
-        headline: if found.question {
+        headline: if confirmed {
+            "Bestätigter Termin, noch nicht im Kalender".into()
+        } else if found.question {
             "Terminanfrage".into()
         } else {
             "Termin".into()
@@ -4336,6 +4431,28 @@ BEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-P1D\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:
         assert!(mail_hint(&store, 12, "Frage", "Wie geht es?", "Peter", now.timestamp(), now)
             .unwrap()
             .is_none());
+    }
+
+    #[test]
+    fn short_confirmation_asks_for_the_quoted_appointment_unless_it_is_already_there() {
+        let store = Store::open_in_memory().unwrap();
+        let now = Local.with_ymd_and_hms(2026, 12, 11, 15, 0, 0).unwrap();
+        let text = "Ok, Danke Ihnen.\n\nMilan Kulich\n\nVon: Kai\nGesendet: Freitag\nBetreff: Fragen\n\nDann telefonieren wir am Montag, 14.12., um 10 Uhr. Passt Ihnen das?\n";
+        let hint = mail_hint(&store, 21, "Re: Fragen", text, "Milan Kulich", now.timestamp(), now)
+            .unwrap()
+            .expect("bestätigter Termin aus der zitierten Mail");
+        assert!(!hint.entered);
+        assert_eq!(hint.headline, "Bestätigter Termin, noch nicht im Kalender");
+        let start = Local.timestamp_opt(hint.draft.start, 0).unwrap();
+        assert_eq!((start.day(), start.hour()), (14, 10));
+        // Ohne Zustimmung bleibt eine fremde zitierte Mail stumm.
+        let plain = text.replace("Ok, Danke Ihnen.", "Anbei die Unterlagen zur Anlage.");
+        assert!(mail_hint(&store, 22, "Re: Fragen", &plain, "Milan Kulich", now.timestamp(), now).unwrap().is_none());
+        // Steht er schon drin, wird nicht gefragt.
+        save(&store, &hint.draft).unwrap();
+        let again = mail_hint(&store, 23, "Re: Fragen", text, "Milan Kulich", now.timestamp(), now).unwrap().unwrap();
+        assert!(again.entered);
+        assert!(again.headline.starts_with("Steht schon im Kalender"));
     }
 
     #[test]

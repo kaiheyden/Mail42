@@ -280,7 +280,7 @@ fun CleanupScreen(model: AppModel, from: Long, to: Long) {
             when {
                 loading -> Thinking(model)
                 shown == null -> {
-                    T("Für welchen Zeitraum soll Big Thought den Eingang ansehen? Es schlägt vor, was gelöscht, einsortiert oder liegen gelassen wird. Es passiert nichts, bevor du bestätigst. Markierte und angeheftete Mails bleiben unberührt, außer dein eigener Wunsch meint sie.",
+                    T("Für welchen Zeitraum soll Big Thought den Eingang ansehen? Es schlägt vor, was gelöscht, einsortiert oder liegen gelassen wird. Es passiert nichts, bevor du bestätigst. Markierte Mails fasst es nur an, wenn dein Wunsch sie meint, und kennzeichnet sie dann mit ⚑.",
                         size = 14f, color = p.text2)
                     Row(Modifier.padding(top = 16.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((id, title) in presets) Pill(title, preset == id) { choose(id) }

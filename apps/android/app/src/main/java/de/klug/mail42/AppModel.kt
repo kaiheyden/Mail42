@@ -1323,7 +1323,12 @@ class AppModel : ViewModel() {
         bigThinking = true
         viewModelScope.launch {
             Core.call { it.aiConfirm(action) }
-                .onSuccess { bigThoughtTurns.add(de.klug.mail42.core.AiChatTurn(false, it)) }
+                .onSuccess {
+                    bigThoughtTurns.add(de.klug.mail42.core.AiChatTurn(false, it))
+                    // Big Thought hat vielleicht Mails verschoben oder markiert: Liste neu, Änderungen zum Server.
+                    if (action.contains("\"mail42_")) { schedulePush(8); refreshNow() }
+                    if (action.contains("\"kalender_")) calendarChanged()
+                }
                 .onFailure { bigThoughtError = it.message ?: "Das hat nicht geklappt." }
             bigThinking = false
         }

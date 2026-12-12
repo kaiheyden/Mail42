@@ -5087,6 +5087,8 @@ impl MailEngine {
             None => {
                 // Werkzeuge: immer der eigene Kalender, dazu das Postfach, wenn ein Server eingetragen ist.
                 let mut tools = crate::bt_calendar::tools();
+                // Kai 12.12.2026: die eigenen Postfächer aller Konten, wie der Firmen-Server sie kann.
+                tools.extend(crate::bt_mail::tools());
                 let mut note = String::new();
                 let mut client = None;
                 if !mcp_url.trim().is_empty() {
@@ -5107,12 +5109,20 @@ impl MailEngine {
                     crate::bt_calendar::today_line(),
                     crate::bt_calendar::HINT
                 );
+                system.push_str("\n\n");
+                system.push_str(crate::bt_mail::HINT);
                 if client.is_some() {
                     system.push_str("\n\n");
                     system.push_str(crate::ai::BIG_THOUGHT_TOOLS);
                 }
                 let mut sources: Vec<&str> = Vec::new();
                 let mut run = |name: &str, args: &serde_json::Value| {
+                    if crate::bt_mail::is_local(name) {
+                        if !sources.contains(&"Mails") {
+                            sources.push("Mails");
+                        }
+                        return crate::bt_mail::run(self, name, args);
+                    }
                     if crate::bt_calendar::is_local(name) {
                         if !sources.contains(&"Kalender") {
                             sources.push("Kalender");
@@ -5132,7 +5142,9 @@ impl MailEngine {
                     }
                 };
                 let ask_first = |name: &str| {
-                    if crate::bt_calendar::is_local(name) {
+                    if crate::bt_mail::is_local(name) {
+                        crate::bt_mail::needs_confirmation(name)
+                    } else if crate::bt_calendar::is_local(name) {
                         crate::bt_calendar::needs_confirmation(name)
                     } else {
                         crate::mcp::needs_confirmation(name)
@@ -5168,8 +5180,11 @@ impl MailEngine {
                         ..AiAnswer::default()
                     },
                     crate::ai::ToolChat::Confirm { text, tool, args } => {
+                        let mails = crate::bt_mail::is_local(&tool);
                         let local = crate::bt_calendar::is_local(&tool);
-                        let action_text = if local {
+                        let action_text = if mails {
+                            crate::bt_mail::describe(self, &tool, &args)
+                        } else if local {
                             crate::bt_calendar::describe(self, &tool, &args)
                         } else {
                             crate::mcp::describe(&tool, &args)
@@ -5180,7 +5195,7 @@ impl MailEngine {
                             } else {
                                 text
                             },
-                            source: label(Some(if local { "Kalender" } else { "Postfach" })),
+                            source: label(Some(if mails { "Mails" } else if local { "Kalender" } else { "Postfach" })),
                             note,
                             action: serde_json::json!({ "tool": tool, "args": args }).to_string(),
                             action_text,
@@ -5201,6 +5216,10 @@ impl MailEngine {
             return Err(Mail42Error::InvalidInput(
                 "Diese Aktion ist nicht mehr gültig.".into(),
             ));
+        }
+        if crate::bt_mail::is_local(tool) {
+            return crate::bt_mail::run(self, tool, &parsed["args"])
+                .map_err(Mail42Error::InvalidInput);
         }
         if crate::bt_calendar::is_local(tool) {
             return crate::bt_calendar::run(self, tool, &parsed["args"])

@@ -19,6 +19,7 @@ pub(crate) const USER_AGENT: &str = concat!(
 mod ai;
 mod bimi;
 mod bt_calendar;
+mod bt_mail;
 mod bt_suggest;
 mod calendar;
 mod chat;

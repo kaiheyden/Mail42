@@ -73,6 +73,7 @@ shot woche --es view week --es theme light
 shot tag --es view day --es theme light
 shot erinnerung --es view reminder --es theme light
 shot terminfrage --es view hint --es theme light
+WAIT=7 shot terminfrage-kalender --es view hint-kalender --es theme light
 shot seitenleiste --es view drawer --es theme light
 shot serioes --es view home --es theme light --es fun serious
 shot intro-serioes --es view intro --es fun serious

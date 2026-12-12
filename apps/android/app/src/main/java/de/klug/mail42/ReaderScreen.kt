@@ -666,6 +666,20 @@ private fun EventHintCard(model: AppModel, id: Long, h: de.klug.mail42.core.Even
     val p = P
     val scope = rememberCoroutineScope()
     var busy by remember(h) { mutableStateOf(false) }
+    // Kai, 12.12.2026: Gibt es mehrere Kalender, fragt „Ja, eintragen“ erst, in welchen.
+    var choosing by remember(h) { mutableStateOf<List<de.klug.mail42.core.CalendarInfo>?>(null) }
+    // Nur für Bildschirmfotos: die Kalenderwahl gleich offen.
+    LaunchedEffect(h) {
+        if (model.options.view == "hint-kalender" && !h.entered) choosing = Core.call { it.eventTargetCalendars() }.getOrNull()
+    }
+    fun enter(calendarId: Long) {
+        busy = true // kein doppelter Termin durch Doppeltippen
+        scope.launch {
+            Core.call { it.enterEventHintIn(id, calendarId) }
+                .onSuccess { done -> choosing = null; onChange(done); model.calendarChanged(); model.checkReminders() }
+                .onFailure { e -> busy = false; model.toast(e.message ?: "Eintragen ging nicht") }
+        }
+    }
     // Die KI fragt gleich beim Öffnen, ob der gefundene Termin in den Kalender soll; die Frage gleitet sanft ein.
     val shown = remember(id) { androidx.compose.animation.core.MutableTransitionState(false) }
     shown.targetState = true
@@ -718,12 +732,10 @@ private fun EventHintCard(model: AppModel, id: Long, h: de.klug.mail42.core.Even
                 }
             } else {
                 Pill("Ja, eintragen", filled = true) {
-                    if (busy) return@Pill
-                    busy = true // kein doppelter Termin durch Doppeltippen
+                    if (busy || choosing != null) return@Pill
                     scope.launch {
-                        Core.call { it.enterEventHint(id) }
-                            .onSuccess { done -> onChange(done); model.calendarChanged(); model.checkReminders() }
-                            .onFailure { e -> busy = false; model.toast(e.message ?: "Eintragen ging nicht") }
+                        val list = Core.call { it.eventTargetCalendars() }.getOrDefault(emptyList())
+                        if (list.size > 1) choosing = list else enter(list.firstOrNull()?.id ?: 0L)
                     }
                 }
                 Pill("Anpassen") { model.go(Screen.Event(h.draft, hintMessage = id)) }
@@ -732,6 +744,25 @@ private fun EventHintCard(model: AppModel, id: Long, h: de.klug.mail42.core.Even
                     busy = true
                     scope.launch { Core.call { it.dismissEventHint(id) }; onChange(null) }
                 }
+            }
+        }
+        choosing?.let { list ->
+            Column(Modifier.padding(start = 28.dp, top = 12.dp)) {
+                T("In welchen Kalender?", size = 12.5f, color = p.text2, weight = FontWeight.Medium)
+                for (c in list) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(10.dp)).background(p.surface)
+                            .clickable(enabled = !busy) { enter(c.id) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(runCatching { Color(android.graphics.Color.parseColor(c.color)) }.getOrDefault(p.brand)))
+                        Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                            T(c.name, size = 14f, weight = FontWeight.SemiBold, maxLines = 1)
+                            T(c.source + if (c.isDefault) " · Standard" else "", size = 12f, color = p.text3, maxLines = 1)
+                        }
+                    }
+                }
+                T("Abbrechen", size = 13f, color = p.link, modifier = Modifier.padding(top = 8.dp).clickable { choosing = null })
             }
         }
     }

@@ -1050,6 +1050,22 @@ pub(crate) fn calendars(store: &Store) -> Result<Vec<CalendarInfo>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// Kalender, in die man eintragen kann (Kai, 12.12.2026: die Terminfrage fragt, wohin): sichtbar und kein
+/// Link-Abo (die sind nur zum Lesen). Der Standardkalender steht vorn.
+pub(crate) fn writable_calendars(store: &Store) -> Result<Vec<CalendarInfo>> {
+    let subscriptions: Vec<i64> = {
+        let mut st = store.conn.prepare("SELECT id FROM dav_sources WHERE url LIKE 'ics:%'")?;
+        let ids = st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        ids
+    };
+    let mut list: Vec<CalendarInfo> = calendars(store)?
+        .into_iter()
+        .filter(|c| c.visible && !subscriptions.contains(&c.source_id))
+        .collect();
+    list.sort_by_key(|c| !c.is_default);
+    Ok(list)
+}
+
 pub(crate) fn set_visible(store: &Store, id: i64, visible: bool) -> Result<()> {
     store.conn.execute(
         "UPDATE calendars SET visible=?2 WHERE id=?1",

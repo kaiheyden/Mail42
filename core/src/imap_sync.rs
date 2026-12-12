@@ -1217,8 +1217,14 @@ pub(crate) fn create_folder(
 ) -> Result<i64> {
     let mut session = connect_account(store, account)?;
     let r = (|| {
+        let known = store.lock().unwrap().folders(account.id).unwrap_or_default();
         let delim = match &parent {
             Some((_, d, _)) => d.clone(),
+            // Erst den Trenner nehmen, den die Ordner beim Abgleich mitgebracht haben: Die Antwort auf
+            // LIST "" "" lässt sich nicht bei jedem Server lesen (Dovecot mit „INBOX.“ gab sonst „/“).
+            None if known.iter().any(|f| !f.delim.is_empty()) => {
+                known.iter().find(|f| !f.delim.is_empty()).map(|f| f.delim.clone()).unwrap_or_default()
+            }
             None => session
                 .list(Some(""), Some(""))
                 .ok()
@@ -1226,11 +1232,26 @@ pub(crate) fn create_folder(
                 .unwrap_or_else(|| "/".into()),
         };
         let leaf = encode_utf7(name);
-        let path = match &parent {
-            Some((p, d, _)) => format!("{p}{d}{leaf}"),
-            None => leaf,
+        // Manche Server (z. B. Courier, Dovecot bei Strato) haben alle eigenen Ordner unter „INBOX.“.
+        // Dann gehört ein neuer Ordner „oben“ dorthin (Kai 12.12.2026: „Client tried to access
+        // nonexistent namespace … prefixed with: INBOX.“).
+        let prefix = match &parent {
+            Some(_) => String::new(),
+            None => top_prefix(&known, &delim),
         };
-        if let Err(e) = session.create(&path) {
+        let mut path = match &parent {
+            Some((p, d, _)) => format!("{p}{d}{leaf}"),
+            None => format!("{prefix}{leaf}"),
+        };
+        let mut made = session.create(&path);
+        if let Err(e) = &made {
+            let text = e.to_string().to_lowercase();
+            if parent.is_none() && prefix.is_empty() && (text.contains("namespace") || text.contains("prefix")) {
+                path = format!("INBOX{delim}{leaf}");
+                made = session.create(&path);
+            }
+        }
+        if let Err(e) = made {
             // Gibt es ihn schon, ist das kein Fehler.
             let exists = session
                 .list(Some(""), Some(&path))
@@ -1249,6 +1270,18 @@ pub(crate) fn create_folder(
     })();
     let _ = session.logout();
     r
+}
+
+/// Liegen alle Ordner außer dem Eingang unter „INBOX<Trenner>“, ist das der Platz für neue Ordner oben.
+pub(crate) fn top_prefix(folders: &[crate::store::FolderRow], delim: &str) -> String {
+    let inbox = format!("INBOX{delim}");
+    let others: Vec<_> = folders.iter().filter(|f| !f.path.eq_ignore_ascii_case("INBOX")).collect();
+    if !others.is_empty() && others.iter().all(|f| f.path.to_uppercase().starts_with(&inbox.to_uppercase())) {
+        let first = &others[0].path;
+        first[..inbox.len()].to_string()
+    } else {
+        String::new()
+    }
 }
 
 /// Ordnernamen in IMAP sind „modified UTF-7“ kodiert (RFC 3501), z. B. „Entw&APw-rfe“.
@@ -1374,5 +1407,25 @@ mod skip_tests {
         // Neue Mail (UIDNEXT) oder noch nie abgeglichen: abgleichen.
         assert!(!unchanged("1:50:49:7:49|100", "1:51:50:8:49", true, 200));
         assert!(!unchanged("", "1:50:49:7:49", true, 200));
+    }
+}
+
+#[cfg(test)]
+mod prefix_tests {
+    use super::top_prefix;
+    use crate::model::FolderRole;
+    use crate::store::FolderRow;
+
+    fn f(path: &str) -> FolderRow {
+        FolderRow { id: 0, account_id: 1, path: path.into(), name: path.into(), role: FolderRole::Other, depth: 0, uidvalidity: 0, delim: ".".into(), unread: 0 }
+    }
+
+    #[test]
+    fn new_top_folders_go_under_inbox_when_the_server_wants_it() {
+        // Strato/Courier: alles unter „INBOX.“.
+        assert_eq!(top_prefix(&[f("INBOX"), f("INBOX.Sent"), f("INBOX.Trash")], "."), "INBOX.");
+        // Normaler Server: oben.
+        assert_eq!(top_prefix(&[f("INBOX"), f("Sent"), f("INBOX.Projekte")], "."), "");
+        assert_eq!(top_prefix(&[f("INBOX")], "."), "");
     }
 }

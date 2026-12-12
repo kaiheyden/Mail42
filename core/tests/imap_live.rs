@@ -718,7 +718,7 @@ fn creates_folders_on_the_server() {
     let mut imap = session(&s);
     let names: Vec<String> = imap.list(Some(""), Some("*")).unwrap().iter().map(|n| n.name().to_string()).collect();
     let _ = imap.logout();
-    assert!(names.iter().any(|n| n.starts_with("B&APw-rokram")), "{names:?}");
+    assert!(names.iter().any(|n| n.starts_with("B&APw-rokram") || n.starts_with("INBOX.B&APw-rokram")), "{names:?}");
     assert!(names.iter().any(|n| n.contains("rokram") && n.ends_with("Lieferanten")), "{names:?}");
 }
 

@@ -147,7 +147,7 @@ struct CleanupSheet: View {
 
     @ViewBuilder
     private func question(_ p: Palette) -> some View {
-        Text("Für welchen Zeitraum soll die KI den Eingang ansehen? Sie schlägt vor, was gelöscht, einsortiert oder liegen gelassen wird. Es passiert nichts, bevor du bestätigst. Markierte und angeheftete Mails bleiben unberührt, außer dein eigener Wunsch meint sie.")
+        Text("Für welchen Zeitraum soll die KI den Eingang ansehen? Sie schlägt vor, was gelöscht, einsortiert oder liegen gelassen wird. Es passiert nichts, bevor du bestätigst. Markierte Mails fasst es nur an, wenn dein Wunsch sie meint, und kennzeichnet sie dann mit ⚑.")
             .font(Fonts.ui(13)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
         HStack(spacing: 6) {
             ForEach(Self.presets, id: \.id) { item in

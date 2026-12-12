@@ -20,6 +20,10 @@ struct HomeView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    if let info = model.indexInfo {
+                        // Kai 12.12.2026: der Hinweis zum Suchindex steht oben auf der Startseite.
+                        T(info, size: 12, color: p.text3).padding(.top, 8)
+                    }
                     if let home = model.home {
                         T(home.dateLabel, size: 13, color: p.text2).padding(.top, 10)
                         // Ohne große Begrüßung (Kai): nur Datum und die kurze Lage.

@@ -301,9 +301,6 @@ struct MailListView: View {
                 T("Suche auch auf dem Server …", size: 12.5, color: p.text3).padding(.leading, 16).padding(.bottom, 6)
             }
             tabs
-            if let info = model.indexInfo {
-                T(info, size: 12, color: p.text3).padding(.leading, 16).padding(.vertical, 4)
-            }
             if let hint = model.cleanupHint {
                 // Gelegentlicher Vorschlag als schmale Zeile über der Liste (wie Android).
                 HStack(spacing: 8) {

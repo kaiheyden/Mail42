@@ -1,4 +1,4 @@
-// Kern-Stand: Android-Zweig bis 6d20149 (Volltextsuche, Serversuche, Sortieren/Filtern, Kalenderwahl).
+// Kern-Stand: Android-Zweig bis f739a95 (Aufräumen-Wunsch per Volltext, eigene Adressen, Sortieren/Filtern).
 import Foundation
 import UIKit
 

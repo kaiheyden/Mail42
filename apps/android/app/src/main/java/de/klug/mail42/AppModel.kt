@@ -266,6 +266,8 @@ class AppModel : ViewModel() {
                 aiTidy = runCatching { e.uiState("ai_tidy") }.getOrDefault("") != "0"
                 weekGroups = runCatching { e.uiState("week_groups") }.getOrDefault("") != "0"
                 accountsClosed = runCatching { e.uiState("sidebar_accounts_closed") }.getOrDefault("") == "1"
+                sideChoice = runCatching { e.uiState("tablet_sidebar") }.getOrDefault("").takeIf { it.isNotEmpty() }
+                runCatching { e.uiState("tablet_list_width") }.getOrDefault("").toFloatOrNull()?.let { listWidth = it }
                 bugAddress = runCatching { e.uiState("bug_address") }.getOrDefault("")
                 aiList = runCatching { e.uiState("ai_list") }.getOrDefault("") != "0"
                 closedWeeks.addAll(runCatching { e.uiState("weeks_closed") }.getOrDefault("").split(',').filter { it.isNotBlank() })
@@ -485,6 +487,19 @@ class AppModel : ViewModel() {
     /** Tablet: Liste und Lesefenster nebeneinander (ab ~700 dp); sideFixed: Seitenleiste fest links (ab ~1000 dp). */
     var wide by mutableStateOf(false)
     var sideFixed by mutableStateOf(false)
+    /** Tablet: Seitenleiste offen (gemerkt; ohne Wahl quer offen, hochkant zu) und Breite der Liste in dp. */
+    private var sideChoice by mutableStateOf<String?>(null)
+    val sideOpen: Boolean get() = sideChoice?.let { it == "1" } ?: sideFixed
+    fun toggleSide() {
+        val v = if (sideOpen) "0" else "1"
+        sideChoice = v
+        viewModelScope.launch { Core.quiet("Seitenleiste") { it.setUiState("tablet_sidebar", v) } }
+    }
+    var listWidth by mutableStateOf(400f)
+    fun saveListWidth() {
+        val v = listWidth.toInt().toString()
+        viewModelScope.launch { Core.quiet("Listenbreite") { it.setUiState("tablet_list_width", v) } }
+    }
 
     fun go(s: Screen) {
         if (s is Screen.Mail && stack.lastOrNull() is Screen.Mail) return

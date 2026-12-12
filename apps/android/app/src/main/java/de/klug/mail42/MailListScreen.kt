@@ -61,6 +61,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Drafts
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.ViewSidebar
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -611,6 +612,7 @@ private fun ListControls(model: AppModel, onFolders: () -> Unit) {
                 else -> model.mailboxTitle + " · " + (if (unread > 0) "$unread ungelesen" else "${model.rows.size} Mails")
             }
             T(line, size = 13.5f, color = p.text2, maxLines = 1, modifier = Modifier.weight(1f))
+            SortMenu(model)
             // Kai 07.12.2026: oben nur die Lupe, im Blau des Mail-Zeichens. Termine stehen in der Seitenleiste,
             // Ordner öffnet das Zeichen oben links, Auswählen geht mit langem Druck auf eine Mail.
             Icon(
@@ -621,6 +623,47 @@ private fun ListControls(model: AppModel, onFolders: () -> Unit) {
     }
     CleanupHintStrip(model)
     FilterRow(model)
+}
+
+/** Kai 12.12.2026: kleiner Knopf neben der Lupe zum Sortieren und Filtern (wie der Sortierknopf am Mac). */
+@Composable
+private fun SortMenu(model: AppModel) {
+    val p = P
+    var open by remember { mutableStateOf(false) }
+    val active = model.sort != "newest" || model.filter in setOf(ListFilter.UNREAD, ListFilter.FLAGGED, ListFilter.ATTACHMENTS, ListFilter.TO_ME)
+    Box {
+        Icon(
+            Icons.Outlined.SwapVert, "Sortieren und Filtern", tint = if (active) Color(0xFF58B4FF) else p.text3,
+            modifier = Modifier.clip(CircleShape).clickable { open = true }.padding(10.dp).size(22.dp),
+        )
+        androidx.compose.material3.DropdownMenu(open, onDismissRequest = { open = false }, containerColor = p.card) {
+            @Composable
+            fun Item(title: String, on: Boolean, onClick: () -> Unit) {
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { T(title, size = 15f, weight = if (on) FontWeight.SemiBold else FontWeight.Normal) },
+                    trailingIcon = { if (on) Icon(Icons.Outlined.Check, null, tint = p.brand, modifier = Modifier.size(18.dp)) },
+                    onClick = { onClick(); open = false },
+                )
+            }
+            Caps("Sortieren", modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp), color = p.text3)
+            for ((key, title) in listOf("newest" to "Neueste zuerst", "oldest" to "Älteste zuerst", "sender" to "Nach Absender", "subject" to "Nach Betreff")) {
+                Item(title, model.sort == key) { model.changeSort(key) }
+            }
+            Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(p.separator))
+            Caps("Zeigen", modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp), color = p.text3)
+            val filters = buildList {
+                add(ListFilter.ALL to "Alle")
+                add(ListFilter.UNREAD to "Ungelesen")
+                add(ListFilter.FLAGGED to "Markiert")
+                add(ListFilter.ATTACHMENTS to "Mit Anhang")
+                if (model.hasMine) add(ListFilter.TO_ME to "An mich")
+            }
+            for ((f, title) in filters) {
+                val on = model.chip == null && (model.filter == f || (f == ListFilter.ALL && model.filter in setOf(ListFilter.ALL, ListFilter.EVERYTHING, ListFilter.OTHER)))
+                Item(title, on) { model.chip = null; model.filter = f }
+            }
+        }
+    }
 }
 
 /**
@@ -775,7 +818,8 @@ private fun FilterRow(model: AppModel) {
     // Nur zwei Reiter wie in Outlook (Kai 06.12.2026), unterstrichen statt Kästchen. Ohne Newsletter
     // im Ordner gibt es nichts zu trennen, dann nur die feine Linie.
     Column(Modifier.fillMaxWidth().background(p.list)) {
-        if (other > 0 || model.hasMine) {
+        val extra = model.chip == null && model.filter in setOf(ListFilter.UNREAD, ListFilter.FLAGGED, ListFilter.ATTACHMENTS, ListFilter.TO_ME, ListFilter.IMPORTANT)
+        if (other > 0 || extra) {
             Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.Bottom) {
                 @Composable
                 fun Tab(title: String, on: Boolean, onClick: () -> Unit) {
@@ -790,11 +834,11 @@ private fun FilterRow(model: AppModel) {
                         Box(Modifier.fillMaxWidth().height(2.5.dp).clip(RoundedCornerShape(2.dp)).background(if (on) p.brand else Color.Transparent))
                     }
                 }
-                val focus = model.chip == null && model.filter != ListFilter.OTHER && model.filter != ListFilter.TO_ME
+                val focus = model.chip == null && (model.filter == ListFilter.ALL || model.filter == ListFilter.EVERYTHING)
                 Tab("Fokus", focus) { model.chip = null; model.filter = ListFilter.ALL }
                 if (other > 0) Tab("Sonstige ($other)", model.chip == null && model.filter == ListFilter.OTHER) { model.chip = null; model.filter = ListFilter.OTHER }
-                // Kai 12.12.2026: nur Mails an die eigenen Adressen (Familienpostfach).
-                if (model.hasMine) Tab("An mich", model.chip == null && model.filter == ListFilter.TO_ME) { model.chip = null; model.filter = ListFilter.TO_ME }
+                // Filter aus dem Sortierknopf (Kai 12.12.2026): als eigener Reiter mit ×, ein Tipp nimmt ihn weg.
+                if (extra) Tab("${model.filter.title}  ×", true) { model.filter = ListFilter.ALL }
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(p.separator))

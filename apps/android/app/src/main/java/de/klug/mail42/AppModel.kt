@@ -61,7 +61,7 @@ class Toast(val text: String, val action: String? = null, val onAction: (() -> U
  * Filter über der Liste. ALL ist der Fokus-Posteingang (ohne Newsletter und Werbung, sobald es welche gibt),
  * EVERYTHING zeigt wirklich alles, OTHER nur Newsletter und Werbung (wie auf dem Mac).
  */
-enum class ListFilter(val title: String) { EVERYTHING("Alle"), ALL("Fokus"), OTHER("Sonstige"), UNREAD("Ungelesen"), IMPORTANT("Wichtig"), TO_ME("An mich") }
+enum class ListFilter(val title: String) { EVERYTHING("Alle"), ALL("Fokus"), OTHER("Sonstige"), UNREAD("Ungelesen"), IMPORTANT("Wichtig"), TO_ME("An mich"), FLAGGED("Markiert"), ATTACHMENTS("Mit Anhang") }
 
 /** Startoptionen für Tests und Bildschirmfotos (siehe .github/workflows/android.yml). */
 data class LaunchOptions(
@@ -132,7 +132,21 @@ class AppModel : ViewModel() {
                 ListFilter.UNREAD -> r.unread
                 ListFilter.IMPORTANT -> r.important
                 ListFilter.TO_ME -> r.toMe
+                ListFilter.FLAGGED -> r.flagged || r.pinned
+                ListFilter.ATTACHMENTS -> r.hasAttachments
             }
+            }
+            // Sortieren über den Knopf neben der Lupe (Kai 12.12.2026, wie am Mac, UiState „sort“).
+            if (sort != "newest") {
+                val c = java.text.Collator.getInstance(java.util.Locale.GERMAN)
+                val plain = { t: String -> t.replace(Regex("^((re|aw|wg|fw|fwd)\\s*:\\s*)+", RegexOption.IGNORE_CASE), "") }
+                val ordered = when (sort) {
+                    "oldest" -> list.sortedBy { it.timestamp }.map { it.copy(section = if (it.pinned) it.section else dateGroup(it.timestamp)) }
+                    "sender" -> list.sortedWith(compareBy<MessageRow, String>(c) { it.sender }.thenByDescending { it.timestamp }).map { it.copy(section = it.sender) }
+                    else -> list.sortedWith(compareBy<MessageRow, String>(c) { plain(it.subject) }.thenByDescending { it.timestamp }).map { it.copy(section = "") }
+                }
+                if (ordered.none { it.pinned }) return ordered
+                return ordered.filter { it.pinned }.map { it.copy(section = "Angeheftet") } + ordered.filter { !it.pinned }
             }
             // „Fokus“ und „Sonstige“ behalten die Bereiche des Kerns („Wichtig“ mit den markierten Mails oben,
             // wie am iPhone, Kai 12.12.2026). „Alle“, „Ungelesen“ und „Wichtig“ zeigen jede Mail schlicht nach Datum.
@@ -169,6 +183,15 @@ class AppModel : ViewModel() {
             }
         }
         return "W:$key|$label"
+    }
+
+    /** Sortierung der Liste: newest, oldest, sender, subject (UiState „sort“, wie am Mac). */
+    var sort by mutableStateOf("newest")
+        private set
+
+    fun changeSort(value: String) {
+        sort = value
+        viewModelScope.launch { Core.quiet("Sortierung") { it.setUiState("sort", value) } }
     }
 
     /** Mailliste nach Wochen gruppieren (UiState „week_groups“, Standard an). */
@@ -266,6 +289,7 @@ class AppModel : ViewModel() {
                 aiTidy = runCatching { e.uiState("ai_tidy") }.getOrDefault("") != "0"
                 weekGroups = runCatching { e.uiState("week_groups") }.getOrDefault("") != "0"
                 accountsClosed = runCatching { e.uiState("sidebar_accounts_closed") }.getOrDefault("") == "1"
+                sort = runCatching { e.uiState("sort") }.getOrDefault("").ifEmpty { "newest" }
                 sideChoice = runCatching { e.uiState("tablet_sidebar") }.getOrDefault("").takeIf { it.isNotEmpty() }
                 runCatching { e.uiState("tablet_list_width") }.getOrDefault("").toFloatOrNull()?.let { listWidth = it }
                 bugAddress = runCatching { e.uiState("bug_address") }.getOrDefault("")

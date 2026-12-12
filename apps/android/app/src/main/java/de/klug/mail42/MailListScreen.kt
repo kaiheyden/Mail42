@@ -248,6 +248,11 @@ private fun ListBody(model: AppModel, accountSheet: Boolean, setAccountSheet: (B
                             item(key = "bedienung", contentType = "bedienung") {
                                 if (!model.selecting) ListControls(model, onFolders = { openDrawer() }) else FilterRow(model)
                             }
+                            model.indexInfo?.let { info ->
+                                item(key = "index", contentType = "index") {
+                                    T(info, size = 12f, color = p.text3, modifier = Modifier.padding(start = 32.dp, top = 2.dp, bottom = 6.dp))
+                                }
+                            }
                             // Beim Laden ruhige, kurz schimmernde Platzhalterzeilen statt leerer Fläche.
                             if (rows.isEmpty()) item(key = "platzhalter", contentType = "platzhalter") { PlaceholderRows() }
                             var lastSection = ""

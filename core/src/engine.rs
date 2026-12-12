@@ -3780,6 +3780,21 @@ impl MailEngine {
         crate::calendar::writable_calendars(&self.store())
     }
 
+    /// Baut den Volltext-Suchindex in kleinen Schritten auf (die App ruft das im Hintergrund in einer Schleife,
+    /// bis `done`): höchstens `limit` Mails pro Aufruf, neueste zuerst. Danach reicht ein Aufruf nach jedem Abgleich.
+    pub fn search_index_step(&self, limit: u32) -> Result<SearchIndexState> {
+        let s = self.store();
+        let worked = s.fts_step(limit.clamp(1, 2000))?;
+        let (indexed, total) = s.fts_state()?;
+        Ok(SearchIndexState { indexed, total, done: worked == 0 })
+    }
+
+    /// Wie weit der Suchindex ist, ohne etwas zu tun.
+    pub fn search_index_state(&self) -> Result<SearchIndexState> {
+        let (indexed, total) = self.store().fts_state()?;
+        Ok(SearchIndexState { indexed, total, done: indexed >= total })
+    }
+
     /// Wie `enter_event_hint`, aber in diesen Kalender (0 = Standardkalender).
     pub fn enter_event_hint_in(&self, message_id: i64, calendar_id: i64) -> Result<EventHint> {
         let hint = self.message(message_id, false)?.event_hint.ok_or_else(|| {
@@ -7978,6 +7993,26 @@ pub(crate) mod tests {
         assert_eq!(plain.len(), rows.len());
         assert!(plain.iter().all(|r| !r.bulk && r.section != "Wichtig"));
         assert!(plain.windows(2).all(|w| w[0].timestamp >= w[1].timestamp));
+    }
+
+    #[test]
+    fn full_text_search_finds_words_deep_in_the_mail() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        // Vor dem Index: das Wort steht nur weit hinten im Text, nicht in Betreff oder Vorschau.
+        let before = e.messages("everything".into(), Some("Personen".into())).unwrap();
+        assert!(before.is_empty(), "{:?}", before.iter().map(|m| &m.subject).collect::<Vec<_>>());
+        let mut state = e.search_index_step(3).unwrap();
+        while !state.done {
+            state = e.search_index_step(3).unwrap();
+        }
+        assert_eq!(state.indexed, state.total);
+        let hits = e.messages("everything".into(), Some("personen".into())).unwrap();
+        assert_eq!(hits.iter().map(|m| m.subject.as_str()).collect::<Vec<_>>(), vec!["Angebot Videoüberwachung Lagerhalle"]);
+        // Wortanfang reicht, alle Wörter müssen vorkommen.
+        assert!(!e.messages("everything".into(), Some("Zugriff Person".into())).unwrap().is_empty());
+        assert!(e.messages("everything".into(), Some("Zugriff Giraffe".into())).unwrap().is_empty());
+        assert!(e.search_index_state().unwrap().done);
     }
 
     #[test]

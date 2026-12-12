@@ -534,7 +534,72 @@ impl Store {
                  COMMIT;",
             )?;
         }
+        if version < 12 {
+            // Volltextsuche (Kai, 12.12.2026). Nur der Index wird gespeichert (contentless), der Text steht schon
+            // in `bodies`. `fts_done` merkt, welche Mail drin ist und ob schon mit Inhalt (full=1) oder erst Kopf.
+            conn.execute_batch(
+                "BEGIN;
+                 CREATE VIRTUAL TABLE IF NOT EXISTS mail_fts USING fts5(
+                     subject, sender, body, content='', contentless_delete=1,
+                     tokenize='unicode61 remove_diacritics 2'
+                 );
+                 CREATE TABLE IF NOT EXISTS fts_done (
+                     message_id INTEGER PRIMARY KEY,
+                     full INTEGER NOT NULL DEFAULT 0
+                 );
+                 PRAGMA user_version = 12;
+                 COMMIT;",
+            )?;
+        }
         Ok(())
+    }
+
+    /// Ein Schritt beim Aufbau des Suchindex: höchstens `limit` Mails, neueste zuerst. Liefert, wie viele
+    /// bearbeitet wurden (0 = fertig, bis neue Mails kommen).
+    pub fn fts_step(&self, limit: u32) -> Result<u32> {
+        let todo: Vec<(i64, String, String, String, Option<Vec<u8>>)> = {
+            let mut st = self.conn.prepare(
+                "SELECT m.id, m.subject, m.from_name || ' ' || m.from_email || ' ' || m.to_list, m.preview, b.raw
+                 FROM messages m LEFT JOIN bodies b ON b.message_id=m.id LEFT JOIN fts_done d ON d.message_id=m.id
+                 WHERE m.expunge=0 AND (d.message_id IS NULL OR (d.full=0 AND b.message_id IS NOT NULL))
+                 ORDER BY m.date DESC LIMIT ?1",
+            )?;
+            let rows = st.query_map([limit], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        if todo.is_empty() {
+            return Ok(0);
+        }
+        let tx = self.conn.unchecked_transaction()?;
+        for (id, subject, sender, preview, raw) in &todo {
+            let full = raw.is_some();
+            let body = match raw {
+                Some(r) => crate::mime::search_text(r),
+                None => preview.clone(),
+            };
+            tx.execute("DELETE FROM mail_fts WHERE rowid=?1", [id])?;
+            tx.execute(
+                "INSERT INTO mail_fts(rowid, subject, sender, body) VALUES(?1, ?2, ?3, ?4)",
+                params![id, subject, sender, body],
+            )?;
+            tx.execute(
+                "INSERT OR REPLACE INTO fts_done(message_id, full) VALUES(?1, ?2)",
+                params![id, full as i64],
+            )?;
+        }
+        tx.commit()?;
+        Ok(todo.len() as u32)
+    }
+
+    /// Stand des Suchindex: (im Index, alle Mails).
+    pub fn fts_state(&self) -> Result<(u64, u64)> {
+        let total: i64 = self.conn.query_row("SELECT COUNT(*) FROM messages WHERE expunge=0", [], |r| r.get(0))?;
+        let done: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM fts_done d JOIN messages m ON m.id=d.message_id WHERE m.expunge=0",
+            [],
+            |r| r.get(0),
+        )?;
+        Ok((done.max(0) as u64, total.max(0) as u64))
     }
 
     // ---------- Einstellungen ----------
@@ -1344,10 +1409,16 @@ impl Store {
             let query = crate::search::parse(q, chrono::Local::now());
             let like = |text: &str| format!("%{}%", text.replace(['%', '_'], ""));
             if !query.text.is_empty() {
-                sql.push_str(" AND (m.subject LIKE ? OR m.from_name LIKE ? OR m.from_email LIKE ? OR m.preview LIKE ?)");
+                // Kopf und Vorschau wie bisher, dazu der Volltext aus dem Suchindex (Kai, 12.12.2026).
+                sql.push_str(" AND (m.subject LIKE ? OR m.from_name LIKE ? OR m.from_email LIKE ? OR m.preview LIKE ?");
                 for _ in 0..4 {
                     args.push(like(&query.text).into());
                 }
+                if let Some(fts) = crate::mime::fts_query(&query.text) {
+                    sql.push_str(" OR m.id IN (SELECT rowid FROM mail_fts WHERE mail_fts MATCH ?)");
+                    args.push(fts.into());
+                }
+                sql.push(')');
             }
             for sender in &query.from {
                 sql.push_str(" AND (m.from_name LIKE ? OR m.from_email LIKE ?)");

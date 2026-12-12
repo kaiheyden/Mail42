@@ -865,6 +865,7 @@ class AppModel : ViewModel() {
                     Core.call { it.syncAll() }.onSuccess { r -> if (!told) r.errors.firstOrNull()?.let { toast(it) } }
                     restSyncing = false
                     refreshNow()
+                    buildIndex()
                 }
             }
             report.onSuccess { r ->
@@ -884,6 +885,35 @@ class AppModel : ViewModel() {
                 }
             }.onFailure { if (manual) toast(it.message ?: "Abgleich fehlgeschlagen") }
             refreshNow()
+        }
+    }
+
+    /**
+     * Volltextsuche (Kai, 12.12.2026): Der Suchindex baut sich nach dem Abgleich in kleinen Schritten im
+     * Hintergrund auf. Solange viel fehlt, steht dezent „Mail-Index wird erstellt … N %“ über der Liste.
+     */
+    var indexInfo by mutableStateOf<String?>(null)
+        private set
+    private var indexing = false
+
+    fun buildIndex() {
+        if (indexing) return
+        indexing = true
+        viewModelScope.launch {
+            var shown = false
+            while (true) {
+                val st = Core.call { it.searchIndexStep(150u) }.getOrNull() ?: break
+                val missing = st.total.toLong() - st.indexed.toLong()
+                if (!shown && missing > 300) shown = true
+                if (shown && st.total > 0u) {
+                    val pct = (st.indexed.toDouble() * 100 / st.total.toDouble()).toInt().coerceIn(0, 99)
+                    indexInfo = "Mail-Index wird erstellt … $pct %"
+                }
+                if (st.done) break
+                kotlinx.coroutines.delay(40)
+            }
+            indexInfo = null
+            indexing = false
         }
     }
 

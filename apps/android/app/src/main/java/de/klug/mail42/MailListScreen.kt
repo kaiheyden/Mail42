@@ -517,7 +517,6 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit, onFolders: () -> Unit) 
             Row(Modifier.weight(1f).height(40.dp).clickable(onClick = onMenu).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 T(primary, size = 11f, color = Color.White.copy(alpha = 0.55f), weight = FontWeight.Medium, spacing = 2.sp, maxLines = 1)
             }
-            AiSparkMenu(model)
             // Kai 08.12.2026: Kalender wieder oben, direkt links neben dem Haus, gleich groß.
             Box(
                 Modifier.padding(start = 6.dp).clip(RoundedCornerShape(10.dp))
@@ -579,6 +578,8 @@ private fun ListControls(model: AppModel, onFolders: () -> Unit) {
                 else -> model.mailboxTitle + " · " + (if (unread > 0) "$unread ungelesen" else "${model.rows.size} Mails")
             }
             T(line, size = 13.5f, color = p.text2, maxLines = 1, modifier = Modifier.weight(1f))
+            // Kai 11.12.2026 (wie Mac 0.1.125): der Funke von Big Thought sitzt im Posteingang oben rechts.
+            AiSparkMenu(model)
             // Kai 07.12.2026: oben nur die Lupe, im Blau des Mail-Zeichens. Termine stehen in der Seitenleiste,
             // Ordner öffnet das Zeichen oben links, Auswählen geht mit langem Druck auf eine Mail.
             Icon(

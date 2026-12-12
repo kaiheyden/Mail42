@@ -323,7 +323,7 @@ fun CleanupScreen(model: AppModel, from: Long, to: Long) {
                         size = 15f, modifier = Modifier.padding(top = 8.dp))
                 }
                 else -> {
-                    T("${shown.checked} Mails angesehen, ${shown.kept} bleiben liegen. Ändere, was nicht passt. Von: ${shown.source}.", size = 13f, color = p.text2)
+                    T("${shown.checked} Mails angesehen, ${shown.kept} bleiben liegen. Jede Karte ist eine Gruppe: Die Zahl rechts sagt, wie viele Mails dazugehören, „Mails zeigen“ listet sie. Ändere, was nicht passt. Von: ${shown.source}.", size = 13f, color = p.text2)
                     if (shown.note.isNotEmpty()) T(shown.note, size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 4.dp))
                     Column(Modifier.padding(top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         for (g in shown.groups) {
@@ -357,7 +357,11 @@ fun CleanupScreen(model: AppModel, from: Long, to: Long) {
                 val label = when {
                     shown == null -> "Vorschläge holen"
                     list.isEmpty() -> "Schließen"
-                    else -> "Aufräumen"
+                    // Kai 12.12.2026: Auf dem Knopf steht genau, was passiert (jede Karte ist eine Gruppe vieler Mails).
+                    else -> listOfNotNull(
+                        if (deleteCount > 0) "$deleteCount löschen" else null,
+                        if (fileCount > 0) "$fileCount einsortieren" else null,
+                    ).joinToString(" · ").ifEmpty { "Aufräumen" }
                 }
                 Box(
                     Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(14.dp))
@@ -430,7 +434,8 @@ private fun GroupCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             T(g.title, size = 15.5f, weight = FontWeight.SemiBold, maxLines = 1, color = if (now == CleanupAction.KEEP) p.text3 else p.text, modifier = Modifier.weight(1f, fill = false))
-            T(if (left == 1) "  1 Mail" else "  $left Mails", size = 13f, color = p.text2)
+            T(if (left == 1) "  1 Mail" else "  $left Mails", size = 13f, weight = FontWeight.SemiBold,
+                color = if (now == CleanupAction.DELETE) p.danger else p.text2)
         }
         T(g.accountName, size = 12f, color = p.text3, maxLines = 1)
         if (g.reason.isNotEmpty()) T(g.reason, size = 13.5f, color = p.text2, modifier = Modifier.padding(top = 4.dp))

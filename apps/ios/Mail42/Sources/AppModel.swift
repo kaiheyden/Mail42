@@ -71,7 +71,7 @@ struct Toast: Identifiable {
 }
 
 /// Filter über der Liste (wie Android): „Alle“ zeigt wirklich alles, „Fokus“ ohne Newsletter, „Sonstige“ nur diese.
-enum ListFilter { case everything, focus, other }
+enum ListFilter { case everything, focus, other, toMe }
 
 @MainActor
 final class AppModel: ObservableObject {
@@ -86,6 +86,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var startError = ""
     @Published private(set) var settings: AppSettings?
     @Published private(set) var accounts: [Account] = []
+    /// Kai 12.12.2026: ein Konto hat eigene Adressen gewählt (Familienpostfach), dann gibt es den Reiter „An mich“.
+    @Published var hasMine = false
     @Published private(set) var home: HomeScreen?
     @Published private(set) var sidebar: [SidebarSection] = []
     /// Favoriten-Ordner der Seitenleiste (Kai 07.12.2026, wie Android/Mac): unter „Alle Eingänge“, per Stern gesetzt.
@@ -167,7 +169,8 @@ final class AppModel: ObservableObject {
         Self.weekContext = Self.WeekContext()
         let other = otherCount
         let chosen = chip
-        let f: ListFilter = chosen != nil ? .everything : (other == 0 && filter == .other ? .focus : filter)
+        var f: ListFilter = chosen != nil ? .everything : (other == 0 && filter == .other ? .focus : filter)
+        if f == .toMe && !hasMine { f = .focus }
         let list = allRows.filter { r in
             if hidden.contains(r.id) { return false }
             if let chosen, !r.chips.contains(chosen) { return false }
@@ -175,6 +178,7 @@ final class AppModel: ObservableObject {
             case .everything: return true
             case .focus: return other == 0 || !r.bulk
             case .other: return r.bulk
+            case .toMe: return r.toMe
             }
         }
         let focusSections: Set<String> = ["Wichtig", "Newsletter und Werbung", "Braucht dich", "Alles andere"]
@@ -613,6 +617,7 @@ final class AppModel: ObservableObject {
         await loadFavorites()
         if let h = await AppCore.quiet("Startseite", { try $0.home(dark: true) }) { home = h }
         await loadSuggestions()
+        hasMine = (await AppCore.quiet("Eigene Adressen") { $0.hasMyAddresses() }) ?? hasMine
         await loadRows()
         await refreshCleanup()
     }

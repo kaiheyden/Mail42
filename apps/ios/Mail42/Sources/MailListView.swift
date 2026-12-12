@@ -321,12 +321,18 @@ struct MailListView: View {
     /// Nur zwei Reiter wie in Outlook, unterstrichen statt Kästchen. Ohne Newsletter nur die feine Linie.
     private var tabs: some View {
         let other = model.otherCount
-        let focus = model.chip == nil && model.filter != .other
+        let focus = model.chip == nil && model.filter != .other && model.filter != .toMe
         return VStack(spacing: 0) {
-            if other > 0 {
+            if other > 0 || model.hasMine {
                 HStack(alignment: .bottom, spacing: 0) {
                     tab("Fokus", on: focus) { model.chip = nil; model.filter = .focus }
-                    tab("Sonstige (\(other))", on: !focus) { model.chip = nil; model.filter = .other }
+                    if other > 0 {
+                        tab("Sonstige (\(other))", on: model.chip == nil && model.filter == .other) { model.chip = nil; model.filter = .other }
+                    }
+                    // Kai 12.12.2026: nur Mails an die eigenen Adressen (Familienpostfach).
+                    if model.hasMine {
+                        tab("An mich", on: model.chip == nil && model.filter == .toMe) { model.chip = nil; model.filter = .toMe }
+                    }
                     Spacer()
                 }
                 .padding(.leading, 6)

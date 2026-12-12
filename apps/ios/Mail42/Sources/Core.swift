@@ -1,4 +1,4 @@
-// Kern-Stand: Android-Zweig bis 289bbbb (Aufräumen: markierte Mails mit ⚑, Ordner anlegen, Big Thought Mail-Werkzeuge).
+// Kern-Stand: Android-Zweig bis f8f3ab9 („Nur Mails an“, eigene Adressen, Reiter „An mich“).
 import Foundation
 import UIKit
 

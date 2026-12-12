@@ -70,6 +70,7 @@ struct CleanupView: View {
             dateBox("Bis", $end)
         }
         .padding(.top, 16)
+        OnlyToSection()
         T("Eigener Wunsch (freiwillig)", size: 13, color: p.text2, weight: .medium)
             .padding(.top, 20).padding(.bottom, 6)
         ZStack(alignment: .topLeading) {
@@ -383,5 +384,60 @@ struct SparkMark: View {
             }
         }
         .allowsHitTesting(false)
+    }
+}
+
+
+/// „Nur Mails an“ (Kai 12.12.2026, Familienpostfach, wie Android f8f3ab9): je Konto mit mehreren Empfänger-
+/// Adressen die eigenen antippen. Die Wahl gilt sofort und bleibt gemerkt, auch für Big Thought und „An mich“.
+struct OnlyToSection: View {
+    @EnvironmentObject private var app: AppModel
+    @Environment(\.palette) private var p
+    @State private var lists: [(Account, [AddressCount])] = []
+    @State private var version = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !lists.isEmpty {
+                T("Nur Mails an", size: 13, color: p.text2, weight: .medium).padding(.top, 20).padding(.bottom, 2)
+                T("Tipp deine Adressen an. Mails an andere (z. B. die Familie) bleiben unberührt. Nichts angetippt = alle.",
+                  size: 12.5, color: p.text3).padding(.bottom, 6)
+                ForEach(lists.indices, id: \.self) { i in
+                    let entry = lists[i]
+                    if lists.count > 1 {
+                        T(entry.0.label.isEmpty ? entry.0.email : entry.0.label, size: 12.5, color: p.text2).padding(.top, 6).padding(.bottom, 4)
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(Array(entry.1.prefix(12)), id: \.address) { a in
+                                Pill(text: "\(a.address) (\(a.count))", filled: a.mine) { toggle(entry.0.id, entry.1, a) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .task(id: version) { await load() }
+    }
+
+    private func load() async {
+        var found: [(Account, [AddressCount])] = []
+        for account in app.accounts {
+            let id = account.id
+            let list = (await AppCore.quiet("Adressen") { try $0.recipientAddresses(accountId: id) }) ?? []
+            if list.count >= 2 { found.append((account, list)) }
+        }
+        lists = found
+    }
+
+    private func toggle(_ accountId: Int64, _ list: [AddressCount], _ a: AddressCount) {
+        var now = list.filter(\.mine).map(\.address)
+        if a.mine { now.removeAll { $0 == a.address } } else { now.append(a.address) }
+        let chosen = now
+        Task {
+            await AppCore.quiet("Eigene Adressen") { try $0.setMyAddresses(accountId: accountId, addresses: chosen) }
+            version += 1
+            await app.refreshNow()
+        }
     }
 }

@@ -652,14 +652,15 @@ private fun SortMenu(model: AppModel) {
             Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(p.separator))
             Caps("Zeigen", modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp), color = p.text3)
             val filters = buildList {
-                add(ListFilter.ALL to "Alle")
+                add(ListFilter.ALL to "Fokus")
+                add(ListFilter.EVERYTHING to "Alle")
                 add(ListFilter.UNREAD to "Ungelesen")
                 add(ListFilter.FLAGGED to "Markiert")
                 add(ListFilter.ATTACHMENTS to "Mit Anhang")
                 if (model.hasMine) add(ListFilter.TO_ME to "An mich")
             }
             for ((f, title) in filters) {
-                val on = model.chip == null && (model.filter == f || (f == ListFilter.ALL && model.filter in setOf(ListFilter.ALL, ListFilter.EVERYTHING, ListFilter.OTHER)))
+                val on = model.chip == null && (model.filter == f || (f == ListFilter.ALL && model.filter == ListFilter.OTHER))
                 Item(title, on) { model.chip = null; model.filter = f }
             }
         }
@@ -834,9 +835,11 @@ private fun FilterRow(model: AppModel) {
                         Box(Modifier.fillMaxWidth().height(2.5.dp).clip(RoundedCornerShape(2.dp)).background(if (on) p.brand else Color.Transparent))
                     }
                 }
-                val focus = model.chip == null && (model.filter == ListFilter.ALL || model.filter == ListFilter.EVERYTHING)
+                val focus = model.chip == null && model.filter == ListFilter.ALL
                 Tab("Fokus", focus) { model.chip = null; model.filter = ListFilter.ALL }
                 if (other > 0) Tab("Sonstige ($other)", model.chip == null && model.filter == ListFilter.OTHER) { model.chip = null; model.filter = ListFilter.OTHER }
+                // Kai 13.12.2026: wie am Mac auch alles zusammen sehen.
+                if (other > 0) Tab("Alle", model.chip == null && model.filter == ListFilter.EVERYTHING) { model.chip = null; model.filter = ListFilter.EVERYTHING }
                 // Filter aus dem Sortierknopf (Kai 12.12.2026): als eigener Reiter mit ×, ein Tipp nimmt ihn weg.
                 if (extra) Tab("${model.filter.title}  ×", true) { model.filter = ListFilter.ALL }
             }

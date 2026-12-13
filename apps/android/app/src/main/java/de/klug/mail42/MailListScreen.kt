@@ -885,8 +885,9 @@ private fun BulkBar(model: AppModel, onMove: () -> Unit, onTeam: () -> Unit) {
         Modifier.navigationBarsPadding().padding(horizontal = 14.dp, vertical = 14.dp).fillMaxWidth().height(64.dp)
             // Kai 13.12.2026: muss sich deutlich von der Liste abheben, auch auf Grau und im Dunkeln.
             .shadow(28.dp, RoundedCornerShape(20.dp), ambientColor = Color.Black.copy(alpha = 0.45f), spotColor = Color.Black.copy(alpha = 0.45f))
-            .clip(RoundedCornerShape(20.dp)).background(if (dark) Color(0xFF2C2C31) else Color.White)
-            .border(0.8.dp, if (dark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f), RoundedCornerShape(20.dp)),
+            // Kai 13.12.2026 abends: dunkelgrau wie die aufgeklappten Menüs (Menu42), in hell und dunkel.
+            .clip(RoundedCornerShape(20.dp)).background(Color(0xFF18181B))
+            .border(0.8.dp, Color.White.copy(alpha = if (dark) 0.16f else 0.08f), RoundedCornerShape(20.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val lift = with(androidx.compose.ui.platform.LocalDensity.current) { 20.dp.toPx() }
@@ -901,9 +902,9 @@ private fun BulkBar(model: AppModel, onMove: () -> Unit, onTeam: () -> Unit) {
                 T(label, size = 11.5f, color = color, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
             }
         }
-        val ink = if (dark) Color(0xFFE8E8EA) else p.text
-        val label = if (dark) Color(0xFFC8C8CC) else p.text2
-        val red = p.danger
+        val ink = Color(0xFFE8E8EA)
+        val label = Color(0xFFC8C8CC)
+        val red = Color(0xFFFF5A52)
         Btn("archive", "Archiv", label, { model.suckThen(ids, "archive") { model.archive(ids) } }) {
             LidIcon("archive", if (kind == "archive") open else 0f, ink)
         }
@@ -923,7 +924,7 @@ private fun BulkBar(model: AppModel, onMove: () -> Unit, onTeam: () -> Unit) {
                 Icon(Icons.Outlined.MoreHoriz, null, tint = ink, modifier = Modifier.size(22.dp))
                 T("Mehr", size = 11.5f, color = label, modifier = Modifier.padding(top = 3.dp))
             }
-            Menu42(expanded = more, onDismissRequest = { more = false }, containerColor = p.card) {
+            Menu42(expanded = more, onDismissRequest = { more = false }) {
                 val allPinned = rows.isNotEmpty() && rows.all { it.pinned }
                 MenuItem(if (allPinned) "Lösen" else "Anheften", Icons.Outlined.PushPin) { more = false; model.setPinned(ids, !allPinned) }
                 MenuItem(if (anyUnread) "Gelesen" else "Ungelesen", if (anyUnread) Icons.Outlined.MarkEmailRead else Icons.Outlined.MarkEmailUnread) { more = false; model.setRead(ids, anyUnread) }

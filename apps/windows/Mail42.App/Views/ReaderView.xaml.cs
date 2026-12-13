@@ -82,6 +82,7 @@ public sealed partial class ReaderView : UserControl
         s.IsZoomControlEnabled = true;
         Web.CoreWebView2.NavigationStarting += OnNavigationStarting;
         Web.CoreWebView2.NewWindowRequested += OnNewWindowRequested;
+        Web.CoreWebView2.ContextMenuRequested += OnContextMenuRequested;
         // Skripte aus der Mail bleiben gesperrt (Einstellung oben und die Sicherheitsregel der Seite). Mail42 selbst
         // klappt nach dem Laden Verlauf und Signatur ein und passt breite Mails an die Breite des Lesebereichs an.
         Web.NavigationCompleted += async (_, _) =>
@@ -145,6 +146,19 @@ public sealed partial class ReaderView : UserControl
     }
 
     /// <summary>Links öffnen im Standardbrowser, nie im Lesebereich.</summary>
+    /// <summary>Kai 13.12.2026: beim Markieren nur Kopieren und Alles markieren, keine Extras wie Übersetzen, Suchen oder Teilen.</summary>
+    private static readonly HashSet<string> SlimMenu = new() { "cut", "copy", "paste", "selectAll" };
+
+    private void OnContextMenuRequested(CoreWebView2 sender, CoreWebView2ContextMenuRequestedEventArgs args)
+    {
+        var items = args.MenuItems;
+        for (var i = items.Count - 1; i >= 0; i--)
+        {
+            if (!SlimMenu.Contains(items[i].Name)) items.RemoveAt(i);
+        }
+        if (items.Count == 0) args.Handled = true;
+    }
+
     private void OnNavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)
     {
         var uri = args.Uri ?? string.Empty;

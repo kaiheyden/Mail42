@@ -55,6 +55,38 @@ public sealed partial class ComposeWindow
         }
         Body.SelectionChanged += (_, _) => ShowSelectionFormat();
         Body.KeyboardAccelerators.Add(MakeAccelerator(Windows.System.VirtualKey.K, async () => await InsertLinkAsync()));
+        // Kai 13.12.2026: kein Feld mit Extras beim Markieren, rechts nur das Nötige.
+        Body.SelectionFlyout = null;
+        Body.ContextFlyout = SlimEditMenu();
+    }
+
+    /// <summary>Schlankes Menü für den Editor: Ausschneiden, Kopieren, Einfügen, Alles markieren, dann Fett, Kursiv, Unterstrichen, Link.</summary>
+    private MenuFlyout SlimEditMenu()
+    {
+        var menu = new MenuFlyout();
+        void Add(string text, string id, Action act)
+        {
+            var item = new MenuFlyoutItem { Text = text };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(item, id);
+            item.Click += (_, _) => act();
+            menu.Items.Add(item);
+        }
+        Add("Ausschneiden", "EditCut", () => Doc.Selection.Cut());
+        Add("Kopieren", "EditCopy", () => Doc.Selection.Copy());
+        Add("Einfügen", "EditPaste", () => Doc.Selection.Paste(0));
+        Add("Alles markieren", "EditSelectAll", () => Doc.Selection.SetRange(0, int.MaxValue));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Add("Fett", "EditBold", () => Format(cf => cf.Bold = FormatEffect.Toggle));
+        Add("Kursiv", "EditItalic", () => Format(cf => cf.Italic = FormatEffect.Toggle));
+        Add("Unterstrichen", "EditUnderline", () => Format(cf => cf.Underline = cf.Underline == UnderlineType.None ? UnderlineType.Single : UnderlineType.None));
+        Add("Link …", "EditLink", async () => await InsertLinkAsync());
+        menu.Opening += (_, _) =>
+        {
+            var has = Doc.Selection.Length != 0;
+            ((MenuFlyoutItem)menu.Items[0]).IsEnabled = has;
+            ((MenuFlyoutItem)menu.Items[1]).IsEnabled = has;
+        };
+        return menu;
     }
 
     private static Microsoft.UI.Xaml.Input.KeyboardAccelerator MakeAccelerator(Windows.System.VirtualKey key, Action act)

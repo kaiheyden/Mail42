@@ -518,7 +518,7 @@ public sealed partial class ComposeWindow : Window
             {
                 XamlRoot = Root.XamlRoot,
                 RequestedTheme = Root.ActualTheme,
-                Title = "Als Entwurf speichern?",
+                Title = "Mail schließen?",
                 Content = "Die Mail ist noch nicht gesendet. Als Entwurf liegt sie im Ordner „Entwürfe“ und du kannst später weiterschreiben.",
                 PrimaryButtonText = "Entwurf speichern",
                 SecondaryButtonText = "Verwerfen",

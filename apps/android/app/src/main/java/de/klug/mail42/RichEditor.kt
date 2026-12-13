@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.material.icons.outlined.Link
 import org.json.JSONObject
 
 /**
@@ -54,6 +55,8 @@ class RichEditorState {
     var bold by mutableStateOf(false)
     var italic by mutableStateOf(false)
     var underline by mutableStateOf(false)
+    /** Aktuelle Schriftfarbe an der Schreibmarke (für das Farbfeld in der Leiste). */
+    var color by mutableStateOf<Color?>(null)
 
     private fun js(code: String) { web?.post { web?.evaluateJavascript(code, null) } }
 
@@ -94,13 +97,14 @@ font-family:sans-serif;font-size:${16 * fontScale}px;line-height:1.45;word-wrap:
 <script>
 var e=document.getElementById('e'),saved=null;
 function send(){M42.changed(e.innerHTML,e.innerText);}
-function states(){try{M42.state(document.queryCommandState('bold'),document.queryCommandState('italic'),document.queryCommandState('underline'));}catch(x){}}
+function states(){try{M42.state(document.queryCommandState('bold'),document.queryCommandState('italic'),document.queryCommandState('underline'),String(document.queryCommandValue('foreColor')||''));}catch(x){}}
+function keep(){var s=window.getSelection();if(s.rangeCount>0&&e.contains(s.anchorNode))saved=s.getRangeAt(0).cloneRange();}
 e.addEventListener('input',function(){send();states();});
-document.addEventListener('selectionchange',states);
+document.addEventListener('selectionchange',function(){keep();states();});
 function m42set(h){e.innerHTML=h;}
 function m42cmd(c,a){restore();e.focus();document.execCommand('styleWithCSS',false,c==='foreColor');document.execCommand(c,false,a);send();states();}
 function m42save(){var s=window.getSelection();if(s.rangeCount>0&&e.contains(s.anchorNode))saved=s.getRangeAt(0).cloneRange();}
-function restore(){if(saved){var s=window.getSelection();s.removeAllRanges();s.addRange(saved);saved=null;}}
+function restore(){if(saved){var s=window.getSelection();s.removeAllRanges();s.addRange(saved);}}
 function m42link(u){restore();e.focus();var s=window.getSelection();
  if(!s.rangeCount||s.isCollapsed){var a=document.createElement('a');a.href=u;a.textContent=u;
   if(s.rangeCount){var r=s.getRangeAt(0);r.insertNode(a);r.setStartAfter(a);s.removeAllRanges();s.addRange(r);}else e.appendChild(a);}
@@ -121,7 +125,13 @@ function m42prepend(h){e.insertAdjacentHTML('afterbegin',h);send();}
                     fun changed(html: String, text: String) { post { onChange(html, text) } }
 
                     @JavascriptInterface
-                    fun state(b: Boolean, i: Boolean, u: Boolean) { post { state.bold = b; state.italic = i; state.underline = u } }
+                    fun state(b: Boolean, i: Boolean, u: Boolean, c: String) {
+                        val rgb = Regex("""rgba?\((\d+),\s*(\d+),\s*(\d+)""").find(c)?.groupValues
+                        post {
+                            state.bold = b; state.italic = i; state.underline = u
+                            state.color = rgb?.let { Color(it[1].toInt(), it[2].toInt(), it[3].toInt()) }
+                        }
+                    }
                 }, "M42")
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String?) {
@@ -179,45 +189,70 @@ fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier) {
         }
     }
 
-    Row(
-        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box {
-            Key("Schrift ▾") { state.saveSelection(); fontMenu = true }
-            DropdownMenu(fontMenu, onDismissRequest = { fontMenu = false }) {
-                for ((name, css) in FONTS) {
-                    DropdownMenuItem(text = { androidx.compose.material3.Text(name, fontFamily = if (name == "Standard") Fonts.ui else FontFamily.Default) },
-                        onClick = { fontMenu = false; state.exec("fontName", css) })
+    // Kai 13.12.2026: schmal, nur B, I, U, Farbfeld und Link; der Rest klappt hinter „Aa“ auf. Die Leiste sitzt
+    // unten über der Tastatur, so verdeckt das Auswahlmenü des Systems sie nicht.
+    var more by remember { mutableStateOf(false) }
+    Column(modifier.fillMaxWidth()) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = more,
+            enter = androidx.compose.animation.expandVertically(Motion.spec()) + androidx.compose.animation.fadeIn(Motion.spec()),
+            exit = androidx.compose.animation.shrinkVertically(Motion.spec()) + androidx.compose.animation.fadeOut(Motion.spec()),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box {
+                    Key("Schrift ▾") { fontMenu = true }
+                    DropdownMenu(fontMenu, onDismissRequest = { fontMenu = false }) {
+                        for ((name, css) in FONTS) {
+                            DropdownMenuItem(text = { androidx.compose.material3.Text(name, fontFamily = if (name == "Standard") Fonts.ui else FontFamily.Default) },
+                                onClick = { fontMenu = false; state.exec("fontName", css) })
+                        }
+                    }
+                }
+                Box {
+                    Key("Größe ▾") { sizeMenu = true }
+                    DropdownMenu(sizeMenu, onDismissRequest = { sizeMenu = false }) {
+                        for ((name, v) in SIZES) DropdownMenuItem(text = { androidx.compose.material3.Text(name) }, onClick = { sizeMenu = false; state.exec("fontSize", v) })
+                    }
+                }
+                Key("S", deco = TextDecoration.LineThrough, description = "Durchgestrichen") { state.exec("strikeThrough") }
+                Key("•  Liste", description = "Aufzählung") { state.exec("insertUnorderedList") }
+                Key("1.  Liste", description = "Nummerierte Liste") { state.exec("insertOrderedList") }
+                Key("Formatierung weg") { state.exec("removeFormat") }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Key("B", state.bold, FontWeight.Bold, description = "Fett") { state.exec("bold") }
+            Key("I", state.italic, FontWeight.Normal, FontStyle.Italic, description = "Kursiv") { state.exec("italic") }
+            Key("U", state.underline, deco = TextDecoration.Underline, description = "Unterstrichen") { state.exec("underline") }
+            // Farbe ohne Wort: ein kleines Feld in der aktuellen Farbe, Antippen öffnet die Auswahl.
+            Box {
+                Box(
+                    Modifier.padding(horizontal = 6.dp).size(34.dp).clip(RoundedCornerShape(8.dp))
+                        .clickable(onClickLabel = "Schriftfarbe") { colorMenu = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).background(state.color ?: p.text).border(1.dp, p.separator, RoundedCornerShape(5.dp)))
+                }
+                DropdownMenu(colorMenu, onDismissRequest = { colorMenu = false }) {
+                    for ((name, hexColor) in COLORS) {
+                        DropdownMenuItem(
+                            text = { androidx.compose.material3.Text(name) },
+                            leadingIcon = { Box(Modifier.size(16.dp).clip(CircleShape).background(hex(hexColor))) },
+                            onClick = { colorMenu = false; state.exec("foreColor", hexColor) },
+                        )
+                    }
                 }
             }
+            Box(
+                Modifier.padding(horizontal = 2.dp).size(34.dp).clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Link einfügen") { linkAsk = true },
+                contentAlignment = Alignment.Center,
+            ) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Link, "Link einfügen", tint = p.text, modifier = Modifier.size(21.dp)) }
+            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            Key(if (more) "Aa ▴" else "Aa ▾", more, description = "Mehr Formatierung") { more = !more }
         }
-        Box {
-            Key("Größe ▾") { state.saveSelection(); sizeMenu = true }
-            DropdownMenu(sizeMenu, onDismissRequest = { sizeMenu = false }) {
-                for ((name, v) in SIZES) DropdownMenuItem(text = { androidx.compose.material3.Text(name) }, onClick = { sizeMenu = false; state.exec("fontSize", v) })
-            }
-        }
-        Key("B", state.bold, FontWeight.Bold, description = "Fett") { state.exec("bold") }
-        Key("I", state.italic, FontWeight.Normal, FontStyle.Italic, description = "Kursiv") { state.exec("italic") }
-        Key("U", state.underline, deco = TextDecoration.Underline, description = "Unterstrichen") { state.exec("underline") }
-        Key("S", deco = TextDecoration.LineThrough, description = "Durchgestrichen") { state.exec("strikeThrough") }
-        Box {
-            Key("Farbe ▾") { state.saveSelection(); colorMenu = true }
-            DropdownMenu(colorMenu, onDismissRequest = { colorMenu = false }) {
-                for ((name, hexColor) in COLORS) {
-                    DropdownMenuItem(
-                        text = { androidx.compose.material3.Text(name) },
-                        leadingIcon = { Box(Modifier.size(16.dp).clip(CircleShape).background(hex(hexColor))) },
-                        onClick = { colorMenu = false; state.exec("foreColor", hexColor) },
-                    )
-                }
-            }
-        }
-        Key("•  Liste", description = "Aufzählung") { state.exec("insertUnorderedList") }
-        Key("1.  Liste", description = "Nummerierte Liste") { state.exec("insertOrderedList") }
-        Key("Link") { state.saveSelection(); linkAsk = true }
-        Key("Formatierung weg") { state.exec("removeFormat") }
     }
 
     if (linkAsk) {

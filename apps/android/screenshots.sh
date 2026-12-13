@@ -63,6 +63,7 @@ WAIT=10 shot aufraeumen --es view aufraeumen --es theme light
 shot aufraeumen-start --es view aufraeumen-start --es theme light
 shot aufraeumen-denken --es view aufraeumen-denken --es theme light
 shot schreiben --es view compose --es theme light
+shot schreiben-an --es view schreiben-an --es theme light
 shot team --es view team --es theme light
 shot einstellungen --es view settings --es theme light
 shot filter --es view filter --es theme light

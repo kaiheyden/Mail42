@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -216,7 +217,9 @@ fun ComposeScreen(model: AppModel, start: Draft) {
                 val current = accounts.firstOrNull { it.id == draft.accountId }
                 Box {
                     Field("Von") {
-                        T(current?.let { "${it.label} · ${it.email}" } ?: "", size = 15.5f, modifier = Modifier.clickable { accountMenu = true })
+                        // Kai 13.12.2026: einzeilig, nur der Kontoname (die Adresse steht im Auswahlmenü).
+                        T(current?.let { it.label.ifBlank { it.email } } ?: "", size = 15.5f, maxLines = 1,
+                            modifier = Modifier.fillMaxWidth().clickable { accountMenu = true }.padding(vertical = 12.dp))
                     }
                     DropdownMenu(expanded = accountMenu, onDismissRequest = { accountMenu = false }, containerColor = p.card) {
                         for (a in accounts) {
@@ -232,7 +235,7 @@ fun ComposeScreen(model: AppModel, start: Draft) {
                 // Volle Breite: sonst ist das leere Adressfeld nur so breit wie der Cursor und
                 // lässt sich kaum antippen.
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Input(draft.to, Modifier.weight(1f), KeyboardType.Email) { v ->
+                    RecipientField(draft.to, Modifier.weight(1f)) { v ->
                         draft = draft.copy(to = v)
                         typed("to", v)
                     }
@@ -254,9 +257,9 @@ fun ComposeScreen(model: AppModel, start: Draft) {
                 enter = androidx.compose.animation.expandVertically(Motion.spec()) + androidx.compose.animation.fadeIn(Motion.spec()),
                 exit = androidx.compose.animation.shrinkVertically(Motion.spec()) + androidx.compose.animation.fadeOut(Motion.spec()),
             ) { Column {
-                Field("Cc") { Input(draft.cc, Modifier.fillMaxWidth(), KeyboardType.Email) { draft = draft.copy(cc = it); typed("cc", it) } }
+                Field("Cc") { RecipientField(draft.cc, Modifier.fillMaxWidth()) { draft = draft.copy(cc = it); typed("cc", it) } }
                 SuggestionList("cc")
-                Field("Bcc") { Input(draft.bcc, Modifier.fillMaxWidth(), KeyboardType.Email) { draft = draft.copy(bcc = it) } }
+                Field("Bcc") { RecipientField(draft.bcc, Modifier.fillMaxWidth()) { draft = draft.copy(bcc = it) } }
             } }
             Field("Betreff") { Input(draft.subject, Modifier.fillMaxWidth()) { draft = draft.copy(subject = it) } }
             for (a in draft.attachments) {
@@ -271,8 +274,6 @@ fun ComposeScreen(model: AppModel, start: Draft) {
             }
             // Kai 13.12.2026: Formatierung wie in einer Textverarbeitung. Der Text liegt im kleinen Editor,
             // body bleibt der reine Text (für KI, Vorschau, Textteil der Mail), bodyHtml die Formatierung.
-            FormatBar(editor)
-            Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(0.7.dp).background(p.separator))
             RichEditor(
                 state = editor,
                 initialHtml = remember(start) { start.bodyHtml.ifBlank { textToEditorHtml(start.body) } },
@@ -301,8 +302,11 @@ fun ComposeScreen(model: AppModel, start: Draft) {
                     }
                 }
             }
-            Box(Modifier.navigationBarsPadding())
+            Box(Modifier.height(12.dp))
         }
+        // Formatierung unten über der Tastatur (Kai 13.12.2026), nicht oben unter dem Systemmenü der Textauswahl.
+        Box(Modifier.fillMaxWidth().height(0.7.dp).background(p.separator))
+        FormatBar(editor, Modifier.background(p.background).navigationBarsPadding())
     }
 }
 
@@ -338,6 +342,76 @@ private fun Input(value: String, modifier: Modifier, type: KeyboardType = Keyboa
         cursorBrush = SolidColor(p.brand),
         modifier = modifier.heightIn(min = 48.dp).padding(vertical = 12.dp),
     )
+}
+
+/** Empfänger aufteilen: Komma oder Semikolon, aber nicht in "…" oder <…>. */
+internal fun splitRecipients(value: String): List<String> {
+    val out = mutableListOf<String>()
+    val cur = StringBuilder()
+    var quote = false
+    var angle = false
+    for (c in value) {
+        when {
+            c == '"' -> { quote = !quote; cur.append(c) }
+            c == '<' -> { angle = true; cur.append(c) }
+            c == '>' -> { angle = false; cur.append(c) }
+            (c == ',' || c == ';') && !quote && !angle -> { out.add(cur.toString().trim()); cur.clear() }
+            else -> cur.append(c)
+        }
+    }
+    out.add(cur.toString().trim())
+    return out.filter { it.isNotEmpty() }
+}
+
+/** „Anna Schmidt <anna@x.de>“ → („Anna Schmidt“, „anna@x.de“); ohne Namen bleibt die Adresse. */
+internal fun recipientParts(entry: String): Pair<String, String> {
+    val m = Regex("""^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$""").find(entry)
+    if (m != null) {
+        val email = m.groupValues[2].trim()
+        return (m.groupValues[1].trim().ifEmpty { email }) to email
+    }
+    return entry.trim() to entry.trim()
+}
+
+/**
+ * Empfänger als dezente Namens-Chips (Kai 13.12.2026: „die komplette Adresse ausblenden, der Name reicht“).
+ * Antippen zeigt die Adresse und „Entfernen“. Ohne Namen steht die Adresse da. Getippt wird dahinter weiter;
+ * ein Komma oder eine Auswahl aus den Vorschlägen macht daraus einen Chip.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun RecipientField(value: String, modifier: Modifier, onChange: (String) -> Unit) {
+    val p = P
+    val parts = splitRecipients(value)
+    val trimmed = value.trimEnd()
+    val open = parts.isNotEmpty() && !(trimmed.endsWith(",") || trimmed.endsWith(";"))
+    val chips = if (open) parts.dropLast(1) else parts
+    val typing = if (open) parts.last() else ""
+    fun build(list: List<String>, t: String) = list.joinToString(", ") + (if (list.isNotEmpty()) ", " else "") + t
+    var shown by remember { mutableStateOf<Int?>(null) }
+    androidx.compose.foundation.layout.FlowRow(
+        modifier,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    ) {
+        chips.forEachIndexed { i, c ->
+            val (name, email) = recipientParts(c)
+            Box(Modifier.align(Alignment.CenterVertically).padding(vertical = 4.dp)) {
+                Box(
+                    Modifier.clip(RoundedCornerShape(14.dp)).background(p.text.copy(alpha = 0.07f))
+                        .clickable { shown = i }.padding(horizontal = 11.dp, vertical = 6.dp),
+                ) { T(name, size = 14.5f, maxLines = 1) }
+                DropdownMenu(expanded = shown == i, onDismissRequest = { shown = null }, containerColor = p.card) {
+                    T(email, size = 13.5f, color = p.text2, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    DropdownMenuItem(text = { T("Entfernen", size = 15f, color = p.danger) }, onClick = {
+                        shown = null
+                        onChange(build(chips.filterIndexed { j, _ -> j != i }, typing))
+                    })
+                }
+            }
+        }
+        Input(typing, Modifier.weight(1f).widthIn(min = 90.dp), KeyboardType.Email) { t -> onChange(build(chips, t)) }
+    }
 }
 
 /** Zitat nur für die Anzeige aufräumen: Links in Klammern weg, nackte Links auf die Domain kürzen, Leerblöcke raus. */

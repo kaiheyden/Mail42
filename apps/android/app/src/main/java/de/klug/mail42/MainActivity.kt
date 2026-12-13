@@ -240,8 +240,17 @@ private fun Root(model: AppModel, activity: MainActivity) {
                     // Alle Seitenwechsel gleich lang und gleich weich (Motion in Ui.kt). Mail öffnen: das Lesefenster
                     // gleitet von rechts herein, die Liste weicht leicht zurück; zurück spiegelbildlich. Sonst ruhiges
                     // Überblenden, die neue Seite wächst kaum merklich heran.
-                    val opening = targetState is Screen.Reader && initialState is Screen.Mail
-                    val closing = targetState is Screen.Mail && initialState is Screen.Reader
+                    // Kai 13.12.2026: auch Kalender, Einstellungen & Co. (etwa aus der Seitenleiste) gleiten weich
+                    // herein statt hart aufzugehen. Tiefer hinein = von rechts, zurück = von links.
+                    fun rank(s: Screen?): Int = when (s) {
+                        null, Screen.Intro, Screen.Welcome -> -1
+                        Screen.Home -> 0
+                        Screen.Mail -> 1
+                        is Screen.Compose, is Screen.Event, is Screen.Rules, Screen.Game -> 3
+                        else -> 2
+                    }
+                    val opening = initialState != null && rank(targetState) > rank(initialState) && rank(initialState) >= 0
+                    val closing = rank(targetState) < rank(initialState) && rank(targetState) >= 0
                     when {
                         // Der allererste Bildschirm blendet weich aus dem dunklen Startbild auf.
                         initialState == null -> fadeIn(tween(550, easing = FastOutSlowInEasing)) togetherWith ExitTransition.None

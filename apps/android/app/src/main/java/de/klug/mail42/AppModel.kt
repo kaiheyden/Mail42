@@ -1619,17 +1619,27 @@ class AppModel : ViewModel() {
         viewModelScope.launch { Core.quiet("Fehler melden") { it.setUiState("bug_address", bugAddress) } }
     }
 
-    /** Käfer auf der Startseite: Mail an den Entwickler mit Version und Gerät, Platz für die Beschreibung. */
-    fun reportBug() {
+    /** Fest eingebaute Adresse für Fehlerberichte (aus dem Repo-Geheimnis beim Bauen), sonst leer. */
+    val builtInBugAddress: String by lazy { runCatching { de.klug.mail42.core.bugReportAddress() }.getOrDefault("") }
+
+    /** „Fehler melden“: ein Feld für die Beschreibung, dann geht die Mail direkt an den Entwickler. */
+    fun reportBug() { askBugAddress = true }
+
+    fun sendBugReport(description: String, address: String) {
+        val to = builtInBugAddress.ifEmpty { address.trim() }
+        if (!to.contains('@')) return toast("Bitte eine Adresse eintragen")
+        if (builtInBugAddress.isEmpty()) changeBugAddress(to)
         val version = runCatching { Mail42App.app.packageManager.getPackageInfo(Mail42App.app.packageName, 0).versionName }.getOrNull() ?: ""
-        if (!bugAddress.contains('@')) { askBugAddress = true; return }
+        val info = "Mail42 $version · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+        askBugAddress = false
         viewModelScope.launch {
             val accountId = accounts.firstOrNull()?.id ?: return@launch toast("Bitte zuerst ein Konto hinzufügen")
-            val info = "Mail42 $version · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
-            Core.call { it.newDraft(accountId) }.onSuccess { d ->
-                val text = "Was ist passiert?\n\n\nWas hast du davor gemacht?\n\n\n---\n$info\n"
-                go(Screen.Compose(d.copy(to = bugAddress, subject = "Mail42 Fehler: ", body = text + d.body)))
-            }.onFailure { toast(it.message ?: "Neue Mail ging nicht") }
+            Core.call { e ->
+                val d = e.newDraft(accountId)
+                val first = description.trim().lineSequence().first().take(60)
+                e.send(d.copy(to = to, subject = "Mail42 Fehler: $first", body = description.trim() + "\n\n---\n$info\n"))
+            }.onSuccess { toast("Danke, der Fehlerbericht ist raus") }
+                .onFailure { toast(it.message ?: "Fehlerbericht ging nicht raus") }
         }
     }
 

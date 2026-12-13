@@ -405,7 +405,7 @@ fun SettingsScreen(model: AppModel) {
                     BugIcon(p.text2)
                     Column(Modifier.padding(start = 12.dp).weight(1f)) {
                         T("Fehler melden", size = 15f)
-                        T("Öffnet eine Mail an den Entwickler, Version und Gerät stehen schon drin", size = 12.5f, color = p.text3)
+                        T("Kurz beschreiben, die Mail geht direkt an den Entwickler", size = 12.5f, color = p.text3)
                     }
                 }
                 RowLine()

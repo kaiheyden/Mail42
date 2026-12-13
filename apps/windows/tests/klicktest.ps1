@@ -275,11 +275,14 @@ function Compose-Windows {
 }
 
 function Close-Compose {
-    foreach ($window in (Compose-Windows)) { Close-Window $window }
-    $gone = Wait-For { if ((Compose-Windows).Count -eq 0) { $true } } 4
-    if (-not $gone) {
-        # Die Nachfrage 'Als Entwurf speichern?' beantworten.
+    # Bis zu dreimal: schließen, die Frage 'Mail schließen?' mit 'Verwerfen' beantworten (sie kann etwas später kommen).
+    for ($try = 0; $try -lt 3 -and (Compose-Windows).Count -gt 0; $try++) {
         $discard = Find-One (Both (ByType $Type::Button) (ByName "Verwerfen"))
+        if (-not $discard) {
+            foreach ($window in (Compose-Windows)) { Close-Window $window }
+            if (Wait-For { if ((Compose-Windows).Count -eq 0) { $true } } 3) { return }
+            $discard = Wait-For { Find-One (Both (ByType $Type::Button) (ByName "Verwerfen")) } 3
+        }
         if ($discard) { Click $discard }
         Wait-For { if ((Compose-Windows).Count -eq 0) { $true } } 4 | Out-Null
     }

@@ -1038,9 +1038,10 @@ public sealed partial class MailView : UserControl
         {
             var ev = _tomorrow[i];
             var row = new StackPanel { Spacing = 1 };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(row, "TomorrowEvent" + i);
             row.Children.Add(new TextBlock { Text = ev.timeLabel, FontSize = 12, Opacity = 0.7 });
-            row.Children.Add(new TextBlock { Text = ev.title, FontSize = 14, TextWrapping = TextWrapping.Wrap });
+            var title = new TextBlock { Text = ev.title, FontSize = 14, TextWrapping = TextWrapping.Wrap };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(title, "TomorrowEvent" + i);
+            row.Children.Add(title);
             if (ev.location.Length > 0) row.Children.Add(new TextBlock { Text = ev.location, FontSize = 12, Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
             panel.Children.Add(row);
         }

@@ -114,8 +114,8 @@ struct ComposeView: View {
         .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case let .success(urls) = result { add(urls) }
         }
-        .confirmationDialog("Mail nicht gesendet", isPresented: $asking, titleVisibility: .visible) {
-            Button("Als Entwurf sichern") { app.saveDraft(draft); app.closeCompose() }
+        .confirmationDialog("Mail schließen?", isPresented: $asking, titleVisibility: .visible) {
+            Button("Als Entwurf speichern") { app.saveDraft(draft); app.closeCompose() }
             Button("Verwerfen", role: .destructive) { app.closeCompose() }
             Button("Weiter schreiben", role: .cancel) {}
         }
@@ -269,7 +269,9 @@ struct ComposeView: View {
 
     private func close() {
         focused = nil
-        if changed { asking = true } else { app.closeCompose() }
+        // Kai 13.12.2026: nur fragen, wenn etwas geändert wurde und überhaupt etwas drinsteht.
+        let filled = !(to + cc + bcc + subject + text).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty
+        if changed && filled { asking = true } else { app.closeCompose() }
     }
 
     /// Vorschläge zum letzten (noch unfertigen) Empfänger in der Zeile.

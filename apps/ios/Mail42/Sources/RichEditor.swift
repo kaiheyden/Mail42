@@ -12,6 +12,8 @@ final class RichEditorState: ObservableObject {
     @Published var underline = false
     /// Aktuelle Schriftfarbe an der Schreibmarke (für das Farbfeld in der Leiste).
     @Published var color: Color?
+    /// „Link einfügen“ fragen (aus der Leiste oder dem Markier-Menü).
+    @Published var askLink = false
 
     private func js(_ code: String) { web?.evaluateJavaScript(code, completionHandler: nil) }
 
@@ -56,7 +58,12 @@ struct RichEditor: UIViewRepresentable {
         let proxy = WeakHandler(context.coordinator)
         config.userContentController.add(proxy, name: "changed")
         config.userContentController.add(proxy, name: "state")
-        let web = WKWebView(frame: .zero, configuration: config)
+        let web = EditorWebView(frame: .zero, configuration: config)
+        let st = state
+        web.onCommand = { [weak st] c in
+            guard let st else { return }
+            if c == "link" { st.saveSelection(); st.askLink = true } else { st.exec(c) }
+        }
         web.isOpaque = false
         web.backgroundColor = .clear
         web.scrollView.backgroundColor = .clear
@@ -144,11 +151,55 @@ struct RichEditor: UIViewRepresentable {
     }
 }
 
+/// Markier-Menü ohne Übersetzen, Nachschlagen, Teilen und Co. (Kai 13.12.2026): nur Ausschneiden, Kopieren,
+/// Einfügen, Alles markieren und dazu Fett, Kursiv, Unterstrichen, Link.
+final class EditorWebView: WKWebView {
+    var onCommand: ((String) -> Void)?
+
+    override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        let drop: [UIMenu.Identifier] = [.lookup, .learn, .share, .speech, .replace, .spelling, .substitutions,
+                                         .transformations, .format, .textStyle, .font, .writingDirection]
+        for id in drop { builder.remove(menu: id) }
+        let own = UIMenu(title: "", options: .displayInline, children: [
+            UICommand(title: "Fett", action: #selector(m42Bold)),
+            UICommand(title: "Kursiv", action: #selector(m42Italic)),
+            UICommand(title: "Unterstrichen", action: #selector(m42Underline)),
+            UICommand(title: "Link", action: #selector(m42Link)),
+        ])
+        builder.insertSibling(own, afterMenu: .standardEdit)
+    }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        let name = NSStringFromSelector(action)
+        let allowed: Set<String> = ["cut:", "copy:", "paste:", "select:", "selectAll:", "delete:",
+                                    "m42Bold", "m42Italic", "m42Underline", "m42Link"]
+        if allowed.contains(name) { return super.canPerformAction(action, withSender: sender) || name.hasPrefix("m42") }
+        return false
+    }
+
+    /// Ältere Menü-Schiene: eigene Einträge auch über UIMenuController anbieten.
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil else { return }
+        UIMenuController.shared.menuItems = [
+            UIMenuItem(title: "Fett", action: #selector(m42Bold)),
+            UIMenuItem(title: "Kursiv", action: #selector(m42Italic)),
+            UIMenuItem(title: "Unterstrichen", action: #selector(m42Underline)),
+            UIMenuItem(title: "Link", action: #selector(m42Link)),
+        ]
+    }
+
+    @objc func m42Bold() { onCommand?("bold") }
+    @objc func m42Italic() { onCommand?("italic") }
+    @objc func m42Underline() { onCommand?("underline") }
+    @objc func m42Link() { onCommand?("link") }
+}
+
 /// Die Leiste über dem Text: Schrift, Größe, B/I/U/S, Farbe, Listen, Link, Formatierung weg.
 struct FormatBar: View {
     @ObservedObject var state: RichEditorState
     @Environment(\.palette) private var p
-    @State private var linkAsk = false
     @State private var url = "https://"
 
     private static let fonts: [(String, String)] = [
@@ -210,7 +261,7 @@ struct FormatBar: View {
                         .frame(width: 40, height: 34).contentShape(Rectangle())
                 }
                 .accessibilityLabel("Schriftfarbe")
-                Button { url = "https://"; linkAsk = true } label: {
+                Button { state.saveSelection(); url = "https://"; state.askLink = true } label: {
                     Image(systemName: "link").font(.system(size: 17, weight: .medium)).foregroundColor(p.text)
                         .frame(width: 40, height: 34).contentShape(Rectangle())
                 }
@@ -223,7 +274,8 @@ struct FormatBar: View {
             }
             .padding(.horizontal, 10).padding(.vertical, 2)
         }
-        .alert("Link einfügen", isPresented: $linkAsk) {
+        .onChange(of: state.askLink) { on in if on { url = "https://" } }
+        .alert("Link einfügen", isPresented: $state.askLink) {
             TextField("Adresse", text: $url)
                 .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
             Button("Einfügen") {

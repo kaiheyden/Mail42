@@ -322,7 +322,7 @@ struct MailListView: View {
             }
             .overlay(alignment: .bottom) {
                 if model.isMarking && !model.selection.isEmpty {
-                    BulkBar(model: model, palette: p)
+                    BulkBar(model: model, palette: Palette(app.darkTheme))
                         .padding(.horizontal, 12).padding(.bottom, 14)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
@@ -1156,10 +1156,10 @@ private struct BulkBar: View {
         .padding(.horizontal, 6).padding(.vertical, 6)
         .frame(maxWidth: 460)
         // Kai, 13.12.2026: Die Leiste muss sich klar abheben, auch im dunklen Grau.
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(p.dark ? Color(hex: "#2E2E33") : Color.white))
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(hex: "#18181B")))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .stroke(p.dark ? Color.white.opacity(0.14) : Color.black.opacity(0.10), lineWidth: 1))
-        .shadow(color: .black.opacity(p.dark ? 0.75 : 0.22), radius: 22, y: 8)
+            .stroke(Color.white.opacity(0.10), lineWidth: 1))
+        .shadow(color: .black.opacity(0.35), radius: 22, y: 8)
         .overlay(alignment: .top) {
             // Beim Einsortieren fliegen kleine Briefe in den Knopf.
             if model.sucking == "move" || model.sucking == "archive" {

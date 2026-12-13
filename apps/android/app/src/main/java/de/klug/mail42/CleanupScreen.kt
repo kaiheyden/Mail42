@@ -285,7 +285,7 @@ fun CleanupScreen(model: AppModel, from: Long, to: Long) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             val shown = plan
             when {
-                loading -> Thinking(model)
+                loading || model.options.view == "aufraeumen-denken" -> Thinking(model)
                 shown == null -> {
                     T("Für welchen Zeitraum soll Big Thought den Eingang ansehen? Es schlägt vor, was gelöscht, einsortiert oder liegen gelassen wird. Es passiert nichts, bevor du bestätigst. Markierte Mails sortiert es mit ein, kennzeichnet sie aber deutlich mit ⚑ Achtung.",
                         size = 14f, color = p.text2)

@@ -373,7 +373,7 @@ class AppModel : ViewModel() {
                 refreshCleanup()
                 viewModelScope.launch { kotlinx.coroutines.delay(3000); go(Screen.Mail) }
             }
-            "aufraeumen", "aufraeumen-start" -> {
+            "aufraeumen", "aufraeumen-start", "aufraeumen-denken" -> {
                 // Bildschirmfoto: Aufräumen mit Beispielvorschlägen (Beispielkonto, ohne echte KI).
                 Core.call { e -> e.saveSettings(e.settings().copy(aiEnabled = true)) }
                 settings = Core.call { it.settings() }.getOrNull() ?: settings

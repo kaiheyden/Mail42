@@ -22,7 +22,7 @@ struct RulesSection: View {
                         changed.enabled = on
                         Task { _ = await AppCore.quiet("Regel") { try $0.saveMailRule(rule: changed) }; load() }
                     }))
-                    .toggleStyle(SlimSwitchStyle(palette: p)).labelsHidden()
+                    .toggleStyle(SlimSwitchStyle()).labelsHidden()
                     VStack(alignment: .leading, spacing: 2) {
                         Text(r.name.isEmpty ? "Regel" : r.name).font(Fonts.ui(13.5, .semibold)).foregroundColor(p.textPrimary).lineLimit(1)
                         Text(RuleSheet.summary(r, app)).font(Fonts.ui(12)).foregroundColor(p.textSecondary).lineLimit(2)

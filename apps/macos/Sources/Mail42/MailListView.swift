@@ -453,6 +453,63 @@ struct MailListView: View {
         .padding(EdgeInsets(top: 16, leading: 16, bottom: 10, trailing: 10))
     }
 
+    /// Suche eingrenzen: Mit Anhang, Zeitraum, Absender, Konto. Nur in der Trefferliste sichtbar.
+    private func searchFilters(_ p: Palette) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: 6) {
+            Button { model.withAttachment.toggle(); model.searchFiltersChanged() } label: {
+                chipLabel("Mit Anhang", active: model.withAttachment, p)
+            }
+            .buttonStyle(.plain)
+            Menu {
+                ForEach([("", "Jederzeit"), ("heute", "Heute"), ("7", "Letzte 7 Tage"), ("30", "Letzte 30 Tage"), ("jahr", "Dieses Jahr")], id: \.0) { item in
+                    Button((model.period == item.0 ? "✓ " : "") + item.1) {
+                        model.period = item.0
+                        model.periodTitle = item.1
+                        model.searchFiltersChanged()
+                    }
+                }
+            } label: {
+                menuText(model.period.isEmpty ? "Zeitraum" : model.periodTitle, active: !model.period.isEmpty, p)
+            }
+            .modifier(MenuChip(active: !model.period.isEmpty, palette: p))
+            Menu {
+                Button("Alle Absender") { model.searchSender = ""; model.searchFiltersChanged() }
+                Divider()
+                ForEach(model.topSenders, id: \.self) { name in
+                    Button(name) { model.searchSender = name; model.searchFiltersChanged() }
+                }
+            } label: {
+                menuText(model.searchSender.isEmpty ? "Absender" : model.searchSender, active: !model.searchSender.isEmpty, p)
+            }
+            .modifier(MenuChip(active: !model.searchSender.isEmpty, palette: p))
+            Menu {
+                Button("Alle Konten") { model.searchAccount = 0; model.searchFiltersChanged() }
+                Divider()
+                ForEach(searchAccounts, id: \.id) { a in
+                    let title = a.label.isEmpty ? a.email : a.label
+                    Button(title) {
+                        model.searchAccount = a.id
+                        model.searchAccountTitle = title
+                        model.searchFiltersChanged()
+                    }
+                }
+            } label: {
+                menuText(model.searchAccount == 0 ? "Konto" : model.searchAccountTitle, active: model.searchAccount != 0, p)
+            }
+            .modifier(MenuChip(active: model.searchAccount != 0, palette: p))
+        }
+        .padding(1)
+        }
+        .task { searchAccounts = (try? await AppCore.run { try $0.accounts() }) ?? [] }
+    }
+
+    private func menuText(_ title: String, active: Bool, _ p: Palette) -> some View {
+        Text(title).font(Fonts.ui(12, active ? .semibold : .regular))
+            .foregroundColor(active ? p.textPrimary : p.textSecondary)
+            .lineLimit(1)
+    }
+
     /// Unter dem Suchfeld: „Hier · Überall“ und ob Papierkorb und Spam mitgesucht werden (Kai, 13.12.2026).
     private func searchScope(_ p: Palette) -> some View {
         HStack(spacing: 6) {

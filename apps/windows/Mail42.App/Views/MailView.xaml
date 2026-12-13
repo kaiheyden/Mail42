@@ -15,6 +15,27 @@
             <Setter Property="FontSize" Value="12" />
             <Setter Property="BorderThickness" Value="1" />
         </Style>
+        <!-- Kai 13.12.2026: Reiter ruhig in Mailschrift, der aktive dunkel mit orangem Strich darunter. -->
+        <Style x:Key="Tab" TargetType="Button">
+            <Setter Property="Height" Value="34" />
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Padding" Value="2,0,2,2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0,0,0,2" />
+        </Style>
+        <Style x:Key="BulkButton" TargetType="Button">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="Height" Value="52" />
+            <Setter Property="Padding" Value="2,4,2,4" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="Foreground" Value="{ThemeResource M42TextPrimary}" />
+        </Style>
     </UserControl.Resources>
 
     <Grid>
@@ -31,7 +52,25 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <StackPanel Padding="16,16,10,10" Spacing="10">
+            <!-- Kai 13.12.2026: Markier-Modus oben ruhig: X, „N markiert“, „Alle“. Die Aktionen schweben unten. -->
+            <Grid x:Name="MarkHeader" Padding="10,14,16,12" VerticalAlignment="Stretch" Background="{ThemeResource M42List}" Canvas.ZIndex="2" ColumnSpacing="8" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="ClearSelectionButton" Width="36" Height="36" VerticalAlignment="Top" Padding="0" AutomationProperties.AutomationId="ClearSelection"
+                        AutomationProperties.Name="Auswahl aufheben" Background="Transparent" BorderThickness="0" Click="ClearSelection_Click" CornerRadius="18"
+                        ToolTipService.ToolTip="Auswahl aufheben">
+                    <FontIcon FontSize="15" Foreground="{ThemeResource M42TextPrimary}" Glyph="&#xE711;" />
+                </Button>
+                <TextBlock x:Name="MarkCount" Grid.Column="1" VerticalAlignment="Top" Margin="0,5,0,0" AutomationProperties.AutomationId="MarkCount"
+                           FontSize="{StaticResource M42Title}" Foreground="{ThemeResource M42TextPrimary}" Text="" />
+                <HyperlinkButton x:Name="MarkAll" Grid.Column="2" VerticalAlignment="Top" AutomationProperties.AutomationId="MarkAll" Click="SelectAll_Click" Content="Alle"
+                                 FontSize="15" ToolTipService.ToolTip="Alle Mails dieser Liste markieren oder wieder lösen (Strg+A)" />
+            </Grid>
+
+            <StackPanel x:Name="ListHeader" Padding="16,16,10,10" Spacing="10">
                 <Grid ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -80,26 +119,32 @@
                          Background="{ThemeResource M42Surface}" BorderThickness="0" CornerRadius="7" FontSize="12.5" KeyDown="ListSearch_KeyDown"
                          PlaceholderText="In diesem Ordner suchen" TextChanged="ListSearch_TextChanged" />
                 <!-- Passen nicht alle Filter in eine schmale Liste, lässt sich die Reihe seitlich schieben. -->
+                <Grid Margin="0,0,6,0" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,0,0,1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
                 <ScrollViewer HorizontalScrollBarVisibility="Hidden" HorizontalScrollMode="Enabled" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
-                <StackPanel Orientation="Horizontal" Spacing="5">
+                <StackPanel Orientation="Horizontal" Spacing="18">
                     <!-- Mit Fokus-Posteingang: „Alle“ zeigt wirklich alles, auch Newsletter und Werbung. -->
                     <Button x:Name="ChipEverything" AutomationProperties.AutomationId="ChipEverything" Click="Chip_Click" Content="Alle"
-                            Style="{StaticResource Chip}" Tag="everything" ToolTipService.ToolTip="Alle Mails, auch Newsletter und Werbung"
+                            Style="{StaticResource Tab}" Tag="everything" ToolTipService.ToolTip="Alle Mails, auch Newsletter und Werbung"
                             Visibility="Collapsed" />
-                    <Button x:Name="ChipAll" AutomationProperties.AutomationId="ChipAll" Click="Chip_Click" Content="Alle" Style="{StaticResource Chip}" Tag="all" />
+                    <Button x:Name="ChipAll" AutomationProperties.AutomationId="ChipAll" Click="Chip_Click" Content="Alle" Style="{StaticResource Tab}" Tag="all" />
                     <!-- Fokus-Posteingang: Newsletter und Werbung liegen hier, nicht zwischen der Post. -->
-                    <Button x:Name="ChipOther" Click="Chip_Click" Content="Sonstige" Style="{StaticResource Chip}" Tag="other"
+                    <Button x:Name="ChipOther" Click="Chip_Click" Content="Sonstige" Style="{StaticResource Tab}" Tag="other"
                             ToolTipService.ToolTip="Newsletter und Werbung" Visibility="Collapsed" />
-                    <Button x:Name="ChipUnread" Click="Chip_Click" Content="Ungelesen" Style="{StaticResource Chip}" Tag="unread" />
-                    <Button x:Name="ChipImportant" Click="Chip_Click" Content="Wichtig" Style="{StaticResource Chip}" Tag="important" />
+                    <Button x:Name="ChipUnread" Click="Chip_Click" Content="Ungelesen" Style="{StaticResource Tab}" Tag="unread" />
+                    <Button x:Name="ChipImportant" Click="Chip_Click" Content="Wichtig" Style="{StaticResource Tab}" Tag="important" />
                     <!-- Frei bestimmbare Filter (Werbung, Rechnungen, eigene): baut MailView.xaml.cs aus dem Kern. -->
-                    <StackPanel x:Name="CustomChips" Orientation="Horizontal" Spacing="5" />
-                    <Button x:Name="ChipEdit" Width="26" Padding="0" AutomationProperties.AutomationId="ChipEdit" AutomationProperties.Name="Filter bestimmen"
-                            Click="ChipEdit_Click" Style="{StaticResource Chip}" ToolTipService.ToolTip="Filter oben bestimmen">
-                        <FontIcon FontSize="10" Glyph="&#xE710;" />
-                    </Button>
+                    <StackPanel x:Name="CustomChips" Orientation="Horizontal" Spacing="18" />
                 </StackPanel>
                 </ScrollViewer>
+                <Button x:Name="ChipEdit" Width="30" Padding="0" AutomationProperties.AutomationId="ChipEdit" AutomationProperties.Name="Filter bestimmen"
+                            Click="ChipEdit_Click" Height="34" MinHeight="34" Background="Transparent" BorderThickness="0" Grid.Column="1" ToolTipService.ToolTip="Filter oben bestimmen">
+                        <FontIcon FontSize="12" Foreground="{ThemeResource M42TextTertiary}" Glyph="&#xE710;" />
+                    </Button>
+                </Grid>
                 <!-- Suche eingrenzen: nur in der Trefferliste sichtbar. -->
                 <!-- Kai 13.12.2026: „Hier · Überall“ (alle Ordner aller Konten), Papierkorb nur auf Wunsch, und Mit KI suchen. -->
                 <StackPanel x:Name="SearchScope" Orientation="Horizontal" Spacing="6" Visibility="Collapsed">
@@ -146,10 +191,6 @@
                             <TextBlock x:Name="SelectAllLabel" VerticalAlignment="Center" FontSize="12"
                                        Foreground="{ThemeResource M42TextSecondary}" Text="Alle auswählen" />
                         </StackPanel>
-                    </Button>
-                    <Button x:Name="ClearSelectionButton" Height="26" MinHeight="26" Padding="8,0,8,0" AutomationProperties.AutomationId="ClearSelection"
-                            Background="Transparent" BorderThickness="0" Click="ClearSelection_Click" Visibility="Collapsed">
-                        <TextBlock FontSize="12" Foreground="{ThemeResource M42TextSecondary}" Text="Auswahl aufheben" />
                     </Button>
                 </StackPanel>
             </StackPanel>
@@ -366,6 +407,68 @@
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
+
+            <!-- Schwebende Leiste für markierte Mails (Kai 13.12.2026). Löschen rot, Anheften und Ungelesen unter „Mehr“. -->
+            <Border x:Name="BulkBar" Grid.Row="1" Margin="14,0,14,14" Padding="6,6,6,6" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                    Background="{ThemeResource M42Surface}" BorderBrush="{ThemeResource M42Separator}" BorderThickness="1" CornerRadius="22"
+                    Visibility="Collapsed" AutomationProperties.AutomationId="BulkBar">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="BulkBarMove" />
+                </Border.RenderTransform>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="BulkArchive" Style="{StaticResource BulkButton}" AutomationProperties.AutomationId="BulkArchive" AutomationProperties.Name="Archiv"
+                            Click="Bulk_Click" Tag="archive">
+                        <StackPanel Spacing="3">
+                            <FontIcon x:Name="BulkArchiveIcon" FontSize="17" Glyph="&#xE7B8;" RenderTransformOrigin="0.5,0.5"><FontIcon.RenderTransform><CompositeTransform /></FontIcon.RenderTransform></FontIcon>
+                            <TextBlock HorizontalAlignment="Center" FontSize="11.5" Text="Archiv" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="BulkMove" Grid.Column="1" Style="{StaticResource BulkButton}" AutomationProperties.AutomationId="BulkMove" AutomationProperties.Name="Verschieben"
+                            Click="Bulk_Click" Tag="move">
+                        <StackPanel Spacing="3">
+                            <FontIcon x:Name="BulkMoveIcon" FontSize="17" Glyph="&#xE8DE;" RenderTransformOrigin="0.5,0.5"><FontIcon.RenderTransform><CompositeTransform /></FontIcon.RenderTransform></FontIcon>
+                            <TextBlock HorizontalAlignment="Center" FontSize="11.5" Text="Verschieben" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="BulkRead" Grid.Column="2" Style="{StaticResource BulkButton}" AutomationProperties.AutomationId="BulkRead" AutomationProperties.Name="Gelesen"
+                            Click="Bulk_Click" Tag="read">
+                        <StackPanel Spacing="3">
+                            <FontIcon FontSize="17" Glyph="&#xE715;" />
+                            <TextBlock HorizontalAlignment="Center" FontSize="11.5" Text="Gelesen" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="BulkDelete" Grid.Column="3" Style="{StaticResource BulkButton}" AutomationProperties.AutomationId="BulkDelete" AutomationProperties.Name="Löschen"
+                            Click="Bulk_Click" Foreground="#E5484D" Tag="delete">
+                        <StackPanel Spacing="3">
+                            <FontIcon x:Name="BulkDeleteIcon" FontSize="17" Glyph="&#xE74D;" RenderTransformOrigin="0.5,0.5"><FontIcon.RenderTransform><CompositeTransform /></FontIcon.RenderTransform></FontIcon>
+                            <TextBlock HorizontalAlignment="Center" FontSize="11.5" Text="Löschen" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="BulkMore" Grid.Column="4" Style="{StaticResource BulkButton}" AutomationProperties.AutomationId="BulkMore" AutomationProperties.Name="Mehr">
+                        <StackPanel Spacing="3">
+                            <FontIcon FontSize="17" Glyph="&#xE712;" />
+                            <TextBlock HorizontalAlignment="Center" FontSize="11.5" Text="Mehr" />
+                        </StackPanel>
+                        <Button.Flyout>
+                            <MenuFlyout Placement="TopEdgeAlignedRight">
+                                <MenuFlyoutItem AutomationProperties.AutomationId="BulkPin" Click="Bulk_Click" Tag="toggle-pin" Text="Anheften">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE718;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem AutomationProperties.AutomationId="BulkUnread" Click="Bulk_Click" Tag="unread" Text="Ungelesen">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C3;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </Grid>
+            </Border>
 
             <!-- Hier zerfällt eine gelöschte Mail zu Pixelstaub (MailView.xaml.cs, RowDustAsync). -->
             <Canvas x:Name="RowDust" Grid.Row="1" IsHitTestVisible="False" />

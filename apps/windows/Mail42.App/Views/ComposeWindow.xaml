@@ -24,72 +24,46 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Grid x:Name="TitleBar" Height="40">
-            <TextBlock x:Name="TitleText" Margin="20,0,150,0" VerticalAlignment="Center" FontSize="12"
-                       Foreground="{ThemeResource M42TextSecondary}" Text="Neue Mail" TextTrimming="CharacterEllipsis" />
-        </Grid>
+        <Grid x:Name="TitleBar" Height="34" />
 
-        <!-- Senden, Anhang, Absender -->
-        <Grid Grid.Row="1" Padding="20,4,20,10" ColumnSpacing="8">
+        <!-- Kai 13.12.2026: ruhiger Kopf. Leises „Neue Mail“, Büroklammer, „···“ (Später senden, Textbaustein, Entwurf), runder Senden-Knopf. -->
+        <Grid Grid.Row="1" Padding="20,0,20,10" ColumnSpacing="4">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <Button x:Name="SendButton" Height="34" Padding="14,0,16,0" Click="Send_Click" Background="{ThemeResource M42Brand}" Foreground="{ThemeResource M42OnBrand}" BorderThickness="0" CornerRadius="9" FontWeight="SemiBold"
-                    ToolTipService.ToolTip="Senden (Strg+Eingabe)">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon FontSize="14" Glyph="&#xE724;" />
-                    <TextBlock FontWeight="SemiBold" Text="Senden" />
-                </StackPanel>
+            <TextBlock x:Name="TitleText" VerticalAlignment="Center" FontSize="16" Foreground="{ThemeResource M42TextSecondary}" Text="Neue Mail"
+                       TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="SaveDraftLabel" Grid.Column="1" Margin="0,0,8,0" VerticalAlignment="Center" FontSize="12"
+                       Foreground="{ThemeResource M42TextTertiary}" Text="" />
+            <ProgressRing x:Name="Progress" Grid.Column="2" Width="18" Height="18" Margin="0,0,6,0" IsActive="False" />
+            <Button x:Name="AttachButton" Grid.Column="3" Width="40" Height="40" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="20"
+                    AutomationProperties.AutomationId="AttachButton" AutomationProperties.Name="Anhängen" Click="Attach_Click"
+                    ToolTipService.ToolTip="Datei anhängen. Dateien lassen sich auch ins Fenster ziehen.">
+                <FontIcon FontSize="17" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE723;" />
             </Button>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                <Button x:Name="LaterButton" Width="38" Height="34" Padding="0" Background="Transparent" BorderBrush="{ThemeResource M42Separator}"
-                        AutomationProperties.AutomationId="LaterButton" AutomationProperties.Name="Später senden" Click="Later_Click"
-                        ToolTipService.ToolTip="Später senden: zu einem Zeitpunkt deiner Wahl">
-                    <FontIcon FontSize="14" Glyph="&#xE916;" />
-                </Button>
-                <Button Height="34" Padding="12,0,14,0" Background="Transparent" BorderBrush="{ThemeResource M42Separator}"
-                        Click="Attach_Click" ToolTipService.ToolTip="Datei anhängen. Dateien lassen sich auch ins Fenster ziehen.">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon FontSize="14" Glyph="&#xE723;" />
-                        <TextBlock Text="Anhängen" />
-                    </StackPanel>
-                </Button>
-                <Button x:Name="SnippetButton" Height="34" Padding="12,0,14,0" Background="Transparent" BorderBrush="{ThemeResource M42Separator}"
-                        AutomationProperties.AutomationId="SnippetButton" Click="Snippet_Click"
-                        ToolTipService.ToolTip="Textbaustein einfügen: häufige Antworten mit zwei Klicks">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon FontSize="14" Glyph="&#xE8FD;" />
-                        <TextBlock Text="Textbaustein" />
-                    </StackPanel>
-                </Button>
-                <!-- Diktat: sprechen, Mail42 macht daraus saubere Sätze (mit KI als fertige Mail, ohne nur geglättet). -->
-                <Button x:Name="DictateButton" Width="38" Height="34" Padding="0" Background="Transparent" BorderBrush="{ThemeResource M42Separator}"
-                        AutomationProperties.AutomationId="DictateButton" AutomationProperties.Name="Diktieren" Click="Dictate_Click"
-                        ToolTipService.ToolTip="Diktieren: sprechen, Mail42 schreibt es sauber in die Mail">
-                    <FontIcon x:Name="DictateIcon" FontSize="14" Glyph="&#xE720;" />
-                </Button>
-                <Button Height="34" Padding="12,0,14,0" Background="Transparent" BorderBrush="{ThemeResource M42Separator}"
-                        Click="SaveDraft_Click" ToolTipService.ToolTip="Als Entwurf speichern (Strg+S). Der Entwurf liegt dann im Ordner „Entwürfe“.">
-                    <Button.KeyboardAccelerators>
-                        <KeyboardAccelerator Key="S" Modifiers="Control" />
-                    </Button.KeyboardAccelerators>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon FontSize="14" Glyph="&#xE74E;" />
-                        <TextBlock x:Name="SaveDraftLabel" Text="Entwurf speichern" />
-                    </StackPanel>
-                </Button>
-            </StackPanel>
-            <ProgressRing x:Name="Progress" Grid.Column="2" Width="20" Height="20" Margin="6,0,0,0" IsActive="False" />
-            <ComboBox x:Name="From" Grid.Column="4" MinWidth="240" VerticalAlignment="Center" DisplayMemberPath="Label"
-                      ToolTipService.ToolTip="Konto, von dem gesendet wird" />
+            <Button x:Name="ComposeMore" Grid.Column="4" Width="40" Height="40" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="20"
+                    AutomationProperties.AutomationId="ComposeMore" AutomationProperties.Name="Mehr" Click="ComposeMore_Click"
+                    ToolTipService.ToolTip="Später senden, Textbaustein, Entwurf speichern">
+                <Button.KeyboardAccelerators>
+                    <KeyboardAccelerator Key="S" Modifiers="Control" Invoked="SaveDraft_Invoked" />
+                </Button.KeyboardAccelerators>
+                <FontIcon FontSize="17" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE712;" />
+            </Button>
+            <Button x:Name="SendButton" Grid.Column="5" Width="44" Height="44" Margin="6,0,0,0" Padding="0" Click="Send_Click" Background="{ThemeResource M42TextPrimary}" Foreground="{ThemeResource M42Background}"
+                    BorderThickness="0" CornerRadius="22" AutomationProperties.AutomationId="SendButton" AutomationProperties.Name="Senden"
+                    ToolTipService.ToolTip="Senden (Strg+Eingabe)">
+                <FontIcon FontSize="16" Glyph="&#xE724;" />
+            </Button>
         </Grid>
 
         <InfoBar x:Name="Error" Grid.Row="2" Margin="20,0,20,8" IsClosable="True" IsOpen="False" Severity="Error" />
@@ -106,38 +80,76 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <TextBlock VerticalAlignment="Center" FontSize="13" Foreground="{ThemeResource M42TextSecondary}" Text="An" />
+            <TextBlock x:Name="FromLabel" VerticalAlignment="Center" FontSize="13" Foreground="{ThemeResource M42TextSecondary}" Text="Von" />
+            <ComboBox x:Name="From" Grid.Column="1" Grid.ColumnSpan="2" MinWidth="240" VerticalAlignment="Center" Background="Transparent" BorderThickness="0"
+                      DisplayMemberPath="Label" ToolTipService.ToolTip="Konto, von dem gesendet wird" />
+            <TextBlock Grid.Row="1" VerticalAlignment="Center" FontSize="13" Foreground="{ThemeResource M42TextSecondary}" Text="An" />
             <!-- Empfänger als Namens-Chips (Kai 13.12.2026), die Adresse steht im Tooltip. -->
-            <local:WrapPanel x:Name="ToPanel" Grid.Column="1" Spacing="6" StretchLast="True">
+            <local:WrapPanel x:Name="ToPanel" Grid.Row="1" Grid.Column="1" Spacing="6" StretchLast="True">
                 <AutoSuggestBox x:Name="To" MinWidth="240" PlaceholderText="Name oder Adresse" SuggestionChosen="Recipients_SuggestionChosen"
                                 TextChanged="Recipients_TextChanged" UpdateTextOnSelect="False" />
             </local:WrapPanel>
-            <HyperlinkButton x:Name="MoreButton" Grid.Column="2" Padding="6,2,6,2" Click="More_Click" Content="Kopie, Blindkopie" />
+            <HyperlinkButton x:Name="MoreButton" Grid.Row="1" Grid.Column="2" Padding="6,2,6,2" AutomationProperties.Name="Kopie, Blindkopie" Click="More_Click"
+                             Content="Cc/Bcc" Foreground="{ThemeResource M42TextSecondary}" ToolTipService.ToolTip="Kopie und Blindkopie" />
 
-            <TextBlock x:Name="CcLabel" Grid.Row="1" VerticalAlignment="Center" FontSize="13"
+            <TextBlock x:Name="CcLabel" Grid.Row="2" VerticalAlignment="Center" FontSize="13"
                        Foreground="{ThemeResource M42TextSecondary}" Text="Kopie" Visibility="Collapsed" />
-            <local:WrapPanel x:Name="CcPanel" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Spacing="6" StretchLast="True" Visibility="Collapsed">
+            <local:WrapPanel x:Name="CcPanel" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Spacing="6" StretchLast="True" Visibility="Collapsed">
                 <AutoSuggestBox x:Name="Cc" MinWidth="240" SuggestionChosen="Recipients_SuggestionChosen"
                                 TextChanged="Recipients_TextChanged" UpdateTextOnSelect="False" />
             </local:WrapPanel>
 
-            <TextBlock x:Name="BccLabel" Grid.Row="2" VerticalAlignment="Center" FontSize="13"
+            <TextBlock x:Name="BccLabel" Grid.Row="3" VerticalAlignment="Center" FontSize="13"
                        Foreground="{ThemeResource M42TextSecondary}" Text="Blindkopie" Visibility="Collapsed" />
-            <local:WrapPanel x:Name="BccPanel" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Spacing="6" StretchLast="True" Visibility="Collapsed">
+            <local:WrapPanel x:Name="BccPanel" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Spacing="6" StretchLast="True" Visibility="Collapsed">
                 <AutoSuggestBox x:Name="Bcc" MinWidth="240" SuggestionChosen="Recipients_SuggestionChosen"
                                 TextChanged="Recipients_TextChanged" UpdateTextOnSelect="False" />
             </local:WrapPanel>
 
-            <TextBlock Grid.Row="3" VerticalAlignment="Center" FontSize="13" Foreground="{ThemeResource M42TextSecondary}" Text="Betreff" />
-            <TextBox x:Name="Subject" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" TextChanged="Subject_TextChanged" />
+            <TextBlock Grid.Row="4" VerticalAlignment="Center" FontSize="13" Foreground="{ThemeResource M42TextSecondary}" Text="Betreff" />
+            <TextBox x:Name="Subject" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" TextChanged="Subject_TextChanged" />
         </Grid>
 
-        <!-- Formatierung wie in der Textverarbeitung (Kai 13.12.2026): Schrift, Größe, fett, kursiv, unterstrichen, Farbe, Liste, Link. -->
-        <ScrollViewer Grid.Row="4" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,1,0,0" HorizontalScrollBarVisibility="Auto"
-                      HorizontalScrollMode="Enabled" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
-            <!-- Kai 13.12.2026: schmal, nur B, I, U, Farbfeld und Link; Schrift, Größe, Liste unter „Aa“. -->
-            <StackPanel x:Name="FormatBar" Padding="16,4,16,4" Orientation="Horizontal" Spacing="2">
+        <!-- Kai 13.12.2026: Diktat zeigt leise „Big Thought hört zu …“ statt eines großen Fensters. -->
+        <Border x:Name="ListenBar" Grid.Row="5" Margin="16,0,16,8" Padding="14,10,10,10" Background="#FFF4EA" BorderBrush="#FFD9B8" BorderThickness="1"
+                CornerRadius="14" Visibility="Collapsed" AutomationProperties.AutomationId="ListenBar">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Ellipse x:Name="ListenOrb" Width="18" Height="18" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                    <Ellipse.Fill>
+                        <RadialGradientBrush Center="0.35,0.35" GradientOrigin="0.35,0.35" RadiusX="0.7" RadiusY="0.7">
+                            <GradientStop Offset="0" Color="#FFC27A" />
+                            <GradientStop Offset="0.6" Color="#FF7A1A" />
+                            <GradientStop Offset="1" Color="#C2410C" />
+                        </RadialGradientBrush>
+                    </Ellipse.Fill>
+                    <Ellipse.RenderTransform>
+                        <ScaleTransform x:Name="ListenOrbScale" />
+                    </Ellipse.RenderTransform>
+                </Ellipse>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                    <TextBlock FontSize="13" Foreground="#2A1406" Text="Big Thought hört zu …" />
+                    <TextBlock FontSize="12" Foreground="#B4652A" Text="Sprich einfach. Mit „Fertig“ macht er die Mail sauber." TextWrapping="Wrap" />
+                </StackPanel>
+                <Button x:Name="ListenDone" Grid.Column="2" Padding="10,4,10,4" Background="Transparent" BorderThickness="0" AutomationProperties.AutomationId="ListenDone"
+                        Click="ListenDone_Click" Content="Fertig" FontWeight="SemiBold" Foreground="#C2410C" />
+            </Grid>
+        </Border>
+
+        <!-- Kai 13.12.2026: schmal, nur B, I, U, Farbfeld und Link; rechts der Funke fürs Diktat und „Aa“ für Schrift, Größe, Liste. -->
+        <Grid Grid.Row="6" Padding="14,6,14,8" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,1,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
+            <StackPanel x:Name="FormatBar" Orientation="Horizontal" Spacing="2">
                 <Button x:Name="FormatBold" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="FormatBold" AutomationProperties.Name="Fett"
                         Click="FormatBold_Click" ToolTipService.ToolTip="Fett (Strg+B)">
                     <FontIcon FontSize="14" Glyph="&#xE8DD;" />
@@ -162,10 +174,6 @@
                         Click="FormatLink_Click" ToolTipService.ToolTip="Link einfügen (Strg+K)">
                     <FontIcon FontSize="14" Glyph="&#xE71B;" />
                 </Button>
-                <Button x:Name="FormatMoreButton" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="FormatMore" AutomationProperties.Name="Mehr Formatierung"
-                        Click="FormatMore_Click" ToolTipService.ToolTip="Schrift, Größe, Aufzählung">
-                    <TextBlock FontSize="13" FontWeight="SemiBold" Text="Aa" />
-                </Button>
                 <StackPanel x:Name="FormatMorePanel" Orientation="Horizontal" Spacing="2" Visibility="Collapsed">
                     <ComboBox x:Name="FormatFont" Width="150" Height="30" MinHeight="30" AutomationProperties.AutomationId="FormatFont"
                               AutomationProperties.Name="Schrift" SelectionChanged="FormatFont_SelectionChanged" ToolTipService.ToolTip="Schrift" />
@@ -181,10 +189,22 @@
                     </Button>
                 </StackPanel>
             </StackPanel>
-        </ScrollViewer>
+            </ScrollViewer>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                <Button x:Name="DictateButton" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="DictateButton" AutomationProperties.Name="Diktieren"
+                        Click="Dictate_Click" ToolTipService.ToolTip="Diktieren: sprechen, Big Thought schreibt es sauber in die Mail">
+                    <Path x:Name="DictateIcon" Width="16" Height="16" Stretch="Uniform" Fill="#FF7A1A"
+                          Data="M8,0 C8.6,5 11,7.4 16,8 C11,8.6 8.6,11 8,16 C7.4,11 5,8.6 0,8 C5,7.4 7.4,5 8,0 Z" />
+                </Button>
+                <Button x:Name="FormatMoreButton" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="FormatMore" AutomationProperties.Name="Mehr Formatierung"
+                        Click="FormatMore_Click" ToolTipService.ToolTip="Schrift, Größe, Aufzählung">
+                    <TextBlock FontSize="13" FontWeight="SemiBold" Text="Aa" />
+                </Button>
+            </StackPanel>
+        </Grid>
 
         <!-- Text, Anhänge und der bisherige Verlauf -->
-        <ScrollViewer Grid.Row="5" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,1,0,0" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer Grid.Row="4" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,1,0,0" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Padding="20,14,20,24" Spacing="14">
                 <ItemsControl x:Name="Attachments" Visibility="Collapsed">
                     <ItemsControl.ItemTemplate>

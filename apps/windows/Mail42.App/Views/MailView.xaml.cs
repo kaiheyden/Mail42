@@ -604,7 +604,176 @@ public sealed partial class MailView : UserControl
         SelectAllMark.Opacity = all ? 1 : 0;
         SelectAllLabel.Text = multi ? (selected.Count == 42 && Ui.Playful ? "42 markiert · die Antwort" : $"{selected.Count} markiert") : "Alle auswählen";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SelectAllButton, SelectAllLabel.Text);
-        ClearSelectionButton.Visibility = Ui.Visible(multi);
+        ShowMarking(marked && selected.Count > 0, selected.Count, all);
+    }
+
+    private bool _markingShown;
+
+    /// <summary>Markier-Modus: oben nur X, „N markiert“, „Alle“; unten schwebt die Leiste mit den Aktionen herein.</summary>
+    private void ShowMarking(bool on, int count, bool all)
+    {
+        MarkCount.Text = count == 42 && Ui.Playful ? "42 markiert · die Antwort" : $"{count} markiert";
+        MarkAll.Content = all ? "Keine" : "Alle";
+        if (on == _markingShown) return;
+        _markingShown = on;
+        MarkHeader.Visibility = Ui.Visible(on);
+        // Die Kopfzeile bleibt im Layout (nur verdeckt), damit die Liste beim Markieren nicht springt.
+        ListHeader.Opacity = on ? 0 : 1;
+        ListHeader.IsHitTestVisible = !on;
+        List.Padding = new Thickness(8, 0, 8, on ? 84 : 12);
+        if (!on)
+        {
+            BulkBar.Visibility = Visibility.Collapsed;
+            return;
+        }
+        BulkBar.Visibility = Visibility.Visible;
+        Ui.FadeIn(MarkHeader, 160);
+        if (!Ui.AnimationsEnabled) return;
+        var board = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        var rise = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+        {
+            From = 90,
+            To = 0,
+            Duration = TimeSpan.FromMilliseconds(260),
+            EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase { EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut },
+        };
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(rise, BulkBarMove);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(rise, "Y");
+        board.Children.Add(rise);
+        board.Begin();
+    }
+
+    /// <summary>Knöpfe der schwebenden Leiste und ihres Menüs „Mehr“.</summary>
+    private async void Bulk_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string action } button) return;
+        var items = Selected;
+        if (items.Count == 0) return;
+        var ids = items.Select(i => i.Id).ToList();
+        try
+        {
+            switch (action)
+            {
+                case "archive":
+                case "delete":
+                    var icon = action == "delete" ? BulkDeleteIcon : BulkArchiveIcon;
+                    var suck = await SuckIntoAsync(items, icon);
+                    try
+                    {
+                        if (action == "delete") await RelocateAsync(items, en => en.DeleteMessages(ids));
+                        else await RelocateAsync(items, en => en.ArchiveMessages(ids));
+                    }
+                    finally
+                    {
+                        suck?.Stop();
+                    }
+                    break;
+                case "move":
+                    PopIcon(BulkMoveIcon, -8);
+                    await RunActionAsync("move", BulkMove);
+                    break;
+                case "read":
+                case "unread":
+                    var read = action == "read";
+                    _markReadDelay.Stop();
+                    foreach (var i in items) i.Unread = !read;
+                    UpdateReaderState();
+                    await AppCore.Run(en => en.SetReadMany(ids, read));
+                    App.Window?.PushChangesSoon();
+                    App.Window?.SetUnreadCountsChanged();
+                    App.Window?.ShowMessage(read ? $"{ids.Count} als gelesen markiert" : $"{ids.Count} als ungelesen markiert");
+                    break;
+                default:
+                    await RunActionAsync(action, button);
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"Leiste {action}: {ex}");
+            App.Window?.ShowMessage(ex.Message);
+        }
+    }
+
+    /// <summary>Das Zeichen im Knopf geht kurz auf (Papierkorb kippt den Deckel, Ordner öffnet sich).</summary>
+    private static void PopIcon(FrameworkElement icon, double tilt)
+    {
+        if (!Ui.AnimationsEnabled || !Ui.Playful || icon.RenderTransform is not CompositeTransform t) return;
+        var board = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        void Add(string prop, double to)
+        {
+            var a = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+            {
+                To = to,
+                Duration = TimeSpan.FromMilliseconds(180),
+                AutoReverse = true,
+                EasingFunction = new Microsoft.UI.Xaml.Media.Animation.BackEase { EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut, Amplitude = 0.5 },
+            };
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(a, t);
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(a, prop);
+            board.Children.Add(a);
+        }
+        Add("ScaleX", 1.3);
+        Add("ScaleY", 1.3);
+        Add("Rotation", tilt);
+        board.Begin();
+    }
+
+    /// <summary>
+    /// Kai 13.12.2026: Die markierten Mails werden in den Knopf gesaugt (kleiner, zum Knopf hin, ausblenden),
+    /// der Papierkorb oder Ordner geht dabei kurz auf. Nicht im seriösen Modus. Die Ausblendung wird nach dem
+    /// Verschieben angehalten, damit wiederverwendete Zeilen nicht unsichtbar bleiben.
+    /// </summary>
+    private async Task<Microsoft.UI.Xaml.Media.Animation.Storyboard?> SuckIntoAsync(List<MessageItem> items, FrameworkElement icon)
+    {
+        PopIcon(icon, icon == BulkDeleteIcon ? -14 : 8);
+        if (!Ui.AnimationsEnabled || !Ui.Playful) return null;
+        try
+        {
+            var rows = items.Select(i => List.ContainerFromItem(i) as FrameworkElement)
+                .Where(c => c != null && c.ActualHeight > 0).Select(c => c!).Take(16).ToList();
+            if (rows.Count == 0) return null;
+            var target = icon.TransformToVisual(List).TransformPoint(new Windows.Foundation.Point(icon.ActualWidth / 2, icon.ActualHeight / 2));
+            var board = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+            var delay = 0;
+            foreach (var row in rows)
+            {
+                var origin = row.TransformToVisual(List).TransformPoint(new Windows.Foundation.Point(row.ActualWidth / 2, row.ActualHeight / 2));
+                if (row.RenderTransform is not CompositeTransform move)
+                {
+                    move = new CompositeTransform();
+                    row.RenderTransform = move;
+                }
+                row.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
+                void Add(DependencyObject on, string prop, double to, int ms)
+                {
+                    var a = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+                    {
+                        To = to,
+                        BeginTime = TimeSpan.FromMilliseconds(delay),
+                        Duration = TimeSpan.FromMilliseconds(ms),
+                        EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase { EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseIn },
+                    };
+                    Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(a, on);
+                    Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(a, prop);
+                    board.Children.Add(a);
+                }
+                Add(move, "TranslateX", target.X - origin.X, 380);
+                Add(move, "TranslateY", target.Y - origin.Y, 380);
+                Add(move, "ScaleX", 0.06, 380);
+                Add(move, "ScaleY", 0.1, 380);
+                Add(row, "Opacity", 0, 420);
+                delay += 30;
+            }
+            board.Begin();
+            await Task.Delay(420 + delay);
+            return board;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Saugen: " + ex.Message);
+            return null;
+        }
     }
 
     private bool _threads;
@@ -897,18 +1066,17 @@ public sealed partial class MailView : UserControl
     private void UpdateChips()
     {
         var colors = ThemeService.For(ActualTheme).colors;
-        // Wie im Leitstand: der aktive Filter dunkel gefüllt, die anderen hell mit feinem Rand.
+        // Kai 13.12.2026: Reiter statt Pillen. Aktiv dunkel mit orangem Strich, die anderen leise grau.
+        var orange = Ui.Brush("#FF7A1A");
+        var none = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
         foreach (var chip in new[] { ChipEverything, ChipAll, ChipOther, ChipUnread, ChipImportant }.Concat(CustomChips.Children.OfType<Button>()))
         {
             var active = (string)chip.Tag == _filter;
-            chip.Background = Ui.Brush(active ? colors.textPrimary : colors.list);
-            chip.BorderBrush = Ui.Brush(active ? colors.textPrimary : colors.separator);
-            chip.Foreground = Ui.Brush(active ? colors.list : colors.textPrimary);
+            chip.Background = none;
+            chip.BorderBrush = active ? orange : none;
+            chip.Foreground = Ui.Brush(active ? colors.textPrimary : colors.textSecondary);
             chip.FontWeight = Ui.Weight(active);
         }
-        ChipEdit.Background = Ui.Brush(colors.list);
-        ChipEdit.BorderBrush = Ui.Brush(colors.separator);
-        ChipEdit.Foreground = Ui.Brush(colors.textSecondary);
     }
 
     // ---------- Vorladen ----------
@@ -966,7 +1134,7 @@ public sealed partial class MailView : UserControl
         CustomChips.Children.Clear();
         foreach (var chip in _chips.Where(c => c.visible && c.id is not ("unread" or "important")))
         {
-            var button = new Button { Content = chip.name, Tag = "chip:" + chip.id, Style = (Style)Resources["Chip"] };
+            var button = new Button { Content = chip.name, Tag = "chip:" + chip.id, Style = (Style)Resources["Tab"] };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(button, "Chip_" + chip.id);
             button.Click += Chip_Click;
             CustomChips.Children.Add(button);

@@ -477,7 +477,13 @@ try {
         Click (Need (Find-One (ById "ActionReply") $script:Main) "Knopf 'Antworten' fehlt")
         $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 }) "Das Schreibfenster ist nicht aufgegangen"
         Need (Find-One (ById "DictateButton") $window) "Im Schreibfenster fehlt der Knopf 'Diktieren'" | Out-Null
-        Click (Need (Find-One (ById "SnippetButton") $window) "Im Schreibfenster fehlt der Knopf 'Textbaustein'")
+        # Kai 13.12.2026: ruhiger Kopf, Textbaustein und Später senden liegen unter '···'.
+        Need (Find-One (ById "AttachButton") $window) "Im Kopf fehlt die Büroklammer" | Out-Null
+        Click (Need (Find-One (ById "ComposeMore") $window) "Im Kopf fehlt '···'")
+        Need (Wait-For { Find-One (ById "SaveDraftItem") } 6) "Unter '···' fehlt 'Entwurf speichern'" | Out-Null
+        Start-Sleep -Milliseconds 300
+        Save-Shot "schreiben-mehr-menue.png"
+        Click (Need (Find-One (ById "SnippetButton")) "Unter '···' fehlt 'Textbaustein'")
         $entry = Need (Menu-Entry "Danke*") "Das Menü mit den Textbausteinen ist nicht aufgegangen"
         Need (Menu-Entry "Textbausteine bearbeiten*") "Im Menü fehlt 'Textbausteine bearbeiten'" | Out-Null
         Save-Shot "textbaustein-menue.png"
@@ -522,7 +528,8 @@ try {
         if ($subject.Trim() -eq "") { throw "Die zurückgeholte Mail hat keinen Betreff mehr" }
 
         # Später senden: Die Mail steht links unter 'Geplant' und geht mit 'Jetzt senden' raus.
-        Click (Need (Find-One (ById "LaterButton") $window) "Im Schreibfenster fehlt 'Später senden'")
+        Click (Need (Find-One (ById "ComposeMore") $window) "Im Kopf fehlt '···'")
+        Click (Need (Wait-For { Find-One (ById "LaterButton") } 6) "Unter '···' fehlt 'Später senden'")
         $option = Need (Menu-Entry "In einer Stunde*") "Das Menü 'Später senden' ist nicht aufgegangen"
         Save-Shot "spaeter-senden-menue.png"
         Click $option
@@ -616,7 +623,7 @@ try {
         Need (Wait-For { if (-not (Find-One (ById "OriginalButton") $script:Main)) { $true } } 8) "Bei einer Mail ohne Verlauf steht der Knopf 'Original' trotzdem da" | Out-Null
     }
 
-    Test "Mails markieren: Handtuch an der Mail, alle auswählen, Auswahl aufheben" {
+    Test "Mails markieren: Kreis an der Mail, schwebende Leiste, Alle, X" {
         $selection = [System.Windows.Automation.SelectionItemPattern]::Pattern
         function Marked { return @((Get-Rows) | Where-Object { $_.GetCurrentPattern($selection).Current.IsSelected }).Count }
         Open-Row (Get-Rows)[0] | Out-Null
@@ -629,22 +636,40 @@ try {
         Need (Wait-For { if ((Marked) -eq 2) { $true } } 6) "Nach dem Klick auf den Kreis sind $(Marked) Mails markiert statt zwei" | Out-Null
         Need (Wait-For { Find-One (ByName "2 Mails ausgewählt") $script:Main } 6) "Rechts steht nicht, dass 2 Mails ausgewählt sind" | Out-Null
         Need (Wait-For { Find-One (ById "ActionDelete") $script:Main } 4) "Für die markierten Mails fehlt der Knopf Löschen" | Out-Null
+        # Kai 13.12.2026: oben nur X, 'N markiert', 'Alle'; unten die schwebende Leiste.
+        Need (Wait-For { $m = Find-One (ById "MarkCount") $script:Main; if ($m -and (Name-Of $m) -eq "2 markiert") { $m } } 6) "Oben steht nicht '2 markiert'" | Out-Null
+        foreach ($id in @("BulkArchive", "BulkMove", "BulkRead", "BulkDelete", "BulkMore", "MarkAll", "ClearSelection")) {
+            Need (Find-One (ById $id) $script:Main) "Im Markier-Modus fehlt '$id'" | Out-Null
+        }
+        Start-Sleep -Milliseconds 400
         Save-Shot "markieren-zwei.png"
-        # Noch ein Klick auf denselben Kreis nimmt die Mail wieder heraus.
+        Click (Find-One (ById "BulkMore") $script:Main)
+        Need (Wait-For { Find-One (ById "BulkPin") } 6) "Unter 'Mehr' fehlt 'Anheften'" | Out-Null
+        Need (Find-One (ById "BulkUnread")) "Unter 'Mehr' fehlt 'Ungelesen'" | Out-Null
+        Save-Shot "markieren-mehr.png"
+        [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
+        Start-Sleep -Milliseconds 300
+        # Noch ein Klick auf denselben Kreis nimmt die Mail wieder heraus (die Liste springt dabei nicht).
         Click-Screen ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
         Need (Wait-For { if ((Marked) -eq 1) { $true } } 6) "Der zweite Klick auf den Kreis hat die Markierung nicht entfernt" | Out-Null
 
-        # Der Knopf zum Auswählen aller Mails steht sichtbar über der Liste.
+        # 'Alle' markiert die ganze Liste.
+        $count = (Get-Rows).Count
+        Click (Need (Find-One (ById "MarkAll") $script:Main) "Oben fehlt 'Alle'")
+        Need (Wait-For { if ((Marked) -ge $count -and (Marked) -ge 5) { $true } } 6) "Nach 'Alle' sind nur $(Marked) von $count Mails markiert" | Out-Null
+        Need (Wait-For { $m = Find-One (ById "MarkCount") $script:Main; if ($m -and (Name-Of $m) -like "* markiert") { $m } } 6) "Oben steht nicht, wie viele Mails markiert sind" | Out-Null
+        Save-Shot "markieren-alle.png"
+        Click (Need (Wait-For { Find-One (ById "ClearSelection") $script:Main } 4) "Das X zum Aufheben fehlt")
+        Need (Wait-For { if ((Marked) -eq 0) { $true } } 6) "Das X hat die Markierung nicht entfernt" | Out-Null
+        Need (Wait-For { if (-not (Find-One (ById "BulkBar") $script:Main)) { $true } } 6) "Nach dem Aufheben schwebt die Leiste noch" | Out-Null
+
+        # Ohne Markierung steht 'Alle auswählen' über der Liste.
         $all = Need (Find-One (ById "SelectAll") $script:Main) "Über der Liste fehlt der Knopf zum Auswählen aller Mails"
         if ((Name-Of $all) -ne "Alle auswählen") { throw "Der Knopf über der Liste heißt '$(Name-Of $all)' statt 'Alle auswählen'" }
-        $count = (Get-Rows).Count
         Click $all
-        Need (Wait-For { if ((Marked) -ge $count -and (Marked) -ge 5) { $true } } 6) "Nach 'Alle auswählen' sind nur $(Marked) von $count Mails markiert" | Out-Null
-        Need (Wait-For { $b = Find-One (ById "SelectAll") $script:Main; if ($b -and (Name-Of $b) -like "* markiert") { $b } } 6) "Über der Liste steht nicht, wie viele Mails markiert sind" | Out-Null
-        Save-Shot "markieren-alle.png"
-        Click (Need (Wait-For { Find-One (ById "ClearSelection") $script:Main } 4) "Der Knopf 'Auswahl aufheben' fehlt")
-        Need (Wait-For { if ((Marked) -eq 0) { $true } } 6) "'Auswahl aufheben' hat die Markierung nicht entfernt" | Out-Null
-        Need (Wait-For { $b = Find-One (ById "SelectAll") $script:Main; if ($b -and (Name-Of $b) -eq "Alle auswählen") { $b } } 6) "Nach dem Aufheben steht über der Liste nicht wieder 'Alle auswählen'" | Out-Null
+        Need (Wait-For { Find-One (ById "BulkDelete") $script:Main } 6) "'Alle auswählen' zeigt die Leiste nicht" | Out-Null
+        Click (Find-One (ById "ClearSelection") $script:Main)
+        Need (Wait-For { if ((Marked) -eq 0) { $true } } 6) "Das X hat die Markierung nicht entfernt" | Out-Null
         Open-Row (Get-Rows)[0] | Out-Null
     }
 

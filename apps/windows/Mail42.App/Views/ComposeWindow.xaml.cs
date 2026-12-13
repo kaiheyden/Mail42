@@ -80,6 +80,7 @@ public sealed partial class ComposeWindow : Window
         }
         From.SelectedItem = From.Items.OfType<SenderChoice>().FirstOrDefault(c => c.Id == draft.accountId) ?? From.Items.FirstOrDefault();
         From.Visibility = Ui.Visible(accounts.Count > 1);
+        FromLabel.Visibility = From.Visibility;
 
         SetRecipients(To, draft.to);
         SetRecipients(Cc, draft.cc);
@@ -309,7 +310,7 @@ public sealed partial class ComposeWindow : Window
                 }
             };
             menu.Items.Add(manage);
-            menu.ShowAt(SnippetButton, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions
+            menu.ShowAt(ComposeMore, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions
             {
                 Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft,
             });
@@ -370,7 +371,7 @@ public sealed partial class ComposeWindow : Window
     private async Task ResetSaveLabelAsync()
     {
         await Task.Delay(2500);
-        if (!_done) SaveDraftLabel.Text = "Entwurf speichern";
+        if (!_done) SaveDraftLabel.Text = string.Empty;
     }
 
     private async void SaveDraft_Click(object sender, RoutedEventArgs e) => await SaveDraftAsync();
@@ -432,7 +433,7 @@ public sealed partial class ComposeWindow : Window
                 item.Click += async (_, _) => await SendAsync(option.at);
                 menu.Items.Add(item);
             }
-            menu.ShowAt(LaterButton, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions
+            menu.ShowAt(ComposeMore, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions
             {
                 Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft,
             });
@@ -547,8 +548,7 @@ public sealed partial class ComposeWindow : Window
             Listen.Stop();
             return;
         }
-        var normal = DictateIcon.Foreground;
-        DictateIcon.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["M42Brand"];
+        ShowListening(true);
         try
         {
             var (spoken, problem) = await Listen.OnceAsync();
@@ -572,8 +572,66 @@ public sealed partial class ComposeWindow : Window
         }
         finally
         {
-            DictateIcon.Foreground = normal;
+            ShowListening(false);
         }
+    }
+
+    private Microsoft.UI.Xaml.Media.Animation.Storyboard? _listenPulse;
+
+    /// <summary>Die leise Leiste „Big Thought hört zu …“ mit atmendem orangem Punkt (im seriösen Modus ruhig).</summary>
+    private void ShowListening(bool on)
+    {
+        ListenBar.Visibility = Ui.Visible(on);
+        _listenPulse?.Stop();
+        _listenPulse = null;
+        if (!on || !Ui.Playful) return;
+        var board = new Microsoft.UI.Xaml.Media.Animation.Storyboard { RepeatBehavior = Microsoft.UI.Xaml.Media.Animation.RepeatBehavior.Forever };
+        foreach (var prop in new[] { "ScaleX", "ScaleY" })
+        {
+            var grow = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+            {
+                From = 0.85,
+                To = 1.1,
+                Duration = TimeSpan.FromMilliseconds(900),
+                AutoReverse = true,
+                EasingFunction = new Microsoft.UI.Xaml.Media.Animation.SineEase { EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseInOut },
+            };
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(grow, ListenOrbScale);
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(grow, prop);
+            board.Children.Add(grow);
+        }
+        board.Begin();
+        _listenPulse = board;
+    }
+
+    private void ListenDone_Click(object sender, RoutedEventArgs e) => Listen.Stop();
+
+    /// <summary>„···“ im Kopf: Später senden, Textbaustein, Entwurf speichern.</summary>
+    private void ComposeMore_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new MenuFlyout();
+        MenuFlyoutItem Add(string text, string id, string glyph, RoutedEventHandler click)
+        {
+            var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(item, id);
+            item.Click += click;
+            menu.Items.Add(item);
+            return item;
+        }
+        Add("Später senden …", "LaterButton", "\uE916", Later_Click);
+        Add("Textbaustein …", "SnippetButton", "\uE8FD", Snippet_Click);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Add("Entwurf speichern", "SaveDraftItem", "\uE74E", async (_, _) => await SaveDraftAsync());
+        menu.ShowAt(ComposeMore, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions
+        {
+            Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight,
+        });
+    }
+
+    private async void SaveDraft_Invoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        await SaveDraftAsync();
     }
 
     /// <summary>Zitat nur für die Anzeige aufräumen: Links in Klammern weg, nackte Links auf die Domain kürzen, Leerblöcke raus.</summary>

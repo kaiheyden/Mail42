@@ -175,7 +175,7 @@ private val COLORS = listOf(
 
 /** Die Leiste über dem Text: Schrift, Größe, B/I/U, Farbe, Listen, Link, Formatierung weg. */
 @Composable
-fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier) {
+fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier, onSpark: (() -> Unit)? = null, sparkWorking: Boolean = false) {
     val p = P
     var fontMenu by remember { mutableStateOf(false) }
     var sizeMenu by remember { mutableStateOf(false) }
@@ -257,6 +257,13 @@ fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier) {
                 contentAlignment = Alignment.Center,
             ) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Link, "Link einfügen", tint = p.text, modifier = Modifier.size(21.dp)) }
             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            // Kai 13.12.2026: Diktieren über den Funken von Big Thought, nicht mehr über das Mikro oben.
+            if (onSpark != null) {
+                Box(
+                    Modifier.padding(horizontal = 2.dp).size(36.dp).clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Diktieren") { onSpark() },
+                    contentAlignment = Alignment.Center,
+                ) { BigThoughtMark(Modifier.size(22.dp), 0f, 1f, working = sparkWorking) }
+            }
             Key(if (more) "Aa ▴" else "Aa ▾", more, description = "Mehr Formatierung") { more = !more }
         }
     }

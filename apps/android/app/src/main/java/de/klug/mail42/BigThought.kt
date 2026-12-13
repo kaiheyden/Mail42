@@ -190,7 +190,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.blackHoleMist(spin:
 
 /** Der orange Kreis für den hellen Modus: atmet in 3,2 s, ein heller Fleck wandert in 6 s um ihn herum. */
 @Composable
-private fun OrangeOrb(modifier: Modifier, moving: Boolean) {
+internal fun OrangeOrb(modifier: Modifier, moving: Boolean) {
     val t = rememberInfiniteTransition(label = "orb")
     val scale by t.animateFloat(0.94f, 1.02f, infiniteRepeatable(tween(1600), RepeatMode.Reverse), label = "atmen")
     val turn by t.animateFloat(0f, 360f, infiniteRepeatable(tween(6000, easing = LinearEasing)), label = "licht")

@@ -627,6 +627,10 @@ pub struct Draft {
     pub history_text: String,
     /// Nachricht im Ordner „Entwürfe“, als die dieser Entwurf gespeichert ist (0 = noch nicht gespeichert).
     pub draft_id: i64,
+    /// Der eigene Text mit Formatierung (Schrift, fett, Links …) als HTML aus dem Editor; leer = nur `body`.
+    /// `body` bleibt immer der reine Text davon (Kai 13.12.2026).
+    #[uniffi(default = "")]
+    pub body_html: String,
 }
 
 /// Ergebnis des Sendens.

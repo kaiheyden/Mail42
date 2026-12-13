@@ -86,6 +86,9 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.FilterList
@@ -906,8 +909,8 @@ private fun FilterRow(model: AppModel) {
                 val plain = model.chip == null
                 Tab("Alle", plain && (model.filter == ListFilter.EVERYTHING || (other == 0 && model.filter == ListFilter.ALL))) { model.chip = null; model.filter = ListFilter.EVERYTHING }
                 if (other > 0) {
-                    Tab("Fokus", plain && model.filter == ListFilter.ALL) { model.chip = null; model.filter = ListFilter.ALL }
-                    Tab("Sonstige ($other)", plain && model.filter == ListFilter.OTHER) { model.chip = null; model.filter = ListFilter.OTHER }
+                    if (model.showFocusTab) Tab("Fokus", plain && model.filter == ListFilter.ALL) { model.chip = null; model.filter = ListFilter.ALL }
+                    if (model.showOtherTab) Tab("Sonstige ($other)", plain && model.filter == ListFilter.OTHER) { model.chip = null; model.filter = ListFilter.OTHER }
                 }
                 for (c in model.chips.filter { it.visible }) {
                     Tab(c.name, model.chip == c.id) { model.chip = if (model.chip == c.id) null else c.id }
@@ -1204,7 +1207,18 @@ fun Sidebar(model: AppModel, open: Boolean = true, fixed: Boolean = false, onPic
                 }
             }
         }
-        val d = drill
+        // Kai 13.12.2026: auch das Öffnen der Ordner eines Kontos gleitet weich herein, kein harter Schnitt.
+        androidx.compose.animation.AnimatedContent(
+            targetState = drill,
+            transitionSpec = {
+                val deeper = targetState != null
+                (androidx.compose.animation.fadeIn(Motion.spec()) + androidx.compose.animation.slideInHorizontally(Motion.spec()) { if (deeper) it / 5 else -it / 5 }) togetherWith
+                    (androidx.compose.animation.fadeOut(Motion.spec()) + androidx.compose.animation.slideOutHorizontally(Motion.spec()) { if (deeper) -it / 5 else it / 5 })
+            },
+            modifier = Modifier.weight(1f),
+            label = "ordner",
+        ) { d ->
+        Column(Modifier.fillMaxSize()) {
         if (d != null) {
             val section = if (d == -1L) null else accounts.firstOrNull { it.accountId == d }
             val items = if (d == -1L) moreItems(model, places) else section?.items.orEmpty().filter { it.key != "calendar" }
@@ -1283,15 +1297,25 @@ fun Sidebar(model: AppModel, open: Boolean = true, fixed: Boolean = false, onPic
                 PlaceRow("Mehr …", 0u, dim = true, chevron = true, modifier = Modifier.padding(top = 10.dp)) { drill = -1L }
             }
             // Kai 07.12.2026 (wie am Mac): die Termine der nächsten 7 Tage stehen hier statt oben in der Liste.
-            SidebarWeek(model, open, onPick)
+            // Kai 13.12.2026: Sind die Konten aufgeklappt, blendet der Kalender darunter weich aus (und wieder ein).
+            androidx.compose.animation.AnimatedVisibility(
+                visible = closed || accounts.isEmpty(),
+                enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(Motion.MS)) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(Motion.MS)),
+                exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(Motion.MS)) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(Motion.MS)),
+            ) { SidebarWeek(model, open, onPick) }
             Spacer(Modifier.height(12.dp))
         }
         // Kai 11.12.2026: Aufräumen mit KI steht nicht mehr hier, sondern hinter dem Funken oben in der Leiste.
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            T("+ Konto", size = 14f, color = Color(0xFF8A8A90),
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { model.go(Screen.AddAccount) }.padding(horizontal = 10.dp, vertical = 12.dp))
-            T("Einstellungen", size = 14f, color = Color(0xFF8A8A90),
-                modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).clickable { onPick("settings") }.padding(horizontal = 10.dp, vertical = 12.dp))
+            // Kai 13.12.2026: „+ Konto hinzufügen“ etwas größer, rechts nur das Zahnrad statt des Wortes „Einstellungen“.
+            T("+  Konto hinzufügen", size = 16f, color = Color(0xFFB0B0B6), weight = FontWeight.Medium,
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { model.go(Screen.AddAccount) }.padding(horizontal = 10.dp, vertical = 12.dp))
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).clickable { onPick("settings") }.semantics { contentDescription = "Einstellungen" },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Outlined.Settings, null, tint = Color(0xFFB0B0B6), modifier = Modifier.size(24.dp)) }
+        }
+        }
         }
         }
     }

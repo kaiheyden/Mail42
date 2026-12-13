@@ -33,6 +33,7 @@ import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import android.webkit.WebResourceRequest
@@ -413,6 +414,7 @@ fun ReaderScreen(model: AppModel, id: Long) {
                     MenuItem("Verschieben …", Icons.Outlined.DriveFileMove) { more = false; moving = true }
                     MenuItem("Bearbeitung und Kategorie …", Icons.Outlined.Category) { more = false; team = true }
                     MenuItem("Als Termin …", Icons.Outlined.CalendarMonth) { more = false; model.eventFromMessage(id) }
+                    MenuItem("Regel erstellen …", Icons.Outlined.FilterAlt) { more = false; model.go(Screen.Rules(id)) }
                     if (d?.cleanDocument?.isNotEmpty() == true || chat != null) {
                         MenuItem(if (original) (if (chat != null) "Als Chat anzeigen" else "Aufgeräumt anzeigen") else "Original anzeigen", Icons.AutoMirrored.Outlined.Article) { more = false; original = !original }
                     }

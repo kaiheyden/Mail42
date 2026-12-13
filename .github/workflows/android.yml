@@ -44,6 +44,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
+          # Auch auf diesem Zweig den Gradle-Speicher schreiben: Sonst lädt jeder Lauf alles neu von
+          # Maven Central und scheitert oft an „429 Too Many Requests“.
+          cache-read-only: false
 
       - name: Kotlin-Brücke zum Kern erzeugen
         run: apps/android/generate-bindings.sh
@@ -154,7 +157,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha="${{ github.sha }}"
-          title="Mail42 für Android 0.1.${{ github.run_number }}"
+          title="Mail42 für Android 0.9.${{ github.run_number }}"
           notes="Automatisch gebaute Testversion aus ${sha:0:7}. Startet im Emulator. Installation: siehe docs/ANDROID.md."
           if ! gh release view testversion-android --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release create testversion-android --repo "${{ github.repository }}" --target "$sha" --prerelease --title "$title" --notes "$notes"

@@ -151,6 +151,9 @@ fun ReaderScreen(model: AppModel, id: Long) {
         try { folderPicker.launch(lastSaveFolder) } catch (_: ActivityNotFoundException) { model.toast("Keine Ordnerauswahl auf diesem Gerät") }
     }
 
+    // Kai 13.12.2026: abgelegte Anhänge tragen auf der Kachel einen kleinen Haken.
+    var filed by remember(id) { mutableStateOf<List<de.klug.mail42.core.FiledItem>>(emptyList()) }
+    LaunchedEffect(id, model.filingVersion) { filed = Core.call { it.filingForMessage(id) }.getOrDefault(emptyList()) }
     LaunchedEffect(id, images, p.dark, reload) {
         val isDraft = Core.call { it.isDraft(id) }.getOrDefault(false)
         if (isDraft) {
@@ -343,7 +346,8 @@ fun ReaderScreen(model: AppModel, id: Long) {
                     ) {
                         d.attachments.forEachIndexed { i, a ->
                             if (folded && i >= 2) return@forEachIndexed
-                            AttachmentTile(a, pictures[i] ?: thumbs[i], onOpen = { open(i) }, onSave = { save(listOf(i)) })
+                            val f = filed.firstOrNull { it.index.toInt() == i }
+                            AttachmentTile(a, pictures[i] ?: thumbs[i], onOpen = { open(i) }, onSave = { save(listOf(i)) }, model = model, filed = f)
                         }
                         if (folded) {
                             Box(
@@ -608,7 +612,14 @@ private fun ReplyOptions(model: AppModel, id: Long, auto: Boolean) {
 
 /** Ein Anhang als kleine Kachel: oben die Vorschau (Bild oder erste PDF-Seite), unten Name und Größe. */
 @Composable
-private fun AttachmentTile(a: de.klug.mail42.core.Attachment, preview: androidx.compose.ui.graphics.ImageBitmap?, onOpen: () -> Unit, onSave: () -> Unit) {
+private fun AttachmentTile(
+    a: de.klug.mail42.core.Attachment,
+    preview: androidx.compose.ui.graphics.ImageBitmap?,
+    onOpen: () -> Unit,
+    onSave: () -> Unit,
+    model: AppModel? = null,
+    filed: de.klug.mail42.core.FiledItem? = null,
+) {
     val p = P
     Column(
         Modifier.width(150.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, p.separator, RoundedCornerShape(12.dp)).clickable(onClick = onOpen),
@@ -627,6 +638,7 @@ private fun AttachmentTile(a: de.klug.mail42.core.Attachment, preview: androidx.
                 }
                 Icon(icon, null, tint = p.text3, modifier = Modifier.size(28.dp))
             }
+            if (model != null && filed != null) Box(Modifier.align(Alignment.TopEnd).padding(5.dp)) { FiledBadge(model, filed) }
         }
         Row(Modifier.padding(start = 9.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

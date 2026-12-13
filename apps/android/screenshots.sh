@@ -100,6 +100,8 @@ WAIT=8 shot suche-ki --es view suche-ki --es theme light
 WAIT=6 shot kontakt --es view kontakt --es theme light
 WAIT=7 shot anhaenge --es view anhaenge --es theme light
 WAIT=7 shot pdf --es view pdf --es theme light
+WAIT=8 shot ablage --es view ablage --es theme light
+WAIT=8 shot ablage-liste --es view ablage-liste --es theme light
 WAIT=2 shot intro-rollen --es view intro
 # Tablet quer (Kai, 12.12.2026): Bildschirm des Emulators umstellen, Seitenleiste + Liste + Lesefenster.
 adb shell wm size 2560x1600 || true

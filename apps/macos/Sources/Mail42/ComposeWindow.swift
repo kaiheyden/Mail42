@@ -272,7 +272,7 @@ struct ComposeView: View {
                 if model.accounts.count > 1 {
                     Picker("", selection: $model.accountId) {
                         ForEach(model.accounts, id: \.id) { a in
-                            Text(a.kind == .demo ? a.label : "\(a.label) · \(a.email)").tag(a.id)
+                            Text(a.label).lineLimit(1).tag(a.id)
                         }
                     }
                     .labelsHidden()
@@ -461,11 +461,99 @@ struct ComposeView: View {
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.separator))
     }
 
+    /// Empfänger als ruhige Namens-Chips (Kai, 13.12.2026: „die komplette Adresse ausblenden, der Name reicht“).
+    /// Ein Klick auf einen Chip zeigt die Adresse und „Entfernen“. Getippt wird dahinter wie bisher.
     private func recipientField(_ text: Binding<String>, field f: Field, key: String, placeholder: String, _ p: Palette) -> some View {
-        field(text, placeholder: placeholder, p)
-            .focused($focus, equals: f)
-            .onChange(of: text.wrappedValue) { value in model.suggest(key, text: value) }
-            .onSubmit { if let first = model.suggestions.first { model.choose(first) } }
+        let parts = Self.splitRecipients(text.wrappedValue)
+        let tail = Binding<String>(
+            get: { Self.splitRecipients(text.wrappedValue).tail },
+            set: { new in
+                let done = Self.splitRecipients(text.wrappedValue).done
+                text.wrappedValue = done.isEmpty ? new : done.joined(separator: ", ") + ", " + new
+            })
+        return FlowLayout(spacing: 5) {
+            ForEach(Array(parts.done.enumerated()), id: \.offset) { i, entry in
+                RecipientChip(entry: entry, palette: p) {
+                    var rest = parts.done
+                    rest.remove(at: i)
+                    withAnimation(Motion.soft) {
+                        text.wrappedValue = rest.isEmpty ? parts.tail : rest.joined(separator: ", ") + ", " + parts.tail
+                    }
+                }
+            }
+            TextField(parts.done.isEmpty ? placeholder : "", text: tail)
+                .textFieldStyle(.plain)
+                .font(Fonts.ui(13.5))
+                .foregroundColor(p.textPrimary)
+                .frame(minWidth: 160)
+                .frame(height: 24)
+                .focused($focus, equals: f)
+                .onSubmit {
+                    if let first = model.suggestions.first { model.choose(first) }
+                    else if parts.tail.contains("@") { text.wrappedValue += ", " }
+                }
+        }
+        .padding(.horizontal, 6).padding(.vertical, 3)
+        .frame(minHeight: 30)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 6).fill(p.surface))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.separator))
+        .contentShape(Rectangle())
+        .onTapGesture { focus = f }
+        .onChange(of: text.wrappedValue) { value in model.suggest(key, text: value) }
+    }
+
+    /// „Anna <a@b.de>, c@d.de, Te“ → fertige Einträge und das, was gerade getippt wird.
+    static func splitRecipients(_ text: String) -> (done: [String], tail: String) {
+        guard let cut = text.lastIndex(where: { $0 == "," || $0 == ";" }) else { return ([], text) }
+        let head = text[..<cut]
+        let done = head.components(separatedBy: CharacterSet(charactersIn: ",;"))
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let tail = String(text[text.index(after: cut)...]).drop(while: { $0 == " " })
+        return (done, String(tail))
+    }
+}
+
+/// Ein Empfänger als Chip: nur der Name (ohne Namen die Adresse). Klick zeigt Adresse und „Entfernen“.
+private struct RecipientChip: View {
+    let entry: String
+    let palette: Palette
+    let remove: () -> Void
+    @State private var open = false
+
+    private var parts: (name: String, address: String) {
+        if let lt = entry.firstIndex(of: "<"), let gt = entry.lastIndex(of: ">"), lt < gt {
+            let name = entry[..<lt].trimmingCharacters(in: CharacterSet(charactersIn: " \""))
+            let address = String(entry[entry.index(after: lt)..<gt]).trimmingCharacters(in: .whitespaces)
+            return (name.isEmpty ? address : name, address)
+        }
+        return (entry, entry)
+    }
+
+    var body: some View {
+        let p = palette
+        let info = parts
+        Button { open = true } label: {
+            Text(info.name).font(Fonts.ui(13)).foregroundColor(p.textPrimary).lineLimit(1)
+                .padding(.horizontal, 9).frame(height: 22)
+                .background(Capsule().fill(p.textPrimary.opacity(0.07)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(info.address)
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 8) {
+                if info.name != info.address {
+                    Text(info.name).font(Fonts.ui(13, .semibold))
+                }
+                Text(info.address).font(Fonts.ui(12.5)).foregroundColor(.secondary).textSelection(.enabled)
+                Button(role: .destructive) { open = false; remove() } label: {
+                    Label("Entfernen", systemImage: "xmark.circle")
+                }
+                .padding(.top, 2)
+            }
+            .padding(12)
+        }
     }
 }
 

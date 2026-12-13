@@ -105,12 +105,15 @@ struct MainView: View {
             // kurz durch (Kai, 06.12.2026: „da blitzt kurz ein anderer Screen auf“).
             Color.clear
         case .mail:
+            // Kai, 13.12.2026: Seitenwechsel immer weich, nie hart.
             MailView(model: app.mail)
+                .transition(.opacity)
         case .settings:
             SettingsView()
                 .transition(.opacity)
         case .welcome:
             WelcomeView()
+                .transition(.opacity)
         case .attachments:
             AttachmentsView()
                 .transition(.opacity)

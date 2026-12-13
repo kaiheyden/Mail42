@@ -11,6 +11,8 @@ final class RichTextController: ObservableObject {
     @Published var bold = false
     @Published var italic = false
     @Published var underline = false
+    /// Gewählte Schriftfarbe an der Schreibmarke, leer = Standard.
+    @Published var color = ""
 
     static let baseSize: CGFloat = 14.5
     /// Schriftgrößen der Leiste: Name, Punkt in der Mail, Größe im Fenster.
@@ -25,7 +27,7 @@ final class RichTextController: ObservableObject {
         ("Courier", "'Courier New', Courier, monospace"),
     ]
     static let colors: [(String, String)] = [
-        ("Standard", ""), ("Grau", "#6B6B70"), ("Rot", "#D93025"), ("Orange", "#E8710A"),
+        ("Schwarz", ""), ("Grau", "#6B6B70"), ("Rot", "#D93025"), ("Orange", "#E8710A"),
         ("Grün", "#188038"), ("Blau", "#1A73E8"), ("Lila", "#8430CE"),
     ]
 
@@ -81,6 +83,7 @@ final class RichTextController: ObservableObject {
         bold = traits.contains(.boldFontMask)
         italic = traits.contains(.italicFontMask)
         underline = (a[.underlineStyle] as? Int ?? 0) != 0
+        color = a[Self.colorKey] as? String ?? ""
     }
 
     func toggleBold() { toggleTrait(.boldFontMask, on: !bold) }
@@ -132,6 +135,7 @@ final class RichTextController: ObservableObject {
             a[.foregroundColor] = hex.isEmpty ? base : NSColor(hex: hex)
             a[Self.colorKey] = hex.isEmpty ? nil : hex
         }
+        color = hex
     }
 
     /// Ausgewählte Zeilen als Liste („• “ oder „1. “); noch einmal nimmt die Zeichen wieder weg.
@@ -368,88 +372,104 @@ private final class GrowingTextView: NSTextView {
     }
 }
 
-/// Die Leiste über dem Text: Schrift, Größe, B/I/U/S, Farbe, Listen, Link, Formatierung weg.
+/// Die Leiste über dem Text (Kai, 13.12.2026: „weniger, mehr braucht man nicht“): fett, kursiv, unterstrichen,
+/// ein kleines Farbfeld in der aktuellen Schriftfarbe und das Ketten-Symbol für Links. Schrift, Größe,
+/// Durchgestrichen, Listen und „Formatierung weg“ liegen hinter dem dezenten „Aa“.
 struct FormatBar: View {
     @ObservedObject var controller: RichTextController
     let palette: Palette
     @State private var linkAsk = false
     @State private var url = "https://"
+    @State private var more = false
 
     var body: some View {
         let p = palette
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 2) {
-                Menu {
-                    ForEach(RichTextController.fonts, id: \.0) { f in
-                        Button(f.0) { controller.setFont(f.1, name: f.0) }
-                    }
-                } label: { keyLabel("Schrift", chevron: true, p) }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    .help("Schriftart")
-                Menu {
-                    ForEach(RichTextController.sizes, id: \.0) { s in
-                        Button(s.0) { controller.setSize(pt: s.1, display: s.2) }
-                    }
-                } label: { keyLabel("Größe", chevron: true, p) }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    .help("Schriftgröße")
-                divider(p)
-                key("bold", "Fett (⌘B)", on: controller.bold, p) { controller.toggleBold() }
-                    .keyboardShortcut("b", modifiers: .command)
-                key("italic", "Kursiv (⌘I)", on: controller.italic, p) { controller.toggleItalic() }
-                    .keyboardShortcut("i", modifiers: .command)
-                key("underline", "Unterstrichen (⌘U)", on: controller.underline, p) { controller.toggleUnderline() }
-                    .keyboardShortcut("u", modifiers: .command)
-                key("strikethrough", "Durchgestrichen", on: false, p) { controller.toggleStrike() }
-                Menu {
-                    ForEach(RichTextController.colors, id: \.0) { c in
-                        Button(c.0) { controller.setColor(c.1) }
-                    }
-                } label: {
-                    Image(systemName: "paintpalette").font(.system(size: 12.5)).foregroundColor(p.textPrimary)
-                        .frame(width: 30, height: 26)
+        HStack(spacing: 2) {
+            key("bold", "Fett (⌘B)", on: controller.bold, p) { controller.toggleBold() }
+                .keyboardShortcut("b", modifiers: .command)
+            key("italic", "Kursiv (⌘I)", on: controller.italic, p) { controller.toggleItalic() }
+                .keyboardShortcut("i", modifiers: .command)
+            key("underline", "Unterstrichen (⌘U)", on: controller.underline, p) { controller.toggleUnderline() }
+                .keyboardShortcut("u", modifiers: .command)
+            Menu {
+                ForEach(RichTextController.colors, id: \.0) { c in
+                    Button(c.0) { controller.setColor(c.1) }
                 }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .help("Schriftfarbe")
-                divider(p)
-                key("list.bullet", "Aufzählung", on: false, p) { controller.list(numbered: false) }
-                key("list.number", "Nummerierte Liste", on: false, p) { controller.list(numbered: true) }
-                key("link", "Link einfügen", on: false, p) { url = "https://"; linkAsk = true }
-                    .popover(isPresented: $linkAsk, arrowEdge: .bottom) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Link einfügen").font(Fonts.ui(13, .semibold))
-                            Text("Markierter Text wird zum Link. Ohne Markierung steht die Adresse selbst im Text.")
-                                .font(Fonts.ui(12)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
-                            TextField("https://", text: $url).textFieldStyle(.roundedBorder).frame(width: 280)
-                                .onSubmit { controller.link(url); linkAsk = false }
-                            HStack {
-                                Spacer()
-                                Button("Abbrechen") { linkAsk = false }
-                                Button("Einfügen") { controller.link(url); linkAsk = false }.keyboardShortcut(.defaultAction)
-                            }
-                        }
-                        .padding(14).frame(width: 310)
-                    }
-                key("textformat.slash", "Formatierung weg", on: false, p) { controller.removeFormat() }
+            } label: {
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(controller.color.isEmpty ? p.textPrimary : Color(hex: controller.color))
+                    .frame(width: 14, height: 14)
+                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(p.separator))
+                    .frame(width: 30, height: 26)
             }
-            .padding(.horizontal, 14).padding(.vertical, 4)
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .help("Schriftfarbe")
+            key("link", "Link einfügen", on: false, p) { url = "https://"; linkAsk = true }
+                .popover(isPresented: $linkAsk, arrowEdge: .bottom) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Link einfügen").font(Fonts.ui(13, .semibold))
+                        Text("Markierter Text wird zum Link. Ohne Markierung steht die Adresse selbst im Text.")
+                            .font(Fonts.ui(12)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
+                        TextField("https://", text: $url).textFieldStyle(.roundedBorder).frame(width: 280)
+                            .onSubmit { controller.link(url); linkAsk = false }
+                        HStack {
+                            Spacer()
+                            Button("Abbrechen") { linkAsk = false }
+                            Button("Einfügen") { controller.link(url); linkAsk = false }.keyboardShortcut(.defaultAction)
+                        }
+                    }
+                    .padding(14).frame(width: 310)
+                }
+            Button { withAnimation(Motion.soft) { more.toggle() } } label: {
+                Text("Aa").font(Fonts.ui(12.5, .medium)).foregroundColor(more ? p.textPrimary : p.textTertiary)
+                    .frame(width: 30, height: 26)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(more ? p.textPrimary.opacity(0.08) : Color.clear))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(more ? "Weniger" : "Mehr: Schrift, Größe, Listen …")
+            if more {
+                HStack(spacing: 2) {
+                    divider(p)
+                    Menu {
+                        ForEach(RichTextController.fonts, id: \.0) { f in
+                            Button(f.0) { controller.setFont(f.1, name: f.0) }
+                        }
+                    } label: { keyLabel("Schrift", p) }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    Menu {
+                        ForEach(RichTextController.sizes, id: \.0) { s in
+                            Button(s.0) { controller.setSize(pt: s.1, display: s.2) }
+                        }
+                    } label: { keyLabel("Größe", p) }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    key("strikethrough", "Durchgestrichen", on: false, p) { controller.toggleStrike() }
+                    key("list.bullet", "Aufzählung", on: false, p) { controller.list(numbered: false) }
+                    key("list.number", "Nummerierte Liste", on: false, p) { controller.list(numbered: true) }
+                    key("textformat.slash", "Formatierung weg", on: false, p) { controller.removeFormat() }
+                }
+                .transition(.opacity.combined(with: .move(edge: .leading)))
+            }
+            Spacer(minLength: 0)
         }
-        .frame(height: 34)
+        .padding(.horizontal, 16).padding(.vertical, 3)
+        .frame(height: 32)
+        .clipped()
     }
 
-    private func keyLabel(_ title: String, chevron: Bool, _ p: Palette) -> some View {
+    private func keyLabel(_ title: String, _ p: Palette) -> some View {
         HStack(spacing: 4) {
             Text(title).font(Fonts.ui(12.5))
-            if chevron { Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)) }
+            Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
         }
-        .foregroundColor(p.textPrimary)
+        .foregroundColor(p.textSecondary)
         .padding(.horizontal, 8).frame(height: 26)
     }
 
     private func key(_ icon: String, _ tip: String, on: Bool, _ p: Palette, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 12.5, weight: on ? .bold : .regular))
-                .foregroundColor(p.textPrimary)
+                .foregroundColor(on ? p.textPrimary : p.textSecondary)
                 .frame(width: 30, height: 26)
                 .background(RoundedRectangle(cornerRadius: 6).fill(on ? p.textPrimary.opacity(0.1) : Color.clear))
                 .contentShape(Rectangle())

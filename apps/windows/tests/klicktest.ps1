@@ -675,26 +675,6 @@ try {
         Open-Row (Get-Rows)[0] | Out-Null
     }
 
-    Test "Morgen-Termine: Funke pulsiert, Klick zeigt sie, danach ist der Hinweis weg" {
-        $hint = Wait-For { Find-One (ById "TomorrowHint") $script:Main } 6
-        if (-not $hint) {
-            Write-Host "        Hinweis: Im Beispielkalender steht morgen kein Termin, der Hinweis bleibt zu Recht weg."
-            return
-        }
-        if ((Name-Of $hint) -notlike "Morgen * Termin*") { throw "Der Hinweis heißt '$(Name-Of $hint)' statt 'Morgen N Termine'" }
-        Start-Sleep -Milliseconds 400
-        Save-Shot "morgen-termine.png"
-        Click $hint
-        Need (Wait-For { Find-One (ById "TomorrowEvent0") } 6) "Ein Klick zeigt die Termine von morgen nicht" | Out-Null
-        Save-Shot "morgen-termine-offen.png"
-        try { [System.Windows.Forms.SendKeys]::SendWait("{ESC}") } catch { }
-        Need (Wait-For { if (-not (Find-One (ById "TomorrowHint") $script:Main)) { $true } } 6) "Nach dem Ansehen pulsiert der Hinweis weiter" | Out-Null
-        # Ein anderer Ordner und zurück: gesehen ist gesehen.
-        Open-Nav "all-inboxes"
-        Start-Sleep -Milliseconds 800
-        if (Find-One (ById "TomorrowHint") $script:Main) { throw "Der gesehene Hinweis kommt beim nächsten Öffnen wieder" }
-    }
-
     Test "Mails mit der Maus anklicken, auch nach dem Markieren und mit unruhiger Hand" {
         $selection = [System.Windows.Automation.SelectionItemPattern]::Pattern
         function Marked { return @((Get-Rows) | Where-Object { $_.GetCurrentPattern($selection).Current.IsSelected }).Count }
@@ -1898,6 +1878,30 @@ try {
                 if ($cancel) { Click $cancel; Start-Sleep -Milliseconds 600 }
             }
         }
+    }
+
+    Test "Morgen-Termine: Funke pulsiert, Klick zeigt sie, danach ist der Hinweis weg" {
+        # Nach dem Test mit der Terminfrage steht oft etwas für morgen im Kalender. Ein Ordnerwechsel prüft neu.
+        Open-Nav "calendar"
+        Start-Sleep -Milliseconds 600
+        Open-Nav "all-inboxes"
+        $hint = Wait-For { Find-One (ById "TomorrowHint") $script:Main } 8
+        if (-not $hint) {
+            Write-Host "        Hinweis: Im Beispielkalender steht morgen kein Termin, der Hinweis bleibt zu Recht weg."
+            return
+        }
+        if ((Name-Of $hint) -notlike "Morgen * Termin*") { throw "Der Hinweis heißt '$(Name-Of $hint)' statt 'Morgen N Termine'" }
+        Start-Sleep -Milliseconds 400
+        Save-Shot "morgen-termine.png"
+        Click $hint
+        Need (Wait-For { Find-One (ById "TomorrowEvent0") } 6) "Ein Klick zeigt die Termine von morgen nicht" | Out-Null
+        Save-Shot "morgen-termine-offen.png"
+        try { [System.Windows.Forms.SendKeys]::SendWait("{ESC}") } catch { }
+        Need (Wait-For { if (-not (Find-One (ById "TomorrowHint") $script:Main)) { $true } } 6) "Nach dem Ansehen pulsiert der Hinweis weiter" | Out-Null
+        # Ein anderer Ordner und zurück: gesehen ist gesehen.
+        Open-Nav "all-inboxes"
+        Start-Sleep -Milliseconds 800
+        if (Find-One (ById "TomorrowHint") $script:Main) { throw "Der gesehene Hinweis kommt beim nächsten Öffnen wieder" }
     }
 
     Test "Einladung zusagen und Termin aus einer Mail machen" {

@@ -816,17 +816,17 @@ fun MenuItem(text: String, icon: ImageVector, onClick: () -> Unit) {
 private fun FilterRow(model: AppModel) {
     val p = P
     val other = model.otherCount
-    // Nur zwei Reiter wie in Outlook (Kai 06.12.2026), unterstrichen statt Kästchen. Ohne Newsletter
-    // im Ordner gibt es nichts zu trennen, dann nur die feine Linie.
+    // Reiter unterstrichen statt Kästchen (Kai 06.12.2026).
     Column(Modifier.fillMaxWidth().background(p.list)) {
         val extra = model.chip == null && model.filter in setOf(ListFilter.UNREAD, ListFilter.FLAGGED, ListFilter.ATTACHMENTS, ListFilter.TO_ME, ListFilter.IMPORTANT)
-        if (other > 0 || extra) {
-            Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.Bottom) {
+        // Kai 13.12.2026 (wie am Mac): „Alle“ immer links, dann Fokus/Sonstige und die gewählten Filter,
+        // ganz rechts „+“ zum An- und Abwählen. Die Zeile lässt sich zur Seite wischen.
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 6.dp, end = 6.dp), verticalAlignment = Alignment.Bottom) {
                 @Composable
                 fun Tab(title: String, on: Boolean, onClick: () -> Unit) {
                     Column(
                         Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).clip(RoundedCornerShape(8.dp))
-                            .combinedClickable(onClick = onClick, onLongClick = { model.chipEditor = true })
+                            .clickable(onClick = onClick)
                             .padding(horizontal = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -835,15 +835,22 @@ private fun FilterRow(model: AppModel) {
                         Box(Modifier.fillMaxWidth().height(2.5.dp).clip(RoundedCornerShape(2.dp)).background(if (on) p.brand else Color.Transparent))
                     }
                 }
-                val focus = model.chip == null && model.filter == ListFilter.ALL
-                Tab("Fokus", focus) { model.chip = null; model.filter = ListFilter.ALL }
-                if (other > 0) Tab("Sonstige ($other)", model.chip == null && model.filter == ListFilter.OTHER) { model.chip = null; model.filter = ListFilter.OTHER }
-                // Kai 13.12.2026: wie am Mac auch alles zusammen sehen.
-                if (other > 0) Tab("Alle", model.chip == null && model.filter == ListFilter.EVERYTHING) { model.chip = null; model.filter = ListFilter.EVERYTHING }
+                val plain = model.chip == null
+                Tab("Alle", plain && (model.filter == ListFilter.EVERYTHING || (other == 0 && model.filter == ListFilter.ALL))) { model.chip = null; model.filter = ListFilter.EVERYTHING }
+                if (other > 0) {
+                    Tab("Fokus", plain && model.filter == ListFilter.ALL) { model.chip = null; model.filter = ListFilter.ALL }
+                    Tab("Sonstige ($other)", plain && model.filter == ListFilter.OTHER) { model.chip = null; model.filter = ListFilter.OTHER }
+                }
+                for (c in model.chips.filter { it.visible }) {
+                    Tab(c.name, model.chip == c.id) { model.chip = if (model.chip == c.id) null else c.id }
+                }
                 // Filter aus dem Sortierknopf (Kai 12.12.2026): als eigener Reiter mit ×, ein Tipp nimmt ihn weg.
                 if (extra) Tab("${model.filter.title}  ×", true) { model.filter = ListFilter.ALL }
+                Box(
+                    Modifier.padding(start = 2.dp, bottom = 6.dp).size(32.dp).clip(CircleShape).clickable { model.chipEditor = true },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Outlined.Add, "Filter wählen", tint = p.text3, modifier = Modifier.size(20.dp)) }
             }
-        }
         Box(Modifier.fillMaxWidth().height(1.dp).background(p.separator))
     }
 }

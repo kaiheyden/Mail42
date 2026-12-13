@@ -126,8 +126,8 @@ private fun Section(
     val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 90f else 0f, label = "pfeil")
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(p.card)
-            .border(1.dp, p.separator, RoundedCornerShape(14.dp))
-            .animateContentSize(androidx.compose.animation.core.tween(Motion.MS)),
+            .border(1.dp, p.separator, RoundedCornerShape(14.dp)),
+        // Kai 13.12.2026 abends: kein animateContentSize mehr, das kämpfte mit AnimatedVisibility -> erste Zeilen zitterten.
     ) {
         Row(
             Modifier.fillMaxWidth().clickable { openState.value = if (open) null else title }.padding(horizontal = 16.dp, vertical = 13.dp),
@@ -136,7 +136,11 @@ private fun Section(
             if (icon != null) Icon(icon, null, tint = if (open) p.link else p.text2, modifier = Modifier.padding(end = 14.dp).size(21.dp))
             Column(Modifier.weight(1f)) {
                 T(title, size = 15.5f, weight = if (open) FontWeight.SemiBold else FontWeight.Medium)
-                if (summary.isNotEmpty() && !open) T(summary, size = 12.5f, color = p.text3, maxLines = 1)
+                if (summary.isNotEmpty()) androidx.compose.animation.AnimatedVisibility(
+                    visible = !open,
+                    enter = androidx.compose.animation.expandVertically(Motion.spec(), expandFrom = Alignment.Top) + androidx.compose.animation.fadeIn(Motion.spec()),
+                    exit = androidx.compose.animation.shrinkVertically(Motion.spec(), shrinkTowards = Alignment.Top) + androidx.compose.animation.fadeOut(Motion.spec()),
+                ) { T(summary, size = 12.5f, color = p.text3, maxLines = 1) }
             }
             Icon(
                 Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = p.text3,
@@ -146,8 +150,8 @@ private fun Section(
         // Kai 13.12.2026: Auf- und Zuklappen immer weich, nie ein harter Schnitt.
         androidx.compose.animation.AnimatedVisibility(
             visible = open,
-            enter = androidx.compose.animation.expandVertically(Motion.spec()) + androidx.compose.animation.fadeIn(Motion.spec()),
-            exit = androidx.compose.animation.shrinkVertically(Motion.spec()) + androidx.compose.animation.fadeOut(Motion.spec()),
+            enter = androidx.compose.animation.expandVertically(Motion.spec(), expandFrom = Alignment.Top) + androidx.compose.animation.fadeIn(Motion.spec()),
+            exit = androidx.compose.animation.shrinkVertically(Motion.spec(), shrinkTowards = Alignment.Top) + androidx.compose.animation.fadeOut(Motion.spec()),
         ) {
             // Innen dieselbe Ruhe wie die Übersicht: kompakte Zeilen, jede mit feiner Linie darüber.
             Column(Modifier.padding(bottom = 2.dp)) { content() }

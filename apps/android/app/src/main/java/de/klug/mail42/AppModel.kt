@@ -54,6 +54,8 @@ sealed interface Screen {
     data object Contacts : Screen
     /** Regeln für neue Mails; fromMessage ≠ 0 öffnet gleich eine neue Regel mit dem Absender dieser Mail. */
     data class Rules(val fromMessage: Long = 0) : Screen
+    /** Anhänge automatisch ablegen (Google Drive, Ordner auf dem Telefon). */
+    data object Filing : Screen
 }
 
 enum class CalendarMode { MONTH, WEEK, DAY }
@@ -434,6 +436,9 @@ class AppModel : ViewModel() {
                 rows.getOrNull(1)?.let { teamDialog = listOf(it.id) }
             }
             "settings" -> stack.add(Screen.Settings)
+            // Bildschirmfotos: Anhänge ablegen (Beispielkonto, Ziel ein Ordner in der App) und die Liste mit den Wolken.
+            "ablage" -> { stack.add(Screen.Settings); stack.add(Screen.Filing); demoFiling() }
+            "ablage-liste" -> { stack.add(Screen.Mail); demoFiling() }
             "filter" -> { stack.add(Screen.Mail); chipEditor = true } // Bildschirmfoto: Filter oben bestimmen
             "settings-open" -> { settingsOpen = "Mails"; stack.add(Screen.Settings) } // Bildschirmfoto: ein Bereich aufgeklappt
             "calendar" -> stack.add(Screen.Calendar)
@@ -538,6 +543,14 @@ class AppModel : ViewModel() {
                 while (isActive) {
                     checkReminders()
                     delay(30_000)
+                }
+            }
+            // Anhänge ablegen: Warteschlange (z. B. nach einer Zeit ohne Netz) alle paar Minuten abarbeiten.
+            launch {
+                delay(8_000)
+                while (isActive) {
+                    if (accounts.isNotEmpty()) runFiling()
+                    delay(4 * 60_000)
                 }
             }
             // Holt regelmäßig neue Mails, solange die App offen ist.
@@ -996,6 +1009,7 @@ class AppModel : ViewModel() {
                     restSyncing = false
                     refreshNow()
                     buildIndex()
+                    runFiling()
                 }
             }
             report.onSuccess { r ->
@@ -1016,6 +1030,115 @@ class AppModel : ViewModel() {
             }.onFailure { if (manual) toast(it.message ?: "Abgleich fehlgeschlagen") }
             refreshNow()
         }
+    }
+
+    // ---------------------------------------------------------------- Anhänge ablegen (Kai, 13.12.2026)
+
+    /** Die eine leise Zeile über der Liste („1 neuer Ablage-Ordner vorgeschlagen“), leer wenn nichts zu tun ist. */
+    var filingHint by mutableStateOf("")
+        private set
+    /** Zählt hoch, wenn etwas abgelegt wurde (Ablage-Seite und Lesefenster laden dann neu). */
+    var filingVersion by mutableIntStateOf(0)
+        private set
+    /** Die Anmeldung bei Google Drive läuft im Browser. */
+    var driveWaiting by mutableStateOf(false)
+        private set
+    private var filingRunning = false
+
+    /**
+     * Im Hintergrund: neue Anhänge einordnen und hochladen bzw. in den Ordner auf dem Telefon schreiben.
+     * Läuft nach jedem Abholen und alle paar Minuten; ist die Ablage aus, kostet es nichts.
+     */
+    fun runFiling() {
+        if (filingRunning) return
+        filingRunning = true
+        viewModelScope.launch {
+            var filed = 0
+            for (round in 0 until 40) {
+                val st = Core.call { it.filingStep(5u) }.getOrNull() ?: break
+                filed += st.filed.toInt()
+                filed += writeFilingJobs()
+                if (!st.more) break
+            }
+            filingHint = Core.call { it.filingHint() }.getOrDefault("")
+            if (filed > 0) {
+                filingVersion++
+                refreshNow()
+            }
+            filingRunning = false
+        }
+    }
+
+    /** Nur für Bildschirmfotos: Ablage im Beispielkonto einschalten und alles einmal ablegen. */
+    private fun demoFiling() {
+        viewModelScope.launch {
+            val dir = java.io.File(Mail42App.app.filesDir, "ablage-beispiel").absolutePath
+            Core.call { it.setFiling(true, false, true, dir) }
+            Core.call { it.filingScanStart(0L, System.currentTimeMillis() / 1000 + 60) }
+            for (i in 0 until 50) { if (Core.call { it.filingScanStep(20u) }.getOrNull()?.finished != false) break }
+            Core.call { it.filingScanApply() }
+            runFiling()
+        }
+    }
+
+    fun filingChanged() {
+        filingVersion++
+        viewModelScope.launch {
+            filingHint = Core.call { it.filingHint() }.getOrDefault("")
+            refreshNow()
+        }
+        runFiling()
+    }
+
+    /** Android: Was in den freigegebenen Ordner auf dem Telefon gehört, schreibt die App selbst (der Kern darf dort nicht hin). */
+    private suspend fun writeFilingJobs(): Int = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val setup = runCatching { Core.e.filingSetup() }.getOrNull() ?: return@withContext 0
+        if (!setup.localOn || !setup.localByApp) return@withContext 0
+        val tree = android.net.Uri.parse(setup.localPath)
+        var n = 0
+        for (round in 0 until 10) {
+            val jobs = runCatching { Core.e.filingLocalJobs(10u) }.getOrDefault(emptyList())
+            if (jobs.isEmpty()) break
+            for (j in jobs) {
+                val r = runCatching { SafFiles.run(Mail42App.app, tree, j) }
+                runCatching { Core.e.filingLocalDone(j.id, r.isSuccess, r.getOrDefault(""), r.exceptionOrNull()?.message ?: "") }
+                if (r.isSuccess && j.op == "write") n++
+            }
+        }
+        n
+    }
+
+    /** Google Drive verbinden: Anmeldung im Browser, danach legt Mail42 seinen Ordner „Mail42“ an. */
+    fun connectDrive(context: android.content.Context) {
+        if (driveWaiting) return
+        viewModelScope.launch {
+            val url = Core.call { it.filingDriveBegin() }.getOrElse { toast(it.message ?: "Drive-Anmeldung ging nicht"); return@launch }
+            driveWaiting = true
+            val opened = runCatching {
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            if (opened.isFailure) {
+                driveWaiting = false
+                runCatching { Core.e.filingDriveCancel() }
+                toast("Kein Browser gefunden.")
+                return@launch
+            }
+            val result = Core.call { it.filingDriveFinish() }
+            driveWaiting = false
+            result.onSuccess { s ->
+                runCatching {
+                    context.startActivity(android.content.Intent(context, MainActivity::class.java)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+                toast(if (s.driveEmail.isNotEmpty()) "Google Drive verbunden (${s.driveEmail})" else "Google Drive verbunden")
+                filingChanged()
+            }.onFailure { toast(it.message ?: "Drive-Anmeldung fehlgeschlagen") }
+        }
+    }
+
+    fun cancelDrive() {
+        runCatching { Core.e.filingDriveCancel() }
+        driveWaiting = false
     }
 
     /**

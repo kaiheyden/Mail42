@@ -22,7 +22,7 @@ use crate::{
 
 #[derive(uniffi::Object)]
 pub struct MailEngine {
-    store: Mutex<Store>,
+    pub(crate) store: Mutex<Store>,
     sync_lock: Mutex<()>,
     data_dir: PathBuf,
     /// Eine Anmeldung im Browser, auf deren Antwort Mail42 gerade wartet.
@@ -200,6 +200,7 @@ impl MailEngine {
             chips: vec![],
             to_me: true,
             place: String::new(),
+            filed: false,
         }
     }
 }
@@ -1550,6 +1551,8 @@ impl MailEngine {
                 row.section = "Angeheftet".into();
             }
         }
+        // Abgelegte Anhänge: kleine Wolke mit Haken (Kai 13.12.2026).
+        crate::filing::mark_filed(&s, &mut out);
         // „In Bearbeitung von mir“ oder von jemand anderem?
         let own = s.setting("team_name").unwrap_or_default();
         let names: std::collections::HashMap<i64, String> =
@@ -5993,6 +5996,11 @@ impl MailEngine {
                 !safety::warnings(&m, html.as_deref(), &own_names, &own_addresses).is_empty()
             })
             .unwrap_or(false)
+    }
+
+    /// Wie `loaded`, für andere Teile des Kerns (Ablage).
+    pub(crate) fn loaded_pub(&self, message_id: i64) -> Result<(crate::store::MsgRow, crate::store::AccountRow, Vec<u8>)> {
+        self.loaded(message_id)
     }
 
     fn loaded(

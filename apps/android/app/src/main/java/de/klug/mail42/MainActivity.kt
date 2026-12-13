@@ -291,6 +291,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
                 is Screen.Outbox -> OutboxScreen(model)
                 Screen.Contacts -> ContactsScreen(model)
                 is Screen.Rules -> RulesScreen(model, current.fromMessage)
+                Screen.Filing -> FilingScreen(model)
                 }
                 }
                 }

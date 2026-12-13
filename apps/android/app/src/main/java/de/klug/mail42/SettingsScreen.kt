@@ -92,6 +92,24 @@ private val OpenSection = androidx.compose.runtime.compositionLocalOf<androidx.c
  * Ein Bereich der Einstellungen: eine ruhige Zeile mit Symbol, Titel und kurzer Zusammenfassung. Erst ein Tippen
  * klappt die Einstellungen darunter auf (Kai: übersichtlich statt lang gezogen).
  */
+/** Zeile wie ein Abschnitt, öffnet aber eine eigene Seite. */
+@Composable
+private fun LinkRow(title: String, summary: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    val p = P
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(p.card)
+            .border(1.dp, p.separator, RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = p.text2, modifier = Modifier.padding(end = 14.dp).size(21.dp))
+        Column(Modifier.weight(1f)) {
+            T(title, size = 15.5f, weight = FontWeight.Medium)
+            T(summary, size = 12.5f, color = p.text3, maxLines = 1)
+        }
+        T("›", size = 18f, color = p.text3)
+    }
+}
+
 @Composable
 private fun Section(
     title: String,
@@ -371,7 +389,10 @@ fun SettingsScreen(model: AppModel) {
             }
             if (pro && s.aiEnabled) Section("Stimme von Big Thought", "Vorlesen und Gespräch", androidx.compose.material.icons.Icons.Outlined.RecordVoiceOver) { VoiceSetupRows(model) }
             Section("Kalender", "Google, iCloud, eigener Server, Abos per Link", androidx.compose.material.icons.Icons.Outlined.Event) { CalendarSourcesRows(model) }
-            if (pro) Section("Anmeldung über Microsoft und Google", "Eigene Kennung, meist nicht nötig", androidx.compose.material.icons.Icons.Outlined.Key) { OAuthSetupRows(model) }
+            // Kai 13.12.2026: Regeln wie bei Outlook, eigene Seite.
+            LinkRow("Regeln", "Neue Mails automatisch einsortieren", androidx.compose.material.icons.Icons.Outlined.FilterAlt) { model.go(Screen.Rules()) }
+            LinkRow("Kontakte", "Adressbuch ansehen und bearbeiten", androidx.compose.material.icons.Icons.Outlined.Contacts) { model.go(Screen.Contacts) }
+            // Kai 13.12.2026: keine Kennung mehr von Hand. Google/Microsoft-Anmeldung nur mit der eingebauten Kennung.
             Section("Über Mail42", "Version, Fehler melden", androidx.compose.material.icons.Icons.Outlined.Info) {
                 val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
                 RowLine()
@@ -447,7 +468,7 @@ fun AddAccountScreen(model: AppModel) {
     // Adresse. So geht es auch mit eigener Domain bei Google Workspace oder Microsoft 365.
     var providers by remember { mutableStateOf<List<de.klug.mail42.core.OAuthProvider>>(emptyList()) }
     LaunchedEffect(Unit) {
-        providers = Core.call { e -> e.oauthSetups().filter { it.clientId.isNotBlank() || it.builtIn }.map { it.provider } }.getOrDefault(emptyList())
+        providers = Core.call { e -> e.oauthSetups().filter { it.builtIn }.map { it.provider } }.getOrDefault(emptyList())
     }
     // Die Anmeldung wartet im Modell weiter, auch während der Browser vorne ist (kein Abbruch beim Verlassen).
     val waiting = model.oauthWaiting

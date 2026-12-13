@@ -4,7 +4,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Versionsnummer wie unter Windows und Mac: 0.1.<Laufnummer des Baus>.
+// Versionsnummer: 0.9.<Laufnummer des Baus> (Kai 13.12.2026: Richtung 1.0, 1.0 zum Start bei den Kollegen).
 val buildNumber = (System.getenv("MAIL42_BUILD") ?: "1").toInt()
 
 // Signatur: Ein fester Schlüssel, damit sich neue Testversionen über alte installieren lassen.
@@ -21,7 +21,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = buildNumber
-        versionName = "0.1.$buildNumber"
+        versionName = "0.9.$buildNumber"
     }
 
     signingConfigs {

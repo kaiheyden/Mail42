@@ -50,6 +50,10 @@ sealed interface Screen {
     data class Event(val draft: EventDraft, val hintMessage: Long = 0) : Screen
     /** „Mails mit KI aufräumen“; Zeitraum 0/0 = erst fragen. */
     data class Cleanup(val from: Long = 0, val to: Long = 0) : Screen
+    /** Kontakte: Liste, Suche, ansehen und bearbeiten. */
+    data object Contacts : Screen
+    /** Regeln für neue Mails; fromMessage ≠ 0 öffnet gleich eine neue Regel mit dem Absender dieser Mail. */
+    data class Rules(val fromMessage: Long = 0) : Screen
 }
 
 enum class CalendarMode { MONTH, WEEK, DAY }
@@ -373,7 +377,7 @@ class AppModel : ViewModel() {
                 refreshCleanup()
                 viewModelScope.launch { kotlinx.coroutines.delay(3000); go(Screen.Mail) }
             }
-            "aufraeumen", "aufraeumen-start" -> {
+            "aufraeumen", "aufraeumen-start", "aufraeumen-denken" -> {
                 // Bildschirmfoto: Aufräumen mit Beispielvorschlägen (Beispielkonto, ohne echte KI).
                 Core.call { e -> e.saveSettings(e.settings().copy(aiEnabled = true)) }
                 settings = Core.call { it.settings() }.getOrNull() ?: settings
@@ -420,6 +424,30 @@ class AppModel : ViewModel() {
                 refreshNow()
             }
             "anhang-suche" -> { stack.add(Screen.Mail); stack.add(Screen.Attachments) }
+            "kontakte", "kontakt" -> {
+                // Bildschirmfoto: ein paar ausgedachte Kontakte.
+                val ex = listOf(
+                    Triple("Anna", "Schmidt", "Schmidt Logistik GmbH") to "anna.schmidt@example.org",
+                    Triple("Markus", "Becker", "") to "m.becker@example.net",
+                    Triple("Julia", "Hoffmann", "Muster Bau AG") to "julia.hoffmann@example.com",
+                    Triple("Thomas", "Weber", "Weber Elektro") to "info@weber-elektro.example",
+                )
+                for ((n, mail) in ex) Core.quiet("Beispiel") {
+                    it.saveContact(de.klug.mail42.core.Contact(0, 0, "", n.first, n.second, n.third, listOf(mail), listOf("+49 6101 123456"),
+                        "Musterstraße 1\n61118 Bad Vilbel", "", "", "", "", "", ""))
+                }
+                stack.add(Screen.Mail); stack.add(Screen.Contacts)
+            }
+            "regeln", "regel" -> {
+                // Bildschirmfoto: eine Regel „amazon.de → Ordner“ im Beispielkonto.
+                val account = accounts.firstOrNull()?.id ?: 0L
+                val folder = Core.call { e -> e.sidebar() }.getOrNull()?.filter { it.accountId == account }?.flatMap { it.items }?.firstOrNull { it.key.startsWith("folder:") }?.key ?: ""
+                Core.quiet("Beispiel") {
+                    it.saveMailRule(de.klug.mail42.core.MailRule(0, "", true, account, "amazon.de, ebay.de", "", "",
+                        if (folder.isEmpty()) de.klug.mail42.core.RuleAction.FLAG else de.klug.mail42.core.RuleAction.MOVE, folder, "", true, 0))
+                }
+                stack.add(Screen.Settings); stack.add(Screen.Rules())
+            }
             "verlauf", "verlauf-offen", "chat" -> {
                 // Bildschirmfoto: eine Antwortkette in der aufgeräumten Ansicht oder als Chat.
                 chatView = view == "chat"
@@ -605,6 +633,8 @@ class AppModel : ViewModel() {
     fun openMailbox(key: String, remember: Boolean = true) {
         // „Postausgang“ ist kein Ordner mit Mails, sondern die Liste der wartenden Sendungen.
         if (key == "outbox") { go(Screen.Outbox); return }
+        if (key == "contacts") { go(Screen.Contacts); return }
+        if (key == "attachments") { go(Screen.Attachments); return }
         if (screen is Screen.Mail) {
             if (remember && key != mailboxKey) { mailboxHistory.remove(mailboxKey); mailboxHistory.add(mailboxKey) }
         } else mailboxHistory.clear()

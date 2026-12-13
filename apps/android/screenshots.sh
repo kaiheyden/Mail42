@@ -61,6 +61,7 @@ shot postausgang --es view postausgang --es theme light
 WAIT=12 shot ki-mails --es view ki-mails --es theme light
 WAIT=10 shot aufraeumen --es view aufraeumen --es theme light
 shot aufraeumen-start --es view aufraeumen-start --es theme light
+shot aufraeumen-denken --es view aufraeumen-denken --es theme light
 shot schreiben --es view compose --es theme light
 shot team --es view team --es theme light
 shot einstellungen --es view settings --es theme light
@@ -91,6 +92,10 @@ WAIT=7 shot chat --es view chat --es theme light
 WAIT=7 shot chat-dunkel --es view chat --es theme dark
 WAIT=7 shot verlauf-offen --es view verlauf-offen --es theme light
 WAIT=5 shot anhang-suche --es view anhang-suche --es theme light
+WAIT=6 shot regel --es view regel --es theme light
+WAIT=6 shot regeln --es view regeln --es theme light
+WAIT=6 shot kontakte --es view kontakte --es theme light
+WAIT=6 shot kontakt --es view kontakt --es theme light
 WAIT=7 shot anhaenge --es view anhaenge --es theme light
 WAIT=7 shot pdf --es view pdf --es theme light
 WAIT=2 shot intro-rollen --es view intro

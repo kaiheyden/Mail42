@@ -285,7 +285,7 @@ fun CleanupScreen(model: AppModel, from: Long, to: Long) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             val shown = plan
             when {
-                loading -> Thinking(model)
+                loading || model.options.view == "aufraeumen-denken" -> Thinking(model)
                 shown == null -> {
                     T("Für welchen Zeitraum soll Big Thought den Eingang ansehen? Es schlägt vor, was gelöscht, einsortiert oder liegen gelassen wird. Es passiert nichts, bevor du bestätigst. Markierte Mails sortiert es mit ein, kennzeichnet sie aber deutlich mit ⚑ Achtung.",
                         size = 14f, color = p.text2)
@@ -399,7 +399,7 @@ private fun Thinking(model: AppModel) {
         Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.Black).padding(vertical = 48.dp, horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        BigThoughtMark(Modifier.size(60.dp), if (model.playful) spin else 40f, if (model.playful) 0.6f + 0.4f * breathe else 0.9f, working = true)
+        BigThoughtMark(Modifier.size(72.dp), if (model.playful) spin else 40f, if (model.playful) 0.6f + 0.4f * breathe else 0.9f, working = true)
         T("Big Thought sieht sich den Eingang an …", size = 15f, weight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(top = 16.dp))
         T("Das dauert je nach Menge einen Moment. Noch wird nichts verändert.", size = 13f, color = Color(0xFF8A8A90), modifier = Modifier.padding(top = 6.dp))
     }

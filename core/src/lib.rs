@@ -47,6 +47,7 @@ mod outbox;
 #[allow(dead_code)]
 mod pgp;
 mod recipients;
+mod rules;
 mod safety;
 mod search;
 mod secrets;
@@ -63,6 +64,7 @@ mod update;
 mod voice;
 
 pub use cleanup::*;
+pub use rules::*;
 pub use engine::MailEngine;
 pub use error::Mail42Error;
 pub use model::*;

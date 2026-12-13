@@ -210,7 +210,7 @@ fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier, onSpark: ((
             ) {
                 Box {
                     Key("Schrift ▾") { fontMenu = true }
-                    DropdownMenu(fontMenu, onDismissRequest = { fontMenu = false }) {
+                    Menu42(fontMenu, onDismissRequest = { fontMenu = false }) {
                         for ((name, css) in FONTS) {
                             DropdownMenuItem(text = { androidx.compose.material3.Text(name, fontFamily = if (name == "Standard") Fonts.ui else FontFamily.Default) },
                                 onClick = { fontMenu = false; state.exec("fontName", css) })
@@ -219,7 +219,7 @@ fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier, onSpark: ((
                 }
                 Box {
                     Key("Größe ▾") { sizeMenu = true }
-                    DropdownMenu(sizeMenu, onDismissRequest = { sizeMenu = false }) {
+                    Menu42(sizeMenu, onDismissRequest = { sizeMenu = false }) {
                         for ((name, v) in SIZES) DropdownMenuItem(text = { androidx.compose.material3.Text(name) }, onClick = { sizeMenu = false; state.exec("fontSize", v) })
                     }
                 }
@@ -242,7 +242,7 @@ fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier, onSpark: ((
                 ) {
                     Box(Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).background(state.color ?: p.text).border(1.dp, p.separator, RoundedCornerShape(5.dp)))
                 }
-                DropdownMenu(colorMenu, onDismissRequest = { colorMenu = false }) {
+                Menu42(colorMenu, onDismissRequest = { colorMenu = false }) {
                     for ((name, hexColor) in COLORS) {
                         DropdownMenuItem(
                             text = { androidx.compose.material3.Text(name) },

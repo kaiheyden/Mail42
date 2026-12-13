@@ -417,7 +417,7 @@ fun FiledBadge(model: AppModel, item: FiledItem) {
     ) {
         Icon(Icons.Outlined.CloudDone, "Abgelegt: ${item.place}", tint = if (item.state == "done") FiledBlue else p.text3, modifier = Modifier.size(14.dp))
     }
-    androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = p.card) {
+    Menu42(expanded = open, onDismissRequest = { open = false }, containerColor = p.card) {
         T(
             if (item.state == "done") "Abgelegt in ${item.place}" else if (item.state == "wait") "Wartet auf ein Ja zum Ordner „${item.folder.substringBefore('/')}“" else "Wird abgelegt in ${item.folder.replace("/", " › ")}",
             size = 13f, color = p.text2, maxLines = 3, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),

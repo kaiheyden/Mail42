@@ -202,7 +202,7 @@ fun ComposeScreen(model: AppModel, start: Draft) {
             IconButton(onClick = { picker.launch(arrayOf("*/*")) }) { Icon(Icons.Outlined.AttachFile, "Anhang", tint = p.text3) }
             Box {
                 IconButton(onClick = { laterMenu = true }) { Icon(Icons.Outlined.MoreHoriz, "Mehr", tint = p.text3) }
-                DropdownMenu(expanded = laterMenu, onDismissRequest = { laterMenu = false }, containerColor = p.card) {
+                Menu42(expanded = laterMenu, onDismissRequest = { laterMenu = false }, containerColor = p.card) {
                     DropdownMenuItem(text = { T("Diktieren", size = 15f) }, onClick = { laterMenu = false; startDictation() })
                     HorizontalDivider(color = p.separator, thickness = 0.5.dp)
                     T("Später senden", size = 13f, color = p.text3, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
@@ -239,7 +239,7 @@ fun ComposeScreen(model: AppModel, start: Draft) {
                         T(current?.let { it.label.ifBlank { it.email } } ?: "", size = 15.5f, maxLines = 1,
                             modifier = Modifier.fillMaxWidth().clickable { accountMenu = true }.padding(vertical = 12.dp))
                     }
-                    DropdownMenu(expanded = accountMenu, onDismissRequest = { accountMenu = false }, containerColor = p.card) {
+                    Menu42(expanded = accountMenu, onDismissRequest = { accountMenu = false }, containerColor = p.card) {
                         for (a in accounts) {
                             DropdownMenuItem(text = { T("${a.label} · ${a.email}", size = 15f) }, onClick = {
                                 accountMenu = false
@@ -426,7 +426,7 @@ private fun RecipientField(value: String, modifier: Modifier, onChange: (String)
                     Modifier.clip(RoundedCornerShape(14.dp)).background(p.text.copy(alpha = 0.07f))
                         .clickable { shown = i }.padding(horizontal = 11.dp, vertical = 6.dp),
                 ) { T(name, size = 14.5f, maxLines = 1) }
-                DropdownMenu(expanded = shown == i, onDismissRequest = { shown = null }, containerColor = p.card) {
+                Menu42(expanded = shown == i, onDismissRequest = { shown = null }, containerColor = p.card) {
                     T(email, size = 13.5f, color = p.text2, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                     DropdownMenuItem(text = { T("Entfernen", size = 15f, color = p.danger) }, onClick = {
                         shown = null

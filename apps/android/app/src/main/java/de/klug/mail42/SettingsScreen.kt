@@ -189,7 +189,7 @@ private fun <V> Choice(title: String, options: List<Pair<V, String>>, value: V, 
             T(options.firstOrNull { it.first == value }?.second ?: "", size = 15f, color = p.text2, maxLines = 1)
             Icon(Icons.Outlined.UnfoldMore, null, tint = p.text3, modifier = Modifier.padding(start = 4.dp).size(16.dp))
         }
-        androidx.compose.material3.DropdownMenu(
+        Menu42(
             expanded = menu,
             onDismissRequest = { menu = false },
             offset = androidx.compose.ui.unit.DpOffset(x = 180.dp, y = 0.dp),
@@ -294,7 +294,7 @@ fun SettingsScreen(model: AppModel) {
                         }
                         Box {
                             IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreHoriz, "Mehr", tint = p.text2) }
-                            androidx.compose.material3.DropdownMenu(expanded = more, onDismissRequest = { more = false }, shape = RoundedCornerShape(12.dp), containerColor = p.card) {
+                            Menu42(expanded = more, onDismissRequest = { more = false }, shape = RoundedCornerShape(12.dp), containerColor = p.card) {
                                 androidx.compose.material3.DropdownMenuItem(text = { T(if (a.logo.isEmpty()) "Logo wählen" else "Logo ändern", size = 15f) }, onClick = { more = false; pickLogo() })
                                 if (a.logo.isNotEmpty()) androidx.compose.material3.DropdownMenuItem(text = { T("Logo entfernen", size = 15f) }, onClick = {
                                     more = false
@@ -683,7 +683,7 @@ private fun AiSetupRows(model: AppModel, s: de.klug.mail42.core.AppSettings, pro
                 Box {
                     T("Modell wählen", size = 15f, color = p.link, weight = FontWeight.SemiBold,
                         modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { menu = true }.padding(vertical = 8.dp))
-                    androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = p.card, modifier = Modifier.heightIn(max = 420.dp)) {
+                    Menu42(expanded = menu, onDismissRequest = { menu = false }, containerColor = p.card, modifier = Modifier.heightIn(max = 420.dp)) {
                         for (m in models) androidx.compose.material3.DropdownMenuItem(text = { T(m, size = 15f) }, onClick = {
                             menu = false
                             cloudModel = m

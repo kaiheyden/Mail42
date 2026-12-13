@@ -347,15 +347,14 @@ private fun ListBody(model: AppModel, accountSheet: Boolean, setAccountSheet: (B
                         .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(p.list, p.list.copy(alpha = 0f)))),
                 )
                 if (!model.selecting && !bare) {
-                    ExtendedFloatingActionButton(
+                    // Kai 13.12.2026: nur ein runder Knopf mit Stift, ohne Text.
+                    androidx.compose.material3.FloatingActionButton(
                         onClick = { model.newMail() },
-                        containerColor = p.accent,
-                        contentColor = p.onAccent,
-                        shape = RoundedCornerShape(18.dp),
-                        icon = { Icon(Icons.Outlined.Edit, null) },
-                        text = { Text("Neue Mail", fontFamily = Fonts.ui, fontWeight = FontWeight.SemiBold) },
-                        modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
-                    )
+                        containerColor = p.text,
+                        contentColor = p.background,
+                        shape = CircleShape,
+                        modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(18.dp).size(58.dp),
+                    ) { Icon(Icons.Outlined.Edit, "Neue Mail", modifier = Modifier.size(24.dp)) }
                 }
             }
         }
@@ -726,7 +725,7 @@ private fun SortMenu(model: AppModel) {
             Icons.Outlined.SwapVert, "Sortieren und Filtern", tint = if (active) Color(0xFF58B4FF) else p.text3,
             modifier = Modifier.clip(CircleShape).clickable { open = true }.padding(10.dp).size(22.dp),
         )
-        androidx.compose.material3.DropdownMenu(open, onDismissRequest = { open = false }, containerColor = p.card) {
+        Menu42(open, onDismissRequest = { open = false }, containerColor = p.card) {
             @Composable
             fun Item(title: String, on: Boolean, onClick: () -> Unit) {
                 androidx.compose.material3.DropdownMenuItem(
@@ -787,7 +786,7 @@ private fun CalendarPeek(model: AppModel) {
             Icon(Icons.Outlined.CalendarMonth, "Nächste Termine", tint = if (today) p.brand else p.text2, modifier = Modifier.size(19.dp))
             if (label.isNotEmpty()) T(label, size = 13f, exact = true, color = if (today) p.brand else p.text2, weight = FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = p.card, modifier = Modifier.width(280.dp)) {
+        Menu42(expanded = open, onDismissRequest = { open = false }, containerColor = p.card, modifier = Modifier.width(280.dp)) {
             T("Nächste Termine", size = 12.5f, color = p.text3, weight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 4.dp))
             if (days.isEmpty()) T("Keine Termine in den nächsten 3 Tagen.", size = 14f, color = p.text2, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             var count = 0
@@ -918,7 +917,7 @@ private fun BulkBar(model: AppModel, onMove: () -> Unit, onTeam: () -> Unit) {
                 Icon(Icons.Outlined.MoreHoriz, null, tint = ink, modifier = Modifier.size(22.dp))
                 T("Mehr", size = 11.5f, color = label, modifier = Modifier.padding(top = 3.dp))
             }
-            DropdownMenu(expanded = more, onDismissRequest = { more = false }, containerColor = p.card) {
+            Menu42(expanded = more, onDismissRequest = { more = false }, containerColor = p.card) {
                 val allPinned = rows.isNotEmpty() && rows.all { it.pinned }
                 MenuItem(if (allPinned) "Lösen" else "Anheften", Icons.Outlined.PushPin) { more = false; model.setPinned(ids, !allPinned) }
                 MenuItem(if (anyUnread) "Gelesen" else "Ungelesen", if (anyUnread) Icons.Outlined.MarkEmailRead else Icons.Outlined.MarkEmailUnread) { more = false; model.setRead(ids, anyUnread) }
@@ -1041,38 +1040,49 @@ private fun FilterRow(model: AppModel) {
     // Reiter unterstrichen statt Kästchen (Kai 06.12.2026).
     Column(Modifier.fillMaxWidth().background(p.list)) {
         val extra = model.chip == null && model.filter in setOf(ListFilter.UNREAD, ListFilter.FLAGGED, ListFilter.ATTACHMENTS, ListFilter.TO_ME, ListFilter.IMPORTANT)
-        // Kai 13.12.2026 (wie am Mac): „Alle“ immer links, dann Fokus/Sonstige und die gewählten Filter,
-        // ganz rechts „+“ zum An- und Abwählen. Die Zeile lässt sich zur Seite wischen.
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 6.dp, end = 6.dp), verticalAlignment = Alignment.Bottom) {
-                @Composable
-                fun Tab(title: String, on: Boolean, onClick: () -> Unit) {
-                    Column(
-                        Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onClick)
-                            .padding(horizontal = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        T(title, size = 15f, weight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) p.text else p.text3, maxLines = 1,
-                            modifier = Modifier.padding(top = 6.dp, bottom = 9.dp))
-                        Box(Modifier.fillMaxWidth().height(2.5.dp).clip(RoundedCornerShape(2.dp)).background(if (on) p.brand else Color.Transparent))
-                    }
+        // Kai 13.12.2026 (ruhig wie im Vorbild): nur Alle, Fokus (N), Sonstige (N) in Mail-Schriftgröße, ein aktiver
+        // Filter erscheint als Reiter mit ×. Weitere Filter holt das leise „+“ rechts (Menü), nicht als feste Reiter.
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp), verticalAlignment = Alignment.Bottom) {
+            @Composable
+            fun Tab(title: String, on: Boolean, onClick: () -> Unit) {
+                Column(
+                    Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onClick)
+                        .padding(horizontal = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    T(title, size = 15f, weight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = if (on) p.text else p.text3, maxLines = 1,
+                        modifier = Modifier.padding(top = 6.dp, bottom = 9.dp))
+                    Box(Modifier.fillMaxWidth().height(2.5.dp).clip(RoundedCornerShape(2.dp)).background(if (on) p.brand else Color.Transparent))
                 }
+            }
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.Bottom) {
                 val plain = model.chip == null
                 Tab("Alle", plain && (model.filter == ListFilter.EVERYTHING || (other == 0 && model.filter == ListFilter.ALL))) { model.chip = null; model.filter = ListFilter.EVERYTHING }
                 if (other > 0) {
-                    if (model.showFocusTab) Tab("Fokus", plain && model.filter == ListFilter.ALL) { model.chip = null; model.filter = ListFilter.ALL }
+                    if (model.showFocusTab) Tab("Fokus (${model.focusCount})", plain && model.filter == ListFilter.ALL) { model.chip = null; model.filter = ListFilter.ALL }
                     if (model.showOtherTab) Tab("Sonstige ($other)", plain && model.filter == ListFilter.OTHER) { model.chip = null; model.filter = ListFilter.OTHER }
                 }
-                for (c in model.chips.filter { it.visible }) {
-                    Tab(c.name, model.chip == c.id) { model.chip = if (model.chip == c.id) null else c.id }
-                }
+                model.chips.firstOrNull { it.id == model.chip }?.let { c -> Tab("${c.name}  ×", true) { model.chip = null } }
                 // Filter aus dem Sortierknopf (Kai 12.12.2026): als eigener Reiter mit ×, ein Tipp nimmt ihn weg.
                 if (extra) Tab("${model.filter.title}  ×", true) { model.filter = ListFilter.ALL }
-                Box(
-                    Modifier.padding(start = 2.dp, bottom = 6.dp).size(32.dp).clip(CircleShape).clickable { model.chipEditor = true },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Outlined.Add, "Filter wählen", tint = p.text3, modifier = Modifier.size(20.dp)) }
             }
+            var pick by remember { mutableStateOf(false) }
+            Box {
+                Box(
+                    Modifier.padding(start = 2.dp, bottom = 6.dp).size(32.dp).clip(CircleShape).clickable { pick = true },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Outlined.Add, "Filter wählen", tint = p.text3, modifier = Modifier.size(19.dp)) }
+                Menu42(expanded = pick, onDismissRequest = { pick = false }) {
+                    for (c in model.chips) {
+                        DropdownMenuItem(text = { T(c.name, size = 15f, weight = if (model.chip == c.id) FontWeight.SemiBold else FontWeight.Normal) },
+                            onClick = { pick = false; model.chip = if (model.chip == c.id) null else c.id })
+                    }
+                    androidx.compose.material3.HorizontalDivider(color = P.separator, thickness = 0.5.dp, modifier = Modifier.padding(vertical = 2.dp))
+                    DropdownMenuItem(text = { T("Filter bearbeiten …", size = 15f, color = P.text2) }, onClick = { pick = false; model.chipEditor = true })
+                }
+            }
+        }
         Box(Modifier.fillMaxWidth().height(1.dp).background(p.separator))
     }
 }

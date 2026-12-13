@@ -723,7 +723,7 @@ fun EventScreen(model: AppModel, start: EventDraft, hintMessage: Long = 0) {
                     T("Gilt nur für diesen einen Termin der Serie.", size = 13.5f, color = p.text2, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
                 } else Box {
                     ChoiceRow("Wiederholen", repeatChoices.firstOrNull { it.first == d.repeat }?.second ?: "Eigene Regel") { repeatMenu = true }
-                    DropdownMenu(expanded = repeatMenu, onDismissRequest = { repeatMenu = false }, containerColor = p.card) {
+                    Menu42(expanded = repeatMenu, onDismissRequest = { repeatMenu = false }, containerColor = p.card) {
                         for ((rule, label) in repeatChoices) {
                             DropdownMenuItem(text = { T(label, size = 15f) }, onClick = { repeatMenu = false; d = d.copy(repeat = rule) })
                         }
@@ -734,7 +734,7 @@ fun EventScreen(model: AppModel, start: EventDraft, hintMessage: Long = 0) {
                     Box {
                         val current = calendars.firstOrNull { it.id == d.calendarId }
                         ChoiceRow("Kalender", current?.name ?: "", dot = current?.color) { calendarMenu = true }
-                        DropdownMenu(expanded = calendarMenu, onDismissRequest = { calendarMenu = false }, containerColor = p.card) {
+                        Menu42(expanded = calendarMenu, onDismissRequest = { calendarMenu = false }, containerColor = p.card) {
                             for (c in calendars) {
                                 DropdownMenuItem(
                                     text = { T(c.name, size = 15f) },
@@ -749,7 +749,7 @@ fun EventScreen(model: AppModel, start: EventDraft, hintMessage: Long = 0) {
                     Line()
                     Box {
                         ChoiceRow("Erinnerung", reminders.firstOrNull { it.minutes == d.reminderMinutes }?.label ?: "") { reminderMenu = true }
-                        DropdownMenu(expanded = reminderMenu, onDismissRequest = { reminderMenu = false }, containerColor = p.card) {
+                        Menu42(expanded = reminderMenu, onDismissRequest = { reminderMenu = false }, containerColor = p.card) {
                             for (r in reminders) {
                                 DropdownMenuItem(text = { T(r.label, size = 15f) }, onClick = { reminderMenu = false; d = d.copy(reminderMinutes = r.minutes) })
                             }

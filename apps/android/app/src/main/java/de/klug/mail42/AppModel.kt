@@ -134,6 +134,8 @@ class AppModel : ViewModel() {
     var hasMine by mutableStateOf(false)
 
     /** Newsletter und Werbung im geöffneten Ordner (für „Sonstige“). */
+    /** Mails im Reiter „Fokus“ (für die Zahl in Klammern, Kai 13.12.2026). */
+    val focusCount: Int get() = allRows.count { !(it.bulk && !it.pinned) && it.id !in hidden }
     val otherCount: Int get() = allRows.count { it.bulk && !it.pinned && it.id !in hidden }
 
     /**

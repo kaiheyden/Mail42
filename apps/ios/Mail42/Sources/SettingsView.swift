@@ -466,6 +466,47 @@ private struct AboutSettings: View {
     @EnvironmentObject private var app: AppModel
     @State private var asking = false
     @State private var address = ""
+    @State private var bugText = ""
+
+    /// Ein Feld für die Beschreibung; nur ohne eingebaute Adresse (eigener Build) zusätzlich „Senden an“.
+    private var bugSheet: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            T("Fehler melden", size: 18, weight: .semibold)
+            T("Was ist passiert? Version und Gerät schickt Mail42 automatisch mit.", size: 13.5, color: p.text2)
+            TextField("", text: $bugText, prompt: Text("Fehler beschreiben …").foregroundColor(p.text3), axis: .vertical)
+                .lineLimit(4...10)
+                .font(Fonts.ui(15)).foregroundColor(p.text)
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 10).stroke(p.separator, lineWidth: 1))
+            if app.builtInBugAddress.isEmpty {
+                T("Senden an", size: 12.5, color: p.text3)
+                TextField("", text: $address)
+                    .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .font(Fonts.ui(15)).foregroundColor(p.text)
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 10).stroke(p.separator, lineWidth: 1))
+            }
+            HStack {
+                Button("Abbrechen") { asking = false }.foregroundColor(p.text2)
+                Spacer()
+                Button {
+                    let text = bugText, to = address
+                    asking = false
+                    app.sendBugReport(text, address: to)
+                } label: {
+                    Text("Senden").font(Fonts.ui(15, .semibold)).foregroundColor(.white)
+                        .padding(.horizontal, 20).padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(p.brand))
+                }
+                .disabled(bugText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            .padding(.top, 4)
+            Spacer()
+        }
+        .padding(20)
+        .background(p.background.ignoresSafeArea())
+        .presentationDetents([.medium, .large])
+    }
     private var version: String {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
@@ -484,14 +525,15 @@ private struct AboutSettings: View {
         }
         SettingsGroup(title: "Hilfe") {
             Button {
-                let a = app.bugAddress
-                if a.contains("@") { app.reportBug(to: a) } else { address = ""; asking = true }
+                address = app.bugAddress
+                bugText = ""
+                asking = true
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "ladybug").font(.system(size: 17)).foregroundColor(p.link).frame(width: 24)
                     VStack(alignment: .leading, spacing: 2) {
                         T("Fehler melden", size: 15)
-                        T("Öffnet eine Mail mit Version, Gerät und Protokoll", size: 12.5, color: p.text3)
+                        T("Kurz beschreiben, Version und Gerät gehen automatisch mit", size: 12.5, color: p.text3)
                     }
                     Spacer()
                 }
@@ -499,15 +541,6 @@ private struct AboutSettings: View {
                 .contentShape(Rectangle())
             }
         }
-        .alert("Fehler melden", isPresented: $asking) {
-            TextField("Adresse", text: $address)
-                .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
-            Button("Weiter") {
-                if address.contains("@") { app.changeBugAddress(address); app.reportBug(to: address) }
-            }
-            Button("Abbrechen", role: .cancel) {}
-        } message: {
-            Text("An welche Adresse sollen Fehlerberichte gehen? Mail42 merkt sie sich auf diesem iPhone.")
-        }
+        .sheet(isPresented: $asking) { bugSheet }
     }
 }

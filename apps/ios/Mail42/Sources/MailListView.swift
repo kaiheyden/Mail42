@@ -176,6 +176,29 @@ struct MailListView: View {
                 .listRowInsets(EdgeInsets())
                 .listRowSeparator(.hidden)
                 .listRowBackground(p.list)
+            if let res = model.aiResult, !model.search.isEmpty, !model.selecting {
+                // „Mit KI suchen“ (Kai 13.12.2026): die Treffer der KI oben, jeweils mit Grund.
+                T(res.hits.isEmpty ? "Die KI hat nichts Passendes gefunden." : "MIT KI GEFUNDEN", size: 11.5, color: p.text3, weight: .semibold)
+                    .padding(.leading, 32).padding(.top, 10).padding(.bottom, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(p.list)
+                ForEach(res.hits.indices, id: \.self) { i in
+                    let hit = res.hits[i]
+                    VStack(alignment: .leading, spacing: 0) {
+                        MailRowView(row: hit.row)
+                        if !hit.reason.isEmpty {
+                            T(hit.reason, size: 12.5, color: p.brand, lines: 2)
+                                .padding(.leading, 32).padding(.trailing, 20).padding(.bottom, 10)
+                        }
+                    }
+                    .id("ki-\(hit.row.id)")
+                    .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(p.list)
+                }
+                T(res.note + "  ·  Alle Treffer:", size: 11.5, color: p.text3)
+                    .padding(.leading, 32).padding(.trailing, 20).padding(.top, 4).padding(.bottom, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(p.list)
+            }
             if rows.isEmpty {
                 if model.loadingList || model.syncing {
                     PlaceholderRows()
@@ -265,7 +288,7 @@ struct MailListView: View {
                 if open {
                     Image(systemName: "magnifyingglass").font(.system(size: 17)).foregroundColor(p.text3)
                     TextField("", text: Binding(get: { model.search }, set: { model.updateSearch($0) }),
-                              prompt: Text("In \(model.mailboxTitle) suchen").foregroundColor(p.text3))
+                              prompt: Text(model.searchEverywhere ? "Überall suchen" : "In \(model.mailboxTitle) suchen").foregroundColor(p.text3))
                         .font(Fonts.ui(15.5)).foregroundColor(p.text)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .submitLabel(.search)
@@ -297,6 +320,12 @@ struct MailListView: View {
             }
             .padding(.leading, 16).padding(.trailing, 6)
             .frame(height: 52)
+            if !model.search.isEmpty && !model.selecting {
+                searchScope
+                if model.canAiSearch && model.search.trimmingCharacters(in: .whitespaces).count >= 3 && model.aiResult == nil {
+                    aiSearchLine
+                }
+            }
             if model.serverSearching && open {
                 T("Suche auch auf dem Server …", size: 12.5, color: p.text3).padding(.leading, 16).padding(.bottom, 6)
             }
@@ -353,27 +382,90 @@ struct MailListView: View {
         .accessibilityLabel("Sortieren und Filtern")
     }
 
-    /// Nur zwei Reiter wie in Outlook, unterstrichen statt Kästchen. Ohne Newsletter nur die feine Linie.
+    /// Unter dem Suchfeld: „Hier · Überall“ und ob Papierkorb und Spam mitgesucht werden (Kai 13.12.2026).
+    private var searchScope: some View {
+        HStack(spacing: 6) {
+            scopeChoice("Hier", on: !model.searchEverywhere) { model.setSearchScope(everywhere: false, trash: model.searchTrash) }
+            scopeChoice("Überall", on: model.searchEverywhere) { model.setSearchScope(everywhere: true, trash: model.searchTrash) }
+            Spacer(minLength: 4)
+            if model.searchEverywhere {
+                scopeChoice(model.searchTrash ? "Mit Papierkorb ✓" : "Mit Papierkorb", on: model.searchTrash) {
+                    model.setSearchScope(everywhere: true, trash: !model.searchTrash)
+                }
+            }
+        }
+        .padding(.leading, 12).padding(.trailing, 12).padding(.bottom, 6)
+    }
+
+    private func scopeChoice(_ label: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            T(label, size: 13, color: on ? p.text : p.text3, weight: on ? .semibold : .regular)
+                .padding(.horizontal, 11).padding(.vertical, 5)
+                .background(Capsule().fill(on ? p.text.opacity(0.09) : Color.clear))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(FullTap())
+    }
+
+    /// „Mit KI suchen“ mit dem Funken: Frage in normaler Sprache über alle Postfächer.
+    private var aiSearchLine: some View {
+        Button { model.aiSearch() } label: {
+            HStack(spacing: 10) {
+                SparkMark(working: model.aiSearching).frame(width: 20, height: 20)
+                T(model.aiSearching ? "Big Thought sucht in allen Postfächern …" : "Mit KI suchen: „\(model.search.trimmingCharacters(in: .whitespaces))“",
+                  size: 14, color: p.link, lines: 1)
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 16).padding(.trailing, 16).padding(.top, 4).padding(.bottom, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(FullTap())
+        .disabled(model.aiSearching)
+    }
+
+    /// Kai 13.12.2026 (wie am Mac): „Alle“ immer links, dann Fokus/Sonstige und die gewählten Filter,
+    /// ganz rechts „+“ zum An- und Abwählen. Die Zeile lässt sich zur Seite wischen.
     private var tabs: some View {
         let other = model.otherCount
         let extra = model.chip == nil && model.filter.extra
-        let focus = model.chip == nil && model.filter == .focus
+        let plain = model.chip == nil
+        let shown = model.chips.filter(\.visible)
+        let all = model.chips
         return VStack(spacing: 0) {
-            if other > 0 || extra {
+            ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .bottom, spacing: 0) {
-                    tab("Fokus", on: focus) { model.chip = nil; model.filter = .focus }
+                    tab("Alle", on: plain && (model.filter == .everything || (other == 0 && model.filter == .focus))) {
+                        model.chip = nil; model.filter = .everything
+                    }
                     if other > 0 {
-                        tab("Sonstige (\(other))", on: model.chip == nil && model.filter == .other) { model.chip = nil; model.filter = .other }
-                        // Kai 13.12.2026: dritter Reiter „Alle“, alles nach Datum.
-                        tab("Alle", on: model.chip == nil && model.filter == .everything) { model.chip = nil; model.filter = .everything }
+                        tab("Fokus", on: plain && model.filter == .focus) { model.chip = nil; model.filter = .focus }
+                        tab("Sonstige (\(other))", on: plain && model.filter == .other) { model.chip = nil; model.filter = .other }
+                    }
+                    ForEach(shown.indices, id: \.self) { i in
+                        let c = shown[i]
+                        tab(c.name, on: model.chip == c.id) { model.chip = model.chip == c.id ? nil : c.id }
                     }
                     // Filter aus dem Sortierknopf (Kai 12.12.2026): eigener Reiter mit ×, ein Tipp nimmt ihn weg.
                     if extra {
                         tab("\(model.filter.title)  ×", on: true) { model.filter = .focus }
                     }
-                    Spacer()
+                    Menu {
+                        Section("Filter zeigen") {
+                            ForEach(all.indices, id: \.self) { i in
+                                let c = all[i]
+                                Button { model.setChipVisible(c.id, !c.visible) } label: {
+                                    if c.visible { Label(c.name, systemImage: "checkmark") } else { Text(c.name) }
+                                }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "plus").font(.system(size: 17)).foregroundColor(p.text3)
+                            .frame(width: 36, height: 36).contentShape(Rectangle())
+                    }
+                    .padding(.leading, 2).padding(.bottom, 4)
+                    .accessibilityLabel("Filter wählen")
                 }
-                .padding(.leading, 6)
+                .padding(.horizontal, 6)
             }
             Rectangle().fill(p.separator).frame(height: 1)
         }
@@ -434,6 +526,10 @@ struct MailRowView: View {
                     if row.hasAttachments { Image(systemName: "paperclip").font(.system(size: 12)).foregroundColor(p.text3) }
                     if row.answered { Image(systemName: "arrowshape.turn.up.left").font(.system(size: 11)).foregroundColor(p.text3) }
                     Text(row.dateLabel).font(Fonts.ui(13, exact: true)).foregroundColor(p.text3).lineLimit(1).padding(.leading, 4)
+                }
+                if !row.place.isEmpty {
+                    // Suche „Überall“: klein, wo die Mail liegt.
+                    Text(row.place).font(Fonts.ui(12, exact: true)).foregroundColor(p.text3).lineLimit(1)
                 }
                 if density == .compact {
                     (Text(row.subject).foregroundColor(p.text)

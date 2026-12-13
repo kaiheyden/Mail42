@@ -1,4 +1,4 @@
-// Kern-Stand: Android-Zweig bis 8ce3cdd (Regeln für neue Mails, Kontaktseite, Funke mit Kometenschweif).
+// Kern-Stand: Android-Zweig bis a18d997 (Suche überall, Mit KI suchen, Fehler melden direkt).
 import Foundation
 import UIKit
 

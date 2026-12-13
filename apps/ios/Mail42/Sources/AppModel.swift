@@ -189,7 +189,9 @@ final class AppModel: ObservableObject {
         Self.weekContext = Self.WeekContext()
         let other = otherCount
         let chosen = chip
-        var f: ListFilter = chosen != nil ? .everything : (other == 0 && filter == .other ? .focus : filter)
+        // Suche „Überall“ (Kai 13.12.2026): alle Treffer, Reiter gelten dann nicht.
+        let everywhere = searchEverywhere && !search.trimmingCharacters(in: .whitespaces).isEmpty
+        var f: ListFilter = (chosen != nil || everywhere) ? .everything : (other == 0 && filter == .other ? .focus : filter)
         if f == .toMe && !hasMine { f = .focus }
         let list = allRows.filter { r in
             if hidden.contains(r.id) { return false }
@@ -728,11 +730,13 @@ final class AppModel: ObservableObject {
 
     func loadRows() async {
         loadingList = true
-        let key = mailboxKey
+        let box = mailboxKey
         let query = search.trimmingCharacters(in: .whitespaces).isEmpty ? nil : search.trimmingCharacters(in: .whitespaces)
+        // Suche „Überall“: alle Ordner aller Konten, Papierkorb und Spam nur zugeschaltet.
+        let key = (query != nil && searchEverywhere) ? (searchTrash ? "everything-trash" : "everything") : box
         do {
             let list = try await AppCore.run { try $0.messages(mailboxKey: key, search: query) }
-            if key == mailboxKey {
+            if box == mailboxKey {
                 allRows = list
                 let ids = Set(list.map(\.id))
                 hidden = hidden.intersection(ids)
@@ -779,8 +783,58 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Suche „Hier“ oder „Überall“ (voreingestellt), Papierkorb und Spam nur auf Wunsch (Kai 13.12.2026).
+    @Published private(set) var searchEverywhere = true
+    @Published private(set) var searchTrash = false
+
+    func setSearchScope(everywhere: Bool, trash: Bool) {
+        searchEverywhere = everywhere
+        searchTrash = trash
+        aiResult = nil
+        rowsCache = nil
+        Task { await loadRows() }
+    }
+
+    /// „Mit KI suchen“: Ergebnis zur Frage, solange der Suchtext gleich bleibt.
+    @Published private(set) var aiResult: AiSearchResult?
+    @Published private(set) var aiSearching = false
+    private var aiQuery = ""
+
+    /// Die Zeile „Mit KI suchen“ nur mit eingeschalteter KI (im Beispielkonto sucht sie ohne).
+    var canAiSearch: Bool { aiReady || options.demo }
+
+    func aiSearch() {
+        let q = search.trimmingCharacters(in: .whitespaces)
+        if q.count < 3 || aiSearching { return }
+        aiQuery = q
+        aiSearching = true
+        aiResult = nil
+        let trash = searchTrash
+        Task {
+            do {
+                let r = try await AppCore.run { try $0.aiSearch(question: q, withTrash: trash) }
+                if search.trimmingCharacters(in: .whitespaces) == q { aiResult = r }
+            } catch {
+                show(error.text)
+            }
+            aiSearching = false
+        }
+    }
+
+    /// Filter über „+“ an- und abwählen (sichtbar in der Reiterzeile).
+    func setChipVisible(_ id: String, _ visible: Bool) {
+        var list = chips
+        guard let i = list.firstIndex(where: { $0.id == id }) else { return }
+        list[i].visible = visible
+        chips = list
+        if !visible && chip == id { chip = nil }
+        Task { _ = await AppCore.quiet("Filter") { try $0.saveChips(chips: list) } }
+    }
+
     func updateSearch(_ text: String) {
+        if text.trimmingCharacters(in: .whitespaces) != aiQuery { aiResult = nil }
         search = text
+        rowsCache = nil
         searchTask?.cancel()
         searchTask = Task {
             try? await Task.sleep(nanoseconds: 250_000_000)
@@ -1113,6 +1167,38 @@ final class AppModel: ObservableObject {
     func changeBugAddress(_ a: String) {
         let v = a.trimmingCharacters(in: .whitespaces)
         Task { await AppCore.quiet("Fehler melden") { try $0.setUiState(key: "bug_address", value: v) } }
+    }
+
+    /// Fest eingebaute Adresse für Fehlerberichte (Repo-Geheimnis beim Kernbau), sonst leer.
+    let builtInBugAddress: String = bugReportAddress()
+
+    /// „Fehler melden“ (Kai 13.12.2026, wie Android 6e44282): ein Feld für die Beschreibung, dann geht die
+    /// Mail mit Version, Gerät und Protokoll direkt raus.
+    func sendBugReport(_ description: String, address: String) {
+        let to = builtInBugAddress.isEmpty ? address.trimmingCharacters(in: .whitespaces) : builtInBugAddress
+        guard to.contains("@") else { show("Bitte eine Adresse eintragen"); return }
+        if builtInBugAddress.isEmpty { changeBugAddress(to) }
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        var sys = utsname(); uname(&sys)
+        let model = withUnsafeBytes(of: &sys.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        let info = "Mail42 \(v) (\(b)) · iOS \(UIDevice.current.systemVersion) · \(model)"
+        let log = Log.tail(lines: 40)
+        let text = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        let first = String((text.split(separator: "\n").first.map(String.init) ?? "").prefix(60))
+        guard let accountId = accounts.first?.id else { show("Bitte zuerst ein Konto hinzufügen"); return }
+        Task {
+            do {
+                _ = try await AppCore.run { e -> SendOutcome in
+                    var d = try e.newDraft(accountId: accountId)
+                    d.to = to
+                    d.subject = "Mail42 Fehler (iPhone): " + first
+                    d.body = text + "\n\n---\n" + info + "\n\nProtokoll:\n" + log + "\n"
+                    return try e.send(draft: d)
+                }
+                show("Danke, der Fehlerbericht ist raus")
+            } catch { show(error.text) }
+        }
     }
 
     /// Mail an den Entwickler mit Version, Gerät und den letzten Zeilen des Protokolls.

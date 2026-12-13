@@ -76,6 +76,7 @@ jobs:
           MAIL42_GOOGLE_CLIENT_ID: ${{ secrets.MAIL42_GOOGLE_CLIENT_ID }}
           MAIL42_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIL42_GOOGLE_CLIENT_SECRET }}
           MAIL42_MICROSOFT_CLIENT_ID: ${{ secrets.MAIL42_MICROSOFT_CLIENT_ID }}
+          MAIL42_BUG_ADDRESS: ${{ secrets.MAIL42_BUG_ADDRESS }}
         run: |
           if [ "${{ steps.keys.outputs.upload }}" = "true" ]; then apps/ios/build-core.sh; else apps/ios/build-core.sh sim; fi
 

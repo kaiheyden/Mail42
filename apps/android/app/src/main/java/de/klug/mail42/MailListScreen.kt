@@ -264,7 +264,6 @@ private fun ListBody(model: AppModel, accountSheet: Boolean, setAccountSheet: (B
                                 if (!model.selecting) ListControls(model, onFolders = { openDrawer() }) else FilterRow(model)
                             }
                             if (model.search.isNotEmpty() && !model.selecting) {
-                                item(key = "suchort", contentType = "suchort") { SearchScope(model) }
                                 if (model.canAiSearch && model.search.trim().length >= 3) {
                                     item(key = "ki-suche", contentType = "ki-suche") { AiSearchLine(model) }
                                 }
@@ -672,7 +671,8 @@ private fun ListControls(model: AppModel, onFolders: () -> Unit) {
     }
     CleanupHintStrip(model)
     FilingHintStrip(model)
-    FilterRow(model)
+    // Kai 13.12.2026 abends: sobald die Suche offen ist, oben wählen „Nur Eingang“ oder „Überall“ statt der Reiter.
+    if (open) SearchScope(model) else FilterRow(model)
 }
 
 /** Kai 12.12.2026: kleiner Knopf neben der Lupe zum Sortieren und Filtern (wie der Sortierknopf am Mac). */
@@ -681,7 +681,7 @@ private fun ListControls(model: AppModel, onFolders: () -> Unit) {
 private fun SearchScope(model: AppModel) {
     val p = P
     Row(
-        Modifier.fillMaxWidth().background(p.list).padding(start = 28.dp, end = 16.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().background(p.list).padding(start = 24.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -692,7 +692,7 @@ private fun SearchScope(model: AppModel) {
                     .clickable(onClick = click).padding(horizontal = 11.dp, vertical = 5.dp),
             ) { T(label, size = 13f, color = if (on) p.text else p.text3, weight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
         }
-        Choice("Hier", !model.searchEverywhere) { model.setSearchScope(false, model.searchTrash) }
+        Choice("Nur " + model.mailboxTitle, !model.searchEverywhere) { model.setSearchScope(false, model.searchTrash) }
         Choice("Überall", model.searchEverywhere) { model.setSearchScope(true, model.searchTrash) }
         Spacer(Modifier.weight(1f))
         if (model.searchEverywhere) {

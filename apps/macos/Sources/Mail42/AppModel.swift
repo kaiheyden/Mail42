@@ -136,6 +136,8 @@ final class AppModel: ObservableObject {
     @Published var expanded: Set<String> = []
     @Published var sidebarCollapsed = false
     @Published var sidebarBlack = false
+    /// Suchfeld offen (fokussiert), auch bevor getippt wurde: dann steht unter den Reitern schon „Hier · Überall“ (Kai, 13.12.2026).
+    @Published var searchArmed = false
     @Published var searchText = "" {
         didSet { if !suppressSearch { scheduleSearch() } }
     }

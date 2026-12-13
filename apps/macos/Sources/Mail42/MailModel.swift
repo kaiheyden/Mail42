@@ -142,6 +142,8 @@ final class MailListModel: ObservableObject {
         searchTrash = trash
         aiResult = nil
         aiReasons = [:]
+        // Suchfeld bleibt offen, damit man direkt weitertippen kann.
+        if AppModel.shared.searchArmed && AppModel.shared.searchText.isEmpty { AppModel.shared.focusSearch += 1 }
         Task { await refresh(replaceSelection: true, rebuild: true) }
     }
 

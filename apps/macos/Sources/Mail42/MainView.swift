@@ -207,6 +207,13 @@ struct TitleBar: View {
                 .frame(width: 380, height: 30)
                 .background(Capsule().fill(Color.white.opacity(0.10)))
                 .onChange(of: app.focusSearch) { _ in searchFocused = true }
+                .onChange(of: searchFocused) { on in
+                    if on { app.searchArmed = true; return }
+                    // Kurz warten, damit ein Klick auf „Hier/Überall“ noch ankommt.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        if !searchFocused && app.searchText.isEmpty { app.searchArmed = false }
+                    }
+                }
 
                 HStack(spacing: 6) {
                     Spacer(minLength: 0)

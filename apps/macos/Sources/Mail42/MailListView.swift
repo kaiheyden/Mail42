@@ -444,8 +444,10 @@ struct MailListView: View {
                 Rectangle().fill(p.separator).frame(height: 1)
             }
             .padding(.trailing, 6)
-            if model.searching {
+            if model.searching || app.searchArmed {
                 searchScope(p)
+            }
+            if model.searching {
                 searchFilters(p)
                 aiSearchLine(p)
             }

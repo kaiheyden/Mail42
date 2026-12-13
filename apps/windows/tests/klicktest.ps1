@@ -274,17 +274,25 @@ function Compose-Windows {
     return , $found
 }
 
+function Compose-Gone {
+    # Solange die Frage 'Mail schließen?' offen ist, sieht die Bedienhilfe den Senden-Knopf nicht: beides prüfen.
+    if ((Compose-Windows).Count -gt 0) { return $false }
+    if (Find-One (Both (ByType $Type::Button) (ByName "Verwerfen"))) { return $false }
+    foreach ($window in (Get-AppWindows)) { if ((Name-Of $window) -like "AW: * · Mail42" -or (Name-Of $window) -like "WG: * · Mail42" -or (Name-Of $window) -like "Neue Mail*· Mail42") { return $false } }
+    return $true
+}
+
 function Close-Compose {
     # Bis zu dreimal: schließen, die Frage 'Mail schließen?' mit 'Verwerfen' beantworten (sie kann etwas später kommen).
-    for ($try = 0; $try -lt 3 -and (Compose-Windows).Count -gt 0; $try++) {
+    for ($try = 0; $try -lt 3 -and -not (Compose-Gone); $try++) {
         $discard = Find-One (Both (ByType $Type::Button) (ByName "Verwerfen"))
         if (-not $discard) {
             foreach ($window in (Compose-Windows)) { Close-Window $window }
-            if (Wait-For { if ((Compose-Windows).Count -eq 0) { $true } } 3) { return }
+            if (Wait-For { if (Compose-Gone) { $true } } 3) { return }
             $discard = Wait-For { Find-One (Both (ByType $Type::Button) (ByName "Verwerfen")) } 3
         }
         if ($discard) { Click $discard }
-        Wait-For { if ((Compose-Windows).Count -eq 0) { $true } } 4 | Out-Null
+        Wait-For { if (Compose-Gone) { $true } } 4 | Out-Null
     }
 }
 
@@ -427,7 +435,7 @@ try {
             if ($value -notlike "*$core*") { throw "Betreff im Schreibfenster ist '$value', erwartet war etwas mit '$core'" }
             if ($value -eq $subject -and $subject -notmatch "^(?i)(re|aw|wg|fwd?):") { throw "Der Betreff hat keinen Vorsatz wie AW: oder WG: bekommen" }
             Close-Compose
-            if ((Compose-Windows).Count -gt 0) { throw "Das Schreibfenster lässt sich nicht schließen" }
+            if (-not (Wait-For { if (Compose-Gone) { $true } } 5)) { throw "Das Schreibfenster lässt sich nicht schließen" }
         }
     }
 
@@ -508,7 +516,7 @@ try {
         Start-Sleep -Milliseconds 700
         Save-Shot "textbaustein.png"
         Close-Compose
-        if ((Compose-Windows).Count -gt 0) { throw "Das Schreibfenster lässt sich nicht schließen" }
+        if (-not (Wait-For { if (Compose-Gone) { $true } } 5)) { throw "Das Schreibfenster lässt sich nicht schließen" }
     }
 
     Test "Senden rückgängig und später senden" {
@@ -1977,7 +1985,7 @@ try {
         Start-Sleep -Milliseconds 300
         Save-Shot "schreiben-empfaenger-chip.png"
         Close-Compose
-        if ((Compose-Windows).Count -gt 0) { throw "Das Schreibfenster lässt sich nicht schließen" }
+        if (-not (Wait-For { if (Compose-Gone) { $true } } 5)) { throw "Das Schreibfenster lässt sich nicht schließen" }
 
         Click (Need (Find-One (ById "ContactDelete") $script:Main) "Am Kontakt fehlt 'Löschen'")
         Click (Need (Wait-For { @($script:Main.FindAll($Scope::Descendants, (Both (ByType $Type::Button) (ByName "Löschen")))) | Where-Object { $_.Current.AutomationId -ne "ContactDelete" } | Select-Object -First 1 } 6) "Die Nachfrage vor dem Löschen erscheint nicht")

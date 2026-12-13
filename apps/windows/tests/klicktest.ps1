@@ -863,9 +863,11 @@ try {
         Save-Shot "einstellungen-normal.png"
         $pro.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
         Need (Wait-For { Find-One (ById "UndoSendChoice") $script:Main } 6) "Pro zeigt die Bedenkzeit nicht" | Out-Null
-        # Kai 13.12.2026: klar benannt unter Pro, aus, solange Windows Animationen zeigt.
+        # Kai 13.12.2026: klar benannt unter Pro. Zeigt Windows selbst keine Animationen (so auf dem Testrechner), steht er fest auf Ein.
         $anim = Need (Find-One (ById "AnimationsOffToggle") $script:Main) "Pro zeigt den Schalter 'Animationen aus (für ältere Geräte)' nicht"
-        if ($anim.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne [System.Windows.Automation.ToggleState]::Off) { throw "'Animationen aus' ist von Anfang an eingeschaltet" }
+        $animOn = $anim.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On
+        if ($animOn -and $anim.Current.IsEnabled) { throw "'Animationen aus' ist von Anfang an eingeschaltet, obwohl Windows Animationen zeigt" }
+        Write-Host ("        Animationen aus: " + $(if ($animOn) { "Ein (Windows zeigt keine Animationen)" } else { "Aus" }))
         # Kai 13.12.2026: keine Kennung von Hand mehr, auch nicht unter Pro.
         if (Find-One (ByName "Anmeldung über Microsoft und Google") $script:Main) { throw "Pro zeigt noch die Anmeldung über Microsoft und Google zum Eintragen" }
         Save-Shot "einstellungen-pro.png"

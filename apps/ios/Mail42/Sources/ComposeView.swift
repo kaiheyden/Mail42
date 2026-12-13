@@ -92,8 +92,6 @@ struct ComposeView: View {
                 if !attachments.isEmpty { attachmentRow }
                 // Kai 13.12.2026: Formatierung wie in einer Textverarbeitung. body bleibt der reine Text
                 // (für KI, Vorschau, Textteil der Mail), bodyHtml die Formatierung.
-                FormatBar(state: editor)
-                Rectangle().fill(p.separator).frame(height: 0.5).padding(.horizontal, 16)
                 RichEditor(state: editor,
                            initialHtml: box.draft.bodyHtml.isEmpty ? textToEditorHtml(box.draft.body) : box.draft.bodyHtml,
                            textColor: p.text, linkColor: p.link) { h, t in
@@ -105,6 +103,9 @@ struct ComposeView: View {
             }
             .frame(maxHeight: .infinity, alignment: .top)
             .clipped()
+            // Formatierung unten über der Tastatur (Kai 13.12.2026), nicht oben unter dem Auswahlmenü.
+            Rectangle().fill(p.separator).frame(height: 0.5)
+            FormatBar(state: editor).background(p.page)
         }
         .background(p.page.ignoresSafeArea())
         .swipeBack(close)
@@ -127,6 +128,54 @@ struct ComposeView: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Text(label).font(Fonts.ui(14)).foregroundColor(p.text3).frame(width: 58, alignment: .leading)
+                if f == .subject {
+                    input(value, f)
+                } else {
+                    recipients(value, f)
+                }
+                extra()
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 46)
+            Rectangle().fill(p.separator).frame(height: 0.5).padding(.leading, 16)
+        }
+    }
+
+    /// Empfänger als dezente Namens-Chips (Kai 13.12.2026: „die komplette Adresse ausblenden, der Name reicht“).
+    /// Antippen zeigt die Adresse und „Entfernen“. Getippt wird dahinter weiter; Komma oder Vorschlag macht
+    /// daraus einen Chip.
+    private func recipients(_ value: Binding<String>, _ f: Field) -> some View {
+        let parts = splitRecipients(value.wrappedValue)
+        let trimmed = value.wrappedValue.trimmingCharacters(in: .whitespaces)
+        let open = !parts.isEmpty && !(trimmed.hasSuffix(",") || trimmed.hasSuffix(";"))
+        let chips = open ? Array(parts.dropLast()) : parts
+        let typing = open ? (parts.last ?? "") : ""
+        func build(_ list: [String], _ t: String) -> String {
+            list.joined(separator: ", ") + (list.isEmpty ? "" : ", ") + t
+        }
+        let typed = Binding<String>(get: { typing }, set: { value.wrappedValue = build(chips, $0) })
+        return FlowLayout(spacing: 6) {
+            ForEach(chips.indices, id: \.self) { i in
+                let who = recipientParts(chips[i])
+                Menu {
+                    Text(who.1)
+                    Button("Entfernen", role: .destructive) {
+                        var rest = chips
+                        rest.remove(at: i)
+                        withAnimation(Motion.spec) { value.wrappedValue = build(rest, typing) }
+                    }
+                } label: {
+                    Text(who.0).font(Fonts.ui(14.5)).foregroundColor(p.text).lineLimit(1)
+                        .padding(.horizontal, 11).padding(.vertical, 6)
+                        .background(Capsule().fill(p.text.opacity(0.07)))
+                }
+            }
+            input(typed, f).frame(minWidth: 90)
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func input(_ value: Binding<String>, _ f: Field) -> some View {
                 TextField("", text: value)
                     .font(Fonts.ui(15.5))
                     .foregroundColor(p.text)
@@ -136,12 +185,6 @@ struct ComposeView: View {
                     .focused($focused, equals: f)
                     .submitLabel(.next)
                     .onChange(of: value.wrappedValue) { v in if f != .subject { suggest(v) } }
-                extra()
-            }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 46)
-            Rectangle().fill(p.separator).frame(height: 0.5).padding(.leading, 16)
-        }
     }
 
     @ViewBuilder
@@ -274,5 +317,90 @@ struct ComposeView: View {
                 app.show("Datei ließ sich nicht anhängen")
             }
         }
+    }
+}
+
+
+/// Empfänger aufteilen: Komma oder Semikolon, aber nicht in "…" oder <…>.
+func splitRecipients(_ value: String) -> [String] {
+    var out: [String] = []
+    var cur = ""
+    var quote = false, angle = false
+    for c in value {
+        switch c {
+        case "\"": quote.toggle(); cur.append(c)
+        case "<": angle = true; cur.append(c)
+        case ">": angle = false; cur.append(c)
+        default:
+            if (c == "," || c == ";") && !quote && !angle {
+                out.append(cur.trimmingCharacters(in: .whitespaces)); cur = ""
+            } else {
+                cur.append(c)
+            }
+        }
+    }
+    out.append(cur.trimmingCharacters(in: .whitespaces))
+    return out.filter { !$0.isEmpty }
+}
+
+/// „Anna Schmidt <anna@x.de>“ → („Anna Schmidt“, „anna@x.de“); ohne Namen bleibt die Adresse.
+func recipientParts(_ entry: String) -> (String, String) {
+    let t = entry.trimmingCharacters(in: .whitespaces)
+    if let lt = t.lastIndex(of: "<"), t.hasSuffix(">") {
+        let email = String(t[t.index(after: lt)..<t.index(before: t.endIndex)]).trimmingCharacters(in: .whitespaces)
+        let name = String(t[..<lt]).trimmingCharacters(in: CharacterSet(charactersIn: " \""))
+        return (name.isEmpty ? email : name, email)
+    }
+    return (t, t)
+}
+
+/// Einfacher Fließumbruch: Kinder nebeneinander, bei Platzmangel in die nächste Zeile; das letzte Kind
+/// (das Eingabefeld) nimmt den Rest der Zeile.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 320
+        let rows = arrange(width: width, subviews: subviews)
+        let height = rows.reduce(0) { $0 + $1.height } + spacing * CGFloat(max(0, rows.count - 1))
+        return CGSize(width: width, height: max(height, 34))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let rows = arrange(width: bounds.width, subviews: subviews)
+        var y = bounds.minY
+        for row in rows {
+            var x = bounds.minX
+            for item in row.items {
+                let w = item.width
+                subviews[item.index].place(at: CGPoint(x: x, y: y + (row.height - item.height) / 2),
+                                           proposal: ProposedViewSize(width: w, height: item.height))
+                x += w + spacing
+            }
+            y += row.height + spacing
+        }
+    }
+
+    private struct Item { let index: Int; var width: CGFloat; let height: CGFloat }
+    private struct Row { var items: [Item] = []; var height: CGFloat = 0 }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> [Row] {
+        var rows: [Row] = [Row()]
+        var x: CGFloat = 0
+        for (i, sub) in subviews.enumerated() {
+            let last = i == subviews.count - 1
+            let size = sub.sizeThatFits(.unspecified)
+            var w = min(size.width, width)
+            if last { w = max(90, min(size.width, width)) }
+            if x > 0 && x + w > width {
+                rows.append(Row())
+                x = 0
+            }
+            if last { w = max(w, width - x) }
+            rows[rows.count - 1].items.append(Item(index: i, width: w, height: size.height))
+            rows[rows.count - 1].height = max(rows[rows.count - 1].height, size.height)
+            x += w + spacing
+        }
+        return rows
     }
 }

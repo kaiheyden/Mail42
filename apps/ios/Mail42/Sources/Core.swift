@@ -1,4 +1,4 @@
-// Kern-Stand: Android-Zweig bis d1bc6c8 (Formatierung beim Schreiben, Fokus/Sonstige abwählbar, weiche Übergänge).
+// Kern-Stand: Android-Zweig bis 73596a8 (Formatierung unten, Empfänger als Namen, weiche Übergänge).
 import Foundation
 import UIKit
 

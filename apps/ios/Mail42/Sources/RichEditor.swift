@@ -10,6 +10,8 @@ final class RichEditorState: ObservableObject {
     @Published var bold = false
     @Published var italic = false
     @Published var underline = false
+    /// Aktuelle Schriftfarbe an der Schreibmarke (für das Farbfeld in der Leiste).
+    @Published var color: Color?
 
     private func js(_ code: String) { web?.evaluateJavaScript(code, completionHandler: nil) }
 
@@ -86,7 +88,7 @@ struct RichEditor: UIViewRepresentable {
         <script>
         var e=document.getElementById('e'),saved=null;
         function send(){window.webkit.messageHandlers.changed.postMessage([e.innerHTML,e.innerText]);}
-        function states(){try{window.webkit.messageHandlers.state.postMessage([document.queryCommandState('bold'),document.queryCommandState('italic'),document.queryCommandState('underline')]);}catch(x){}}
+        function states(){try{window.webkit.messageHandlers.state.postMessage([document.queryCommandState('bold'),document.queryCommandState('italic'),document.queryCommandState('underline'),String(document.queryCommandValue('foreColor')||'')]);}catch(x){}}
         e.addEventListener('input',function(){send();states();});
         document.addEventListener('selectionchange',function(){states();var s=window.getSelection();if(s.rangeCount>0&&e.contains(s.anchorNode))saved=s.getRangeAt(0).cloneRange();});
         function m42set(h){e.innerHTML=h;}
@@ -120,11 +122,14 @@ struct RichEditor: UIViewRepresentable {
             guard let list = message.body as? [Any] else { return }
             if message.name == "changed", list.count == 2 {
                 parent.onChange(list[0] as? String ?? "", list[1] as? String ?? "")
-            } else if message.name == "state", list.count == 3 {
+            } else if message.name == "state", list.count >= 3 {
                 let s = parent.state
                 s.bold = (list[0] as? Bool) ?? ((list[0] as? NSNumber)?.boolValue ?? false)
                 s.italic = (list[1] as? Bool) ?? ((list[1] as? NSNumber)?.boolValue ?? false)
                 s.underline = (list[2] as? Bool) ?? ((list[2] as? NSNumber)?.boolValue ?? false)
+                let c = list.count > 3 ? (list[3] as? String ?? "") : ""
+                let nums = c.components(separatedBy: CharacterSet(charactersIn: "0123456789").inverted).compactMap { Double($0) }
+                s.color = c.hasPrefix("rgb") && nums.count >= 3 ? Color(red: nums[0] / 255, green: nums[1] / 255, blue: nums[2] / 255) : nil
             }
         }
     }
@@ -158,23 +163,38 @@ struct FormatBar: View {
         ("Grün", "#188038"), ("Blau", "#1A73E8"), ("Lila", "#8430CE"),
     ]
 
+    @State private var more = false
+
+    /// Kai 13.12.2026: schmal, nur B, I, U, Farbfeld und Link; der Rest klappt hinter „Aa“ auf.
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        VStack(spacing: 0) {
+            if more {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 2) {
+                        Menu {
+                            ForEach(Self.fonts.indices, id: \.self) { i in
+                                Button(Self.fonts[i].0) { state.exec("fontName", Self.fonts[i].1) }
+                            }
+                        } label: { keyLabel(Text("Schrift ▾")) }
+                        Menu {
+                            ForEach(Self.sizes.indices, id: \.self) { i in
+                                Button(Self.sizes[i].0) { state.exec("fontSize", Self.sizes[i].1) }
+                            }
+                        } label: { keyLabel(Text("Größe ▾")) }
+                        key(Text("S").strikethrough(), on: false, label: "Durchgestrichen") { state.exec("strikeThrough") }
+                        key(Text("•  Liste"), on: false, label: "Aufzählung") { state.exec("insertUnorderedList") }
+                        key(Text("1.  Liste"), on: false, label: "Nummerierte Liste") { state.exec("insertOrderedList") }
+                        key(Text("Formatierung weg"), on: false, label: "Formatierung entfernen") { state.exec("removeFormat") }
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 2)
+                }
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
             HStack(spacing: 2) {
-                Menu {
-                    ForEach(Self.fonts.indices, id: \.self) { i in
-                        Button(Self.fonts[i].0) { state.exec("fontName", Self.fonts[i].1) }
-                    }
-                } label: { keyLabel(Text("Schrift ▾")) }
-                Menu {
-                    ForEach(Self.sizes.indices, id: \.self) { i in
-                        Button(Self.sizes[i].0) { state.exec("fontSize", Self.sizes[i].1) }
-                    }
-                } label: { keyLabel(Text("Größe ▾")) }
                 key(Text("B").bold(), on: state.bold, label: "Fett") { state.exec("bold") }
                 key(Text("I").italic(), on: state.italic, label: "Kursiv") { state.exec("italic") }
                 key(Text("U").underline(), on: state.underline, label: "Unterstrichen") { state.exec("underline") }
-                key(Text("S").strikethrough(), on: false, label: "Durchgestrichen") { state.exec("strikeThrough") }
+                // Farbe ohne Wort: ein kleines Feld in der aktuellen Farbe, Antippen öffnet die Auswahl.
                 Menu {
                     ForEach(Self.colors.indices, id: \.self) { i in
                         Button { state.exec("foreColor", Self.colors[i].1) } label: {
@@ -183,13 +203,25 @@ struct FormatBar: View {
                             }
                         }
                     }
-                } label: { keyLabel(Text("Farbe ▾")) }
-                key(Text("•  Liste"), on: false, label: "Aufzählung") { state.exec("insertUnorderedList") }
-                key(Text("1.  Liste"), on: false, label: "Nummerierte Liste") { state.exec("insertOrderedList") }
-                key(Text("Link"), on: false, label: "Link einfügen") { state.saveSelection(); url = "https://"; linkAsk = true }
-                key(Text("Formatierung weg"), on: false, label: "Formatierung entfernen") { state.exec("removeFormat") }
+                } label: {
+                    RoundedRectangle(cornerRadius: 5).fill(state.color ?? p.text)
+                        .overlay(RoundedRectangle(cornerRadius: 5).stroke(p.separator, lineWidth: 1))
+                        .frame(width: 18, height: 18)
+                        .frame(width: 40, height: 34).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Schriftfarbe")
+                Button { url = "https://"; linkAsk = true } label: {
+                    Image(systemName: "link").font(.system(size: 17, weight: .medium)).foregroundColor(p.text)
+                        .frame(width: 40, height: 34).contentShape(Rectangle())
+                }
+                .buttonStyle(FullTap())
+                .accessibilityLabel("Link einfügen")
+                Spacer(minLength: 4)
+                key(Text(more ? "Aa ▴" : "Aa ▾"), on: more, label: "Mehr Formatierung") {
+                    withAnimation(Motion.spec) { more.toggle() }
+                }
             }
-            .padding(.horizontal, 10).padding(.vertical, 4)
+            .padding(.horizontal, 10).padding(.vertical, 2)
         }
         .alert("Link einfügen", isPresented: $linkAsk) {
             TextField("Adresse", text: $url)

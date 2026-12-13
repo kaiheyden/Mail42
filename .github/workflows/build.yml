@@ -94,7 +94,7 @@ jobs:
           dotnet publish apps/windows/Mail42.App/Mail42.App.csproj
           -c Release -r win-x64 -p:Platform=x64 --self-contained
           -p:Mail42NativeDir=${{ github.workspace }}\target\release
-          -p:Version=0.1.${{ github.run_number }}
+          -p:Version=0.9.${{ github.run_number }}
           -o publish\Mail42
       - name: Prüfen, dass alles drin ist
         shell: pwsh
@@ -131,7 +131,7 @@ jobs:
             choco install innosetup -y --no-progress
           }
           if (-not (Test-Path $iscc)) { Write-Error "Inno Setup fehlt"; exit 1 }
-          $version = "0.1.${{ github.run_number }}"
+          $version = "0.9.${{ github.run_number }}"
           & $iscc "/DSourceDir=$PWD\publish\Mail42" "/DAppVersion=$version" "/O$PWD\publish\installer" apps\windows\installer\Mail42.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "Größe: {0:N0} MB" -f ((Get-Item publish\installer\Mail42-Setup.exe).Length / 1MB)
@@ -175,7 +175,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $sha = "${{ github.event.pull_request.head.sha || github.sha }}"
-          $title = "Mail42 Testversion 0.1.${{ github.run_number }}"
+          $title = "Mail42 Testversion 0.9.${{ github.run_number }}"
           $notes = "Automatisch gebaute Testversion aus $($sha.Substring(0, 7)). Alle Klicktests bestanden."
           gh release view testversion --repo "${{ github.repository }}" *> $null
           if ($LASTEXITCODE -ne 0) {

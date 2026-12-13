@@ -191,11 +191,14 @@ impl MailEngine {
             important: false,
             bulk: false,
             thread_id: String::new(),
-            pinned: crate::team::is_pinned(&m.keywords),
+            // Kai 12.12.2026: In anderen Mailprogrammen angeheftete Mails tragen auf dem Server die Fahne
+            // (\\Flagged). Die stehen auf allen Geräten wie Angeheftetes oben, nicht nur Mail42s eigener Pin.
+            pinned: crate::team::is_pinned(&m.keywords) || m.flagged,
             work_state: crate::team::read(&m.keywords).0,
             handler: crate::team::read(&m.keywords).1,
             handled_by_me: false,
             chips: vec![],
+            to_me: true,
         }
     }
 }
@@ -559,13 +562,14 @@ impl MailEngine {
         [OAuthProvider::Microsoft, OAuthProvider::Google]
             .into_iter()
             .map(|provider| {
-                let app = oauth::client_app(&s, provider);
+                let app = oauth::stored_app(&s, provider);
                 OAuthSetup {
                     provider,
                     name: oauth::provider_name(provider).to_string(),
                     client_id: app.id,
                     client_secret: app.secret,
                     needs_secret: provider == OAuthProvider::Google,
+                    built_in: !oauth::built_in_app(provider).id.is_empty(),
                 }
             })
             .collect()
@@ -779,6 +783,8 @@ impl MailEngine {
     /// die anderen Konten werden trotzdem abgeglichen.
     pub fn sync_all(&self) -> SyncReport {
         let mut report = self.sync_accounts(imap_sync::sync_account);
+        // Regeln für neue Mails (Kai 13.12.2026).
+        self.apply_rules_to_new();
         // Alte Vorschauen mit Newsletter-Resten nach und nach neu bilden.
         let _ = self.store().refresh_previews(400);
         // Kalender und Adressbücher von Servern gleich mit abgleichen.
@@ -797,9 +803,22 @@ impl MailEngine {
     /// Push statt Abholen: wartet höchstens `max_seconds`, bis bei einem Konto eine neue Mail ankommt (IMAP
     /// IDLE, alle Konten gleichzeitig). `true` heißt: jetzt [`Self::sync_inbox`] aufrufen. Konten ohne IDLE
     /// oder ohne Netz melden sich nach höchstens zwei Minuten mit `true`, damit die App dort selbst nachsieht.
-    /// [`Self::stop_waiting`] beendet das Warten nach spätestens 10 Sekunden.
-    pub fn wait_for_mail(&self, max_seconds: u32) -> bool {
-        use std::sync::atomic::Ordering;
+    pub fn wait_for_mail(self: Arc<Self>, max_seconds: u32) -> bool {
+        self.wait_for_mail_every(max_seconds, 10)
+    }
+
+    /// Wie [`MailEngine::wait_for_mail`], aber die IDLE-Verbindung meldet sich nur alle `slice_seconds`
+    /// beim Server (5 bis 600). Für eine dauerhafte Verbindung im Hintergrund: Eine neue Mail kommt
+    /// trotzdem sofort an, das Handy funkt aber seltener (Akku).
+    ///
+    /// Meldet ein Konto etwas, kommt die Antwort sofort, ohne auf die anderen Konten zu warten (deren
+    /// Verbindungen enden von selbst nach ihrem Abschnitt). Früher wartete es auf alle: mit zwei Konten kam
+    /// eine neue Mail erst nach bis zu einem Abschnitt an (Kai, 11.12.2026). [`MailEngine::stop_waiting`]
+    /// wirkt ebenso sofort.
+    pub fn wait_for_mail_every(self: Arc<Self>, max_seconds: u32, slice_seconds: u32) -> bool {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::time::{Duration, Instant};
+        let slice = Duration::from_secs(slice_seconds.clamp(5, 600) as u64);
         self.idle_stop.store(false, Ordering::Relaxed);
         let accounts: Vec<_> = match self.store().accounts() {
             Ok(a) => a
@@ -811,49 +830,55 @@ impl MailEngine {
         if accounts.is_empty() {
             return false;
         }
-        let max = std::time::Duration::from_secs(max_seconds.clamp(30, 29 * 60) as u64);
-        let store = &self.store;
-        // Meldet ein Konto etwas, hören die anderen auf zu warten.
-        let any = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let stop = &self.idle_stop;
-        std::thread::scope(|scope| {
-            for a in &accounts {
-                let any = any.clone();
-                scope.spawn(move || {
-                    let local = std::sync::atomic::AtomicBool::new(false);
-                    let watch = |flag: &std::sync::atomic::AtomicBool| {
-                        flag.load(Ordering::Relaxed) || any.load(Ordering::Relaxed)
-                    };
-                    let result = std::thread::scope(|inner| {
-                        let waiter =
-                            inner.spawn(|| imap_sync::wait_for_inbox(store, a, max, &local));
-                        while !waiter.is_finished() {
-                            if watch(stop) {
-                                local.store(true, Ordering::Relaxed);
-                            }
-                            std::thread::sleep(std::time::Duration::from_millis(250));
+        let max = Duration::from_secs(max_seconds.clamp(30, 29 * 60) as u64);
+        // Beendet die Warter dieser Runde (bei IDLE nach ihrem laufenden Abschnitt).
+        let done = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = std::sync::mpsc::channel::<bool>();
+        let count = accounts.len();
+        for a in accounts {
+            let me = self.clone();
+            let tx = tx.clone();
+            let done = done.clone();
+            std::thread::spawn(move || {
+                let hit = match imap_sync::wait_for_inbox(&me.store, &a, max, slice, &done) {
+                    Ok(changed) => changed,
+                    // Kein IDLE oder kein Netz: nach einer Minute soll die App selbst nachsehen.
+                    Err(_) => {
+                        let until = Instant::now() + max.min(Duration::from_secs(60));
+                        while Instant::now() < until && !done.load(Ordering::Relaxed) {
+                            std::thread::sleep(Duration::from_millis(500));
                         }
-                        waiter.join().unwrap_or(Ok(false))
-                    });
-                    match result {
-                        Ok(true) => any.store(true, Ordering::Relaxed),
-                        Ok(false) => {}
-                        // Kein IDLE oder kein Netz: kurz warten, dann soll die App selbst nachsehen.
-                        Err(_) => {
-                            let until = std::time::Instant::now()
-                                + max.min(std::time::Duration::from_secs(120));
-                            while std::time::Instant::now() < until && !watch(stop) {
-                                std::thread::sleep(std::time::Duration::from_millis(500));
-                            }
-                            if !stop.load(Ordering::Relaxed) {
-                                any.store(true, Ordering::Relaxed);
-                            }
-                        }
+                        !done.load(Ordering::Relaxed)
                     }
-                });
+                };
+                let _ = tx.send(hit);
+            });
+        }
+        drop(tx);
+        let deadline = Instant::now() + max + slice + Duration::from_secs(5);
+        let mut finished = 0;
+        let result = loop {
+            if self.idle_stop.load(Ordering::Relaxed) {
+                break false;
             }
-        });
-        any.load(Ordering::Relaxed) && !self.idle_stop.load(Ordering::Relaxed)
+            match rx.recv_timeout(Duration::from_millis(250)) {
+                Ok(true) => break !self.idle_stop.load(Ordering::Relaxed),
+                Ok(false) => {
+                    finished += 1;
+                    if finished == count {
+                        break false;
+                    }
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    if Instant::now() > deadline {
+                        break false;
+                    }
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break false,
+            }
+        };
+        done.store(true, Ordering::Relaxed);
+        result
     }
 
     /// Neue Mails, die eine Benachrichtigung wert sind (Kai: nur Wichtiges): ungelesen im Posteingang,
@@ -1046,8 +1071,11 @@ impl MailEngine {
             .into_iter()
             .flat_map(|d| d.events.into_iter().map(move |e| (d.title.clone(), e)))
             .filter(|(_, e)| e.end > ts)
-            .take(3)
+            .take(5)
             .map(|(day, e)| WidgetEvent {
+                color: e.color.clone(),
+                location: e.location.clone(),
+                end: if e.all_day { String::new() } else { e.time_label.split(['–', '-']).nth(1).unwrap_or("").trim().to_string() },
                 day,
                 time: if e.all_day {
                     "ganztägig".into()
@@ -1062,10 +1090,20 @@ impl MailEngine {
                 title: e.title,
             })
             .collect();
+        use chrono::Datelike as _;
+        let today = format!(
+            "{}, {}. {}",
+            ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+                [now.weekday().num_days_from_monday() as usize],
+            now.day(),
+            ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
+                [now.month0() as usize]
+        );
         WidgetSummary {
             unread,
             mails,
             events,
+            today,
         }
     }
 
@@ -1078,7 +1116,9 @@ impl MailEngine {
     /// Der schnelle Abgleich beim Öffnen: nur die Posteingänge aller Konten, gleichzeitig. Die App
     /// zeigt das Ergebnis sofort und ruft danach leise [`Self::sync_all`] für den Rest auf.
     pub fn sync_inbox(&self) -> SyncReport {
-        self.sync_accounts(imap_sync::sync_inbox)
+        let report = self.sync_accounts(imap_sync::sync_inbox);
+        self.apply_rules_to_new();
+        report
     }
 
     // ---------- Seitenleiste und Listen ----------
@@ -1415,6 +1455,7 @@ impl MailEngine {
         needs_you.extend(home::important(&s)?.iter().map(|m| m.id));
         let threads = crate::threads::assign(&rows);
         let chips = crate::chips::load(&s);
+        let my = crate::recipients::all_mine(&s);
         let mut out: Vec<MessageRow> = rows
             .iter()
             .zip(threads)
@@ -1422,6 +1463,7 @@ impl MailEngine {
                 let mut row = self.row(m, &palette, now);
                 row.important = m.flagged || needs_you.contains(&m.id);
                 row.thread_id = thread;
+                row.to_me = crate::recipients::to_me(&my, m.account_id, &m.to_list);
                 row.chips = crate::chips::chips_for(
                     &chips,
                     &crate::chips::Facts {
@@ -1435,13 +1477,15 @@ impl MailEngine {
                 row
             })
             .collect();
-        // Mit KI-Sortierung steht im Eingang oben, was dich braucht. Sonst nach Datum.
+        // Mit KI-Sortierung steht im Eingang oben, was dich braucht. Sonst nach Datum. Kai 12.12.2026: Der
+        // Fokus-Posteingang (Fokus/Sonstige, „Wichtig“ oben) geht vor; mit eingeschalteter KI verschwanden
+        // auf Android sonst die Reiter. „Braucht dich“ zählt dort ohnehin zu „Wichtig“.
         let inbox_like = mailbox_key == "all-inboxes"
             || mailbox_key.starts_with("account:")
             || rows
                 .first()
                 .is_some_and(|m| mailbox_key.starts_with("folder:") && m.role == FolderRole::Inbox);
-        if ai_sorting && inbox_like && search.is_none() {
+        if ai_sorting && !focus && inbox_like && search.is_none() {
             for row in &mut out {
                 row.section = if needs_you.contains(&row.id) {
                     "Braucht dich".into()
@@ -1982,6 +2026,7 @@ impl MailEngine {
     /// Mails anheften (bleiben oben in der Liste) oder wieder lösen. Liegt als Schlüsselwort
     /// am Server, damit es auf allen Geräten gilt.
     pub fn set_pinned(&self, message_ids: Vec<i64>, pinned: bool) -> Result<()> {
+        let mut unflag = vec![];
         let s = self.store();
         for id in message_ids {
             let row = s.message(id)?;
@@ -1998,6 +2043,14 @@ impl MailEngine {
             if s.account(row.account_id)?.kind == AccountKind::Imap {
                 s.queue_keyword(id, crate::team::PIN, pinned)?;
             }
+            // Lösen nimmt auch die Fahne weg, sonst bliebe die Mail oben (siehe `row`).
+            if !pinned && row.flagged {
+                unflag.push(id);
+            }
+        }
+        drop(s);
+        for id in unflag {
+            self.change_flags(id, None, Some(false))?;
         }
         Ok(())
     }
@@ -2452,6 +2505,54 @@ impl MailEngine {
             }
         }
         Ok(n)
+    }
+
+    /// Legt einen neuen Ordner an (Kai 12.12.2026: auch Big Thought soll das können). `parent_key` ist
+    /// `folder:N` für einen Unterordner, leer für oben. Gibt den Schlüssel `folder:N` des neuen Ordners zurück.
+    pub fn create_folder(&self, account_id: i64, name: String, parent_key: String) -> Result<String> {
+        let name = name.trim().to_string();
+        if name.is_empty() || name.chars().count() > 120 {
+            return Err(Mail42Error::InvalidInput("Der Ordner braucht einen Namen.".into()));
+        }
+        let (account, parent) = {
+            let s = self.store();
+            let account = s.account(account_id)?;
+            let parent = match parent_key.strip_prefix("folder:").and_then(|v| v.parse::<i64>().ok()) {
+                Some(id) => {
+                    let f = s.folder(id)?;
+                    if f.account_id != account_id {
+                        return Err(Mail42Error::InvalidInput("Der Oberordner gehört zu einem anderen Konto.".into()));
+                    }
+                    Some((f.path, f.delim, f.depth))
+                }
+                None => None,
+            };
+            // Gleichnamigen Ordner an derselben Stelle nicht doppelt anlegen.
+            if let Some(f) = s.folders(account_id)?.into_iter().find(|f| {
+                f.name.eq_ignore_ascii_case(&name)
+                    && match &parent {
+                        Some((p, d, _)) => f.path.starts_with(&format!("{p}{d}")),
+                        // Server mit allem unter „INBOX.“: dort liegt ein Ordner „oben“ eine Ebene tiefer.
+                        None => f.depth == 0 || (f.depth == 1 && f.path.to_uppercase().starts_with(&format!("INBOX{}", f.delim))),
+                    }
+            }) {
+                return Ok(format!("folder:{}", f.id));
+            }
+            (account, parent)
+        };
+        let id = if account.kind == AccountKind::Imap {
+            crate::imap_sync::create_folder(&self.store, &account, &name, parent)?
+        } else if account.kind != AccountKind::Demo {
+            return Err(Mail42Error::InvalidInput("Bei diesem Konto kann Mail42 noch keine Ordner anlegen.".into()));
+        } else {
+            let s = self.store();
+            let (path, depth) = match &parent {
+                Some((p, d, depth)) => (format!("{p}{d}{name}"), depth + 1),
+                None => (name.clone(), 0),
+            };
+            s.upsert_folder(account_id, &path, &name, FolderRole::Other, depth, "/")?
+        };
+        Ok(format!("folder:{id}"))
     }
 
     /// Ordner, in die sich diese Nachricht verschieben lässt (gleiches Konto, ohne den aktuellen).
@@ -3526,6 +3627,58 @@ impl MailEngine {
         self.send_cancellation(gone)
     }
 
+    /// Die Tage eines Termins zum Auswählen beim Löschen: jedes Vorkommen einer Serie, jeder Tag eines
+    /// ganztägigen Termins über mehrere Tage. Ein gewöhnlicher Termin gibt nur sich selbst zurück.
+    pub fn series_days(&self, event_id: i64) -> Result<Vec<CalendarEvent>> {
+        crate::calendar::series_days(&self.store(), event_id, Local::now().date_naive())
+    }
+
+    /// Löscht nur die gewählten Tage (je `id` und `start` aus [`MailEngine::series_days`]); der Rest bleibt.
+    /// Sind alle gewählt, verschwindet der ganze Termin. Teilnehmer bekommen jeweils die Absage.
+    pub fn delete_series_days(&self, event_id: i64, picked: Vec<CalendarEvent>) -> Result<SendOutcome> {
+        use crate::calendar as cal;
+        let all = self.series_days(event_id)?;
+        let chosen: Vec<&CalendarEvent> = all
+            .iter()
+            .filter(|d| picked.iter().any(|p| p.id == d.id && p.start == d.start))
+            .collect();
+        if chosen.is_empty() {
+            return Err(Mail42Error::InvalidInput("Kein Tag gewählt.".into()));
+        }
+        let master = cal::root_id(&self.store(), event_id)?;
+        let series = {
+            let s = self.store();
+            !cal::get(&s, master)?.ev.rrule.is_empty()
+        };
+        if chosen.len() == all.len() || all.len() <= 1 {
+            return self.delete_event_and_cancel(master);
+        }
+        if !series {
+            // Mehrtägiger ganztägiger Termin: kürzen oder in Stücke teilen.
+            let drafts = {
+                let s = self.store();
+                let starts: Vec<i64> = chosen.iter().map(|d| d.start).collect();
+                cal::drop_days(&s, master, &starts, &s.own_addresses()?)?
+            };
+            let mut last = None;
+            for d in drafts {
+                last = Some(self.save_event_and_invite(d)?);
+            }
+            return Ok(last.map(|mut o| {
+                o.message = gone_label(chosen.len());
+                o
+            }).unwrap_or(SendOutcome { message: gone_label(chosen.len()), warning: String::new() }));
+        }
+        let mut warnings = vec![];
+        for d in &chosen {
+            let o = self.delete_occurrence_and_cancel(d.id, d.start)?;
+            if !o.warning.is_empty() && !warnings.contains(&o.warning) {
+                warnings.push(o.warning);
+            }
+        }
+        Ok(SendOutcome { message: gone_label(chosen.len()), warning: warnings.join(" ") })
+    }
+
     /// Löscht einen einzelnen Termin einer Serie; die Serie selbst bleibt. Hat man selbst dazu eingeladen,
     /// bekommen die Teilnehmer eine Absage nur für diesen einen Termin.
     /// `event_id` ist die Serie (oder ein schon einzeln geänderter Termin), `start` der Beginn des Termins.
@@ -3545,6 +3698,10 @@ impl MailEngine {
         cal::delete_occurrence(&self.store(), event_id, start)?;
         self.send_cancellation(gone)
     }
+}
+
+fn gone_label(n: usize) -> String {
+    if n == 1 { "1 Termin gelöscht".into() } else { format!("{n} Termine gelöscht") }
 }
 
 impl MailEngine {
@@ -3619,13 +3776,91 @@ impl MailEngine {
     /// Trägt den Termin, nach dem die Mail fragt, so in den Kalender ein, wie Mail42 ihn erkannt hat.
     /// Gibt die Frage in ihrem neuen Zustand zurück („Im Kalender eingetragen“).
     pub fn enter_event_hint(&self, message_id: i64) -> Result<EventHint> {
+        self.enter_event_hint_in(message_id, 0)
+    }
+
+    /// Kalender, die die Terminfrage zur Wahl stellt (sichtbar, beschreibbar, Standard zuerst). Bei mehr als
+    /// einem fragt die App bei „Ja, eintragen“, wohin (Kai, 12.12.2026).
+    pub fn event_target_calendars(&self) -> Result<Vec<CalendarInfo>> {
+        crate::calendar::writable_calendars(&self.store())
+    }
+
+    /// Baut den Volltext-Suchindex in kleinen Schritten auf (die App ruft das im Hintergrund in einer Schleife,
+    /// bis `done`): höchstens `limit` Mails pro Aufruf, neueste zuerst. Danach reicht ein Aufruf nach jedem Abgleich.
+    pub fn search_index_step(&self, limit: u32) -> Result<SearchIndexState> {
+        let s = self.store();
+        let worked = s.fts_step(limit.clamp(1, 2000))?;
+        let (indexed, total) = s.fts_state()?;
+        Ok(SearchIndexState { indexed, total, done: worked == 0 })
+    }
+
+    /// Sucht die Wörter auch auf den Mailservern, in Ordnern mit Mails, deren Text Mail42 nicht gespeichert
+    /// hat (ältere Mails), lädt bis zu 60 Treffer nach und nimmt sie in den Suchindex auf. Danach findet die
+    /// normale Suche sie. Liefert, wie viele Mails neu dazukamen. Fehler eines Kontos halten die anderen nicht auf.
+    pub fn search_server(&self, text: String) -> Result<u32> {
+        let query = crate::search::parse(&text, Local::now());
+        let words: Vec<String> = query
+            .text
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| w.chars().count() >= 2)
+            .map(str::to_string)
+            .collect();
+        if words.is_empty() {
+            return Ok(0);
+        }
+        let work: Vec<(crate::store::AccountRow, Vec<(i64, String)>)> = {
+            let s = self.store();
+            let mut out = vec![];
+            for a in s.accounts()? {
+                if a.kind != AccountKind::Imap {
+                    continue;
+                }
+                let mut st = s.conn.prepare(
+                    "SELECT DISTINCT f.id, f.path FROM messages m JOIN folders f ON f.id=m.folder_id
+                     LEFT JOIN bodies b ON b.message_id=m.id
+                     WHERE m.account_id=?1 AND b.message_id IS NULL AND m.expunge=0 AND f.role NOT IN ('trash','junk')",
+                )?;
+                let folders: Vec<(i64, String)> = st
+                    .query_map([a.id], |r| Ok((r.get(0)?, r.get(1)?)))?
+                    .collect::<rusqlite::Result<_>>()?;
+                if !folders.is_empty() {
+                    out.push((a, folders));
+                }
+            }
+            out
+        };
+        let mut loaded = 0;
+        for (account, folders) in &work {
+            match crate::imap_sync::server_search(&self.store, account, folders, &words, 60usize.saturating_sub(loaded as usize)) {
+                Ok(n) => loaded += n,
+                Err(_) => continue,
+            }
+        }
+        if loaded > 0 {
+            self.store().fts_step(loaded + 10)?;
+        }
+        Ok(loaded)
+    }
+
+    /// Wie weit der Suchindex ist, ohne etwas zu tun.
+    pub fn search_index_state(&self) -> Result<SearchIndexState> {
+        let (indexed, total) = self.store().fts_state()?;
+        Ok(SearchIndexState { indexed, total, done: indexed >= total })
+    }
+
+    /// Wie `enter_event_hint`, aber in diesen Kalender (0 = Standardkalender).
+    pub fn enter_event_hint_in(&self, message_id: i64, calendar_id: i64) -> Result<EventHint> {
         let hint = self.message(message_id, false)?.event_hint.ok_or_else(|| {
             Mail42Error::NotFound("In dieser Mail steht kein Termin mehr zum Eintragen.".into())
         })?;
         if hint.entered {
             return Ok(hint);
         }
-        let event_id = self.save_event(hint.draft)?;
+        let mut draft = hint.draft;
+        if calendar_id != 0 {
+            draft.calendar_id = calendar_id;
+        }
+        let event_id = self.save_event(draft)?;
         crate::calendar::set_hint_state(&self.store(), message_id, "entered", event_id)?;
         self.message(message_id, false)?
             .event_hint
@@ -4338,6 +4573,14 @@ impl MailEngine {
 
     /// Drei kurze Antwort-Bausteine zur Mail. Antippen öffnet die Antwort mit diesem Text.
     pub fn ai_reply_options(&self, message_id: i64) -> Result<Vec<ReplyOption>> {
+        // Kai 12.12.2026: Zu einer Phishing-Mail bot die KI einen Baustein („Als Phishing melden“) an, der
+        // eine Antwort an den Betrüger vorbereitete. Auf Spam, Papierkorb und Mails mit Täuschungs-Warnung
+        // gibt es deshalb keine Antwort-Bausteine, und Bausteine, die melden statt antworten, fallen weg.
+        if self.looks_suspicious(message_id) {
+            return Err(Mail42Error::InvalidInput(
+                "Auf verdächtige Mails schlägt Mail42 keine Antwort vor.".into(),
+            ));
+        }
         let key = format!("ai.opts.{message_id}");
         let cached = self.store().setting(&key).unwrap_or_default();
         let raw = if cached.is_empty() {
@@ -4351,6 +4594,7 @@ impl MailEngine {
         };
         let out: Vec<ReplyOption> = crate::ai::parse_options(&raw)
             .into_iter()
+            .filter(|(label, text)| !crate::ai::reports_instead_of_answering(label, text))
             .map(|(label, text)| ReplyOption { label, text })
             .collect();
         if out.is_empty() {
@@ -4976,6 +5220,8 @@ impl MailEngine {
             None => {
                 // Werkzeuge: immer der eigene Kalender, dazu das Postfach, wenn ein Server eingetragen ist.
                 let mut tools = crate::bt_calendar::tools();
+                // Kai 12.12.2026: die eigenen Postfächer aller Konten, wie der Firmen-Server sie kann.
+                tools.extend(crate::bt_mail::tools());
                 let mut note = String::new();
                 let mut client = None;
                 if !mcp_url.trim().is_empty() {
@@ -4996,12 +5242,20 @@ impl MailEngine {
                     crate::bt_calendar::today_line(),
                     crate::bt_calendar::HINT
                 );
+                system.push_str("\n\n");
+                system.push_str(crate::bt_mail::HINT);
                 if client.is_some() {
                     system.push_str("\n\n");
                     system.push_str(crate::ai::BIG_THOUGHT_TOOLS);
                 }
                 let mut sources: Vec<&str> = Vec::new();
                 let mut run = |name: &str, args: &serde_json::Value| {
+                    if crate::bt_mail::is_local(name) {
+                        if !sources.contains(&"Mails") {
+                            sources.push("Mails");
+                        }
+                        return crate::bt_mail::run(self, name, args);
+                    }
                     if crate::bt_calendar::is_local(name) {
                         if !sources.contains(&"Kalender") {
                             sources.push("Kalender");
@@ -5021,7 +5275,9 @@ impl MailEngine {
                     }
                 };
                 let ask_first = |name: &str| {
-                    if crate::bt_calendar::is_local(name) {
+                    if crate::bt_mail::is_local(name) {
+                        crate::bt_mail::needs_confirmation(name)
+                    } else if crate::bt_calendar::is_local(name) {
                         crate::bt_calendar::needs_confirmation(name)
                     } else {
                         crate::mcp::needs_confirmation(name)
@@ -5057,8 +5313,11 @@ impl MailEngine {
                         ..AiAnswer::default()
                     },
                     crate::ai::ToolChat::Confirm { text, tool, args } => {
+                        let mails = crate::bt_mail::is_local(&tool);
                         let local = crate::bt_calendar::is_local(&tool);
-                        let action_text = if local {
+                        let action_text = if mails {
+                            crate::bt_mail::describe(self, &tool, &args)
+                        } else if local {
                             crate::bt_calendar::describe(self, &tool, &args)
                         } else {
                             crate::mcp::describe(&tool, &args)
@@ -5069,7 +5328,7 @@ impl MailEngine {
                             } else {
                                 text
                             },
-                            source: label(Some(if local { "Kalender" } else { "Postfach" })),
+                            source: label(Some(if mails { "Mails" } else if local { "Kalender" } else { "Postfach" })),
                             note,
                             action: serde_json::json!({ "tool": tool, "args": args }).to_string(),
                             action_text,
@@ -5090,6 +5349,10 @@ impl MailEngine {
             return Err(Mail42Error::InvalidInput(
                 "Diese Aktion ist nicht mehr gültig.".into(),
             ));
+        }
+        if crate::bt_mail::is_local(tool) {
+            return crate::bt_mail::run(self, tool, &parsed["args"])
+                .map_err(Mail42Error::InvalidInput);
         }
         if crate::bt_calendar::is_local(tool) {
             return crate::bt_calendar::run(self, tool, &parsed["args"])
@@ -5686,6 +5949,38 @@ fn folder_icon(role: FolderRole) -> SidebarIcon {
 
 impl MailEngine {
     /// Nachricht samt Konto und vollständigem Inhalt. Große Mails werden bei Bedarf nachgeladen.
+    /// Liegt im Spam oder Papierkorb, oder Mail42 warnt vor Täuschung (gefälschter Absender, falsche Links).
+    pub(crate) fn looks_suspicious(&self, message_id: i64) -> bool {
+        let Ok((row, _account, raw)) = self.loaded(message_id) else {
+            return false;
+        };
+        let (role, own_names, own_addresses) = {
+            let s = self.store();
+            let role = s.folder(row.folder_id).map(|f| f.role).ok();
+            let names: std::collections::HashSet<String> = s
+                .accounts()
+                .unwrap_or_default()
+                .iter()
+                .filter(|a| a.kind == AccountKind::Imap && !a.name.trim().is_empty())
+                .map(|a| a.name.trim().to_lowercase())
+                .collect();
+            (role, names, s.own_addresses().unwrap_or_default())
+        };
+        if matches!(role, Some(FolderRole::Junk) | Some(FolderRole::Trash)) {
+            return true;
+        }
+        mime::parse(&raw)
+            .map(|m| {
+                let html = m
+                    .html_part(0)
+                    .filter(|p| matches!(p.body, mail_parser::PartType::Html(_)))
+                    .and_then(|_| m.body_html(0))
+                    .map(|h| h.into_owned());
+                !safety::warnings(&m, html.as_deref(), &own_names, &own_addresses).is_empty()
+            })
+            .unwrap_or(false)
+    }
+
     fn loaded(
         &self,
         message_id: i64,
@@ -6386,7 +6681,23 @@ pub(crate) mod tests {
         );
         assert_eq!(hint.draft.title, "Wartungstermin Alarmanlage");
 
-        let done = e.enter_event_hint(id).unwrap();
+        // Kai, 12.12.2026: mehrere Kalender -> die App fragt, wohin. Link-Abos und ausgeblendete fehlen.
+        let second = {
+            let s = e.store();
+            s.conn.execute("INSERT INTO calendars (source_id, name, color) VALUES (0, 'Zweiter', '#22AA55')", []).unwrap();
+            let second = s.conn.last_insert_rowid();
+            s.conn.execute("INSERT INTO dav_sources (name, url) VALUES ('Ferien', 'ics:https://example.org/f.ics')", []).unwrap();
+            let sub = s.conn.last_insert_rowid();
+            s.conn.execute("INSERT INTO calendars (source_id, name, color) VALUES (?1, 'Ferien', '#999999')", [sub]).unwrap();
+            s.conn.execute("INSERT INTO calendars (source_id, name, color, visible) VALUES (0, 'Versteckt', '#000000', 0)", []).unwrap();
+            second
+        };
+        let targets = e.event_target_calendars().unwrap();
+        assert!(targets[0].is_default);
+        let names: Vec<&str> = targets.iter().map(|c| c.name.as_str()).collect();
+        assert!(names.contains(&"Zweiter") && !names.contains(&"Ferien") && !names.contains(&"Versteckt"));
+        let done = e.enter_event_hint_in(id, second).unwrap();
+        assert_eq!(e.edit_event(done.event_id).unwrap().calendar_id, second);
         assert!(done.entered && done.event_id != 0);
         assert_eq!(done.when_label, hint.when_label);
         assert_eq!(
@@ -6920,6 +7231,7 @@ pub(crate) mod tests {
         // Hier geht es um die Liste nach Datum; der Fokus-Posteingang hat seinen eigenen Test.
         e.set_ui_state("focus".into(), "0".into()).unwrap();
         e.add_demo_account().unwrap();
+        unflag_demo(&e); // markierte Mails stünden sonst als angeheftet oben
         // Ohne KI: Gruppen nach Datum, neueste zuerst, jede Gruppe zusammenhängend.
         let rows = e.messages("all-inboxes".into(), None).unwrap();
         assert!(rows.iter().all(|r| !r.section.is_empty()));
@@ -7357,6 +7669,7 @@ pub(crate) mod tests {
     fn demo_account_fills_everything() {
         let (e, _d) = engine();
         e.add_demo_account().unwrap();
+        unflag_demo(&e); // markierte Mails stünden sonst als angeheftet oben
         e.add_demo_account().unwrap(); // nur einmal
         assert_eq!(e.accounts().unwrap().len(), 1);
 
@@ -7703,6 +8016,7 @@ pub(crate) mod tests {
     fn focus_inbox_puts_important_first_and_newsletters_apart() {
         let (e, _dir) = engine();
         e.add_demo_account().unwrap();
+        unflag_demo(&e); // markierte Mails stünden sonst als angeheftet oben
         let rows = e.messages("all-inboxes".into(), None).unwrap();
         let bulk: Vec<_> = rows.iter().filter(|r| r.bulk).collect();
         assert!(!bulk.is_empty(), "das Demo-Postfach hat einen Newsletter");
@@ -7732,6 +8046,26 @@ pub(crate) mod tests {
         assert_eq!(plain.len(), rows.len());
         assert!(plain.iter().all(|r| !r.bulk && r.section != "Wichtig"));
         assert!(plain.windows(2).all(|w| w[0].timestamp >= w[1].timestamp));
+    }
+
+    #[test]
+    fn full_text_search_finds_words_deep_in_the_mail() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        // Vor dem Index: das Wort steht nur weit hinten im Text, nicht in Betreff oder Vorschau.
+        let before = e.messages("everything".into(), Some("Personen".into())).unwrap();
+        assert!(before.is_empty(), "{:?}", before.iter().map(|m| &m.subject).collect::<Vec<_>>());
+        let mut state = e.search_index_step(3).unwrap();
+        while !state.done {
+            state = e.search_index_step(3).unwrap();
+        }
+        assert_eq!(state.indexed, state.total);
+        let hits = e.messages("everything".into(), Some("personen".into())).unwrap();
+        assert_eq!(hits.iter().map(|m| m.subject.as_str()).collect::<Vec<_>>(), vec!["Angebot Videoüberwachung Lagerhalle"]);
+        // Wortanfang reicht, alle Wörter müssen vorkommen.
+        assert!(!e.messages("everything".into(), Some("Zugriff Person".into())).unwrap().is_empty());
+        assert!(e.messages("everything".into(), Some("Zugriff Giraffe".into())).unwrap().is_empty());
+        assert!(e.search_index_state().unwrap().done);
     }
 
     #[test]
@@ -8038,10 +8372,40 @@ pub(crate) mod tests {
         assert!(said.text.contains("Ja das passt am montag."));
     }
 
+    /// Nimmt allen Demo-Mails die Fahne, damit Tests die reine Reihenfolge prüfen können.
+    fn unflag_demo(e: &MailEngine) {
+        let ids: Vec<i64> = e
+            .messages("all-inboxes".into(), None)
+            .unwrap()
+            .iter()
+            .filter(|r| r.flagged)
+            .map(|r| r.id)
+            .collect();
+        e.set_flagged_many(ids, false).unwrap();
+    }
+
+    #[test]
+    fn flagged_mails_from_other_programs_count_as_pinned() {
+        let (e, _dir) = engine();
+        e.add_demo_account().unwrap();
+        unflag_demo(&e);
+        let last = e.messages("all-inboxes".into(), None).unwrap().last().unwrap().id;
+        e.set_flagged(last, true).unwrap();
+        let rows = e.messages("all-inboxes".into(), None).unwrap();
+        assert_eq!(rows[0].id, last);
+        assert!(rows[0].pinned);
+        assert_eq!(rows[0].section, "Angeheftet");
+        // Lösen nimmt die Fahne mit weg.
+        e.set_pinned(vec![last], false).unwrap();
+        let rows = e.messages("all-inboxes".into(), None).unwrap();
+        assert!(rows.iter().all(|r| !r.pinned && !r.flagged));
+    }
+
     #[test]
     fn pinned_mails_stay_on_top() {
         let (e, _dir) = engine();
         e.add_demo_account().unwrap();
+        unflag_demo(&e); // markierte Mails stünden sonst als angeheftet oben
         let inbox = e.messages("all-inboxes".into(), None).unwrap();
         let last = inbox.last().unwrap().id;
         e.set_pinned(vec![last], true).unwrap();

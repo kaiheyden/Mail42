@@ -44,11 +44,13 @@ pub struct OAuthSetup {
     pub provider: OAuthProvider,
     /// „Microsoft“ oder „Google“
     pub name: String,
-    /// Die Kennung, unter der Mail42 beim Anbieter eingetragen ist. Leer = noch nicht eingerichtet.
+    /// Eine selbst eingetragene Kennung (Pro). Leer = die eingebaute gilt, falls es eine gibt.
     pub client_id: String,
-    /// Nur Google: das mitgelieferte Clientgeheimnis.
+    /// Nur Google: das selbst eingetragene Clientgeheimnis.
     pub client_secret: String,
     pub needs_secret: bool,
+    /// Mail42 bringt für diesen Anbieter eine Kennung mit: Anmelden geht auch ohne Eintrag.
+    pub built_in: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -263,6 +265,27 @@ pub struct MessageRow {
     pub handled_by_me: bool,
     /// Kennungen der Filter-Chips, in die diese Mail gehört (siehe `list_chips`).
     pub chips: Vec<String>,
+    /// Geht an eine der eigenen Adressen des Kontos (Reiter „An mich“). Ohne Auswahl im Konto immer wahr.
+    pub to_me: bool,
+}
+
+/// Stand des Volltext-Suchindex (Kai, 12.12.2026: „Mail-Index wird erstellt …“).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SearchIndexState {
+    /// Mails im Index.
+    pub indexed: u64,
+    /// Alle Mails.
+    pub total: u64,
+    /// Nichts mehr zu tun.
+    pub done: bool,
+}
+
+/// Eine Empfänger-Adresse in einem Konto und wie oft sie vorkommt (für „Nur Mails an“).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct AddressCount {
+    pub address: String,
+    pub count: u32,
+    pub mine: bool,
 }
 
 /// Ein Filter-Chip über der Mailliste. „Alle“ ist kein Chip und steht immer zuerst.
@@ -811,8 +834,10 @@ pub struct WidgetSummary {
     pub unread: u32,
     /// Die neuesten ungelesenen Mails (höchstens vier).
     pub mails: Vec<HomeCard>,
-    /// Die nächsten Termine (höchstens drei).
+    /// Die nächsten Termine (höchstens fünf).
     pub events: Vec<WidgetEvent>,
+    /// „Freitag, 11. Dezember“
+    pub today: String,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -822,6 +847,11 @@ pub struct WidgetEvent {
     /// „10:00“ oder „ganztägig“
     pub time: String,
     pub title: String,
+    /// Farbe des Kalenders als `#RRGGBB`.
+    pub color: String,
+    pub location: String,
+    /// Ende „11:30“, leer bei ganztägigen Terminen.
+    pub end: String,
 }
 
 /// Ein Tag in der Liste „Als Nächstes“.

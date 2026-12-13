@@ -624,7 +624,7 @@ fn sync_against_real_server() {
     let _ = imap.logout();
 
     // Push: Während Mail42 wartet (IDLE), kommt eine Mail an. Das Warten endet sofort mit „ja“.
-    let engine = std::sync::Arc::new(engine);
+    let engine = engine; // schon ein Arc
     let waiter = {
         let engine = engine.clone();
         std::thread::spawn(move || {
@@ -654,4 +654,99 @@ fn sync_against_real_server() {
     assert!(!waiter.join().unwrap());
     assert!(stopped.elapsed() < std::time::Duration::from_secs(25));
     let _ = imap.logout();
+}
+
+/// Push: Eine neue Mail im Posteingang beendet das Warten sofort (Kai, 11.12.2026: Mails müssen sofort da sein).
+#[test]
+fn idle_reports_new_mail_at_once() {
+    let Some(s) = server() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let engine = MailEngine::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    engine.add_imap_account(settings(&s, &s.pass)).unwrap();
+    engine.sync_all();
+    let waiter = {
+        let e = engine.clone();
+        std::thread::spawn(move || {
+            let t = std::time::Instant::now();
+            let changed = e.clone().wait_for_mail_every(120, 90);
+            (changed, t.elapsed())
+        })
+    };
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    let mut sess = session(&s);
+    sess.append("INBOX", &mail("a@b.de", "kai@test.example", "Push-Test", "Hallo")).finish().unwrap();
+    let _ = sess.logout();
+    let (changed, took) = waiter.join().unwrap();
+    eprintln!("IDLE: changed={changed} nach {took:?}");
+    assert!(changed);
+    assert!(took < std::time::Duration::from_secs(10), "zu langsam: {took:?}");
+}
+
+/// Abbrechen wirkt sofort, auch mitten in einem langen IDLE-Abschnitt.
+#[test]
+fn idle_stops_at_once() {
+    let Some(s) = server() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let engine = MailEngine::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    engine.add_imap_account(settings(&s, &s.pass)).unwrap();
+    let e = engine.clone();
+    let waiter = std::thread::spawn(move || {
+        let t = std::time::Instant::now();
+        (e.clone().wait_for_mail_every(600, 300), t.elapsed())
+    });
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    engine.stop_waiting();
+    let (changed, took) = waiter.join().unwrap();
+    assert!(!changed);
+    assert!(took < std::time::Duration::from_secs(4), "zu langsam: {took:?}");
+}
+
+/// Kai 12.12.2026: Big Thought legt Ordner an, auch mit Umlauten und als Unterordner.
+#[test]
+fn creates_folders_on_the_server() {
+    let Some(s) = server() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let engine = MailEngine::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    engine.add_imap_account(settings(&s, &s.pass)).unwrap();
+    engine.sync_all();
+    let account = engine.accounts().unwrap()[0].id;
+    let name = format!("Bürokram {}", std::process::id());
+    let key = engine.create_folder(account, name.clone(), String::new()).unwrap();
+    let sub = engine.create_folder(account, "Lieferanten".into(), key.clone()).unwrap();
+    assert_ne!(key, sub);
+    assert_eq!(engine.create_folder(account, name.clone(), String::new()).unwrap(), key);
+    let mut imap = session(&s);
+    let names: Vec<String> = imap.list(Some(""), Some("*")).unwrap().iter().map(|n| n.name().to_string()).collect();
+    let _ = imap.logout();
+    assert!(names.iter().any(|n| n.starts_with("B&APw-rokram") || n.starts_with("INBOX.B&APw-rokram")), "{names:?}");
+    assert!(names.iter().any(|n| n.contains("rokram") && n.ends_with("Lieferanten")), "{names:?}");
+}
+
+/// Kai 12.12.2026: Volltextsuche auch für ältere Mails, deren Text nicht auf dem Gerät liegt (Server-Suche).
+#[test]
+fn finds_old_mails_by_their_text_on_the_server() {
+    let Some(s) = server() else { return };
+    let word = format!("Darmspiegelung{}", std::process::id());
+    let mut imap = session(&s);
+    imap.append("INBOX", &mail("Praxis <praxis@arzt.example>", &s.user, "Ihre Unterlagen", &format!("Guten Tag,\r\n\r\n{}anbei der Befund der {word} vom Montag.\r\n", "wie besprochen schicken wir Ihnen die Unterlagen. ".repeat(12)))).finish().unwrap();
+    let _ = imap.logout();
+    let dir = tempfile::tempdir().unwrap();
+    let engine = MailEngine::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    engine.add_imap_account(settings(&s, &s.pass)).unwrap();
+    engine.sync_all();
+    // So tun, als wäre die Mail alt: nur der Kopf liegt auf dem Gerät, ihr Text nicht.
+    {
+        let db = rusqlite::Connection::open(dir.path().join("mail42.sqlite")).unwrap();
+        db.execute("DELETE FROM bodies", []).unwrap();
+        db.execute("DELETE FROM fts_done", []).unwrap();
+        db.execute("DELETE FROM mail_fts", []).unwrap();
+    }
+    let mut st = engine.search_index_step(500).unwrap();
+    while !st.done { st = engine.search_index_step(500).unwrap(); }
+    assert!(engine.messages("everything".into(), Some(word.clone())).unwrap().is_empty());
+    let loaded = engine.search_server(word.clone()).unwrap();
+    assert!(loaded >= 1, "{loaded}");
+    let hits = engine.messages("everything".into(), Some(word.to_lowercase())).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].subject, "Ihre Unterlagen");
 }

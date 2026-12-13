@@ -15,6 +15,11 @@ use serde_json::{json, Value};
 const KEY: &str = "list_chips";
 
 /// Freemail-Anbieter: Hier wird beim Aufnehmen die Adresse gemerkt, nicht die ganze Domain.
+/// Freemail-Domain? Dann zählt die ganze Adresse, nicht die Domain.
+pub(crate) fn is_freemail(domain: &str) -> bool {
+    FREEMAIL.contains(&domain)
+}
+
 const FREEMAIL: &[&str] = &[
     "gmail.com",
     "googlemail.com",

@@ -113,7 +113,7 @@ pub(crate) fn client_app(store: &Store, provider: OAuthProvider) -> ClientApp {
     }
 }
 
-fn stored_app(store: &Store, provider: OAuthProvider) -> ClientApp {
+pub(crate) fn stored_app(store: &Store, provider: OAuthProvider) -> ClientApp {
     let key = provider_key(provider);
     ClientApp {
         id: store

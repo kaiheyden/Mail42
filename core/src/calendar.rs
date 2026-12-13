@@ -1050,6 +1050,22 @@ pub(crate) fn calendars(store: &Store) -> Result<Vec<CalendarInfo>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// Kalender, in die man eintragen kann (Kai, 12.12.2026: die Terminfrage fragt, wohin): sichtbar und kein
+/// Link-Abo (die sind nur zum Lesen). Der Standardkalender steht vorn.
+pub(crate) fn writable_calendars(store: &Store) -> Result<Vec<CalendarInfo>> {
+    let subscriptions: Vec<i64> = {
+        let mut st = store.conn.prepare("SELECT id FROM dav_sources WHERE url LIKE 'ics:%'")?;
+        let ids = st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        ids
+    };
+    let mut list: Vec<CalendarInfo> = calendars(store)?
+        .into_iter()
+        .filter(|c| c.visible && !subscriptions.contains(&c.source_id))
+        .collect();
+    list.sort_by_key(|c| !c.is_default);
+    Ok(list)
+}
+
 pub(crate) fn set_visible(store: &Store, id: i64, visible: bool) -> Result<()> {
     store.conn.execute(
         "UPDATE calendars SET visible=?2 WHERE id=?1",
@@ -1240,6 +1256,98 @@ pub(crate) fn delete_occurrence(store: &Store, id: i64, start: i64) -> Result<()
     }
     let (at, _, _) = occurrence_at(store, &st, start)?;
     skip_occurrence(store, &mut st, at)
+}
+
+/// Die einzelnen Tage eines Termins zum Auswählen beim Löschen (Kai, 11.12.2026: nicht einfach alle löschen,
+/// es kann ja nur ein Tag ausfallen). Bei einer Serie jedes Vorkommen samt einzeln geänderter Termine, bei einem
+/// ganztägigen Termin über mehrere Tage jeder Tag. Sonst nur der Termin selbst. Lange Serien: höchstens 60
+/// Termine, ab gestern.
+pub(crate) fn series_days(store: &Store, id: i64, today: NaiveDate) -> Result<Vec<CalendarEvent>> {
+    let st = get(store, id)?;
+    let master = if st.override_of.is_empty() {
+        st.clone()
+    } else {
+        match master_of(store, &st)? {
+            Some(m) => m,
+            None => return Ok(vec![view_of(&st)]),
+        }
+    };
+    if master.ev.rrule.is_empty() {
+        let (start, end) = local_span(&master.ev);
+        if !master.ev.all_day || (end.date() - start.date()).num_days() <= 1 {
+            return Ok(vec![view_of(&master)]);
+        }
+        return Ok((0..(end.date() - start.date()).num_days())
+            .map(|i| {
+                let d = start.date() + Duration::days(i);
+                event_view(&master, midnight(d), midnight(d + Duration::days(1)))
+            })
+            .collect());
+    }
+    let singles = overrides_of(store, &master)?;
+    let mut ev = master.ev.clone();
+    ev.exdates.extend(singles.iter().filter_map(override_at));
+    let (first, _) = local_span(&master.ev);
+    let mut all: Vec<CalendarEvent> = occurrences(&ev, first.date(), first.date() + Duration::days(3 * 366))
+        .into_iter()
+        .map(|(b, e)| event_view(&master, b, e))
+        .chain(singles.iter().map(view_of))
+        .collect();
+    all.sort_by_key(|e| e.start);
+    if all.len() > 60 {
+        let from = local_ts(midnight(today - Duration::days(1)));
+        all.retain(|e| e.end > from);
+        all.truncate(60);
+    }
+    Ok(all)
+}
+
+/// Die Serie hinter einem Termin (bei einem einzeln geänderten Termin ihre Nummer), sonst er selbst.
+pub(crate) fn root_id(store: &Store, id: i64) -> Result<i64> {
+    let st = get(store, id)?;
+    if st.override_of.is_empty() {
+        return Ok(id);
+    }
+    Ok(master_of(store, &st)?.map_or(id, |m| m.id))
+}
+
+fn view_of(st: &Stored) -> CalendarEvent {
+    let (b, e) = local_span(&st.ev);
+    event_view(st, b, e)
+}
+
+/// Ganztägiger Termin über mehrere Tage: nur die genannten Tage (Beginn wie in [`series_days`]) fallen weg.
+/// Was übrig bleibt, wird zu einem oder mehreren zusammenhängenden Terminen. Gibt die Entwürfe zum
+/// Speichern zurück (der erste ersetzt den Termin, die weiteren sind neu); leer = alles weg.
+pub(crate) fn drop_days(store: &Store, id: i64, starts: &[i64], own: &std::collections::HashSet<String>) -> Result<Vec<EventDraft>> {
+    let st = get(store, id)?;
+    let (start, end) = local_span(&st.ev);
+    let gone: Vec<NaiveDate> = starts.iter().map(|t| local_naive(*t).date()).collect();
+    let mut runs: Vec<(NaiveDate, NaiveDate)> = vec![];
+    for i in 0..(end.date() - start.date()).num_days() {
+        let d = start.date() + Duration::days(i);
+        if gone.contains(&d) {
+            continue;
+        }
+        match runs.last_mut() {
+            Some((_, last)) if *last + Duration::days(1) == d => *last = d,
+            _ => runs.push((d, d)),
+        }
+    }
+    let base = single_draft(store, &st, own)?;
+    Ok(runs
+        .into_iter()
+        .enumerate()
+        .map(|(i, (a, b))| {
+            let mut d = base.clone();
+            if i > 0 {
+                d.id = 0;
+            }
+            d.start = local_ts(midnight(a) + Duration::hours(12));
+            d.end = local_ts(midnight(b) + Duration::hours(12));
+            d
+        })
+        .collect())
 }
 
 /// Verschiebt den Entwurf auf einen neuen Beginn; die Dauer bleibt. Ganztägige Termine wandern um ganze Tage.
@@ -2892,6 +3000,62 @@ pub(crate) struct Suggestion {
 }
 
 /// Der eigene Text einer Mail: ohne zitierte Antworten, ohne das, was nach dem Gruß kommt.
+/// Eine kurze Antwort, die nur zustimmt („Ok, danke“, „Passt“, „Geht klar“, „Bestätigt“).
+fn confirms(own: &str) -> bool {
+    let lower = own.to_lowercase();
+    if lower.split_whitespace().count() > 60 {
+        return false;
+    }
+    let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    ["ok", "okay", "passt", "einverstanden", "bestätigt", "bestätige", "gerne", "perfekt", "prima", "super", "klar"]
+        .iter()
+        .any(|w| words.contains(w))
+        || lower.contains("geht klar")
+        || lower.contains("so machen wir")
+}
+
+/// Die direkt zitierte, vorige Mail (ohne „>“ und ohne den Kopf „Am … schrieb“), bis zum nächsten Zitatkopf.
+fn quoted_part(text: &str) -> String {
+    let mut out = vec![];
+    let mut inside = false;
+    for line in text.lines() {
+        let t = line.trim();
+        let lower = t.to_lowercase();
+        let head = (lower.starts_with("-----") && lower.contains("nachricht"))
+            || lower.starts_with("-----original")
+            || (lower.starts_with("am ") && lower.contains("schrieb"))
+            || (lower.starts_with("on ") && lower.ends_with("wrote:"))
+            || lower.starts_with("von: ")
+            || lower.starts_with("from: ");
+        if head {
+            if inside && !out.is_empty() {
+                break;
+            }
+            inside = true;
+            continue;
+        }
+        if t.starts_with('>') {
+            inside = true;
+            let inner = t.trim_start_matches(|c: char| c == '>' || c == ' ');
+            let il = inner.to_lowercase();
+            if (il.starts_with("am ") && il.contains("schrieb")) || il.starts_with("von: ") {
+                break;
+            }
+            out.push(inner.to_string());
+        } else if inside {
+            // Kopfzeilen der zitierten Mail (An:, Betreff:, Gesendet:) gehören nicht zum Text.
+            if ["an: ", "to: ", "betreff: ", "subject: ", "gesendet: ", "sent: ", "datum: ", "date: ", "cc: "]
+                .iter()
+                .any(|h| lower.starts_with(h))
+            {
+                continue;
+            }
+            out.push(t.to_string());
+        }
+    }
+    out.join("\n")
+}
+
 fn own_lines(text: &str) -> Vec<&str> {
     let mut out = vec![];
     for line in text.lines() {
@@ -2990,8 +3154,11 @@ pub(crate) fn suggest(
         "lieferung",
         "abmelden",
     ];
-    const STEMS: [&str; 26] = [
+    const STEMS: [&str; 29] = [
         "termin",
+        "ruf",
+        "rückruf",
+        "sprech",
         "treff",
         "besprech",
         "passt",
@@ -3169,7 +3336,44 @@ pub(crate) fn mail_hint(
     let visit = site_visit(subject, text);
     let own_text = crate::order::request(text);
     let place = crate::order::address(&own_text);
-    let Some(found) = suggest(subject, text, local_naive(written).date(), today) else {
+    // Kai 12.12.2026: „Ok, danke Ihnen.“ auf einen Terminvorschlag bestätigt den Termin aus der zitierten
+    // Mail. Dann gilt das Datum von dort, und die Frage sagt, dass er noch nicht eingetragen ist.
+    let mut confirmed = false;
+    let found = suggest(subject, text, local_naive(written).date(), today).or_else(|| {
+        if !confirms(&own_text) {
+            return None;
+        }
+        let earlier = quoted_part(text);
+        let f = suggest(subject, &earlier, local_naive(written).date(), today)?;
+        confirmed = true;
+        Some(f)
+    });
+    // Steht zu der Zeit schon ein Termin im Kalender, wird nicht gefragt, sondern nur gezeigt, wo er steht.
+    if let Some(f) = &found {
+        let start = local_ts(f.found.start);
+        let near: Option<i64> = store
+            .conn
+            .query_row(
+                "SELECT id FROM events WHERE deleted=0 AND ABS(start_ts - ?1) <= 900 ORDER BY ABS(start_ts - ?1) LIMIT 1",
+                [start],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(st) = near.and_then(|id| get(store, id).ok()) {
+            let (start, end) = local_span(&st.ev);
+            return Ok(Some(EventHint {
+                headline: format!("Steht schon im Kalender: {}", st.ev.title).trim_end_matches([':', ' ']).to_string(),
+                when_label: when_label(start, end, st.ev.all_day),
+                quote: String::new(),
+                conflict: String::new(),
+                entered: true,
+                event_id: st.id,
+                draft: draft_of(&st, &store.own_addresses()?),
+                undated: false,
+            }));
+        }
+    }
+    let Some(found) = found else {
         let Some(quote) = visit else {
             return Ok(None);
         };
@@ -3230,7 +3434,9 @@ pub(crate) fn mail_hint(
         found.found.end
     };
     Ok(Some(EventHint {
-        headline: if found.question {
+        headline: if confirmed {
+            "Bestätigter Termin, noch nicht im Kalender".into()
+        } else if found.question {
             "Terminanfrage".into()
         } else {
             "Termin".into()
@@ -3732,6 +3938,39 @@ BEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-P1D\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:
     }
 
     #[test]
+    fn deleting_asks_per_day_for_series_and_multi_day_events() {
+        let store = Store::open_in_memory().unwrap();
+        let own = Default::default();
+        let at = |day: u32, h: u32| local_ts(d(2026, 12, day).and_hms_opt(h, 0, 0).unwrap());
+        let mut series = new_draft(&store, at(1, 9), Local::now()).unwrap();
+        series.title = "Montage".into();
+        series.repeat = RepeatRule::Daily;
+        let id = save(&store, &series).unwrap();
+        let mut one = occurrence_draft(&store, id, at(3, 9), &own).unwrap();
+        one.start = at(3, 11);
+        one.end = at(3, 12);
+        let single = save(&store, &one).unwrap();
+        let days = series_days(&store, single, d(2026, 12, 1)).unwrap();
+        assert_eq!(days.len(), 60);
+        assert_eq!((days[0].id, days[0].start), (id, at(1, 9)));
+        assert_eq!((days[2].id, days[2].start), (single, at(3, 11)));
+        assert_eq!(root_id(&store, single).unwrap(), id);
+
+        // Ganztägig vom 1. bis 3.: drei Tage; der mittlere fällt aus, es bleiben zwei Termine.
+        let mut trip = new_draft(&store, at(1, 9), Local::now()).unwrap();
+        trip.title = "Messe".into();
+        trip.all_day = true;
+        trip.end = at(3, 9);
+        let tid = save(&store, &trip).unwrap();
+        let days = series_days(&store, tid, d(2026, 12, 1)).unwrap();
+        assert_eq!(days.len(), 3);
+        let rest = drop_days(&store, tid, &[days[1].start], &own).unwrap();
+        assert_eq!(rest.len(), 2);
+        assert_eq!((rest[0].id, rest[1].id), (tid, 0));
+        assert_eq!(local_naive(rest[1].start).date(), d(2026, 12, 3));
+    }
+
+    #[test]
     fn single_occurrences_of_a_series_can_be_changed_and_deleted() {
         let store = Store::open_in_memory().unwrap();
         let own = Default::default();
@@ -4211,6 +4450,43 @@ BEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-P1D\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:
         assert!(mail_hint(&store, 12, "Frage", "Wie geht es?", "Peter", now.timestamp(), now)
             .unwrap()
             .is_none());
+    }
+
+    #[test]
+    fn short_confirmation_asks_for_the_quoted_appointment_unless_it_is_already_there() {
+        let store = Store::open_in_memory().unwrap();
+        let now = Local.with_ymd_and_hms(2026, 12, 11, 15, 0, 0).unwrap();
+        let text = "Ok, Danke Ihnen.\n\nMilan Kulich\n\nVon: Kai\nGesendet: Freitag\nBetreff: Fragen\n\nDann telefonieren wir am Montag, 14.12., um 10 Uhr. Passt Ihnen das?\n";
+        let hint = mail_hint(&store, 21, "Re: Fragen", text, "Milan Kulich", now.timestamp(), now)
+            .unwrap()
+            .expect("bestätigter Termin aus der zitierten Mail");
+        assert!(!hint.entered);
+        assert_eq!(hint.headline, "Bestätigter Termin, noch nicht im Kalender");
+        let start = Local.timestamp_opt(hint.draft.start, 0).unwrap();
+        assert_eq!((start.day(), start.hour()), (14, 10));
+        // Ohne Zustimmung bleibt eine fremde zitierte Mail stumm.
+        let plain = text.replace("Ok, Danke Ihnen.", "Anbei die Unterlagen zur Anlage.");
+        assert!(mail_hint(&store, 22, "Re: Fragen", &plain, "Milan Kulich", now.timestamp(), now).unwrap().is_none());
+        // Steht er schon drin, wird nicht gefragt.
+        save(&store, &hint.draft).unwrap();
+        let again = mail_hint(&store, 23, "Re: Fragen", text, "Milan Kulich", now.timestamp(), now).unwrap().unwrap();
+        assert!(again.entered);
+        assert!(again.headline.starts_with("Steht schon im Kalender"));
+    }
+
+    #[test]
+    fn outlook_reply_confirms_a_call_from_the_quoted_mail() {
+        // Echte Form (Kai 12.12.2026): Outlook-Zitat mit Strichlinie, „Ich rufe Sie am Montag um 10 Uhr an“.
+        let store = Store::open_in_memory().unwrap();
+        let now = Local.with_ymd_and_hms(2026, 12, 12, 9, 0, 0).unwrap();
+        let written = Local.with_ymd_and_hms(2026, 12, 11, 21, 34, 0).unwrap().timestamp();
+        let text = "Ok, Danke Ihnen.\r\n\r\n________________________________\r\nFrom: Kai <kai@example.org>\r\nSent: Friday, 11 December 2026 21:09:26\r\nTo: Kunde <kunde@example.org>\r\nSubject: RE: Fragen\r\n\r\nCAUTION: External Sender\r\n\r\nHallo Herr Kunde,\r\n\r\nvielen Dank für Ihre Rückmeldung. Montagvormittag passt gut. Ich rufe Sie am Montag um 10 Uhr an, dann gehen wir alle Punkte in Ruhe durch.\r\n\r\nViele Grüße\r\nKai\r\n\r\nVon: Kunde <kunde@example.org>\r\nGesendet: Freitag, 11. Dezember 2026 um 19:13\r\n\r\nAber besten wäre Montagvormittag zwischen 9:30-11:30.\r\n";
+        let hint = mail_hint(&store, 31, "Re: Fragen", text, "Kunde", written, now)
+            .unwrap()
+            .expect("bestätigter Anruf aus dem Outlook-Zitat");
+        assert_eq!(hint.headline, "Bestätigter Termin, noch nicht im Kalender");
+        let start = Local.timestamp_opt(hint.draft.start, 0).unwrap();
+        assert_eq!((start.day(), start.hour()), (14, 10));
     }
 
     #[test]

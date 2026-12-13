@@ -4,6 +4,7 @@
 //! Mails pro Ordner werden geholt, Lese- und Markierungsstatus abgeglichen,
 //! lokale Änderungen zurückgeschrieben. IDLE (Push) und QRESYNC folgen.
 
+use rusqlite::OptionalExtension;
 use std::collections::{BTreeSet, HashSet};
 use std::net::TcpStream;
 use std::sync::Mutex;
@@ -178,6 +179,7 @@ pub(crate) fn wait_for_inbox(
     store: &Mutex<Store>,
     account: &AccountRow,
     max: std::time::Duration,
+    slice: std::time::Duration,
     stop: &std::sync::atomic::AtomicBool,
 ) -> Result<bool> {
     use std::sync::atomic::Ordering;
@@ -199,7 +201,6 @@ pub(crate) fn wait_for_inbox(
     }
     session.examine(&inbox).map_err(conn_err)?;
     let started = std::time::Instant::now();
-    let slice = std::time::Duration::from_secs(10);
     let mut changed = false;
     while !stop.load(Ordering::Relaxed) && started.elapsed() < max {
         let outcome = session
@@ -872,6 +873,85 @@ fn push_pending_flags(
     Ok(())
 }
 
+/// Volltextsuche auf dem Server (Kai, 12.12.2026) für Mails, deren Text Mail42 nicht gespeichert hat:
+/// sucht in den Ordnern `folders` (id, Pfad) nach allen `words` (IMAP TEXT), lädt bis zu `max` Treffer,
+/// die lokal nur als Kopf da sind, vollständig nach und legt den Text ab. Liefert die Zahl der geladenen Mails.
+pub(crate) fn server_search(
+    store: &Mutex<Store>,
+    account: &AccountRow,
+    folders: &[(i64, String)],
+    words: &[String],
+    max: usize,
+) -> Result<u32> {
+    if words.is_empty() || folders.is_empty() {
+        return Ok(0);
+    }
+    let query = {
+        let parts: Vec<String> = words
+            .iter()
+            .map(|w| format!("TEXT \"{}\"", w.replace(['"', '\\'], "")))
+            .collect();
+        let ascii = words.iter().all(|w| w.is_ascii());
+        if ascii { parts.join(" ") } else { format!("CHARSET UTF-8 {}", parts.join(" ")) }
+    };
+    let mut session = connect_account(store, account)?;
+    let mut loaded = 0u32;
+    for (folder_id, path) in folders {
+        if loaded as usize >= max {
+            break;
+        }
+        if session.examine(path).is_err() {
+            continue;
+        }
+        let Ok(found) = session.uid_search(&query) else { continue };
+        if found.is_empty() {
+            continue;
+        }
+        // Nur, was lokal da ist, aber ohne Text; neueste (höchste UID) zuerst.
+        let missing: Vec<(i64, u32)> = {
+            let s = store.lock().map_err(|_| Mail42Error::Storage("Speicher gesperrt".into()))?;
+            let mut hits: Vec<u32> = found.into_iter().collect();
+            hits.sort_unstable_by(|a, b| b.cmp(a));
+            let mut out = vec![];
+            for uid in hits {
+                if out.len() + loaded as usize >= max {
+                    break;
+                }
+                let row: Option<(i64, i64)> = s
+                    .conn
+                    .query_row(
+                        "SELECT m.id, (SELECT COUNT(*) FROM bodies b WHERE b.message_id=m.id) FROM messages m
+                         WHERE m.folder_id=?1 AND m.uid=?2 AND m.expunge=0",
+                        rusqlite::params![folder_id, uid],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()
+                    .ok()
+                    .flatten();
+                if let Some((id, 0)) = row {
+                    out.push((id, uid));
+                }
+            }
+            out
+        };
+        if missing.is_empty() {
+            continue;
+        }
+        let uids: Vec<u32> = missing.iter().map(|(_, u)| *u).collect();
+        let Ok(fetches) = session.uid_fetch(uid_set(&uids), "(UID BODY.PEEK[])") else { continue };
+        let s = store.lock().map_err(|_| Mail42Error::Storage("Speicher gesperrt".into()))?;
+        for f in fetches.iter() {
+            let (Some(uid), Some(body)) = (f.uid, f.body()) else { continue };
+            if let Some((id, _)) = missing.iter().find(|(_, u)| *u == uid) {
+                s.set_raw(*id, body)?;
+                loaded += 1;
+            }
+        }
+    }
+    let _ = session.logout();
+    Ok(loaded)
+}
+
 /// Eine einzelne große Mail beim Öffnen nachladen.
 pub(crate) fn fetch_raw(
     store: &Mutex<Store>,
@@ -1091,6 +1171,119 @@ fn display_name(path: &str, delim: &str, role: FolderRole) -> String {
     }
 }
 
+/// Gegenstück zu [`decode_utf7`]: „Entwürfe“ wird „Entw&APw-rfe“.
+pub(crate) fn encode_utf7(s: &str) -> String {
+    use base64::Engine as _;
+    let engine = base64::engine::GeneralPurpose::new(
+        &base64::alphabet::STANDARD,
+        base64::engine::GeneralPurposeConfig::new().with_encode_padding(false),
+    );
+    let mut out = String::new();
+    let mut wide: Vec<u16> = vec![];
+    let flush = |wide: &mut Vec<u16>, out: &mut String| {
+        if wide.is_empty() {
+            return;
+        }
+        let bytes: Vec<u8> = wide.iter().flat_map(|u| u.to_be_bytes()).collect();
+        out.push('&');
+        out.push_str(&engine.encode(bytes).replace('/', ","));
+        out.push('-');
+        wide.clear();
+    };
+    for c in s.chars() {
+        if (' '..='~').contains(&c) {
+            flush(&mut wide, &mut out);
+            if c == '&' {
+                out.push_str("&-");
+            } else {
+                out.push(c);
+            }
+        } else {
+            let mut buf = [0u16; 2];
+            wide.extend_from_slice(c.encode_utf16(&mut buf));
+        }
+    }
+    flush(&mut wide, &mut out);
+    out
+}
+
+/// Legt einen Ordner auf dem Server an (unter `parent`, sonst oben) und merkt ihn gleich in der Datenbank.
+/// Gibt die Nummer des Ordners zurück.
+pub(crate) fn create_folder(
+    store: &Mutex<Store>,
+    account: &AccountRow,
+    name: &str,
+    parent: Option<(String, String, u32)>,
+) -> Result<i64> {
+    let mut session = connect_account(store, account)?;
+    let r = (|| {
+        let known = store.lock().unwrap().folders(account.id).unwrap_or_default();
+        let delim = match &parent {
+            Some((_, d, _)) => d.clone(),
+            // Erst den Trenner nehmen, den die Ordner beim Abgleich mitgebracht haben: Die Antwort auf
+            // LIST "" "" lässt sich nicht bei jedem Server lesen (Dovecot mit „INBOX.“ gab sonst „/“).
+            None if known.iter().any(|f| !f.delim.is_empty()) => {
+                known.iter().find(|f| !f.delim.is_empty()).map(|f| f.delim.clone()).unwrap_or_default()
+            }
+            None => session
+                .list(Some(""), Some(""))
+                .ok()
+                .and_then(|l| l.iter().next().and_then(|n| n.delimiter().map(str::to_string)))
+                .unwrap_or_else(|| "/".into()),
+        };
+        let leaf = encode_utf7(name);
+        // Manche Server (z. B. Courier, Dovecot bei Strato) haben alle eigenen Ordner unter „INBOX.“.
+        // Dann gehört ein neuer Ordner „oben“ dorthin (Kai 12.12.2026: „Client tried to access
+        // nonexistent namespace … prefixed with: INBOX.“).
+        let prefix = match &parent {
+            Some(_) => String::new(),
+            None => top_prefix(&known, &delim),
+        };
+        let mut path = match &parent {
+            Some((p, d, _)) => format!("{p}{d}{leaf}"),
+            None => format!("{prefix}{leaf}"),
+        };
+        let mut made = session.create(&path);
+        if let Err(e) = &made {
+            let text = e.to_string().to_lowercase();
+            if parent.is_none() && prefix.is_empty() && (text.contains("namespace") || text.contains("prefix")) {
+                path = format!("INBOX{delim}{leaf}");
+                made = session.create(&path);
+            }
+        }
+        if let Err(e) = made {
+            // Gibt es ihn schon, ist das kein Fehler.
+            let exists = session
+                .list(Some(""), Some(&path))
+                .map(|l| l.iter().next().is_some())
+                .unwrap_or(false);
+            if !exists {
+                return Err(conn_err(e));
+            }
+        }
+        let _ = session.subscribe(&path);
+        let depth = path.matches(delim.as_str()).count() as u32;
+        store
+            .lock()
+            .unwrap()
+            .upsert_folder(account.id, &path, name, FolderRole::Other, depth, &delim)
+    })();
+    let _ = session.logout();
+    r
+}
+
+/// Liegen alle Ordner außer dem Eingang unter „INBOX<Trenner>“, ist das der Platz für neue Ordner oben.
+pub(crate) fn top_prefix(folders: &[crate::store::FolderRow], delim: &str) -> String {
+    let inbox = format!("INBOX{delim}");
+    let others: Vec<_> = folders.iter().filter(|f| !f.path.eq_ignore_ascii_case("INBOX")).collect();
+    if !others.is_empty() && others.iter().all(|f| f.path.to_uppercase().starts_with(&inbox.to_uppercase())) {
+        let first = &others[0].path;
+        first[..inbox.len()].to_string()
+    } else {
+        String::new()
+    }
+}
+
 /// Ordnernamen in IMAP sind „modified UTF-7“ kodiert (RFC 3501), z. B. „Entw&APw-rfe“.
 pub(crate) fn decode_utf7(s: &str) -> String {
     use base64::Engine as _;
@@ -1146,6 +1339,10 @@ mod tests {
         assert_eq!(decode_utf7("Gel&APY-schte Elemente"), "Gelöschte Elemente");
         assert_eq!(decode_utf7("A&-B"), "A&B");
         assert_eq!(decode_utf7("Plain"), "Plain");
+        for name in ["Entwürfe", "Gelöschte Elemente", "A&B", "Plain", "Büro/Ä", "日本"] {
+            assert_eq!(decode_utf7(&encode_utf7(name)), name);
+        }
+        assert_eq!(encode_utf7("Entwürfe"), "Entw&APw-rfe");
     }
 
     #[test]
@@ -1210,5 +1407,25 @@ mod skip_tests {
         // Neue Mail (UIDNEXT) oder noch nie abgeglichen: abgleichen.
         assert!(!unchanged("1:50:49:7:49|100", "1:51:50:8:49", true, 200));
         assert!(!unchanged("", "1:50:49:7:49", true, 200));
+    }
+}
+
+#[cfg(test)]
+mod prefix_tests {
+    use super::top_prefix;
+    use crate::model::FolderRole;
+    use crate::store::FolderRow;
+
+    fn f(path: &str) -> FolderRow {
+        FolderRow { id: 0, account_id: 1, path: path.into(), name: path.into(), role: FolderRole::Other, depth: 0, uidvalidity: 0, delim: ".".into(), unread: 0 }
+    }
+
+    #[test]
+    fn new_top_folders_go_under_inbox_when_the_server_wants_it() {
+        // Strato/Courier: alles unter „INBOX.“.
+        assert_eq!(top_prefix(&[f("INBOX"), f("INBOX.Sent"), f("INBOX.Trash")], "."), "INBOX.");
+        // Normaler Server: oben.
+        assert_eq!(top_prefix(&[f("INBOX"), f("Sent"), f("INBOX.Projekte")], "."), "");
+        assert_eq!(top_prefix(&[f("INBOX")], "."), "");
     }
 }

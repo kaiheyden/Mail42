@@ -203,7 +203,7 @@ struct MailListView: View {
                     Image(systemName: "ellipsis").font(.system(size: 19, weight: .medium)).frame(height: 24)
                     Text("Mehr").font(Fonts.ui(12.5))
                 }
-                .foregroundColor(Color(hex: "#ECECEF"))
+                .foregroundColor(Color(hex: "#E8E8EA"))
                 .frame(maxWidth: .infinity).frame(height: 58).contentShape(Rectangle())
             }
             .environment(\.colorScheme, .dark)
@@ -224,7 +224,7 @@ struct MailListView: View {
                     .scaleEffect(sucking == slot ? 1.18 : 1)
                 Text(label).font(Fonts.ui(12.5)).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .foregroundColor(color ?? Color(hex: "#ECECEF"))
+            .foregroundColor(color ?? Color(hex: "#E8E8EA"))
             .frame(maxWidth: .infinity).frame(height: 58).contentShape(Rectangle())
         }
         .buttonStyle(FullTap())
@@ -454,7 +454,8 @@ struct MailListView: View {
             }
             .padding(.leading, 16).padding(.trailing, 6)
             .frame(height: 52)
-            if !model.search.isEmpty && !model.selecting {
+            // Kai 13.12.2026: sobald die Suche offen ist (auch vor dem Tippen) gleich die Wahl „Nur … / Überall“.
+            if open && !model.selecting {
                 searchScope
                 if model.canAiSearch && model.search.trimmingCharacters(in: .whitespaces).count >= 3 && model.aiResult == nil {
                     aiSearchLine
@@ -463,7 +464,7 @@ struct MailListView: View {
             if model.serverSearching && open {
                 T("Suche auch auf dem Server …", size: 12.5, color: p.text3).padding(.leading, 16).padding(.bottom, 6)
             }
-            tabs
+            if !open { tabs }
             if let hint = model.cleanupHint {
                 // Gelegentlicher Vorschlag als schmale Zeile über der Liste (wie Android).
                 HStack(spacing: 8) {
@@ -520,7 +521,7 @@ struct MailListView: View {
     /// Unter dem Suchfeld: „Hier · Überall“ und ob Papierkorb und Spam mitgesucht werden (Kai 13.12.2026).
     private var searchScope: some View {
         HStack(spacing: 6) {
-            scopeChoice("Hier", on: !model.searchEverywhere) { withAnimation(Motion.spec) { model.setSearchScope(everywhere: false, trash: model.searchTrash) } }
+            scopeChoice("Nur \(model.mailboxTitle)", on: !model.searchEverywhere) { withAnimation(Motion.spec) { model.setSearchScope(everywhere: false, trash: model.searchTrash) } }
             scopeChoice("Überall", on: model.searchEverywhere) { model.setSearchScope(everywhere: true, trash: model.searchTrash) }
             Spacer(minLength: 4)
             if model.searchEverywhere {

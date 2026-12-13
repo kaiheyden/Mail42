@@ -430,8 +430,58 @@ struct MailListView: View {
             }
             .padding(.leading, -4)
             .padding(.vertical, -4)
+            // Kai, 13.12.2026: Mit mehreren markierten Mails gab es keinen sichtbaren Löschen-Knopf.
+            // Jetzt direkt unter „N markiert“ klare Knöpfe wie auf Android.
+            if multi && !model.selection.isEmpty { bulkActions(p) }
         }
         .padding(EdgeInsets(top: 16, leading: 16, bottom: 10, trailing: 10))
+    }
+
+    /// Knöpfe für alle markierten Mails: Löschen, Archivieren, Verschieben, Gelesen/Ungelesen, Anheften.
+    private func bulkActions(_ p: Palette) -> some View {
+        let rows = model.selectedRows
+        let anyUnread = rows.contains(where: \.unread)
+        let anyUnpinned = rows.contains(where: { !$0.row.pinned })
+        let targets = model.moveTargetsForSelection
+        return ViewThatFits(in: .horizontal) {
+            bulkRow(p, labels: true, anyUnread: anyUnread, anyUnpinned: anyUnpinned, targets: targets)
+            bulkRow(p, labels: false, anyUnread: anyUnread, anyUnpinned: anyUnpinned, targets: targets)
+        }
+        .padding(.top, 2)
+    }
+
+    private func bulkRow(_ p: Palette, labels: Bool, anyUnread: Bool, anyUnpinned: Bool, targets: [SidebarItem]) -> some View {
+        HStack(spacing: 6) {
+            BulkButton(icon: "trash", title: "Löschen", showTitle: true, tint: p.danger, palette: p) {
+                Task { await model.run("delete") }
+            }
+            BulkButton(icon: "archivebox", title: "Archivieren", showTitle: labels, tint: nil, palette: p) {
+                Task { await model.run("archive") }
+            }
+            if !targets.isEmpty {
+                Menu {
+                    ForEach(targets, id: \.key) { t in
+                        Button(String(repeating: "    ", count: Int(t.depth)) + t.title) {
+                            Task { await model.move(model.selectedRows, to: t.key) }
+                        }
+                    }
+                } label: {
+                    BulkLabel(icon: "folder", title: "Verschieben", showTitle: labels, tint: nil, palette: p)
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden)
+                .fixedSize()
+                .help("Verschieben nach …")
+            }
+            BulkButton(icon: anyUnread ? "envelope.open" : "envelope.badge", title: anyUnread ? "Gelesen" : "Ungelesen",
+                       showTitle: labels, tint: nil, palette: p) {
+                Task { await model.run("toggle-read") }
+            }
+            BulkButton(icon: anyUnpinned ? "pin" : "pin.slash", title: anyUnpinned ? "Anheften" : "Lösen",
+                       showTitle: labels, tint: nil, palette: p) {
+                Task { await model.run("toggle-pin") }
+            }
+            Spacer(minLength: 0)
+        }
     }
 
     /// Suche eingrenzen: Mit Anhang, Zeitraum, Absender, Konto. Nur in der Trefferliste sichtbar.
@@ -1004,5 +1054,49 @@ struct RowDust: ViewModifier {
                 }
             }
             .onChange(of: active) { on in started = on ? Date() : nil }
+    }
+}
+
+/// Aussehen der Knöpfe für markierte Mails: Symbol, auf Wunsch mit Wort, feiner Rahmen.
+private struct BulkLabel: View {
+    let icon: String
+    let title: String
+    let showTitle: Bool
+    let tint: Color?
+    let palette: Palette
+    var hover = false
+
+    var body: some View {
+        let color = tint ?? palette.textPrimary
+        HStack(spacing: 5) {
+            Image(systemName: icon).font(.system(size: 12))
+            if showTitle { Text(title).font(Fonts.ui(12)) }
+        }
+        .foregroundColor(color)
+        .padding(.horizontal, showTitle ? 10 : 8)
+        .frame(height: 28)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hover ? palette.hover : Color.clear))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(tint?.opacity(0.45) ?? palette.separator))
+        .contentShape(Rectangle())
+    }
+}
+
+private struct BulkButton: View {
+    let icon: String
+    let title: String
+    let showTitle: Bool
+    let tint: Color?
+    let palette: Palette
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            BulkLabel(icon: icon, title: title, showTitle: showTitle, tint: tint, palette: palette, hover: hover)
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help(title)
+        .accessibilityLabel(title)
     }
 }

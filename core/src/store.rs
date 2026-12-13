@@ -229,6 +229,8 @@ pub(crate) enum MessageFilter {
     Newsletters,
     Ids(Vec<i64>),
     Everything,
+    /// Wirklich alles, auch Papierkorb und Spam (Suche „Überall“ mit Papierkorb).
+    EverythingWithTrash,
     /// Alles aus „Gesendet“.
     Sent,
     /// Alles aus „Entwürfe“, über alle Konten.
@@ -1403,6 +1405,7 @@ impl Store {
                 ));
             }
             MessageFilter::Everything => sql.push_str("f.role NOT IN ('trash','junk')"),
+            MessageFilter::EverythingWithTrash => sql.push_str("1=1"),
             MessageFilter::Sent => sql.push_str("f.role='sent'"),
             MessageFilter::Drafts => sql.push_str("f.role='drafts'"),
             MessageFilter::Attachments => {

@@ -232,7 +232,7 @@ const TERMS_SYSTEM: &str = "Du hilfst, in einem deutschen Mailprogramm Mails per
 
 impl MailEngine {
     /// Suchwörter zu einem Wunsch: von der KI, ergänzt um die Wörter des Wunsches selbst.
-    fn wish_terms(&self, wish: &str) -> Vec<String> {
+    pub(crate) fn wish_terms(&self, wish: &str) -> Vec<String> {
         let mut terms = self
             .ask_provider(TERMS_SYSTEM, wish)
             .map(|(a, _)| parse_terms(&a))

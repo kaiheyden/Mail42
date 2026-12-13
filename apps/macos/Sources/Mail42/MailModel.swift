@@ -124,7 +124,53 @@ final class MailListModel: ObservableObject {
     @Published var localSearch = ""
     private var localSearchTask: Task<Void, Never>?
 
-    /// Text im Suchfeld der Liste hat sich geändert: kurz warten (Tippen), dann in diesem Ordner suchen.
+    /// Suche „Hier“ oder „Überall“ (voreingestellt, alle Ordner aller Konten), Papierkorb und Spam nur auf Wunsch
+    /// (Kai, 13.12.2026, wie Android).
+    @Published var searchEverywhere = true
+    @Published var searchTrash = false
+    /// Aktueller Suchtext (Titelleiste oder Feld über der Liste).
+    var searchText: String { search ?? "" }
+    private var everywhereActive: Bool { search != nil && (searchEverywhere || key.hasPrefix("everything")) }
+
+    func setSearchScope(everywhere: Bool, trash: Bool) {
+        searchEverywhere = everywhere
+        searchTrash = trash
+        aiResult = nil
+        aiReasons = [:]
+        Task { await refresh(replaceSelection: true, rebuild: true) }
+    }
+
+    /// „Mit KI suchen“: Ergebnis zur Frage, solange der Suchtext gleich bleibt. Treffer stehen oben mit Grund.
+    @Published var aiResult: AiSearchResult?
+    @Published var aiReasons: [Int64: String] = [:]
+    @Published var aiSearching = false
+    private var aiQuery = ""
+
+    func aiSearch() {
+        let q = searchText.trimmingCharacters(in: .whitespaces)
+        guard q.count >= 3, !aiSearching else { return }
+        aiQuery = q
+        aiSearching = true
+        aiResult = nil
+        aiReasons = [:]
+        let trash = searchTrash
+        AppModel.shared.aiWorking = true
+        Task {
+            defer { aiSearching = false; AppModel.shared.aiWorking = false }
+            do {
+                let res = try await AppCore.run { try $0.aiSearch(question: q, withTrash: trash) }
+                guard searchText.trimmingCharacters(in: .whitespaces) == q else { return }
+                aiResult = res
+                aiReasons = Dictionary(res.hits.map { ($0.row.id, $0.reason) }, uniquingKeysWith: { a, _ in a })
+                withAnimation(animationsEnabled ? Self.closeUp : nil) { showItems(keep: []) }
+            } catch {
+                Log.write("Mit KI suchen: \(error.text)")
+                AppModel.shared.showMessage(error.text)
+            }
+        }
+    }
+
+    /// Text im Suchfeld der Liste hat sich geändert: kurz warten (Tippen), dann suchen.
     func localSearchChanged() {
         localSearchTask?.cancel()
         let text = localSearch.trimmingCharacters(in: .whitespaces)
@@ -132,6 +178,7 @@ final class MailListModel: ObservableObject {
             try? await Task.sleep(nanoseconds: 250_000_000)
             if Task.isCancelled { return }
             search = text.isEmpty ? nil : text
+            if text != aiQuery { aiResult = nil; aiReasons = [:] }
             searchServerLater(text)
             if search == nil {
                 withAttachment = false
@@ -278,6 +325,7 @@ final class MailListModel: ObservableObject {
         }
         self.key = key
         self.search = (search?.isEmpty ?? true) ? nil : search
+        if self.search != aiQuery { aiResult = nil; aiReasons = [:] }
         if self.search == nil && !localSearch.trimmingCharacters(in: .whitespaces).isEmpty {
             self.search = localSearch.trimmingCharacters(in: .whitespaces)
         }
@@ -295,7 +343,8 @@ final class MailListModel: ObservableObject {
     func refresh(select: Int64 = 0, replaceSelection: Bool = false, rebuild: Bool = false) async {
         loadVersion += 1
         let version = loadVersion
-        let key = self.key
+        // Suche „Überall“: alle Ordner aller Konten, mit Papierkorb und Spam nur auf Wunsch.
+        let key = everywhereActive ? (searchTrash ? "everything-trash" : "everything") : self.key
         let search = searchWithFilters
         do {
             let rows = try await AppCore.run { try $0.messages(mailboxKey: key, search: search) }
@@ -464,7 +513,8 @@ final class MailListModel: ObservableObject {
         hasMine = AppCore.engine.hasMyAddresses()
         if filter == "tome" && !hasMine { filter = "all" }
         if show == "tome" && !hasMine { show = "" }
-        switch chip ?? filter {
+        // Bei der Suche „Überall“ gelten Reiter und Filter nicht (alles zeigen, was passt).
+        switch everywhereActive ? "everything" : (chip ?? filter) {
         case "tome": list = all.filter(\.row.toMe)
         case "unread": list = all.filter(\.unread)
         case "important": list = all.filter(\.row.important)
@@ -524,6 +574,14 @@ final class MailListModel: ObservableObject {
             (list, section) = Self.arrangeThreads(list, section: section)
         } else {
             for i in list.indices { list[i].threadCount = 0; list[i].threadChild = false }
+        }
+        // „Mit KI suchen“: die Treffer der KI oben, darunter alle übrigen Treffer.
+        if let res = aiResult, search != nil, !res.hits.isEmpty {
+            let hitIds = Set(res.hits.map(\.row.id))
+            let hits = res.hits.map { MailRow($0.row) }
+            list = hits + list.filter { !hitIds.contains($0.id) }
+            for i in list.indices { list[i].threadCount = 0; list[i].threadChild = false }
+            section = { hitIds.contains($0.id) ? "Mit KI gefunden" : "Alle Treffer" }
         }
         var built: [MailGroup] = []
         for row in list {

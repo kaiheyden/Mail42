@@ -1484,34 +1484,60 @@ final class AppModel: ObservableObject {
 
     /// Käfer auf der Startseite (wie Android, 06.12.2026): Mail an den Entwickler mit Version und System.
     /// Die Adresse wird einmal gefragt und nur auf diesem Gerät gemerkt (UiState bug_address), nie im Code.
+    /// „Fehler melden“ (Kai, 13.12.2026): nur ein Feld für die Beschreibung, die Mail geht direkt an den
+    /// Entwickler. Die Adresse ist beim Bauen eingesetzt (Repo-Geheimnis); nur ohne sie gibt es ein Adressfeld.
     func reportBug() async {
-        var address = AppCore.engine.uiState(key: "bug_address").trimmingCharacters(in: .whitespaces)
-        if !address.contains("@") {
-            let alert = NSAlert()
-            alert.messageText = "Fehler melden"
-            alert.informativeText = "An welche Adresse sollen Fehlerberichte gehen? Mail42 merkt sie sich auf diesem Mac."
-            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
-            field.placeholderString = "name@firma.de"
-            alert.accessoryView = field
-            alert.addButton(withTitle: "Weiter")
-            alert.addButton(withTitle: "Abbrechen")
-            alert.window.initialFirstResponder = field
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
-            address = field.stringValue.trimmingCharacters(in: .whitespaces)
-            guard address.contains("@") else { return }
-            let value = address
-            await AppCore.quiet("Fehler melden") { try $0.setUiState(key: "bug_address", value: value) }
+        let builtIn = bugReportAddress()
+        let saved = AppCore.engine.uiState(key: "bug_address").trimmingCharacters(in: .whitespaces)
+        let alert = NSAlert()
+        alert.messageText = "Fehler melden"
+        alert.informativeText = "Beschreib kurz, was passiert ist. Version und macOS hängt Mail42 selbst an."
+        let width: CGFloat = 340
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: width, height: 120))
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        let text = NSTextView(frame: scroll.bounds)
+        text.isRichText = false
+        text.font = NSFont.systemFont(ofSize: 13)
+        text.autoresizingMask = [.width]
+        text.textContainerInset = NSSize(width: 4, height: 6)
+        scroll.documentView = text
+        var addressField: NSTextField?
+        if builtIn.isEmpty {
+            let box = NSView(frame: NSRect(x: 0, y: 0, width: width, height: 154))
+            scroll.frame.origin.y = 34
+            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: width, height: 24))
+            field.placeholderString = "An: name@firma.de"
+            field.stringValue = saved
+            box.addSubview(scroll)
+            box.addSubview(field)
+            addressField = field
+            alert.accessoryView = box
+        } else {
+            alert.accessoryView = scroll
         }
+        alert.addButton(withTitle: "Senden")
+        alert.addButton(withTitle: "Abbrechen")
+        alert.window.initialFirstResponder = text
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let description = text.string.trimmingCharacters(in: .whitespacesAndNewlines)
+        if description.isEmpty { showMessage("Bitte kurz beschreiben, was passiert ist."); return }
+        let to = builtIn.isEmpty ? (addressField?.stringValue ?? "").trimmingCharacters(in: .whitespaces) : builtIn
+        guard to.contains("@") else { showMessage("Bitte eine Adresse eintragen."); return }
+        if builtIn.isEmpty { await AppCore.quiet("Fehler melden") { try $0.setUiState(key: "bug_address", value: to) } }
         do {
             let accounts = try await AppCore.run { try $0.accounts() }
-            if accounts.isEmpty { showMessage("Richte zuerst ein Konto ein."); return }
-            var draft = try await AppCore.run { try $0.newDraft(accountId: 0) }
+            guard let account = accounts.first else { showMessage("Richte zuerst ein Konto ein."); return }
+            var draft = try await AppCore.run { try $0.newDraft(accountId: account.id) }
             let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
             let os = ProcessInfo.processInfo.operatingSystemVersionString
-            draft.to = address
-            draft.subject = "Mail42 Fehler: "
-            draft.body = "Was ist passiert?\n\n\nWas hast du davor gemacht?\n\n\n---\nMail42 \(version) · macOS \(os)\n" + draft.body
-            ComposeWindow.open(draft: draft, accounts: accounts)
+            let first = String(description.split(separator: "\n", omittingEmptySubsequences: true).first ?? "").prefix(60)
+            draft.to = to
+            draft.subject = "Mail42 Fehler: \(first)"
+            draft.body = description + "\n\n---\nMail42 \(version) · macOS \(os)\n"
+            let ready = draft
+            _ = try await AppCore.run { try $0.send(draft: ready) }
+            showMessage("Danke, der Fehlerbericht ist raus.")
         } catch {
             Log.write("Fehler melden: \(error.text)")
             showMessage(error.text)

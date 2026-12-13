@@ -43,6 +43,7 @@ jobs:
           MAIL42_UPDATE_KEY: ${{ vars.MAIL42_UPDATE_KEY }}
           MAIL42_GOOGLE_CLIENT_ID: ${{ secrets.MAIL42_GOOGLE_CLIENT_ID }}
           MAIL42_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIL42_GOOGLE_CLIENT_SECRET }}
+          MAIL42_BUG_ADDRESS: ${{ secrets.MAIL42_BUG_ADDRESS }}
           MAIL42_MICROSOFT_CLIENT_ID: ${{ secrets.MAIL42_MICROSOFT_CLIENT_ID }}
         run: apps/macos/build.sh
       - name: Startet die App? (Bildschirmfotos)

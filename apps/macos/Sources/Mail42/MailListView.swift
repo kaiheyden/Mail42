@@ -405,7 +405,11 @@ struct MailListView: View {
                 }
                 .padding(.vertical, 1)
             }
-            if model.searching { searchFilters(p) }
+            if model.searching {
+                searchScope(p)
+                searchFilters(p)
+                aiSearchLine(p)
+            }
             // Mehrere Mails markieren: Kreis vorn an jeder Mail (erscheint beim Überfahren),
             // ⌘-Klick, ⇧-Klick, ⌘A und hier „Alle auswählen“.
             let multi = model.isMarking
@@ -542,11 +546,58 @@ struct MailListView: View {
             .lineLimit(1)
     }
 
-    /// Suchfeld über der Liste: sucht nur im geöffneten Ordner, schon beim Tippen.
+    /// Unter dem Suchfeld: „Hier · Überall“ und ob Papierkorb und Spam mitgesucht werden (Kai, 13.12.2026).
+    private func searchScope(_ p: Palette) -> some View {
+        HStack(spacing: 6) {
+            scopeChoice("Hier", on: !model.searchEverywhere, p) { model.setSearchScope(everywhere: false, trash: model.searchTrash) }
+            scopeChoice("Überall", on: model.searchEverywhere, p) { model.setSearchScope(everywhere: true, trash: model.searchTrash) }
+            Spacer(minLength: 0)
+            if model.searchEverywhere {
+                scopeChoice(model.searchTrash ? "Mit Papierkorb ✓" : "Mit Papierkorb", on: model.searchTrash, p) {
+                    model.setSearchScope(everywhere: true, trash: !model.searchTrash)
+                }
+            }
+        }
+    }
+
+    private func scopeChoice(_ label: String, on: Bool, _ p: Palette, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label).font(Fonts.ui(12.5, on ? .semibold : .regular))
+                .foregroundColor(on ? p.textPrimary : p.textTertiary)
+                .lineLimit(1).fixedSize()
+                .padding(.horizontal, 10).frame(height: 24)
+                .background(Capsule().fill(on ? p.textPrimary.opacity(0.09) : Color.clear))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// „Mit KI suchen“ mit dem Funken: Frage in normaler Sprache über alle Postfächer.
+    @ViewBuilder
+    private func aiSearchLine(_ p: Palette) -> some View {
+        let text = model.searchText
+        if let res = model.aiResult {
+            Text(res.hits.isEmpty ? "Die KI hat nichts Passendes gefunden." : res.note)
+                .font(Fonts.ui(12)).foregroundColor(p.textTertiary).lineLimit(2)
+        } else if app.aiReady && text.count >= 3 {
+            Button { model.aiSearch() } label: {
+                HStack(spacing: 8) {
+                    SparkMark(moving: false, working: model.aiSearching).frame(width: 18, height: 18)
+                    Text(model.aiSearching ? "Big Thought sucht in allen Postfächern …" : "Mit KI suchen: „\(text)“")
+                        .font(Fonts.ui(13)).foregroundColor(p.link).lineLimit(1)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(model.aiSearching)
+        }
+    }
+
+    /// Suchfeld über der Liste: sucht schon beim Tippen, „Überall“ ist voreingestellt.
     private func listSearch(_ p: Palette) -> some View {
         HStack(spacing: 7) {
             Image(systemName: "magnifyingglass").font(.system(size: 11.5)).foregroundColor(p.textTertiary)
-            TextField("In \(model.title.isEmpty ? "diesem Ordner" : model.title) suchen", text: $model.localSearch)
+            TextField(model.searchEverywhere ? "Überall suchen" : "In \(model.title.isEmpty ? "diesem Ordner" : model.title) suchen", text: $model.localSearch)
                 .textFieldStyle(.plain)
                 .font(Fonts.ui(12.5))
                 .foregroundColor(p.textPrimary)
@@ -737,6 +788,10 @@ struct MailRowView: View {
                 }
                 // Mit KI (Pro-Schalter): kurze Einordnung statt der Vorschau, sonst die normale Vorschau.
                 let preview = (app.aiList ? model.aiLines[r.id] : nil) ?? r.preview
+                // Suche „Überall“: klein, wo die Mail liegt (Kai, 13.12.2026).
+                if !r.place.isEmpty {
+                    Text(r.place).font(Fonts.ui(11.5)).foregroundColor(p.textTertiary).lineLimit(1)
+                }
                 if compact && !expanded && !preview.isEmpty {
                     (Text(r.subject).font(Fonts.ui(CGFloat(typo.body))).foregroundColor(p.textPrimary)
                      + Text("  ·  " + preview).font(Fonts.ui(12.5)).foregroundColor(p.textTertiary))
@@ -748,6 +803,10 @@ struct MailRowView: View {
                 if compact ? expanded : model.previewLines > 0 {
                     Text(preview).font(Fonts.ui(12.5)).foregroundColor(p.textTertiary)
                         .lineLimit(compact ? 4 : medium ? 1 : model.previewLines).lineSpacing(1.5)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let reason = model.aiReasons[r.id], !reason.isEmpty {
+                    Text(reason).font(Fonts.ui(12.5)).foregroundColor(p.brand).lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 let chips = Self.chips(r)

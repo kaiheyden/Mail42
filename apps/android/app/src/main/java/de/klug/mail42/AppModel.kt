@@ -127,7 +127,8 @@ class AppModel : ViewModel() {
     private fun computeRows(): List<MessageRow> {
             val other = otherCount
             val chosen = chip
-            val f = if (chosen != null) ListFilter.EVERYTHING else if (other == 0 && filter == ListFilter.OTHER) ListFilter.ALL else filter
+            val everywhere = searchEverywhere && search.isNotBlank()
+            val f = if (chosen != null || everywhere) ListFilter.EVERYTHING else if (other == 0 && filter == ListFilter.OTHER) ListFilter.ALL else filter
             val list = allRows.filter { r ->
             r.id !in hidden && (chosen == null || chosen in r.chips) && when (f) {
                 ListFilter.EVERYTHING -> true
@@ -423,6 +424,12 @@ class AppModel : ViewModel() {
                 val ids = listOfNotNull(rows.getOrNull(3)?.id, rows.getOrNull(5)?.id)
                 Core.quiet("Beispiel") { it.setPinned(ids, true) }
                 refreshNow()
+            }
+            "suche", "suche-ki" -> {
+                // Bildschirmfoto: Suche „Überall“, beim zweiten mit dem Ergebnis von „Mit KI suchen“.
+                stack.add(Screen.Mail)
+                updateSearch("Rechnung")
+                if (view == "suche-ki") { delay(600); aiSearch() }
             }
             "anhang-suche" -> { stack.add(Screen.Mail); stack.add(Screen.Attachments) }
             "kontakte", "kontakt" -> {
@@ -731,10 +738,12 @@ class AppModel : ViewModel() {
 
     private suspend fun loadRows() {
         loadingList = true
-        val key = mailboxKey
+        val box = mailboxKey
         val query = search.trim().ifEmpty { null }
+        // Suche „Überall“ (Kai 13.12.2026): alle Ordner aller Konten, Papierkorb und Spam nur zugeschaltet.
+        val key = if (query != null && searchEverywhere) (if (searchTrash) "everything-trash" else "everything") else box
         Core.call { it.messages(key, query) }.onSuccess { list ->
-            if (key == mailboxKey) {
+            if (box == mailboxKey) {
                 allRows = list
                 hidden.retainAll(list.map { it.id }.toSet())
                 selection.retainAll(list.map { it.id }.toSet())
@@ -863,7 +872,45 @@ class AppModel : ViewModel() {
 
     private var searchJob: Job? = null
 
+    /** Suche „Hier“ oder „Überall“ (voreingestellt), Papierkorb und Spam nur auf Wunsch. */
+    var searchEverywhere by mutableStateOf(true)
+        private set
+    var searchTrash by mutableStateOf(false)
+        private set
+
+    fun setSearchScope(everywhere: Boolean, trash: Boolean) {
+        searchEverywhere = everywhere
+        searchTrash = trash
+        aiResult = null
+        viewModelScope.launch { loadRows() }
+    }
+
+    /** „Mit KI suchen“: Ergebnis zur Frage `aiQuery`, solange der Suchtext gleich bleibt. */
+    var aiResult by mutableStateOf<de.klug.mail42.core.AiSearchResult?>(null)
+        private set
+    var aiSearching by mutableStateOf(false)
+        private set
+    private var aiQuery = ""
+
+    /** Die Zeile „Mit KI suchen“ zeigt sich nur mit eingeschalteter KI (im Beispielkonto sucht sie ohne). */
+    val canAiSearch: Boolean get() = aiReady || (accounts.isNotEmpty() && accounts.all { it.kind == de.klug.mail42.core.AccountKind.DEMO })
+
+    fun aiSearch() {
+        val q = search.trim()
+        if (q.length < 3 || aiSearching) return
+        aiQuery = q
+        aiSearching = true
+        aiResult = null
+        viewModelScope.launch {
+            Core.call { it.aiSearch(q, searchTrash) }
+                .onSuccess { if (search.trim() == q) aiResult = it }
+                .onFailure { toast(it.message ?: "Mit KI suchen ging nicht") }
+            aiSearching = false
+        }
+    }
+
     fun updateSearch(text: String) {
+        if (text.trim() != aiQuery) aiResult = null
         search = text
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
@@ -1619,17 +1666,27 @@ class AppModel : ViewModel() {
         viewModelScope.launch { Core.quiet("Fehler melden") { it.setUiState("bug_address", bugAddress) } }
     }
 
-    /** Käfer auf der Startseite: Mail an den Entwickler mit Version und Gerät, Platz für die Beschreibung. */
-    fun reportBug() {
+    /** Fest eingebaute Adresse für Fehlerberichte (aus dem Repo-Geheimnis beim Bauen), sonst leer. */
+    val builtInBugAddress: String by lazy { runCatching { de.klug.mail42.core.bugReportAddress() }.getOrDefault("") }
+
+    /** „Fehler melden“: ein Feld für die Beschreibung, dann geht die Mail direkt an den Entwickler. */
+    fun reportBug() { askBugAddress = true }
+
+    fun sendBugReport(description: String, address: String) {
+        val to = builtInBugAddress.ifEmpty { address.trim() }
+        if (!to.contains('@')) return toast("Bitte eine Adresse eintragen")
+        if (builtInBugAddress.isEmpty()) changeBugAddress(to)
         val version = runCatching { Mail42App.app.packageManager.getPackageInfo(Mail42App.app.packageName, 0).versionName }.getOrNull() ?: ""
-        if (!bugAddress.contains('@')) { askBugAddress = true; return }
+        val info = "Mail42 $version · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+        askBugAddress = false
         viewModelScope.launch {
             val accountId = accounts.firstOrNull()?.id ?: return@launch toast("Bitte zuerst ein Konto hinzufügen")
-            val info = "Mail42 $version · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
-            Core.call { it.newDraft(accountId) }.onSuccess { d ->
-                val text = "Was ist passiert?\n\n\nWas hast du davor gemacht?\n\n\n---\n$info\n"
-                go(Screen.Compose(d.copy(to = bugAddress, subject = "Mail42 Fehler: ", body = text + d.body)))
-            }.onFailure { toast(it.message ?: "Neue Mail ging nicht") }
+            Core.call { e ->
+                val d = e.newDraft(accountId)
+                val first = description.trim().lineSequence().first().take(60)
+                e.send(d.copy(to = to, subject = "Mail42 Fehler: $first", body = description.trim() + "\n\n---\n$info\n"))
+            }.onSuccess { toast("Danke, der Fehlerbericht ist raus") }
+                .onFailure { toast(it.message ?: "Fehlerbericht ging nicht raus") }
         }
     }
 

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -657,36 +658,48 @@ private fun BigThoughtSuggestions(model: AppModel) {
     }
 }
 
-/** Einmal fragen, wohin Fehlerberichte gehen; danach öffnet der Käfer direkt die Mail. */
+/** „Fehler melden“: nur ein Feld für die Beschreibung. Die Adresse ist eingebaut; nur ohne eingebaute
+ *  Adresse (eigener Build) erscheint zusätzlich ein Adressfeld. */
 @Composable
 internal fun BugAddressDialog(model: AppModel) {
     val p = P
+    var text by remember { mutableStateOf("") }
     var address by remember { mutableStateOf(model.bugAddress) }
+    val needsAddress = model.builtInBugAddress.isEmpty()
+    val fieldMod = Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp))
+        .border(1.dp, p.separator, RoundedCornerShape(9.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
+    val style = androidx.compose.ui.text.TextStyle(color = p.text, fontSize = 15.sp, fontFamily = Fonts.ui)
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { model.askBugAddress = false },
         containerColor = p.card,
         title = { T("Fehler melden", size = 18f, weight = FontWeight.SemiBold) },
         text = {
             Column {
-                T("An welche Adresse sollen Fehlerberichte gehen? Mail42 merkt sie sich auf diesem Gerät.", size = 13.5f, color = p.text2)
-                androidx.compose.foundation.text.BasicTextField(
-                    value = address, onValueChange = { address = it.trim() }, singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(color = p.text, fontSize = 15.sp, fontFamily = Fonts.ui),
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(p.brand),
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email),
-                    modifier = Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(9.dp))
-                        .border(1.dp, p.separator, RoundedCornerShape(9.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
-                )
+                T("Was ist passiert? Version und Gerät schickt Mail42 automatisch mit.", size = 13.5f, color = p.text2)
+                Box(Modifier.padding(top = 12.dp)) {
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = text, onValueChange = { text = it }, minLines = 4, maxLines = 10,
+                        textStyle = style, cursorBrush = androidx.compose.ui.graphics.SolidColor(p.brand),
+                        modifier = fieldMod.heightIn(min = 110.dp),
+                    )
+                    if (text.isEmpty()) T("Fehler beschreiben …", size = 15f, color = p.text3, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp))
+                }
+                if (needsAddress) {
+                    T("Senden an", size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 12.dp))
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = address, onValueChange = { address = it.trim() }, singleLine = true,
+                        textStyle = style, cursorBrush = androidx.compose.ui.graphics.SolidColor(p.brand),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email),
+                        modifier = Modifier.padding(top = 6.dp).then(fieldMod),
+                    )
+                }
             }
         },
         confirmButton = {
-            androidx.compose.material3.TextButton(onClick = {
-                if (address.contains('@')) {
-                    model.changeBugAddress(address)
-                    model.askBugAddress = false
-                    model.reportBug()
-                }
-            }) { T("Weiter", size = 14.5f, weight = FontWeight.SemiBold, color = p.link) }
+            androidx.compose.material3.TextButton(
+                enabled = text.isNotBlank(),
+                onClick = { model.sendBugReport(text, address) },
+            ) { T("Senden", size = 14.5f, weight = FontWeight.SemiBold, color = if (text.isNotBlank()) p.link else p.text3) }
         },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { model.askBugAddress = false }) { T("Abbrechen", size = 14.5f, color = p.text2) } },
     )

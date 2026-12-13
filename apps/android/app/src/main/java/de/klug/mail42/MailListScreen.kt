@@ -250,6 +250,31 @@ private fun ListBody(model: AppModel, accountSheet: Boolean, setAccountSheet: (B
                             item(key = "bedienung", contentType = "bedienung") {
                                 if (!model.selecting) ListControls(model, onFolders = { openDrawer() }) else FilterRow(model)
                             }
+                            if (model.search.isNotEmpty() && !model.selecting) {
+                                item(key = "suchort", contentType = "suchort") { SearchScope(model) }
+                                if (model.canAiSearch && model.search.trim().length >= 3) {
+                                    item(key = "ki-suche", contentType = "ki-suche") { AiSearchLine(model) }
+                                }
+                                model.aiResult?.let { res ->
+                                    item(key = "ki-kopf", contentType = "kopf") {
+                                        T(if (res.hits.isEmpty()) "Die KI hat nichts Passendes gefunden." else "MIT KI GEFUNDEN", size = 11.5f, color = p.text3, weight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(start = 32.dp, top = 10.dp, bottom = 4.dp))
+                                    }
+                                    for (hit in res.hits) {
+                                        item(key = "ki-" + hit.row.id, contentType = "ki-treffer") {
+                                            Column {
+                                                MessageRowView(model, hit.row, lead)
+                                                if (hit.reason.isNotEmpty()) T(hit.reason, size = 12.5f, color = p.brand, maxLines = 2,
+                                                    modifier = Modifier.background(p.list).fillMaxWidth().padding(start = 32.dp, end = 20.dp, bottom = 10.dp))
+                                            }
+                                        }
+                                    }
+                                    item(key = "ki-fuss", contentType = "kopf") {
+                                        T(res.note + "  ·  Alle Treffer:", size = 11.5f, color = p.text3,
+                                            modifier = Modifier.padding(start = 32.dp, end = 20.dp, top = 4.dp, bottom = 8.dp))
+                                    }
+                                }
+                            }
                             (if (model.serverSearching && model.search.isNotEmpty()) "Suche auch auf dem Server …" else null)?.let { info ->
                                 item(key = "index", contentType = "index") {
                                     T(info, size = 12f, color = p.text3, modifier = Modifier.padding(start = 32.dp, top = 2.dp, bottom = 6.dp))
@@ -598,7 +623,7 @@ private fun ListControls(model: AppModel, onFolders: () -> Unit) {
                 modifier = Modifier.weight(1f).padding(start = 12.dp).focusRequester(focus),
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
-                        if (model.search.isEmpty()) T("In ${model.mailboxTitle} suchen", size = 15.5f, color = p.text3, maxLines = 1)
+                        if (model.search.isEmpty()) T(if (model.searchEverywhere) "Überall suchen" else "In ${model.mailboxTitle} suchen", size = 15.5f, color = p.text3, maxLines = 1)
                         inner()
                     }
                 },
@@ -626,6 +651,49 @@ private fun ListControls(model: AppModel, onFolders: () -> Unit) {
 }
 
 /** Kai 12.12.2026: kleiner Knopf neben der Lupe zum Sortieren und Filtern (wie der Sortierknopf am Mac). */
+/** Unter dem Suchfeld: „Hier · Überall“ und ob Papierkorb und Spam mitgesucht werden (Kai 13.12.2026). */
+@Composable
+private fun SearchScope(model: AppModel) {
+    val p = P
+    Row(
+        Modifier.fillMaxWidth().background(p.list).padding(start = 28.dp, end = 16.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        @Composable
+        fun Choice(label: String, on: Boolean, click: () -> Unit) {
+            Box(
+                Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) p.text.copy(alpha = 0.09f) else Color.Transparent)
+                    .clickable(onClick = click).padding(horizontal = 11.dp, vertical = 5.dp),
+            ) { T(label, size = 13f, color = if (on) p.text else p.text3, weight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
+        }
+        Choice("Hier", !model.searchEverywhere) { model.setSearchScope(false, model.searchTrash) }
+        Choice("Überall", model.searchEverywhere) { model.setSearchScope(true, model.searchTrash) }
+        Spacer(Modifier.weight(1f))
+        if (model.searchEverywhere) {
+            Choice(if (model.searchTrash) "Mit Papierkorb ✓" else "Mit Papierkorb", model.searchTrash) { model.setSearchScope(true, !model.searchTrash) }
+        }
+    }
+}
+
+/** „Mit KI suchen“ mit dem Funken: Frage in normaler Sprache über alle Postfächer. */
+@Composable
+private fun AiSearchLine(model: AppModel) {
+    val p = P
+    if (model.aiResult != null) return
+    Row(
+        Modifier.fillMaxWidth().background(p.list).clickable(enabled = !model.aiSearching) { model.aiSearch() }
+            .padding(start = 28.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BigThoughtMark(Modifier.size(20.dp), 0f, 1f, working = model.aiSearching)
+        T(
+            if (model.aiSearching) "Big Thought sucht in allen Postfächern …" else "Mit KI suchen: „${model.search.trim()}“",
+            size = 14f, color = p.link, maxLines = 1, modifier = Modifier.padding(start = 10.dp),
+        )
+    }
+}
+
 @Composable
 private fun SortMenu(model: AppModel) {
     val p = P
@@ -816,17 +884,17 @@ fun MenuItem(text: String, icon: ImageVector, onClick: () -> Unit) {
 private fun FilterRow(model: AppModel) {
     val p = P
     val other = model.otherCount
-    // Nur zwei Reiter wie in Outlook (Kai 06.12.2026), unterstrichen statt Kästchen. Ohne Newsletter
-    // im Ordner gibt es nichts zu trennen, dann nur die feine Linie.
+    // Reiter unterstrichen statt Kästchen (Kai 06.12.2026).
     Column(Modifier.fillMaxWidth().background(p.list)) {
         val extra = model.chip == null && model.filter in setOf(ListFilter.UNREAD, ListFilter.FLAGGED, ListFilter.ATTACHMENTS, ListFilter.TO_ME, ListFilter.IMPORTANT)
-        if (other > 0 || extra) {
-            Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.Bottom) {
+        // Kai 13.12.2026 (wie am Mac): „Alle“ immer links, dann Fokus/Sonstige und die gewählten Filter,
+        // ganz rechts „+“ zum An- und Abwählen. Die Zeile lässt sich zur Seite wischen.
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 6.dp, end = 6.dp), verticalAlignment = Alignment.Bottom) {
                 @Composable
                 fun Tab(title: String, on: Boolean, onClick: () -> Unit) {
                     Column(
                         Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).clip(RoundedCornerShape(8.dp))
-                            .combinedClickable(onClick = onClick, onLongClick = { model.chipEditor = true })
+                            .clickable(onClick = onClick)
                             .padding(horizontal = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -835,15 +903,22 @@ private fun FilterRow(model: AppModel) {
                         Box(Modifier.fillMaxWidth().height(2.5.dp).clip(RoundedCornerShape(2.dp)).background(if (on) p.brand else Color.Transparent))
                     }
                 }
-                val focus = model.chip == null && model.filter == ListFilter.ALL
-                Tab("Fokus", focus) { model.chip = null; model.filter = ListFilter.ALL }
-                if (other > 0) Tab("Sonstige ($other)", model.chip == null && model.filter == ListFilter.OTHER) { model.chip = null; model.filter = ListFilter.OTHER }
-                // Kai 13.12.2026: wie am Mac auch alles zusammen sehen.
-                if (other > 0) Tab("Alle", model.chip == null && model.filter == ListFilter.EVERYTHING) { model.chip = null; model.filter = ListFilter.EVERYTHING }
+                val plain = model.chip == null
+                Tab("Alle", plain && (model.filter == ListFilter.EVERYTHING || (other == 0 && model.filter == ListFilter.ALL))) { model.chip = null; model.filter = ListFilter.EVERYTHING }
+                if (other > 0) {
+                    Tab("Fokus", plain && model.filter == ListFilter.ALL) { model.chip = null; model.filter = ListFilter.ALL }
+                    Tab("Sonstige ($other)", plain && model.filter == ListFilter.OTHER) { model.chip = null; model.filter = ListFilter.OTHER }
+                }
+                for (c in model.chips.filter { it.visible }) {
+                    Tab(c.name, model.chip == c.id) { model.chip = if (model.chip == c.id) null else c.id }
+                }
                 // Filter aus dem Sortierknopf (Kai 12.12.2026): als eigener Reiter mit ×, ein Tipp nimmt ihn weg.
                 if (extra) Tab("${model.filter.title}  ×", true) { model.filter = ListFilter.ALL }
+                Box(
+                    Modifier.padding(start = 2.dp, bottom = 6.dp).size(32.dp).clip(CircleShape).clickable { model.chipEditor = true },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Outlined.Add, "Filter wählen", tint = p.text3, modifier = Modifier.size(20.dp)) }
             }
-        }
         Box(Modifier.fillMaxWidth().height(1.dp).background(p.separator))
     }
 }
@@ -1029,6 +1104,7 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
                 if (row.answered) Icon(Icons.AutoMirrored.Outlined.Reply, "Beantwortet", tint = p.text3, modifier = Modifier.padding(start = 4.dp).size(14.dp))
                 T(row.dateLabel, size = 13f, color = p.text3, modifier = Modifier.padding(start = 8.dp), maxLines = 1, exact = true)
             }
+            if (compact && row.place.isNotEmpty()) T(row.place, size = 12f, color = p.text3, maxLines = 1)
             if (compact) {
                 // Kompakt: zwei Zeilen je Mail, unten „Betreff · Vorschau“.
                 val line = buildAnnotatedString {
@@ -1042,6 +1118,7 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
                 )
                 if (workLabel(row).isNotEmpty()) Row(Modifier.padding(top = 4.dp)) { WorkBadge(row) }
             } else {
+                if (row.place.isNotEmpty()) T(row.place, size = 12f, color = p.text3, maxLines = 1, modifier = Modifier.padding(top = 1.dp))
                 T(row.subject, size = 15f, weight = FontWeight.Normal, maxLines = 1, modifier = Modifier.padding(top = 3.dp), exact = true)
                 // Wie im Leitstand bis zu zwei Zeilen Vorschau, eng gesetzt.
                 // Mit KI (Pro-Schalter): kurze Einordnung statt der Vorschau, sonst die normale Vorschau.

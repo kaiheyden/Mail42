@@ -68,6 +68,7 @@ jobs:
           MAIL42_GOOGLE_CLIENT_ID: ${{ secrets.MAIL42_GOOGLE_CLIENT_ID }}
           MAIL42_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIL42_GOOGLE_CLIENT_SECRET }}
           MAIL42_MICROSOFT_CLIENT_ID: ${{ secrets.MAIL42_MICROSOFT_CLIENT_ID }}
+          MAIL42_BUG_ADDRESS: ${{ secrets.MAIL42_BUG_ADDRESS }}
         run: |
           command -v cargo-ndk >/dev/null || cargo install cargo-ndk --locked
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"

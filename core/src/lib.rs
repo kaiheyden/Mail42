@@ -25,6 +25,7 @@ mod calendar;
 mod chat;
 mod chips;
 mod clean;
+mod ai_search;
 mod cleanup;
 mod compose;
 mod contacts;
@@ -63,6 +64,7 @@ mod unsubscribe;
 mod update;
 mod voice;
 
+pub use ai_search::*;
 pub use cleanup::*;
 pub use rules::*;
 pub use engine::MailEngine;
@@ -70,6 +72,13 @@ pub use error::Mail42Error;
 pub use model::*;
 pub use settings::*;
 pub use theme::*;
+
+/// Wohin „Fehler melden“ geht: beim Bauen aus dem Repo-Geheimnis MAIL42_BUG_ADDRESS eingesetzt
+/// (die Adresse steht nicht im öffentlichen Code). Leer, wenn keine hinterlegt ist.
+#[uniffi::export]
+pub fn bug_report_address() -> String {
+    option_env!("MAIL42_BUG_ADDRESS").map(|a| a.trim().to_string()).filter(|a| a.contains('@')).unwrap_or_default()
+}
 
 /// Versionsnummer des Kerns, z. B. für den „Über Mail42“-Dialog.
 #[uniffi::export]

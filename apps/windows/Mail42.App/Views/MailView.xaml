@@ -101,6 +101,20 @@
                 </StackPanel>
                 </ScrollViewer>
                 <!-- Suche eingrenzen: nur in der Trefferliste sichtbar. -->
+                <!-- Kai 13.12.2026: „Hier · Überall“ (alle Ordner aller Konten), Papierkorb nur auf Wunsch, und Mit KI suchen. -->
+                <StackPanel x:Name="SearchScope" Orientation="Horizontal" Spacing="6" Visibility="Collapsed">
+                    <Button x:Name="ScopeHere" AutomationProperties.AutomationId="ScopeHere" Click="ScopeHere_Click" Content="Hier" Style="{StaticResource Chip}" />
+                    <Button x:Name="ScopeEverywhere" AutomationProperties.AutomationId="ScopeEverywhere" Click="ScopeEverywhere_Click" Content="Überall" Style="{StaticResource Chip}" />
+                    <Button x:Name="ScopeTrash" AutomationProperties.AutomationId="ScopeTrash" Click="ScopeTrash_Click" Content="Mit Papierkorb" Style="{StaticResource Chip}"
+                            ToolTipService.ToolTip="Papierkorb und Spam mitsuchen" />
+                    <Button x:Name="AiSearchButton" AutomationProperties.AutomationId="AiSearch" Click="AiSearch_Click" Style="{StaticResource Chip}"
+                            ToolTipService.ToolTip="Die KI sucht in allen Postfächern nach dem, was du meinst">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <FontIcon FontSize="11" Foreground="#FF8A3D" Glyph="&#xE734;" />
+                            <TextBlock Text="Mit KI suchen" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
                 <StackPanel x:Name="SearchFilters" Orientation="Horizontal" Spacing="6" Visibility="Collapsed">
                     <Button x:Name="FilterAttachment" Click="FilterAttachment_Click" Content="Mit Anhang" Style="{StaticResource Chip}" />
                     <Button x:Name="FilterPeriod" Click="FilterPeriod_Click" Content="Zeitraum" Style="{StaticResource Chip}" />

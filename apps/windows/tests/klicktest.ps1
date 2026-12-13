@@ -2255,30 +2255,30 @@ try {
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
     }
 
-    Test "Fehler melden: Knopf in den Einstellungen (nicht auf der Startseite) fragt einmal nach der Adresse und öffnet die Mail" {
+    Test "Fehler melden: Knopf in den Einstellungen, ein Feld, geht direkt raus" {
         function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
         Show-Home
         if ((Home-Positions).ContainsKey("bug")) { throw "Der Käfer-Knopf steht noch auf der Startseite" }
         Open-Nav "settings"
         Click (Need (Wait-For { Find-One (ById "SettingsBug") $script:Main } 10) "In den Einstellungen fehlt 'Fehler melden'")
         try {
-            $address = Need (Wait-For { Find-One (ById "BugAddress") } 10) "'Fehler melden' fragt nicht nach der Adresse für Fehlerberichte"
+            $text = Need (Wait-For { Find-One (ById "BugText") } 10) "'Fehler melden' zeigt kein Feld für die Beschreibung"
+            $send = Need (Find-One (Both (ByType $Type::Button) (ByName "Senden"))) "Im Dialog 'Fehler melden' fehlt 'Senden'"
+            if ($send.Current.IsEnabled) { throw "'Senden' geht schon ohne Beschreibung" }
+            Set-Value $text "Klicktest: Liste springt nach oben"
+            # Nur ohne eingebaute Adresse (eigener Bau) fragt Mail42 zusätzlich danach.
+            $address = Find-One (ById "BugAddress")
+            if ($address) { Set-Value $address "fehler@example.com" }
             Start-Sleep -Milliseconds 400
             Save-Shot "fehler-melden.png"
-            Set-Value $address "fehler@example.com"
-            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Weiter"))) "Im Dialog 'Fehler melden' fehlt 'Weiter'")
-            $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 } 15) "Nach 'Weiter' geht kein Schreibfenster auf"
-            $subject = Need (Wait-For { Find-One (Both (ById "Subject") (ByType $Type::Edit)) $window } 15) "Im Schreibfenster fehlt der Betreff"
-            $value = $subject.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
-            if ($value -notlike "Mail42 Fehler*") { throw "Der Betreff des Fehlerberichts ist '$value'" }
-            $body = Need (Wait-For { Find-One (Both (ById "Body") (ByType $Type::Edit)) $window } 20) "Im Schreibfenster fehlt das Textfeld"
-            $written = $body.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
-            if ($written -notlike "Was ist passiert*Mail42 0.*") { throw "Im Fehlerbericht fehlen die Fragen oder die Version" }
+            Need (Wait-For { if ($send.Current.IsEnabled) { $true } } 4) "'Senden' bleibt mit Beschreibung gesperrt" | Out-Null
+            Click $send
+            Need (Wait-For { if (-not (Find-One (ById "BugText"))) { $true } } 10) "Nach 'Senden' bleibt der Dialog offen" | Out-Null
+            if (Compose-Windows) { throw "'Fehler melden' öffnet ein Schreibfenster, statt direkt zu senden" }
         }
         finally {
-            Close-Compose
             $cancel = Find-One (Both (ByType $Type::Button) (ByName "Abbrechen"))
-            if ($cancel) { Click $cancel }
+            if ($cancel -and (Find-One (ById "BugText"))) { Click $cancel }
         }
     }
 
@@ -2501,6 +2501,23 @@ try {
             Need (Wait-For { $r = @(Get-Rows); if ($r.Count -gt 0 -and -not ($r | Where-Object { (Name-Of $_) -notlike "*Wartungstermin*" })) { $true } } 8) "Das Suchfeld über der Liste grenzt nicht auf 'Wartungstermin' ein" | Out-Null
             Start-Sleep -Milliseconds 400
             Save-Shot "liste-suchfeld.png"
+            # Kai 13.12.2026: Suche 'Hier · Überall' (voreingestellt Überall) und 'Mit KI suchen' über alle Postfächer.
+            Need (Find-One (ById "ScopeEverywhere") $script:Main) "Unter dem Suchfeld fehlt 'Überall'" | Out-Null
+            Need (Find-One (ById "ScopeTrash") $script:Main) "Unter dem Suchfeld fehlt 'Mit Papierkorb'" | Out-Null
+            Click (Need (Find-One (ById "ScopeHere") $script:Main) "Unter dem Suchfeld fehlt 'Hier'")
+            Need (Wait-For { $r = @(Get-Rows); if ($r.Count -gt 0 -and -not ($r | Where-Object { (Name-Of $_) -notlike "*Wartungstermin*" })) { $true } } 8) "Mit 'Hier' findet die Suche nichts mehr im Eingang" | Out-Null
+            Click (Find-One (ById "ScopeEverywhere") $script:Main)
+            Click (Need (Find-One (ById "AiSearch") $script:Main) "Unter dem Suchfeld fehlt 'Mit KI suchen'")
+            try {
+                Need (Wait-For { $h = Find-One (ById "AiSearchHit0") $script:Main; if ($h) { $h } else { $st = Find-One (ById "AiSearchStatus") $script:Main; if ($st -and (Name-Of $st) -notlike "*sucht in allen*") { $st } } } 30) "'Mit KI suchen' bringt weder Treffer noch eine Meldung" | Out-Null
+                Start-Sleep -Milliseconds 400
+                Save-Shot "suche-ki.png"
+            }
+            finally {
+                $close = Find-One (Both (ByType $Type::Button) (ByName "Schließen")) $script:Main
+                if ($close) { Click $close }
+            }
+            Need (Wait-For { if (-not (Find-One (ById "AiSearchStatus") $script:Main)) { $true } } 8) "Das Fenster 'Mit KI suchen' schließt nicht" | Out-Null
             Set-Search ""
             Need (Wait-For { if ((Get-Rows) | Where-Object { (Name-Of $_) -like "Anna Schmidt*" }) { $true } } 8) "Nach dem Leeren des Suchfelds kommt die Liste nicht zurück" | Out-Null
         }

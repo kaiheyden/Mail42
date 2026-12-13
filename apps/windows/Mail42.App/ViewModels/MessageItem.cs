@@ -44,7 +44,8 @@ public sealed class MessageItem : INotifyPropertyChanged
     public string Initials => Row.initials;
     public string Subject => Row.subject;
     /// <summary>Die Vorschau; hat die KI die Mail eingeordnet (Liste mit KI vereinfachen), steht stattdessen ihre kurze Zeile da.</summary>
-    public string Preview => _aiLine.Length > 0 ? _aiLine : Row.preview;
+    // Bei der Suche „Überall“ steht vorn, wo die Mail liegt (z. B. „Gesendet · Klug“).
+    public string Preview => (Row.place.Length > 0 ? Row.place + "  ·  " : string.Empty) + (_aiLine.Length > 0 ? _aiLine : Row.preview);
 
     private string _aiLine = string.Empty;
 

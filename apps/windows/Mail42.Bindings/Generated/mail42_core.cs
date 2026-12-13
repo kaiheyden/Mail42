@@ -1195,6 +1195,10 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1288,6 +1292,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_ai_reply_options(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_ai_search(IntPtr @ptr,RustBuffer @question,sbyte @withTrash,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2115,6 +2123,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_func_bug_report_address(ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_func_core_version(ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -2343,6 +2355,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_func_bug_report_address(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_func_core_version(
     );
 
@@ -2420,6 +2436,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ai_reply_options(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ai_search(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3265,6 +3285,12 @@ static class _UniFFILib {
 
     static void uniffiCheckApiChecksums() {
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_func_bug_report_address();
+            if (checksum != 39825) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_func_bug_report_address` checksum `39825`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_func_core_version();
             if (checksum != 63025) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_func_core_version` checksum `63025`, library returned `{checksum}`");
@@ -3382,6 +3408,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ai_reply_options();
             if (checksum != 38306) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_reply_options` checksum `38306`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ai_search();
+            if (checksum != 35738) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_search` checksum `35738`, library returned `{checksum}`");
             }
         }
         {
@@ -4994,6 +5026,11 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     List<ReplyOption> AiReplyOptions(long @messageId);
     /// <summary>
+    /// „Mit KI suchen“ über alle Ordner aller Konten. Papierkorb und Spam nur mit `with_trash`.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    AiSearchResult AiSearch(string @question, bool @withTrash);
+    /// <summary>
     /// Womit die KI arbeitet und ob noch etwas fehlt.
     /// </summary>
     AiSetup AiSetup();
@@ -6337,6 +6374,18 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterSequenceTypeReplyOption.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_ai_reply_options(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// „Mit KI suchen“ über alle Ordner aller Konten. Papierkorb und Spam nur mit `with_trash`.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public AiSearchResult AiSearch(string @question, bool @withTrash) {
+        return CallWithPointer(thisPtr => FfiConverterTypeAiSearchResult.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_ai_search(thisPtr, FfiConverterString.INSTANCE.Lower(@question), FfiConverterBoolean.INSTANCE.Lower(@withTrash), ref _status)
 )));
     }
     
@@ -9208,6 +9257,84 @@ class FfiConverterTypeAiChatTurn: FfiConverterRustBuffer<AiChatTurn> {
     public override void Write(AiChatTurn value, BigEndianStream stream) {
             FfiConverterBoolean.INSTANCE.Write(value.@fromMe, stream);
             FfiConverterString.INSTANCE.Write(value.@text, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Ein Treffer: die Mail wie in der Liste und der Grund, warum sie passt.
+/// </summary>
+public record AiSearchHit (
+    MessageRow @row, 
+    string @reason
+) {
+}
+
+class FfiConverterTypeAiSearchHit: FfiConverterRustBuffer<AiSearchHit> {
+    public static FfiConverterTypeAiSearchHit INSTANCE = new FfiConverterTypeAiSearchHit();
+
+    public override AiSearchHit Read(BigEndianStream stream) {
+        return new AiSearchHit(
+            @row: FfiConverterTypeMessageRow.INSTANCE.Read(stream),
+            @reason: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(AiSearchHit value) {
+        return 0
+            + FfiConverterTypeMessageRow.INSTANCE.AllocationSize(value.@row)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@reason);
+    }
+
+    public override void Write(AiSearchHit value, BigEndianStream stream) {
+            FfiConverterTypeMessageRow.INSTANCE.Write(value.@row, stream);
+            FfiConverterString.INSTANCE.Write(value.@reason, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Ergebnis von „Mit KI suchen“.
+/// </summary>
+/// <param name="hits">
+/// Beste Treffer zuerst.
+/// </param>
+/// <param name="note">
+/// Kurzer Satz, was gesucht wurde, z. B. „120 von 8.400 Mails angesehen“.
+/// </param>
+public record AiSearchResult (
+    /// <summary>
+    /// Beste Treffer zuerst.
+    /// </summary>
+    List<AiSearchHit> @hits, 
+    /// <summary>
+    /// Kurzer Satz, was gesucht wurde, z. B. „120 von 8.400 Mails angesehen“.
+    /// </summary>
+    string @note
+) {
+}
+
+class FfiConverterTypeAiSearchResult: FfiConverterRustBuffer<AiSearchResult> {
+    public static FfiConverterTypeAiSearchResult INSTANCE = new FfiConverterTypeAiSearchResult();
+
+    public override AiSearchResult Read(BigEndianStream stream) {
+        return new AiSearchResult(
+            @hits: FfiConverterSequenceTypeAiSearchHit.INSTANCE.Read(stream),
+            @note: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(AiSearchResult value) {
+        return 0
+            + FfiConverterSequenceTypeAiSearchHit.INSTANCE.AllocationSize(value.@hits)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@note);
+    }
+
+    public override void Write(AiSearchResult value, BigEndianStream stream) {
+            FfiConverterSequenceTypeAiSearchHit.INSTANCE.Write(value.@hits, stream);
+            FfiConverterString.INSTANCE.Write(value.@note, stream);
     }
 }
 
@@ -13262,6 +13389,9 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
 /// <param name="to_me">
 /// Geht an eine der eigenen Adressen des Kontos (Reiter „An mich“). Ohne Auswahl im Konto immer wahr.
 /// </param>
+/// <param name="place">
+/// Wo die Mail liegt, z. B. „Gesendet · Klug“. Nur bei der Suche „Überall“ gefüllt, sonst leer.
+/// </param>
 public record MessageRow (
     long @id, 
     long @accountId, 
@@ -13325,7 +13455,11 @@ public record MessageRow (
     /// <summary>
     /// Geht an eine der eigenen Adressen des Kontos (Reiter „An mich“). Ohne Auswahl im Konto immer wahr.
     /// </summary>
-    bool @toMe
+    bool @toMe, 
+    /// <summary>
+    /// Wo die Mail liegt, z. B. „Gesendet · Klug“. Nur bei der Suche „Überall“ gefüllt, sonst leer.
+    /// </summary>
+    string @place = ""
 ) {
 }
 
@@ -13358,7 +13492,8 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             @handler: FfiConverterString.INSTANCE.Read(stream),
             @handledByMe: FfiConverterBoolean.INSTANCE.Read(stream),
             @chips: FfiConverterSequenceString.INSTANCE.Read(stream),
-            @toMe: FfiConverterBoolean.INSTANCE.Read(stream)
+            @toMe: FfiConverterBoolean.INSTANCE.Read(stream),
+            @place: FfiConverterString.INSTANCE.Read(stream)
         );
     }
 
@@ -13388,7 +13523,8 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             + FfiConverterString.INSTANCE.AllocationSize(value.@handler)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@handledByMe)
             + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@chips)
-            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@toMe);
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@toMe)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@place);
     }
 
     public override void Write(MessageRow value, BigEndianStream stream) {
@@ -13417,6 +13553,7 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             FfiConverterBoolean.INSTANCE.Write(value.@handledByMe, stream);
             FfiConverterSequenceString.INSTANCE.Write(value.@chips, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@toMe, stream);
+            FfiConverterString.INSTANCE.Write(value.@place, stream);
     }
 }
 
@@ -17015,6 +17152,48 @@ class FfiConverterSequenceTypeAiChatTurn: FfiConverterRustBuffer<List<AiChatTurn
 
 
 
+class FfiConverterSequenceTypeAiSearchHit: FfiConverterRustBuffer<List<AiSearchHit>> {
+    public static FfiConverterSequenceTypeAiSearchHit INSTANCE = new FfiConverterSequenceTypeAiSearchHit();
+
+    public override List<AiSearchHit> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<AiSearchHit>(length);
+        var readFn = FfiConverterTypeAiSearchHit.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<AiSearchHit> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeAiSearchHit.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<AiSearchHit> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeAiSearchHit.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
 class FfiConverterSequenceTypeAttachment: FfiConverterRustBuffer<List<Attachment>> {
     public static FfiConverterSequenceTypeAttachment INSTANCE = new FfiConverterSequenceTypeAttachment();
 
@@ -18819,6 +18998,18 @@ class FfiConverterSequenceTypeWidgetEvent: FfiConverterRustBuffer<List<WidgetEve
 }
 #pragma warning restore 8625
 public static class Mail42CoreMethods {
+    /// <summary>
+    /// Wohin „Fehler melden“ geht: beim Bauen aus dem Repo-Geheimnis MAIL42_BUG_ADDRESS eingesetzt
+    /// (die Adresse steht nicht im öffentlichen Code). Leer, wenn keine hinterlegt ist.
+    /// </summary>
+    public static string BugReportAddress() {
+        return FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_func_bug_report_address( ref _status)
+));
+    }
+
+
     /// <summary>
     /// Versionsnummer des Kerns, z. B. für den „Über Mail42“-Dialog.
     /// </summary>

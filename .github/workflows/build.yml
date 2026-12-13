@@ -85,6 +85,7 @@ jobs:
           MAIL42_GOOGLE_CLIENT_ID: ${{ secrets.MAIL42_GOOGLE_CLIENT_ID }}
           MAIL42_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIL42_GOOGLE_CLIENT_SECRET }}
           MAIL42_MICROSOFT_CLIENT_ID: ${{ secrets.MAIL42_MICROSOFT_CLIENT_ID }}
+          MAIL42_BUG_ADDRESS: ${{ secrets.MAIL42_BUG_ADDRESS }}
         run: cargo build -p mail42-core --release
       - name: Tests des Kerns unter Windows
         run: cargo test -p mail42-core

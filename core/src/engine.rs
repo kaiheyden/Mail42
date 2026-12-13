@@ -146,7 +146,7 @@ impl MailEngine {
         self.store.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    fn row(&self, m: &MsgRow, palette: &[String], now: chrono::DateTime<Local>) -> MessageRow {
+    pub(crate) fn row(&self, m: &MsgRow, palette: &[String], now: chrono::DateTime<Local>) -> MessageRow {
         // Wie im Leitstand steht dort immer ein Name, nie eine nackte Adresse.
         let sender = if m.from_name.trim().is_empty()
             || m.from_name.contains('@')
@@ -199,6 +199,7 @@ impl MailEngine {
             handled_by_me: false,
             chips: vec![],
             to_me: true,
+            place: String::new(),
         }
     }
 }
@@ -1421,6 +1422,7 @@ impl MailEngine {
             "unread" => s.list(&MessageFilter::Unread, search, LIST_LIMIT)?,
             "flagged" => s.list(&MessageFilter::Flagged, search, LIST_LIMIT)?,
             "everything" => s.list(&MessageFilter::Everything, search, LIST_LIMIT)?,
+            "everything-trash" => s.list(&MessageFilter::EverythingWithTrash, search, LIST_LIMIT)?,
             "smart:important" => ids_filtered(&s, home::important(&s)?, search)?,
             "smart:reply" => ids_filtered(&s, home::needs_reply(&s)?, search)?,
             "smart:waiting" => ids_filtered(&s, home::awaiting(&s)?, search)?,
@@ -1477,6 +1479,17 @@ impl MailEngine {
                 row
             })
             .collect();
+        // Suche „Überall“: bei jedem Treffer steht klein, wo er liegt (Ordner, bei mehreren Konten auch das Konto).
+        if mailbox_key.starts_with("everything") {
+            let places = place_labels(&s);
+            let folder_of: std::collections::HashMap<i64, i64> =
+                rows.iter().map(|m| (m.id, m.folder_id)).collect();
+            for row in &mut out {
+                if let Some(p) = folder_of.get(&row.id).and_then(|f| places.get(f)) {
+                    row.place = p.clone();
+                }
+            }
+        }
         // Mit KI-Sortierung steht im Eingang oben, was dich braucht. Sonst nach Datum. Kai 12.12.2026: Der
         // Fokus-Posteingang (Fokus/Sonstige, „Wichtig“ oben) geht vor; mit eingeschalteter KI verschwanden
         // auf Android sonst die Reiter. „Braucht dich“ zählt dort ohnehin zu „Wichtig“.
@@ -6473,6 +6486,20 @@ fn attachment_kind(name: &str, mime_type: &str) -> &'static str {
     } else {
         "other"
     }
+}
+
+/// Ordner-ID → „Gesendet“ bzw. „Gesendet · Klug“, wenn es mehrere Konten gibt.
+pub(crate) fn place_labels(s: &Store) -> std::collections::HashMap<i64, String> {
+    let mut out = std::collections::HashMap::new();
+    let accounts = s.accounts().unwrap_or_default();
+    let several = accounts.len() > 1;
+    for a in &accounts {
+        for f in s.folders(a.id).unwrap_or_default() {
+            let label = if several { format!("{} · {}", f.name, a.name) } else { f.name.clone() };
+            out.insert(f.id, label);
+        }
+    }
+    out
 }
 
 fn ids_filtered(s: &Store, rows: Vec<MsgRow>, search: Option<&str>) -> Result<Vec<MsgRow>> {

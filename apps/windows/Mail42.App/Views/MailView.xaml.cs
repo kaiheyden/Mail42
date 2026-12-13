@@ -104,13 +104,14 @@ public sealed partial class MailView : UserControl
         // Steht im Suchfeld der Liste noch etwas, gilt es weiter (z. B. nach einem Abgleich).
         if (_search == null && ListSearch.Text.Trim().Length > 0) _search = ListSearch.Text.Trim();
         if (_search == null) ClearSearchFilters();
-        SearchFilters.Visibility = Ui.Visible(_search != null);
+        SearchFilters.Visibility = SearchScope.Visibility = Ui.Visible(_search != null);
         UpdateSearchFilters();
         // In den Treffern der Suche über alle Konten gibt es kein zweites Suchfeld.
         ListSearch.Visibility = Ui.Visible(key != "everything");
         var title = await AppCore.Run(e => e.MailboxTitle(key));
         MailboxTitle.Text = title;
-        ListSearch.PlaceholderText = string.IsNullOrWhiteSpace(title) ? "In diesem Ordner suchen" : $"In {title} suchen";
+        _title = title;
+        UpdateSearchPlaceholder();
         // Anderes Postfach: Auswahl nicht mitnehmen und die Liste auf jeden Fall neu aufbauen.
         await RefreshAsync(selectMessage, replaceSelection: other, rebuild: other);
     }
@@ -141,7 +142,7 @@ public sealed partial class MailView : UserControl
         var text = ListSearch.Text.Trim();
         _search = text.Length == 0 ? null : text;
         if (_search == null) ClearSearchFilters();
-        SearchFilters.Visibility = Ui.Visible(_search != null);
+        SearchFilters.Visibility = SearchScope.Visibility = Ui.Visible(_search != null);
         UpdateSearchFilters();
         await RefreshAsync(replaceSelection: true, rebuild: true);
         if (_search != null) _ = SearchServerLaterAsync(_search);
@@ -198,8 +199,8 @@ public sealed partial class MailView : UserControl
     public async Task RefreshAsync(long selectMessage = 0, bool replaceSelection = false, bool rebuild = false)
     {
         var version = ++_loadVersion;
-        var key = _key;
         var search = SearchWithFilters();
+        var key = SearchKey(search);
         try
         {
             var rows = await AppCore.Run(e => e.Messages(key, search));
@@ -683,6 +684,64 @@ public sealed partial class MailView : UserControl
         _searchAccount = 0;
     }
 
+    // ---------- Suche „Hier · Überall“ und Mit KI suchen (Kai 13.12.2026) ----------
+
+    private bool _searchEverywhere = true;
+    private bool _searchTrash;
+
+    /// <summary>Welche Liste die Suche durchsucht: der Ordner („Hier“) oder alle Ordner aller Konten.</summary>
+    private string SearchKey(string? search)
+    {
+        if (search == null) return _key;
+        var everywhere = _key == "everything" || _searchEverywhere;
+        if (!everywhere) return _key;
+        return _searchTrash ? "everything-trash" : "everything";
+    }
+
+    private string _title = string.Empty;
+
+    private void UpdateSearchPlaceholder() =>
+        ListSearch.PlaceholderText = _searchEverywhere ? "Überall suchen"
+            : string.IsNullOrWhiteSpace(_title) ? "In diesem Ordner suchen" : $"In {_title} suchen";
+
+    private async Task ScopeChangedAsync()
+    {
+        UpdateSearchPlaceholder();
+        UpdateSearchFilters();
+        await RefreshAsync(replaceSelection: true, rebuild: true);
+    }
+
+    private async void ScopeHere_Click(object sender, RoutedEventArgs e)
+    {
+        _searchEverywhere = false;
+        _searchTrash = false;
+        await ScopeChangedAsync();
+    }
+
+    private async void ScopeEverywhere_Click(object sender, RoutedEventArgs e)
+    {
+        _searchEverywhere = true;
+        await ScopeChangedAsync();
+    }
+
+    private async void ScopeTrash_Click(object sender, RoutedEventArgs e)
+    {
+        _searchTrash = !_searchTrash;
+        if (_searchTrash) _searchEverywhere = true;
+        await ScopeChangedAsync();
+    }
+
+    private async void AiSearch_Click(object sender, RoutedEventArgs e)
+    {
+        if (_search is not { Length: >= 3 } question)
+        {
+            App.Window?.ShowMessage("Bitte erst ein paar Worte ins Suchfeld schreiben.");
+            return;
+        }
+        var row = await AiSearchDialog.ShowAsync(XamlRoot, ActualTheme, question, _searchTrash);
+        if (row != null) MessageWindow.Show(this, new MessageItem(row, ActualTheme == ElementTheme.Dark));
+    }
+
     private void UpdateSearchFilters()
     {
         var colors = ThemeService.For(ActualTheme).colors;
@@ -694,6 +753,11 @@ public sealed partial class MailView : UserControl
             chip.Foreground = Ui.Brush(active ? colors.textPrimary : colors.textSecondary);
             chip.FontWeight = Ui.Weight(active);
         }
+        var everywhere = _key == "everything" || _searchEverywhere;
+        ScopeHere.Visibility = Ui.Visible(_key != "everything");
+        Paint(ScopeHere, !everywhere, "Hier");
+        Paint(ScopeEverywhere, everywhere, "Überall");
+        Paint(ScopeTrash, _searchTrash, _searchTrash ? "Mit Papierkorb ✓" : "Mit Papierkorb");
         Paint(FilterAttachment, _withAttachment, "Mit Anhang");
         Paint(FilterPeriod, _period.Length > 0, _period.Length > 0 ? _periodTitle : "Zeitraum");
         Paint(FilterSender, _searchSender.Length > 0, _searchSender.Length > 0 ? _searchSender : "Absender");

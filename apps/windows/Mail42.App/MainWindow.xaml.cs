@@ -2451,8 +2451,9 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Käfer auf der Startseite: Mail an die Entwicklung mit Version und Windows, Platz für die Beschreibung.
-    /// Die Adresse merkt sich Mail42 auf diesem Gerät (UiState bug_address), sie steht nicht im öffentlichen Code.
+    /// „Fehler melden“ (Kai 13.12.2026): nur ein Feld für die Beschreibung, die Mail geht direkt raus. Die Adresse
+    /// ist beim Bauen aus einem Repo-Geheimnis eingesetzt (nicht im öffentlichen Code); nur ohne sie (eigener Bau)
+    /// fragt Mail42 zusätzlich nach einer Adresse und merkt sie sich auf diesem Gerät (UiState bug_address).
     /// </summary>
     public async Task ReportBugAsync()
     {
@@ -2464,37 +2465,53 @@ public sealed partial class MainWindow : Window
                 ShowMessage("Richte zuerst ein Konto ein.");
                 return;
             }
-            var address = (await AppCore.Run(e => e.UiState("bug_address"))).Trim();
+            var builtIn = Mail42CoreMethods.BugReportAddress().Trim();
+            var saved = builtIn.Length > 0 ? builtIn : (await AppCore.Run(e => e.UiState("bug_address"))).Trim();
+            var text = new TextBox
+            {
+                PlaceholderText = "Fehler beschreiben …",
+                AcceptsReturn = true,
+                TextWrapping = TextWrapping.Wrap,
+                MinHeight = 120,
+                MaxHeight = 260,
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(text, "BugText");
+            var box = new TextBox { Header = "Senden an", PlaceholderText = "name@firma.de", Text = saved };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(box, "BugAddress");
+            var panel = new StackPanel { Spacing = 12, Width = 420 };
+            panel.Children.Add(new TextBlock { Text = "Was ist passiert? Version und Windows schickt Mail42 automatisch mit.", TextWrapping = TextWrapping.Wrap, Opacity = 0.75 });
+            panel.Children.Add(text);
+            if (builtIn.Length == 0) panel.Children.Add(box);
+            var dialog = new ContentDialog
+            {
+                Title = "Fehler melden",
+                Content = panel,
+                PrimaryButtonText = "Senden",
+                CloseButtonText = "Abbrechen",
+                DefaultButton = ContentDialogButton.Primary,
+                IsPrimaryButtonEnabled = false,
+                XamlRoot = Content.XamlRoot,
+                RequestedTheme = ((FrameworkElement)Content).ActualTheme,
+            };
+            text.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = text.Text.Trim().Length > 0;
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            var address = builtIn.Length > 0 ? builtIn : box.Text.Trim();
             if (!address.Contains('@'))
             {
-                var box = new TextBox { PlaceholderText = "name@firma.de", Text = address };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(box, "BugAddress");
-                var panel = new StackPanel { Spacing = 12, Width = 380 };
-                panel.Children.Add(new TextBlock { Text = "An welche Adresse sollen Fehlerberichte gehen? Mail42 merkt sie sich auf diesem Gerät.", TextWrapping = TextWrapping.Wrap, Opacity = 0.75 });
-                panel.Children.Add(box);
-                var dialog = new ContentDialog
-                {
-                    Title = "Fehler melden",
-                    Content = panel,
-                    PrimaryButtonText = "Weiter",
-                    CloseButtonText = "Abbrechen",
-                    DefaultButton = ContentDialogButton.Primary,
-                    XamlRoot = Content.XamlRoot,
-                    RequestedTheme = ((FrameworkElement)Content).ActualTheme,
-                };
-                if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-                address = box.Text.Trim();
-                if (!address.Contains('@'))
-                {
-                    ShowMessage("Das ist keine Mail-Adresse.");
-                    return;
-                }
-                await AppCore.Run(e => e.SetUiState("bug_address", address));
+                ShowMessage("Bitte eine Adresse eintragen.");
+                return;
             }
-            var draft = await AppCore.Run(e => e.NewDraft(0));
+            if (builtIn.Length == 0) await AppCore.Run(e => e.SetUiState("bug_address", address));
+            var description = text.Text.Replace("\r\n", "\n").Replace("\r", "\n").Trim();
+            var first = description.Split('\n')[0];
+            if (first.Length > 60) first = first[..60];
             var info = $"Mail42 {UpdateService.CurrentVersion} · Windows {Environment.OSVersion.Version}";
-            var text = "Was ist passiert?\n\n\nWas hast du davor gemacht?\n\n\n---\n" + info + "\n";
-            OpenCompose(draft with { to = address, subject = "Mail42 Fehler: ", body = text + draft.body }, accounts);
+            await AppCore.Run(e =>
+            {
+                var draft = e.NewDraft(0);
+                return e.Send(draft with { to = address, subject = "Mail42 Fehler: " + first, body = description + "\n\n---\n" + info + "\n" });
+            });
+            ShowMessage("Danke, der Fehlerbericht ist raus");
         }
         catch (Exception ex)
         {

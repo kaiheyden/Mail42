@@ -186,12 +186,13 @@ fun MailListScreen(model: AppModel, fixedSidebar: Boolean = false) {
             androidx.compose.runtime.CompositionLocalProvider(LocalPalette provides oled) {
             ModalDrawerSheet(drawerContainerColor = Color.Black, drawerContentColor = oled.text, modifier = Modifier.width(300.dp)) {
                 Sidebar(model, open = drawer.targetValue == DrawerValue.Open) { key ->
-                    scope.launch { drawer.close() }
                     when (key) {
-                        "home" -> model.goHome()
-                        "settings" -> model.go(Screen.Settings)
-                        "calendar" -> model.go(Screen.Calendar)
-                        else -> model.openMailbox(key)
+                        // Kai 13.12.2026: erst schließt die Leiste, dann gleitet die neue Seite weich herein.
+                        "home" -> scope.launch { drawer.close(); model.goHome() }
+                        "settings" -> scope.launch { drawer.close(); model.go(Screen.Settings) }
+                        "calendar" -> scope.launch { drawer.close(); model.go(Screen.Calendar) }
+                        "outbox", "contacts", "attachments" -> scope.launch { drawer.close(); model.openMailbox(key) }
+                        else -> { scope.launch { drawer.close() }; model.openMailbox(key) }
                     }
                 }
             }

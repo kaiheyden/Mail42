@@ -392,6 +392,8 @@ class AppModel : ViewModel() {
                 if (view == "message" && first != null) stack.add(Screen.Reader(first.id))
                 if (view == "compose") newMail()
             }
+            // Bildschirmfoto: Empfänger als Namens-Chips, die Formatierungsleiste unten.
+            "schreiben-an" -> { stack.add(Screen.Mail); newMail("Anna Schmidt <anna@example.com>, Markus Becker <m.becker@example.com>, info@example.com, ") }
             "postausgang" -> { stack.add(Screen.Mail); stack.add(Screen.Outbox) }
             "ki-mails" -> {
                 // Bildschirmfoto/Fehlersuche: KI an, Startseite, dann wie Kai zu den Mails.

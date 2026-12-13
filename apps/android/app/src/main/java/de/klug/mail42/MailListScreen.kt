@@ -2,6 +2,8 @@
 
 package de.klug.mail42
 
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.luminance
@@ -956,7 +958,7 @@ private fun LidIcon(kind: String, open: Float, color: Color) {
                 drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(6f * u, 8f * u); lineTo(7f * u, 20f * u); lineTo(17f * u, 20f * u); lineTo(18f * u, 8f * u) }, color, style = st)
                 drawLine(color, o(10f, 11f), o(10f, 17f), st.width, androidx.compose.ui.graphics.StrokeCap.Round)
                 drawLine(color, o(14f, 11f), o(14f, 17f), st.width, androidx.compose.ui.graphics.StrokeCap.Round)
-                androidx.compose.ui.graphics.drawscope.rotate(-38f * open, pivot = o(4f, 6.5f)) {
+                rotate(-38f * open, pivot = o(4f, 6.5f)) {
                     drawLine(color, o(4f, 6.5f), o(20f, 6.5f), st.width, androidx.compose.ui.graphics.StrokeCap.Round)
                     drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(9.5f * u, 6.5f * u); lineTo(9.5f * u, 4f * u); lineTo(14.5f * u, 4f * u); lineTo(14.5f * u, 6.5f * u) }, color, style = st)
                 }
@@ -964,8 +966,8 @@ private fun LidIcon(kind: String, open: Float, color: Color) {
             "archive" -> {
                 drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(5f * u, 10f * u); lineTo(5f * u, 20f * u); lineTo(19f * u, 20f * u); lineTo(19f * u, 10f * u) }, color, style = st)
                 drawLine(color, o(10f, 14f), o(14f, 14f), st.width, androidx.compose.ui.graphics.StrokeCap.Round)
-                androidx.compose.ui.graphics.drawscope.translate(top = -3.5f * u * open) {
-                    androidx.compose.ui.graphics.drawscope.rotate(-14f * open, pivot = o(3f, 9f)) {
+                translate(top = -3.5f * u * open) {
+                    rotate(-14f * open, pivot = o(3f, 9f)) {
                         drawRoundRect(color, o(3f, 4.5f), Size(18f * u, 5f * u), CornerRadius(1.2f * u), style = st)
                     }
                 }

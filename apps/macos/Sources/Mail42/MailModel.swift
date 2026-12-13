@@ -116,6 +116,8 @@ final class MailListModel: ObservableObject {
     private(set) var items: [MailRow] = []
     /// Reihenfolge der sichtbaren Mails (für das weiche Nachrücken der Liste).
     var itemIds: [Int64] { items.map(\.id) }
+    /// Weiches Aufrücken der Liste, wenn Mails verschwinden (Löschen, Archivieren, Verschieben).
+    static let closeUp = Animation.spring(response: 0.42, dampingFraction: 0.92)
     private var search: String?
     var searching: Bool { search != nil }
     /// Suchfeld über der Liste: sucht nur in diesem Ordner.
@@ -954,9 +956,22 @@ final class MailListModel: ObservableObject {
     private func relocate(_ rows: [MailRow], _ work: @escaping (MailEngine) throws -> MoveOutcome) async throws {
         let gone = Set(rows.map(\.id))
         let next = stayAfter(gone)
-        let outcome = try await AppCore.run(work)
+        // Kai, 13.12.2026: Beim Löschen ruckelte das Aufrücken. Die Zeilen gehen jetzt sofort und weich aus der
+        // Liste (eine Feder-Animation, die übrigen rücken sanft nach), der Kern arbeitet danach.
+        withAnimation(animationsEnabled ? MailListModel.closeUp : nil) {
+            all.removeAll { gone.contains($0.id) }
+            showItems(keep: next == 0 ? [] : [next])
+        }
+        let outcome: MoveOutcome
+        do {
+            outcome = try await AppCore.run(work)
+        } catch {
+            await refresh(rebuild: true)
+            throw error
+        }
         if outcome.ids.isEmpty {
             AppModel.shared.showMessage(outcome.message)
+            await refresh(rebuild: true)
             return
         }
         await refresh(select: next, replaceSelection: true)

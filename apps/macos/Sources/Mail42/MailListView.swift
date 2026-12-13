@@ -295,7 +295,8 @@ struct MailListView: View {
                                         MailRowView(row: row, model: model, palette: p)
                                             .modifier(RowDust(active: model.dissolving.contains(row.id), seed: row.id, color: p.textSecondary))
                                             .id(row.id)
-                                            .transition(.opacity)
+                                            .transition(.asymmetric(insertion: .opacity,
+                                                                    removal: .opacity.combined(with: .scale(scale: 0.98, anchor: .top))))
                                     }
                                 }
                             }
@@ -303,7 +304,7 @@ struct MailListView: View {
                         .padding(EdgeInsets(top: 0, leading: 8, bottom: 12, trailing: 8))
                         // Weich nachrücken: Wird eine Mail gelöscht oder archiviert, blendet sie aus und
                         // die Zeilen darunter gleiten sanft (ohne Federn) nach oben.
-                        .animation(animationsEnabled ? .easeOut(duration: 0.3) : nil, value: model.itemIds)
+                        .animation(animationsEnabled ? MailListModel.closeUp : nil, value: model.itemIds)
                     }
                     .onChange(of: model.scrollTarget) { target in
                         guard let target else { return }

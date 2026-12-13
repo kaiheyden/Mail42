@@ -119,6 +119,8 @@ struct RootView: View {
         .onChange(of: dark) { d in model.readerDark = d }
         .onChange(of: lightStatusBar(p)) { RootHost.light = $0 }
         .onAppear { RootHost.light = lightStatusBar(p) }
+        // „Animationen aus“: jede Änderung sofort, ohne Bewegung (auch bei „Bewegung reduzieren“).
+        .transaction { t in if model.animationsOff || UIAccessibility.isReduceMotionEnabled { t.animation = nil } }
     }
 
     @ViewBuilder

@@ -14,6 +14,7 @@ struct MailListView: View {
     @State private var sucking: Int?
     @State private var ghosts = 0
     @State private var ghostsGone = false
+    @State private var crumple = false
     @FocusState private var searchFocus: Bool
 
     var body: some View {
@@ -60,7 +61,8 @@ struct MailListView: View {
             if let ids = moving {
                 MoveSheet(ids: ids) { key in
                     moving = nil
-                    model.move(ids, to: key)
+                    // Briefe fliegen in den Ordner, sobald das Blatt zu ist (nur im Panik-Modus).
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { suck(into: 1) { model.move(ids, to: key) } }
                 }
                 .environment(\.palette, p)
             }
@@ -69,6 +71,10 @@ struct MailListView: View {
             if let ids = team { TeamSheet(ids: ids) { team = nil }.environment(\.palette, p) }
         }
         .swipeBack { model.back() }
+        .sheet(isPresented: $model.showTomorrow, onDismiss: { model.tomorrowSeen() }) {
+            TomorrowSheet(events: model.tomorrowEvents).environment(\.palette, p)
+        }
+        .onAppear { model.loadTomorrow() }
     }
 
     // ---------- Kopf ----------
@@ -92,6 +98,16 @@ struct MailListView: View {
             }
             .buttonStyle(FullTap())
             .accessibilityLabel("Konto wählen")
+            if !model.tomorrowEvents.isEmpty {
+                // Kai 13.12.2026: morgen stehen Termine an, leise Zeile links vom pulsierenden Funken.
+                Button { model.showTomorrow = true } label: {
+                    Text(model.tomorrowEvents.count == 1 ? "Morgen 1 Termin" : "Morgen \(model.tomorrowEvents.count) Termine")
+                        .font(Fonts.ui(13, .medium)).foregroundColor(Color(hex: "#FFB27A")).lineLimit(1)
+                        .padding(.horizontal, 6).frame(height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(FullTap())
+                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            }
             // Funke (wie Android/Mac, Kai 12.12.2026): immer da, grau bei KI aus, orange bei KI an.
             Menu {
                 if model.aiReady {
@@ -109,7 +125,9 @@ struct MailListView: View {
                     Button { model.go(.settings) } label: { Label("KI einrichten …", systemImage: "gearshape") }
                 }
             } label: {
-                BigThoughtMark(size: 24, spin: model.playful && model.aiReady, follow: true, off: !model.aiReady)
+                BigThoughtMark(size: 24, spin: model.playful && model.aiReady, follow: true,
+                               off: !model.aiReady && model.tomorrowEvents.isEmpty)
+                    .background(TomorrowGlow(active: !model.tomorrowEvents.isEmpty))
                     .frame(width: 40, height: 44).contentShape(Rectangle())
             }
             .accessibilityLabel("KI")
@@ -191,8 +209,11 @@ struct MailListView: View {
             .environment(\.colorScheme, .dark)
         }
         .padding(.horizontal, 6)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(p.dark ? Color(hex: "#1C1C1F") : Color.white)
-            .shadow(color: .black.opacity(p.dark ? 0.4 : 0.12), radius: 14, y: 4))
+        // Kai 13.12.2026: muss sich klar abheben, hell wie dunkel.
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(p.dark ? Color(hex: "#2C2C31") : Color.white)
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(p.dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08), lineWidth: 1))
+            .shadow(color: .black.opacity(p.dark ? 0.7 : 0.22), radius: 18, y: 6))
         .padding(.horizontal, 14).padding(.bottom, 8)
     }
 
@@ -210,32 +231,62 @@ struct MailListView: View {
         .accessibilityLabel(label)
     }
 
-    /// Saug-Animation (nicht im Seriös-Modus): die Mails schrumpfen in den Knopf, der kurz aufgeht.
+    /// Animation (nur im Panik-Modus, Kai 13.12.2026): beim Löschen werden die Mails zerknüllt und wandern in
+    /// den Papierkorb, beim Einsortieren fliegen kleine Briefe in den Ordner. Der Knopf geht kurz auf.
     private func suck(into slot: Int, then run: @escaping () -> Void) {
         guard playful && animationsEnabled else { run(); return }
-        let n = min(model.selection.count, 5)
-        ghosts = n
+        ghosts = min(model.selection.count, 5)
         sucking = slot
+        crumple = false
         ghostsGone = false
-        withAnimation(.easeIn(duration: 0.38)) { ghostsGone = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+        let crush = slot == 3
+        withAnimation(.easeInOut(duration: crush ? 0.35 : 0.2)) { crumple = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (crush ? 0.38 : 0.22)) {
+            withAnimation(.easeIn(duration: 0.55)) { ghostsGone = true }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (crush ? 0.98 : 0.82)) {
             ghosts = 0
             run()
             withAnimation(Motion.spec) { sucking = nil }
         }
     }
 
-    /// Kleine Karten, die vom Listenbereich in den Knopf fliegen.
+    /// Mails als zerknüllte Kugeln (Löschen) oder kleine Briefe (Archiv/Verschieben) auf dem Weg in den Knopf.
     private func ghostLayer(size: CGSize) -> some View {
-        let target = CGPoint(x: 20 + (size.width - 40) * (CGFloat(sucking ?? 0) + 0.5) / 5, y: size.height - 40)
+        let slot = sucking ?? 0
+        let target = CGPoint(x: 20 + (size.width - 40) * (CGFloat(slot) + 0.5) / 5, y: size.height - 44)
+        let crush = slot == 3
         return ZStack {
             ForEach(0..<ghosts, id: \.self) { i in
-                RoundedRectangle(cornerRadius: 10).fill(p.text.opacity(0.10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(p.separator, lineWidth: 1))
-                    .frame(width: size.width - 48, height: 58)
-                    .scaleEffect(ghostsGone ? 0.05 : 1)
-                    .opacity(ghostsGone ? 0.2 : 0.9)
-                    .position(ghostsGone ? target : CGPoint(x: size.width / 2, y: size.height * 0.35 + CGFloat(i) * 66))
+                let start = CGPoint(x: size.width / 2 + CGFloat(i % 2 == 0 ? -1 : 1) * CGFloat(i) * 14,
+                                    y: size.height * 0.32 + CGFloat(i) * 62)
+                Group {
+                    if crumple && crush {
+                        // Zerknülltes Papier: unregelmäßige Kugel mit Falten.
+                        ZStack {
+                            Circle().fill(p.dark ? Color(hex: "#D8D8DC") : Color(hex: "#F2F2F4"))
+                            ForEach(0..<4, id: \.self) { k in
+                                Capsule().fill(Color.black.opacity(0.12)).frame(width: 18, height: 1.5)
+                                    .rotationEffect(.degrees(Double(k) * 47 + Double(i) * 13))
+                                    .offset(x: CGFloat(k - 2) * 3, y: CGFloat(k % 2 == 0 ? -3 : 4))
+                            }
+                        }
+                        .frame(width: 34, height: 30)
+                        .shadow(color: .black.opacity(0.2), radius: 3, y: 2)
+                    } else if crumple {
+                        Image(systemName: "envelope.fill").font(.system(size: 26))
+                            .foregroundColor(p.dark ? Color(hex: "#E8E8EC") : Color.white)
+                            .shadow(color: .black.opacity(0.25), radius: 3, y: 2)
+                    } else {
+                        RoundedRectangle(cornerRadius: 10).fill(p.list)
+                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(p.separator, lineWidth: 1))
+                            .frame(width: size.width - 48, height: 58)
+                    }
+                }
+                .rotationEffect(.degrees(ghostsGone ? Double(crush ? 220 : 25) * (i % 2 == 0 ? 1 : -1) : 0))
+                .scaleEffect(ghostsGone ? 0.25 : 1)
+                .opacity(ghostsGone ? 0 : 1)
+                .position(ghostsGone ? target : start)
             }
         }
         .allowsHitTesting(false)
@@ -530,7 +581,14 @@ struct MailListView: View {
                                 tab("Sonstige (\(other))", on: plain && model.filter == .other) { model.chip = nil; model.filter = .other }
                             }
                         }
-                        if let chosen {
+                        // Kai 13.12.2026: fixierte Filter stehen als feste Reiter da (Antippen an/aus).
+                        ForEach(all.indices, id: \.self) { i in
+                            if all[i].visible {
+                                let c = all[i]
+                                tab(c.name, on: model.chip == c.id) { model.chip = model.chip == c.id ? nil : c.id }
+                            }
+                        }
+                        if let chosen, !chosen.visible {
                             tab("\(chosen.name)  ×", on: true) { model.chip = nil }
                         }
                         // Filter aus dem Sortierknopf (Kai 12.12.2026): eigener Reiter mit ×, ein Tipp nimmt ihn weg.
@@ -545,6 +603,14 @@ struct MailListView: View {
                             let c = all[i]
                             Button { withAnimation(Motion.spec) { model.chip = model.chip == c.id ? nil : c.id } } label: {
                                 if model.chip == c.id { Label(c.name, systemImage: "checkmark") } else { Text(c.name) }
+                            }
+                        }
+                    }
+                    Section("Als Reiter fixieren") {
+                        ForEach(all.indices, id: \.self) { i in
+                            let c = all[i]
+                            Button { withAnimation(Motion.spec) { model.setChipVisible(c.id, !c.visible) } } label: {
+                                if c.visible { Label(c.name, systemImage: "pin.fill") } else { Label(c.name, systemImage: "pin") }
                             }
                         }
                     }
@@ -711,6 +777,12 @@ private struct FolderDrawer: View {
                         }
                     }
                     .frame(height: 50).padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    // Kai 13.12.2026: dasselbe Zeichen oben links klappt die Leiste auch wieder zu.
+                    .onTapGesture { close() }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityLabel("Ordner schließen")
                     // Kai 13.12.2026: auch das Öffnen der Ordner eines Kontos gleitet weich herein.
                     ZStack(alignment: .topLeading) {
                         if let d = drill {
@@ -1145,3 +1217,63 @@ struct WeekHeader: View {
     }
 }
 
+
+
+/// Orangener Nebel hinter dem Funken, der langsam pulsiert, solange morgen Termine anstehen.
+struct TomorrowGlow: View {
+    let active: Bool
+    @State private var pulse = false
+
+    var body: some View {
+        Circle()
+            .fill(RadialGradient(colors: [Color(hex: "#FF7A1A").opacity(0.75), Color(hex: "#FF7A1A").opacity(0.25), .clear],
+                                 center: .center, startRadius: 2, endRadius: 24))
+            .frame(width: 48, height: 48)
+            .blur(radius: 4)
+            .scaleEffect(pulse ? 1.15 : 0.8)
+            .opacity(active ? (pulse ? 1 : 0.55) : 0)
+            .animation(active && animationsEnabled ? .easeInOut(duration: 1.2).repeatForever(autoreverses: true) : .easeOut(duration: 0.8), value: pulse)
+            .animation(.easeOut(duration: 0.9), value: active)
+            .onAppear { pulse = true }
+            .allowsHitTesting(false)
+    }
+}
+
+/// Kurzer Blick auf die Termine von morgen; beim Schließen gelten sie als gesehen.
+struct TomorrowSheet: View {
+    let events: [CalendarEvent]
+    @Environment(\.palette) private var p
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                T("Morgen", size: 20, weight: .semibold)
+                Spacer()
+                Button("Gesehen") { dismiss() }.font(Fonts.ui(15, .semibold)).foregroundColor(p.brand)
+            }
+            .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 10)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(events, id: \.id) { ev in
+                        HStack(alignment: .top, spacing: 12) {
+                            RoundedRectangle(cornerRadius: 2).fill(Color(hex: ev.color.isEmpty ? "#FF7A1A" : ev.color)).frame(width: 4)
+                            VStack(alignment: .leading, spacing: 2) {
+                                T(ev.allDay ? "Ganztägig" : ev.timeLabel, size: 12.5, color: p.text3)
+                                T(ev.title, size: 16, weight: .medium)
+                                if !ev.location.isEmpty { T(ev.location, size: 13, color: p.text2, lines: 1) }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, 10)
+                        Rectangle().fill(p.separator).frame(height: 0.5)
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+        }
+        .background(p.page.ignoresSafeArea())
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+}

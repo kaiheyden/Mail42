@@ -157,7 +157,7 @@ enum Fonts {
 /// Eine Bewegung für alle Übergänge: gleich lang, gleich weich (Kai, 2026-12-05).
 enum Motion {
     static let duration = 0.3
-    static var spec: Animation { .timingCurve(0.4, 0, 0.2, 1, duration: duration) }
+    static var spec: Animation { .timingCurve(0.4, 0, 0.2, 1, duration: animationsEnabled ? duration : 0) }
 }
 
 /// SF-Symbol für die Ordner-Symbole des Kerns.

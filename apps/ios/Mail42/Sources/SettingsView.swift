@@ -205,6 +205,9 @@ private struct LookSettings: View {
                 Divide()
                 SettingsToggle(title: "Startbild zeigen", note: "Die 42 beim Öffnen der App",
                                isOn: s.showIntro) { on in var n = s; n.showIntro = on; app.saveSettings(n) }
+                Divide()
+                SettingsToggle(title: "Animationen aus (für ältere Geräte)", note: "Alles erscheint sofort, ohne Bewegung",
+                               isOn: app.animationsOff) { app.changeAnimationsOff($0) }
             }
         }
     }

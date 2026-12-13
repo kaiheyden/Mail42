@@ -189,6 +189,44 @@ final class AppModel: ObservableObject {
         return o
     }
 
+    /// „Animationen aus“ (Kai 13.12.2026): für ältere Geräte, alles sofort. Bei „Bewegung reduzieren“ von selbst.
+    @Published private(set) var animationsOff = false { didSet { AnimationSwitch.off = animationsOff } }
+
+    func changeAnimationsOff(_ off: Bool) {
+        animationsOff = off
+        Task { _ = await AppCore.quiet("Animationen") { try $0.setUiState(key: "animations_off", value: off ? "1" : "0") } }
+    }
+
+    /// Termine von morgen (Kai 13.12.2026): beim Betreten der Mailbox pulsiert der Funke orange, daneben leise
+    /// „Morgen N Termine“. Nach dem Ansehen verschwindet beides bis zum nächsten Tag (UiState „tomorrow_seen“).
+    @Published private(set) var tomorrowEvents: [CalendarEvent] = []
+    @Published var showTomorrow = false
+
+    private static func dayKey(_ offset: Int) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: Calendar.current.date(byAdding: .day, value: offset, to: Date()) ?? Date())
+    }
+
+    func loadTomorrow() {
+        let key = Self.dayKey(1)
+        Task {
+            let seen = (await AppCore.quiet("Morgen") { $0.uiState(key: "tomorrow_seen") }) ?? ""
+            guard seen != key else { tomorrowEvents = []; return }
+            let days = (await AppCore.quiet("Termine") { try $0.calendarAgenda(days: 2) }) ?? []
+            let events = days.first { $0.dateKey == key }?.events ?? []
+            withAnimation(Motion.spec) { tomorrowEvents = events }
+        }
+    }
+
+    /// Angesehen: Text und Leuchten lösen sich auf.
+    func tomorrowSeen() {
+        let key = Self.dayKey(1)
+        withAnimation(.easeOut(duration: animationsEnabled ? 0.9 : 0)) { tomorrowEvents = [] }
+        Task { _ = await AppCore.quiet("Morgen") { try $0.setUiState(key: "tomorrow_seen", value: key) } }
+    }
+
     /// Zahl im Reiter „Fokus (N)“.
     var focusCount: Int { allRows.filter { !($0.bulk && !$0.pinned) && !hidden.contains($0.id) }.count }
 
@@ -445,6 +483,7 @@ final class AppModel: ObservableObject {
             swipeRight = e.uiState(key: "swipe_right").isEmpty ? "archive" : e.uiState(key: "swipe_right")
             swipeLeft = e.uiState(key: "swipe_left").isEmpty ? "delete" : e.uiState(key: "swipe_left")
             chips = e.listChips()
+            animationsOff = e.uiState(key: "animations_off") == "1"
             showFocusTab = e.uiState(key: "tab_focus") != "0"
             showOtherTab = e.uiState(key: "tab_other") != "0"
             if !showFocusTab && filter == .focus { filter = .everything }
@@ -640,6 +679,7 @@ final class AppModel: ObservableObject {
     func navigate(_ where: String) { if `where` == "home" { finishIntro() } }
 
     func openMailbox(_ key: String) {
+        loadTomorrow()
         endSelection()
         filter = defaultFilter
         chip = nil

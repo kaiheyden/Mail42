@@ -121,8 +121,13 @@ extension Error {
     }
 }
 
-/// Hat jemand „Bewegung reduzieren“ eingeschaltet? Dann ohne Animationen.
-var animationsEnabled: Bool { !UIAccessibility.isReduceMotionEnabled }
+/// Hat jemand „Bewegung reduzieren“ eingeschaltet oder „Animationen aus“ (Kai 13.12.2026, für ältere
+/// Geräte)? Dann erscheint alles sofort.
+var animationsEnabled: Bool { !UIAccessibility.isReduceMotionEnabled && !AnimationSwitch.off }
+
+enum AnimationSwitch {
+    static var off = false
+}
 
 enum Haptics {
     static func tap() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }

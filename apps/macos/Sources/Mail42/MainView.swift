@@ -95,6 +95,8 @@ struct MainView: View {
         }
         .frame(minWidth: 940, minHeight: 600)
         .ignoresSafeArea(.container, edges: .top)
+        // Animationen aus: jede Bewegung sofort (Kai, 13.12.2026).
+        .transaction { t in if app.animationsOff { t.animation = nil; t.disablesAnimations = true } }
     }
 
     @ViewBuilder

@@ -71,6 +71,8 @@ final class MailListModel: ObservableObject {
     @Published var otherCount = 0
     /// Kai, 13.12.2026: außer „Alle“ ist jeder Reiter abwählbar, auch Fokus und Sonstige (UiState "0" = aus).
     @Published var tabFocus: Bool
+    /// „Zeigen“-Filter, die als feste Reiter angeheftet sind (Kai, 13.12.2026), z. B. ["unread"].
+    @Published var pinnedShows: [String] = []
     @Published var tabOther: Bool
     /// Kai, 12.12.2026: ein Konto hat eigene Adressen gewählt (Familienpostfach), dann gibt es „An mich“.
     @Published var hasMine = false
@@ -237,6 +239,7 @@ final class MailListModel: ObservableObject {
         focus = e.uiState(key: "focus") != "0"
         tabFocus = e.uiState(key: "tab_focus") != "0"
         tabOther = e.uiState(key: "tab_other") != "0"
+        pinnedShows = e.uiState(key: "tabs_pinned").split(separator: ",").map(String.init)
         if let lines = Int(e.uiState(key: "preview_lines")), (0...3).contains(lines) { previewLines = lines } else { previewLines = 1 }
         let standard = e.theme(dark: false).metrics.listWidth
         if let saved = Double(e.uiState(key: "list_width")), saved >= Self.minListWidth { listWidth = saved } else { listWidth = standard }
@@ -679,6 +682,15 @@ final class MailListModel: ObservableObject {
         showItems()
     }
 
+    /// Einen „Zeigen“-Filter als festen Reiter anheften oder lösen.
+    func togglePinShow(_ id: String) {
+        withAnimation(Motion.soft) {
+            if pinnedShows.contains(id) { pinnedShows.removeAll { $0 == id } } else { pinnedShows.append(id) }
+        }
+        let value = pinnedShows.joined(separator: ",")
+        Task { await AppCore.quiet("Reiter") { try $0.setUiState(key: "tabs_pinned", value: value) } }
+    }
+
     /// Reiter Fokus und Sonstige zeigen oder ausblenden.
     func setTabs(focus: Bool, other: Bool) async {
         tabFocus = focus
@@ -860,7 +872,7 @@ final class MailListModel: ObservableObject {
             }
             if action == "move" { await move(selectedRows, to: folder) } else { await run(action) }
             if suck {
-                try? await Task.sleep(nanoseconds: 650_000_000)
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
                 sucking = ""
             }
         }
@@ -1054,7 +1066,8 @@ final class MailListModel: ObservableObject {
         let next = stayAfter(gone)
         // Kai, 13.12.2026: Beim Löschen ruckelte das Aufrücken. Die Zeilen gehen jetzt sofort und weich aus der
         // Liste (eine Feder-Animation, die übrigen rücken sanft nach), der Kern arbeitet danach.
-        withAnimation(animationsEnabled ? MailListModel.closeUp : nil) {
+        // Im Panik-Modus mit der Leiste langsamer, damit man das Knüllen und Einsaugen sieht.
+        withAnimation(animationsEnabled ? (sucking.isEmpty ? MailListModel.closeUp : .easeIn(duration: 0.85)) : nil) {
             all.removeAll { gone.contains($0.id) }
             showItems(keep: next == 0 ? [] : [next])
         }

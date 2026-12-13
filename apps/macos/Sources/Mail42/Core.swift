@@ -135,5 +135,8 @@ enum Shell {
     }
 }
 
-/// Hat der Nutzer in macOS „Bewegung reduzieren“ eingeschaltet? Dann ohne Animationen.
-var animationsEnabled: Bool { !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+/// Animationen aus (Kai, 13.12.2026, Pro › Darstellung „Animationen aus (für ältere Geräte)“), UiState `animations_off`.
+enum AnimationSwitch { static var off = false }
+
+/// Ohne Animationen, wenn sie in Mail42 ausgeschaltet sind oder macOS „Bewegung reduzieren“ an hat.
+var animationsEnabled: Bool { !AnimationSwitch.off && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }

@@ -146,6 +146,8 @@ struct SettingsView: View {
                     if pro {
                     toggle("Firmenlogos der Absender (nur bei echten Absendern, lädt Logos aus dem Netz)",
                            Binding(get: { app.senderLogos }, set: { app.setSenderLogos($0) }), p)
+                    toggle("Animationen aus (für ältere Geräte): alles erscheint sofort, ohne Bewegung",
+                           Binding(get: { app.animationsOff }, set: { app.setAnimationsOff($0) }), p)
                     toggle("Nach dem Start die Startseite zeigen", bind(\.startOnHome), p)
                     toggle("Beim Start das kurze 42-Intro zeigen", bind(\.showIntro), p)
                     field("Bedenkzeit nach „Senden“ (so lange lässt sich das Senden zurücknehmen)", p) {

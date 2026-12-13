@@ -297,8 +297,11 @@ struct MailListView: View {
                                             .id(row.id)
                                             .transition(.asymmetric(insertion: .opacity, removal: model.sucking.isEmpty
                                                 ? .opacity.combined(with: .scale(scale: 0.98, anchor: .top))
-                                                // Panik-Modus: die Mails werden in den Knopf unten gesaugt.
-                                                : .opacity.combined(with: .scale(scale: 0.08, anchor: .bottom)).combined(with: .offset(y: 260))))
+                                                // Panik-Modus (Kai, 13.12.2026): beim Löschen knüllt sich die Mail und
+                                                // fällt in den Papierkorb, beim Einsortieren schrumpft sie zum Brief.
+                                                : model.sucking == "delete"
+                                                    ? .modifier(active: Crumple(t: 1), identity: Crumple(t: 0))
+                                                    : .opacity.combined(with: .scale(scale: 0.08, anchor: .bottom)).combined(with: .offset(y: 260))))
                                     }
                                 }
                             }
@@ -341,6 +344,8 @@ struct MailListView: View {
                     .foregroundColor(p.textSecondary).lineLimit(1)
                 Spacer(minLength: 0)
                 // Oranger Funke mit allen KI-Funktionen, direkt neben „Mails holen“ (Kai, 11.12.2026).
+                // Kai, 13.12.2026: stehen morgen Termine an, pulsiert der Funke im Nebel, daneben „Morgen 2 Termine“.
+                TomorrowHint()
                 AiSparkButton(inList: true)
                 IconButton(icon: "arrow.clockwise", tip: "Neue Mails abrufen (⇧⌘N)", palette: p) {
                     Task { await app.sync(manual: true) }
@@ -399,11 +404,25 @@ struct MailListView: View {
                                         .help("Newsletter und Werbung")
                                 }
                             }
-                            // Aktiver „Zeigen“-Filter aus dem Sortiermenü als eigener Reiter; Klick hebt ihn auf.
-                            if !model.show.isEmpty {
+                            // Angeheftete „Zeigen“-Filter stehen als feste Reiter da (Kai, 13.12.2026).
+                            ForEach(model.pinnedShows, id: \.self) { id in
+                                let title = MailListModel.showTitles.first { $0.id == id }?.title ?? id
+                                tab(title, active: model.show == id, p) { model.setShow(model.show == id ? "" : id) }
+                                    .contextMenu { Button("Reiter lösen") { model.togglePinShow(id) } }
+                            }
+                            // Aktiver, nicht angehefteter „Zeigen“-Filter: × hebt ihn auf, die Nadel heftet ihn an.
+                            if !model.show.isEmpty && !model.pinnedShows.contains(model.show) {
                                 let title = MailListModel.showTitles.first { $0.id == model.show }?.title ?? model.show
-                                tab(title + "  ×", active: true, p) { model.setShow("") }
-                                    .help("Filter aufheben")
+                                HStack(alignment: .top, spacing: 4) {
+                                    tab(title + "  ×", active: true, p) { model.setShow("") }
+                                        .help("Filter aufheben")
+                                    Button { model.togglePinShow(model.show) } label: {
+                                        Image(systemName: "pin").font(.system(size: 11)).foregroundColor(p.textTertiary)
+                                            .frame(width: 22, height: 22).contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help("Als festen Reiter behalten")
+                                }
                             }
                             ForEach(model.chips.filter(\.visible), id: \.id) { c in
                                 tab(c.name, active: model.chip == c.id, p) { model.setChip(model.chip == c.id ? nil : c.id) }
@@ -1136,9 +1155,18 @@ private struct BulkBar: View {
         }
         .padding(.horizontal, 6).padding(.vertical, 6)
         .frame(maxWidth: 460)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(p.dark ? Color(hex: "#1C1C1F") : Color.white))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(p.separator))
-        .shadow(color: .black.opacity(p.dark ? 0.5 : 0.14), radius: 16, y: 6)
+        // Kai, 13.12.2026: Die Leiste muss sich klar abheben, auch im dunklen Grau.
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(p.dark ? Color(hex: "#2E2E33") : Color.white))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .stroke(p.dark ? Color.white.opacity(0.14) : Color.black.opacity(0.10), lineWidth: 1))
+        .shadow(color: .black.opacity(p.dark ? 0.75 : 0.22), radius: 22, y: 8)
+        .overlay(alignment: .top) {
+            // Beim Einsortieren fliegen kleine Briefe in den Knopf.
+            if model.sucking == "move" || model.sucking == "archive" {
+                FlyingLetters(target: model.sucking == "move" ? 0.3 : 0.1, color: p.textSecondary)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 
     private func item(_ icon: String, _ title: String, _ p: Palette, tint: Color? = nil, open: Bool = false,
@@ -1162,5 +1190,124 @@ private struct BulkBar: View {
         .foregroundColor(tint)
         .frame(maxWidth: .infinity).frame(height: 46)
         .contentShape(Rectangle())
+    }
+}
+
+/// Löschen im Panik-Modus: die Zeile knüllt sich zusammen, dreht sich und fällt nach unten in den Papierkorb.
+struct Crumple: ViewModifier {
+    let t: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(x: 1 - 0.9 * t, y: 1 - 0.8 * t, anchor: .bottom)
+            .rotationEffect(.degrees(Double(t) * 32))
+            .blur(radius: t * 1.5)
+            .offset(x: t * 60, y: t * 320)
+            .opacity(Double(1 - t * t))
+    }
+}
+
+/// Kleine Briefe fliegen von oben in einen Knopf der Leiste (`target` = Lage des Knopfs, 0 links bis 1 rechts).
+private struct FlyingLetters: View {
+    let target: CGFloat
+    let color: Color
+    @State private var landed = false
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                ForEach(0..<6, id: \.self) { i in
+                    let startX = geo.size.width * (0.15 + 0.14 * CGFloat(i))
+                    Image(systemName: "envelope.fill").font(.system(size: 13))
+                        .foregroundColor(color)
+                        .position(x: landed ? geo.size.width * target : startX, y: landed ? 24 : -180 - CGFloat(i % 3) * 40)
+                        .scaleEffect(landed ? 0.4 : 1)
+                        .opacity(landed ? 0 : 0.9)
+                        .animation(.easeIn(duration: 0.7).delay(Double(i) * 0.06), value: landed)
+                }
+            }
+        }
+        .frame(height: 50)
+        .onAppear { landed = true }
+    }
+}
+
+/// Hinweis auf morgige Termine (Kai, 13.12.2026, alle Plattformen): leiser Text, daneben ein orange pulsierender
+/// Nebel mit Funken. Ein Klick zeigt die Termine von morgen; danach lösen sich Text und Pulsieren auf (gemerkt je
+/// Tag in UiState `tomorrow_seen`). Geht auch mit ausgeschalteter KI.
+struct TomorrowHint: View {
+    @EnvironmentObject var app: AppModel
+    @State private var day: AgendaDay?
+    @State private var open = false
+
+    var body: some View {
+        let p = app.modePalette
+        ZStack {
+            if let day {
+                Button { open = true } label: {
+                    HStack(spacing: 6) {
+                        Text(day.events.count == 1 ? "Morgen 1 Termin" : "Morgen \(day.events.count) Termine")
+                            .font(Fonts.ui(12.5)).foregroundColor(Color(hex: "#E86F00")).lineLimit(1).fixedSize()
+                        ZStack {
+                            PulseNebula().frame(width: 34, height: 34)
+                            Image(systemName: "sparkle").font(.system(size: 13)).foregroundColor(Color(hex: "#E86F00"))
+                        }
+                        .frame(width: 28, height: 28)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Termine für morgen ansehen")
+                .transition(.asymmetric(insertion: .opacity,
+                                        removal: .opacity.combined(with: .scale(scale: 1.25)).combined(with: .offset(y: -6))))
+                .popover(isPresented: $open, arrowEdge: .bottom) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Morgen").font(Fonts.ui(12, .semibold)).foregroundColor(Color(hex: "#C8C8CD"))
+                            .padding(.horizontal, 6)
+                        ForEach(Array(day.events.enumerated()), id: \.offset) { _, ev in
+                            SidebarWeekRow(event: ev).environmentObject(app)
+                        }
+                    }
+                    .padding(10)
+                    .frame(width: 300)
+                    .darkMenu()
+                }
+            }
+        }
+        .onChange(of: open) { now in
+            // Popover zu: gesehen, Text und Pulsieren lösen sich auf.
+            guard !now, let seen = day?.dateKey else { return }
+            withAnimation(animationsEnabled ? .easeOut(duration: 0.9) : nil) { day = nil }
+            Task { await AppCore.quiet("Morgen-Termine") { try $0.setUiState(key: "tomorrow_seen", value: seen) } }
+        }
+        .task(id: "\(app.calendarVersion)-\(app.accountsVersion)") { await load() }
+        .foregroundColor(p.textPrimary)
+    }
+
+    private func load() async {
+        let days = (try? await AppCore.run { try $0.calendarAgenda(days: 2) }) ?? []
+        guard let tomorrow = days.first(where: { $0.title == "Morgen" }), !tomorrow.events.isEmpty else { day = nil; return }
+        if AppCore.engine.uiState(key: "tomorrow_seen") == tomorrow.dateKey { day = nil; return }
+        withAnimation(Motion.soft) { day = tomorrow }
+    }
+}
+
+/// Orange Nebel, der langsam atmet (hinter dem Funken).
+private struct PulseNebula: View {
+    var body: some View {
+        TimelineView(.animation(paused: !animationsEnabled)) { time in
+            let t = time.date.timeIntervalSinceReferenceDate
+            let breathe = 0.82 + 0.18 * (0.5 + 0.5 * Foundation.sin(t * 2.4))
+            ZStack {
+                Circle().fill(RadialGradient(colors: [Color(hex: "#FF8A2A", alpha: 0.55), Color(hex: "#FF7A1A", alpha: 0)],
+                                             center: .center, startRadius: 0, endRadius: 17))
+                    .scaleEffect(breathe)
+                Circle().fill(RadialGradient(colors: [Color(hex: "#FFC27A", alpha: 0.35), Color(hex: "#FF7A1A", alpha: 0)],
+                                             center: UnitPoint(x: 0.5 + 0.12 * Foundation.cos(t * 0.9), y: 0.5 + 0.12 * Foundation.sin(t * 1.1)),
+                                             startRadius: 0, endRadius: 12))
+                    .scaleEffect(2 - breathe)
+            }
+            .blur(radius: 2)
+        }
     }
 }

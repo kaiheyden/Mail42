@@ -1,4 +1,4 @@
-// Kern-Stand: Android-Zweig bis 73596a8 (Formatierung unten, Empfänger als Namen, weiche Übergänge).
+// Kern-Stand: Android-Zweig bis 23ae3eb (ruhiger Schreibkopf, Diktat mit Big Thought, Markier-Leiste unten, dunkle Menüs, ruhige Reiter).
 import Foundation
 import UIKit
 

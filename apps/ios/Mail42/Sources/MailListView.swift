@@ -11,6 +11,9 @@ struct MailListView: View {
     @State private var moving: [Int64]?
     @State private var team: [Int64]?
     @State private var searching = false
+    @State private var sucking: Int?
+    @State private var ghosts = 0
+    @State private var ghostsGone = false
     @FocusState private var searchFocus: Bool
 
     var body: some View {
@@ -25,19 +28,26 @@ struct MailListView: View {
                     .ignoresSafeArea(edges: .bottom)
             }
             if !model.selecting {
+                // Kai 13.12.2026: „Neue Mail“ nur als runder Stift-Knopf.
                 Button { model.newMail() } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "square.and.pencil").font(.system(size: 16, weight: .semibold))
-                        Text("Neue Mail").font(Fonts.ui(15, .semibold))
-                    }
-                    .foregroundColor(p.onAccent)
-                    .padding(.horizontal, 18).frame(height: 52)
-                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(p.accent))
-                    .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+                    Image(systemName: "pencil").font(.system(size: 22, weight: .medium))
+                        .foregroundColor(.white)
+                        .frame(width: 60, height: 60)
+                        .background(Circle().fill(Color(hex: "#151517")))
+                        .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
                 }
                 .buttonStyle(FullTap())
+                .accessibilityLabel("Neue Mail")
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                .padding(.trailing, 16).padding(.bottom, 8)
+                .padding(.trailing, 18).padding(.bottom, 10)
+                .transition(.opacity.combined(with: .scale(scale: 0.8)))
+            } else {
+                actionBar
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+            if ghosts > 0 {
+                GeometryReader { geo in ghostLayer(size: geo.size) }
             }
             FolderDrawer(open: $drawer)
             AccountSheet(open: $accountSheet)
@@ -103,6 +113,7 @@ struct MailListView: View {
                     .frame(width: 40, height: 44).contentShape(Rectangle())
             }
             .accessibilityLabel("KI")
+            .environment(\.colorScheme, .dark)
             // Kalender direkt links neben dem Haus, gleich groß (wie Android).
             Button { model.openCalendar() } label: {
                 Image(systemName: "calendar").font(.system(size: 19)).foregroundColor(.white.opacity(0.85))
@@ -121,41 +132,113 @@ struct MailListView: View {
         .frame(height: 46)
     }
 
+    /// Markier-Modus (Kai 13.12.2026): oben ruhig nur X, „N markiert“ und „Alle“, die Aktionen unten.
     private var selectionBar: some View {
         let ids = Array(model.selection)
-        let rows = model.rows.filter { model.selection.contains($0.id) }
         let all = !model.rows.isEmpty && model.selection.count == model.rows.count
-        let allPinned = !rows.isEmpty && rows.allSatisfy(\.pinned)
-        let anyUnread = rows.contains(where: \.unread)
-        let anyFlagged = rows.contains(where: \.flagged)
         return HStack(spacing: 2) {
             barButton("xmark", "Auswahl beenden") { model.endSelection() }
-            T(markedText(ids.count, playful: playful), size: 17, weight: .semibold, lines: 1)
+            T(markedText(ids.count, playful: playful), size: 17, weight: .medium, lines: 1)
+            Spacer(minLength: 0)
             Button { model.selectAll() } label: {
-                T(all ? "Keine" : "Alle", size: 14, color: p.link, weight: .medium).padding(.horizontal, 8).padding(.vertical, 6)
+                T(all ? "Keine" : "Alle", size: 16, color: p.link).padding(.horizontal, 12).frame(height: 44)
             }
             .buttonStyle(FullTap())
-            Spacer(minLength: 0)
-            barButton("archivebox", "Archivieren") { model.archive(ids) }
-            barButton("trash", "Löschen") { model.deleteWithDust(ids) }
-            barButton(allPinned ? "pin.fill" : "pin", allPinned ? "Lösen" : "Anheften") { model.setPinned(ids, !allPinned) }
-            Menu {
-                Button { model.setRead(ids, anyUnread) } label: {
-                    Label(anyUnread ? "Gelesen" : "Ungelesen", systemImage: anyUnread ? "envelope.open" : "envelope.badge")
-                }
-                Button { model.setFlagged(ids, !anyFlagged) } label: {
-                    Label(anyFlagged ? "Markierung entfernen" : "Markieren", systemImage: "flag")
-                }
-                Button { moving = ids } label: { Label("Verschieben …", systemImage: "folder") }
-                Button { model.snoozeTomorrow(ids) } label: { Label("Bis morgen weglegen", systemImage: "moon.zzz") }
-                Button { team = ids } label: { Label("Bearbeitung und Kategorie …", systemImage: "person.2") }
-            } label: {
-                Image(systemName: "ellipsis").font(.system(size: 17)).foregroundColor(p.text).frame(width: 40, height: 44)
-            }
         }
         .padding(.horizontal, 4)
         .frame(height: 52)
         .background(p.list.ignoresSafeArea(edges: .top))
+    }
+
+    /// Schwebende Leiste unten: Archiv, Verschieben, Gelesen, Löschen (rot), Mehr.
+    private var actionBar: some View {
+        let ids = Array(model.selection)
+        let rows = model.rows.filter { model.selection.contains($0.id) }
+        let allPinned = !rows.isEmpty && rows.allSatisfy(\.pinned)
+        let anyUnread = rows.contains(where: \.unread)
+        let anyFlagged = rows.contains(where: \.flagged)
+        return HStack(spacing: 0) {
+            actionButton(sucking == 0 ? "archivebox.fill" : "archivebox", "Archiv", slot: 0) {
+                suck(into: 0) { model.archive(ids) }
+            }
+            actionButton(sucking == 1 ? "folder.fill" : "folder", "Verschieben", slot: 1) { moving = ids }
+            actionButton(anyUnread ? "envelope.open" : "envelope", anyUnread ? "Gelesen" : "Ungelesen", slot: 2) {
+                model.setRead(ids, anyUnread)
+            }
+            actionButton(sucking == 3 ? "trash.fill" : "trash", "Löschen", slot: 3, color: p.danger) {
+                suck(into: 3) { model.deleteWithDust(ids) }
+            }
+            Menu {
+                Button { model.setPinned(ids, !allPinned) } label: {
+                    Label(allPinned ? "Lösen" : "Anheften", systemImage: "pin")
+                }
+                Button { model.setRead(ids, !anyUnread) } label: {
+                    Label(anyUnread ? "Gelesen" : "Ungelesen", systemImage: "envelope.badge")
+                }
+                Button { model.setFlagged(ids, !anyFlagged) } label: {
+                    Label(anyFlagged ? "Markierung entfernen" : "Markieren", systemImage: "flag")
+                }
+                Button { model.snoozeTomorrow(ids) } label: { Label("Bis morgen weglegen", systemImage: "moon.zzz") }
+                Button { team = ids } label: { Label("Bearbeitung und Kategorie …", systemImage: "person.2") }
+            } label: {
+                VStack(spacing: 4) {
+                    Image(systemName: "ellipsis").font(.system(size: 19, weight: .medium)).frame(height: 24)
+                    Text("Mehr").font(Fonts.ui(12.5))
+                }
+                .foregroundColor(p.text)
+                .frame(maxWidth: .infinity).frame(height: 58).contentShape(Rectangle())
+            }
+            .environment(\.colorScheme, .dark)
+        }
+        .padding(.horizontal, 6)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(p.dark ? Color(hex: "#1C1C1F") : Color.white)
+            .shadow(color: .black.opacity(p.dark ? 0.4 : 0.12), radius: 14, y: 4))
+        .padding(.horizontal, 14).padding(.bottom, 8)
+    }
+
+    private func actionButton(_ icon: String, _ label: String, slot: Int, color: Color? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 19)).frame(height: 24)
+                    .scaleEffect(sucking == slot ? 1.18 : 1)
+                Text(label).font(Fonts.ui(12.5)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .foregroundColor(color ?? p.text)
+            .frame(maxWidth: .infinity).frame(height: 58).contentShape(Rectangle())
+        }
+        .buttonStyle(FullTap())
+        .accessibilityLabel(label)
+    }
+
+    /// Saug-Animation (nicht im Seriös-Modus): die Mails schrumpfen in den Knopf, der kurz aufgeht.
+    private func suck(into slot: Int, then run: @escaping () -> Void) {
+        guard playful && animationsEnabled else { run(); return }
+        let n = min(model.selection.count, 5)
+        ghosts = n
+        sucking = slot
+        ghostsGone = false
+        withAnimation(.easeIn(duration: 0.38)) { ghostsGone = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            ghosts = 0
+            run()
+            withAnimation(Motion.spec) { sucking = nil }
+        }
+    }
+
+    /// Kleine Karten, die vom Listenbereich in den Knopf fliegen.
+    private func ghostLayer(size: CGSize) -> some View {
+        let target = CGPoint(x: 20 + (size.width - 40) * (CGFloat(sucking ?? 0) + 0.5) / 5, y: size.height - 40)
+        return ZStack {
+            ForEach(0..<ghosts, id: \.self) { i in
+                RoundedRectangle(cornerRadius: 10).fill(p.text.opacity(0.10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(p.separator, lineWidth: 1))
+                    .frame(width: size.width - 48, height: 58)
+                    .scaleEffect(ghostsGone ? 0.05 : 1)
+                    .opacity(ghostsGone ? 0.2 : 0.9)
+                    .position(ghostsGone ? target : CGPoint(x: size.width / 2, y: size.height * 0.35 + CGFloat(i) * 66))
+            }
+        }
+        .allowsHitTesting(false)
     }
 
     private func barButton(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
@@ -380,6 +463,7 @@ struct MailListView: View {
                 .foregroundColor(active ? Color(hex: "#58B4FF") : p.text3).frame(width: 40, height: 44).contentShape(Rectangle())
         }
         .accessibilityLabel("Sortieren und Filtern")
+        .environment(\.colorScheme, .dark)
     }
 
     /// Unter dem Suchfeld: „Hier · Überall“ und ob Papierkorb und Spam mitgesucht werden (Kai 13.12.2026).
@@ -423,70 +507,71 @@ struct MailListView: View {
         .disabled(model.aiSearching)
     }
 
-    /// Kai 13.12.2026 (wie am Mac): „Alle“ immer links, dann Fokus/Sonstige und die gewählten Filter,
-    /// ganz rechts „+“ zum An- und Abwählen. Die Zeile lässt sich zur Seite wischen.
+    /// Kai 13.12.2026 (ruhig wie im Vorbild): nur Alle, Fokus (N), Sonstige (N) in Mail-Schriftgröße, ein
+    /// gewählter Filter erscheint als Reiter mit ×. Weitere Filter holt das leise „+“ rechts.
     private var tabs: some View {
         let other = model.otherCount
         let extra = model.chip == nil && model.filter.extra
         let plain = model.chip == nil
-        let shown = model.chips.filter(\.visible)
         let all = model.chips
+        let chosen = all.first { $0.id == model.chip }
         return VStack(spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .bottom, spacing: 0) {
-                    tab("Alle", on: plain && (model.filter == .everything || (other == 0 && model.filter == .focus))) {
-                        model.chip = nil; model.filter = .everything
-                    }
-                    if other > 0 {
-                        if model.showFocusTab {
-                            tab("Fokus", on: plain && model.filter == .focus) { model.chip = nil; model.filter = .focus }
+            HStack(alignment: .bottom, spacing: 0) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .bottom, spacing: 0) {
+                        tab("Alle", on: plain && (model.filter == .everything || (other == 0 && model.filter == .focus))) {
+                            model.chip = nil; model.filter = .everything
                         }
-                        if model.showOtherTab {
-                            tab("Sonstige (\(other))", on: plain && model.filter == .other) { model.chip = nil; model.filter = .other }
-                        }
-                    }
-                    ForEach(shown.indices, id: \.self) { i in
-                        let c = shown[i]
-                        tab(c.name, on: model.chip == c.id) { model.chip = model.chip == c.id ? nil : c.id }
-                    }
-                    // Filter aus dem Sortierknopf (Kai 12.12.2026): eigener Reiter mit ×, ein Tipp nimmt ihn weg.
-                    if extra {
-                        tab("\(model.filter.title)  ×", on: true) { model.filter = model.defaultFilter }
-                    }
-                    Menu {
-                        Section("Reiter") {
-                            Button { withAnimation(Motion.spec) { model.setFocusTabs(focus: !model.showFocusTab, other: model.showOtherTab) } } label: {
-                                if model.showFocusTab { Label("Fokus", systemImage: "checkmark") } else { Text("Fokus") }
+                        if other > 0 {
+                            if model.showFocusTab {
+                                tab("Fokus (\(model.focusCount))", on: plain && model.filter == .focus) { model.chip = nil; model.filter = .focus }
                             }
-                            Button { withAnimation(Motion.spec) { model.setFocusTabs(focus: model.showFocusTab, other: !model.showOtherTab) } } label: {
-                                if model.showOtherTab { Label("Sonstige", systemImage: "checkmark") } else { Text("Sonstige") }
+                            if model.showOtherTab {
+                                tab("Sonstige (\(other))", on: plain && model.filter == .other) { model.chip = nil; model.filter = .other }
                             }
                         }
-                        Section("Filter zeigen") {
-                            ForEach(all.indices, id: \.self) { i in
-                                let c = all[i]
-                                Button { withAnimation(Motion.spec) { model.setChipVisible(c.id, !c.visible) } } label: {
-                                    if c.visible { Label(c.name, systemImage: "checkmark") } else { Text(c.name) }
-                                }
-                            }
+                        if let chosen {
+                            tab("\(chosen.name)  ×", on: true) { model.chip = nil }
                         }
-                    } label: {
-                        Image(systemName: "plus").font(.system(size: 17)).foregroundColor(p.text3)
-                            .frame(width: 36, height: 36).contentShape(Rectangle())
+                        // Filter aus dem Sortierknopf (Kai 12.12.2026): eigener Reiter mit ×, ein Tipp nimmt ihn weg.
+                        if extra {
+                            tab("\(model.filter.title)  ×", on: true) { model.filter = model.defaultFilter }
+                        }
                     }
-                    .padding(.leading, 2).padding(.bottom, 4)
-                    .accessibilityLabel("Filter wählen")
                 }
-                .padding(.horizontal, 6)
+                Menu {
+                    Section("Filter") {
+                        ForEach(all.indices, id: \.self) { i in
+                            let c = all[i]
+                            Button { withAnimation(Motion.spec) { model.chip = model.chip == c.id ? nil : c.id } } label: {
+                                if model.chip == c.id { Label(c.name, systemImage: "checkmark") } else { Text(c.name) }
+                            }
+                        }
+                    }
+                    Section("Reiter") {
+                        Button { withAnimation(Motion.spec) { model.setFocusTabs(focus: !model.showFocusTab, other: model.showOtherTab) } } label: {
+                            if model.showFocusTab { Label("Fokus", systemImage: "checkmark") } else { Text("Fokus") }
+                        }
+                        Button { withAnimation(Motion.spec) { model.setFocusTabs(focus: model.showFocusTab, other: !model.showOtherTab) } } label: {
+                            if model.showOtherTab { Label("Sonstige", systemImage: "checkmark") } else { Text("Sonstige") }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "plus").font(.system(size: 16, weight: .light)).foregroundColor(p.text3)
+                        .frame(width: 40, height: 38).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Filter wählen")
+                .environment(\.colorScheme, .dark)
             }
-            Rectangle().fill(p.separator).frame(height: 1)
+            .padding(.leading, 8).padding(.trailing, 6)
+            Rectangle().fill(p.separator).frame(height: 0.5)
         }
     }
 
     private func tab(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button { withAnimation(Motion.spec) { action() } } label: {
             VStack(spacing: 0) {
-                Text(title).font(Fonts.ui(15, on ? .semibold : .regular, exact: true))
+                Text(title).font(Fonts.ui(15, on ? .semibold : .medium, exact: true))
                     .foregroundColor(on ? p.text : p.text3).lineLimit(1)
                     .padding(.top, 6).padding(.bottom, 9)
                 RoundedRectangle(cornerRadius: 2).fill(on ? p.brand : Color.clear).frame(height: 2.5)

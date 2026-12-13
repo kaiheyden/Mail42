@@ -199,6 +199,8 @@ final class EditorWebView: WKWebView {
 /// Die Leiste über dem Text: Schrift, Größe, B/I/U/S, Farbe, Listen, Link, Formatierung weg.
 struct FormatBar: View {
     @ObservedObject var state: RichEditorState
+    /// Orangener Funke: Big Thought hört zu (Diktat).
+    var onSpark: (() -> Void)? = nil
     @Environment(\.palette) private var p
     @State private var url = "https://"
 
@@ -268,6 +270,14 @@ struct FormatBar: View {
                 .buttonStyle(FullTap())
                 .accessibilityLabel("Link einfügen")
                 Spacer(minLength: 4)
+                if let onSpark {
+                    Button(action: onSpark) {
+                        Image(systemName: "sparkle").font(.system(size: 19, weight: .medium)).foregroundColor(Color(hex: "#FF7A1A"))
+                            .frame(width: 40, height: 34).contentShape(Rectangle())
+                    }
+                    .buttonStyle(FullTap())
+                    .accessibilityLabel("Diktieren mit Big Thought")
+                }
                 key(Text(more ? "Aa ▴" : "Aa ▾"), on: more, label: "Mehr Formatierung") {
                     withAnimation(Motion.spec) { more.toggle() }
                 }

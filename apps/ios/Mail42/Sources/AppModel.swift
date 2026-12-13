@@ -189,6 +189,9 @@ final class AppModel: ObservableObject {
         return o
     }
 
+    /// Zahl im Reiter „Fokus (N)“.
+    var focusCount: Int { allRows.filter { !($0.bulk && !$0.pinned) && !hidden.contains($0.id) }.count }
+
     /// Die sichtbaren Zeilen (Filter, Chip, ausgeblendete, Angeheftete oben).
     /// Einmal berechnet und gemerkt, bis sich Ordner, Filter oder ausgeblendete Zeilen ändern. Vorher lief
     /// das Filtern und Sortieren von bis zu 5000 Mails bei jedem Zugriff, auch mitten im Scrollen (Ruckeln).
@@ -1296,6 +1299,18 @@ final class AppModel: ObservableObject {
                 } else {
                     show(entry.error.isEmpty ? "Gesendet" : entry.error)
                 }
+            } catch { show(error.text) }
+        }
+    }
+
+    /// Später senden (aus „···“ beim Schreiben): liegt bis dahin im Postausgang.
+    func sendLater(_ draft: Draft, at: Int64) {
+        Task {
+            do {
+                _ = try await AppCore.run { try $0.sendLater(draft: draft, at: at) }
+                closeCompose()
+                show("Wird später gesendet")
+                await loadOutbox()
             } catch { show(error.text) }
         }
     }

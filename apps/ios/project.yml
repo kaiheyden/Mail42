@@ -54,6 +54,8 @@ targets:
           UIApplicationSupportsMultipleScenes: false
         # Nur übliche, offene Verfahren (TLS, OpenPGP) in einer frei erhältlichen App; siehe docs/IOS.md.
         ITSAppUsesNonExemptEncryption: false
+        NSMicrophoneUsageDescription: Mail42 hört zu, wenn du über den Funken beim Schreiben eine Mail diktierst.
+        NSSpeechRecognitionUsageDescription: Mail42 wandelt dein Diktat beim Schreiben in Text um.
         NSPhotoLibraryAddUsageDescription: Mail42 legt Bilder aus Anhängen in deinen Fotos ab, wenn du „In Fotos sichern“ wählst.
     settings:
       base:

@@ -14,6 +14,9 @@ struct ComposeView: View {
     @State private var text = ""
     @State private var html = ""
     @StateObject private var editor = RichEditorState()
+    @StateObject private var dictation = Dictation()
+    @State private var polishing = false
+    @State private var laterOptions: [LaterOption] = []
     @State private var attachments: [DraftAttachment] = []
     @State private var showCc = false
     @State private var focus: Field? = nil
@@ -52,20 +55,48 @@ struct ComposeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScreenBar(title: title, onBack: close) {
+            // Kai 13.12.2026: Kopf ruhig. X, leiser Titel, Büroklammer, „···“ (Später senden), runder Senden-Knopf.
+            HStack(spacing: 4) {
+                Button(action: close) {
+                    Image(systemName: "xmark").font(.system(size: 18, weight: .medium)).foregroundColor(p.text)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(FullTap())
+                .accessibilityLabel("Schließen")
+                Text(title).font(Fonts.ui(17)).foregroundColor(p.text3).lineLimit(1)
+                Spacer()
                 Button { picking = true } label: {
-                    Image(systemName: "paperclip").font(.system(size: 18)).foregroundColor(p.text)
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                    Image(systemName: "paperclip").font(.system(size: 18)).foregroundColor(p.text2)
+                        .frame(width: 40, height: 44).contentShape(Rectangle())
                 }
+                .buttonStyle(FullTap())
                 .accessibilityLabel("Anhang")
-                Button { app.send(draft) } label: {
-                    Image(systemName: "paperplane.fill").font(.system(size: 17))
-                        .foregroundColor(to.trimmingCharacters(in: .whitespaces).isEmpty ? p.text3 : p.link)
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                Menu {
+                    Section("Später senden") {
+                        ForEach(laterOptions.indices, id: \.self) { i in
+                            Button(laterOptions[i].label) { app.sendLater(draft, at: laterOptions[i].at) }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 18, weight: .medium)).foregroundColor(p.text2)
+                        .frame(width: 40, height: 44).contentShape(Rectangle())
                 }
+                .environment(\.colorScheme, .dark)
+                .accessibilityLabel("Mehr")
+                Button { app.send(draft) } label: {
+                    Image(systemName: "paperplane").font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(to.trimmingCharacters(in: .whitespaces).isEmpty ? Color(hex: "#8A8A90") : Color(hex: "#151517")))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(FullTap())
                 .disabled(to.trimmingCharacters(in: .whitespaces).isEmpty)
                 .accessibilityLabel("Senden")
+                .padding(.trailing, 8)
             }
+            .padding(.leading, 6)
+            .frame(height: 60)
             .background(p.page)
             .zIndex(1)
             Rectangle().fill(p.separator).frame(height: 0.5)
@@ -104,8 +135,12 @@ struct ComposeView: View {
             .frame(maxHeight: .infinity, alignment: .top)
             .clipped()
             // Formatierung unten über der Tastatur (Kai 13.12.2026), nicht oben unter dem Auswahlmenü.
+            if dictation.listening || polishing {
+                DictationStrip(dictation: dictation, polishing: polishing, onDone: finishDictation) { dictation.cancel() }
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
             Rectangle().fill(p.separator).frame(height: 0.5)
-            FormatBar(state: editor).background(p.page)
+            FormatBar(state: editor, onSpark: startDictation).background(p.page)
         }
         .background(p.page.ignoresSafeArea())
         .swipeBack(close)
@@ -262,8 +297,31 @@ struct ComposeView: View {
         to = d.to; cc = d.cc; bcc = d.bcc; subject = d.subject; text = d.body; html = d.bodyHtml
         attachments = d.attachments
         showCc = !d.cc.isEmpty || !d.bcc.isEmpty
+        Task { laterOptions = (await AppCore.quiet("Später") { $0.sendLaterOptions() }) ?? [] }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             if d.to.isEmpty { focused = .to } else if d.subject.isEmpty { focused = .subject }
+        }
+    }
+
+    private func startDictation() {
+        if dictation.listening { finishDictation(); return }
+        Task {
+            if let problem = await dictation.start() { app.show(problem) }
+        }
+    }
+
+    /// Gehörtes an die KI, die daraus einen sauberen Text macht; der kommt oben in den Editor.
+    private func finishDictation() {
+        let spoken = dictation.stop()
+        guard !spoken.isEmpty else { return }
+        withAnimation(Motion.spec) { polishing = true }
+        let original = box.draft.originalId
+        Task {
+            let answer = await AppCore.quiet("Diktat") { try $0.aiDictation(originalId: original, spoken: spoken) }
+            let clean = (answer?.text ?? spoken).trimmingCharacters(in: .whitespacesAndNewlines)
+            editor.prepend(textToEditorHtml(clean) + "<br><br>")
+            if let note = answer?.note, !note.isEmpty { app.show(note) }
+            withAnimation(Motion.spec) { polishing = false }
         }
     }
 

@@ -425,23 +425,13 @@ class AppModel : ViewModel() {
             }
             "anhang-suche" -> { stack.add(Screen.Mail); stack.add(Screen.Attachments) }
             "kontakte", "kontakt" -> {
-                // Bildschirmfoto: ein paar ausgedachte Kontakte.
-                val ex = listOf(
-                    Triple("Anna", "Schmidt", "Schmidt Logistik GmbH") to "anna.schmidt@example.org",
-                    Triple("Markus", "Becker", "") to "m.becker@example.net",
-                    Triple("Julia", "Hoffmann", "Muster Bau AG") to "julia.hoffmann@example.com",
-                    Triple("Thomas", "Weber", "Weber Elektro") to "info@weber-elektro.example",
-                )
-                for ((n, mail) in ex) Core.quiet("Beispiel") {
-                    it.saveContact(de.klug.mail42.core.Contact(0, 0, "", n.first, n.second, n.third, listOf(mail), listOf("+49 6101 123456"),
-                        "Musterstraße 1\n61118 Bad Vilbel", "", "", "", "", "", ""))
-                }
+                // Bildschirmfoto: die Kontakte des Beispielkontos.
                 stack.add(Screen.Mail); stack.add(Screen.Contacts)
             }
             "regeln", "regel" -> {
                 // Bildschirmfoto: eine Regel „amazon.de → Ordner“ im Beispielkonto.
                 val account = accounts.firstOrNull()?.id ?: 0L
-                val folder = Core.call { e -> e.sidebar() }.getOrNull()?.filter { it.accountId == account }?.flatMap { it.items }?.firstOrNull { it.key.startsWith("folder:") }?.key ?: ""
+                val folder = Core.call { e -> e.sidebar() }.getOrNull()?.filter { it.accountId == account }?.flatMap { it.items }?.firstOrNull { it.key.startsWith("folder:") && it.icon == de.klug.mail42.core.SidebarIcon.ARCHIVE }?.key ?: ""
                 Core.quiet("Beispiel") {
                     it.saveMailRule(de.klug.mail42.core.MailRule(0, "", true, account, "amazon.de, ebay.de", "", "",
                         if (folder.isEmpty()) de.klug.mail42.core.RuleAction.FLAG else de.klug.mail42.core.RuleAction.MOVE, folder, "", true, 0))

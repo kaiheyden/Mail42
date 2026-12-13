@@ -187,7 +187,10 @@ private fun RuleEditor(model: AppModel, start: MailRule, onDone: () -> Unit) {
         }
         when (r.action) {
             RuleAction.MOVE -> {
-                val folders = model.sidebar.filter { it.accountId == r.accountId }.flatMap { it.items }.filter { it.key.startsWith("folder:") }
+                val folders = model.sidebar.filter { it.accountId == r.accountId }.flatMap { it.items }.filter {
+                    // Eingang, Entwürfe und Gesendet sind als Ziel sinnlos.
+                    it.key.startsWith("folder:") && it.icon !in setOf(de.klug.mail42.core.SidebarIcon.INBOX, de.klug.mail42.core.SidebarIcon.DRAFTS, de.klug.mail42.core.SidebarIcon.SENT)
+                }
                 Label("In den Ordner")
                 if (folders.isEmpty()) T("Für dieses Konto sind noch keine Ordner da.", size = 13f, color = p.text3)
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(p.surface)) {

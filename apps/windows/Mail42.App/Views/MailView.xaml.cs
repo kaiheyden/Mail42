@@ -89,7 +89,7 @@ public sealed partial class MailView : UserControl
     public async Task LoadAsync(string key, long selectMessage = 0, string? search = null)
     {
         var other = key != _key;
-        if (other) _ = ShowTomorrowAsync(key);
+        _ = ShowTomorrowAsync(key);
         if (other)
         {
             _fadeNext = true;
@@ -974,6 +974,7 @@ public sealed partial class MailView : UserControl
             TomorrowText.Text = _tomorrow.Count == 1 ? "Morgen 1 Termin" : $"Morgen {_tomorrow.Count} Termine";
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(TomorrowHint, TomorrowText.Text);
             ToolTipService.SetToolTip(TomorrowHint, "Termine für morgen ansehen");
+            if (TomorrowHint.Visibility == Visibility.Visible) return;
             TomorrowHint.Opacity = 1;
             TomorrowHint.Visibility = Visibility.Visible;
             Ui.FadeIn(TomorrowHint, 300);

@@ -1580,14 +1580,16 @@ try {
             }
             return , $list
         }
+        function First-Entry([string]$like) { Need (Wait-For { (Agenda-Entries $like) | Select-Object -First 1 } 8) "Unter 'Als Nächstes' fehlt ein Eintrag wie '$like'" }
         function Named([string]$name) { Find-One (Both (ByType $Type::Button) (ByName $name)) $script:Main }
         function Title-Value { $f = Find-One (ById "EventTitle") $script:Main; if ($f) { $f.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } else { $null } }
         Open-Nav "calendar"
         Need (Wait-For { if ((Agenda-Entries "Team-Runde,*").Count -ge 2) { $true } } 10) "Unter 'Als Nächstes' steht die wöchentliche Team-Runde nicht mehrfach" | Out-Null
+        Start-Sleep -Milliseconds 800
         $before = (Agenda-Entries "Team-Runde,*").Count
         try {
             # Die Serie fragt: nur dieser Termin oder alle?
-            Click (Agenda-Entries "Team-Runde,*")[0]
+            Click (First-Entry "Team-Runde,*")
             $only = Need (Wait-For { Named "Nur diesen Termin" } 8) "Bei einem Termin einer Serie kommt die Frage 'Nur diesen Termin' nicht"
             Need (Named "Ganze Serie") "In der Frage fehlt 'Ganze Serie'" | Out-Null
             Start-Sleep -Milliseconds 300
@@ -1601,7 +1603,7 @@ try {
             if ((Agenda-Entries "Team-Runde,*").Count -ne ($before - 1)) { throw "Nach dem Ändern eines Termins stehen $((Agenda-Entries 'Team-Runde,*').Count) statt $($before - 1) unveränderte Team-Runden da" }
 
             # Die ganze Serie lässt sich weiter öffnen, mit Wiederholung.
-            Click (Agenda-Entries "Team-Runde,*")[0]
+            Click (First-Entry "Team-Runde,*")
             Click (Need (Wait-For { Named "Ganze Serie" } 8) "Die Frage nach der Serie kommt nicht")
             Need (Wait-For { Find-One (ById "EventRepeat") $script:Main } 8) "Die ganze Serie zeigt die Auswahl 'Wiederholung' nicht" | Out-Null
             Need (Named "Serie löschen") "Bei der ganzen Serie fehlt 'Serie löschen'" | Out-Null
@@ -1609,7 +1611,7 @@ try {
             Need (Wait-For { if ($null -eq (Title-Value)) { $true } } 6) "Der Termin-Dialog schließt sich nicht" | Out-Null
 
             # Den geänderten Einzeltermin löschen: Nur er verschwindet, die Serie bleibt.
-            Click (Agenda-Entries "Team-Runde verlegt,*")[0]
+            Click (First-Entry "Team-Runde verlegt,*")
             Click (Need (Wait-For { Named "Nur diesen Termin" } 8) "Beim Einzeltermin kommt die Frage nicht")
             Need (Wait-For { if ((Title-Value) -eq "Team-Runde verlegt") { $true } } 8) "Der Einzeltermin öffnet sich nicht" | Out-Null
             Click (Need (Named "Löschen") "Am Einzeltermin fehlt 'Löschen'")
@@ -1617,14 +1619,14 @@ try {
             if ((Agenda-Entries "Team-Runde,*").Count -ne ($before - 1)) { throw "Nach dem Löschen des Einzeltermins stimmt die Zahl der Team-Runden nicht" }
 
             # Einen weiteren Termin der Serie direkt streichen.
-            Click (Agenda-Entries "Team-Runde,*")[0]
+            Click (First-Entry "Team-Runde,*")
             Click (Need (Wait-For { Named "Nur diesen Termin" } 8) "Die Frage nach der Serie kommt nicht")
             Need (Wait-For { if ((Title-Value) -eq "Team-Runde") { $true } } 8) "Der einzelne Termin der Serie öffnet sich nicht" | Out-Null
             Click (Need (Named "Löschen") "Am einzelnen Termin der Serie fehlt 'Löschen'")
             Need (Wait-For { if ((Agenda-Entries "Team-Runde,*").Count -eq ($before - 2)) { $true } } 8) "Der gestrichene Termin der Serie steht noch da" | Out-Null
 
             # Kai 11.12.2026: 'Serie löschen' fragt, welche Tage. Abbrechen lässt alles stehen.
-            Click (Agenda-Entries "Team-Runde,*")[0]
+            Click (First-Entry "Team-Runde,*")
             Click (Need (Wait-For { Named "Ganze Serie" } 8) "Die Frage nach der Serie kommt nicht")
             Click (Need (Wait-For { Named "Serie löschen" } 8) "Bei der ganzen Serie fehlt 'Serie löschen'")
             Need (Wait-For { Find-One (ById "SeriesDay1") $script:Main } 8) "'Serie löschen' fragt nicht, welche Tage gelöscht werden sollen" | Out-Null

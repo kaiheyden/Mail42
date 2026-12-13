@@ -2,6 +2,11 @@
 
 package de.klug.mail42
 
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.unit.Dp
@@ -207,7 +212,7 @@ fun MailListScreen(model: AppModel, fixedSidebar: Boolean = false) {
     moving?.let { ids ->
         MoveDialog(ids, onDismiss = { moving = null }) { key ->
             moving = null
-            model.move(ids, key)
+            model.suckThen(ids, "move") { model.move(ids, key) }
         }
     }
 }
@@ -352,6 +357,15 @@ private fun ListBody(model: AppModel, accountSheet: Boolean, setAccountSheet: (B
                 }
             }
         }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = model.selecting,
+            enter = androidx.compose.animation.slideInVertically(Motion.spec()) { it } + androidx.compose.animation.fadeIn(Motion.spec()),
+            exit = androidx.compose.animation.slideOutVertically(Motion.spec()) { it } + androidx.compose.animation.fadeOut(Motion.spec()),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            BulkBar(model, onMove = { moving(model.selection.toList()) }, onTeam = { model.teamDialog = model.selection.toList() })
+        }
+        SuckOverlay(model)
         AccountSheet(model, accountSheet, onClose = { setAccountSheet(false) })
       }
 }
@@ -832,46 +846,178 @@ private fun FolderButton(onOpen: () -> Unit) {
     }
 }
 
+/** Kai 13.12.2026: oben im Markier-Modus nur X, „3 markiert“ und „Alle“; die Aktionen stehen unten in der BulkBar. */
 @Composable
-private fun SelectionBar(model: AppModel, onMove: () -> Unit, onTeam: () -> Unit) {
+private fun SelectionBar(model: AppModel, @Suppress("UNUSED_PARAMETER") onMove: () -> Unit, @Suppress("UNUSED_PARAMETER") onTeam: () -> Unit) {
     val p = P
-    var more by remember { mutableStateOf(false) }
-    val ids = model.selection.toList()
-    val rows = model.rows.filter { it.id in model.selection }
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = { model.endSelection() }) { Icon(Icons.Outlined.Close, "Auswahl beenden", tint = p.text) }
-        T(markedText(ids.size, LocalPlayful.current), size = 18f, weight = FontWeight.SemiBold, maxLines = 1)
+        T(markedText(model.selection.size, LocalPlayful.current), size = 16f, weight = FontWeight.Medium, maxLines = 1,
+            modifier = Modifier.weight(1f).padding(start = 2.dp))
         // Alle auf einmal markieren (Kai); noch einmal tippen hebt alles auf.
         val all = model.rows.isNotEmpty() && model.selection.size == model.rows.size
         T(
-            if (all) "Keine" else "Alle", size = 14f, weight = FontWeight.Medium, color = p.link,
-            modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(8.dp)).clickable { model.selectAll() }.padding(horizontal = 8.dp, vertical = 6.dp),
+            if (all) "Keine" else "Alle", size = 15f, weight = FontWeight.Medium, color = p.link,
+            modifier = Modifier.padding(end = 6.dp).clip(RoundedCornerShape(8.dp)).clickable { model.selectAll() }.padding(horizontal = 10.dp, vertical = 6.dp),
         )
-        Spacer(Modifier.weight(1f))
-        IconButton(onClick = { model.archive(ids) }) { Icon(Icons.Outlined.Archive, "Archivieren", tint = p.text) }
-        IconButton(onClick = { model.deleteWithDust(ids) }) { Icon(Icons.Outlined.Delete, "Löschen", tint = p.text) }
-        val allPinned = rows.isNotEmpty() && rows.all { it.pinned }
-        IconButton(onClick = { model.setPinned(ids, !allPinned) }) {
-            Icon(if (allPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, if (allPinned) "Lösen" else "Anheften", tint = if (allPinned) p.link else p.text)
+    }
+}
+
+/** Schwebende Leiste unten im Markier-Modus: Archiv, Verschieben, Gelesen, Löschen (rot), Mehr. */
+@Composable
+private fun BulkBar(model: AppModel, onMove: () -> Unit, onTeam: () -> Unit) {
+    val p = P
+    var more by remember { mutableStateOf(false) }
+    val ids = model.selection.toList()
+    val rows = model.rows.filter { it.id in model.selection }
+    val dark = p.list.luminance() < 0.3f
+    val open = rememberSuckProgress(model.sucking).let { t -> when { t <= 0f || t >= 1f -> 0f; t < 0.18f -> t / 0.18f; t < 0.82f -> 1f; else -> (1f - t) / 0.18f } }
+    val kind = model.sucking?.kind
+    Row(
+        Modifier.navigationBarsPadding().padding(horizontal = 14.dp, vertical = 14.dp).fillMaxWidth().height(64.dp)
+            .shadow(18.dp, RoundedCornerShape(20.dp), ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
+            .clip(RoundedCornerShape(20.dp)).background(if (dark) Color(0xFF1C1C1F) else Color.White),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val lift = with(androidx.compose.ui.platform.LocalDensity.current) { 20.dp.toPx() }
+        @Composable
+        fun Btn(key: String, label: String, color: Color, onClick: () -> Unit, icon: @Composable () -> Unit) {
+            Column(
+                Modifier.weight(1f).fillMaxHeight().clickable(onClickLabel = label, onClick = onClick)
+                    .onGloballyPositioned { c -> model.barTargets[key] = c.boundsInRoot().let { Offset(it.center.x, it.top + lift) } },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                icon()
+                T(label, size = 11.5f, color = color, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+            }
         }
+        val ink = if (dark) Color(0xFFE8E8EA) else p.text
+        val label = if (dark) Color(0xFFC8C8CC) else p.text2
+        val red = p.danger
+        Btn("archive", "Archiv", label, { model.suckThen(ids, "archive") { model.archive(ids) } }) {
+            LidIcon("archive", if (kind == "archive") open else 0f, ink)
+        }
+        Btn("move", "Verschieben", label, onMove) { LidIcon("move", if (kind == "move") open else 0f, ink) }
         val anyUnread = rows.any { it.unread }
-        IconButton(onClick = { model.setRead(ids, anyUnread) }) {
-            Icon(if (anyUnread) Icons.Outlined.MarkEmailRead else Icons.Outlined.MarkEmailUnread, if (anyUnread) "Gelesen" else "Ungelesen", tint = p.text)
+        Btn("read", if (anyUnread) "Gelesen" else "Ungelesen", label, { model.setRead(ids, anyUnread) }) {
+            Icon(if (anyUnread) Icons.Outlined.MarkEmailRead else Icons.Outlined.MarkEmailUnread, null, tint = ink, modifier = Modifier.size(22.dp))
         }
-        Box {
-            IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, "Mehr", tint = p.text) }
+        Btn("delete", "Löschen", red, { model.suckThen(ids, "delete") { model.delete(ids) } }) {
+            LidIcon("delete", if (kind == "delete") open else 0f, red)
+        }
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            Column(
+                Modifier.fillMaxSize().clickable(onClickLabel = "Mehr") { more = true },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(Icons.Outlined.MoreHoriz, null, tint = ink, modifier = Modifier.size(22.dp))
+                T("Mehr", size = 11.5f, color = label, modifier = Modifier.padding(top = 3.dp))
+            }
             DropdownMenu(expanded = more, onDismissRequest = { more = false }, containerColor = p.card) {
+                val allPinned = rows.isNotEmpty() && rows.all { it.pinned }
+                MenuItem(if (allPinned) "Lösen" else "Anheften", Icons.Outlined.PushPin) { more = false; model.setPinned(ids, !allPinned) }
+                MenuItem(if (anyUnread) "Gelesen" else "Ungelesen", if (anyUnread) Icons.Outlined.MarkEmailRead else Icons.Outlined.MarkEmailUnread) { more = false; model.setRead(ids, anyUnread) }
                 val anyFlagged = rows.any { it.flagged }
                 MenuItem(if (anyFlagged) "Markierung entfernen" else "Markieren", Icons.Outlined.Flag) { more = false; model.setFlagged(ids, !anyFlagged) }
-                MenuItem("Verschieben …", Icons.Outlined.DriveFileMove) { more = false; onMove() }
                 MenuItem("Bearbeitung und Kategorie …", Icons.Outlined.Category) { more = false; onTeam() }
                 MenuItem("In Filter aufnehmen …", Icons.Outlined.FilterList) { more = false; model.chipPicker = ids }
                 model.chips.firstOrNull { it.id == model.chip && it.id !in setOf("unread", "important") }?.let { c ->
                     MenuItem("Nicht mehr in „${c.name}“", Icons.Outlined.FilterListOff) { more = false; model.chipSenders(c.id, ids, false) }
                 }
+            }
+        }
+    }
+}
+
+/** Läuft einmal von 0 bis 1 (700 ms), solange eine Saug-Animation läuft; sonst 0. */
+@Composable
+private fun rememberSuckProgress(s: AppModel.Suck?): Float {
+    val a = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(s) {
+        if (s == null) { a.snapTo(0f); return@LaunchedEffect }
+        a.snapTo(0f)
+        a.animateTo(1f, androidx.compose.animation.core.tween(700, easing = androidx.compose.animation.core.LinearEasing))
+    }
+    return if (s == null) 0f else a.value
+}
+
+/** Papierkorb, Archiv-Kiste und Ordner als feine Linien; `open` (0 bis 1) hebt Deckel bzw. klappt den Ordner auf. */
+@Composable
+private fun LidIcon(kind: String, open: Float, color: Color) {
+    Canvas(Modifier.size(22.dp)) {
+        val u = size.minDimension / 24f
+        fun o(x: Float, y: Float) = Offset(x * u, y * u)
+        val st = androidx.compose.ui.graphics.drawscope.Stroke(1.8f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        when (kind) {
+            "delete" -> {
+                drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(6f * u, 8f * u); lineTo(7f * u, 20f * u); lineTo(17f * u, 20f * u); lineTo(18f * u, 8f * u) }, color, style = st)
+                drawLine(color, o(10f, 11f), o(10f, 17f), st.width, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(color, o(14f, 11f), o(14f, 17f), st.width, androidx.compose.ui.graphics.StrokeCap.Round)
+                androidx.compose.ui.graphics.drawscope.rotate(-38f * open, pivot = o(4f, 6.5f)) {
+                    drawLine(color, o(4f, 6.5f), o(20f, 6.5f), st.width, androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(9.5f * u, 6.5f * u); lineTo(9.5f * u, 4f * u); lineTo(14.5f * u, 4f * u); lineTo(14.5f * u, 6.5f * u) }, color, style = st)
+                }
+            }
+            "archive" -> {
+                drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(5f * u, 10f * u); lineTo(5f * u, 20f * u); lineTo(19f * u, 20f * u); lineTo(19f * u, 10f * u) }, color, style = st)
+                drawLine(color, o(10f, 14f), o(14f, 14f), st.width, androidx.compose.ui.graphics.StrokeCap.Round)
+                androidx.compose.ui.graphics.drawscope.translate(top = -3.5f * u * open) {
+                    androidx.compose.ui.graphics.drawscope.rotate(-14f * open, pivot = o(3f, 9f)) {
+                        drawRoundRect(color, o(3f, 4.5f), Size(18f * u, 5f * u), CornerRadius(1.2f * u), style = st)
+                    }
+                }
+            }
+            else -> {
+                drawPath(androidx.compose.ui.graphics.Path().apply {
+                    moveTo(3f * u, 19f * u); lineTo(3f * u, 6f * u); lineTo(9.5f * u, 6f * u); lineTo(11.5f * u, 8.5f * u); lineTo(21f * u, 8.5f * u); lineTo(21f * u, 19f * u); close()
+                }, color, style = st)
+                // Die vordere Klappe kippt nach vorn und gibt die Öffnung frei.
+                val top = 11.5f + 4.5f * open
+                val out = 2.2f * open
+                drawPath(androidx.compose.ui.graphics.Path().apply {
+                    moveTo(3f * u, 19f * u); lineTo((3f - out) * u, top * u); lineTo((21f + out) * u, top * u); lineTo(21f * u, 19f * u)
+                }, color, style = st)
+            }
+        }
+    }
+}
+
+/** Die markierten Mails fliegen als kleine Karten in den gedrückten Knopf und werden dabei kleiner. */
+@Composable
+private fun SuckOverlay(model: AppModel) {
+    val s = model.sucking ?: return
+    val t = rememberSuckProgress(s)
+    val p = P
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val target = model.barTargets[s.kind] ?: return
+    val rects = remember(s) {
+        s.ids.mapNotNull { model.rowBounds[it] }.filter { it.height > 0f }.sortedBy { it.top }.take(12)
+    }
+    Canvas(Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
+        val end = target - origin
+        rects.forEachIndexed { i, r0 ->
+            val r = r0.translate(-origin)
+            val local = ((t * 1.25f - i * 0.05f) / 0.82f).coerceIn(0f, 1f)
+            if (local >= 1f) return@forEachIndexed
+            val e = androidx.compose.animation.core.FastOutSlowInEasing.transform(local)
+            val k = e * e
+            val w = r.width + (12.dp.toPx() - r.width) * k
+            val h = r.height + (8.dp.toPx() - r.height) * k
+            val cx = r.center.x + (end.x - r.center.x) * e
+            val cy = r.center.y + (end.y - r.center.y) * k - kotlin.math.sin(Math.PI * e).toFloat() * 24.dp.toPx()
+            val a = (1f - k * k).coerceIn(0f, 1f)
+            val tl = Offset(cx - w / 2, cy - h / 2)
+            val rad = CornerRadius(10.dp.toPx() * (0.4f + 0.6f * e))
+            drawRoundRect(p.selection.copy(alpha = a), tl, Size(w, h), rad)
+            drawRoundRect(p.separator.copy(alpha = a), tl, Size(w, h), rad, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+            if (k < 0.6f) {
+                val la = a * (1f - k / 0.6f)
+                val lx = tl.x + w * 0.08f
+                drawRoundRect(p.text.copy(alpha = 0.55f * la), Offset(lx, tl.y + h * 0.28f), Size(w * 0.35f, h * 0.1f), CornerRadius(h * 0.05f))
+                drawRoundRect(p.text2.copy(alpha = 0.35f * la), Offset(lx, tl.y + h * 0.55f), Size(w * 0.7f, h * 0.08f), CornerRadius(h * 0.04f))
             }
         }
     }
@@ -1066,6 +1212,7 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
     Row(
         Modifier
             .fillMaxWidth()
+            .onGloballyPositioned { model.rowBounds[row.id] = it.boundsInRoot() }
             .dissolve(row.id in model.dusting, p.text2)
             .background(if (selected || (model.wide && (model.screen as? Screen.Reader)?.id == row.id)) p.selection else p.list)
             .combinedClickable(

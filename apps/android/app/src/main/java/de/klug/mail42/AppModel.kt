@@ -1247,6 +1247,31 @@ class AppModel : ViewModel() {
             delete(ids)
         }
     }
+    /**
+     * Kai 13.12.2026: Beim Archivieren, Verschieben und Löschen aus der Markier-Leiste werden die Mails in den
+     * Knopf „gesaugt“, Papierkorb oder Ordner gehen kurz auf. Das ist nur Grafik: die Zeilen verschwinden sofort,
+     * die eigentliche Aktion läuft nach der kurzen Animation hier im Modell, unabhängig davon, ob gezeichnet wird.
+     */
+    class Suck(val ids: List<Long>, val kind: String, val stamp: Long = System.nanoTime())
+    var sucking by mutableStateOf<Suck?>(null)
+        private set
+    /** Wo die Zeilen und die Knöpfe der Markier-Leiste gerade stehen (nur für die Animation). */
+    val rowBounds = HashMap<Long, androidx.compose.ui.geometry.Rect>()
+    val barTargets = HashMap<String, androidx.compose.ui.geometry.Offset>()
+
+    fun suckThen(ids: List<Long>, kind: String, action: () -> Unit) {
+        if (sucking != null) return
+        if (!playful || ids.isEmpty()) { action(); return }
+        val s = Suck(ids, kind)
+        sucking = s
+        hidden.addAll(ids)
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(620)
+            if (sucking === s) sucking = null
+            action()
+        }
+    }
+
     fun archive(ids: List<Long>) = remove(ids) { e -> e.archiveMessages(ids) }
     fun move(ids: List<Long>, folderKey: String) = remove(ids) { e -> e.moveMessages(ids, folderKey) }
 

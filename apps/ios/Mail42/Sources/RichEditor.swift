@@ -1,0 +1,221 @@
+import SwiftUI
+import WebKit
+
+/// Schreiben mit Formatierung wie in einer Textverarbeitung (Kai 13.12.2026, wie Android RichEditor.kt):
+/// Schriftart, Größe, fett, kursiv, unterstrichen, durchgestrichen, Farbe, Listen, Links. Der Text liegt in
+/// einem kleinen Editor (WKWebView mit contenteditable); jede Änderung liefert HTML und den reinen Text.
+@MainActor
+final class RichEditorState: ObservableObject {
+    weak var web: WKWebView?
+    @Published var bold = false
+    @Published var italic = false
+    @Published var underline = false
+
+    private func js(_ code: String) { web?.evaluateJavaScript(code, completionHandler: nil) }
+
+    static func quote(_ s: String) -> String {
+        let data = (try? JSONSerialization.data(withJSONObject: [s])) ?? Data("[\"\"]".utf8)
+        let arr = String(decoding: data, as: UTF8.self)
+        return String(arr.dropFirst().dropLast())
+    }
+
+    func exec(_ command: String, _ arg: String? = nil) {
+        js("m42cmd(\(Self.quote(command)), \(arg.map(Self.quote) ?? "null"))")
+    }
+
+    func saveSelection() { js("m42save()") }
+    func link(_ url: String) { js("m42link(\(Self.quote(url)))") }
+    func prepend(_ html: String) { js("m42prepend(\(Self.quote(html)))") }
+}
+
+/// Reiner Text als HTML für den Editor (Zeilenumbrüche bleiben).
+func textToEditorHtml(_ text: String) -> String {
+    text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+        .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\n", with: "<br>")
+}
+
+private func cssColor(_ c: Color) -> String {
+    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+    UIColor(c).getRed(&r, green: &g, blue: &b, alpha: &a)
+    return String(format: "#%02X%02X%02X", Int(max(0, min(1, r)) * 255), Int(max(0, min(1, g)) * 255), Int(max(0, min(1, b)) * 255))
+}
+
+struct RichEditor: UIViewRepresentable {
+    @ObservedObject var state: RichEditorState
+    let initialHtml: String
+    let textColor: Color
+    let linkColor: Color
+    let onChange: (_ html: String, _ text: String) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        let proxy = WeakHandler(context.coordinator)
+        config.userContentController.add(proxy, name: "changed")
+        config.userContentController.add(proxy, name: "state")
+        let web = WKWebView(frame: .zero, configuration: config)
+        web.isOpaque = false
+        web.backgroundColor = .clear
+        web.scrollView.backgroundColor = .clear
+        web.navigationDelegate = context.coordinator
+        web.loadHTMLString(page, baseURL: nil)
+        state.web = web
+        return web
+    }
+
+    func updateUIView(_ web: WKWebView, context: Context) {
+        context.coordinator.parent = self
+    }
+
+    static func dismantleUIView(_ web: WKWebView, coordinator: Coordinator) {
+        web.configuration.userContentController.removeScriptMessageHandler(forName: "changed")
+        web.configuration.userContentController.removeScriptMessageHandler(forName: "state")
+    }
+
+    private var page: String {
+        """
+        <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+        <style>
+        html,body{margin:0;padding:0;background:transparent}
+        #e{outline:none;min-height:100vh;box-sizing:border-box;padding:12px 16px 40px 16px;color:\(cssColor(textColor));
+        font-family:Inter,-apple-system,sans-serif;font-size:16px;line-height:1.45;word-wrap:break-word;-webkit-user-select:text}
+        #e a{color:\(cssColor(linkColor))}
+        #e ul,#e ol{padding-left:22px;margin:4px 0}
+        </style></head><body><div id="e" contenteditable="true"></div>
+        <script>
+        var e=document.getElementById('e'),saved=null;
+        function send(){window.webkit.messageHandlers.changed.postMessage([e.innerHTML,e.innerText]);}
+        function states(){try{window.webkit.messageHandlers.state.postMessage([document.queryCommandState('bold'),document.queryCommandState('italic'),document.queryCommandState('underline')]);}catch(x){}}
+        e.addEventListener('input',function(){send();states();});
+        document.addEventListener('selectionchange',function(){states();var s=window.getSelection();if(s.rangeCount>0&&e.contains(s.anchorNode))saved=s.getRangeAt(0).cloneRange();});
+        function m42set(h){e.innerHTML=h;}
+        function restore(){if(saved){var s=window.getSelection();s.removeAllRanges();s.addRange(saved);}}
+        function m42cmd(c,a){restore();e.focus();document.execCommand('styleWithCSS',false,c==='foreColor');document.execCommand(c,false,a);send();states();}
+        function m42save(){var s=window.getSelection();if(s.rangeCount>0&&e.contains(s.anchorNode))saved=s.getRangeAt(0).cloneRange();}
+        function m42link(u){restore();e.focus();var s=window.getSelection();
+         if(!s.rangeCount||s.isCollapsed){var a=document.createElement('a');a.href=u;a.textContent=u;
+          if(s.rangeCount){var r=s.getRangeAt(0);r.insertNode(a);r.setStartAfter(a);s.removeAllRanges();s.addRange(r);}else e.appendChild(a);}
+         else document.execCommand('createLink',false,u);send();}
+        function m42prepend(h){e.insertAdjacentHTML('afterbegin',h);send();}
+        </script></body></html>
+        """
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        var parent: RichEditor
+        init(_ parent: RichEditor) { self.parent = parent }
+
+        func webView(_ web: WKWebView, didFinish navigation: WKNavigation!) {
+            web.evaluateJavaScript("m42set(\(RichEditorState.quote(parent.initialHtml)))", completionHandler: nil)
+        }
+
+        /// Links im Editor öffnen nichts, sie werden nur bearbeitet.
+        func webView(_ web: WKWebView, decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            decisionHandler(action.navigationType == .other ? .allow : .cancel)
+        }
+
+        func received(_ message: WKScriptMessage) {
+            guard let list = message.body as? [Any] else { return }
+            if message.name == "changed", list.count == 2 {
+                parent.onChange(list[0] as? String ?? "", list[1] as? String ?? "")
+            } else if message.name == "state", list.count == 3 {
+                let s = parent.state
+                s.bold = (list[0] as? Bool) ?? ((list[0] as? NSNumber)?.boolValue ?? false)
+                s.italic = (list[1] as? Bool) ?? ((list[1] as? NSNumber)?.boolValue ?? false)
+                s.underline = (list[2] as? Bool) ?? ((list[2] as? NSNumber)?.boolValue ?? false)
+            }
+        }
+    }
+
+    /// WKUserContentController hält seine Empfänger fest; so bleibt der Coordinator frei.
+    final class WeakHandler: NSObject, WKScriptMessageHandler {
+        weak var target: Coordinator?
+        init(_ target: Coordinator) { self.target = target }
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            target?.received(message)
+        }
+    }
+}
+
+/// Die Leiste über dem Text: Schrift, Größe, B/I/U/S, Farbe, Listen, Link, Formatierung weg.
+struct FormatBar: View {
+    @ObservedObject var state: RichEditorState
+    @Environment(\.palette) private var p
+    @State private var linkAsk = false
+    @State private var url = "https://"
+
+    private static let fonts: [(String, String)] = [
+        ("Standard", "Inter, -apple-system, sans-serif"), ("Arial", "Arial, Helvetica, sans-serif"),
+        ("Calibri", "Calibri, Carlito, sans-serif"), ("Georgia", "Georgia, serif"),
+        ("Times New Roman", "'Times New Roman', Times, serif"), ("Verdana", "Verdana, sans-serif"),
+        ("Courier", "'Courier New', Courier, monospace"),
+    ]
+    private static let sizes: [(String, String)] = [("Klein", "2"), ("Normal", "3"), ("Groß", "5"), ("Sehr groß", "6")]
+    private static let colors: [(String, String)] = [
+        ("Schwarz", "#1A1A1A"), ("Grau", "#6B6B70"), ("Rot", "#D93025"), ("Orange", "#E8710A"),
+        ("Grün", "#188038"), ("Blau", "#1A73E8"), ("Lila", "#8430CE"),
+    ]
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 2) {
+                Menu {
+                    ForEach(Self.fonts.indices, id: \.self) { i in
+                        Button(Self.fonts[i].0) { state.exec("fontName", Self.fonts[i].1) }
+                    }
+                } label: { keyLabel(Text("Schrift ▾")) }
+                Menu {
+                    ForEach(Self.sizes.indices, id: \.self) { i in
+                        Button(Self.sizes[i].0) { state.exec("fontSize", Self.sizes[i].1) }
+                    }
+                } label: { keyLabel(Text("Größe ▾")) }
+                key(Text("B").bold(), on: state.bold, label: "Fett") { state.exec("bold") }
+                key(Text("I").italic(), on: state.italic, label: "Kursiv") { state.exec("italic") }
+                key(Text("U").underline(), on: state.underline, label: "Unterstrichen") { state.exec("underline") }
+                key(Text("S").strikethrough(), on: false, label: "Durchgestrichen") { state.exec("strikeThrough") }
+                Menu {
+                    ForEach(Self.colors.indices, id: \.self) { i in
+                        Button { state.exec("foreColor", Self.colors[i].1) } label: {
+                            Label { Text(Self.colors[i].0) } icon: {
+                                Image(systemName: "circle.fill").foregroundColor(Color(hex: Self.colors[i].1))
+                            }
+                        }
+                    }
+                } label: { keyLabel(Text("Farbe ▾")) }
+                key(Text("•  Liste"), on: false, label: "Aufzählung") { state.exec("insertUnorderedList") }
+                key(Text("1.  Liste"), on: false, label: "Nummerierte Liste") { state.exec("insertOrderedList") }
+                key(Text("Link"), on: false, label: "Link einfügen") { state.saveSelection(); url = "https://"; linkAsk = true }
+                key(Text("Formatierung weg"), on: false, label: "Formatierung entfernen") { state.exec("removeFormat") }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 4)
+        }
+        .alert("Link einfügen", isPresented: $linkAsk) {
+            TextField("Adresse", text: $url)
+                .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+            Button("Einfügen") {
+                let u = url.trimmingCharacters(in: .whitespaces)
+                if u.count > 8 || (!u.isEmpty && !u.hasPrefix("https://")) {
+                    state.link(u.contains("://") || u.hasPrefix("mailto:") ? u : (u.contains("@") ? "mailto:" + u : "https://" + u))
+                }
+            }
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("Markierter Text wird zum Link. Ohne Markierung steht die Adresse selbst im Text.")
+        }
+    }
+
+    private func keyLabel(_ text: Text, on: Bool = false) -> some View {
+        text.font(Fonts.ui(15, .medium)).foregroundColor(p.text)
+            .padding(.horizontal, 10).frame(height: 34)
+            .background(RoundedRectangle(cornerRadius: 8).fill(on ? p.text.opacity(0.10) : Color.clear))
+            .contentShape(Rectangle())
+    }
+
+    private func key(_ text: Text, on: Bool, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { keyLabel(text, on: on) }
+            .buttonStyle(FullTap())
+            .accessibilityLabel(label)
+    }
+}

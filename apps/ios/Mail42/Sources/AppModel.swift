@@ -125,6 +125,23 @@ final class AppModel: ObservableObject {
     /// Wie Outlook (Kai 06.12.2026): zwei Reiter Fokus und Sonstige, man landet immer auf Fokus.
     @Published var filter: ListFilter = .focus { didSet { rowsCache = nil } }
     @Published var chip: String? { didSet { rowsCache = nil } }
+    /// Reiter „Fokus“ und „Sonstige“ lassen sich ausblenden (Kai 13.12.2026: außer „Alle“ alles abwählbar).
+    @Published private(set) var showFocusTab = true
+    @Published private(set) var showOtherTab = true
+    /// Wohin die Liste beim Öffnen springt: Fokus, oder „Alle“, wenn Fokus ausgeblendet ist.
+    var defaultFilter: ListFilter { showFocusTab ? .focus : .everything }
+
+    func setFocusTabs(focus: Bool, other: Bool) {
+        showFocusTab = focus
+        showOtherTab = other
+        if (!focus && filter == .focus) || (!other && filter == .other) { filter = defaultFilter }
+        Task {
+            _ = await AppCore.quiet("Filter") { e in
+                try e.setUiState(key: "tab_focus", value: focus ? "1" : "0")
+                try e.setUiState(key: "tab_other", value: other ? "1" : "0")
+            }
+        }
+    }
     @Published private(set) var chips: [ListChip] = []
     @Published private(set) var search = ""
     @Published private(set) var loadingList = false
@@ -425,6 +442,9 @@ final class AppModel: ObservableObject {
             swipeRight = e.uiState(key: "swipe_right").isEmpty ? "archive" : e.uiState(key: "swipe_right")
             swipeLeft = e.uiState(key: "swipe_left").isEmpty ? "delete" : e.uiState(key: "swipe_left")
             chips = e.listChips()
+            showFocusTab = e.uiState(key: "tab_focus") != "0"
+            showOtherTab = e.uiState(key: "tab_other") != "0"
+            if !showFocusTab && filter == .focus { filter = .everything }
             aiAuto = e.aiAuto()
             weekGroups = e.uiState(key: "week_groups") != "0"
             let savedSort = e.uiState(key: "sort")
@@ -572,7 +592,7 @@ final class AppModel: ObservableObject {
 
     func go(_ s: Screen) {
         if s == .mail, screen == .mail { return }
-        if s == .mail { filter = .focus; chip = nil }
+        if s == .mail { filter = defaultFilter; chip = nil }
         withAnimation(Motion.spec) { stack.append(s) }
     }
 
@@ -618,7 +638,7 @@ final class AppModel: ObservableObject {
 
     func openMailbox(_ key: String) {
         endSelection()
-        filter = .focus
+        filter = defaultFilter
         chip = nil
         search = ""
         mailboxKey = key

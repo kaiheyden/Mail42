@@ -31,7 +31,6 @@ struct HomeView: View {
                         HStack(spacing: 14) {
                             DustLink(title: "Mails", icon: "envelope", strong: true) { model.openMailbox("all-inboxes") }
                             DustLink(title: "Neue Mail", icon: "square.and.pencil") { model.newMail() }
-                            DustLink(title: "Einstellungen", icon: "gearshape") { model.go(.settings) }
                         }
                         .padding(.vertical, 12)
                         if model.suggestionsOn && !model.suggestions.isEmpty { suggestions }

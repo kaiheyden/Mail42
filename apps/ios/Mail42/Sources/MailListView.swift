@@ -385,7 +385,7 @@ struct MailListView: View {
     /// Unter dem Suchfeld: „Hier · Überall“ und ob Papierkorb und Spam mitgesucht werden (Kai 13.12.2026).
     private var searchScope: some View {
         HStack(spacing: 6) {
-            scopeChoice("Hier", on: !model.searchEverywhere) { model.setSearchScope(everywhere: false, trash: model.searchTrash) }
+            scopeChoice("Hier", on: !model.searchEverywhere) { withAnimation(Motion.spec) { model.setSearchScope(everywhere: false, trash: model.searchTrash) } }
             scopeChoice("Überall", on: model.searchEverywhere) { model.setSearchScope(everywhere: true, trash: model.searchTrash) }
             Spacer(minLength: 4)
             if model.searchEverywhere {
@@ -438,8 +438,12 @@ struct MailListView: View {
                         model.chip = nil; model.filter = .everything
                     }
                     if other > 0 {
-                        tab("Fokus", on: plain && model.filter == .focus) { model.chip = nil; model.filter = .focus }
-                        tab("Sonstige (\(other))", on: plain && model.filter == .other) { model.chip = nil; model.filter = .other }
+                        if model.showFocusTab {
+                            tab("Fokus", on: plain && model.filter == .focus) { model.chip = nil; model.filter = .focus }
+                        }
+                        if model.showOtherTab {
+                            tab("Sonstige (\(other))", on: plain && model.filter == .other) { model.chip = nil; model.filter = .other }
+                        }
                     }
                     ForEach(shown.indices, id: \.self) { i in
                         let c = shown[i]
@@ -447,13 +451,21 @@ struct MailListView: View {
                     }
                     // Filter aus dem Sortierknopf (Kai 12.12.2026): eigener Reiter mit ×, ein Tipp nimmt ihn weg.
                     if extra {
-                        tab("\(model.filter.title)  ×", on: true) { model.filter = .focus }
+                        tab("\(model.filter.title)  ×", on: true) { model.filter = model.defaultFilter }
                     }
                     Menu {
+                        Section("Reiter") {
+                            Button { withAnimation(Motion.spec) { model.setFocusTabs(focus: !model.showFocusTab, other: model.showOtherTab) } } label: {
+                                if model.showFocusTab { Label("Fokus", systemImage: "checkmark") } else { Text("Fokus") }
+                            }
+                            Button { withAnimation(Motion.spec) { model.setFocusTabs(focus: model.showFocusTab, other: !model.showOtherTab) } } label: {
+                                if model.showOtherTab { Label("Sonstige", systemImage: "checkmark") } else { Text("Sonstige") }
+                            }
+                        }
                         Section("Filter zeigen") {
                             ForEach(all.indices, id: \.self) { i in
                                 let c = all[i]
-                                Button { model.setChipVisible(c.id, !c.visible) } label: {
+                                Button { withAnimation(Motion.spec) { model.setChipVisible(c.id, !c.visible) } } label: {
                                     if c.visible { Label(c.name, systemImage: "checkmark") } else { Text(c.name) }
                                 }
                             }
@@ -614,17 +626,39 @@ private struct FolderDrawer: View {
                         }
                     }
                     .frame(height: 50).padding(.horizontal, 16)
-                    if let d = drill {
-                        folderPanel(d, p: p)
-                    } else {
-                        overview(p: p)
-                        HStack(spacing: 8) {
-                            footerButton("+ Konto") { close(); model.go(.addAccount) }
-                            footerButton("Einstellungen") { close(); model.go(.settings) }
-                            Spacer()
+                    // Kai 13.12.2026: auch das Öffnen der Ordner eines Kontos gleitet weich herein.
+                    ZStack(alignment: .topLeading) {
+                        if let d = drill {
+                            folderPanel(d, p: p)
+                                .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
+                                                        removal: .move(edge: .trailing).combined(with: .opacity)))
+                        } else {
+                            VStack(alignment: .leading, spacing: 0) {
+                                overview(p: p)
+                                // Kai 13.12.2026: „+ Konto hinzufügen“ etwas größer, rechts nur das Zahnrad.
+                                HStack(spacing: 8) {
+                                    Button { close(); model.go(.addAccount) } label: {
+                                        Text("+  Konto hinzufügen").font(Fonts.ui(16, .medium)).foregroundColor(Color(hex: "#B0B0B6"))
+                                            .padding(.horizontal, 10).frame(height: 44)
+                                            .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(FullTap())
+                                    Button { close(); model.go(.settings) } label: {
+                                        Image(systemName: "gearshape").font(.system(size: 21)).foregroundColor(Color(hex: "#B0B0B6"))
+                                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(FullTap())
+                                    .accessibilityLabel("Einstellungen")
+                                }
+                                .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 6)
+                            }
+                            .transition(.asymmetric(insertion: .move(edge: .leading).combined(with: .opacity),
+                                                    removal: .move(edge: .leading).combined(with: .opacity)))
                         }
-                        .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 6)
                     }
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .clipped()
+                    .animation(Motion.spec, value: drill)
                 }
                 .frame(width: 304)
                 .frame(maxHeight: .infinity, alignment: .top)
@@ -696,7 +730,10 @@ private struct FolderDrawer: View {
                     .accessibilityLabel(accountsClosed ? "Konten aufklappen" : "Konten einklappen")
                 }
                 if !accountsClosed {
-                    ForEach(accounts, id: \.accountId) { section in accountRow(section, p: p) }
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(accounts, id: \.accountId) { section in accountRow(section, p: p) }
+                    }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
                 if !moreItems.isEmpty {
                     placeRow("Mehr …", count: 0, dim: true, chevron: true, p: p) { withAnimation(Motion.spec) { drill = -1 } }
@@ -704,7 +741,10 @@ private struct FolderDrawer: View {
                 }
                 placeRow("Anhänge", count: 0, dim: true, p: p) { close(); model.go(.attachments) }
                 placeRow("Kontakte", count: 0, dim: true, p: p) { close(); model.go(.contacts) }
-                week(p: p)
+                // Kai 13.12.2026: Sind die Konten aufgeklappt, blendet der Kalender weich aus (und wieder ein).
+                if accountsClosed || accounts.isEmpty {
+                    week(p: p).transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
             }
             .padding(.horizontal, 10).padding(.bottom, 12)
         }

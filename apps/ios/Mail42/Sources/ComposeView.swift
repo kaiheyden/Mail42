@@ -12,6 +12,8 @@ struct ComposeView: View {
     @State private var bcc = ""
     @State private var subject = ""
     @State private var text = ""
+    @State private var html = ""
+    @StateObject private var editor = RichEditorState()
     @State private var attachments: [DraftAttachment] = []
     @State private var showCc = false
     @State private var focus: Field? = nil
@@ -36,7 +38,7 @@ struct ComposeView: View {
     private var draft: Draft {
         var d = box.draft
         d.to = to; d.cc = cc; d.bcc = bcc
-        d.subject = subject; d.body = text
+        d.subject = subject; d.body = text; d.bodyHtml = html
         d.attachments = attachments
         return d
     }
@@ -44,6 +46,7 @@ struct ComposeView: View {
     private var changed: Bool {
         let d = box.draft
         return d.to != to || d.cc != cc || d.bcc != bcc || d.subject != subject || d.body != text
+            || d.bodyHtml != html
             || d.attachments.count != attachments.count
     }
 
@@ -77,21 +80,27 @@ struct ComposeView: View {
                 }
                 suggestionList(.to)
                 if showCc {
-                    field("Cc", $cc, .cc) { EmptyView() }
-                    suggestionList(.cc)
-                    field("Bcc", $bcc, .bcc) { EmptyView() }
-                    suggestionList(.bcc)
+                    VStack(spacing: 0) {
+                        field("Cc", $cc, .cc) { EmptyView() }
+                        suggestionList(.cc)
+                        field("Bcc", $bcc, .bcc) { EmptyView() }
+                        suggestionList(.bcc)
+                    }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
                 field("Betreff", $subject, .subject) { EmptyView() }
                 if !attachments.isEmpty { attachmentRow }
-                TextEditor(text: $text)
-                    .font(Fonts.ui(16))
-                    .foregroundColor(p.text)
-                    .scrollContentBackground(.hidden)
-                    .focused($focused, equals: .body)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.horizontal, 12)
-                    .padding(.top, 6)
+                // Kai 13.12.2026: Formatierung wie in einer Textverarbeitung. body bleibt der reine Text
+                // (für KI, Vorschau, Textteil der Mail), bodyHtml die Formatierung.
+                FormatBar(state: editor)
+                Rectangle().fill(p.separator).frame(height: 0.5).padding(.horizontal, 16)
+                RichEditor(state: editor,
+                           initialHtml: box.draft.bodyHtml.isEmpty ? textToEditorHtml(box.draft.body) : box.draft.bodyHtml,
+                           textColor: p.text, linkColor: p.link) { h, t in
+                    html = h
+                    text = t
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if !box.draft.historyText.isEmpty { history }
             }
             .frame(maxHeight: .infinity, alignment: .top)
@@ -207,11 +216,11 @@ struct ComposeView: View {
         guard !loaded else { return }
         loaded = true
         let d = box.draft
-        to = d.to; cc = d.cc; bcc = d.bcc; subject = d.subject; text = d.body
+        to = d.to; cc = d.cc; bcc = d.bcc; subject = d.subject; text = d.body; html = d.bodyHtml
         attachments = d.attachments
         showCc = !d.cc.isEmpty || !d.bcc.isEmpty
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            focused = d.to.isEmpty ? .to : (d.subject.isEmpty ? .subject : .body)
+            if d.to.isEmpty { focused = .to } else if d.subject.isEmpty { focused = .subject }
         }
     }
 

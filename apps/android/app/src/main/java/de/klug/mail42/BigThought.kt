@@ -256,19 +256,19 @@ fun BigThoughtMark(modifier: Modifier, @Suppress("UNUSED_PARAMETER") spin: Float
             val n = 18
             for (k in n downTo 1) {
                 val f = k / n.toFloat()
-                val b = Math.toRadians(head - f * 130)
+                val b = Math.toRadians(head - f * 150)
                 val d = reach * (1f + 0.12f * f) + r0 * 0.05f * f * sin(wob + k).toFloat()
                 val p = Offset(c.x + (d * cos(b)).toFloat(), c.y + (d * sin(b)).toFloat())
-                val rad = r0 * (0.10f + 0.28f * f)
+                val rad = r0 * (0.12f + 0.36f * f)
                 val col = lerp(Color(0xFFFFC27A), Color(0xFFC2410C), f)
-                drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.04f + 0.30f * (1f - f).pow(1.3f)), Color.Transparent), p, rad), rad, p)
+                drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.06f + 0.46f * (1f - f).pow(1.2f)), Color.Transparent), p, rad), rad, p)
             }
             // Heller Kern des Schweifs: dicht hinter dem Punkt, schmaler werdend.
             for (k in 24 downTo 1) {
                 val f = k / 24f
-                val b = Math.toRadians(head - f * 70)
+                val b = Math.toRadians(head - f * 85)
                 val p = Offset(c.x + (reach * cos(b)).toFloat(), c.y + (reach * sin(b)).toFloat())
-                drawCircle(Color(0xFFFFB25C).copy(alpha = 0.55f * (1f - f)), r0 * 0.12f * (1f - 0.7f * f), p)
+                drawCircle(Color(0xFFFFC27A).copy(alpha = 0.8f * (1f - f)), r0 * 0.12f * (1f - 0.7f * f), p)
             }
             // Glühen um den Kopf.
             drawCircle(

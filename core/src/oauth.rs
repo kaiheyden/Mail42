@@ -54,6 +54,11 @@ pub(crate) fn endpoints(provider: OAuthProvider) -> Endpoints {
     }
 }
 
+/// Nur Kalender und Kontakte von Google, ohne Zugriff auf die Mails (Kai 13.12.2026: Google-Kalender auch ohne
+/// Google-Mailkonto).
+pub(crate) const GOOGLE_CALENDAR_SCOPE: &str =
+    "https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/carddav";
+
 pub(crate) fn provider_key(provider: OAuthProvider) -> &'static str {
     match provider {
         OAuthProvider::Microsoft => "microsoft",

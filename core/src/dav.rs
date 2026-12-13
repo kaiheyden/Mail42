@@ -1074,6 +1074,16 @@ pub(crate) fn google_roots(email: &str) -> [String; 2] {
 fn auth_of(store: &Mutex<Store>, source: &Source) -> Result<Auth> {
     if source.account_id == 0 {
         let password = crate::secrets::password(&lock(store), secret_id(source.id))?;
+        // Google-Kalender ohne Mailkonto: statt eines Passworts liegt die dauerhafte Anmeldung dort.
+        if crate::oauth::unpack_secret(&password).is_some() {
+            let scope = lock(store).scope();
+            return Ok(
+                match crate::oauth::credential(store, &scope, secret_id(source.id), &crate::oauth::endpoints)? {
+                    crate::oauth::Credential::Password(p) => Auth::Basic(source.username.clone(), p),
+                    crate::oauth::Credential::Bearer(token) => Auth::Bearer(token),
+                },
+            );
+        }
         return Ok(Auth::Basic(source.username.clone(), password));
     }
     let scope = lock(store).scope();
@@ -1266,6 +1276,39 @@ pub(crate) fn add(store: &Mutex<Store>, url: &str, username: &str, password: &st
     Ok(id)
 }
 
+/// Verbindet Google-Kalender und -Kontakte ohne Mailkonto (Kai 13.12.2026). `secret` ist die gepackte
+/// dauerhafte Anmeldung aus dem Browser; sie liegt wie ein Passwort an der Verbindung.
+pub(crate) fn add_google(store: &Mutex<Store>, email: &str, secret: &str) -> Result<i64> {
+    let email = email.trim();
+    let existing: Option<i64> = sources(&lock(store))?
+        .into_iter()
+        .find(|x| x.account_id == 0 && x.username.eq_ignore_ascii_case(email) && x.url.contains("googleapis.com"))
+        .map(|x| x.id);
+    if let Some(id) = existing {
+        crate::secrets::set_password(&lock(store), secret_id(id), secret)?;
+        sync(store, id)?;
+        return Ok(id);
+    }
+    let id = {
+        let s = lock(store);
+        s.conn.execute(
+            "INSERT INTO dav_sources (name, url, username) VALUES (?1, ?2, ?3)",
+            params![format!("Google ({email})"), google_roots(email).join(" "), email],
+        )?;
+        let id = s.conn.last_insert_rowid();
+        if let Err(e) = crate::secrets::set_password(&s, secret_id(id), secret) {
+            let _ = remove(&s, id);
+            return Err(e);
+        }
+        id
+    };
+    if let Err(e) = sync(store, id) {
+        let _ = remove(&lock(store), id);
+        return Err(e);
+    }
+    Ok(id)
+}
+
 /// Die Verbindung, die über die Anmeldung dieses Mailkontos läuft.
 pub(crate) fn of_account(s: &Store, account_id: i64) -> Result<Option<i64>> {
     Ok(sources(s)?
@@ -1375,8 +1418,8 @@ fn sync_inner(store: &Mutex<Store>, id: i64) -> Result<Moved> {
     let mut source = source;
     // Google-Verbindungen fragen immer Kalender UND Kontakte ab. Ältere Versionen haben eine Adresse
     // weggelassen, wenn sie dort beim ersten Mal nichts fanden; dann kam nie wieder ein Kalender.
-    if source.account_id != 0
-        && (source.url.contains("googleapis.com") || source.url.contains("googleusercontent.com"))
+    // (auch Google ohne Mailkonto, Kai 13.12.2026)
+    if (source.url.contains("googleapis.com") || source.url.contains("googleusercontent.com"))
     {
         let mut urls: Vec<String> = source.url.split_whitespace().map(str::to_string).collect();
         for root in google_roots(&source.username) {

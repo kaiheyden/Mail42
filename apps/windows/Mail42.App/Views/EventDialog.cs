@@ -349,7 +349,8 @@ public static class EventDialog
                 {
                     // Kai 11.12.2026: Bei Serien und mehrtägigen Terminen nicht einfach alles löschen, sondern fragen,
                     // welche Tage. Die Auswahl kommt erst, wenn dieser Dialog zu ist (WinUI zeigt nur einen zugleich).
-                    var days = await AppCore.Run(en => en.SeriesDays(draft.id));
+                    // Ein einzeln geänderter Termin einer Serie wird einfach gelöscht, nur die ganze Serie fragt.
+                    var days = single ? new List<CalendarEvent>() : await AppCore.Run(en => en.SeriesDays(draft.id));
                     if (days.Count > 1)
                     {
                         pickDays = days;

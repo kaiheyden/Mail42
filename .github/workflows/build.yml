@@ -44,7 +44,8 @@ jobs:
       - name: IMAP-Testserver starten
         run: ./scripts/test-imap-server.sh
       - name: Tests des Kerns (inkl. Abgleich gegen echten IMAP-Server)
-        run: cargo test -p mail42-core
+        # Die Live-Tests teilen sich ein Postfach: nacheinander, sonst sieht ein Test die Mails des anderen.
+        run: cargo test -p mail42-core -- --test-threads=1
         env:
           MAIL42_TEST_IMAP: 127.0.0.1:1143:kai@test.example:geheim
       - name: uniffi-bindgen-cs aus dem Cache

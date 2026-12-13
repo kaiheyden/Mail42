@@ -1983,25 +1983,29 @@ try {
             Start-Sleep -Milliseconds 400
         }
         function Lager-Row { Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "Lager*" } | Select-Object -First 1 } 10 }
+        # Markierte Mails (Fahne) gelten seit 12.12.2026 auch als angeheftet und stehen mit oben: Die Mail vom
+        # Lager rückt in diesen Block, nicht zwingend auf Platz 1.
+        function Lager-Index { $rows = @(Get-Rows); for ($i = 0; $i -lt $rows.Count; $i++) { if ((Name-Of $rows[$i]) -like "Lager*") { return $i } }; return -1 }
         Open-Nav "all-inboxes"
         Click (Need (Wait-For { Find-One (ById "ChipAll") $script:Main } 10) "Über der Liste fehlt 'Fokus'")
         Start-Sleep -Milliseconds 500
-        if ((Name-Of (Get-Rows)[0]) -like "Lager*") { throw "Die Mail vom Lager steht schon vor dem Anheften ganz oben" }
+        $start = Lager-Index
+        if ($start -le 0) { throw "Die Mail vom Lager steht schon vor dem Anheften ganz oben (Platz $start)" }
         Right-Click (Need (Lager-Row) "Die Mail vom Lager steht nicht im Eingang")
         Activate (Need (Menu-Entry "Anheften") "Im Rechtsklick-Menü fehlt 'Anheften'")
         try {
-            Need (Wait-For { if ((Name-Of (Get-Rows)[0]) -like "Lager*") { $true } } 8) "Nach dem Anheften steht die Mail nicht ganz oben" | Out-Null
+            Need (Wait-For { $i = Lager-Index; if ($i -ge 0 -and $i -lt $start) { $true } } 8) "Nach dem Anheften rückt die Mail nicht nach oben (Platz $(Lager-Index), vorher $start)" | Out-Null
             Start-Sleep -Milliseconds 500
             Save-Shot "liste-angeheftet.png"
         }
         finally {
             $row = Lager-Row
-            if ($row -and (Name-Of (Get-Rows)[0]) -like "Lager*") {
+            if ($row -and (Lager-Index) -lt $start) {
                 Right-Click $row
                 Activate (Need (Menu-Entry "Lösen") "Im Rechtsklick-Menü der angehefteten Mail fehlt 'Lösen'")
             }
         }
-        Need (Wait-For { if ((Name-Of (Get-Rows)[0]) -notlike "Lager*") { $true } } 8) "Nach dem Lösen steht die Mail weiter oben" | Out-Null
+        Need (Wait-For { if ((Lager-Index) -ge $start) { $true } } 8) "Nach dem Lösen steht die Mail weiter oben (Platz $(Lager-Index), vorher $start)" | Out-Null
         Start-Sleep -Milliseconds 3000   # die Meldung unten rechts verschwindet wieder
     }
 

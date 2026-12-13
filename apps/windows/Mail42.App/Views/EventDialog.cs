@@ -40,6 +40,7 @@ public static class EventDialog
         var existing = draft.id != 0 || single;
         var occurrenceStart = draft.start;
         var changed = false;
+        List<CalendarEvent>? pickDays = null;
 
         var title = new TextBox { PlaceholderText = "Titel", FontSize = 18, Text = draft.title };
         var allDay = new ToggleSwitch { Header = "Ganztägig", OnContent = "Ja", OffContent = "Nein", IsOn = draft.allDay, MinWidth = 0 };
@@ -346,6 +347,14 @@ public static class EventDialog
                 }
                 else
                 {
+                    // Kai 11.12.2026: Bei Serien und mehrtägigen Terminen nicht einfach alles löschen, sondern fragen,
+                    // welche Tage. Die Auswahl kommt erst, wenn dieser Dialog zu ist (WinUI zeigt nur einen zugleich).
+                    var days = await AppCore.Run(en => en.SeriesDays(draft.id));
+                    if (days.Count > 1)
+                    {
+                        pickDays = days;
+                        return;
+                    }
                     Tell(await AppCore.Run(en => en.DeleteEventAndCancel(draft.id)));
                 }
                 changed = true;
@@ -360,6 +369,62 @@ public static class EventDialog
             }
         };
         await dialog.ShowAsync();
+        if (pickDays is { } offered)
+        {
+            var picked = await PickDaysAsync(root, theme, offered);
+            if (picked.Count > 0)
+            {
+                try
+                {
+                    Tell(await AppCore.Run(en => en.DeleteSeriesDays(draft.id, picked)));
+                    changed = true;
+                }
+                catch (Exception e)
+                {
+                    App.Window?.ShowMessage(e.Message);
+                }
+            }
+        }
         return changed;
+    }
+
+    /// <summary>„Welche Tage löschen?“ mit einem Haken je Tag; nichts ist vorab angehakt.</summary>
+    private static async Task<List<CalendarEvent>> PickDaysAsync(XamlRoot root, ElementTheme theme, List<CalendarEvent> days)
+    {
+        var boxes = new List<(CheckBox Box, CalendarEvent Day)>();
+        var list = new StackPanel { Spacing = 2 };
+        AutomationProperties.SetAutomationId(list, "SeriesDays");
+        var all = new CheckBox { Content = "Alle Tage", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+        AutomationProperties.SetAutomationId(all, "SeriesDayAll");
+        list.Children.Add(all);
+        for (var i = 0; i < days.Count; i++)
+        {
+            var day = days[i];
+            var box = new CheckBox { Content = string.IsNullOrEmpty(day.whenLabel) ? day.startLabel : day.whenLabel };
+            AutomationProperties.SetAutomationId(box, $"SeriesDay{i}");
+            boxes.Add((box, day));
+            list.Children.Add(box);
+        }
+        var dialog = new ContentDialog
+        {
+            XamlRoot = root,
+            RequestedTheme = theme,
+            Title = "Welche Tage löschen?",
+            Content = new ScrollViewer { Content = list, MaxHeight = 420 },
+            PrimaryButtonText = "Löschen",
+            CloseButtonText = "Abbrechen",
+            DefaultButton = ContentDialogButton.Close,
+            IsPrimaryButtonEnabled = false,
+        };
+        void Refresh() => dialog.IsPrimaryButtonEnabled = boxes.Any(b => b.Box.IsChecked == true);
+        all.Click += (_, _) =>
+        {
+            foreach (var (box, _) in boxes) box.IsChecked = all.IsChecked == true;
+            Refresh();
+        };
+        foreach (var (box, _) in boxes) box.Click += (_, _) => Refresh();
+        var result = await dialog.ShowAsync();
+        if (result != ContentDialogResult.Primary) return new();
+        return boxes.Where(b => b.Box.IsChecked == true).Select(b => b.Day).ToList();
     }
 }

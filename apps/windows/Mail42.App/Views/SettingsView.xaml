@@ -253,12 +253,12 @@
                 </StackPanel>
             </Border>
 
-            <TextBlock Tag="pro" Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="Anmeldung über Microsoft und Google" />
-            <Border Tag="pro" Style="{StaticResource Card}">
-                <StackPanel Spacing="12">
-                    <TextBlock FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}" TextWrapping="Wrap"
-                               Text="Nur nötig, wenn deine Firma eine eigene Google- oder Microsoft-Kennung vorgibt. Normalerweise leer lassen." />
-                    <StackPanel x:Name="OAuthSetupList" Spacing="12" />
+            <TextBlock Style="{StaticResource SectionTitle}" Foreground="{ThemeResource M42TextPrimary}" Text="Regeln" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel Spacing="10">
+                    <TextBlock Foreground="{ThemeResource M42TextSecondary}" FontSize="{StaticResource M42Caption}" TextWrapping="Wrap"
+                               Text="Neue Mails automatisch einsortieren, wie bei Outlook: zum Beispiel alles von amazon.de in den Ordner Bestellungen." />
+                    <Button x:Name="RulesButton" AutomationProperties.AutomationId="RulesOpen" Click="Rules_Click" Content="Regeln bearbeiten …" />
                 </StackPanel>
             </Border>
 

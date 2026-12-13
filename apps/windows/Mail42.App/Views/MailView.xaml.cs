@@ -144,6 +144,26 @@ public sealed partial class MailView : UserControl
         SearchFilters.Visibility = Ui.Visible(_search != null);
         UpdateSearchFilters();
         await RefreshAsync(replaceSelection: true, rebuild: true);
+        if (_search != null) _ = SearchServerLaterAsync(_search);
+    }
+
+    /// <summary>
+    /// Nach kurzer Pause auch auf den Mailservern suchen (ältere Mails, deren Text Mail42 nicht gespeichert hat).
+    /// Kommt etwas dazu und steht dieselbe Suche noch da, wird die Liste neu gezeigt.
+    /// </summary>
+    private async Task SearchServerLaterAsync(string text)
+    {
+        await Task.Delay(1200);
+        if (_search != text) return;
+        try
+        {
+            var found = await AppCore.Run(e => e.SearchServer(text));
+            if (found > 0 && _search == text) await RefreshAsync(replaceSelection: false, rebuild: true);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Suche auf dem Server: " + ex.Message);
+        }
     }
 
     /// <summary>Esc leert das Suchfeld der Liste.</summary>

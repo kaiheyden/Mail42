@@ -2006,6 +2006,7 @@ public sealed partial class MainWindow : Window
                 else if (Nav.Content == _mailView && _mailView != null) await _mailView.RefreshAsync();
             }
             if (!_syncFailed) _ = NotifySuggestionAsync();
+            _ = BuildSearchIndexAsync();
             if (!_syncFailed && report.newMessages == 0) _ = NotifyNewMailsAsync(0);
             if (!_syncFailed)
             {
@@ -2024,6 +2025,36 @@ public sealed partial class MainWindow : Window
         {
             _syncing = false;
             _mailView?.SetBusy(false);
+        }
+    }
+
+    private bool _indexing;
+
+    /// <summary>
+    /// Baut den Volltext-Index in kleinen Schritten im Hintergrund auf (neueste Mails zuerst), damit die Suche auch
+    /// im Text älterer Mails findet. Nach jedem Abgleich reicht danach ein Schritt.
+    /// </summary>
+    public async Task BuildSearchIndexAsync()
+    {
+        if (_indexing) return;
+        _indexing = true;
+        try
+        {
+            while (true)
+            {
+                var state = await AppCore.Run(e => e.SearchIndexStep(150));
+                Home?.ShowIndex(state);
+                if (state.done) break;
+                await Task.Delay(200);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Suchindex: " + ex.Message);
+        }
+        finally
+        {
+            _indexing = false;
         }
     }
 

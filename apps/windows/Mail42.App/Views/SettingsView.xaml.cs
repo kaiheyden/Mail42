@@ -24,7 +24,6 @@ public sealed partial class SettingsView : UserControl
         foreach (var f in Fonts) FontChoice.Items.Add(f);
         Load();
         Loaded += async (_, _) => await LoadAccountsAsync();
-        Loaded += (_, _) => BuildOAuthSetup();
     }
 
     private void Load()
@@ -371,62 +370,15 @@ public sealed partial class SettingsView : UserControl
         if (App.Window != null) await App.Window.RefreshSidebarAsync();
     }
 
-    /// <summary>Felder für die Kennungen, unter denen Mail42 bei Microsoft und Google eingetragen ist.</summary>
-    private void BuildOAuthSetup()
+    private async void Rules_Click(object sender, RoutedEventArgs e)
     {
         try
         {
-            OAuthSetupList.Children.Clear();
-            foreach (var setup in AppCore.Engine.OauthSetups())
-            {
-                var provider = setup.provider;
-                // Die eingebaute Kennung wird nicht gezeigt: Die Felder sind nur für eine eigene Kennung der Firma da.
-                // Ob hier schon eine eigene eingetragen wurde, merkt sich die App (der Kern nennt immer die wirksame).
-                var ownKey = "oauth_own_" + (provider == OAuthProvider.Microsoft ? "microsoft" : "google");
-                var own = AppCore.Engine.UiState(ownKey) == "1";
-                var builtIn = !own && setup.clientId.Length > 0;
-                var id = new TextBox
-                {
-                    Header = setup.provider == OAuthProvider.Microsoft ? "Microsoft: Anwendungs-ID (Client-ID)" : "Google: Client-ID",
-                    Text = own ? setup.clientId : string.Empty,
-                    PlaceholderText = builtIn ? "leer = die eingebaute Kennung von Mail42" : "noch nicht eingerichtet",
-                    IsSpellCheckEnabled = false,
-                };
-                var secret = new TextBox
-                {
-                    Header = "Google: Clientschlüssel",
-                    Text = own ? setup.clientSecret : string.Empty,
-                    IsSpellCheckEnabled = false,
-                    Visibility = Ui.Visible(setup.needsSecret),
-                };
-                async void Save(object sender, RoutedEventArgs e)
-                {
-                    try
-                    {
-                        var (newId, newSecret) = (id.Text.Trim(), secret.Text.Trim());
-                        // Leer und nie etwas Eigenes eingetragen: nichts zu speichern, die eingebaute Kennung gilt weiter.
-                        if (newId.Length == 0 && AppCore.Engine.UiState(ownKey) != "1") return;
-                        await AppCore.Run(en =>
-                        {
-                            en.SetOauthSetup(provider, newId, newId.Length == 0 ? string.Empty : newSecret);
-                            en.SetUiState(ownKey, newId.Length > 0 ? "1" : "0");
-                        });
-                    }
-                    catch (Exception ex)
-                    {
-                        Log.Write("Anmeldung einrichten: " + ex.Message);
-                        App.Window?.ShowMessage(ex.Message);
-                    }
-                }
-                id.LostFocus += Save;
-                secret.LostFocus += Save;
-                OAuthSetupList.Children.Add(id);
-                OAuthSetupList.Children.Add(secret);
-            }
+            await RulesDialog.ShowAsync(XamlRoot, ActualTheme);
         }
         catch (Exception ex)
         {
-            Log.Write("Anmeldung einrichten: " + ex.Message);
+            Log.Write("Regeln: " + ex);
         }
     }
 

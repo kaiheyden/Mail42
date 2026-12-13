@@ -19,7 +19,8 @@ public sealed partial class AccountDialog : ContentDialog
         {
             foreach (var setup in AppCore.Engine.OauthSetups())
             {
-                if (string.IsNullOrWhiteSpace(setup.clientId)) continue;
+                // Kai 13.12.2026: nur mit der eingebauten Kennung, keine Kennung von Hand.
+                if (!setup.builtIn) continue;
                 (setup.provider == OAuthProvider.Google ? OAuthGoogle : OAuthMicrosoft).Visibility = Visibility.Visible;
                 OAuthPanel.Visibility = Visibility.Visible;
             }

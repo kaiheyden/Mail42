@@ -46,6 +46,8 @@
                     <TextBlock x:Name="DateLabel" FontSize="13" Foreground="{ThemeResource M42TextSecondary}" />
                     <TextBlock x:Name="Brief" Margin="0,4,0,0" FontSize="15" Foreground="{ThemeResource M42TextSecondary}"
                                TextWrapping="Wrap" />
+                    <TextBlock x:Name="IndexHint" AutomationProperties.AutomationId="HomeIndexHint" Margin="0,6,0,0" FontSize="12.5"
+                               Foreground="{ThemeResource M42TextTertiary}" Visibility="Collapsed" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" VerticalAlignment="Bottom" Spacing="10">
                     <Border x:Name="Logo" Width="44" Height="44" HorizontalAlignment="Right" CornerRadius="11" Visibility="Collapsed" />

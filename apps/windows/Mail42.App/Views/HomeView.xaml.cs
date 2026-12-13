@@ -204,6 +204,15 @@ public sealed partial class HomeView : UserControl
         return LoadAsync();
     }
 
+    /// <summary>„Mail-Index wird erstellt … N %“, solange viele Mails noch nicht im Volltext-Index sind (wie Android).</summary>
+    public void ShowIndex(SearchIndexState? state)
+    {
+        var missing = state is null || state.done ? 0UL : state.total - Math.Min(state.total, state.indexed);
+        IndexHint.Visibility = Ui.Visible(missing > 300);
+        if (missing > 300 && state is { total: > 0 })
+            IndexHint.Text = $"Mail-Index wird erstellt … {state.indexed * 100 / state.total} %";
+    }
+
     public async Task LoadAsync()
     {
         try
@@ -347,7 +356,11 @@ public sealed partial class HomeView : UserControl
                 button.IsEnabled = false;
                 try
                 {
-                    await AppCore.Run(e => e.EnterEventHint(suggestion.messageId));
+                    if (await CalendarChoice.EnterAsync(XamlRoot, ActualTheme, suggestion.messageId) is null)
+                    {
+                        button.IsEnabled = true;
+                        return;
+                    }
                     App.Window?.ShowMessage("Im Kalender eingetragen");
                 }
                 catch (Exception ex)

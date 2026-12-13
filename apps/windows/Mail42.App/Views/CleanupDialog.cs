@@ -41,7 +41,7 @@ public static class CleanupDialog
         var content = new StackPanel { Spacing = 12, Width = 600 };
         content.Children.Add(new TextBlock
         {
-            Text = "Die KI sieht sich den Eingang im gewählten Zeitraum an und schlägt vor, was weg kann und was in welchen Ordner gehört. Markierte und angeheftete Mails bleiben immer liegen. Verändert wird erst, wenn du auf „Aufräumen“ klickst.",
+            Text = "Die KI sieht sich den Eingang im gewählten Zeitraum an und schlägt vor, was weg kann und was in welchen Ordner gehört. Markierte Mails stehen mit „⚑ Achtung“ dabei. Verändert wird erst, wenn du auf „Aufräumen“ klickst.",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 13,
             Foreground = Ui.Brush(c.textSecondary),
@@ -53,6 +53,16 @@ public static class CleanupDialog
         span.SelectedIndex = 1;
         if (from > 0 && to > from) span.Items.Add("Vorgeschlagener Zeitraum");
         if (span.Items.Count > Spans.Length) span.SelectedIndex = Spans.Length;
+        // Kai 12.12.2026: ein eigener Wunsch in eigenen Worten, die KI sucht dann im ganzen Zeitraum per Volltext.
+        var wish = new TextBox
+        {
+            Header = "Eigener Wunsch (freiwillig)",
+            PlaceholderText = "z. B. alle Rechnungen von Amazon in den Ordner Belege",
+            TextWrapping = TextWrapping.Wrap,
+            AcceptsReturn = false,
+        };
+        AutomationProperties.SetAutomationId(wish, "CleanupWish");
+        content.Children.Add(wish);
         var ask = new Button { Content = "Vorschläge holen", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
         AutomationProperties.SetAutomationId(ask, "CleanupAsk");
         var busy = new ProgressRing { Width = 18, Height = 18, IsActive = false, Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
@@ -179,7 +189,8 @@ public static class CleanupDialog
             {
                 var now = DateTimeOffset.Now.ToUnixTimeSeconds();
                 var (lo, hi) = span.SelectedIndex >= Spans.Length ? (from, to) : (now - Spans[Math.Max(0, span.SelectedIndex)].Days * 86400L, now);
-                ShowPlan(await AppCore.Run(en => en.CleanupPlan(lo, hi)));
+                var wished = wish.Text.Trim();
+                ShowPlan(await AppCore.Run(en => wished.Length > 0 ? en.CleanupPlanWith(lo, hi, wished) : en.CleanupPlan(lo, hi)));
             }
             catch (Exception e)
             {

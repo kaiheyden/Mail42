@@ -759,13 +759,13 @@ try {
         Open-Nav "settings"
         $pro = Need (Wait-For { Find-One (ById "SettingsProToggle") $script:Main } 10) "In den Einstellungen fehlt der Schalter 'Pro-Einstellungen'"
         if (Find-One (ById "UndoSendChoice") $script:Main) { throw "Normal zeigt schon die Bedenkzeit, die nur zu Pro gehört" }
-        if (Find-One (ByName "Anmeldung über Microsoft und Google") $script:Main) { throw "Normal zeigt schon die Anmeldung über Microsoft und Google" }
         Need (Find-One (ById "DensityChoice") $script:Main) "Normal zeigt die Auswahl 'Abstand in der Mailliste' nicht" | Out-Null
         Need (Find-One (ById "SnippetsManage") $script:Main) "Normal zeigt die Textbausteine nicht" | Out-Null
         Save-Shot "einstellungen-normal.png"
         $pro.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
         Need (Wait-For { Find-One (ById "UndoSendChoice") $script:Main } 6) "Pro zeigt die Bedenkzeit nicht" | Out-Null
-        Need (Find-One (ByName "Anmeldung über Microsoft und Google") $script:Main) "Pro zeigt die Anmeldung über Microsoft und Google nicht" | Out-Null
+        # Kai 13.12.2026: keine Kennung von Hand mehr, auch nicht unter Pro.
+        if (Find-One (ByName "Anmeldung über Microsoft und Google") $script:Main) { throw "Pro zeigt noch die Anmeldung über Microsoft und Google zum Eintragen" }
         Save-Shot "einstellungen-pro.png"
         $pro.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
         Need (Wait-For { if (-not (Find-One (ById "UndoSendChoice") $script:Main)) { $true } } 6) "Nach dem Ausschalten von Pro bleibt die Bedenkzeit sichtbar" | Out-Null
@@ -1107,6 +1107,41 @@ try {
         $clip = ""
         try { $clip = [System.Windows.Forms.Clipboard]::GetText() } catch { }
         if ($clip -notlike "Kunde: Anna Schmidt*") { throw "In der Zwischenablage steht nicht der Auftrag: '$($clip.Substring(0, [Math]::Min(60, $clip.Length)))'" }
+    }
+
+    Test "Regel aus Mail: vorausgefüllt, prüfen, speichern, in den Einstellungen löschen" {
+        Open-Nav "all-inboxes"
+        $row = Need (Wait-For { (Get-Rows) | Where-Object { (Name-Of $_) -like "Anna Schmidt*" } | Select-Object -First 1 } 10) "Die Mail von Anna Schmidt steht nicht im Eingang"
+        Open-Row $row | Out-Null
+        Click (Need (Wait-For { Find-One (ById "ActionRule") $script:Main } 8) "Über der Mail fehlt der Knopf 'Regel'")
+        $from = Need (Wait-For { Find-One (ById "RuleFrom") $script:Main } 10) "Der Dialog 'Neue Regel' geht nicht auf"
+        $value = $from.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+        if ($value.Length -eq 0) { throw "Der Absender aus der Mail ist nicht vorausgefüllt" }
+        Click (Need (Find-One (ById "RuleCheck") $script:Main) "Im Dialog fehlt 'Wie viele Mails im Eingang passen?'")
+        Need (Wait-For { $h = Find-One (ById "RuleHint") $script:Main; if ($h -and (Name-Of $h) -like "*pass*") { $h } } 8) "'Wie viele Mails passen?' meldet nichts" | Out-Null
+        $choice = Need (Find-One (ById "RuleAction") $script:Main) "Im Dialog fehlt die Auswahl, was geschehen soll"
+        $choice.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+        $item = Need (Wait-For { (Find-All (ByType $Type::ListItem)) | Where-Object { (Name-Of $_) -eq "Markieren (Fahne)" } | Select-Object -First 1 } 6) "In der Auswahl fehlt 'Markieren (Fahne)'"
+        $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        Start-Sleep -Milliseconds 200
+        try { $choice.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse() } catch { }
+        Start-Sleep -Milliseconds 300
+        Save-Shot "regel.png"
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Speichern")) $script:Main) "Im Dialog fehlt 'Speichern'")
+        # Nach dem Speichern zeigt Mail42 die Liste der Regeln.
+        Need (Wait-For { Find-One (ById "Rule0") $script:Main } 10) "Nach dem Speichern steht die Regel nicht in der Liste: $(Name-Of (Find-One (ById 'RuleHint') $script:Main))" | Out-Null
+        Need (Find-One (ById "RuleOn0") $script:Main) "An der Regel fehlt der Schalter an/aus" | Out-Null
+        Start-Sleep -Milliseconds 300
+        Save-Shot "regeln.png"
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Fertig")) $script:Main) "In der Regelliste fehlt 'Fertig'")
+        Need (Wait-For { if (-not (Find-One (ById "RulesList") $script:Main)) { $true } } 8) "Die Regelliste schließt nicht" | Out-Null
+        # In den Einstellungen unter „Regeln“ wieder löschen.
+        Open-Nav "settings"
+        Click (Need (Wait-For { Find-One (ById "RulesOpen") $script:Main } 10) "In den Einstellungen fehlt 'Regeln bearbeiten'")
+        Click (Need (Wait-For { Find-One (ById "RuleDelete0") $script:Main } 10) "In den Einstellungen fehlt die gespeicherte Regel")
+        Need (Wait-For { if (-not (Find-One (ById "Rule0") $script:Main)) { $true } } 8) "Die Regel lässt sich nicht löschen" | Out-Null
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Fertig")) $script:Main) "In der Regelliste fehlt 'Fertig'")
+        Need (Wait-For { if (-not (Find-One (ById "RulesList") $script:Main)) { $true } } 8) "Die Regelliste schließt nicht" | Out-Null
     }
 
     Test "Suche mit Filtern: Anhang, Zeitraum, Absender, Konto" {
@@ -1541,6 +1576,18 @@ try {
             Need (Wait-For { if ((Title-Value) -eq "Team-Runde") { $true } } 8) "Der einzelne Termin der Serie öffnet sich nicht" | Out-Null
             Click (Need (Named "Löschen") "Am einzelnen Termin der Serie fehlt 'Löschen'")
             Need (Wait-For { if ((Agenda-Entries "Team-Runde,*").Count -eq ($before - 2)) { $true } } 8) "Der gestrichene Termin der Serie steht noch da" | Out-Null
+
+            # Kai 11.12.2026: 'Serie löschen' fragt, welche Tage. Abbrechen lässt alles stehen.
+            Click (Agenda-Entries "Team-Runde,*")[0]
+            Click (Need (Wait-For { Named "Ganze Serie" } 8) "Die Frage nach der Serie kommt nicht")
+            Click (Need (Wait-For { Named "Serie löschen" } 8) "Bei der ganzen Serie fehlt 'Serie löschen'")
+            Need (Wait-For { Find-One (ById "SeriesDay1") $script:Main } 8) "'Serie löschen' fragt nicht, welche Tage gelöscht werden sollen" | Out-Null
+            Need (Find-One (ById "SeriesDayAll") $script:Main) "In der Frage fehlt 'Alle Tage'" | Out-Null
+            Start-Sleep -Milliseconds 300
+            Save-Shot "serie-welche-tage.png"
+            Click (Need (Named "Abbrechen") "In der Frage nach den Tagen fehlt 'Abbrechen'")
+            Need (Wait-For { if (-not (Find-One (ById "SeriesDay1") $script:Main)) { $true } } 6) "Die Frage nach den Tagen schließt sich nicht" | Out-Null
+            if ((Agenda-Entries "Team-Runde,*").Count -ne ($before - 2)) { throw "Nach 'Abbrechen' fehlen Termine der Serie" }
         }
         finally {
             foreach ($name in @("Abbrechen")) {
@@ -1714,6 +1761,11 @@ try {
             Need (Wait-For { if (-not (Find-One (ById "EventTitle") $script:Main)) { $true } } 6) "Der Termin-Dialog schließt sich nicht" | Out-Null
             # Eintragen: Die Leiste meldet es und bietet 'Öffnen' an.
             Click (Need (Wait-For { $b = Find-One (ById "EventHintEnter") $script:Main; if ($b -and $b.Current.IsEnabled) { $b } } 6) "'Eintragen' ist nach dem Abbrechen nicht wieder benutzbar")
+            # Mit mehr als einem Kalender fragt Mail42, wohin (Kai 12.12.2026).
+            if (Wait-For { Find-One (ById "CalendarChoice") $script:Main } 3) {
+                Save-Shot "terminfrage-welcher-kalender.png"
+                Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Eintragen")) $script:Main) "In der Kalenderwahl fehlt 'Eintragen'")
+            }
             $open = Need (Wait-For { Find-One (ById "EventHintOpen") $script:Main } 8) "Nach 'Eintragen' fehlt 'Öffnen'"
             $done = Hint-Text
             if ($done -notlike "Im Kalender eingetragen: Dienstag, *07:00*08:00") { throw "Nach dem Eintragen zeigt die Leiste '$done'" }
@@ -2569,6 +2621,7 @@ try {
         $before = (Get-Rows).Count
         Open-Cleanup
         try {
+            Need (Find-One (ById "CleanupWish") $script:Main) "Im Fenster fehlt das Feld 'Eigener Wunsch'" | Out-Null
             Click (Find-One (ById "CleanupAsk") $script:Main)
             Need (Wait-For { Find-One (ById "CleanupGroup0") $script:Main } 30) "Zum Aufräumen kommt kein Vorschlag: $(Name-Of (Find-One (ById 'CleanupStatus') $script:Main))" | Out-Null
             Need (Find-One (ById "CleanupAction0") $script:Main) "Am Vorschlag fehlt die Auswahl, was geschehen soll" | Out-Null

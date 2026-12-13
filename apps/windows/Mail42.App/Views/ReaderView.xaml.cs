@@ -192,6 +192,7 @@ public sealed partial class ReaderView : UserControl
         PrintButton.Visibility = Visibility.Collapsed;
         EventButton.Visibility = Visibility.Collapsed;
         OrderButton.Visibility = Visibility.Collapsed;
+        RuleButton.Visibility = Visibility.Collapsed;
         MultiText.Text = $"{count} Mails ausgewählt";
         SetLabels(anyUnread, allFlagged);
     }
@@ -227,6 +228,7 @@ public sealed partial class ReaderView : UserControl
         PrintButton.Visibility = Visibility.Visible;
         EventButton.Visibility = Visibility.Visible;
         OrderButton.Visibility = Visibility.Visible;
+        RuleButton.Visibility = Visibility.Visible;
         Body.Visibility = Visibility.Visible;
         ErrorText.Visibility = Visibility.Collapsed;
         try
@@ -588,7 +590,12 @@ public sealed partial class ReaderView : UserControl
             var enter = Pill("Ja, eintragen", "EventHintEnter", true);
             enter.Click += async (_, _) => await Do(async () =>
             {
-                var done = await AppCore.Run(en => en.EnterEventHint(messageId));
+                var done = await CalendarChoice.EnterAsync(XamlRoot, ActualTheme, messageId);
+                if (done is null)
+                {
+                    Busy(false);
+                    return;
+                }
                 if (_detail?.id == messageId) ShowEventHint(messageId, done);
                 App.Window?.CheckReminders();
             }, "Termin eintragen");
@@ -820,6 +827,21 @@ public sealed partial class ReaderView : UserControl
     }
 
     /// <summary>„Auftrag aus Mail“: Kunde und Anliegen herauslesen, dann an den Leitstand oder für ES Office kopieren.</summary>
+    /// <summary>„Regel erstellen …“: Absender und Konto aus dieser Mail sind vorausgefüllt (wie Android).</summary>
+    private async void Rule_Click(object sender, RoutedEventArgs e)
+    {
+        if (_detail == null) return;
+        try
+        {
+            await RulesDialog.ShowAsync(XamlRoot, ActualTheme, _detail.id);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Regel aus Mail: " + ex);
+            App.Window?.ShowMessage(ex.Message);
+        }
+    }
+
     private async void Order_Click(object sender, RoutedEventArgs e)
     {
         if (_detail == null) return;

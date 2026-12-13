@@ -92,10 +92,14 @@ struct SidebarView: View {
                 }
                 .buttonStyle(.plain).help("Konto hinzufügen")
                 Button { app.openSettings() } label: {
-                    Text("Einstellungen").font(Fonts.ui(12.5)).lineLimit(1).fixedSize()
-                        .foregroundColor(app.currentKey == "settings" ? p.textPrimary : p.textTertiary).contentShape(Rectangle())
+                    // Kai, 13.12.2026: Zahnrad statt des Wortes.
+                    Image(systemName: "gearshape").font(.system(size: 14))
+                        .foregroundColor(app.currentKey == "settings" ? p.textPrimary : p.textTertiary)
+                        .frame(width: 24, height: 24).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .help("Einstellungen")
+                .accessibilityLabel("Einstellungen")
                 Spacer(minLength: 0)
                 // Die 42 rechts in der Fußzeile (Kai, 12.12.2026); wer draufklickt, findet das kleine Spiel.
                 Button { app.openGame() } label: {

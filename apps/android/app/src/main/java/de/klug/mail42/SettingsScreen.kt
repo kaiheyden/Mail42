@@ -5,6 +5,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.material.icons.outlined.Contacts
+import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -399,6 +400,8 @@ fun SettingsScreen(model: AppModel) {
             // Kai 13.12.2026: Regeln wie bei Outlook, eigene Seite.
             LinkRow("Regeln", "Neue Mails automatisch einsortieren", androidx.compose.material.icons.Icons.Outlined.FilterAlt) { model.go(Screen.Rules()) }
             LinkRow("Kontakte", "Adressbuch ansehen und bearbeiten", androidx.compose.material.icons.Icons.Outlined.Contacts) { model.go(Screen.Contacts) }
+            // Kai 13.12.2026: Anhänge automatisch in Google Drive und/oder einen Ordner ablegen.
+            LinkRow("Anhänge ablegen", "Automatisch in Google Drive oder einen Ordner", androidx.compose.material.icons.Icons.Outlined.CloudDone) { model.go(Screen.Filing) }
             // Kai 13.12.2026: keine Kennung mehr von Hand. Google/Microsoft-Anmeldung nur mit der eingebauten Kennung.
             Section("Über Mail42", "Version, Fehler melden", androidx.compose.material.icons.Icons.Outlined.Info) {
                 val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""

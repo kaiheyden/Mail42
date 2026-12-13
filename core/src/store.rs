@@ -553,6 +553,10 @@ impl Store {
                  COMMIT;",
             )?;
         }
+        if version < 13 {
+            // Anhänge automatisch ablegen (Kai, 13.12.2026): was wohin abgelegt ist, gelernte Absender, Drive-Ordner.
+            conn.execute_batch(&format!("BEGIN; {} PRAGMA user_version = 13; COMMIT;", crate::filing::SCHEMA))?;
+        }
         Ok(())
     }
 

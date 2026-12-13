@@ -57,6 +57,8 @@ class RichEditorState {
     var underline by mutableStateOf(false)
     /** Aktuelle Schriftfarbe an der Schreibmarke (für das Farbfeld in der Leiste). */
     var color by mutableStateOf<Color?>(null)
+    /** Fragt nach der Link-Adresse (aus der Leiste oder aus dem Markier-Menü). */
+    var askLink by mutableStateOf(false)
 
     private fun js(code: String) { web?.post { web?.evaluateJavascript(code, null) } }
 
@@ -114,7 +116,12 @@ function m42prepend(h){e.insertAdjacentHTML('afterbegin',h);send();}
     }
     AndroidView(
         factory = { ctx ->
-            WebView(ctx).apply {
+            SlimWebView(ctx, listOf(
+                "Fett" to { state.exec("bold") },
+                "Kursiv" to { state.exec("italic") },
+                "Unterstrichen" to { state.exec("underline") },
+                "Link" to { state.saveSelection(); state.askLink = true },
+            )).apply {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 settings.javaScriptEnabled = true
                 settings.allowFileAccess = false
@@ -173,7 +180,6 @@ fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier) {
     var fontMenu by remember { mutableStateOf(false) }
     var sizeMenu by remember { mutableStateOf(false) }
     var colorMenu by remember { mutableStateOf(false) }
-    var linkAsk by remember { mutableStateOf(false) }
 
     @Composable
     fun Key(label: String, on: Boolean = false, weight: FontWeight = FontWeight.Medium, style: FontStyle = FontStyle.Normal,
@@ -247,7 +253,7 @@ fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier) {
                 }
             }
             Box(
-                Modifier.padding(horizontal = 2.dp).size(34.dp).clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Link einfügen") { linkAsk = true },
+                Modifier.padding(horizontal = 2.dp).size(34.dp).clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Link einfügen") { state.askLink = true },
                 contentAlignment = Alignment.Center,
             ) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Link, "Link einfügen", tint = p.text, modifier = Modifier.size(21.dp)) }
             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
@@ -255,10 +261,10 @@ fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier) {
         }
     }
 
-    if (linkAsk) {
+    if (state.askLink) {
         var url by remember { mutableStateOf("https://") }
         AlertDialog(
-            onDismissRequest = { linkAsk = false },
+            onDismissRequest = { state.askLink = false },
             containerColor = p.card,
             title = { T("Link einfügen", size = 18f, weight = FontWeight.SemiBold) },
             text = {
@@ -280,10 +286,10 @@ fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier) {
                     if (u.length > 8 || (u.isNotEmpty() && !u.startsWith("https://"))) {
                         state.link(if (u.contains("://") || u.startsWith("mailto:")) u else if (u.contains('@')) "mailto:$u" else "https://$u")
                     }
-                    linkAsk = false
+                    state.askLink = false
                 }) { T("Einfügen", size = 14.5f, weight = FontWeight.SemiBold, color = p.link) }
             },
-            dismissButton = { TextButton(onClick = { linkAsk = false }) { T("Abbrechen", size = 14.5f, color = p.text2) } },
+            dismissButton = { TextButton(onClick = { state.askLink = false }) { T("Abbrechen", size = 14.5f, color = p.text2) } },
         )
     }
 }

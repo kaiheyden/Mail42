@@ -1199,6 +1199,52 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1539,6 +1585,86 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_answer(IntPtr @ptr,RustBuffer @category,sbyte @accept,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_drive_begin(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_filing_drive_cancel(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_drive_disconnect(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_drive_finish(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_folders(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_for_message(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_hint(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_filing_local_done(IntPtr @ptr,long @id,sbyte @ok,RustBuffer @path,RustBuffer @error,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_local_jobs(IntPtr @ptr,uint @limit,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_move(IntPtr @ptr,long @id,RustBuffer @folder,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_overview(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_scan_apply(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_filing_scan_cancel(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_scan_plan(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_scan_start(IntPtr @ptr,long @from,long @to,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_scan_step(IntPtr @ptr,uint @limit,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_setup(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_step(IntPtr @ptr,uint @limit,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_filing_undo(IntPtr @ptr,long @id,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_find_attachments(IntPtr @ptr,RustBuffer @query,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1552,6 +1678,14 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_game(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_google_calendar_begin(IntPtr @ptr,RustBuffer @email,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_google_calendar_finish(IntPtr @ptr,RustBuffer @email,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1908,6 +2042,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_set_category(IntPtr @ptr,RustBuffer @messageIds,RustBuffer @name,sbyte @on,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_set_filing(IntPtr @ptr,sbyte @enabled,sbyte @driveOn,sbyte @localOn,RustBuffer @localPath,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2683,6 +2821,86 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_answer(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_drive_begin(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_drive_cancel(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_drive_disconnect(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_drive_finish(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_folders(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_for_message(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_hint(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_local_done(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_local_jobs(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_move(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_overview(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_scan_apply(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_scan_cancel(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_scan_plan(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_scan_start(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_scan_step(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_setup(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_step(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_undo(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_find_attachments(
     );
 
@@ -2696,6 +2914,14 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_game(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_google_calendar_begin(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_google_calendar_finish(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3052,6 +3278,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_category(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_filing(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3777,6 +4007,126 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_answer();
+            if (checksum != 24580) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_answer` checksum `24580`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_drive_begin();
+            if (checksum != 42305) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_drive_begin` checksum `42305`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_drive_cancel();
+            if (checksum != 38037) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_drive_cancel` checksum `38037`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_drive_disconnect();
+            if (checksum != 17848) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_drive_disconnect` checksum `17848`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_drive_finish();
+            if (checksum != 27443) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_drive_finish` checksum `27443`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_folders();
+            if (checksum != 6866) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_folders` checksum `6866`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_for_message();
+            if (checksum != 26051) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_for_message` checksum `26051`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_hint();
+            if (checksum != 28729) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_hint` checksum `28729`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_local_done();
+            if (checksum != 914) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_local_done` checksum `914`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_local_jobs();
+            if (checksum != 13484) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_local_jobs` checksum `13484`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_move();
+            if (checksum != 29417) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_move` checksum `29417`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_overview();
+            if (checksum != 59968) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_overview` checksum `59968`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_scan_apply();
+            if (checksum != 11378) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_scan_apply` checksum `11378`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_scan_cancel();
+            if (checksum != 16884) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_scan_cancel` checksum `16884`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_scan_plan();
+            if (checksum != 37600) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_scan_plan` checksum `37600`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_scan_start();
+            if (checksum != 49913) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_scan_start` checksum `49913`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_scan_step();
+            if (checksum != 15348) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_scan_step` checksum `15348`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_setup();
+            if (checksum != 43899) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_setup` checksum `43899`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_step();
+            if (checksum != 17049) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_step` checksum `17049`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_undo();
+            if (checksum != 12652) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_undo` checksum `12652`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_find_attachments();
             if (checksum != 55739) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_find_attachments` checksum `55739`, library returned `{checksum}`");
@@ -3798,6 +4148,18 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_game();
             if (checksum != 1592) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_game` checksum `1592`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_google_calendar_begin();
+            if (checksum != 29061) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_google_calendar_begin` checksum `29061`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_google_calendar_finish();
+            if (checksum != 26662) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_google_calendar_finish` checksum `26662`, library returned `{checksum}`");
             }
         }
         {
@@ -4332,6 +4694,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_category();
             if (checksum != 45516) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_category` checksum `45516`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_filing();
+            if (checksum != 43844) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_filing` checksum `43844`, library returned `{checksum}`");
             }
         }
         {
@@ -5338,6 +5706,85 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     List<CalendarInfo> EventTargetCalendars();
     /// <summary>
+    /// Ja oder Nein zu einer vorgeschlagenen neuen Hauptkategorie.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    FilingOverview FilingAnswer(string @category, bool @accept);
+    /// <summary>
+    /// Google Drive verbinden: liefert die Seite, die die App im Browser öffnet. Danach `filing_drive_finish`.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string FilingDriveBegin();
+    void FilingDriveCancel();
+    /// <summary>
+    /// Drive trennen. Die abgelegten Dateien bleiben in Drive.
+    /// </summary>
+    FilingSetup FilingDriveDisconnect();
+    /// <summary>
+    /// Wartet (bis zu fünf Minuten) auf die Anmeldung im Browser und legt den Ordner „Mail42“ an.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    FilingSetup FilingDriveFinish();
+    /// <summary>
+    /// Alle Ordner, die Mail42 kennt (für „Verschieben nach …“).
+    /// </summary>
+    List<string> FilingFolders();
+    /// <summary>
+    /// Was von den Anhängen dieser Mail abgelegt ist (für die Haken auf den Anhang-Kacheln).
+    /// </summary>
+    List<FiledItem> FilingForMessage(long @messageId);
+    /// <summary>
+    /// Die eine leise Zeile für die Mail-Liste, leer wenn nichts zu tun ist.
+    /// </summary>
+    string FilingHint();
+    /// <summary>
+    /// Die App meldet: erledigt (`path` = wo es jetzt liegt) oder nicht.
+    /// </summary>
+    void FilingLocalDone(long @id, bool @ok, string @path, string @error);
+    /// <summary>
+    /// Was die App in den freigegebenen Ordner schreiben oder dort löschen soll.
+    /// </summary>
+    List<FilingLocalJob> FilingLocalJobs(uint @limit);
+    /// <summary>
+    /// Eine Datei an einen anderen Ort legen. Mail42 merkt sich das für den Absender.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    FiledItem FilingMove(long @id, string @folder);
+    FilingOverview FilingOverview();
+    /// <summary>
+    /// Mit einem OK: alles aus der Vorschau ablegen (neue Hauptordner gelten damit als freigegeben).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    FilingOverview FilingScanApply();
+    /// <summary>
+    /// Vorschau verwerfen: Die Mails gelten wieder als nicht durchgesehen.
+    /// </summary>
+    void FilingScanCancel();
+    /// <summary>
+    /// Vorschau: so viele Dateien in diese Ordner.
+    /// </summary>
+    FilingPlan FilingScanPlan();
+    /// <summary>
+    /// Durchgang vorbereiten: wie viele Mails mit Anhang im Zeitraum noch nicht durchgesehen sind.
+    /// </summary>
+    FilingScan FilingScanStart(long @from, long @to);
+    /// <summary>
+    /// Die nächsten `limit` Mails einordnen (nur Vorschau, noch nichts hochladen).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    FilingScan FilingScanStep(uint @limit);
+    FilingSetup FilingSetup();
+    /// <summary>
+    /// Im Hintergrund aufrufen (nach dem Abholen und ab und zu): neue Mails einordnen, Warteschlange abarbeiten.
+    /// Höchstens `limit` Dateien hochladen. `more` = bald noch einmal aufrufen.
+    /// </summary>
+    FilingStep FilingStep(uint @limit);
+    /// <summary>
+    /// Ablage rückgängig: die Datei verschwindet aus Drive (Papierkorb) bzw. aus dem Ordner. In der Mail bleibt sie.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void FilingUndo(long @id);
+    /// <summary>
     /// Anhänge in Alltagssprache finden: „letzte Rechnung von PayPal“, „Fotos von Anna“, „pdf Angebot“.
     /// Die neuesten zuerst; Füllwörter zählen nicht, Mehrzahl findet auch die Einzahl.
     /// </summary>
@@ -5357,6 +5804,17 @@ public interface IMailEngine {
     /// Texte, Figuren und Töne des versteckten Mini-Spiels hinter der 42.
     /// </summary>
     GameSpec Game();
+    /// <summary>
+    /// Google-Kalender ohne Google-Mailkonto (Kai 13.12.2026): bereitet die Anmeldung im Browser vor, nur mit
+    /// Erlaubnis für Kalender und Kontakte. Danach `google_calendar_finish` mit derselben Adresse.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string GoogleCalendarBegin(string @email);
+    /// <summary>
+    /// Wartet auf die Anmeldung im Browser und verbindet dann Kalender und Kontakte dieses Google-Kontos.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    DavConnection GoogleCalendarFinish(string @email);
     /// <summary>
     /// Hat irgendein Konto eigene Adressen gewählt? Dann zeigt die Liste den Reiter „An mich“.
     /// </summary>
@@ -5797,6 +6255,12 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     void SetCategory(List<long> @messageIds, string @name, bool @on);
+    /// <summary>
+    /// Ablage ein- oder umstellen. Beim ersten Einschalten zählen Mails ab gestern; ältere gehen über
+    /// „Alte Anhänge ablegen“.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    FilingSetup SetFiling(bool @enabled, bool @driveOn, bool @localOn, string @localPath);
     /// <exception cref="Mail42Exception"></exception>
     void SetFlagged(long @messageId, bool @flagged);
     /// <exception cref="Mail42Exception"></exception>
@@ -7127,6 +7591,229 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Ja oder Nein zu einer vorgeschlagenen neuen Hauptkategorie.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public FilingOverview FilingAnswer(string @category, bool @accept) {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingOverview.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_answer(thisPtr, FfiConverterString.INSTANCE.Lower(@category), FfiConverterBoolean.INSTANCE.Lower(@accept), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Google Drive verbinden: liefert die Seite, die die App im Browser öffnet. Danach `filing_drive_finish`.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string FilingDriveBegin() {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_drive_begin(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    public void FilingDriveCancel() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_drive_cancel(thisPtr,  ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Drive trennen. Die abgelegten Dateien bleiben in Drive.
+    /// </summary>
+    public FilingSetup FilingDriveDisconnect() {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_drive_disconnect(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Wartet (bis zu fünf Minuten) auf die Anmeldung im Browser und legt den Ordner „Mail42“ an.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public FilingSetup FilingDriveFinish() {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_drive_finish(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Alle Ordner, die Mail42 kennt (für „Verschieben nach …“).
+    /// </summary>
+    public List<string> FilingFolders() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_folders(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Was von den Anhängen dieser Mail abgelegt ist (für die Haken auf den Anhang-Kacheln).
+    /// </summary>
+    public List<FiledItem> FilingForMessage(long @messageId) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeFiledItem.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_for_message(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Die eine leise Zeile für die Mail-Liste, leer wenn nichts zu tun ist.
+    /// </summary>
+    public string FilingHint() {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_hint(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Die App meldet: erledigt (`path` = wo es jetzt liegt) oder nicht.
+    /// </summary>
+    public void FilingLocalDone(long @id, bool @ok, string @path, string @error) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_local_done(thisPtr, FfiConverterInt64.INSTANCE.Lower(@id), FfiConverterBoolean.INSTANCE.Lower(@ok), FfiConverterString.INSTANCE.Lower(@path), FfiConverterString.INSTANCE.Lower(@error), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Was die App in den freigegebenen Ordner schreiben oder dort löschen soll.
+    /// </summary>
+    public List<FilingLocalJob> FilingLocalJobs(uint @limit) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeFilingLocalJob.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_local_jobs(thisPtr, FfiConverterUInt32.INSTANCE.Lower(@limit), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Eine Datei an einen anderen Ort legen. Mail42 merkt sich das für den Absender.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public FiledItem FilingMove(long @id, string @folder) {
+        return CallWithPointer(thisPtr => FfiConverterTypeFiledItem.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_move(thisPtr, FfiConverterInt64.INSTANCE.Lower(@id), FfiConverterString.INSTANCE.Lower(@folder), ref _status)
+)));
+    }
+    
+    
+    public FilingOverview FilingOverview() {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingOverview.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_overview(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Mit einem OK: alles aus der Vorschau ablegen (neue Hauptordner gelten damit als freigegeben).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public FilingOverview FilingScanApply() {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingOverview.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_scan_apply(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Vorschau verwerfen: Die Mails gelten wieder als nicht durchgesehen.
+    /// </summary>
+    public void FilingScanCancel() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_scan_cancel(thisPtr,  ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Vorschau: so viele Dateien in diese Ordner.
+    /// </summary>
+    public FilingPlan FilingScanPlan() {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingPlan.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_scan_plan(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Durchgang vorbereiten: wie viele Mails mit Anhang im Zeitraum noch nicht durchgesehen sind.
+    /// </summary>
+    public FilingScan FilingScanStart(long @from, long @to) {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingScan.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_scan_start(thisPtr, FfiConverterInt64.INSTANCE.Lower(@from), FfiConverterInt64.INSTANCE.Lower(@to), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Die nächsten `limit` Mails einordnen (nur Vorschau, noch nichts hochladen).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public FilingScan FilingScanStep(uint @limit) {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingScan.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_scan_step(thisPtr, FfiConverterUInt32.INSTANCE.Lower(@limit), ref _status)
+)));
+    }
+    
+    
+    public FilingSetup FilingSetup() {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_setup(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Im Hintergrund aufrufen (nach dem Abholen und ab und zu): neue Mails einordnen, Warteschlange abarbeiten.
+    /// Höchstens `limit` Dateien hochladen. `more` = bald noch einmal aufrufen.
+    /// </summary>
+    public FilingStep FilingStep(uint @limit) {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingStep.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_step(thisPtr, FfiConverterUInt32.INSTANCE.Lower(@limit), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Ablage rückgängig: die Datei verschwindet aus Drive (Papierkorb) bzw. aus dem Ordner. In der Mail bleibt sie.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void FilingUndo(long @id) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_undo(thisPtr, FfiConverterInt64.INSTANCE.Lower(@id), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
     /// Anhänge in Alltagssprache finden: „letzte Rechnung von PayPal“, „Fotos von Anna“, „pdf Angebot“.
     /// Die neuesten zuerst; Füllwörter zählen nicht, Mehrzahl findet auch die Einzahl.
     /// </summary>
@@ -7170,6 +7857,31 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeGameSpec.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_game(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Google-Kalender ohne Google-Mailkonto (Kai 13.12.2026): bereitet die Anmeldung im Browser vor, nur mit
+    /// Erlaubnis für Kalender und Kontakte. Danach `google_calendar_finish` mit derselben Adresse.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string GoogleCalendarBegin(string @email) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_google_calendar_begin(thisPtr, FfiConverterString.INSTANCE.Lower(@email), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Wartet auf die Anmeldung im Browser und verbindet dann Kalender und Kontakte dieses Google-Kontos.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public DavConnection GoogleCalendarFinish(string @email) {
+        return CallWithPointer(thisPtr => FfiConverterTypeDavConnection.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_google_calendar_finish(thisPtr, FfiConverterString.INSTANCE.Lower(@email), ref _status)
 )));
     }
     
@@ -8250,6 +8962,19 @@ public class MailEngine : IMailEngine, IDisposable {
 ));
     }
     
+    
+    
+    /// <summary>
+    /// Ablage ein- oder umstellen. Beim ersten Einschalten zählen Mails ab gestern; ältere gehen über
+    /// „Alte Anhänge ablegen“.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public FilingSetup SetFiling(bool @enabled, bool @driveOn, bool @localOn, string @localPath) {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_filing(thisPtr, FfiConverterBoolean.INSTANCE.Lower(@enabled), FfiConverterBoolean.INSTANCE.Lower(@driveOn), FfiConverterBoolean.INSTANCE.Lower(@localOn), FfiConverterString.INSTANCE.Lower(@localPath), ref _status)
+)));
+    }
     
     
     /// <exception cref="Mail42Exception"></exception>
@@ -11593,6 +12318,564 @@ class FfiConverterTypeEventHint: FfiConverterRustBuffer<EventHint> {
 
 
 /// <summary>
+/// Eine abgelegte (oder wartende) Datei.
+/// </summary>
+/// <param name="index">
+/// Stelle unter den Anhängen der Mail (wie in `MessageDetail.attachments`).
+/// </param>
+/// <param name="folder">
+/// „Rechnungen/Denfeld“
+/// </param>
+/// <param name="place">
+/// Für Menschen: „Drive › Rechnungen › Denfeld“.
+/// </param>
+/// <param name="state">
+/// done, wait, queue, plan, error, undone
+/// </param>
+/// <param name="reason">
+/// Warum dort: „Wie zuletzt bei diesem Absender“, „Von der KI eingeordnet“, …
+/// </param>
+public record FiledItem (
+    long @id, 
+    long @messageId, 
+    /// <summary>
+    /// Stelle unter den Anhängen der Mail (wie in `MessageDetail.attachments`).
+    /// </summary>
+    uint @index, 
+    string @name, 
+    string @originalName, 
+    /// <summary>
+    /// „Rechnungen/Denfeld“
+    /// </summary>
+    string @folder, 
+    /// <summary>
+    /// Für Menschen: „Drive › Rechnungen › Denfeld“.
+    /// </summary>
+    string @place, 
+    string @driveLink, 
+    string @localPath, 
+    /// <summary>
+    /// done, wait, queue, plan, error, undone
+    /// </summary>
+    string @state, 
+    /// <summary>
+    /// Warum dort: „Wie zuletzt bei diesem Absender“, „Von der KI eingeordnet“, …
+    /// </summary>
+    string @reason, 
+    string @sender, 
+    string @dateLabel
+) {
+}
+
+class FfiConverterTypeFiledItem: FfiConverterRustBuffer<FiledItem> {
+    public static FfiConverterTypeFiledItem INSTANCE = new FfiConverterTypeFiledItem();
+
+    public override FiledItem Read(BigEndianStream stream) {
+        return new FiledItem(
+            @id: FfiConverterInt64.INSTANCE.Read(stream),
+            @messageId: FfiConverterInt64.INSTANCE.Read(stream),
+            @index: FfiConverterUInt32.INSTANCE.Read(stream),
+            @name: FfiConverterString.INSTANCE.Read(stream),
+            @originalName: FfiConverterString.INSTANCE.Read(stream),
+            @folder: FfiConverterString.INSTANCE.Read(stream),
+            @place: FfiConverterString.INSTANCE.Read(stream),
+            @driveLink: FfiConverterString.INSTANCE.Read(stream),
+            @localPath: FfiConverterString.INSTANCE.Read(stream),
+            @state: FfiConverterString.INSTANCE.Read(stream),
+            @reason: FfiConverterString.INSTANCE.Read(stream),
+            @sender: FfiConverterString.INSTANCE.Read(stream),
+            @dateLabel: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FiledItem value) {
+        return 0
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@id)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@messageId)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@index)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@name)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@originalName)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@folder)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@place)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@driveLink)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@localPath)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@state)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@reason)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@sender)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@dateLabel);
+    }
+
+    public override void Write(FiledItem value, BigEndianStream stream) {
+            FfiConverterInt64.INSTANCE.Write(value.@id, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@messageId, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@index, stream);
+            FfiConverterString.INSTANCE.Write(value.@name, stream);
+            FfiConverterString.INSTANCE.Write(value.@originalName, stream);
+            FfiConverterString.INSTANCE.Write(value.@folder, stream);
+            FfiConverterString.INSTANCE.Write(value.@place, stream);
+            FfiConverterString.INSTANCE.Write(value.@driveLink, stream);
+            FfiConverterString.INSTANCE.Write(value.@localPath, stream);
+            FfiConverterString.INSTANCE.Write(value.@state, stream);
+            FfiConverterString.INSTANCE.Write(value.@reason, stream);
+            FfiConverterString.INSTANCE.Write(value.@sender, stream);
+            FfiConverterString.INSTANCE.Write(value.@dateLabel, stream);
+    }
+}
+
+
+
+/// <param name="new_category">
+/// Hauptordner, den es noch nicht gibt (wird mit „Ablegen“ angelegt).
+/// </param>
+public record FilingGroup (
+    string @folder, 
+    uint @count, 
+    List<string> @examples, 
+    /// <summary>
+    /// Hauptordner, den es noch nicht gibt (wird mit „Ablegen“ angelegt).
+    /// </summary>
+    bool @newCategory
+) {
+}
+
+class FfiConverterTypeFilingGroup: FfiConverterRustBuffer<FilingGroup> {
+    public static FfiConverterTypeFilingGroup INSTANCE = new FfiConverterTypeFilingGroup();
+
+    public override FilingGroup Read(BigEndianStream stream) {
+        return new FilingGroup(
+            @folder: FfiConverterString.INSTANCE.Read(stream),
+            @count: FfiConverterUInt32.INSTANCE.Read(stream),
+            @examples: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @newCategory: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FilingGroup value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@folder)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@count)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@examples)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@newCategory);
+    }
+
+    public override void Write(FilingGroup value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@folder, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@count, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@examples, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@newCategory, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Für Android: Dateien in den freigegebenen Ordner schreiben bzw. dort löschen.
+/// </summary>
+/// <param name="op">
+/// „write“ oder „delete“
+/// </param>
+/// <param name="old_folder">
+/// Beim Verschieben: danach hier löschen. Leer sonst.
+/// </param>
+public record FilingLocalJob (
+    long @id, 
+    /// <summary>
+    /// „write“ oder „delete“
+    /// </summary>
+    string @op, 
+    string @folder, 
+    string @name, 
+    /// <summary>
+    /// Beim Verschieben: danach hier löschen. Leer sonst.
+    /// </summary>
+    string @oldFolder, 
+    string @oldName, 
+    byte[] @data
+) {
+}
+
+class FfiConverterTypeFilingLocalJob: FfiConverterRustBuffer<FilingLocalJob> {
+    public static FfiConverterTypeFilingLocalJob INSTANCE = new FfiConverterTypeFilingLocalJob();
+
+    public override FilingLocalJob Read(BigEndianStream stream) {
+        return new FilingLocalJob(
+            @id: FfiConverterInt64.INSTANCE.Read(stream),
+            @op: FfiConverterString.INSTANCE.Read(stream),
+            @folder: FfiConverterString.INSTANCE.Read(stream),
+            @name: FfiConverterString.INSTANCE.Read(stream),
+            @oldFolder: FfiConverterString.INSTANCE.Read(stream),
+            @oldName: FfiConverterString.INSTANCE.Read(stream),
+            @data: FfiConverterByteArray.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FilingLocalJob value) {
+        return 0
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@id)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@op)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@folder)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@name)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@oldFolder)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@oldName)
+            + FfiConverterByteArray.INSTANCE.AllocationSize(value.@data);
+    }
+
+    public override void Write(FilingLocalJob value, BigEndianStream stream) {
+            FfiConverterInt64.INSTANCE.Write(value.@id, stream);
+            FfiConverterString.INSTANCE.Write(value.@op, stream);
+            FfiConverterString.INSTANCE.Write(value.@folder, stream);
+            FfiConverterString.INSTANCE.Write(value.@name, stream);
+            FfiConverterString.INSTANCE.Write(value.@oldFolder, stream);
+            FfiConverterString.INSTANCE.Write(value.@oldName, stream);
+            FfiConverterByteArray.INSTANCE.Write(value.@data, stream);
+    }
+}
+
+
+
+/// <param name="filed">
+/// So viele Dateien sind abgelegt.
+/// </param>
+/// <param name="queued">
+/// Warten auf das Hochladen (z. B. ohne Netz).
+/// </param>
+/// <param name="hint">
+/// Die eine leise Zeile für die Liste, leer wenn nichts zu tun ist.
+/// </param>
+public record FilingOverview (
+    FilingSetup @setup, 
+    /// <summary>
+    /// So viele Dateien sind abgelegt.
+    /// </summary>
+    uint @filed, 
+    /// <summary>
+    /// Warten auf das Hochladen (z. B. ohne Netz).
+    /// </summary>
+    uint @queued, 
+    List<FilingProposal> @waiting, 
+    /// <summary>
+    /// Die eine leise Zeile für die Liste, leer wenn nichts zu tun ist.
+    /// </summary>
+    string @hint, 
+    List<FiledItem> @recent, 
+    string @problem
+) {
+}
+
+class FfiConverterTypeFilingOverview: FfiConverterRustBuffer<FilingOverview> {
+    public static FfiConverterTypeFilingOverview INSTANCE = new FfiConverterTypeFilingOverview();
+
+    public override FilingOverview Read(BigEndianStream stream) {
+        return new FilingOverview(
+            @setup: FfiConverterTypeFilingSetup.INSTANCE.Read(stream),
+            @filed: FfiConverterUInt32.INSTANCE.Read(stream),
+            @queued: FfiConverterUInt32.INSTANCE.Read(stream),
+            @waiting: FfiConverterSequenceTypeFilingProposal.INSTANCE.Read(stream),
+            @hint: FfiConverterString.INSTANCE.Read(stream),
+            @recent: FfiConverterSequenceTypeFiledItem.INSTANCE.Read(stream),
+            @problem: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FilingOverview value) {
+        return 0
+            + FfiConverterTypeFilingSetup.INSTANCE.AllocationSize(value.@setup)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@filed)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@queued)
+            + FfiConverterSequenceTypeFilingProposal.INSTANCE.AllocationSize(value.@waiting)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@hint)
+            + FfiConverterSequenceTypeFiledItem.INSTANCE.AllocationSize(value.@recent)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@problem);
+    }
+
+    public override void Write(FilingOverview value, BigEndianStream stream) {
+            FfiConverterTypeFilingSetup.INSTANCE.Write(value.@setup, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@filed, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@queued, stream);
+            FfiConverterSequenceTypeFilingProposal.INSTANCE.Write(value.@waiting, stream);
+            FfiConverterString.INSTANCE.Write(value.@hint, stream);
+            FfiConverterSequenceTypeFiledItem.INSTANCE.Write(value.@recent, stream);
+            FfiConverterString.INSTANCE.Write(value.@problem, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Vorschau für „Alte Anhänge ablegen“.
+/// </summary>
+/// <param name="duplicates">
+/// Davon schon einmal abgelegt (gleicher Inhalt), die kommen nicht nochmal hoch.
+/// </param>
+public record FilingPlan (
+    uint @files, 
+    /// <summary>
+    /// Davon schon einmal abgelegt (gleicher Inhalt), die kommen nicht nochmal hoch.
+    /// </summary>
+    uint @duplicates, 
+    List<FilingGroup> @groups
+) {
+}
+
+class FfiConverterTypeFilingPlan: FfiConverterRustBuffer<FilingPlan> {
+    public static FfiConverterTypeFilingPlan INSTANCE = new FfiConverterTypeFilingPlan();
+
+    public override FilingPlan Read(BigEndianStream stream) {
+        return new FilingPlan(
+            @files: FfiConverterUInt32.INSTANCE.Read(stream),
+            @duplicates: FfiConverterUInt32.INSTANCE.Read(stream),
+            @groups: FfiConverterSequenceTypeFilingGroup.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FilingPlan value) {
+        return 0
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@files)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@duplicates)
+            + FfiConverterSequenceTypeFilingGroup.INSTANCE.AllocationSize(value.@groups);
+    }
+
+    public override void Write(FilingPlan value, BigEndianStream stream) {
+            FfiConverterUInt32.INSTANCE.Write(value.@files, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@duplicates, stream);
+            FfiConverterSequenceTypeFilingGroup.INSTANCE.Write(value.@groups, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Eine vorgeschlagene neue Hauptkategorie mit den Dateien, die auf sie warten.
+/// </summary>
+public record FilingProposal (
+    string @category, 
+    uint @count, 
+    List<string> @examples
+) {
+}
+
+class FfiConverterTypeFilingProposal: FfiConverterRustBuffer<FilingProposal> {
+    public static FfiConverterTypeFilingProposal INSTANCE = new FfiConverterTypeFilingProposal();
+
+    public override FilingProposal Read(BigEndianStream stream) {
+        return new FilingProposal(
+            @category: FfiConverterString.INSTANCE.Read(stream),
+            @count: FfiConverterUInt32.INSTANCE.Read(stream),
+            @examples: FfiConverterSequenceString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FilingProposal value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@category)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@count)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@examples);
+    }
+
+    public override void Write(FilingProposal value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@category, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@count, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@examples, stream);
+    }
+}
+
+
+
+/// <param name="done">
+/// Durchgesehene Mails mit Anhang.
+/// </param>
+public record FilingScan (
+    /// <summary>
+    /// Durchgesehene Mails mit Anhang.
+    /// </summary>
+    uint @done, 
+    uint @total, 
+    bool @finished
+) {
+}
+
+class FfiConverterTypeFilingScan: FfiConverterRustBuffer<FilingScan> {
+    public static FfiConverterTypeFilingScan INSTANCE = new FfiConverterTypeFilingScan();
+
+    public override FilingScan Read(BigEndianStream stream) {
+        return new FilingScan(
+            @done: FfiConverterUInt32.INSTANCE.Read(stream),
+            @total: FfiConverterUInt32.INSTANCE.Read(stream),
+            @finished: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FilingScan value) {
+        return 0
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@done)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@total)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@finished);
+    }
+
+    public override void Write(FilingScan value, BigEndianStream stream) {
+            FfiConverterUInt32.INSTANCE.Write(value.@done, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@total, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@finished, stream);
+    }
+}
+
+
+
+/// <param name="enabled">
+/// Automatisch ablegen an/aus.
+/// </param>
+/// <param name="drive_email">
+/// Mit welchem Google-Konto Drive verbunden ist.
+/// </param>
+/// <param name="local_path">
+/// Ordner auf dem Gerät. Auf Android eine Freigabe-Adresse (content://…), dann schreibt die App selbst.
+/// </param>
+/// <param name="categories">
+/// Hauptordner, die es gibt bzw. die freigegeben sind.
+/// </param>
+/// <param name="ai_ready">
+/// Entscheidet die KI mit (sonst Stichwörter).
+/// </param>
+public record FilingSetup (
+    /// <summary>
+    /// Automatisch ablegen an/aus.
+    /// </summary>
+    bool @enabled, 
+    bool @driveOn, 
+    bool @driveConnected, 
+    /// <summary>
+    /// Mit welchem Google-Konto Drive verbunden ist.
+    /// </summary>
+    string @driveEmail, 
+    bool @localOn, 
+    /// <summary>
+    /// Ordner auf dem Gerät. Auf Android eine Freigabe-Adresse (content://…), dann schreibt die App selbst.
+    /// </summary>
+    string @localPath, 
+    bool @localByApp, 
+    /// <summary>
+    /// Hauptordner, die es gibt bzw. die freigegeben sind.
+    /// </summary>
+    List<string> @categories, 
+    /// <summary>
+    /// Entscheidet die KI mit (sonst Stichwörter).
+    /// </summary>
+    bool @aiReady
+) {
+}
+
+class FfiConverterTypeFilingSetup: FfiConverterRustBuffer<FilingSetup> {
+    public static FfiConverterTypeFilingSetup INSTANCE = new FfiConverterTypeFilingSetup();
+
+    public override FilingSetup Read(BigEndianStream stream) {
+        return new FilingSetup(
+            @enabled: FfiConverterBoolean.INSTANCE.Read(stream),
+            @driveOn: FfiConverterBoolean.INSTANCE.Read(stream),
+            @driveConnected: FfiConverterBoolean.INSTANCE.Read(stream),
+            @driveEmail: FfiConverterString.INSTANCE.Read(stream),
+            @localOn: FfiConverterBoolean.INSTANCE.Read(stream),
+            @localPath: FfiConverterString.INSTANCE.Read(stream),
+            @localByApp: FfiConverterBoolean.INSTANCE.Read(stream),
+            @categories: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @aiReady: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FilingSetup value) {
+        return 0
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@enabled)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@driveOn)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@driveConnected)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@driveEmail)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@localOn)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@localPath)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@localByApp)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@categories)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@aiReady);
+    }
+
+    public override void Write(FilingSetup value, BigEndianStream stream) {
+            FfiConverterBoolean.INSTANCE.Write(value.@enabled, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@driveOn, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@driveConnected, stream);
+            FfiConverterString.INSTANCE.Write(value.@driveEmail, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@localOn, stream);
+            FfiConverterString.INSTANCE.Write(value.@localPath, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@localByApp, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@categories, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@aiReady, stream);
+    }
+}
+
+
+
+/// <param name="decided">
+/// Neu eingeordnete Dateien.
+/// </param>
+/// <param name="filed">
+/// Hochgeladen bzw. gespeichert.
+/// </param>
+/// <param name="waiting">
+/// Warten auf ein Ja zu einem neuen Ordner.
+/// </param>
+/// <param name="more">
+/// Es ist noch etwas zu tun: bald noch einmal aufrufen.
+/// </param>
+public record FilingStep (
+    /// <summary>
+    /// Neu eingeordnete Dateien.
+    /// </summary>
+    uint @decided, 
+    /// <summary>
+    /// Hochgeladen bzw. gespeichert.
+    /// </summary>
+    uint @filed, 
+    /// <summary>
+    /// Warten auf ein Ja zu einem neuen Ordner.
+    /// </summary>
+    uint @waiting, 
+    /// <summary>
+    /// Es ist noch etwas zu tun: bald noch einmal aufrufen.
+    /// </summary>
+    bool @more, 
+    string @problem
+) {
+}
+
+class FfiConverterTypeFilingStep: FfiConverterRustBuffer<FilingStep> {
+    public static FfiConverterTypeFilingStep INSTANCE = new FfiConverterTypeFilingStep();
+
+    public override FilingStep Read(BigEndianStream stream) {
+        return new FilingStep(
+            @decided: FfiConverterUInt32.INSTANCE.Read(stream),
+            @filed: FfiConverterUInt32.INSTANCE.Read(stream),
+            @waiting: FfiConverterUInt32.INSTANCE.Read(stream),
+            @more: FfiConverterBoolean.INSTANCE.Read(stream),
+            @problem: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FilingStep value) {
+        return 0
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@decided)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@filed)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@waiting)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@more)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@problem);
+    }
+
+    public override void Write(FilingStep value, BigEndianStream stream) {
+            FfiConverterUInt32.INSTANCE.Write(value.@decided, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@filed, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@waiting, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@more, stream);
+            FfiConverterString.INSTANCE.Write(value.@problem, stream);
+    }
+}
+
+
+
+/// <summary>
 /// Eine bestätigte Verschiebung.
 /// </summary>
 public record FolderMove (
@@ -13404,6 +14687,9 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
 /// <param name="place">
 /// Wo die Mail liegt, z. B. „Gesendet · Klug“. Nur bei der Suche „Überall“ gefüllt, sonst leer.
 /// </param>
+/// <param name="filed">
+/// Ein Anhang dieser Mail ist abgelegt (Drive oder Ordner): kleine Wolke mit Haken statt Büroklammer.
+/// </param>
 public record MessageRow (
     long @id, 
     long @accountId, 
@@ -13471,7 +14757,11 @@ public record MessageRow (
     /// <summary>
     /// Wo die Mail liegt, z. B. „Gesendet · Klug“. Nur bei der Suche „Überall“ gefüllt, sonst leer.
     /// </summary>
-    string @place = ""
+    string @place = "", 
+    /// <summary>
+    /// Ein Anhang dieser Mail ist abgelegt (Drive oder Ordner): kleine Wolke mit Haken statt Büroklammer.
+    /// </summary>
+    bool @filed = false
 ) {
 }
 
@@ -13505,7 +14795,8 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             @handledByMe: FfiConverterBoolean.INSTANCE.Read(stream),
             @chips: FfiConverterSequenceString.INSTANCE.Read(stream),
             @toMe: FfiConverterBoolean.INSTANCE.Read(stream),
-            @place: FfiConverterString.INSTANCE.Read(stream)
+            @place: FfiConverterString.INSTANCE.Read(stream),
+            @filed: FfiConverterBoolean.INSTANCE.Read(stream)
         );
     }
 
@@ -13536,7 +14827,8 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@handledByMe)
             + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@chips)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@toMe)
-            + FfiConverterString.INSTANCE.AllocationSize(value.@place);
+            + FfiConverterString.INSTANCE.AllocationSize(value.@place)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@filed);
     }
 
     public override void Write(MessageRow value, BigEndianStream stream) {
@@ -13566,6 +14858,7 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             FfiConverterSequenceString.INSTANCE.Write(value.@chips, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@toMe, stream);
             FfiConverterString.INSTANCE.Write(value.@place, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@filed, stream);
     }
 }
 
@@ -17787,6 +19080,174 @@ class FfiConverterSequenceTypeDraftAttachment: FfiConverterRustBuffer<List<Draft
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeDraftAttachment.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeFiledItem: FfiConverterRustBuffer<List<FiledItem>> {
+    public static FfiConverterSequenceTypeFiledItem INSTANCE = new FfiConverterSequenceTypeFiledItem();
+
+    public override List<FiledItem> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<FiledItem>(length);
+        var readFn = FfiConverterTypeFiledItem.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<FiledItem> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeFiledItem.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<FiledItem> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeFiledItem.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeFilingGroup: FfiConverterRustBuffer<List<FilingGroup>> {
+    public static FfiConverterSequenceTypeFilingGroup INSTANCE = new FfiConverterSequenceTypeFilingGroup();
+
+    public override List<FilingGroup> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<FilingGroup>(length);
+        var readFn = FfiConverterTypeFilingGroup.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<FilingGroup> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeFilingGroup.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<FilingGroup> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeFilingGroup.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeFilingLocalJob: FfiConverterRustBuffer<List<FilingLocalJob>> {
+    public static FfiConverterSequenceTypeFilingLocalJob INSTANCE = new FfiConverterSequenceTypeFilingLocalJob();
+
+    public override List<FilingLocalJob> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<FilingLocalJob>(length);
+        var readFn = FfiConverterTypeFilingLocalJob.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<FilingLocalJob> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeFilingLocalJob.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<FilingLocalJob> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeFilingLocalJob.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeFilingProposal: FfiConverterRustBuffer<List<FilingProposal>> {
+    public static FfiConverterSequenceTypeFilingProposal INSTANCE = new FfiConverterSequenceTypeFilingProposal();
+
+    public override List<FilingProposal> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<FilingProposal>(length);
+        var readFn = FfiConverterTypeFilingProposal.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<FilingProposal> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeFilingProposal.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<FilingProposal> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeFilingProposal.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

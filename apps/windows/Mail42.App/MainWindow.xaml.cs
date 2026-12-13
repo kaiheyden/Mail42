@@ -99,6 +99,7 @@ public sealed partial class MainWindow : Window
         CompanyLabel.SizeChanged += (_, _) => UpdateTitleBarLayout();
         _headerName = AppCore.Engine.UiState("header_name") == "1";
         Ui.Playful = AppCore.Engine.UiState("fun_mode") != "0";
+        Ui.AnimationsOff = AppCore.Engine.UiState("anim_off") == "1";
         AddTestKeys();
         UpdateCaptionButtons();
         UpdateAiButton();

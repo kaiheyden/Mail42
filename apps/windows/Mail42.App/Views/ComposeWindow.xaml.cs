@@ -584,7 +584,7 @@ public sealed partial class ComposeWindow : Window
         ListenBar.Visibility = Ui.Visible(on);
         _listenPulse?.Stop();
         _listenPulse = null;
-        if (!on || !Ui.Playful) return;
+        if (!on || !Ui.Playful || !Ui.AnimationsEnabled) return;
         var board = new Microsoft.UI.Xaml.Media.Animation.Storyboard { RepeatBehavior = Microsoft.UI.Xaml.Media.Animation.RepeatBehavior.Forever };
         foreach (var prop in new[] { "ScaleX", "ScaleY" })
         {

@@ -42,8 +42,11 @@ public static class Ui
         return new SolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B));
     }
 
-    /// <summary>Hat der Nutzer in Windows „Animationen anzeigen“ eingeschaltet?</summary>
-    public static bool AnimationsEnabled
+    /// <summary>Kai 13.12.2026: Pro-Einstellung „Animationen aus (für ältere Geräte)“, UiState `animations_off`.</summary>
+    public static bool AnimationsOff { get; set; }
+
+    /// <summary>Zeigt Windows selbst Animationen („Animationen anzeigen“ in den Windows-Einstellungen)?</summary>
+    public static bool SystemAnimations
     {
         get
         {
@@ -58,6 +61,9 @@ public static class Ui
             }
         }
     }
+
+    /// <summary>Darf Mail42 animieren? Nein, wenn „Animationen aus“ gewählt ist oder Windows keine zeigt.</summary>
+    public static bool AnimationsEnabled => !AnimationsOff && SystemAnimations;
 
     /// <summary>
     /// Weicher Übergang: das Element blendet kurz ein. Ohne Animationen in Windows erscheint es sofort.

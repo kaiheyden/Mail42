@@ -105,6 +105,31 @@
                     <TextBlock x:Name="CountLabel" Grid.Column="1" Margin="0,0,0,3" VerticalAlignment="Bottom"
                                FontSize="{StaticResource M42Caption}" Foreground="{ThemeResource M42TextSecondary}"
                                TextTrimming="CharacterEllipsis" />
+                    <!-- Kai 13.12.2026: Morgen stehen Termine an. Der Funke pulsiert orange im Nebel, daneben leise „Morgen 2 Termine“.
+                         Ein Klick zeigt sie, danach lösen sich Text und Pulsieren auf (auch bei ausgeschalteter KI). -->
+                    <Button x:Name="TomorrowHint" Grid.Column="1" Height="28" MinHeight="28" Padding="6,0,2,0" HorizontalAlignment="Right"
+                            AutomationProperties.AutomationId="TomorrowHint" Background="Transparent" BorderThickness="0" Click="TomorrowHint_Click"
+                            Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock x:Name="TomorrowText" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource M42TextSecondary}" />
+                            <Grid Width="24" Height="24">
+                                <Ellipse x:Name="TomorrowMist" Width="24" Height="24" RenderTransformOrigin="0.5,0.5">
+                                    <Ellipse.Fill>
+                                        <RadialGradientBrush>
+                                            <GradientStop Offset="0" Color="#AAFF8A3D" />
+                                            <GradientStop Offset="0.55" Color="#40FF7A1A" />
+                                            <GradientStop Offset="1" Color="#00FF7A1A" />
+                                        </RadialGradientBrush>
+                                    </Ellipse.Fill>
+                                    <Ellipse.RenderTransform>
+                                        <ScaleTransform x:Name="TomorrowMistScale" />
+                                    </Ellipse.RenderTransform>
+                                </Ellipse>
+                                <Path Width="13" Height="13" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="#FF7A1A" Stretch="Uniform"
+                                      Data="M8,0 C8.6,5 11,7.4 16,8 C11,8.6 8.6,11 8,16 C7.4,11 5,8.6 0,8 C5,7.4 7.4,5 8,0 Z" />
+                            </Grid>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="RefreshButton" Grid.Column="2" Width="32" Height="28" MinHeight="28" Padding="0"
                             Background="Transparent" BorderThickness="0" Click="Refresh_Click"
                             ToolTipService.ToolTip="Neue Mails abrufen (F5)">

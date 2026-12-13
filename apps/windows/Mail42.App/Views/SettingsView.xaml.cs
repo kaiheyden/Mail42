@@ -42,6 +42,9 @@ public sealed partial class SettingsView : UserControl
         HomeDarkToggle.IsOn = s.homeDark;
         EventHintToggle.IsOn = AppCore.Engine.UiState("event_hints") != "0";
         FunModeToggle.IsOn = Ui.Playful;
+        // Zeigt Windows selbst keine Animationen, ist der Schalter von selbst an und lässt sich nicht ausschalten.
+        AnimationsOffToggle.IsOn = Ui.AnimationsOff || !Ui.SystemAnimations;
+        AnimationsOffToggle.IsEnabled = Ui.SystemAnimations;
         SuggestionsToggle.IsOn = AppCore.Engine.UiState("bt_suggestions") != "0";
         AiAutoToggle.IsOn = AppCore.Engine.AiAuto();
         BriefingToggle.IsOn = AppCore.Engine.UiState("briefing") != "0";
@@ -854,6 +857,14 @@ public sealed partial class SettingsView : UserControl
     {
         if (_loading) return;
         App.Window?.SetPlayful(FunModeToggle.IsOn);
+    }
+
+    /// <summary>„Animationen aus (für ältere Geräte)“: Übergänge, Pixelstaub und Fliegen entfallen, alles steht sofort da.</summary>
+    private void AnimationsOff_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading || !Ui.SystemAnimations) return;
+        Ui.AnimationsOff = AnimationsOffToggle.IsOn;
+        AppCore.Engine.SetUiState("anim_off", AnimationsOffToggle.IsOn ? "1" : "0");
     }
 
     /// <summary>Ob der Kopf einer Mail neben den Namen auch die Mailadressen zeigt. Gilt ab der nächsten geöffneten Mail.</summary>

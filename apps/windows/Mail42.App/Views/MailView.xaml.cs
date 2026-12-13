@@ -89,6 +89,7 @@ public sealed partial class MailView : UserControl
     public async Task LoadAsync(string key, long selectMessage = 0, string? search = null)
     {
         var other = key != _key;
+        if (other) _ = ShowTomorrowAsync(key);
         if (other)
         {
             _fadeNext = true;
@@ -625,6 +626,7 @@ public sealed partial class MailView : UserControl
             return;
         }
         BulkBar.Visibility = Visibility.Visible;
+        StyleBulkBar();
         Ui.FadeIn(MarkHeader, 160);
         if (!Ui.AnimationsEnabled) return;
         var board = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
@@ -641,6 +643,32 @@ public sealed partial class MailView : UserControl
         board.Begin();
     }
 
+    private bool _bulkShadow;
+
+    /// <summary>
+    /// Kai 13.12.2026: Die Leiste muss sich klar von der Liste abheben, auch im dunklen Grau.
+    /// Hell: weiß mit dunklerem Rand, dunkel: deutlich helleres Grau; dazu ein weicher Schatten.
+    /// </summary>
+    private void StyleBulkBar()
+    {
+        var dark = ActualTheme == ElementTheme.Dark;
+        BulkBar.Background = Ui.Brush(dark ? "#3A3A3F" : "#FFFFFF");
+        BulkBar.BorderBrush = Ui.Brush(dark ? "#5A5A60" : "#C9C9CF");
+        if (_bulkShadow) return;
+        _bulkShadow = true;
+        try
+        {
+            var shadow = new ThemeShadow();
+            shadow.Receivers.Add(List);
+            BulkBar.Shadow = shadow;
+            BulkBar.Translation = new System.Numerics.Vector3(0, 0, 40);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Schatten der Leiste: " + ex.Message);
+        }
+    }
+
     /// <summary>Knöpfe der schwebenden Leiste und ihres Menüs „Mehr“.</summary>
     private async void Bulk_Click(object sender, RoutedEventArgs e)
     {
@@ -654,8 +682,7 @@ public sealed partial class MailView : UserControl
             {
                 case "archive":
                 case "delete":
-                    var icon = action == "delete" ? BulkDeleteIcon : BulkArchiveIcon;
-                    var suck = await SuckIntoAsync(items, icon);
+                    var flight = action == "delete" ? await CrumpleIntoAsync(items, BulkDeleteIcon) : await LettersIntoAsync(items, BulkArchiveIcon);
                     try
                     {
                         if (action == "delete") await RelocateAsync(items, en => en.DeleteMessages(ids));
@@ -663,12 +690,14 @@ public sealed partial class MailView : UserControl
                     }
                     finally
                     {
-                        suck?.Stop();
+                        flight?.Stop();
                     }
                     break;
                 case "move":
                     PopIcon(BulkMoveIcon, -8);
-                    await RunActionAsync("move", BulkMove);
+                    var targets = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Top };
+                    await AddMoveTargetsAsync(targets.Items, items, () => LettersIntoAsync(items, BulkMoveIcon));
+                    if (targets.Items.Count > 0) targets.ShowAt(BulkMove);
                     break;
                 case "read":
                 case "unread":
@@ -717,61 +746,317 @@ public sealed partial class MailView : UserControl
         board.Begin();
     }
 
-    /// <summary>
-    /// Kai 13.12.2026: Die markierten Mails werden in den Knopf gesaugt (kleiner, zum Knopf hin, ausblenden),
-    /// der Papierkorb oder Ordner geht dabei kurz auf. Nicht im seriösen Modus. Die Ausblendung wird nach dem
-    /// Verschieben angehalten, damit wiederverwendete Zeilen nicht unsichtbar bleiben.
-    /// </summary>
-    private async Task<Microsoft.UI.Xaml.Media.Animation.Storyboard?> SuckIntoAsync(List<MessageItem> items, FrameworkElement icon)
+    private static Microsoft.UI.Xaml.Media.Animation.DoubleAnimation Anim(DependencyObject on, string prop, double? from, double to, int begin, int ms,
+        Microsoft.UI.Xaml.Media.Animation.EasingFunctionBase? ease = null)
     {
-        PopIcon(icon, icon == BulkDeleteIcon ? -14 : 8);
-        if (!Ui.AnimationsEnabled || !Ui.Playful) return null;
+        var a = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+        {
+            To = to,
+            BeginTime = TimeSpan.FromMilliseconds(begin),
+            Duration = TimeSpan.FromMilliseconds(ms),
+            EasingFunction = ease,
+        };
+        if (from.HasValue) a.From = from.Value;
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(a, on);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(a, prop);
+        return a;
+    }
+
+    /// <summary>Die Zeilen selbst falten sich zusammen und blenden aus (Stop setzt sie zurück, wiederverwendete Zeilen bleiben sichtbar).</summary>
+    private List<FrameworkElement> FoldRows(List<MessageItem> items, Microsoft.UI.Xaml.Media.Animation.Storyboard board, double scaleX, double scaleY, int ms)
+    {
+        var rows = items.Select(i => List.ContainerFromItem(i) as FrameworkElement)
+            .Where(c => c != null && c.ActualHeight > 0).Select(c => c!).Take(16).ToList();
+        foreach (var row in rows)
+        {
+            if (row.RenderTransform is not CompositeTransform t)
+            {
+                t = new CompositeTransform();
+                row.RenderTransform = t;
+            }
+            row.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
+            var ease = new Microsoft.UI.Xaml.Media.Animation.CubicEase { EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseIn };
+            board.Children.Add(Anim(t, "ScaleX", null, scaleX, 0, ms, ease));
+            board.Children.Add(Anim(t, "ScaleY", null, scaleY, 0, ms, ease));
+            board.Children.Add(Anim(row, "Opacity", null, 0, 0, ms));
+        }
+        return rows;
+    }
+
+    /// <summary>Ein Teil fliegt im Bogen von `from` zum Knopf, wird kleiner, dreht sich und verschwindet dort.</summary>
+    private void FlyPiece(Microsoft.UI.Xaml.Media.Animation.Storyboard board, FrameworkElement piece, Windows.Foundation.Point from,
+        Windows.Foundation.Point to, int begin, int ms, double spin, double startScale, double endScale)
+    {
+        var t = new CompositeTransform { TranslateX = from.X, TranslateY = from.Y, ScaleX = startScale, ScaleY = startScale };
+        piece.RenderTransform = t;
+        piece.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
+        piece.Opacity = 0;
+        RowDust.Children.Add(piece);
+        board.Children.Add(Anim(piece, "Opacity", 0, 1, begin, 90));
+        board.Children.Add(Anim(t, "TranslateX", from.X, to.X, begin, ms, new Microsoft.UI.Xaml.Media.Animation.SineEase { EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseInOut }));
+        // Bogen: erst etwas hoch, dann in den Knopf hinein.
+        var arc = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimationUsingKeyFrames { BeginTime = TimeSpan.FromMilliseconds(begin) };
+        var peak = Math.Min(from.Y, to.Y) - 60;
+        arc.KeyFrames.Add(new Microsoft.UI.Xaml.Media.Animation.DiscreteDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = from.Y });
+        arc.KeyFrames.Add(new Microsoft.UI.Xaml.Media.Animation.EasingDoubleKeyFrame
+        {
+            KeyTime = TimeSpan.FromMilliseconds(ms * 0.4),
+            Value = peak,
+            EasingFunction = new Microsoft.UI.Xaml.Media.Animation.QuadraticEase { EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut },
+        });
+        arc.KeyFrames.Add(new Microsoft.UI.Xaml.Media.Animation.EasingDoubleKeyFrame
+        {
+            KeyTime = TimeSpan.FromMilliseconds(ms),
+            Value = to.Y,
+            EasingFunction = new Microsoft.UI.Xaml.Media.Animation.QuadraticEase { EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseIn },
+        });
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(arc, t);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(arc, "TranslateY");
+        board.Children.Add(arc);
+        board.Children.Add(Anim(t, "Rotation", 0, spin, begin, ms));
+        board.Children.Add(Anim(t, "ScaleX", startScale, endScale, begin, ms));
+        board.Children.Add(Anim(t, "ScaleY", startScale, endScale, begin, ms));
+        board.Children.Add(Anim(piece, "Opacity", 1, 0, begin + ms - 90, 90));
+    }
+
+    private Windows.Foundation.Point CenterIn(FrameworkElement e, double w, double h) =>
+        e.TransformToVisual(RowDust).TransformPoint(new Windows.Foundation.Point(e.ActualWidth / 2 - w / 2, e.ActualHeight / 2 - h / 2));
+
+    /// <summary>Ein zerknülltes Blatt: helle Kugel mit ein paar Knickfalten.</summary>
+    private static FrameworkElement PaperBall()
+    {
+        var ball = new Grid { Width = 28, Height = 28 };
+        ball.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse
+        {
+            Fill = new LinearGradientBrush
+            {
+                StartPoint = new Windows.Foundation.Point(0.2, 0.1),
+                EndPoint = new Windows.Foundation.Point(0.9, 1),
+                GradientStops =
+                {
+                    new GradientStop { Color = Microsoft.UI.ColorHelper.FromArgb(255, 0xFF, 0xFF, 0xFC), Offset = 0 },
+                    new GradientStop { Color = Microsoft.UI.ColorHelper.FromArgb(255, 0xD8, 0xD3, 0xC8), Offset = 1 },
+                },
+            },
+            Stroke = Ui.Brush("#A39C8E"),
+            StrokeThickness = 1,
+        });
+        var creases = new Microsoft.UI.Xaml.Shapes.Path
+        {
+            Stroke = Ui.Brush("#9A9284"),
+            StrokeThickness = 1,
+            Data = (Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Geometry), "M6,10 L12,13 L10,19 M14,5 L16,12 L23,14 M12,13 L16,12 M16,21 L18,16 L23,18"),
+        };
+        ball.Children.Add(creases);
+        return ball;
+    }
+
+    /// <summary>Ein kleiner Brief: Umschlag mit Klappe.</summary>
+    private static FrameworkElement Letter()
+    {
+        var letter = new Grid { Width = 26, Height = 18 };
+        letter.Children.Add(new Microsoft.UI.Xaml.Shapes.Rectangle
+        {
+            Fill = Ui.Brush("#FFFFFF"),
+            Stroke = Ui.Brush("#8A8F98"),
+            StrokeThickness = 1,
+            RadiusX = 2.5,
+            RadiusY = 2.5,
+        });
+        letter.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+        {
+            Stroke = Ui.Brush("#FF7A1A"),
+            StrokeThickness = 1.3,
+            Data = (Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Geometry), "M2,3 L13,10 L24,3"),
+        });
+        return letter;
+    }
+
+    /// <summary>
+    /// Kai 13.12.2026, Löschen: Die Mails knüllen sich zusammen und fliegen als Papierkugeln in den Papierkorb,
+    /// der Deckel kippt kurz. Langsamer als vorher, nur im Panik-Modus und wenn Animationen an sind.
+    /// </summary>
+    private async Task<Microsoft.UI.Xaml.Media.Animation.Storyboard?> CrumpleIntoAsync(List<MessageItem> items, FrameworkElement icon)
+    {
+        if (!Ui.AnimationsEnabled || !Ui.Playful)
+        {
+            return null;
+        }
         try
         {
-            var rows = items.Select(i => List.ContainerFromItem(i) as FrameworkElement)
-                .Where(c => c != null && c.ActualHeight > 0).Select(c => c!).Take(16).ToList();
-            if (rows.Count == 0) return null;
-            var target = icon.TransformToVisual(List).TransformPoint(new Windows.Foundation.Point(icon.ActualWidth / 2, icon.ActualHeight / 2));
             var board = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
-            var delay = 0;
-            foreach (var row in rows)
+            var rows = FoldRows(items, board, 0.35, 0.2, 340);
+            if (rows.Count == 0) return null;
+            var target = CenterIn(icon, 28, 28);
+            var begin = 260;
+            foreach (var row in rows.Take(8))
             {
-                var origin = row.TransformToVisual(List).TransformPoint(new Windows.Foundation.Point(row.ActualWidth / 2, row.ActualHeight / 2));
-                if (row.RenderTransform is not CompositeTransform move)
-                {
-                    move = new CompositeTransform();
-                    row.RenderTransform = move;
-                }
-                row.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
-                void Add(DependencyObject on, string prop, double to, int ms)
-                {
-                    var a = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
-                    {
-                        To = to,
-                        BeginTime = TimeSpan.FromMilliseconds(delay),
-                        Duration = TimeSpan.FromMilliseconds(ms),
-                        EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase { EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseIn },
-                    };
-                    Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(a, on);
-                    Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(a, prop);
-                    board.Children.Add(a);
-                }
-                Add(move, "TranslateX", target.X - origin.X, 380);
-                Add(move, "TranslateY", target.Y - origin.Y, 380);
-                Add(move, "ScaleX", 0.06, 380);
-                Add(move, "ScaleY", 0.1, 380);
-                Add(row, "Opacity", 0, 420);
-                delay += 30;
+                FlyPiece(board, PaperBall(), CenterIn(row, 28, 28), target, begin, 700, 540, 1.5, 0.35);
+                begin += 90;
             }
             board.Begin();
-            await Task.Delay(420 + delay);
+            var landing = begin - 90 + 700;
+            _ = PopIconLaterAsync(icon, -18, landing - 120);
+            await Task.Delay(landing + 60);
+            RowDust.Children.Clear();
             return board;
         }
         catch (Exception ex)
         {
-            Log.Write("Saugen: " + ex.Message);
+            Log.Write("Zerknüllen: " + ex.Message);
+            RowDust.Children.Clear();
             return null;
         }
+    }
+
+    /// <summary>Kai 13.12.2026, Einsortieren (Archiv, Verschieben): kleine Briefe fliegen in den Ordner, der kurz aufgeht.</summary>
+    private async Task<Microsoft.UI.Xaml.Media.Animation.Storyboard?> LettersIntoAsync(List<MessageItem> items, FrameworkElement icon)
+    {
+        if (!Ui.AnimationsEnabled || !Ui.Playful) return null;
+        try
+        {
+            var board = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+            var rows = FoldRows(items, board, 0.6, 0.3, 260);
+            if (rows.Count == 0) return null;
+            var target = CenterIn(icon, 26, 18);
+            var begin = 120;
+            foreach (var row in rows.Take(8))
+            {
+                FlyPiece(board, Letter(), CenterIn(row, 26, 18), target, begin, 620, 25, 1.2, 0.3);
+                begin += 80;
+            }
+            board.Begin();
+            var landing = begin - 80 + 620;
+            _ = PopIconLaterAsync(icon, 8, landing - 120);
+            await Task.Delay(landing + 60);
+            RowDust.Children.Clear();
+            return board;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Briefe: " + ex.Message);
+            RowDust.Children.Clear();
+            return null;
+        }
+    }
+
+    private async Task PopIconLaterAsync(FrameworkElement icon, double tilt, int delay)
+    {
+        await Task.Delay(Math.Max(0, delay));
+        PopIcon(icon, tilt);
+    }
+
+    // ---------- Morgen stehen Termine an ----------
+
+    private List<CalendarEvent> _tomorrow = new();
+    private Microsoft.UI.Xaml.Media.Animation.Storyboard? _tomorrowPulse;
+
+    private static string TomorrowKey => DateTime.Now.AddDays(1).ToString("yyyy-MM-dd");
+
+    /// <summary>Beim Betreten eines Eingangs: Stehen morgen Termine an und wurde das noch nicht gesehen, pulsiert der Funke.</summary>
+    private async Task ShowTomorrowAsync(string key)
+    {
+        try
+        {
+            var inbox = key == "all-inboxes" || key.EndsWith(":inbox") || key.StartsWith("account:") || key.Contains("INBOX");
+            if (!inbox || AppCore.Engine.UiState("tomorrow_seen") == TomorrowKey)
+            {
+                HideTomorrow(false);
+                return;
+            }
+            var days = await AppCore.Run(en => en.CalendarAgenda(2));
+            _tomorrow = days.FirstOrDefault(d => d.dateKey == TomorrowKey)?.events ?? new List<CalendarEvent>();
+            if (_tomorrow.Count == 0)
+            {
+                HideTomorrow(false);
+                return;
+            }
+            TomorrowText.Text = _tomorrow.Count == 1 ? "Morgen 1 Termin" : $"Morgen {_tomorrow.Count} Termine";
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(TomorrowHint, TomorrowText.Text);
+            ToolTipService.SetToolTip(TomorrowHint, "Termine für morgen ansehen");
+            TomorrowHint.Opacity = 1;
+            TomorrowHint.Visibility = Visibility.Visible;
+            Ui.FadeIn(TomorrowHint, 300);
+            PulseTomorrow();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Morgen-Termine: " + ex.Message);
+        }
+    }
+
+    private void PulseTomorrow()
+    {
+        _tomorrowPulse?.Stop();
+        _tomorrowPulse = null;
+        if (!Ui.AnimationsEnabled) return;
+        var board = new Microsoft.UI.Xaml.Media.Animation.Storyboard { RepeatBehavior = Microsoft.UI.Xaml.Media.Animation.RepeatBehavior.Forever };
+        var ease = new Microsoft.UI.Xaml.Media.Animation.SineEase { EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseInOut };
+        foreach (var prop in new[] { "ScaleX", "ScaleY" })
+        {
+            var a = Anim(TomorrowMistScale, prop, 0.7, 1.35, 0, 1100, ease);
+            a.AutoReverse = true;
+            board.Children.Add(a);
+        }
+        var glow = Anim(TomorrowMist, "Opacity", 0.55, 1, 0, 1100, ease);
+        glow.AutoReverse = true;
+        board.Children.Add(glow);
+        board.Begin();
+        _tomorrowPulse = board;
+    }
+
+    /// <summary>Text und Pulsieren lösen sich auf: der Nebel weitet sich und verblasst, der Text blendet aus.</summary>
+    private void HideTomorrow(bool dissolve)
+    {
+        _tomorrowPulse?.Stop();
+        _tomorrowPulse = null;
+        if (!dissolve || !Ui.AnimationsEnabled || TomorrowHint.Visibility != Visibility.Visible)
+        {
+            TomorrowHint.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var board = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        board.Children.Add(Anim(TomorrowMistScale, "ScaleX", null, 2.4, 0, 700));
+        board.Children.Add(Anim(TomorrowMistScale, "ScaleY", null, 2.4, 0, 700));
+        board.Children.Add(Anim(TomorrowHint, "Opacity", 1, 0, 0, 700));
+        board.Completed += (_, _) =>
+        {
+            TomorrowHint.Visibility = Visibility.Collapsed;
+            TomorrowHint.Opacity = 1;
+            TomorrowMistScale.ScaleX = TomorrowMistScale.ScaleY = 1;
+        };
+        board.Begin();
+    }
+
+    /// <summary>Klick: die Termine von morgen kurz zeigen; beim Schließen gilt der Hinweis als gesehen.</summary>
+    private void TomorrowHint_Click(object sender, RoutedEventArgs e)
+    {
+        var panel = new StackPanel { Spacing = 10, MinWidth = 240, MaxWidth = 340 };
+        panel.Children.Add(new TextBlock { Text = "Morgen", FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Ui.Brush("#FF8A3D") });
+        for (var i = 0; i < _tomorrow.Count; i++)
+        {
+            var ev = _tomorrow[i];
+            var row = new StackPanel { Spacing = 1 };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(row, "TomorrowEvent" + i);
+            row.Children.Add(new TextBlock { Text = ev.timeLabel, FontSize = 12, Opacity = 0.7 });
+            row.Children.Add(new TextBlock { Text = ev.title, FontSize = 14, TextWrapping = TextWrapping.Wrap });
+            if (ev.location.Length > 0) row.Children.Add(new TextBlock { Text = ev.location, FontSize = 12, Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(row);
+        }
+        var open = new HyperlinkButton { Content = "Im Kalender öffnen", Padding = new Thickness(0) };
+        var flyout = new Flyout { Content = panel, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
+        open.Click += (_, _) =>
+        {
+            flyout.Hide();
+            App.Window?.Navigate("calendar");
+        };
+        panel.Children.Add(open);
+        flyout.Closed += (_, _) =>
+        {
+            AppCore.Engine.SetUiState("tomorrow_seen", TomorrowKey);
+            HideTomorrow(true);
+        };
+        flyout.ShowAt(TomorrowHint);
     }
 
     private bool _threads;
@@ -1473,7 +1758,8 @@ public sealed partial class MailView : UserControl
     }
 
     /// <summary>Ordner des Kontos als Menüpunkte, eingerückt wie in der Seitenleiste.</summary>
-    private async Task AddMoveTargetsAsync(IList<MenuFlyoutItemBase> into, List<MessageItem> items)
+    private async Task AddMoveTargetsAsync(IList<MenuFlyoutItemBase> into, List<MessageItem> items,
+        Func<Task<Microsoft.UI.Xaml.Media.Animation.Storyboard?>>? fly = null)
     {
         var first = items[0].Id;
         var ids = items.Select(i => i.Id).ToList();
@@ -1488,14 +1774,20 @@ public sealed partial class MailView : UserControl
             };
             entry.Click += async (_, _) =>
             {
+                Microsoft.UI.Xaml.Media.Animation.Storyboard? flight = null;
                 try
                 {
+                    if (fly != null) flight = await fly();
                     await RelocateAsync(items, e => e.MoveMessages(ids, key));
                 }
                 catch (Exception ex)
                 {
                     Log.Write("Verschieben: " + ex);
                     App.Window?.ShowMessage(ex.Message);
+                }
+                finally
+                {
+                    flight?.Stop();
                 }
             };
             into.Add(entry);

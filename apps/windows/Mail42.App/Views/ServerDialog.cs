@@ -242,9 +242,65 @@ public static class ServerDialog
         Grid.SetColumn(password, 1);
         login.Children.Add(password);
 
+        // Kai 13.12.2026: Google-Kalender auch ohne Google-Mailkonto (nur Kalender und Kontakte, Anmeldung im Browser).
+        var googleMail = new TextBox { Header = "Google-Adresse", PlaceholderText = "name@gmail.com" };
+        var googleAdd = new Button { Content = "Google-Kalender hinzufügen", CornerRadius = new CornerRadius(8) };
+        var googleStatus = new TextBlock { FontSize = 12.5, Foreground = Ui.Brush(c.textSecondary), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetAutomationId(googleMail, "GoogleCalendarAddress");
+        AutomationProperties.SetAutomationId(googleAdd, "GoogleCalendarAdd");
+        AutomationProperties.SetAutomationId(googleStatus, "GoogleCalendarStatus");
+        googleAdd.Click += async (_, _) =>
+        {
+            var email = googleMail.Text.Trim();
+            googleStatus.Foreground = Ui.Brush(c.danger);
+            if (!email.Contains('@'))
+            {
+                googleStatus.Text = "Bitte die Google-Adresse eintragen.";
+                return;
+            }
+            googleAdd.IsEnabled = false;
+            googleStatus.Foreground = Ui.Brush(c.textSecondary);
+            googleStatus.Text = "Bitte im Browser bei Google anmelden und den Kalender freigeben …";
+            try
+            {
+                var url = await AppCore.Run(en => en.GoogleCalendarBegin(email));
+                if (!Shell.Open(url))
+                {
+                    AppCore.Engine.OauthCancel();
+                    throw new InvalidOperationException("Der Browser ließ sich nicht öffnen.");
+                }
+                var added = await AppCore.Run(en => en.GoogleCalendarFinish(email));
+                changed = true;
+                App.Window?.Activate();
+                googleMail.Text = "";
+                googleStatus.Text = $"{added.name} ist verbunden: {Plural(added.calendars, "Kalender", "Kalender")}, {Plural(added.addressBooks, "Adressbuch", "Adressbücher")}.";
+                await LoadAsync();
+            }
+            catch (Exception e)
+            {
+                googleStatus.Foreground = Ui.Brush(c.danger);
+                googleStatus.Text = e.Message;
+            }
+            googleAdd.IsEnabled = true;
+        };
+        var googleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        googleRow.Children.Add(googleAdd);
+        googleRow.Children.Add(googleStatus);
+
         var panel = new StackPanel { Spacing = 12, Width = 520 };
         panel.Children.Add(offers);
         panel.Children.Add(offerStatus);
+        panel.Children.Add(Heading("Google-Kalender"));
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Auch ohne Google-Mailkonto in Mail42: Anmeldung im Browser, Mail42 bekommt nur Kalender und Kontakte.",
+            FontSize = 12.5,
+            Foreground = Ui.Brush(c.textSecondary),
+            TextWrapping = TextWrapping.Wrap,
+        });
+        panel.Children.Add(googleMail);
+        panel.Children.Add(googleRow);
+        panel.Children.Add(new Border { Height = 1, Background = Ui.Brush(c.separator), Margin = new Thickness(0, 6, 0, 2) });
         panel.Children.Add(list);
         panel.Children.Add(syncRow);
         panel.Children.Add(new Border { Height = 1, Background = Ui.Brush(c.separator), Margin = new Thickness(0, 6, 0, 2) });

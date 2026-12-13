@@ -675,6 +675,26 @@ try {
         Open-Row (Get-Rows)[0] | Out-Null
     }
 
+    Test "Morgen-Termine: Funke pulsiert, Klick zeigt sie, danach ist der Hinweis weg" {
+        $hint = Wait-For { Find-One (ById "TomorrowHint") $script:Main } 6
+        if (-not $hint) {
+            Write-Host "        Hinweis: Im Beispielkalender steht morgen kein Termin, der Hinweis bleibt zu Recht weg."
+            return
+        }
+        if ((Name-Of $hint) -notlike "Morgen * Termin*") { throw "Der Hinweis heißt '$(Name-Of $hint)' statt 'Morgen N Termine'" }
+        Start-Sleep -Milliseconds 400
+        Save-Shot "morgen-termine.png"
+        Click $hint
+        Need (Wait-For { Find-One (ById "TomorrowEvent0") } 6) "Ein Klick zeigt die Termine von morgen nicht" | Out-Null
+        Save-Shot "morgen-termine-offen.png"
+        try { [System.Windows.Forms.SendKeys]::SendWait("{ESC}") } catch { }
+        Need (Wait-For { if (-not (Find-One (ById "TomorrowHint") $script:Main)) { $true } } 6) "Nach dem Ansehen pulsiert der Hinweis weiter" | Out-Null
+        # Ein anderer Ordner und zurück: gesehen ist gesehen.
+        Open-Nav "all-inboxes"
+        Start-Sleep -Milliseconds 800
+        if (Find-One (ById "TomorrowHint") $script:Main) { throw "Der gesehene Hinweis kommt beim nächsten Öffnen wieder" }
+    }
+
     Test "Mails mit der Maus anklicken, auch nach dem Markieren und mit unruhiger Hand" {
         $selection = [System.Windows.Automation.SelectionItemPattern]::Pattern
         function Marked { return @((Get-Rows) | Where-Object { $_.GetCurrentPattern($selection).Current.IsSelected }).Count }
@@ -843,6 +863,9 @@ try {
         Save-Shot "einstellungen-normal.png"
         $pro.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
         Need (Wait-For { Find-One (ById "UndoSendChoice") $script:Main } 6) "Pro zeigt die Bedenkzeit nicht" | Out-Null
+        # Kai 13.12.2026: klar benannt unter Pro, aus, solange Windows Animationen zeigt.
+        $anim = Need (Find-One (ById "AnimationsOffToggle") $script:Main) "Pro zeigt den Schalter 'Animationen aus (für ältere Geräte)' nicht"
+        if ($anim.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne [System.Windows.Automation.ToggleState]::Off) { throw "'Animationen aus' ist von Anfang an eingeschaltet" }
         # Kai 13.12.2026: keine Kennung von Hand mehr, auch nicht unter Pro.
         if (Find-One (ByName "Anmeldung über Microsoft und Google") $script:Main) { throw "Pro zeigt noch die Anmeldung über Microsoft und Google zum Eintragen" }
         Save-Shot "einstellungen-pro.png"
@@ -1766,6 +1789,10 @@ try {
         Open-Nav "calendar"
         Click (Need (Wait-For { Find-One (ById "CalendarServers") $script:Main } 10) "Im Kalender fehlt 'Server verbinden'")
         $connect = Need (Wait-For { Find-One (ById "ServerConnect") $script:Main } 8) "Der Dialog für Server öffnet sich nicht"
+        # Kai 13.12.2026: Google-Kalender auch ohne Google-Mailkonto. Ohne Adresse kommt ein Hinweis.
+        Click (Need (Find-One (ById "GoogleCalendarAdd") $script:Main) "Im Dialog fehlt 'Google-Kalender hinzufügen'")
+        Need (Wait-For { $t = Find-One (ById "GoogleCalendarStatus") $script:Main; if ($t -and (Name-Of $t) -like "*Google-Adresse*") { $t } } 6) "Ohne Google-Adresse kommt kein Hinweis" | Out-Null
+        Save-Shot "google-kalender-ohne-konto.png"
         # Ohne Adresse: sofort ein Hinweis.
         Click $connect
         Need (Wait-For { $t = Find-One (ById "ServerStatus") $script:Main; if ($t -and (Name-Of $t) -like "*Adresse*") { $t } } 6) "Ohne Adresse kommt kein Hinweis" | Out-Null

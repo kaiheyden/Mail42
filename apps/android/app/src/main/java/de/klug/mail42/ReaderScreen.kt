@@ -899,7 +899,7 @@ private fun MailBody(html: String, modifier: Modifier, openAll: Boolean = false)
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
-            WebView(ctx).apply {
+            SlimWebView(ctx).apply {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 // Erst zeigen, wenn die Seite fertig gezeichnet ist: kein weißes Aufblitzen.
                 alpha = 0f

@@ -153,15 +153,21 @@ fun ComposeScreen(model: AppModel, start: Draft) {
 
     fun hasContent() = draft.to.isNotBlank() || draft.subject.isNotBlank() || draft.body.isNotBlank() || draft.attachments.isNotEmpty()
 
+    var askClose by remember { mutableStateOf(false) }
     fun leave() {
         // Nur wenn sich wirklich etwas geändert hat: bloßes Öffnen und Schließen legt keinen Entwurf an (Kai 09.12.2026).
         val changed = draft.to != start.to || draft.cc != start.cc || draft.bcc != start.bcc || draft.subject != start.subject ||
             draft.body != start.body || draft.bodyHtml != start.bodyHtml || draft.attachments != start.attachments
-        if (changed && hasContent()) model.saveDraft(draft)
-        model.closeCompose()
+        // Kai 13.12.2026: bei einer angefangenen Mail fragen (Entwurf, Verwerfen, Weiter schreiben).
+        if (changed && hasContent()) askClose = true else model.closeCompose()
     }
 
     BackHandler { leave() }
+    if (askClose) CloseDialog(
+        onSave = { askClose = false; model.saveDraft(draft); model.closeCompose() },
+        onDiscard = { askClose = false; model.closeCompose() },
+        onStay = { askClose = false },
+    )
 
     Column(Modifier.fillMaxSize().background(p.background).imePadding()) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -481,4 +487,32 @@ private fun sizeLabel(bytes: Long): String = when {
     bytes >= 1024 * 1024 -> String.format(java.util.Locale.GERMANY, "%.1f MB", bytes / 1048576.0)
     bytes >= 1024 -> "${bytes / 1024} KB"
     else -> "$bytes Byte"
+}
+
+/** Frage beim Schließen einer angefangenen Mail, wie in anderen Mail-Programmen. */
+@Composable
+private fun CloseDialog(onSave: () -> Unit, onDiscard: () -> Unit, onStay: () -> Unit) {
+    val p = P
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onStay,
+        containerColor = p.card,
+        title = { T("Mail schließen?", size = 18f, weight = FontWeight.SemiBold) },
+        text = {
+            Column {
+                T("Die Mail ist noch nicht gesendet.", size = 14f, color = p.text2)
+                Column(Modifier.padding(top = 14.dp)) {
+                    CloseChoice("Als Entwurf speichern", p.accent, onSave)
+                    CloseChoice("Verwerfen", p.danger, onDiscard)
+                    CloseChoice("Weiter schreiben", p.text2, onStay)
+                }
+            }
+        },
+        confirmButton = {},
+    )
+}
+
+@Composable
+private fun CloseChoice(label: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+    T(label, size = 16f, weight = FontWeight.Medium, color = color,
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 12.dp, horizontal = 4.dp))
 }

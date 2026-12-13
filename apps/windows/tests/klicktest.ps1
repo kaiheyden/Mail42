@@ -649,7 +649,9 @@ try {
         Save-Shot "markieren-mehr.png"
         [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
         Start-Sleep -Milliseconds 300
-        # Noch ein Klick auf denselben Kreis nimmt die Mail wieder heraus (die Liste springt dabei nicht).
+        # Noch ein Klick auf denselben Kreis nimmt die Mail wieder heraus. Oben ist es jetzt ruhiger, die Liste rückt hoch: Kreis neu suchen.
+        $circle = Need (Find-One (Both (ByType $Type::Button) (ByName "Mail markieren")) (Get-Rows)[2]) "An der Mail fehlt der Kreis zum Markieren"
+        $box = $circle.Current.BoundingRectangle
         Click-Screen ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
         Need (Wait-For { if ((Marked) -eq 1) { $true } } 6) "Der zweite Klick auf den Kreis hat die Markierung nicht entfernt" | Out-Null
 

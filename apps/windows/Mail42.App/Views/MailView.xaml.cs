@@ -617,9 +617,7 @@ public sealed partial class MailView : UserControl
         if (on == _markingShown) return;
         _markingShown = on;
         MarkHeader.Visibility = Ui.Visible(on);
-        // Die Kopfzeile bleibt im Layout (nur verdeckt), damit die Liste beim Markieren nicht springt.
-        ListHeader.Opacity = on ? 0 : 1;
-        ListHeader.IsHitTestVisible = !on;
+        ListHeader.Visibility = Ui.Visible(!on);
         List.Padding = new Thickness(8, 0, 8, on ? 84 : 12);
         if (!on)
         {

@@ -30,7 +30,7 @@
         <Style x:Key="BulkButton" TargetType="Button">
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="Height" Value="52" />
-            <Setter Property="Padding" Value="2,4,2,4" />
+            <Setter Property="Padding" Value="0,4,0,4" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="CornerRadius" Value="16" />
@@ -53,20 +53,20 @@
             </Grid.RowDefinitions>
 
             <!-- Kai 13.12.2026: Markier-Modus oben ruhig: X, „N markiert“, „Alle“. Die Aktionen schweben unten. -->
-            <Grid x:Name="MarkHeader" Padding="10,14,16,12" VerticalAlignment="Stretch" Background="{ThemeResource M42List}" Canvas.ZIndex="2" ColumnSpacing="8" Visibility="Collapsed">
+            <Grid x:Name="MarkHeader" Padding="10,14,16,10" ColumnSpacing="8" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Button x:Name="ClearSelectionButton" Width="36" Height="36" VerticalAlignment="Top" Padding="0" AutomationProperties.AutomationId="ClearSelection"
+                <Button x:Name="ClearSelectionButton" Width="36" Height="36" Padding="0" AutomationProperties.AutomationId="ClearSelection"
                         AutomationProperties.Name="Auswahl aufheben" Background="Transparent" BorderThickness="0" Click="ClearSelection_Click" CornerRadius="18"
                         ToolTipService.ToolTip="Auswahl aufheben">
                     <FontIcon FontSize="15" Foreground="{ThemeResource M42TextPrimary}" Glyph="&#xE711;" />
                 </Button>
-                <TextBlock x:Name="MarkCount" Grid.Column="1" VerticalAlignment="Top" Margin="0,5,0,0" AutomationProperties.AutomationId="MarkCount"
+                <TextBlock x:Name="MarkCount" Grid.Column="1" VerticalAlignment="Center" AutomationProperties.AutomationId="MarkCount"
                            FontSize="{StaticResource M42Title}" Foreground="{ThemeResource M42TextPrimary}" Text="" />
-                <HyperlinkButton x:Name="MarkAll" Grid.Column="2" VerticalAlignment="Top" AutomationProperties.AutomationId="MarkAll" Click="SelectAll_Click" Content="Alle"
+                <HyperlinkButton x:Name="MarkAll" Grid.Column="2" VerticalAlignment="Center" AutomationProperties.AutomationId="MarkAll" Click="SelectAll_Click" Content="Alle"
                                  FontSize="15" ToolTipService.ToolTip="Alle Mails dieser Liste markieren oder wieder lösen (Strg+A)" />
             </Grid>
 
@@ -434,7 +434,7 @@
                             Click="Bulk_Click" Tag="move">
                         <StackPanel Spacing="3">
                             <FontIcon x:Name="BulkMoveIcon" FontSize="17" Glyph="&#xE8DE;" RenderTransformOrigin="0.5,0.5"><FontIcon.RenderTransform><CompositeTransform /></FontIcon.RenderTransform></FontIcon>
-                            <TextBlock HorizontalAlignment="Center" FontSize="11.5" Text="Verschieben" />
+                            <TextBlock HorizontalAlignment="Center" FontSize="11" Text="Verschieben" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="BulkRead" Grid.Column="2" Style="{StaticResource BulkButton}" AutomationProperties.AutomationId="BulkRead" AutomationProperties.Name="Gelesen"

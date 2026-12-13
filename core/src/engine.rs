@@ -1745,6 +1745,7 @@ impl MailEngine {
                 history_label: String::new(),
                 history_text: String::new(),
                 draft_id: 0,
+                body_html: String::new(),
             })?;
             remember();
             return Ok(UnsubscribeOutcome {

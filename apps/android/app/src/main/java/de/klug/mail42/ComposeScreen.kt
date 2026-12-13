@@ -77,6 +77,7 @@ fun ComposeScreen(model: AppModel, start: Draft) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var draft by remember(start) { mutableStateOf(start) }
+    val editor = remember(start) { RichEditorState() }
     var showCc by remember { mutableStateOf(start.cc.isNotEmpty() || start.bcc.isNotEmpty()) }
     var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     // Wofür gerade Vorschläge gesucht werden: „to“ oder „cc“, und mit welchem Text.
@@ -134,8 +135,8 @@ fun ComposeScreen(model: AppModel, start: Draft) {
         polishing = true
         scope.launch {
             Core.call { it.aiDictation(draft.originalId, spoken) }.onSuccess { a ->
-                val rest = draft.body.trimStart('\n')
-                draft = draft.copy(body = if (rest.isEmpty()) a.text.trim() + "\n" else a.text.trim() + "\n\n" + rest)
+                // Der diktierte Text kommt oben in den Editor, die Formatierung darunter bleibt.
+                editor.prepend(textToEditorHtml(a.text.trim()) + "<br><br>")
                 if (a.note.isNotEmpty()) model.toast(a.note)
             }.onFailure { model.toast(it.message ?: "Diktat ging nicht") }
             polishing = false
@@ -154,7 +155,7 @@ fun ComposeScreen(model: AppModel, start: Draft) {
     fun leave() {
         // Nur wenn sich wirklich etwas geändert hat: bloßes Öffnen und Schließen legt keinen Entwurf an (Kai 09.12.2026).
         val changed = draft.to != start.to || draft.cc != start.cc || draft.bcc != start.bcc || draft.subject != start.subject ||
-            draft.body != start.body || draft.attachments != start.attachments
+            draft.body != start.body || draft.bodyHtml != start.bodyHtml || draft.attachments != start.attachments
         if (changed && hasContent()) model.saveDraft(draft)
         model.closeCompose()
     }
@@ -248,11 +249,15 @@ fun ComposeScreen(model: AppModel, start: Draft) {
                 }
             }
             SuggestionList("to")
-            if (showCc) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showCc,
+                enter = androidx.compose.animation.expandVertically(Motion.spec()) + androidx.compose.animation.fadeIn(Motion.spec()),
+                exit = androidx.compose.animation.shrinkVertically(Motion.spec()) + androidx.compose.animation.fadeOut(Motion.spec()),
+            ) { Column {
                 Field("Cc") { Input(draft.cc, Modifier.fillMaxWidth(), KeyboardType.Email) { draft = draft.copy(cc = it); typed("cc", it) } }
                 SuggestionList("cc")
                 Field("Bcc") { Input(draft.bcc, Modifier.fillMaxWidth(), KeyboardType.Email) { draft = draft.copy(bcc = it) } }
-            }
+            } }
             Field("Betreff") { Input(draft.subject, Modifier.fillMaxWidth()) { draft = draft.copy(subject = it) } }
             for (a in draft.attachments) {
                 Row(Modifier.padding(horizontal = 18.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -264,12 +269,18 @@ fun ComposeScreen(model: AppModel, start: Draft) {
                     }
                 }
             }
-            BasicTextField(
-                value = draft.body,
-                onValueChange = { draft = draft.copy(body = it) },
-                textStyle = TextStyle(color = p.text, fontSize = (16 * p.scale).sp, fontFamily = Fonts.ui, lineHeight = (23 * p.scale).sp),
-                cursorBrush = SolidColor(p.brand),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp).padding(18.dp),
+            // Kai 13.12.2026: Formatierung wie in einer Textverarbeitung. Der Text liegt im kleinen Editor,
+            // body bleibt der reine Text (für KI, Vorschau, Textteil der Mail), bodyHtml die Formatierung.
+            FormatBar(editor)
+            Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(0.7.dp).background(p.separator))
+            RichEditor(
+                state = editor,
+                initialHtml = remember(start) { start.bodyHtml.ifBlank { textToEditorHtml(start.body) } },
+                textColor = p.text,
+                linkColor = p.link,
+                fontScale = p.scale,
+                onChange = { html, text -> draft = draft.copy(body = text, bodyHtml = html) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 190.dp),
             )
             if (draft.historyText.isNotBlank()) {
                 // Der Verlauf geht vollständig mit; hier nur ruhig angezeigt: ohne lange Links und

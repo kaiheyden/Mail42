@@ -85,6 +85,8 @@ private fun split(text: String) = text.split(',', ';', ' ').map { it.trim() }.fi
 fun ChipEditor(model: AppModel, ids: List<Long> = emptyList(), onDismiss: () -> Unit) {
     val p = P
     var list by remember { mutableStateOf(model.chips) }
+    var focusTab by remember { mutableStateOf(model.showFocusTab) }
+    var otherTab by remember { mutableStateOf(model.showOtherTab) }
     var name by remember { mutableStateOf("") }
     val fromMails = model.rows.filter { it.id in ids }.map { it.senderEmail }.distinct()
     var senders by remember { mutableStateOf("") }
@@ -100,6 +102,20 @@ fun ChipEditor(model: AppModel, ids: List<Long> = emptyList(), onDismiss: () -> 
                 if (ids.isEmpty()) {
                     T("„Alle“ steht immer vorn. Die anderen kannst du zeigen, ausblenden und verschieben.", size = 13f, color = p.text2)
                     Column(Modifier.padding(top = 10.dp)) {
+                        // Fokus und Sonstige: nur zeigen oder ausblenden, sie stehen immer direkt nach „Alle“.
+                        for ((title, hint, on, set) in listOf(
+                            Quad("Fokus", "Wichtiges ohne Werbung", focusTab) { v: Boolean -> focusTab = v },
+                            Quad("Sonstige", "Newsletter und Werbung", otherTab) { v: Boolean -> otherTab = v },
+                        )) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    T(title, size = 15f, maxLines = 1)
+                                    T(hint, size = 12f, color = p.text3, maxLines = 1)
+                                }
+                                SlimSwitch(on, set, Modifier.padding(start = 6.dp))
+                            }
+                            Box(Modifier.fillMaxWidth().height(0.7.dp).background(p.separator))
+                        }
                         list.forEachIndexed { i, c ->
                             if (i > 0) Box(Modifier.fillMaxWidth().height(0.7.dp).background(p.separator))
                             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -147,6 +163,7 @@ fun ChipEditor(model: AppModel, ids: List<Long> = emptyList(), onDismiss: () -> 
             TextButton(onClick = {
                 if (adding && name.isNotBlank()) model.addChip(name.trim(), split(senders), split(keywords).map { it.lowercase() }, ids)
                 if (ids.isEmpty() && list != model.chips) model.saveChips(list)
+                if (ids.isEmpty() && (focusTab != model.showFocusTab || otherTab != model.showOtherTab)) model.setFocusTabs(focusTab, otherTab)
                 onDismiss()
             }) { T("Fertig", size = 14.5f, weight = FontWeight.SemiBold, color = p.link) }
         },
@@ -197,3 +214,6 @@ fun ChipPicker(model: AppModel, ids: List<Long>, onDismiss: () -> Unit) {
         dismissButton = { TextButton(onClick = onDismiss) { T("Abbrechen", size = 14.5f, color = p.text2) } },
     )
 }
+
+/** Eine Zeile im Filter-Editor: Titel, Hinweis, an/aus und was beim Umschalten passiert. */
+private data class Quad(val title: String, val hint: String, val on: Boolean, val set: (Boolean) -> Unit)

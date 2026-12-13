@@ -1,0 +1,255 @@
+package de.klug.mail42
+
+import android.annotation.SuppressLint
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import org.json.JSONObject
+
+/**
+ * Schreiben mit Formatierung wie in einer Textverarbeitung (Kai 13.12.2026): Schriftart, Größe, fett, kursiv,
+ * unterstrichen, Farbe, Listen, Links. Der Text liegt in einem kleinen Editor (WebView mit contenteditable);
+ * jede Änderung liefert HTML und den reinen Text zurück. Ohne Formatierung bleibt die Mail wie bisher.
+ */
+class RichEditorState {
+    internal var web: WebView? = null
+    var bold by mutableStateOf(false)
+    var italic by mutableStateOf(false)
+    var underline by mutableStateOf(false)
+
+    private fun js(code: String) { web?.post { web?.evaluateJavascript(code, null) } }
+
+    fun exec(command: String, arg: String? = null) =
+        js("m42cmd(${JSONObject.quote(command)}, ${if (arg == null) "null" else JSONObject.quote(arg)})")
+
+    fun saveSelection() = js("m42save()")
+    fun link(url: String) = js("m42link(${JSONObject.quote(url)})")
+    fun prepend(html: String) = js("m42prepend(${JSONObject.quote(html)})")
+}
+
+/** Reiner Text als HTML für den Editor (Zeilenumbrüche bleiben). */
+fun textToEditorHtml(text: String): String =
+    text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>")
+
+private fun cssColor(c: Color): String = String.format("#%06X", 0xFFFFFF and c.toArgb())
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun RichEditor(
+    state: RichEditorState,
+    initialHtml: String,
+    textColor: Color,
+    linkColor: Color,
+    fontScale: Float,
+    onChange: (html: String, text: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val page = remember(textColor, linkColor) {
+        """<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;padding:0;background:transparent}
+#e{outline:none;min-height:170px;padding:14px 18px 18px 18px;color:${cssColor(textColor)};
+font-family:sans-serif;font-size:${16 * fontScale}px;line-height:1.45;word-wrap:break-word;-webkit-user-select:text}
+#e a{color:${cssColor(linkColor)}}
+#e ul,#e ol{padding-left:22px;margin:4px 0}
+</style></head><body><div id="e" contenteditable="true"></div>
+<script>
+var e=document.getElementById('e'),saved=null;
+function send(){M42.changed(e.innerHTML,e.innerText);}
+function states(){try{M42.state(document.queryCommandState('bold'),document.queryCommandState('italic'),document.queryCommandState('underline'));}catch(x){}}
+e.addEventListener('input',function(){send();states();});
+document.addEventListener('selectionchange',states);
+function m42set(h){e.innerHTML=h;}
+function m42cmd(c,a){restore();e.focus();document.execCommand('styleWithCSS',false,c==='foreColor');document.execCommand(c,false,a);send();states();}
+function m42save(){var s=window.getSelection();if(s.rangeCount>0&&e.contains(s.anchorNode))saved=s.getRangeAt(0).cloneRange();}
+function restore(){if(saved){var s=window.getSelection();s.removeAllRanges();s.addRange(saved);saved=null;}}
+function m42link(u){restore();e.focus();var s=window.getSelection();
+ if(!s.rangeCount||s.isCollapsed){var a=document.createElement('a');a.href=u;a.textContent=u;
+  if(s.rangeCount){var r=s.getRangeAt(0);r.insertNode(a);r.setStartAfter(a);s.removeAllRanges();s.addRange(r);}else e.appendChild(a);}
+ else document.execCommand('createLink',false,u);send();}
+function m42prepend(h){e.insertAdjacentHTML('afterbegin',h);send();}
+</script></body></html>"""
+    }
+    AndroidView(
+        factory = { ctx ->
+            WebView(ctx).apply {
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                settings.javaScriptEnabled = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                isVerticalScrollBarEnabled = false
+                addJavascriptInterface(object {
+                    @JavascriptInterface
+                    fun changed(html: String, text: String) { post { onChange(html, text) } }
+
+                    @JavascriptInterface
+                    fun state(b: Boolean, i: Boolean, u: Boolean) { post { state.bold = b; state.italic = i; state.underline = u } }
+                }, "M42")
+                webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView, url: String?) {
+                        view.evaluateJavascript("m42set(${JSONObject.quote(initialHtml)})", null)
+                    }
+
+                    // Links im Editor öffnen nichts, sie werden nur bearbeitet.
+                    override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest) = true
+                }
+                loadDataWithBaseURL("about:blank", page, "text/html", "utf-8", null)
+                state.web = this
+            }
+        },
+        modifier = modifier,
+    )
+}
+
+private val FONTS = listOf(
+    "Standard" to "Inter, sans-serif",
+    "Arial" to "Arial, Helvetica, sans-serif",
+    "Calibri" to "Calibri, Carlito, sans-serif",
+    "Georgia" to "Georgia, serif",
+    "Times New Roman" to "'Times New Roman', Times, serif",
+    "Verdana" to "Verdana, sans-serif",
+    "Courier" to "'Courier New', Courier, monospace",
+)
+
+private val SIZES = listOf("Klein" to "2", "Normal" to "3", "Groß" to "5", "Sehr groß" to "6")
+
+private val COLORS = listOf(
+    "Schwarz" to "#1A1A1A", "Grau" to "#6B6B70", "Rot" to "#D93025", "Orange" to "#E8710A",
+    "Grün" to "#188038", "Blau" to "#1A73E8", "Lila" to "#8430CE",
+)
+
+/** Die Leiste über dem Text: Schrift, Größe, B/I/U, Farbe, Listen, Link, Formatierung weg. */
+@Composable
+fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier) {
+    val p = P
+    var fontMenu by remember { mutableStateOf(false) }
+    var sizeMenu by remember { mutableStateOf(false) }
+    var colorMenu by remember { mutableStateOf(false) }
+    var linkAsk by remember { mutableStateOf(false) }
+
+    @Composable
+    fun Key(label: String, on: Boolean = false, weight: FontWeight = FontWeight.Medium, style: FontStyle = FontStyle.Normal,
+            deco: TextDecoration? = null, description: String = label, click: () -> Unit) {
+        Box(
+            Modifier.padding(horizontal = 2.dp).height(34.dp).clip(RoundedCornerShape(8.dp))
+                .background(if (on) p.text.copy(alpha = 0.10f) else Color.Transparent)
+                .clickable(onClickLabel = description) { click() }.padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.material3.Text(label, color = p.text, fontSize = 15.sp, fontWeight = weight, fontStyle = style,
+                textDecoration = deco, fontFamily = Fonts.ui)
+        }
+    }
+
+    Row(
+        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box {
+            Key("Schrift ▾") { state.saveSelection(); fontMenu = true }
+            DropdownMenu(fontMenu, onDismissRequest = { fontMenu = false }) {
+                for ((name, css) in FONTS) {
+                    DropdownMenuItem(text = { androidx.compose.material3.Text(name, fontFamily = if (name == "Standard") Fonts.ui else FontFamily.Default) },
+                        onClick = { fontMenu = false; state.exec("fontName", css) })
+                }
+            }
+        }
+        Box {
+            Key("Größe ▾") { state.saveSelection(); sizeMenu = true }
+            DropdownMenu(sizeMenu, onDismissRequest = { sizeMenu = false }) {
+                for ((name, v) in SIZES) DropdownMenuItem(text = { androidx.compose.material3.Text(name) }, onClick = { sizeMenu = false; state.exec("fontSize", v) })
+            }
+        }
+        Key("B", state.bold, FontWeight.Bold, description = "Fett") { state.exec("bold") }
+        Key("I", state.italic, FontWeight.Normal, FontStyle.Italic, description = "Kursiv") { state.exec("italic") }
+        Key("U", state.underline, deco = TextDecoration.Underline, description = "Unterstrichen") { state.exec("underline") }
+        Key("S", deco = TextDecoration.LineThrough, description = "Durchgestrichen") { state.exec("strikeThrough") }
+        Box {
+            Key("Farbe ▾") { state.saveSelection(); colorMenu = true }
+            DropdownMenu(colorMenu, onDismissRequest = { colorMenu = false }) {
+                for ((name, hexColor) in COLORS) {
+                    DropdownMenuItem(
+                        text = { androidx.compose.material3.Text(name) },
+                        leadingIcon = { Box(Modifier.size(16.dp).clip(CircleShape).background(hex(hexColor))) },
+                        onClick = { colorMenu = false; state.exec("foreColor", hexColor) },
+                    )
+                }
+            }
+        }
+        Key("•  Liste", description = "Aufzählung") { state.exec("insertUnorderedList") }
+        Key("1.  Liste", description = "Nummerierte Liste") { state.exec("insertOrderedList") }
+        Key("Link") { state.saveSelection(); linkAsk = true }
+        Key("Formatierung weg") { state.exec("removeFormat") }
+    }
+
+    if (linkAsk) {
+        var url by remember { mutableStateOf("https://") }
+        AlertDialog(
+            onDismissRequest = { linkAsk = false },
+            containerColor = p.card,
+            title = { T("Link einfügen", size = 18f, weight = FontWeight.SemiBold) },
+            text = {
+                Column {
+                    T("Markierter Text wird zum Link. Ohne Markierung steht die Adresse selbst im Text.", size = 13f, color = p.text2)
+                    BasicTextField(
+                        value = url, onValueChange = { url = it.trim() }, singleLine = true,
+                        textStyle = TextStyle(color = p.text, fontSize = 15.sp, fontFamily = Fonts.ui),
+                        cursorBrush = SolidColor(p.brand),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri),
+                        modifier = Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(9.dp))
+                            .border(1.dp, p.separator, RoundedCornerShape(9.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val u = url.trim()
+                    if (u.length > 8 || (u.isNotEmpty() && !u.startsWith("https://"))) {
+                        state.link(if (u.contains("://") || u.startsWith("mailto:")) u else if (u.contains('@')) "mailto:$u" else "https://$u")
+                    }
+                    linkAsk = false
+                }) { T("Einfügen", size = 14.5f, weight = FontWeight.SemiBold, color = p.link) }
+            },
+            dismissButton = { TextButton(onClick = { linkAsk = false }) { T("Abbrechen", size = 14.5f, color = p.text2) } },
+        )
+    }
+}
+

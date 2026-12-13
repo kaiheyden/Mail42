@@ -102,6 +102,24 @@ class AppModel : ViewModel() {
     // Kai 06.12.2026 (wie Outlook): nur die Reiter „Fokus“ und „Sonstige“; man landet immer auf „Fokus“.
     // Ohne Newsletter im Ordner zeigt „Fokus“ einfach alles.
     var filter by mutableStateOf(ListFilter.ALL)
+
+    /** Reiter „Fokus“ und „Sonstige“ lassen sich ausblenden (Kai 13.12.2026: außer „Alle“ alles abwählbar). */
+    var showFocusTab by mutableStateOf(true)
+        private set
+    var showOtherTab by mutableStateOf(true)
+        private set
+
+    /** Wohin die Liste beim Öffnen springt: Fokus, oder „Alle“, wenn Fokus ausgeblendet ist. */
+    val defaultFilter: ListFilter get() = if (showFocusTab) ListFilter.ALL else ListFilter.EVERYTHING
+
+    fun setFocusTabs(focus: Boolean, other: Boolean) {
+        showFocusTab = focus
+        showOtherTab = other
+        if ((!focus && filter == ListFilter.ALL) || (!other && filter == ListFilter.OTHER)) filter = defaultFilter
+        viewModelScope.launch {
+            Core.quiet("Filter") { it.setUiState("tab_focus", if (focus) "1" else "0"); it.setUiState("tab_other", if (other) "1" else "0") }
+        }
+    }
     var search by mutableStateOf("")
         private set
     var loadingList by mutableStateOf(false)
@@ -299,6 +317,9 @@ class AppModel : ViewModel() {
                 sideChoice = runCatching { e.uiState("tablet_sidebar") }.getOrDefault("").takeIf { it.isNotEmpty() }
                 runCatching { e.uiState("tablet_list_width") }.getOrDefault("").toFloatOrNull()?.let { listWidth = it }
                 bugAddress = runCatching { e.uiState("bug_address") }.getOrDefault("")
+                showFocusTab = runCatching { e.uiState("tab_focus") }.getOrDefault("") != "0"
+                showOtherTab = runCatching { e.uiState("tab_other") }.getOrDefault("") != "0"
+                if (!showFocusTab && filter == ListFilter.ALL) filter = ListFilter.EVERYTHING
                 aiList = runCatching { e.uiState("ai_list") }.getOrDefault("") != "0"
                 closedWeeks.addAll(runCatching { e.uiState("weeks_closed") }.getOrDefault("").split(',').filter { it.isNotBlank() })
                 when (options.density) {
@@ -555,7 +576,7 @@ class AppModel : ViewModel() {
         if (s is Screen.Mail && stack.lastOrNull() is Screen.Mail) return
         // Nebeneinander ersetzt eine neu gewählte Mail die offene, statt sich darüber zu stapeln.
         if (wide && s is Screen.Reader && stack.lastOrNull() is Screen.Reader) { stack[stack.lastIndex] = s; return }
-        if (s is Screen.Mail) { filter = ListFilter.ALL; chip = null }
+        if (s is Screen.Mail) { filter = defaultFilter; chip = null }
         stack.add(s)
     }
 
@@ -576,8 +597,8 @@ class AppModel : ViewModel() {
             return true
         }
         // In der Liste: erst ein gewählter Filter zurück auf „Alle“, dann der vorige Ordner, dann die Startseite.
-        if (screen is Screen.Mail && (chip != null || filter != ListFilter.ALL)) {
-            filter = ListFilter.ALL; chip = null
+        if (screen is Screen.Mail && (chip != null || filter != defaultFilter)) {
+            filter = defaultFilter; chip = null
             return true
         }
         if (screen is Screen.Mail && mailboxHistory.isNotEmpty()) {
@@ -616,7 +637,7 @@ class AppModel : ViewModel() {
 
     /** Ob Zurück in der App etwas tut (sonst schließt Android die App wie gewohnt). */
     val canGoBack: Boolean get() = stack.size > 1 || selecting ||
-        (screen is Screen.Mail && (search.isNotEmpty() || chip != null || filter != ListFilter.ALL || mailboxHistory.isNotEmpty()))
+        (screen is Screen.Mail && (search.isNotEmpty() || chip != null || filter != defaultFilter || mailboxHistory.isNotEmpty()))
 
     /** Zur Startseite, ohne Umweg über alles, was dazwischen offen war. */
     fun goHome() {
@@ -637,7 +658,7 @@ class AppModel : ViewModel() {
             if (remember && key != mailboxKey) { mailboxHistory.remove(mailboxKey); mailboxHistory.add(mailboxKey) }
         } else mailboxHistory.clear()
         endSelection()
-        filter = ListFilter.ALL
+        filter = defaultFilter
         search = ""
         mailboxKey = key
         viewModelScope.launch {

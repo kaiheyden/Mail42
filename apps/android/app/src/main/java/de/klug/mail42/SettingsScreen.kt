@@ -142,7 +142,12 @@ private fun Section(
                 modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = turn },
             )
         }
-        if (open) {
+        // Kai 13.12.2026: Auf- und Zuklappen immer weich, nie ein harter Schnitt.
+        androidx.compose.animation.AnimatedVisibility(
+            visible = open,
+            enter = androidx.compose.animation.expandVertically(Motion.spec()) + androidx.compose.animation.fadeIn(Motion.spec()),
+            exit = androidx.compose.animation.shrinkVertically(Motion.spec()) + androidx.compose.animation.fadeOut(Motion.spec()),
+        ) {
             // Innen dieselbe Ruhe wie die Übersicht: kompakte Zeilen, jede mit feiner Linie darüber.
             Column(Modifier.padding(bottom = 2.dp)) { content() }
         }

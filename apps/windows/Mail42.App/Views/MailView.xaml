@@ -435,7 +435,7 @@
 
             <!-- Schwebende Leiste für markierte Mails (Kai 13.12.2026). Löschen rot, Anheften und Ungelesen unter „Mehr“. -->
             <Border x:Name="BulkBar" Grid.Row="1" Margin="14,0,14,14" Padding="6,6,6,6" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
-                    Background="{ThemeResource M42Surface}" BorderBrush="{ThemeResource M42Separator}" BorderThickness="1" CornerRadius="22"
+                    Background="#18181B" BorderBrush="#2E2E33" BorderThickness="1" CornerRadius="22" RequestedTheme="Dark"
                     Visibility="Collapsed" AutomationProperties.AutomationId="BulkBar">
                 <Border.RenderTransform>
                     <TranslateTransform x:Name="BulkBarMove" />
@@ -470,7 +470,7 @@
                         </StackPanel>
                     </Button>
                     <Button x:Name="BulkDelete" Grid.Column="3" Style="{StaticResource BulkButton}" AutomationProperties.AutomationId="BulkDelete" AutomationProperties.Name="Löschen"
-                            Click="Bulk_Click" Foreground="#E5484D" Tag="delete">
+                            Click="Bulk_Click" Foreground="#FF6B6B" Tag="delete">
                         <StackPanel Spacing="3">
                             <FontIcon x:Name="BulkDeleteIcon" FontSize="17" Glyph="&#xE74D;" RenderTransformOrigin="0.5,0.5"><FontIcon.RenderTransform><CompositeTransform /></FontIcon.RenderTransform></FontIcon>
                             <TextBlock HorizontalAlignment="Center" FontSize="11.5" Text="Löschen" />

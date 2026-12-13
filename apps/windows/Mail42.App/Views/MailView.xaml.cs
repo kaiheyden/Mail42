@@ -646,14 +646,11 @@ public sealed partial class MailView : UserControl
     private bool _bulkShadow;
 
     /// <summary>
-    /// Kai 13.12.2026: Die Leiste muss sich klar von der Liste abheben, auch im dunklen Grau.
-    /// Hell: weiß mit dunklerem Rand, dunkel: deutlich helleres Grau; dazu ein weicher Schatten.
+    /// Kai 13.12.2026: Die Leiste ist immer dunkelgrau wie die aufgeklappten Menüs (#18181B),
+    /// helle Symbole und Schrift, Löschen rot; dazu ein weicher Schatten.
     /// </summary>
     private void StyleBulkBar()
     {
-        var dark = ActualTheme == ElementTheme.Dark;
-        BulkBar.Background = Ui.Brush(dark ? "#3A3A3F" : "#FFFFFF");
-        BulkBar.BorderBrush = Ui.Brush(dark ? "#5A5A60" : "#C9C9CF");
         if (_bulkShadow) return;
         _bulkShadow = true;
         try

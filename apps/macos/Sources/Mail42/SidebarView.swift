@@ -85,13 +85,14 @@ struct SidebarView: View {
             // Kai, 06.12.2026: unter den Terminen der Knopf zum Aufräumen mit KI, nur wenn eine KI an ist.
             // Er steht fest über der Fußzeile, damit er auch in einem kleinen Fenster nie abgeschnitten ist.
             // Aufräumen mit KI steht jetzt hinter dem Funken oben in der Leiste (Kai, 11.12.2026).
-            HStack(spacing: 18) {
+            // Kai, 13.12.2026: „Einstellungen“ brach um. Beide Wörter einzeilig auf einer Grundlinie.
+            HStack(alignment: .center, spacing: 16) {
                 Button { app.sheet = .addAccount } label: {
-                    Text("+ Konto").font(Fonts.ui(12.5)).foregroundColor(p.textTertiary).contentShape(Rectangle())
+                    Text("+ Konto").font(Fonts.ui(12.5)).lineLimit(1).fixedSize().foregroundColor(p.textTertiary).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).help("Konto hinzufügen")
                 Button { app.openSettings() } label: {
-                    Text("Einstellungen").font(Fonts.ui(12.5))
+                    Text("Einstellungen").font(Fonts.ui(12.5)).lineLimit(1).fixedSize()
                         .foregroundColor(app.currentKey == "settings" ? p.textPrimary : p.textTertiary).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -103,6 +104,7 @@ struct SidebarView: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .fixedSize()
             }
             .padding(EdgeInsets(top: 10, leading: 22, bottom: 16, trailing: 16))
         }

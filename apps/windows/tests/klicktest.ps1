@@ -453,6 +453,16 @@ try {
             Need (Wait-For { $f = Find-One (ById "Body") $window; if ($f -and (Body-Value $f) -like "*Unsere Preisliste*") { $true } } 8) "Der Link steht nicht im Text" | Out-Null
             Start-Sleep -Milliseconds 400
             Save-Shot "schreiben-formatierung.png"
+            # Kai 13.12.2026: Schließen einer angefangenen Mail fragt 'Mail schließen?'; 'Weiter schreiben' lässt sie offen.
+            Close-Window $window
+            $goOn = Need (Wait-For { Find-One (Both (ByType $Type::Button) (ByName "Weiter schreiben")) } 6) "Beim Schließen einer angefangenen Mail kommt keine Frage"
+            Need (Find-One (ByName "Mail schließen?")) "Die Frage heißt nicht 'Mail schließen?'" | Out-Null
+            Need (Find-One (Both (ByType $Type::Button) (ByName "Verwerfen"))) "In der Frage fehlt 'Verwerfen'" | Out-Null
+            Start-Sleep -Milliseconds 300
+            Save-Shot "schreiben-schliessen-frage.png"
+            Click $goOn
+            Start-Sleep -Milliseconds 600
+            if ((Compose-Windows).Count -eq 0) { throw "'Weiter schreiben' hat das Schreibfenster trotzdem geschlossen" }
         }
         finally {
             $cancel = Find-One (Both (ByType $Type::Button) (ByName "Abbrechen"))

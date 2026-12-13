@@ -137,6 +137,33 @@ public sealed partial class MailView : UserControl
         _listSearchDelay.Start();
     }
 
+    /// <summary>
+    /// Kai 13.12.2026: Schon beim Klick ins Suchfeld, noch vor dem Tippen, steht darunter die Wahl
+    /// „Hier“ / „Überall“ / „Mit Papierkorb“, damit man sie vorher treffen kann.
+    /// </summary>
+    private void ListSearch_GotFocus(object sender, RoutedEventArgs e)
+    {
+        if (_key == "everything") return;
+        UpdateSearchFilters();
+        SearchScope.Visibility = Visibility.Visible;
+    }
+
+    private async void ListSearch_LostFocus(object sender, RoutedEventArgs e)
+    {
+        // Kurz warten: ein Klick auf „Überall“ nimmt dem Feld den Fokus, die Wahl soll dabei stehen bleiben.
+        await Task.Delay(250);
+        if (_search != null || ListSearch.FocusState != FocusState.Unfocused) return;
+        if (XamlRoot != null && FocusManager.GetFocusedElement(XamlRoot) is DependencyObject focused && Inside(focused, SearchScope)) return;
+        SearchScope.Visibility = Visibility.Collapsed;
+    }
+
+    private static bool Inside(DependencyObject? element, DependencyObject parent)
+    {
+        for (; element != null; element = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(element))
+            if (element == parent) return true;
+        return false;
+    }
+
     private async Task ApplyListSearchAsync()
     {
         if (_key == "everything") return;
@@ -1181,6 +1208,8 @@ public sealed partial class MailView : UserControl
 
     private async Task ScopeChangedAsync()
     {
+        // Noch nichts getippt: zurück ins Suchfeld, damit man gleich lostippen kann.
+        if (_search == null) ListSearch.Focus(FocusState.Programmatic);
         UpdateSearchPlaceholder();
         UpdateSearchFilters();
         await RefreshAsync(replaceSelection: true, rebuild: true);

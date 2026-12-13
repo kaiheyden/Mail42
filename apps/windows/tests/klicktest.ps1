@@ -2631,6 +2631,11 @@ try {
             if (Find-One (ByName "Newsletter und Werbung") $script:Main) { throw "'Alle' teilt die Liste noch in Abschnitte wie 'Newsletter und Werbung'" }
             Start-Sleep -Milliseconds 400
             Save-Shot "liste-alle.png"
+            # Kai 13.12.2026: Die Wahl 'Hier · Überall' steht schon beim Klick ins Suchfeld da, vor dem Tippen.
+            (Find-One (ById "ListSearch") $script:Main).SetFocus()
+            Need (Wait-For { Find-One (ById "ScopeEverywhere") $script:Main } 5) "Beim Klick ins leere Suchfeld fehlt die Wahl 'Überall'" | Out-Null
+            Start-Sleep -Milliseconds 300
+            Save-Shot "liste-suchfeld-leer.png"
             # Suchen im geöffneten Ordner: schon beim Tippen, ohne Enter.
             Set-Search "Wartungstermin"
             Need (Wait-For { $r = @(Get-Rows); if ($r.Count -gt 0 -and -not ($r | Where-Object { (Name-Of $_) -notlike "*Wartungstermin*" })) { $true } } 8) "Das Suchfeld über der Liste grenzt nicht auf 'Wartungstermin' ein" | Out-Null

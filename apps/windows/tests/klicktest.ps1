@@ -1330,7 +1330,12 @@ try {
         Open-Nav "calendar"
         $title = Need (Wait-For { $t = Find-One (ById "CalendarTitle") $script:Main; if ($t -and (Name-Of $t) -ne "") { $t } } 10) "Der Kalender zeigt keinen Monat"
         $month = Name-Of $title
-        Need (Wait-For { Agenda-Entry "Mittag mit Thomas*" } 8) "Unter 'Als Nächstes' fehlt der Beispieltermin von heute" | Out-Null
+        # Der Beispieltermin von heute (12:30 bis 13:30) steht nur dort, solange er nicht vorbei ist.
+        if ((Get-Date).TimeOfDay -lt [TimeSpan]::FromHours(13.4)) {
+            Need (Wait-For { Agenda-Entry "Mittag mit Thomas*" } 8) "Unter 'Als Nächstes' fehlt der Beispieltermin von heute" | Out-Null
+        } else {
+            Need (Wait-For { Agenda-Entry "*" } 8) "Unter 'Als Nächstes' steht kein Beispieltermin" | Out-Null
+        }
         $days = @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "CalDay_*" })
         if ($days.Count -ne 42) { throw "Der Monat hat $($days.Count) statt 42 Tage" }
         $chips = @($script:Main.FindAll($Scope::Descendants, (ByType $Type::Button)) | Where-Object { $_.Current.AutomationId -like "CalEvent_*" })

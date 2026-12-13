@@ -166,7 +166,8 @@ final class AppModel: ObservableObject {
     var otherCount: Int {
         if rowsCache == nil { otherCache = nil }
         if let o = otherCache { return o }
-        let o = allRows.filter { $0.bulk && !hidden.contains($0.id) }.count
+        // Kai 13.12.2026: angeheftete Mails stehen immer im Fokus und zählen nicht bei „Sonstige“.
+        let o = allRows.filter { $0.bulk && !$0.pinned && !hidden.contains($0.id) }.count
         otherCache = o
         return o
     }
@@ -195,8 +196,8 @@ final class AppModel: ObservableObject {
             if let chosen, !r.chips.contains(chosen) { return false }
             switch f {
             case .everything: return true
-            case .focus: return other == 0 || !r.bulk
-            case .other: return r.bulk
+            case .focus: return other == 0 || !r.bulk || r.pinned
+            case .other: return r.bulk && !r.pinned
             case .toMe: return r.toMe
             case .unread: return r.unread
             case .flagged: return r.flagged || r.pinned

@@ -214,7 +214,10 @@ private struct RuleEditor: View {
 
     @ViewBuilder
     private var folders: some View {
-        let list = app.sidebar.filter { $0.accountId == r.accountId }.flatMap(\.items).filter { $0.key.hasPrefix("folder:") }
+        let list = app.sidebar.filter { $0.accountId == r.accountId }.flatMap(\.items).filter {
+            // Eingang, Entwürfe und Gesendet sind als Ziel sinnlos.
+            $0.key.hasPrefix("folder:") && $0.icon != .inbox && $0.icon != .drafts && $0.icon != .sent
+        }
         label("In den Ordner")
         if list.isEmpty { T("Für dieses Konto sind noch keine Ordner da.", size: 13, color: p.text3) }
         VStack(spacing: 0) {

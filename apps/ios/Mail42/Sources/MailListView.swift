@@ -326,7 +326,7 @@ struct MailListView: View {
     private var sortMenu: some View {
         let active = model.sort != "newest" || (model.chip == nil && model.filter.extra)
         let sorts: [(String, String)] = [("newest", "Neueste zuerst"), ("oldest", "Älteste zuerst"), ("sender", "Nach Absender"), ("subject", "Nach Betreff")]
-        let shows: [(ListFilter, String)] = [(.focus, "Alle"), (.unread, "Ungelesen"), (.flagged, "Markiert"), (.attachments, "Mit Anhang")]
+        let shows: [(ListFilter, String)] = [(.focus, "Fokus"), (.everything, "Alle"), (.unread, "Ungelesen"), (.flagged, "Markiert"), (.attachments, "Mit Anhang")]
             + (model.hasMine ? [(.toMe, "An mich")] : [])
         return Menu {
             Section("Sortieren") {
@@ -340,7 +340,7 @@ struct MailListView: View {
             Section("Zeigen") {
                 ForEach(shows.indices, id: \.self) { i in
                     let item = shows[i]
-                    let on = model.chip == nil && (model.filter == item.0 || (item.0 == .focus && !model.filter.extra))
+                    let on = model.chip == nil && (model.filter == item.0 || (item.0 == .focus && model.filter == .other))
                     Button { model.chip = nil; model.filter = item.0 } label: {
                         if on { Label(item.1, systemImage: "checkmark") } else { Text(item.1) }
                     }
@@ -357,13 +357,15 @@ struct MailListView: View {
     private var tabs: some View {
         let other = model.otherCount
         let extra = model.chip == nil && model.filter.extra
-        let focus = model.chip == nil && (model.filter == .focus || model.filter == .everything)
+        let focus = model.chip == nil && model.filter == .focus
         return VStack(spacing: 0) {
             if other > 0 || extra {
                 HStack(alignment: .bottom, spacing: 0) {
                     tab("Fokus", on: focus) { model.chip = nil; model.filter = .focus }
                     if other > 0 {
                         tab("Sonstige (\(other))", on: model.chip == nil && model.filter == .other) { model.chip = nil; model.filter = .other }
+                        // Kai 13.12.2026: dritter Reiter „Alle“, alles nach Datum.
+                        tab("Alle", on: model.chip == nil && model.filter == .everything) { model.chip = nil; model.filter = .everything }
                     }
                     // Filter aus dem Sortierknopf (Kai 12.12.2026): eigener Reiter mit ×, ein Tipp nimmt ihn weg.
                     if extra {

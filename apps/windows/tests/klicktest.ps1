@@ -433,9 +433,15 @@ try {
         Click (Need (Find-One (ById "ActionReply") $script:Main) "Knopf 'Antworten' fehlt")
         $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 }) "Das Schreibfenster ist nicht aufgegangen"
         try {
-            foreach ($id in @("FormatFont", "FormatSize", "FormatBold", "FormatItalic", "FormatUnderline", "FormatColor", "FormatList", "FormatLink")) {
+            # Kai 13.12.2026: schmal, nur B, I, U, Farbfeld und Link; der Rest unter 'Aa'.
+            foreach ($id in @("FormatBold", "FormatItalic", "FormatUnderline", "FormatColor", "FormatLink", "FormatMore")) {
                 Need (Find-One (ById $id) $window) "In der Formatierungsleiste fehlt '$id'" | Out-Null
             }
+            if (Find-One (ById "FormatFont") $window) { throw "Die Schriftauswahl steht schon ohne 'Aa' in der Leiste" }
+            Click (Find-One (ById "FormatMore") $window)
+            Need (Wait-For { Find-One (ById "FormatFont") $window } 4) "'Aa' zeigt Schrift und Größe nicht" | Out-Null
+            Need (Find-One (ById "FormatList") $window) "Unter 'Aa' fehlt die Aufzählung" | Out-Null
+            Click (Find-One (ById "FormatMore") $window)
             Click (Find-One (ById "FormatBold") $window)
             Click (Find-One (ById "FormatLink") $window)
             $text = Need (Wait-For { Find-One (ById "LinkText") } 8) "'Link einfügen' fragt nicht nach Text und Adresse"
@@ -1887,10 +1893,13 @@ try {
         # Mail schreiben: Das Schreibfenster öffnet sich mit dem Kontakt als Empfänger.
         Click (Need (Find-One (ById "ContactWrite") $script:Main) "Am Kontakt fehlt 'Mail schreiben'")
         $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 } 10) "'Mail schreiben' öffnet kein Schreibfenster"
-        $box = Need (Find-One (ById "To") $window) "Im Schreibfenster fehlt das Feld 'An'"
-        $to = Need (Find-One (ByType $Type::Edit) $box) "Das Feld 'An' hat kein Eingabefeld"
-        $value = $to.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+        Need (Find-One (ById "To") $window) "Im Schreibfenster fehlt das Feld 'An'" | Out-Null
+        # Empfänger stehen als Namens-Chips da (Kai 13.12.2026), die Adresse im Namen für die Bedienhilfen.
+        $chip = Need (Wait-For { Find-One (ById "ToChip0") $window } 8) "Im Feld 'An' steht der Kontakt nicht als Chip"
+        $value = Name-Of $chip
         if ($value -notlike "*klick@test.example*") { throw "Im Feld 'An' steht '$value' statt des Kontakts" }
+        Start-Sleep -Milliseconds 300
+        Save-Shot "schreiben-empfaenger-chip.png"
         Close-Compose
         if ((Compose-Windows).Count -gt 0) { throw "Das Schreibfenster lässt sich nicht schließen" }
 

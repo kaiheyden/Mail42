@@ -54,7 +54,7 @@ public sealed partial class ComposeWindow : Window
         {
             UpdateCaptionButtons();
             // Beim Antworten gleich losschreiben, sonst zuerst den Empfänger eintragen.
-            if (string.IsNullOrWhiteSpace(To.Text)) To.Focus(FocusState.Programmatic);
+            if (Recipients(To).Length == 0) To.Focus(FocusState.Programmatic);
             else
             {
                 Body.Focus(FocusState.Programmatic);
@@ -81,9 +81,9 @@ public sealed partial class ComposeWindow : Window
         From.SelectedItem = From.Items.OfType<SenderChoice>().FirstOrDefault(c => c.Id == draft.accountId) ?? From.Items.FirstOrDefault();
         From.Visibility = Ui.Visible(accounts.Count > 1);
 
-        To.Text = draft.to;
-        Cc.Text = draft.cc;
-        Bcc.Text = draft.bcc;
+        SetRecipients(To, draft.to);
+        SetRecipients(Cc, draft.cc);
+        SetRecipients(Bcc, draft.bcc);
         if (draft.cc.Length + draft.bcc.Length > 0) ShowCopyFields();
         Subject.Text = draft.subject;
         SetupFormatBar();
@@ -144,9 +144,9 @@ public sealed partial class ComposeWindow : Window
 
     private void ShowCopyFields()
     {
-        CcLabel.Visibility = Cc.Visibility = BccLabel.Visibility = Bcc.Visibility = Visibility.Visible;
+        CcLabel.Visibility = CcPanel.Visibility = BccLabel.Visibility = BccPanel.Visibility = Visibility.Visible;
         MoreButton.Visibility = Visibility.Collapsed;
-        foreach (var part in new UIElement[] { CcLabel, Cc, BccLabel, Bcc }) Ui.FadeIn(part, 200);
+        foreach (var part in new UIElement[] { CcLabel, CcPanel, BccLabel, BccPanel }) Ui.FadeIn(part, 200);
     }
 
     private void More_Click(object sender, RoutedEventArgs e)
@@ -169,6 +169,7 @@ public sealed partial class ComposeWindow : Window
     private async void Recipients_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
         if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+        if (sender.Text.EndsWith(',') || sender.Text.EndsWith(';')) CommitTyped(sender, all: false);
         var token = LastToken(sender.Text);
         if (token.Length < 2)
         {
@@ -193,7 +194,8 @@ public sealed partial class ComposeWindow : Window
         var before = cut < 0 ? string.Empty : sender.Text[..(cut + 1)].TrimEnd() + " ";
         sender.Text = before + chosen + "; ";
         sender.ItemsSource = null;
-        // Schreibmarke ans Ende, damit man gleich den nächsten Namen tippen kann.
+        // Der gewählte Kontakt wird ein Chip; im Feld kann gleich der nächste Name getippt werden.
+        CommitTyped(sender, all: true);
         if (FindChild<TextBox>(sender) is { } box) box.SelectionStart = box.Text.Length;
     }
 
@@ -324,7 +326,7 @@ public sealed partial class ComposeWindow : Window
     {
         try
         {
-            var to = To.Text;
+            var to = Recipients(To);
             var text = await AppCore.Run(en => en.SnippetText(id, to));
             var all = BodyText;
             var end = Math.Clamp(Body.Document.Selection.EndPosition, 0, all.Length);
@@ -344,9 +346,9 @@ public sealed partial class ComposeWindow : Window
     private Draft Collect() => _draft with
     {
         accountId = (From.SelectedItem as SenderChoice)?.Id ?? _draft.accountId,
-        to = To.Text,
-        cc = Cc.Text,
-        bcc = Bcc.Text,
+        to = Recipients(To),
+        cc = Recipients(Cc),
+        bcc = Recipients(Bcc),
         subject = Subject.Text,
         body = BodyText,
         bodyHtml = BodyHtml(),
@@ -355,7 +357,7 @@ public sealed partial class ComposeWindow : Window
 
     /// <summary>Zum Erkennen, ob etwas geschrieben wurde.</summary>
     private string Fingerprint() =>
-        string.Join("\u0001", To.Text, Cc.Text, Bcc.Text, Subject.Text, BodyText, string.Join("|", _attachments.Select(a => a.name + a.path)));
+        string.Join("\u0001", Recipients(To), Recipients(Cc), Recipients(Bcc), Subject.Text, BodyText, string.Join("|", _attachments.Select(a => a.name + a.path)));
 
     private void ShowError(string text)
     {

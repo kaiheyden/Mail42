@@ -178,7 +178,7 @@ public sealed partial class ComposeWindow
             {
                 flyout.Hide();
                 _lastColor = hex;
-                FormatColorBar.Fill = Ui.Brush(hex);
+                FormatColorSwatch.Background = Ui.Brush(hex);
                 var color = Ui.ParseColor(hex);
                 Format(cf => cf.ForegroundColor = color);
             };
@@ -193,6 +193,7 @@ public sealed partial class ComposeWindow
             {
                 var standard = Doc.GetDefaultCharacterFormat().ForegroundColor;
                 Format(cf => cf.ForegroundColor = standard);
+                FormatColorSwatch.Background = Ui.Brush(ThemeService.For(Root.ActualTheme).colors.textPrimary);
             }
             catch (Exception ex)
             {
@@ -236,6 +237,13 @@ public sealed partial class ComposeWindow
         }
         ShowSelectionFormat();
         Body.Focus(FocusState.Programmatic);
+    }
+
+    private void FormatMore_Click(object sender, RoutedEventArgs e)
+    {
+        var open = FormatMorePanel.Visibility != Visibility.Visible;
+        FormatMorePanel.Visibility = Ui.Visible(open);
+        if (open) Ui.FadeIn(FormatMorePanel, 180);
     }
 
     private async void FormatLink_Click(object sender, RoutedEventArgs e) => await InsertLinkAsync();

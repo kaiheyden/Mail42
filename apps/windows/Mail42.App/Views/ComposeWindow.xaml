@@ -108,19 +108,26 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <TextBlock VerticalAlignment="Center" FontSize="13" Foreground="{ThemeResource M42TextSecondary}" Text="An" />
-            <AutoSuggestBox x:Name="To" Grid.Column="1" PlaceholderText="Name oder Adresse" SuggestionChosen="Recipients_SuggestionChosen"
-                            TextChanged="Recipients_TextChanged" UpdateTextOnSelect="False" />
+            <!-- Empfänger als Namens-Chips (Kai 13.12.2026), die Adresse steht im Tooltip. -->
+            <local:WrapPanel x:Name="ToPanel" Grid.Column="1" Spacing="6" StretchLast="True">
+                <AutoSuggestBox x:Name="To" MinWidth="240" PlaceholderText="Name oder Adresse" SuggestionChosen="Recipients_SuggestionChosen"
+                                TextChanged="Recipients_TextChanged" UpdateTextOnSelect="False" />
+            </local:WrapPanel>
             <HyperlinkButton x:Name="MoreButton" Grid.Column="2" Padding="6,2,6,2" Click="More_Click" Content="Kopie, Blindkopie" />
 
             <TextBlock x:Name="CcLabel" Grid.Row="1" VerticalAlignment="Center" FontSize="13"
                        Foreground="{ThemeResource M42TextSecondary}" Text="Kopie" Visibility="Collapsed" />
-            <AutoSuggestBox x:Name="Cc" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" SuggestionChosen="Recipients_SuggestionChosen"
-                            TextChanged="Recipients_TextChanged" UpdateTextOnSelect="False" Visibility="Collapsed" />
+            <local:WrapPanel x:Name="CcPanel" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Spacing="6" StretchLast="True" Visibility="Collapsed">
+                <AutoSuggestBox x:Name="Cc" MinWidth="240" SuggestionChosen="Recipients_SuggestionChosen"
+                                TextChanged="Recipients_TextChanged" UpdateTextOnSelect="False" />
+            </local:WrapPanel>
 
             <TextBlock x:Name="BccLabel" Grid.Row="2" VerticalAlignment="Center" FontSize="13"
                        Foreground="{ThemeResource M42TextSecondary}" Text="Blindkopie" Visibility="Collapsed" />
-            <AutoSuggestBox x:Name="Bcc" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" SuggestionChosen="Recipients_SuggestionChosen"
-                            TextChanged="Recipients_TextChanged" UpdateTextOnSelect="False" Visibility="Collapsed" />
+            <local:WrapPanel x:Name="BccPanel" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Spacing="6" StretchLast="True" Visibility="Collapsed">
+                <AutoSuggestBox x:Name="Bcc" MinWidth="240" SuggestionChosen="Recipients_SuggestionChosen"
+                                TextChanged="Recipients_TextChanged" UpdateTextOnSelect="False" />
+            </local:WrapPanel>
 
             <TextBlock Grid.Row="3" VerticalAlignment="Center" FontSize="13" Foreground="{ThemeResource M42TextSecondary}" Text="Betreff" />
             <TextBox x:Name="Subject" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" TextChanged="Subject_TextChanged" />
@@ -129,11 +136,8 @@
         <!-- Formatierung wie in der Textverarbeitung (Kai 13.12.2026): Schrift, Größe, fett, kursiv, unterstrichen, Farbe, Liste, Link. -->
         <ScrollViewer Grid.Row="4" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,1,0,0" HorizontalScrollBarVisibility="Auto"
                       HorizontalScrollMode="Enabled" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
-            <StackPanel x:Name="FormatBar" Padding="16,6,16,6" Orientation="Horizontal" Spacing="4">
-                <ComboBox x:Name="FormatFont" Width="160" Height="32" MinHeight="32" AutomationProperties.AutomationId="FormatFont"
-                          AutomationProperties.Name="Schrift" SelectionChanged="FormatFont_SelectionChanged" ToolTipService.ToolTip="Schrift" />
-                <ComboBox x:Name="FormatSize" Width="112" Height="32" MinHeight="32" AutomationProperties.AutomationId="FormatSize"
-                          AutomationProperties.Name="Schriftgröße" SelectionChanged="FormatSize_SelectionChanged" ToolTipService.ToolTip="Schriftgröße" />
+            <!-- Kai 13.12.2026: schmal, nur B, I, U, Farbfeld und Link; Schrift, Größe, Liste unter „Aa“. -->
+            <StackPanel x:Name="FormatBar" Padding="16,4,16,4" Orientation="Horizontal" Spacing="2">
                 <Button x:Name="FormatBold" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="FormatBold" AutomationProperties.Name="Fett"
                         Click="FormatBold_Click" ToolTipService.ToolTip="Fett (Strg+B)">
                     <FontIcon FontSize="14" Glyph="&#xE8DD;" />
@@ -146,25 +150,36 @@
                         Click="FormatUnderline_Click" ToolTipService.ToolTip="Unterstrichen (Strg+U)">
                     <FontIcon FontSize="14" Glyph="&#xE8DC;" />
                 </Button>
-                <Button x:Name="FormatColor" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="FormatColor" AutomationProperties.Name="Schriftfarbe"
+                <Button x:Name="FormatColor" Width="44" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="FormatColor" AutomationProperties.Name="Schriftfarbe"
                         Click="FormatColor_Click" ToolTipService.ToolTip="Schriftfarbe">
-                    <Grid>
-                        <FontIcon FontSize="14" Glyph="&#xE8D3;" />
-                        <Rectangle x:Name="FormatColorBar" Height="3" Margin="1,0,1,-6" VerticalAlignment="Bottom" Fill="#C62828" RadiusX="1" RadiusY="1" />
-                    </Grid>
-                </Button>
-                <Button x:Name="FormatList" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="FormatList" AutomationProperties.Name="Aufzählung"
-                        Click="FormatList_Click" ToolTipService.ToolTip="Aufzählung">
-                    <FontIcon FontSize="14" Glyph="&#xE8FD;" />
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Border x:Name="FormatColorSwatch" Width="16" Height="16" VerticalAlignment="Center" Background="{ThemeResource M42TextPrimary}"
+                                BorderBrush="{ThemeResource M42Separator}" BorderThickness="1" CornerRadius="4" />
+                        <FontIcon VerticalAlignment="Center" FontSize="8" Glyph="&#xE70D;" />
+                    </StackPanel>
                 </Button>
                 <Button x:Name="FormatLink" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="FormatLink" AutomationProperties.Name="Link einfügen"
                         Click="FormatLink_Click" ToolTipService.ToolTip="Link einfügen (Strg+K)">
                     <FontIcon FontSize="14" Glyph="&#xE71B;" />
                 </Button>
-                <Button x:Name="FormatClear" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="FormatClear" AutomationProperties.Name="Formatierung entfernen"
-                        Click="FormatClear_Click" ToolTipService.ToolTip="Formatierung entfernen">
-                    <FontIcon FontSize="14" Glyph="&#xE894;" />
+                <Button x:Name="FormatMoreButton" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="FormatMore" AutomationProperties.Name="Mehr Formatierung"
+                        Click="FormatMore_Click" ToolTipService.ToolTip="Schrift, Größe, Aufzählung">
+                    <TextBlock FontSize="13" FontWeight="SemiBold" Text="Aa" />
                 </Button>
+                <StackPanel x:Name="FormatMorePanel" Orientation="Horizontal" Spacing="2" Visibility="Collapsed">
+                    <ComboBox x:Name="FormatFont" Width="150" Height="30" MinHeight="30" AutomationProperties.AutomationId="FormatFont"
+                              AutomationProperties.Name="Schrift" SelectionChanged="FormatFont_SelectionChanged" ToolTipService.ToolTip="Schrift" />
+                    <ComboBox x:Name="FormatSize" Width="108" Height="30" MinHeight="30" Margin="4,0,0,0" AutomationProperties.AutomationId="FormatSize"
+                              AutomationProperties.Name="Schriftgröße" SelectionChanged="FormatSize_SelectionChanged" ToolTipService.ToolTip="Schriftgröße" />
+                    <Button x:Name="FormatList" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="FormatList" AutomationProperties.Name="Aufzählung"
+                            Click="FormatList_Click" ToolTipService.ToolTip="Aufzählung">
+                        <FontIcon FontSize="14" Glyph="&#xE8FD;" />
+                    </Button>
+                    <Button x:Name="FormatClear" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="FormatClear" AutomationProperties.Name="Formatierung entfernen"
+                            Click="FormatClear_Click" ToolTipService.ToolTip="Formatierung entfernen">
+                        <FontIcon FontSize="14" Glyph="&#xE894;" />
+                    </Button>
+                </StackPanel>
             </StackPanel>
         </ScrollViewer>
 

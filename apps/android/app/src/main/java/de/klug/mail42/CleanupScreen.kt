@@ -135,31 +135,76 @@ fun CleanupButton(model: AppModel, modifier: Modifier = Modifier) {
  */
 @Composable
 fun AiSparkMenu(model: AppModel) {
-    if (!model.aiReady) return
+    // Kai 13.12.2026: Stehen morgen Termine an, pulsiert der Funke orange im Nebel und links daneben steht kurz
+    // „Morgen 2 Termine“. Antippen zeigt sie; danach lösen sich Text und Pulsieren auf (auch ohne KI).
+    val day = model.tomorrow
+    if (!model.aiReady && day == null) return
     var open by remember { mutableStateOf(false) }
-    val moving = model.playful
-    val breathe = if (moving) {
-        val t = rememberInfiniteTransition(label = "funke")
-        t.animateFloat(0.55f, 1f, infiniteRepeatable(tween(2200), RepeatMode.Reverse), label = "atmen").value
-    } else 0.85f
-    Box {
-        Box(
-            Modifier.padding(start = 6.dp).clip(RoundedCornerShape(10.dp))
-                .clickable { open = true }
-                .padding(horizontal = 7.dp, vertical = 3.dp),
+    var showDay by remember { mutableStateOf(false) }
+    val moving = model.playful && !model.animOff
+    val t = rememberInfiniteTransition(label = "funke")
+    val breathe = if (moving) t.animateFloat(0.55f, 1f, infiniteRepeatable(tween(if (day != null) 1100 else 2200), RepeatMode.Reverse), label = "atmen").value else 0.85f
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = day != null,
+            enter = androidx.compose.animation.fadeIn(Motion.spec()),
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(if (Motion.off) 0 else 700)) +
+                androidx.compose.animation.shrinkHorizontally(androidx.compose.animation.core.tween(if (Motion.off) 0 else 700)),
         ) {
-            BigThoughtMark(Modifier.size(24.dp), 0f, breathe, working = model.bigThinking)
+            val n = day?.events?.size ?: 0
+            T(if (n == 1) "Morgen 1 Termin" else "Morgen $n Termine", size = 12.5f, color = Color(0xFFFFB25C), maxLines = 1,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { showDay = true }.padding(horizontal = 6.dp, vertical = 6.dp))
         }
-        Menu42(expanded = open, onDismissRequest = { open = false }, containerColor = P.card) {
-            val hint = model.cleanupHint
-            MenuItem("Mails mit KI aufräumen", Icons.Outlined.AutoAwesome) { open = false; model.openCleanup(hint) }
-            if (hint != null) {
-                T(hint.text, size = 12.5f, color = GlutHell, maxLines = 2, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp).widthIn(max = 260.dp))
+        Box {
+            Box(
+                Modifier.padding(start = 2.dp).clip(RoundedCornerShape(10.dp))
+                    .clickable { if (model.tomorrow != null) showDay = true else open = true }
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (day != null) {
+                    // Orangener Nebel hinter dem Funken, der mitatmet.
+                    androidx.compose.foundation.Canvas(Modifier.size(34.dp)) {
+                        val c = center
+                        val r = size.minDimension / 2 * (0.75f + 0.25f * breathe)
+                        drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(
+                            listOf(Color(0xFFFF8A1F).copy(alpha = 0.55f * breathe), Color(0xFFC2410C).copy(alpha = 0.18f * breathe), Color.Transparent), c, r), r, c)
+                    }
+                }
+                BigThoughtMark(Modifier.size(24.dp), 0f, breathe, working = model.bigThinking)
             }
-            if (model.cleanupLast.count > 0u) {
-                MenuItem("Letztes Aufräumen rückgängig", Icons.AutoMirrored.Outlined.Undo) { open = false; model.undoCleanup() }
+            Menu42(expanded = open, onDismissRequest = { open = false }) {
+                val hint = model.cleanupHint
+                if (model.aiReady) {
+                    MenuItem("Mails mit KI aufräumen", Icons.Outlined.AutoAwesome) { open = false; model.openCleanup(hint) }
+                    if (hint != null) {
+                        T(hint.text, size = 12.5f, color = GlutHell, maxLines = 2, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp).widthIn(max = 260.dp))
+                    }
+                    if (model.cleanupLast.count > 0u) {
+                        MenuItem("Letztes Aufräumen rückgängig", Icons.AutoMirrored.Outlined.Undo) { open = false; model.undoCleanup() }
+                    }
+                    MenuItem("Big Thought fragen", Icons.Outlined.ChatBubbleOutline) { open = false; model.openBigThought(null) }
+                }
             }
-            MenuItem("Big Thought fragen", Icons.Outlined.ChatBubbleOutline) { open = false; model.openBigThought(null) }
+            Menu42(expanded = showDay, onDismissRequest = { showDay = false; model.tomorrowSeen() }) {
+                val d = day
+                T("Morgen", size = 12.5f, weight = FontWeight.SemiBold, color = Color(0xFFFFB25C),
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp))
+                for (ev in d?.events.orEmpty()) {
+                    Column(
+                        Modifier.widthIn(min = 220.dp, max = 300.dp).clip(RoundedCornerShape(12.dp))
+                            .clickable { showDay = false; model.tomorrowSeen(); model.go(Screen.Calendar); model.openEvent(ev) }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        T(if (ev.allDay) "Ganztägig" else ev.timeLabel, size = 12f, color = P.text3, maxLines = 1)
+                        T(ev.title.ifEmpty { "(Ohne Titel)" }, size = 15f, weight = FontWeight.Medium, maxLines = 2, modifier = Modifier.padding(top = 1.dp))
+                        if (ev.location.isNotBlank()) T(ev.location, size = 12.5f, color = P.text3, maxLines = 1)
+                    }
+                }
+                T("Gesehen", size = 14f, weight = FontWeight.SemiBold, color = Color(0xFFFFB25C),
+                    modifier = Modifier.padding(start = 6.dp, top = 2.dp, bottom = 6.dp).clip(RoundedCornerShape(8.dp))
+                        .clickable { showDay = false; model.tomorrowSeen() }.padding(horizontal = 8.dp, vertical = 8.dp))
+            }
         }
     }
 }

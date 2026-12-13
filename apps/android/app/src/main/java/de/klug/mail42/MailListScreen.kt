@@ -196,6 +196,7 @@ fun MailListScreen(model: AppModel, fixedSidebar: Boolean = false) {
                 Sidebar(model, open = drawer.targetValue == DrawerValue.Open) { key ->
                     when (key) {
                         // Kai 13.12.2026: erst schließt die Leiste, dann gleitet die neue Seite weich herein.
+                        "close" -> scope.launch { drawer.close() }
                         "home" -> scope.launch { drawer.close(); model.goHome() }
                         "settings" -> scope.launch { drawer.close(); model.go(Screen.Settings) }
                         "calendar" -> scope.launch { drawer.close(); model.go(Screen.Calendar) }
@@ -569,6 +570,7 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit, onFolders: () -> Unit, 
     val secondary = if (provider.isEmpty() || provider == primary) "" else provider
     // Am Handy nur ein schmaler schwarzer Streifen mit dezenten Zeichen, damit viel Platz für Mails bleibt.
     // Antippen (Logo oder Streifen) lässt von oben „Konto wählen“ mit Konten und Ordnern herunterfahren.
+    LaunchedEffect(model.calendarVersion) { model.refreshTomorrow() }
     Column(Modifier.fillMaxWidth().background(Color.Black)) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().height(40.dp)
@@ -576,8 +578,10 @@ private fun ListBar(model: AppModel, onMenu: () -> Unit, onFolders: () -> Unit, 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Tablet: links der Knopf zum Ein- und Ausklappen der Seitenleiste (wie am Mac).
+            // Kai 13.12.2026: reagierte am Tablet nicht immer: jetzt eine volle Fingerfläche (48 dp).
             if (wide) Box(
-                Modifier.padding(end = 6.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onFolders).padding(horizontal = 8.dp, vertical = 4.dp),
+                Modifier.padding(end = 2.dp).size(48.dp, 40.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onFolders),
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Outlined.ViewSidebar, "Seitenleiste", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(22.dp).graphicsLayer { scaleX = -1f })
             }
@@ -879,8 +883,10 @@ private fun BulkBar(model: AppModel, onMove: () -> Unit, onTeam: () -> Unit) {
     val kind = model.sucking?.kind
     Row(
         Modifier.navigationBarsPadding().padding(horizontal = 14.dp, vertical = 14.dp).fillMaxWidth().height(64.dp)
-            .shadow(18.dp, RoundedCornerShape(20.dp), ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
-            .clip(RoundedCornerShape(20.dp)).background(if (dark) Color(0xFF1C1C1F) else Color.White),
+            // Kai 13.12.2026: muss sich deutlich von der Liste abheben, auch auf Grau und im Dunkeln.
+            .shadow(28.dp, RoundedCornerShape(20.dp), ambientColor = Color.Black.copy(alpha = 0.45f), spotColor = Color.Black.copy(alpha = 0.45f))
+            .clip(RoundedCornerShape(20.dp)).background(if (dark) Color(0xFF2C2C31) else Color.White)
+            .border(0.8.dp, if (dark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f), RoundedCornerShape(20.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val lift = with(androidx.compose.ui.platform.LocalDensity.current) { 20.dp.toPx() }
@@ -933,14 +939,14 @@ private fun BulkBar(model: AppModel, onMove: () -> Unit, onTeam: () -> Unit) {
     }
 }
 
-/** Läuft einmal von 0 bis 1 (700 ms), solange eine Saug-Animation läuft; sonst 0. */
+/** Läuft einmal von 0 bis 1, solange eine Saug-Animation läuft (Löschen etwas länger); sonst 0. */
 @Composable
 private fun rememberSuckProgress(s: AppModel.Suck?): Float {
     val a = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(s) {
         if (s == null) { a.snapTo(0f); return@LaunchedEffect }
         a.snapTo(0f)
-        a.animateTo(1f, androidx.compose.animation.core.tween(700, easing = androidx.compose.animation.core.LinearEasing))
+        a.animateTo(1f, androidx.compose.animation.core.tween(if (s.kind == "delete") 1250 else 1000, easing = androidx.compose.animation.core.LinearEasing))
     }
     return if (s == null) 0f else a.value
 }
@@ -986,7 +992,10 @@ private fun LidIcon(kind: String, open: Float, color: Color) {
     }
 }
 
-/** Die markierten Mails fliegen als kleine Karten in den gedrückten Knopf und werden dabei kleiner. */
+/**
+ * Kai 13.12.2026: Beim Löschen werden die Mails zerknüllt und fliegen als Papierkugel in den Papierkorb;
+ * beim Archivieren und Verschieben werden sie zu kleinen Briefen, die in Kiste bzw. Ordner fliegen.
+ */
 @Composable
 private fun SuckOverlay(model: AppModel) {
     val s = model.sucking ?: return
@@ -997,32 +1006,85 @@ private fun SuckOverlay(model: AppModel) {
     val rects = remember(s) {
         s.ids.mapNotNull { model.rowBounds[it] }.filter { it.height > 0f }.sortedBy { it.top }.take(12)
     }
+    val crumple = s.kind == "delete"
+    // Zufällige, aber feste Knitterpunkte je Mail.
+    val seeds = remember(s) { rects.indices.map { i -> FloatArray(10) { k -> (((i + 3) * 7919 + k * 104729) % 1000) / 1000f } } }
     Canvas(Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
         val end = target - origin
+        val ease = androidx.compose.animation.core.FastOutSlowInEasing
         rects.forEachIndexed { i, r0 ->
             val r = r0.translate(-origin)
-            val local = ((t * 1.25f - i * 0.05f) / 0.82f).coerceIn(0f, 1f)
+            val local = ((t - i * 0.04f) / 0.9f).coerceIn(0f, 1f)
             if (local >= 1f) return@forEachIndexed
-            val e = androidx.compose.animation.core.FastOutSlowInEasing.transform(local)
-            val k = e * e
-            val w = r.width + (12.dp.toPx() - r.width) * k
-            val h = r.height + (8.dp.toPx() - r.height) * k
-            val cx = r.center.x + (end.x - r.center.x) * e
-            val cy = r.center.y + (end.y - r.center.y) * k - kotlin.math.sin(Math.PI * e).toFloat() * 24.dp.toPx()
-            val a = (1f - k * k).coerceIn(0f, 1f)
-            val tl = Offset(cx - w / 2, cy - h / 2)
-            val rad = CornerRadius(10.dp.toPx() * (0.4f + 0.6f * e))
-            drawRoundRect(p.selection.copy(alpha = a), tl, Size(w, h), rad)
-            drawRoundRect(p.separator.copy(alpha = a), tl, Size(w, h), rad, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
-            if (k < 0.6f) {
-                val la = a * (1f - k / 0.6f)
-                val lx = tl.x + w * 0.08f
-                drawRoundRect(p.text.copy(alpha = 0.55f * la), Offset(lx, tl.y + h * 0.28f), Size(w * 0.35f, h * 0.1f), CornerRadius(h * 0.05f))
-                drawRoundRect(p.text2.copy(alpha = 0.35f * la), Offset(lx, tl.y + h * 0.55f), Size(w * 0.7f, h * 0.08f), CornerRadius(h * 0.04f))
+            // Erst verwandeln (Knüllen bzw. Falten), dann fliegen.
+            val morph = ease.transform((local / 0.42f).coerceIn(0f, 1f))
+            val fly = ease.transform(((local - 0.38f) / 0.62f).coerceIn(0f, 1f))
+            val small = if (crumple) 26.dp.toPx() else 30.dp.toPx()
+            val smallH = if (crumple) 26.dp.toPx() else 21.dp.toPx()
+            val w0 = r.width + (small - r.width) * morph
+            val h0 = r.height + (smallH - r.height) * morph
+            val shrink = 1f - 0.55f * fly
+            val w = w0 * shrink
+            val h = h0 * shrink
+            val cx = r.center.x + (end.x - r.center.x) * fly
+            val cy = r.center.y + (end.y - r.center.y) * fly * fly - kotlin.math.sin(Math.PI * fly).toFloat() * 46.dp.toPx()
+            val a = (if (fly > 0.85f) 1f - (fly - 0.85f) / 0.15f else 1f).coerceIn(0f, 1f)
+            val spin = if (crumple) 220f * fly + 25f * morph else 18f * kotlin.math.sin(Math.PI * fly).toFloat()
+            rotate(spin, pivot = Offset(cx, cy)) {
+                if (crumple && morph > 0.55f) {
+                    // Papierkugel: unruhiger Umriss mit Knitterlinien.
+                    val k = seeds[i]
+                    val path = androidx.compose.ui.graphics.Path()
+                    val n = 10
+                    for (j in 0 until n) {
+                        val ang = (j / n.toFloat()) * 2 * Math.PI
+                        val rad = (w / 2) * (0.78f + 0.3f * k[j])
+                        val x = cx + (kotlin.math.cos(ang) * rad).toFloat()
+                        val y = cy + (kotlin.math.sin(ang) * rad).toFloat()
+                        if (j == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    path.close()
+                    drawPath(path, Color(0xFFF4F4F1).copy(alpha = a))
+                    drawPath(path, Color(0xFFB8B8B2).copy(alpha = a), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                    for (j in 0 until 4) {
+                        val ang = k[j + 4] * 6.28f
+                        val ln = w * 0.32f
+                        drawLine(Color(0xFFC6C6C0).copy(alpha = a), Offset(cx - kotlin.math.cos(ang) * ln * 0.3f, cy - kotlin.math.sin(ang) * ln * 0.3f),
+                            Offset(cx + kotlin.math.cos(ang) * ln, cy + kotlin.math.sin(ang) * ln), 0.9.dp.toPx())
+                    }
+                } else {
+                    val tl = Offset(cx - w / 2, cy - h / 2)
+                    val rad = CornerRadius(if (crumple) 10.dp.toPx() * (1f - morph) + 3.dp.toPx() else 10.dp.toPx() * (1f - morph) + 2.dp.toPx())
+                    val paper = if (crumple) Color(0xFFF4F4F1) else p.card
+                    drawRoundRect(lerpColor(p.selection, paper, morph).copy(alpha = a), tl, Size(w, h), rad)
+                    drawRoundRect(p.separator.copy(alpha = a), tl, Size(w, h), rad, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                    if (morph < 0.6f) {
+                        val la = a * (1f - morph / 0.6f)
+                        val lx = tl.x + w * 0.08f
+                        drawRoundRect(p.text.copy(alpha = 0.55f * la), Offset(lx, tl.y + h * 0.28f), Size(w * 0.35f, h * 0.1f), CornerRadius(h * 0.05f))
+                        drawRoundRect(p.text2.copy(alpha = 0.35f * la), Offset(lx, tl.y + h * 0.55f), Size(w * 0.7f, h * 0.08f), CornerRadius(h * 0.04f))
+                    }
+                    if (crumple && morph > 0.15f) {
+                        // Erste Knitterfalten, bevor das Blatt zur Kugel wird.
+                        val fa = a * ((morph - 0.15f) / 0.4f).coerceIn(0f, 1f)
+                        drawLine(Color(0xFFBDBDB6).copy(alpha = fa), Offset(tl.x + w * 0.1f, tl.y + h * 0.2f), Offset(tl.x + w * 0.6f, tl.y + h * 0.9f), 1.dp.toPx())
+                        drawLine(Color(0xFFBDBDB6).copy(alpha = fa), Offset(tl.x + w * 0.9f, tl.y + h * 0.15f), Offset(tl.x + w * 0.35f, tl.y + h * 0.7f), 1.dp.toPx())
+                    }
+                    if (!crumple && morph > 0.5f) {
+                        // Briefumschlag: Klappe als V.
+                        val va = a * ((morph - 0.5f) / 0.5f)
+                        val path = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(tl.x + 1.5f, tl.y + 1.5f); lineTo(cx, tl.y + h * 0.58f); lineTo(tl.x + w - 1.5f, tl.y + 1.5f)
+                        }
+                        drawPath(path, p.text2.copy(alpha = va), style = androidx.compose.ui.graphics.drawscope.Stroke(1.1.dp.toPx(), join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                    }
+                }
             }
         }
     }
 }
+
+private fun lerpColor(a: Color, b: Color, t: Float) = androidx.compose.ui.graphics.lerp(a, b, t.coerceIn(0f, 1f))
 
 @Composable
 fun MenuItem(text: String, icon: ImageVector, onClick: () -> Unit) {
@@ -1063,7 +1125,11 @@ private fun FilterRow(model: AppModel) {
                     if (model.showFocusTab) Tab("Fokus (${model.focusCount})", plain && model.filter == ListFilter.ALL) { model.chip = null; model.filter = ListFilter.ALL }
                     if (model.showOtherTab) Tab("Sonstige ($other)", plain && model.filter == ListFilter.OTHER) { model.chip = null; model.filter = ListFilter.OTHER }
                 }
-                model.chips.firstOrNull { it.id == model.chip }?.let { c -> Tab("${c.name}  ×", true) { model.chip = null } }
+                // Angeheftete Filter stehen als feste Reiter da (Kai 13.12.2026), ein anderer gewählter mit ×.
+                for (c in model.chips.filter { it.id in model.tabPins }) {
+                    Tab(c.name, model.chip == c.id) { model.chip = if (model.chip == c.id) null else c.id }
+                }
+                model.chips.firstOrNull { it.id == model.chip && it.id !in model.tabPins }?.let { c -> Tab("${c.name}  ×", true) { model.chip = null } }
                 // Filter aus dem Sortierknopf (Kai 12.12.2026): als eigener Reiter mit ×, ein Tipp nimmt ihn weg.
                 if (extra) Tab("${model.filter.title}  ×", true) { model.filter = ListFilter.ALL }
             }
@@ -1074,9 +1140,22 @@ private fun FilterRow(model: AppModel) {
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Outlined.Add, "Filter wählen", tint = p.text3, modifier = Modifier.size(19.dp)) }
                 Menu42(expanded = pick, onDismissRequest = { pick = false }) {
+                    T("Antippen zeigt, Nadel heftet als Reiter an", size = 12f, color = P.text3, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 2.dp))
                     for (c in model.chips) {
-                        DropdownMenuItem(text = { T(c.name, size = 15f, weight = if (model.chip == c.id) FontWeight.SemiBold else FontWeight.Normal) },
-                            onClick = { pick = false; model.chip = if (model.chip == c.id) null else c.id })
+                        val pinned = c.id in model.tabPins
+                        DropdownMenuItem(
+                            text = { T(c.name, size = 15f, weight = if (model.chip == c.id) FontWeight.SemiBold else FontWeight.Normal) },
+                            onClick = { pick = false; model.chip = if (model.chip == c.id) null else c.id },
+                            trailingIcon = {
+                                Box(
+                                    Modifier.size(36.dp).clip(CircleShape).clickable(onClickLabel = if (pinned) "Reiter lösen" else "Als Reiter anheften") { model.toggleTabPin(c.id) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, null,
+                                        tint = if (pinned) Color(0xFFFF9A3C) else P.text3, modifier = Modifier.size(18.dp))
+                                }
+                            },
+                        )
                     }
                     androidx.compose.material3.HorizontalDivider(color = P.separator, thickness = 0.5.dp, modifier = Modifier.padding(vertical = 2.dp))
                     DropdownMenuItem(text = { T("Filter bearbeiten …", size = 15f, color = P.text2) }, onClick = { pick = false; model.chipEditor = true })
@@ -1352,7 +1431,8 @@ fun Sidebar(model: AppModel, open: Boolean = true, fixed: Boolean = false, onPic
             T("Neue Mail", size = 15f, color = p.onAccent, weight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
         }
         // Oben dasselbe Logo wie im Kopf; der Kontoname gleitet beim Öffnen sanft daneben ein.
-        if (!fixed) Row(Modifier.height(50.dp).padding(start = 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Kai 13.12.2026: Antippen des Zeichens oben klappt die Leiste wieder ein.
+        if (!fixed) Row(Modifier.height(50.dp).fillMaxWidth().clickable(onClickLabel = "Leiste einklappen") { onPick("close") }.padding(start = 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             ProviderMark(account)
             val shown = remember { androidx.compose.animation.core.MutableTransitionState(false) }
             shown.targetState = open

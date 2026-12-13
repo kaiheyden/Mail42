@@ -332,6 +332,13 @@ fun SettingsScreen(model: AppModel) {
                 SwitchRow("Einstellungen immer dunkel", "", model.settingsDark) { model.changeSettingsDark(it) }
                 SwitchRow("Mailketten als Chat", "Antworten als Sprechblasen", model.chatView) { model.changeChatView(it) }
                 SwitchRow("Panik-Modus", "Pixelstaub, Spiel und 42-Witze", model.playful) { if (it != model.playful) model.togglePlayful() }
+                // Kai 13.12.2026: klar benannt, nur in Pro. Panik = alles mit Spaß, Seriös = weiche Übergänge ohne Spaß,
+                // Animationen aus = nichts bewegt sich.
+                if (pro || model.animOff) SwitchRow(
+                    "Animationen aus (für ältere Geräte)",
+                    if (model.systemAnimOff) "Am Telefon sind Animationen ausgeschaltet, Mail42 folgt dem" else "Alles erscheint sofort, nichts gleitet oder wackelt",
+                    model.animOff,
+                ) { model.changeAnimOff(it) }
                 SwitchRow("Mit der Startseite beginnen", "Sonst geht es direkt zum Eingang", s.startOnHome) { model.saveSettings(s.copy(startOnHome = it)) }
                 SwitchRow("42-Intro zeigen", "Mit Start-Knopf", s.showIntro) { model.saveSettings(s.copy(showIntro = it)) }
             }
@@ -997,11 +1004,23 @@ private fun CalendarSourcesRows(model: AppModel) {
         var kind by remember { mutableStateOf("") }
         T("Kalender hinzufügen", size = 15.5f, weight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = 22.dp, bottom = 8.dp))
         Row(Modifier.padding(horizontal = 16.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Kai 13.12.2026: Google-Kalender auch ohne Google-Mailkonto.
+            Pill("Google", filled = kind == "google") { kind = if (kind == "google") "" else "google" }
             Pill("Link (Abo)", filled = kind == "abo") { kind = if (kind == "abo") "" else "abo" }
             Pill("iCloud", filled = kind == "icloud") { kind = if (kind == "icloud") "" else "icloud" }
             Pill("CalDAV-Server", filled = kind == "caldav") { kind = if (kind == "caldav") "" else "caldav" }
         }
-        if (kind.isNotEmpty()) {
+        if (kind == "google") {
+            var mail by remember { mutableStateOf("") }
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                T("Nur Kalender und Kontakte von Google, ohne die Mails. Du meldest dich einmal im Browser an.", size = 12.5f, color = p.text3, modifier = Modifier.padding(bottom = 6.dp))
+                Labeled("Google-Adresse", mail, KeyboardType.Email) { mail = it.trim() }
+                Pill(if (model.oauthWaiting) "Warte auf Google …" else "Mit Google anmelden", filled = true, modifier = Modifier.padding(top = 6.dp)) {
+                    if (model.oauthWaiting) model.cancelBrowserSignIn()
+                    else model.googleCalendarSignIn(context.applicationContext, mail) { kind = ""; reload++ }
+                }
+            }
+        } else if (kind.isNotEmpty()) {
             var url by remember(kind) { mutableStateOf(if (kind == "icloud") "https://caldav.icloud.com" else "") }
             var user by remember(kind) { mutableStateOf("") }
             var pass by remember(kind) { mutableStateOf("") }

@@ -134,6 +134,47 @@ class AppModel : ViewModel() {
     var hasMine by mutableStateOf(false)
 
     /** Newsletter und Werbung im geöffneten Ordner (für „Sonstige“). */
+    /**
+     * Kai 13.12.2026: „Animationen aus (für ältere Geräte)“ in Pro › Aussehen. Schaltet sich auch ein, wenn am
+     * Telefon die Animationen ausgeschaltet sind (Entwickleroptionen / Bedienungshilfen).
+     */
+    private var animOffChoice by mutableStateOf(false)
+    val systemAnimOff: Boolean by lazy {
+        runCatching { android.provider.Settings.Global.getFloat(Mail42App.app.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
+    }
+    val animOff: Boolean get() = animOffChoice || systemAnimOff
+    fun changeAnimOff(on: Boolean) {
+        animOffChoice = on
+        Motion.off = animOff
+        viewModelScope.launch { Core.quiet("Animationen") { it.setUiState("anim_off", if (on) "1" else "0") } }
+    }
+
+    /** Filter, die Kai als feste Reiter angeheftet hat (Kai 13.12.2026), z. B. „unread“. */
+    var tabPins by mutableStateOf<List<String>>(emptyList())
+        private set
+    fun toggleTabPin(id: String) {
+        tabPins = if (id in tabPins) tabPins - id else tabPins + id
+        val v = tabPins.joinToString(",")
+        viewModelScope.launch { Core.quiet("Reiter") { it.setUiState("tab_pins", v) } }
+    }
+
+    /** Termine von morgen, solange Kai sie noch nicht angesehen hat (Funke pulsiert im Kopf). */
+    var tomorrow by mutableStateOf<de.klug.mail42.core.AgendaDay?>(null)
+        private set
+    fun refreshTomorrow() {
+        viewModelScope.launch {
+            val key = java.time.LocalDate.now().plusDays(1).toString()
+            val seen = Core.call { it.uiState("tomorrow_seen") }.getOrDefault("")
+            tomorrow = if (seen == key) null else Core.call { it.calendarAgenda(2u) }.getOrDefault(emptyList())
+                .firstOrNull { it.dateKey == key && it.events.isNotEmpty() }
+        }
+    }
+    fun tomorrowSeen() {
+        val key = tomorrow?.dateKey ?: return
+        tomorrow = null
+        viewModelScope.launch { Core.quiet("Termine") { it.setUiState("tomorrow_seen", key) } }
+    }
+
     /** Mails im Reiter „Fokus“ (für die Zahl in Klammern, Kai 13.12.2026). */
     val focusCount: Int get() = allRows.count { !(it.bulk && !it.pinned) && it.id !in hidden }
     val otherCount: Int get() = allRows.count { it.bulk && !it.pinned && it.id !in hidden }
@@ -304,6 +345,9 @@ class AppModel : ViewModel() {
                 if (options.demo && e.accounts().isEmpty()) e.addDemoAccount()
                 if (options.funMode == "serious") e.setUiState("fun_mode", "0")
                 playful = runCatching { e.uiState("fun_mode") }.getOrDefault("") != "0"
+                animOffChoice = runCatching { e.uiState("anim_off") }.getOrDefault("") == "1"
+                Motion.off = animOff
+                tabPins = runCatching { e.uiState("tab_pins") }.getOrDefault("").split(',').filter { it.isNotBlank() }
                 showAccountName = runCatching { e.uiState("header_name") }.getOrDefault("") == "1"
                 showAddresses = runCatching { e.uiState("header_addresses") }.getOrDefault("") == "1"
                 chatView = runCatching { e.uiState("chat_view") }.getOrDefault("") == "1"
@@ -578,7 +622,12 @@ class AppModel : ViewModel() {
     /** Tablet: Seitenleiste offen (gemerkt; ohne Wahl quer offen, hochkant zu) und Breite der Liste in dp. */
     private var sideChoice by mutableStateOf<String?>(null)
     val sideOpen: Boolean get() = sideChoice?.let { it == "1" } ?: sideFixed
+    private var lastSideToggle = 0L
     fun toggleSide() {
+        // Doppelte Berührung (Finger wackelt) klappte sofort wieder zu: kurz sperren.
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastSideToggle < 350) return
+        lastSideToggle = now
         val v = if (sideOpen) "0" else "1"
         sideChoice = v
         viewModelScope.launch { Core.quiet("Seitenleiste") { it.setUiState("tablet_sidebar", v) } }
@@ -1240,7 +1289,7 @@ class AppModel : ViewModel() {
 
     /** Löschen mit Pixelstaub (Panik-Modus): die Zeile zerfällt erst, dann ist die Mail weg. */
     fun deleteWithDust(ids: List<Long>) {
-        if (!playful || ids.isEmpty()) { delete(ids); return }
+        if (!playful || animOff || ids.isEmpty()) { delete(ids); return }
         endSelection()
         dusting.addAll(ids)
         viewModelScope.launch {
@@ -1263,12 +1312,12 @@ class AppModel : ViewModel() {
 
     fun suckThen(ids: List<Long>, kind: String, action: () -> Unit) {
         if (sucking != null) return
-        if (!playful || ids.isEmpty()) { action(); return }
+        if (!playful || animOff || ids.isEmpty()) { action(); return }
         val s = Suck(ids, kind)
         sucking = s
         hidden.addAll(ids)
         viewModelScope.launch {
-            kotlinx.coroutines.delay(620)
+            kotlinx.coroutines.delay(if (kind == "delete") 1150 else 900)
             if (sucking === s) sucking = null
             action()
         }
@@ -2084,6 +2133,31 @@ class AppModel : ViewModel() {
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
                 onDone(id)
+            }.onFailure { oauthError = it.message ?: "Anmeldung fehlgeschlagen" }
+        }
+    }
+
+    /** Google-Kalender ohne Google-Mailkonto (Kai 13.12.2026): Anmeldung im Browser nur für Kalender und Kontakte. */
+    fun googleCalendarSignIn(context: android.content.Context, email: String, onDone: () -> Unit) {
+        if (oauthWaiting) return
+        oauthError = ""
+        viewModelScope.launch {
+            val url = Core.call { it.googleCalendarBegin(email.trim()) }.getOrElse { oauthError = it.message ?: "Anmeldung ging nicht"; return@launch }
+            oauthWaiting = true
+            val opened = runCatching {
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            if (opened.isFailure) { oauthWaiting = false; oauthError = "Kein Browser gefunden."; runCatching { Core.e.oauthCancel() }; return@launch }
+            val result = Core.call { it.googleCalendarFinish(email.trim()) }
+            oauthWaiting = false
+            result.onSuccess { c ->
+                runCatching {
+                    context.startActivity(android.content.Intent(context, MainActivity::class.java)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+                toast("Google verbunden: ${c.calendars} Kalender")
+                calendarChanged()
+                onDone()
             }.onFailure { oauthError = it.message ?: "Anmeldung fehlgeschlagen" }
         }
     }

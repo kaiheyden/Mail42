@@ -65,9 +65,12 @@ fun hex(value: String, fallback: Color = Color.Gray): Color {
 /** Die Schriften: Inter für alles, Jost für den Schriftzug, Space Grotesk für die 42 und das Spiel. */
 /** Eine Bewegung für alle Übergänge: gleich lang, gleich weich (Kai, 2026-12-05). */
 object Motion {
-    const val MS = 300
+    /** Kai 13.12.2026: „Animationen aus (für ältere Geräte)“: dann springt alles sofort, nichts gleitet. */
+    var off by androidx.compose.runtime.mutableStateOf(false)
+    val MS: Int get() = if (off) 0 else 300
     val easing = androidx.compose.animation.core.FastOutSlowInEasing
-    fun <T> spec(delay: Int = 0) = androidx.compose.animation.core.tween<T>(MS, delayMillis = delay, easing = easing)
+    fun <T> spec(delay: Int = 0): androidx.compose.animation.core.FiniteAnimationSpec<T> =
+        if (off) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(300, delayMillis = delay, easing = easing)
 }
 
 object Fonts {
@@ -389,7 +392,7 @@ fun Menu42(
                 shadowElevation = 14.dp,
                 border = androidx.compose.foundation.BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f)),
             ) {
-                val shown = remember { androidx.compose.animation.core.MutableTransitionState(false) }
+                val shown = remember { androidx.compose.animation.core.MutableTransitionState(Motion.off) }
                 shown.targetState = true
                 androidx.compose.animation.AnimatedVisibility(
                     visibleState = shown,

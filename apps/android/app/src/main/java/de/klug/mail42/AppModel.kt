@@ -114,7 +114,7 @@ class AppModel : ViewModel() {
     var hasMine by mutableStateOf(false)
 
     /** Newsletter und Werbung im geöffneten Ordner (für „Sonstige“). */
-    val otherCount: Int get() = allRows.count { it.bulk && it.id !in hidden }
+    val otherCount: Int get() = allRows.count { it.bulk && !it.pinned && it.id !in hidden }
 
     /**
      * Die sichtbaren Zeilen. Einmal berechnet und gemerkt, bis sich Ordner, Filter oder ausgeblendete
@@ -131,8 +131,9 @@ class AppModel : ViewModel() {
             val list = allRows.filter { r ->
             r.id !in hidden && (chosen == null || chosen in r.chips) && when (f) {
                 ListFilter.EVERYTHING -> true
-                ListFilter.ALL -> other == 0 || !r.bulk
-                ListFilter.OTHER -> r.bulk
+                // Angeheftete Mails stehen immer im Fokus, nie unter „Sonstige“ (Kai 13.12.2026: 11 am Mac, 9 auf Android).
+                ListFilter.ALL -> other == 0 || !r.bulk || r.pinned
+                ListFilter.OTHER -> r.bulk && !r.pinned
                 ListFilter.UNREAD -> r.unread
                 ListFilter.IMPORTANT -> r.important
                 ListFilter.TO_ME -> r.toMe

@@ -69,6 +69,9 @@ final class MailListModel: ObservableObject {
     /// Fokus-Posteingang: Newsletter und Werbung (vom Kern gekennzeichnet) stehen unter „Sonstige“.
     @Published var focus: Bool
     @Published var otherCount = 0
+    /// Kai, 13.12.2026: außer „Alle“ ist jeder Reiter abwählbar, auch Fokus und Sonstige (UiState "0" = aus).
+    @Published var tabFocus: Bool
+    @Published var tabOther: Bool
     /// Kai, 12.12.2026: ein Konto hat eigene Adressen gewählt (Familienpostfach), dann gibt es „An mich“.
     @Published var hasMine = false
     /// „Zeigen“ im Sortiermenü (Kai, 12.12.2026, wie Android): "" alle, "unread", "flagged", "attach", "tome".
@@ -232,6 +235,8 @@ final class MailListModel: ObservableObject {
         sort = savedSort.isEmpty ? "newest" : savedSort
         threads = e.uiState(key: "threads") == "1"
         focus = e.uiState(key: "focus") != "0"
+        tabFocus = e.uiState(key: "tab_focus") != "0"
+        tabOther = e.uiState(key: "tab_other") != "0"
         if let lines = Int(e.uiState(key: "preview_lines")), (0...3).contains(lines) { previewLines = lines } else { previewLines = 1 }
         let standard = e.theme(dark: false).metrics.listWidth
         if let saved = Double(e.uiState(key: "list_width")), saved >= Self.minListWidth { listWidth = saved } else { listWidth = standard }
@@ -510,6 +515,7 @@ final class MailListModel: ObservableObject {
         let other = all.filter(\.row.bulk).count
         otherCount = other
         if filter == "other" && other == 0 { filter = "all" }
+        if (filter == "all" && !tabFocus) || (filter == "other" && !tabOther) { filter = "everything" }
         hasMine = AppCore.engine.hasMyAddresses()
         if filter == "tome" && !hasMine { filter = "all" }
         if show == "tome" && !hasMine { show = "" }
@@ -671,6 +677,17 @@ final class MailListModel: ObservableObject {
         sort = s
         Task { await AppCore.quiet("Sortierung") { try $0.setUiState(key: "sort", value: s) } }
         showItems()
+    }
+
+    /// Reiter Fokus und Sonstige zeigen oder ausblenden.
+    func setTabs(focus: Bool, other: Bool) async {
+        tabFocus = focus
+        tabOther = other
+        await AppCore.quiet("Reiter") { e in
+            try e.setUiState(key: "tab_focus", value: focus ? "1" : "0")
+            try e.setUiState(key: "tab_other", value: other ? "1" : "0")
+        }
+        withAnimation(animationsEnabled ? Self.closeUp : nil) { showItems() }
     }
 
     /// Fokus-Posteingang ein- oder ausschalten; der Kern sortiert, die Liste lädt neu.

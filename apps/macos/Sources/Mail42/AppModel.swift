@@ -745,7 +745,7 @@ final class AppModel: ObservableObject {
     }
 
     func toggleSidebar() {
-        withAnimation(.easeInOut(duration: 0.2)) { sidebarCollapsed.toggle() }
+        withAnimation(Motion.soft) { sidebarCollapsed.toggle() }
         let value = sidebarCollapsed ? "g" : "d"
         Task { await AppCore.quiet("Seitenleiste") { try $0.setUiState(key: "sidebar_view", value: value) } }
     }
@@ -826,28 +826,28 @@ final class AppModel: ObservableObject {
     private func show(_ key: String, select: Int64) {
         currentKey = key
         if key == "home" {
-            withAnimation(.easeOut(duration: 0.17)) { page = .home }
+            withAnimation(Motion.page) { page = .home }
             Task { await home.open() }
             return
         }
         if key == "outbox" {
             // Geplante Mails: eine eigene Seite, keine Mailliste.
-            withAnimation(.easeOut(duration: 0.17)) { page = .outbox }
+            withAnimation(Motion.page) { page = .outbox }
             return
         }
         if key == "attachments" {
             // Die Übersicht aller Anhänge ist eine eigene Seite, keine Mailliste.
-            withAnimation(.easeOut(duration: 0.17)) { page = .attachments }
+            withAnimation(Motion.page) { page = .attachments }
             return
         }
         if key == "calendar" || key == "contacts" {
-            withAnimation(.easeOut(duration: 0.17)) { page = key == "calendar" ? .calendar : .contacts }
+            withAnimation(Motion.page) { page = key == "calendar" ? .calendar : .contacts }
             return
         }
         // Kai: Wer in den Posteingang kommt, landet immer auf „Alle“.
         let fresh = page != .mail
         if fresh { mail.filter = "everything"; mail.chip = nil }
-        withAnimation(.easeOut(duration: 0.17)) { page = .mail }
+        withAnimation(Motion.page) { page = .mail }
         if fresh { NotificationCenter.default.post(name: ListSplitView.shown, object: nil) }
         let search = key == "everything" ? searchText.trimmingCharacters(in: .whitespaces) : nil
         Task { await mail.load(key, select: select, search: search) }
@@ -856,7 +856,7 @@ final class AppModel: ObservableObject {
     func openSettings() {
         clearSearch()
         currentKey = "settings"
-        withAnimation(.easeOut(duration: 0.17)) { page = .settings }
+        withAnimation(Motion.page) { page = .settings }
     }
 
     func showWelcome() {

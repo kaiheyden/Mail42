@@ -63,6 +63,78 @@ fn join(list: &[(String, String)]) -> String {
         .join(", ")
 }
 
+/// Kennzeichen des Blocks mit dem formatierten eigenen Text, damit ein Entwurf ihn beim Öffnen wiederfindet.
+const EDITOR_MARK: &str = "data-mail42-text=\"1\"";
+
+/// Was aus dem Editor kommt, geht als HTML raus: ohne Skripte, Rahmen, Formulare und Ereignis-Attribute.
+pub(crate) fn safe_editor_html(html: &str) -> String {
+    let mut out = html.to_string();
+    for tag in ["script", "style", "iframe", "object", "embed", "form", "input", "button", "textarea", "select", "meta", "link", "base"] {
+        loop {
+            let lower = out.to_ascii_lowercase();
+            let Some(a) = lower.find(&format!("<{tag}")) else { break };
+            let close = format!("</{tag}>");
+            let end = lower[a..]
+                .find(&close)
+                .map(|e| a + e + close.len())
+                .or_else(|| lower[a..].find('>').map(|e| a + e + 1))
+                .unwrap_or(out.len());
+            out.replace_range(a..end, "");
+        }
+    }
+    // on…= Attribute und javascript:-Links entfernen.
+    let mut clean = String::with_capacity(out.len());
+    let mut rest = out.as_str();
+    while let Some(i) = rest.to_ascii_lowercase().find(" on") {
+        let after = &rest[i + 3..];
+        let name_len = after.chars().take_while(|c| c.is_ascii_alphabetic()).count();
+        let tail = &after[name_len..];
+        if name_len > 0 && tail.trim_start().starts_with('=') && rest[..i].rfind('<') > rest[..i].rfind('>') {
+            clean.push_str(&rest[..i]);
+            let t = tail.trim_start()[1..].trim_start();
+            let skip = match t.chars().next() {
+                Some(q @ ('"' | '\'')) => t[1..].find(q).map(|e| e + 2).unwrap_or(t.len()),
+                _ => t.find(|c: char| c.is_whitespace() || c == '>').unwrap_or(t.len()),
+            };
+            rest = &t[skip..];
+        } else {
+            clean.push_str(&rest[..i + 3]);
+            rest = &rest[i + 3..];
+        }
+    }
+    clean.push_str(rest);
+    clean.replace("javascript:", "").replace("JavaScript:", "")
+}
+
+/// Den formatierten eigenen Text aus einem gespeicherten Entwurf holen (leer, wenn es keinen gibt).
+fn editor_html(html: &str) -> String {
+    let Some(a) = html.find(EDITOR_MARK) else { return String::new() };
+    let Some(start) = html[a..].find('>').map(|e| a + e + 1) else { return String::new() };
+    // Bis zum passenden </div>: verschachtelte divs mitzählen.
+    let mut depth = 1usize;
+    let mut i = start;
+    let lower = html.to_ascii_lowercase();
+    while i < html.len() {
+        let next_open = lower[i..].find("<div").map(|e| i + e);
+        let next_close = lower[i..].find("</div>").map(|e| i + e);
+        match (next_open, next_close) {
+            (Some(o), Some(c)) if o < c => {
+                depth += 1;
+                i = o + 4;
+            }
+            (_, Some(c)) => {
+                depth -= 1;
+                if depth == 0 {
+                    return html[start..c].to_string();
+                }
+                i = c + 6;
+            }
+            _ => break,
+        }
+    }
+    String::new()
+}
+
 /// Leerer Entwurf mit Signatur.
 pub(crate) fn new_draft(account_id: i64, signature: &str) -> Draft {
     Draft {
@@ -78,6 +150,7 @@ pub(crate) fn new_draft(account_id: i64, signature: &str) -> Draft {
         history_label: String::new(),
         history_text: String::new(),
         draft_id: 0,
+        body_html: String::new(),
     }
 }
 
@@ -130,6 +203,8 @@ pub(crate) fn draft_from_message(account_id: i64, message_id: i64, raw: &[u8]) -
         history_label: String::new(),
         history_text: String::new(),
         draft_id: message_id,
+        // Mit der Formatierungsleiste geschriebene Entwürfe tragen ihr HTML in einem markierten Block.
+        body_html: m.body_html(0).map(|h| editor_html(&h)).unwrap_or_default(),
     })
 }
 
@@ -220,6 +295,7 @@ pub(crate) fn derived_draft(
         },
         history_text: m.body_text(0).map(|t| t.into_owned()).unwrap_or_default(),
         draft_id: 0,
+        body_html: String::new(),
     })
 }
 
@@ -399,10 +475,18 @@ pub(crate) fn build(
     }
 
     let mut plain = draft.body.replace("\r\n", "\n").trim_end().to_string();
-    let mut html = format!(
-        "<div style=\"font-family:'Segoe UI',Calibri,Arial,sans-serif;font-size:11pt\">{}</div>",
-        text_as_html(&draft.body)
-    );
+    let mut html = if draft.body_html.trim().is_empty() {
+        format!(
+            "<div style=\"font-family:'Segoe UI',Calibri,Arial,sans-serif;font-size:11pt\">{}</div>",
+            text_as_html(&draft.body)
+        )
+    } else {
+        // Kai 13.12.2026: formatierter Text aus dem Editor (Schrift, fett, Links, Listen, Farbe).
+        format!(
+            "<div {EDITOR_MARK} style=\"font-family:'Segoe UI',Calibri,Arial,sans-serif;font-size:11pt\">{}</div>",
+            safe_editor_html(&draft.body_html)
+        )
+    };
     let mut inline: Vec<SinglePart> = vec![];
     let mut files: Vec<SinglePart> = vec![];
     let mut total: u64 = 0;
@@ -760,6 +844,17 @@ pub(crate) fn sent_message(recipients: &[String]) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn editor_html_is_made_safe_and_found_again() {
+        let dirty = "<p onclick=\"alert(1)\" style=\"color:red\">Hallo <b>Welt</b></p><script>x()</script><a href=\"javascript:alert(1)\">a</a> Kontoname";
+        let safe = super::safe_editor_html(dirty);
+        assert!(!safe.contains("script") && !safe.contains("onclick") && !safe.contains("javascript:"), "{safe}");
+        assert!(safe.contains("<b>Welt</b>") && safe.contains("style=\"color:red\"") && safe.contains("Kontoname"), "{safe}");
+        let mail = format!("<html><body><div {} style=\"x\"><div>Eins</div><u>zwei</u></div><br><div>Verlauf</div></body></html>", super::EDITOR_MARK);
+        assert_eq!(super::editor_html(&mail), "<div>Eins</div><u>zwei</u>");
+        assert_eq!(super::editor_html("<div>ohne</div>"), "");
+    }
+
     use super::*;
 
     #[test]

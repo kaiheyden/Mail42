@@ -59,6 +59,7 @@ pub(crate) fn remember(
         clean(&draft.history_label),
         clean(&draft.history_text),
         attachments,
+        clean(&draft.body_html),
     ];
     store.set_setting(&key(message_id_header), &fields.join(&FIELD.to_string()))
 }
@@ -71,7 +72,7 @@ pub(crate) fn forget(store: &Store, message_id_header: &str) {
 pub(crate) fn recall(store: &Store, message_id_header: &str, account_id: i64) -> Option<Draft> {
     let raw = store.setting(&key(message_id_header))?;
     let f: Vec<&str> = raw.split(FIELD).collect();
-    if f.len() != 10 {
+    if f.len() != 10 && f.len() != 11 {
         return None;
     }
     let kind = match f[0] {
@@ -111,5 +112,6 @@ pub(crate) fn recall(store: &Store, message_id_header: &str, account_id: i64) ->
         history_label: f[7].to_string(),
         history_text: f[8].to_string(),
         draft_id: 0,
+        body_html: f.get(10).map(|h| h.to_string()).unwrap_or_default(),
     })
 }

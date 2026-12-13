@@ -188,3 +188,11 @@ struct SlimSwitchStyle: ToggleStyle {
         }
     }
 }
+
+/// Weiche Übergänge überall (Kai, 13.12.2026: „keine harten Schnitte“). Mit „Bewegung reduzieren“ ohne Animation.
+enum Motion {
+    /// Auf- und Zuklappen, Ein- und Ausblenden.
+    static var soft: Animation? { animationsEnabled ? .spring(response: 0.42, dampingFraction: 0.9) : nil }
+    /// Wechsel zwischen Seiten (Mails, Einstellungen, Kalender …).
+    static var page: Animation? { animationsEnabled ? .easeInOut(duration: 0.26) : nil }
+}

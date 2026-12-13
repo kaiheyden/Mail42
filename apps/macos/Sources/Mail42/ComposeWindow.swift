@@ -13,6 +13,9 @@ final class ComposeModel: ObservableObject {
     @Published var bcc: String
     @Published var subject: String
     @Published var body: String
+    /// Formatierter Text (HTML) aus der Formatierungsleiste, leer ohne Formatierung.
+    @Published var bodyHtml: String
+    let rich = RichTextController()
     @Published var attachments: [DraftAttachment]
     @Published var showCopies: Bool
     @Published var busy = false
@@ -33,6 +36,7 @@ final class ComposeModel: ObservableObject {
         bcc = draft.bcc
         subject = draft.subject
         body = draft.body
+        bodyHtml = draft.bodyHtml
         attachments = draft.attachments
         showCopies = !(draft.cc.isEmpty && draft.bcc.isEmpty)
         initial = fingerprint
@@ -50,7 +54,7 @@ final class ComposeModel: ObservableObject {
 
     /// Zum Erkennen, ob etwas geschrieben wurde.
     var fingerprint: String {
-        [to, cc, bcc, subject, body, attachments.map { $0.name + $0.path }.joined(separator: "|")].joined(separator: "\u{1}")
+        [to, cc, bcc, subject, body, bodyHtml, attachments.map { $0.name + $0.path }.joined(separator: "|")].joined(separator: "\u{1}")
     }
 
     var dirty: Bool { !done && fingerprint != initial }
@@ -63,6 +67,7 @@ final class ComposeModel: ObservableObject {
         d.bcc = bcc
         d.subject = subject
         d.body = body
+        d.bodyHtml = bodyHtml
         d.attachments = attachments
         return d
     }
@@ -296,7 +301,7 @@ struct ComposeView: View {
                     label("An", p)
                     recipientField($model.to, field: .to, key: "to", placeholder: "Name oder Adresse", p)
                     if !model.showCopies {
-                        LinkButton(title: "Kopie, Blindkopie", palette: p) { model.showCopies = true }
+                        LinkButton(title: "Kopie, Blindkopie", palette: p) { withAnimation(Motion.soft) { model.showCopies = true } }
                     }
                 }
                 if model.showCopies {
@@ -336,6 +341,8 @@ struct ComposeView: View {
             }
 
             Rectangle().fill(p.separator).frame(height: 1)
+            FormatBar(controller: model.rich, palette: p)
+            Rectangle().fill(p.separator).frame(height: 1)
 
             // Text, Anhänge und der bisherige Verlauf
             ScrollView {
@@ -363,12 +370,9 @@ struct ComposeView: View {
                             Text("Schreib deine Nachricht …").font(Fonts.ui(14.5)).foregroundColor(p.textSecondary)
                                 .padding(.leading, 5).allowsHitTesting(false)
                         }
-                        TextEditor(text: $model.body)
-                            .font(Fonts.ui(14.5))
-                            .foregroundColor(p.textPrimary)
-                            .scrollContentBackground(.hidden)
-                            .scrollDisabled(true)
-                            .focused($focus, equals: .body)
+                        // Kai, 13.12.2026: Schreiben mit Formatierung wie in einer Textverarbeitung.
+                        RichTextEditor(text: $model.body, html: $model.bodyHtml, controller: model.rich,
+                                       textColor: NSColor(p.textPrimary), linkColor: NSColor(p.link))
                             .frame(minHeight: 160)
                     }
                     if !model.draft.historyLabel.isEmpty {
@@ -418,7 +422,7 @@ struct ComposeView: View {
         .onAppear {
             // Beim Antworten gleich losschreiben, sonst zuerst den Empfänger eintragen.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                focus = model.to.trimmingCharacters(in: .whitespaces).isEmpty ? .to : .body
+                if model.to.trimmingCharacters(in: .whitespaces).isEmpty { focus = .to } else { model.rich.focus() }
             }
         }
         .onChange(of: model.subject) { _ in model.window?.title = model.title + " · Mail42" }

@@ -374,13 +374,18 @@ struct MailListView: View {
                 // „Alle“ immer zuerst; mit Fokus-Posteingang danach „Fokus“ und „Sonstige N“, dann die
                 // frei gewählten Filter (Kai, 05.12.2026). Das „+“ am Ende bestimmt sie.
                 HStack(spacing: 6) {
-                    chip("Alle", active: model.chip == nil && (model.filter == "everything" || model.otherCount == 0), p) { model.setFilter("everything") }
+                    chip("Alle", active: model.chip == nil && (model.filter == "everything" || model.otherCount == 0
+                        || (model.filter == "all" && !model.tabFocus) || (model.filter == "other" && !model.tabOther)), p) { model.setFilter("everything") }
                         .help("Alle Mails, auch Newsletter und Werbung")
                     if model.otherCount > 0 {
-                        chip("Fokus", active: model.chip == nil && model.filter == "all", p) { model.setFilter("all") }
-                            .help("Ohne Newsletter und Werbung")
-                        chip("Sonstige \(model.otherCount)", active: model.chip == nil && model.filter == "other", p) { model.setFilter("other") }
-                            .help("Newsletter und Werbung")
+                        if model.tabFocus {
+                            chip("Fokus", active: model.chip == nil && model.filter == "all", p) { model.setFilter("all") }
+                                .help("Ohne Newsletter und Werbung")
+                        }
+                        if model.tabOther {
+                            chip("Sonstige \(model.otherCount)", active: model.chip == nil && model.filter == "other", p) { model.setFilter("other") }
+                                .help("Newsletter und Werbung")
+                        }
                     }
                     // Aktiver „Zeigen“-Filter aus dem Sortiermenü als eigener Reiter; Klick hebt ihn auf.
                     if !model.show.isEmpty {

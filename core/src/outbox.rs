@@ -48,7 +48,7 @@ fn to_json(w: &Waiting) -> Value {
         "id": w.id, "due": w.due, "undo": w.undo, "error": w.error,
         "account_id": d.account_id, "kind": kind_name(&d.kind), "original_id": d.original_id,
         "to": d.to, "cc": d.cc, "bcc": d.bcc, "subject": d.subject, "body": d.body,
-        "history_label": d.history_label, "history_text": d.history_text, "draft_id": d.draft_id,
+        "history_label": d.history_label, "history_text": d.history_text, "draft_id": d.draft_id, "body_html": d.body_html,
         "attachments": d.attachments.iter().map(|a| json!({
             "name": a.name, "path": a.path, "original_index": a.original_index, "size_label": a.size_label,
         })).collect::<Vec<_>>(),
@@ -110,6 +110,7 @@ fn from_json(v: &Value) -> Option<Waiting> {
             history_label: text("history_label"),
             history_text: text("history_text"),
             draft_id: number("draft_id"),
+            body_html: text("body_html"),
         },
     })
 }

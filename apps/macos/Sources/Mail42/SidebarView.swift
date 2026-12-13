@@ -69,13 +69,20 @@ struct SidebarView: View {
                     let accounts = app.sections.filter { $0.accountId != 0 }
                     accountsHeader(accounts)
                     if !accountsClosed {
-                        ForEach(accounts, id: \.accountId) { section in
-                            SidebarAccountRow(section: section)
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(accounts, id: \.accountId) { section in
+                                SidebarAccountRow(section: section)
+                            }
                         }
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                     }
                     SidebarMoreRow().padding(.top, 10)
                     // Kai, 06.12.2026: unten ist jetzt Platz, dort stehen die Termine der kommenden 7 Tage.
-                    SidebarWeek().padding(.top, 14)
+                    // Kai, 13.12.2026: Sind die Konten aufgeklappt, blenden die Termine weich aus, eingeklappt wieder ein.
+                    if accountsClosed {
+                        SidebarWeek().padding(.top, 14)
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    }
                 }
                 .padding(.horizontal, 10)
                 .padding(.bottom, 12)
@@ -88,7 +95,7 @@ struct SidebarView: View {
             // Kai, 13.12.2026: „Einstellungen“ brach um. Beide Wörter einzeilig auf einer Grundlinie.
             HStack(alignment: .center, spacing: 16) {
                 Button { app.sheet = .addAccount } label: {
-                    Text("+ Konto").font(Fonts.ui(12.5)).lineLimit(1).fixedSize().foregroundColor(p.textTertiary).contentShape(Rectangle())
+                    Text("+ Konto hinzufügen").font(Fonts.ui(13)).lineLimit(1).fixedSize().foregroundColor(p.textTertiary).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).help("Konto hinzufügen")
                 Button { app.openSettings() } label: {
@@ -119,7 +126,7 @@ struct SidebarView: View {
 
     private func accountsHeader(_ accounts: [SidebarSection]) -> some View {
                 Button {
-                    withAnimation(.easeInOut(duration: 0.22)) { accountsClosed.toggle() }
+                    withAnimation(animationsEnabled ? .spring(response: 0.45, dampingFraction: 0.9) : nil) { accountsClosed.toggle() }
                     let v = accountsClosed ? "1" : ""
                     Task { await AppCore.quiet("Seitenleiste") { try $0.setUiState(key: "sidebar_accounts_closed", value: v) } }
                 } label: {

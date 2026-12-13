@@ -86,7 +86,7 @@ struct SettingsView: View {
                     }
                     Spacer()
                     Toggle("", isOn: Binding(get: { pro }, set: { on in
-                        withAnimation(.easeOut(duration: 0.15)) { pro = on }
+                        withAnimation(Motion.soft) { pro = on }
                         Task { await AppCore.quiet("Pro-Einstellungen") { try $0.setUiState(key: "settings_pro", value: on ? "1" : "0") } }
                     }))
                     .toggleStyle(SlimSwitchStyle()).labelsHidden()
@@ -317,7 +317,7 @@ struct SettingsView: View {
                         }
                         // Für Server ohne Anmeldung im Browser: fester Zugangsschlüssel.
                         Button(mcpWithKey ? "Fester Zugangsschlüssel" : "Stattdessen festen Zugangsschlüssel verwenden") {
-                            withAnimation(.easeOut(duration: 0.15)) { mcpWithKey.toggle() }
+                            withAnimation(Motion.soft) { mcpWithKey.toggle() }
                         }
                         .buttonStyle(.plain).font(Fonts.ui(12.5)).foregroundColor(mcpWithKey ? p.textPrimary : p.link)
                         if mcpSetup?.hasToken == true {
@@ -757,7 +757,7 @@ struct SettingsView: View {
         let summary = title == "Konten" && !accounts.isEmpty ? accounts.map(\.label).joined(separator: " · ") : info.1
         return VStack(alignment: .leading, spacing: 0) {
             Button {
-                withAnimation(.easeOut(duration: 0.3)) { openSection = open ? nil : title }
+                withAnimation(Motion.soft) { openSection = open ? nil : title }
             } label: {
                 HStack(spacing: 14) {
                     Image(systemName: info.0).font(.system(size: 15)).foregroundColor(open ? p.link : p.textSecondary).frame(width: 22)
@@ -780,9 +780,11 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 14) { content() }
                     .padding(EdgeInsets(top: 14, leading: 20, bottom: 16, trailing: 20))
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
         .background(RoundedRectangle(cornerRadius: 12).fill(p.surface))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
         .padding(.top, 8)
     }
 

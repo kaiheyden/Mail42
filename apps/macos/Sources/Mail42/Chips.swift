@@ -32,6 +32,8 @@ struct ChipEditorView: View {
     @State private var senders = ""
     @State private var keywords = ""
     @State private var adding = false
+    @State private var tabFocus = true
+    @State private var tabOther = true
 
     var body: some View {
         let p = app.palette
@@ -43,8 +45,12 @@ struct ChipEditorView: View {
                     .font(Fonts.ui(12.5)).foregroundColor(p.textSecondary).padding(.top, 4)
                 ScrollView {
                     VStack(spacing: 0) {
+                        // Kai, 13.12.2026: auch Fokus und Sonstige lassen sich ausblenden, nur „Alle“ bleibt.
+                        tabRow("Fokus", hint: "Ohne Newsletter und Werbung", on: $tabFocus, p)
+                        Rectangle().fill(p.separator).frame(height: 1)
+                        tabRow("Sonstige", hint: "Newsletter und Werbung", on: $tabOther, p)
                         ForEach(Array(list.enumerated()), id: \.element.id) { i, c in
-                            if i > 0 { Rectangle().fill(p.separator).frame(height: 1) }
+                            Rectangle().fill(p.separator).frame(height: 1)
                             row(i, c, p)
                         }
                     }
@@ -80,8 +86,22 @@ struct ChipEditorView: View {
         .background(p.background)
         .onAppear {
             list = model.chips
+            tabFocus = model.tabFocus
+            tabOther = model.tabOther
             adding = !ids.isEmpty
         }
+    }
+
+    private func tabRow(_ title: String, hint: String, on: Binding<Bool>, _ p: Palette) -> some View {
+        HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(Fonts.ui(13.5)).foregroundColor(p.textPrimary).lineLimit(1)
+                Text(hint).font(Fonts.ui(11.5)).foregroundColor(p.textTertiary).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Toggle("", isOn: on).toggleStyle(SlimSwitchStyle()).labelsHidden().padding(.leading, 4)
+        }
+        .frame(minHeight: 44)
     }
 
     private func row(_ i: Int, _ c: ListChip, _ p: Palette) -> some View {
@@ -129,8 +149,11 @@ struct ChipEditorView: View {
         let newList = list
         let s = splitWords(senders), k = splitWords(keywords).map { $0.lowercased() }
         let marked = ids
+        let tabs = (tabFocus, tabOther)
+        let tabsChanged = ids.isEmpty && (tabFocus != model.tabFocus || tabOther != model.tabOther)
         dismiss()
         Task {
+            if tabsChanged { await model.setTabs(focus: tabs.0, other: tabs.1) }
             if changed { await model.saveChips(newList) }
             if adding && !trimmed.isEmpty { await model.addChip(name: trimmed, senders: s, keywords: k, ids: marked) }
         }

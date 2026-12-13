@@ -589,12 +589,43 @@ final class ComposeWindow: NSObject, NSWindowDelegate {
         model.window = window
     }
 
-    /// Schließen geht immer. Angefangenes landet dabei von selbst als Entwurf im Ordner „Entwürfe“.
-    /// Das Fenster verschwindet sofort; nur wenn das Sichern scheitert, kommt es mit dem Grund zurück,
-    /// damit nichts verloren geht.
+    /// Leere oder unveränderte Mail schließt sofort. Sonst fragt Mail42: speichern, verwerfen oder weiter schreiben.
+    /// Beim Speichern verschwindet das Fenster sofort; nur wenn das Sichern scheitert, kommt es mit dem Grund zurück.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         MainActor.assumeIsolated {
             guard model.dirty else { return true }
+            if asking { return false }
+            // Kai, 13.12.2026 (alle Plattformen, ersetzt „Schließen fragt nie“): bei einer angefangenen Mail fragen.
+            asking = true
+            let ask = NSAlert()
+            ask.messageText = "Mail schließen?"
+            ask.informativeText = "Du hast angefangen zu schreiben."
+            ask.addButton(withTitle: "Als Entwurf speichern")
+            ask.addButton(withTitle: "Verwerfen")
+            ask.addButton(withTitle: "Weiter schreiben").keyEquivalent = "\u{1b}"
+            ask.beginSheetModal(for: sender) { [weak self] answer in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.asking = false
+                    switch answer {
+                    case .alertFirstButtonReturn: self.saveAndClose(sender)
+                    case .alertSecondButtonReturn:
+                        // Verwerfen: ein schon gesicherter Entwurf bleibt, wie er war.
+                        self.model.done = true
+                        sender.close()
+                    default: break
+                    }
+                }
+            }
+            return false
+        }
+    }
+
+    private var asking = false
+
+    @MainActor
+    private func saveAndClose(_ sender: NSWindow) {
+        do {
             sender.orderOut(nil)
             Task { @MainActor in
                 // Läuft gerade noch etwas (Diktat, Sichern), kurz warten.
@@ -618,7 +649,6 @@ final class ComposeWindow: NSObject, NSWindowDelegate {
                     }
                 }
             }
-            return false
         }
     }
 

@@ -317,6 +317,7 @@ struct RichTextEditor: NSViewRepresentable {
         tv.textStorage?.setAttributedString(start ?? NSAttributedString(string: text, attributes: tv.typingAttributes))
         tv.delegate = context.coordinator
         controller.textView = tv
+        tv.controller = controller
         context.coordinator.lastText = tv.string
         return tv
     }
@@ -365,6 +366,28 @@ struct RichTextEditor: NSViewRepresentable {
 }
 
 private final class GrowingTextView: NSTextView {
+    weak var controller: RichTextController?
+
+    /// Schlankes Rechtsklick-Menü (Kai, 13.12.2026): keine Dienste, Übersetzen oder Teilen, nur das Nötige.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Ausschneiden", action: #selector(cut(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: "Kopieren", action: #selector(copy(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: "Einfügen", action: #selector(paste(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: "Alles markieren", action: #selector(selectAll(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        for (title, action) in [("Fett", #selector(m42Bold)), ("Kursiv", #selector(m42Italic)), ("Unterstrichen", #selector(m42Underline))] {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    @objc private func m42Bold() { MainActor.assumeIsolated { controller?.toggleBold() } }
+    @objc private func m42Italic() { MainActor.assumeIsolated { controller?.toggleItalic() } }
+    @objc private func m42Underline() { MainActor.assumeIsolated { controller?.toggleUnderline() } }
+
     override var intrinsicContentSize: NSSize {
         guard let container = textContainer, let layout = layoutManager else { return super.intrinsicContentSize }
         layout.ensureLayout(for: container)

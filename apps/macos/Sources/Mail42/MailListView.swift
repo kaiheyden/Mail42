@@ -295,8 +295,10 @@ struct MailListView: View {
                                         MailRowView(row: row, model: model, palette: p)
                                             .modifier(RowDust(active: model.dissolving.contains(row.id), seed: row.id, color: p.textSecondary))
                                             .id(row.id)
-                                            .transition(.asymmetric(insertion: .opacity,
-                                                                    removal: .opacity.combined(with: .scale(scale: 0.98, anchor: .top))))
+                                            .transition(.asymmetric(insertion: .opacity, removal: model.sucking.isEmpty
+                                                ? .opacity.combined(with: .scale(scale: 0.98, anchor: .top))
+                                                // Panik-Modus: die Mails werden in den Knopf unten gesaugt.
+                                                : .opacity.combined(with: .scale(scale: 0.08, anchor: .bottom)).combined(with: .offset(y: 260))))
                                     }
                                 }
                             }
@@ -315,6 +317,14 @@ struct MailListView: View {
                     Text(model.emptyLabel).font(Fonts.ui(13)).foregroundColor(p.textTertiary).padding(24)
                 }
             }
+            .overlay(alignment: .bottom) {
+                if model.isMarking && !model.selection.isEmpty {
+                    BulkBar(model: model, palette: p)
+                        .padding(.horizontal, 12).padding(.bottom, 14)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(Motion.soft, value: model.isMarking && !model.selection.isEmpty)
         }
         .background(p.list)
         .sheet(isPresented: $model.chipEditor) {
@@ -370,185 +380,77 @@ struct MailListView: View {
                 .help("Sortieren und Ansicht")
             }
             if model.key != "everything" { listSearch(p) }
-            ScrollView(.horizontal, showsIndicators: false) {
-                // „Alle“ immer zuerst; mit Fokus-Posteingang danach „Fokus“ und „Sonstige N“, dann die
-                // frei gewählten Filter (Kai, 05.12.2026). Das „+“ am Ende bestimmt sie.
-                HStack(spacing: 6) {
-                    chip("Alle", active: model.chip == nil && (model.filter == "everything" || model.otherCount == 0
-                        || (model.filter == "all" && !model.tabFocus) || (model.filter == "other" && !model.tabOther)), p) { model.setFilter("everything") }
-                        .help("Alle Mails, auch Newsletter und Werbung")
-                    if model.otherCount > 0 {
-                        if model.tabFocus {
-                            chip("Fokus", active: model.chip == nil && model.filter == "all", p) { model.setFilter("all") }
-                                .help("Ohne Newsletter und Werbung")
+            // Kai, 13.12.2026: Reiterzeile ruhig. Alle, Fokus, Sonstige in der Schrift der Mails, der aktive dunkel
+            // mit orangem Strich darunter, eine dünne Linie unter der Zeile, rechts ein leises „+“.
+            VStack(spacing: 0) {
+                HStack(alignment: .bottom, spacing: 0) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(alignment: .bottom, spacing: 18) {
+                            tab("Alle", active: model.chip == nil && (model.filter == "everything" || model.otherCount == 0
+                                || (model.filter == "all" && !model.tabFocus) || (model.filter == "other" && !model.tabOther)), p) { model.setFilter("everything") }
+                                .help("Alle Mails, auch Newsletter und Werbung")
+                            if model.otherCount > 0 {
+                                if model.tabFocus {
+                                    tab("Fokus", active: model.chip == nil && model.filter == "all", p) { model.setFilter("all") }
+                                        .help("Ohne Newsletter und Werbung")
+                                }
+                                if model.tabOther {
+                                    tab("Sonstige (\(model.otherCount))", active: model.chip == nil && model.filter == "other", p) { model.setFilter("other") }
+                                        .help("Newsletter und Werbung")
+                                }
+                            }
+                            // Aktiver „Zeigen“-Filter aus dem Sortiermenü als eigener Reiter; Klick hebt ihn auf.
+                            if !model.show.isEmpty {
+                                let title = MailListModel.showTitles.first { $0.id == model.show }?.title ?? model.show
+                                tab(title + "  ×", active: true, p) { model.setShow("") }
+                                    .help("Filter aufheben")
+                            }
+                            ForEach(model.chips.filter(\.visible), id: \.id) { c in
+                                tab(c.name, active: model.chip == c.id, p) { model.setChip(model.chip == c.id ? nil : c.id) }
+                            }
                         }
-                        if model.tabOther {
-                            chip("Sonstige \(model.otherCount)", active: model.chip == nil && model.filter == "other", p) { model.setFilter("other") }
-                                .help("Newsletter und Werbung")
-                        }
-                    }
-                    // Aktiver „Zeigen“-Filter aus dem Sortiermenü als eigener Reiter; Klick hebt ihn auf.
-                    if !model.show.isEmpty {
-                        let title = MailListModel.showTitles.first { $0.id == model.show }?.title ?? model.show
-                        chip(title + "  ×", active: true, p) { model.setShow("") }
-                            .help("Filter aufheben")
-                    }
-                    ForEach(model.chips.filter(\.visible), id: \.id) { c in
-                        chip(c.name, active: model.chip == c.id, p) { model.setChip(model.chip == c.id ? nil : c.id) }
+                        .padding(.leading, 2)
                     }
                     Button {
                         model.chipEditorIds = []
                         model.chipEditor = true
                     } label: {
-                        Image(systemName: "plus").font(.system(size: 11, weight: .medium)).foregroundColor(p.textSecondary)
-                            .frame(width: 28, height: 28)
-                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(p.separator))
+                        Image(systemName: "plus").font(.system(size: 12, weight: .regular)).foregroundColor(p.textTertiary)
+                            .frame(width: 28, height: 30)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("Filter oben bestimmen: zeigen, ausblenden, verschieben, eigene anlegen")
+                    .help("Reiter bestimmen: zeigen, ausblenden, verschieben, eigene anlegen")
                 }
-                .padding(.vertical, 1)
+                Rectangle().fill(p.separator).frame(height: 1)
             }
+            .padding(.trailing, 6)
             if model.searching {
                 searchScope(p)
                 searchFilters(p)
                 aiSearchLine(p)
             }
-            // Mehrere Mails markieren: Kreis vorn an jeder Mail (erscheint beim Überfahren),
-            // ⌘-Klick, ⇧-Klick, ⌘A und hier „Alle auswählen“.
-            let multi = model.isMarking
-            let allSelected = !model.items.isEmpty && model.selection.count == model.items.count
-            HStack(spacing: 2) {
-                Button { model.selectAll() } label: {
-                    HStack(spacing: 8) {
-                        SelectDot(checked: allSelected, palette: p).frame(width: 16)
-                        Text(multi ? Self.markedText(model.selection.count) : "Alle markieren")
-                            .font(Fonts.ui(12)).foregroundColor(p.textSecondary)
+            // Markier-Modus (Kai, 13.12.2026): oben nur X, „N markiert“ und „Alle“; die Aktionen schweben unten.
+            if model.isMarking {
+                HStack(spacing: 10) {
+                    Button { withAnimation(Motion.soft) { model.clearSelection() } } label: {
+                        Image(systemName: "xmark").font(.system(size: 13, weight: .medium)).foregroundColor(p.textPrimary)
+                            .frame(width: 26, height: 26).contentShape(Rectangle())
                     }
-                    .padding(.horizontal, 4).frame(height: 26).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Alle Mails dieser Liste markieren (⌘A)")
-                if multi {
-                    Button { model.clearSelection() } label: {
-                        Text("Auswahl aufheben").font(Fonts.ui(12)).foregroundColor(p.textSecondary)
-                            .padding(.horizontal, 8).frame(height: 26).contentShape(Rectangle())
+                    .buttonStyle(.plain).help("Markieren beenden (Esc)")
+                    Text(Self.markedText(model.selection.count)).font(Fonts.ui(14, .medium)).foregroundColor(p.textPrimary)
+                    Spacer(minLength: 0)
+                    Button { model.selectAll() } label: {
+                        Text("Alle").font(Fonts.ui(13.5)).foregroundColor(p.link).padding(.horizontal, 6).frame(height: 26)
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.plain).help("Alle Mails dieser Liste markieren (⌘A)")
                 }
+                .padding(.leading, -4)
+                .transition(.opacity)
             }
-            .padding(.leading, -4)
-            .padding(.vertical, -4)
-            // Kai, 13.12.2026: Mit mehreren markierten Mails gab es keinen sichtbaren Löschen-Knopf.
-            // Jetzt direkt unter „N markiert“ klare Knöpfe wie auf Android.
-            if multi && !model.selection.isEmpty { bulkActions(p) }
         }
         .padding(EdgeInsets(top: 16, leading: 16, bottom: 10, trailing: 10))
-    }
-
-    /// Knöpfe für alle markierten Mails: Löschen, Archivieren, Verschieben, Gelesen/Ungelesen, Anheften.
-    private func bulkActions(_ p: Palette) -> some View {
-        let rows = model.selectedRows
-        let anyUnread = rows.contains(where: \.unread)
-        let anyUnpinned = rows.contains(where: { !$0.row.pinned })
-        let targets = model.moveTargetsForSelection
-        return ViewThatFits(in: .horizontal) {
-            bulkRow(p, labels: true, anyUnread: anyUnread, anyUnpinned: anyUnpinned, targets: targets)
-            bulkRow(p, labels: false, anyUnread: anyUnread, anyUnpinned: anyUnpinned, targets: targets)
-        }
-        .padding(.top, 2)
-    }
-
-    private func bulkRow(_ p: Palette, labels: Bool, anyUnread: Bool, anyUnpinned: Bool, targets: [SidebarItem]) -> some View {
-        HStack(spacing: 6) {
-            BulkButton(icon: "trash", title: "Löschen", showTitle: true, tint: p.danger, palette: p) {
-                Task { await model.run("delete") }
-            }
-            BulkButton(icon: "archivebox", title: "Archivieren", showTitle: labels, tint: nil, palette: p) {
-                Task { await model.run("archive") }
-            }
-            if !targets.isEmpty {
-                Menu {
-                    ForEach(targets, id: \.key) { t in
-                        Button(String(repeating: "    ", count: Int(t.depth)) + t.title) {
-                            Task { await model.move(model.selectedRows, to: t.key) }
-                        }
-                    }
-                } label: {
-                    BulkLabel(icon: "folder", title: "Verschieben", showTitle: labels, tint: nil, palette: p)
-                }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden)
-                .fixedSize()
-                .help("Verschieben nach …")
-            }
-            BulkButton(icon: anyUnread ? "envelope.open" : "envelope.badge", title: anyUnread ? "Gelesen" : "Ungelesen",
-                       showTitle: labels, tint: nil, palette: p) {
-                Task { await model.run("toggle-read") }
-            }
-            BulkButton(icon: anyUnpinned ? "pin" : "pin.slash", title: anyUnpinned ? "Anheften" : "Lösen",
-                       showTitle: labels, tint: nil, palette: p) {
-                Task { await model.run("toggle-pin") }
-            }
-            Spacer(minLength: 0)
-        }
-    }
-
-    /// Suche eingrenzen: Mit Anhang, Zeitraum, Absender, Konto. Nur in der Trefferliste sichtbar.
-    private func searchFilters(_ p: Palette) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-        HStack(spacing: 6) {
-            Button { model.withAttachment.toggle(); model.searchFiltersChanged() } label: {
-                chipLabel("Mit Anhang", active: model.withAttachment, p)
-            }
-            .buttonStyle(.plain)
-            Menu {
-                ForEach([("", "Jederzeit"), ("heute", "Heute"), ("7", "Letzte 7 Tage"), ("30", "Letzte 30 Tage"), ("jahr", "Dieses Jahr")], id: \.0) { item in
-                    Button((model.period == item.0 ? "✓ " : "") + item.1) {
-                        model.period = item.0
-                        model.periodTitle = item.1
-                        model.searchFiltersChanged()
-                    }
-                }
-            } label: {
-                menuText(model.period.isEmpty ? "Zeitraum" : model.periodTitle, active: !model.period.isEmpty, p)
-            }
-            .modifier(MenuChip(active: !model.period.isEmpty, palette: p))
-            Menu {
-                Button("Alle Absender") { model.searchSender = ""; model.searchFiltersChanged() }
-                Divider()
-                ForEach(model.topSenders, id: \.self) { name in
-                    Button(name) { model.searchSender = name; model.searchFiltersChanged() }
-                }
-            } label: {
-                menuText(model.searchSender.isEmpty ? "Absender" : model.searchSender, active: !model.searchSender.isEmpty, p)
-            }
-            .modifier(MenuChip(active: !model.searchSender.isEmpty, palette: p))
-            Menu {
-                Button("Alle Konten") { model.searchAccount = 0; model.searchFiltersChanged() }
-                Divider()
-                ForEach(searchAccounts, id: \.id) { a in
-                    let title = a.label.isEmpty ? a.email : a.label
-                    Button(title) {
-                        model.searchAccount = a.id
-                        model.searchAccountTitle = title
-                        model.searchFiltersChanged()
-                    }
-                }
-            } label: {
-                menuText(model.searchAccount == 0 ? "Konto" : model.searchAccountTitle, active: model.searchAccount != 0, p)
-            }
-            .modifier(MenuChip(active: model.searchAccount != 0, palette: p))
-        }
-        .padding(1)
-        }
-        .task { searchAccounts = (try? await AppCore.run { try $0.accounts() }) ?? [] }
-    }
-
-    private func menuText(_ title: String, active: Bool, _ p: Palette) -> some View {
-        Text(title).font(Fonts.ui(12, active ? .semibold : .regular))
-            .foregroundColor(active ? p.textPrimary : p.textSecondary)
-            .lineLimit(1)
     }
 
     /// Unter dem Suchfeld: „Hier · Überall“ und ob Papierkorb und Spam mitgesucht werden (Kai, 13.12.2026).
@@ -618,6 +520,24 @@ struct MailListView: View {
         }
         .padding(.horizontal, 10).frame(height: 28)
         .background(RoundedRectangle(cornerRadius: 7).fill(p.surface))
+    }
+
+    /// Ein Reiter: Text wie die Mails, aktiv dunkel mit orangem Strich.
+    private func tab(_ title: String, active: Bool, _ p: Palette, _ action: @escaping () -> Void) -> some View {
+        Button { withAnimation(Motion.soft) { action() } } label: {
+            VStack(spacing: 6) {
+                Text(title).font(Fonts.ui(13.5, active ? .semibold : .regular))
+                    .foregroundColor(active ? p.textPrimary : p.textTertiary)
+                    .lineLimit(1).fixedSize()
+                Rectangle().fill(active ? p.accent : Color.clear).frame(height: 2)
+            }
+            .padding(.top, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button("Reiter bestimmen …") { model.chipEditorIds = []; model.chipEditor = true }
+        }
     }
 
     private func chipLabel(_ title: String, active: Bool, _ p: Palette) -> some View {
@@ -1122,46 +1042,68 @@ struct RowDust: ViewModifier {
     }
 }
 
-/// Aussehen der Knöpfe für markierte Mails: Symbol, auf Wunsch mit Wort, feiner Rahmen.
-private struct BulkLabel: View {
-    let icon: String
-    let title: String
-    let showTitle: Bool
-    let tint: Color?
+/// Schwebende Leiste im Markier-Modus (Kai, 13.12.2026): Archiv, Verschieben, Gelesen, Löschen (rot), Mehr.
+private struct BulkBar: View {
+    @ObservedObject var model: MailListModel
     let palette: Palette
-    var hover = false
 
     var body: some View {
-        let color = tint ?? palette.textPrimary
-        HStack(spacing: 5) {
-            Image(systemName: icon).font(.system(size: 12))
-            if showTitle { Text(title).font(Fonts.ui(12)) }
+        let p = palette
+        let rows = model.selectedRows
+        let anyUnread = rows.contains(where: \.unread)
+        let anyUnpinned = rows.contains(where: { !$0.row.pinned })
+        let targets = model.moveTargetsForSelection
+        HStack(spacing: 0) {
+            item("archivebox", "Archiv", p, open: model.sucking == "archive") { model.bulk("archive") }
+            Menu {
+                ForEach(targets, id: \.key) { t in
+                    Button(String(repeating: "    ", count: Int(t.depth)) + t.title) { model.bulk("move", folder: t.key) }
+                }
+            } label: {
+                label("folder", "Verschieben", tint: p.textPrimary, open: model.sucking == "move", p)
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden)
+            .frame(maxWidth: .infinity)
+            .disabled(targets.isEmpty)
+            item(anyUnread ? "envelope.open" : "envelope", anyUnread ? "Gelesen" : "Ungelesen", p) { model.bulk("toggle-read") }
+            item("trash", "Löschen", p, tint: p.danger, open: model.sucking == "delete") { model.bulk("delete") }
+            Menu {
+                Button(anyUnpinned ? "Anheften" : "Lösen") { model.bulk("toggle-pin") }
+                Button(anyUnread ? "Als ungelesen lassen" : "Als gelesen markieren") { model.bulk("toggle-read") }
+                Button("Markieren / Markierung weg") { model.bulk("toggle-flag") }
+            } label: {
+                label("ellipsis", "Mehr", tint: p.textPrimary, open: false, p)
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden)
+            .frame(maxWidth: .infinity)
         }
-        .foregroundColor(color)
-        .padding(.horizontal, showTitle ? 10 : 8)
-        .frame(height: 28)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hover ? palette.hover : Color.clear))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(tint?.opacity(0.45) ?? palette.separator))
-        .contentShape(Rectangle())
+        .padding(.horizontal, 6).padding(.vertical, 6)
+        .frame(maxWidth: 460)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(p.dark ? Color(hex: "#1C1C1F") : Color.white))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(p.separator))
+        .shadow(color: .black.opacity(p.dark ? 0.5 : 0.14), radius: 16, y: 6)
     }
-}
 
-private struct BulkButton: View {
-    let icon: String
-    let title: String
-    let showTitle: Bool
-    let tint: Color?
-    let palette: Palette
-    let action: () -> Void
-    @State private var hover = false
+    private func item(_ icon: String, _ title: String, _ p: Palette, tint: Color? = nil, open: Bool = false,
+                      _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { label(icon, title, tint: tint ?? p.textPrimary, open: open, p) }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity)
+            .help(title)
+    }
 
-    var body: some View {
-        Button(action: action) {
-            BulkLabel(icon: icon, title: title, showTitle: showTitle, tint: tint, palette: palette, hover: hover)
+    /// Symbol mit Wort darunter. `open`: der Knopf „geht kurz auf“, während die Mails hineingesaugt werden.
+    private func label(_ icon: String, _ title: String, tint: Color, open: Bool, _ p: Palette) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: open && icon == "folder" ? "folder.fill" : icon)
+                .font(.system(size: 16))
+                .scaleEffect(open ? 1.3 : 1)
+                .rotationEffect(.degrees(open && icon == "trash" ? -14 : 0), anchor: .bottomLeading)
+                .animation(.spring(response: 0.3, dampingFraction: 0.5), value: open)
+            Text(title).font(Fonts.ui(11.5))
         }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
-        .help(title)
-        .accessibilityLabel(title)
+        .foregroundColor(tint)
+        .frame(maxWidth: .infinity).frame(height: 46)
+        .contentShape(Rectangle())
     }
 }

@@ -1742,6 +1742,11 @@ final class AppModel: ObservableObject {
                 Task { await mail.run("delete") }
                 return true
             }
+        case 53: // Esc: Markieren beenden
+            if mail.isMarking {
+                withAnimation(Motion.soft) { mail.clearSelection() }
+                return true
+            }
         case 125: // Pfeil runter
             mail.moveSelection(1, extend: shift)
             return true

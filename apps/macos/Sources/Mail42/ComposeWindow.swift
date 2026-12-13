@@ -15,6 +15,8 @@ final class ComposeModel: ObservableObject {
     @Published var body: String
     /// Formatierter Text (HTML) aus der Formatierungsleiste, leer ohne Formatierung.
     @Published var bodyHtml: String
+    /// Diktat läuft: unten steht „Big Thought hört zu …“.
+    @Published var listening = false
     let rich = RichTextController()
     @Published var attachments: [DraftAttachment]
     @Published var showCopies: Bool
@@ -243,44 +245,39 @@ struct ComposeView: View {
     var body: some View {
         let p = app.modePalette
         VStack(alignment: .leading, spacing: 0) {
-            // Senden, Anhang, Absender
-            HStack(spacing: 8) {
+            // Kai, 13.12.2026: Kopf ruhig. X, leise der Titel, Büroklammer, „···“ (Später senden, Textbausteine,
+            // Entwurf sichern) und ein runder schwarzer Senden-Knopf.
+            HStack(spacing: 6) {
+                Button { model.window?.performClose(nil) } label: {
+                    Image(systemName: "xmark").font(.system(size: 14, weight: .medium)).foregroundColor(p.textPrimary)
+                        .frame(width: 30, height: 30).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).help("Schließen")
+                Text(model.title).font(Fonts.ui(14)).foregroundColor(p.textTertiary).lineLimit(1)
+                    .padding(.leading, 4)
+                Spacer(minLength: 8)
+                if model.busy { ProgressView().controlSize(.small).padding(.trailing, 4) }
+                Button { model.attach() } label: {
+                    Image(systemName: "paperclip").font(.system(size: 15)).foregroundColor(p.textSecondary)
+                        .frame(width: 34, height: 34).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Datei anhängen. Dateien lassen sich auch ins Fenster ziehen.")
+                ComposeMoreMenu(model: model, palette: p)
                 Button { Task { await model.send() } } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "paperplane.fill").font(.system(size: 13))
-                        Text("Senden").font(Fonts.ui(13, .semibold))
-                    }
-                    .foregroundColor(p.onBrand)
-                    .padding(.horizontal, 14).padding(.trailing, 2).frame(height: 34)
-                    .background(RoundedRectangle(cornerRadius: 9).fill(p.brand))
-                    .contentShape(Rectangle())
+                    Image(systemName: "paperplane").font(.system(size: 15, weight: .medium))
+                        .foregroundColor(p.dark ? .black : .white)
+                        .frame(width: 38, height: 38)
+                        .background(Circle().fill(p.dark ? Color.white : Color(hex: "#1A1A1A")))
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .disabled(model.busy)
                 .keyboardShortcut(.return, modifiers: .command)
                 .help("Senden (⌘↩)")
-                LaterMenu(model: model)
-                // Passt die Leiste nicht ganz ins Fenster, zeigen die Knöpfe nur ihr Symbol.
-                // Sonst wird die Leiste breiter als das Fenster und schiebt alles links aus dem Bild.
-                ViewThatFits(in: .horizontal) {
-                    tools(p).labelStyle(.titleAndIcon)
-                    tools(p).labelStyle(.iconOnly)
-                }
-                .layoutPriority(-1)
-                if model.busy { ProgressView().controlSize(.small).padding(.leading, 6) }
-                Spacer()
-                if model.accounts.count > 1 {
-                    Picker("", selection: $model.accountId) {
-                        ForEach(model.accounts, id: \.id) { a in
-                            Text(a.label).lineLimit(1).tag(a.id)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(minWidth: 150, maxWidth: 320)
-                    .help("Konto, von dem gesendet wird")
-                }
+                .padding(.leading, 4)
             }
-            .padding(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20))
+            .padding(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 16))
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if let error = model.error {
@@ -295,31 +292,39 @@ struct ComposeView: View {
                 .padding(.horizontal, 20).padding(.bottom, 8)
             }
 
-            // Empfänger und Betreff
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
-                GridRow {
-                    label("An", p)
+            // Von, An, Betreff: flache Zeilen mit feinen Linien (wie die Vorlage).
+            VStack(spacing: 0) {
+                row("Von", p) {
+                    if model.accounts.count > 1 {
+                        Picker("", selection: $model.accountId) {
+                            ForEach(model.accounts, id: \.id) { a in Text(a.label).lineLimit(1).tag(a.id) }
+                        }
+                        .labelsHidden().pickerStyle(.menu).fixedSize()
+                        .help("Konto, von dem gesendet wird")
+                    } else {
+                        Text(model.accounts.first?.label ?? "").font(Fonts.ui(13.5)).foregroundColor(p.textPrimary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                row("An", p) {
                     recipientField($model.to, field: .to, key: "to", placeholder: "Name oder Adresse", p)
                     if !model.showCopies {
-                        LinkButton(title: "Kopie, Blindkopie", palette: p) { withAnimation(Motion.soft) { model.showCopies = true } }
+                        Button { withAnimation(Motion.soft) { model.showCopies = true } } label: {
+                            Text("Cc/Bcc").font(Fonts.ui(13)).foregroundColor(p.textTertiary)
+                        }
+                        .buttonStyle(.plain).help("Kopie und Blindkopie")
                     }
                 }
                 if model.showCopies {
-                    GridRow {
-                        label("Kopie", p)
-                        recipientField($model.cc, field: .cc, key: "cc", placeholder: "", p).gridCellColumns(2)
-                    }
-                    GridRow {
-                        label("Blindkopie", p)
-                        recipientField($model.bcc, field: .bcc, key: "bcc", placeholder: "", p).gridCellColumns(2)
-                    }
+                    row("Cc", p) { recipientField($model.cc, field: .cc, key: "cc", placeholder: "", p) }
+                        .transition(.opacity)
+                    row("Bcc", p) { recipientField($model.bcc, field: .bcc, key: "bcc", placeholder: "", p) }
+                        .transition(.opacity)
                 }
-                GridRow {
-                    label("Betreff", p)
-                    field($model.subject, placeholder: "", p).focused($focus, equals: .subject).gridCellColumns(2)
+                row("Betreff", p) {
+                    field($model.subject, placeholder: "", p).focused($focus, equals: .subject)
                 }
             }
-            .padding(EdgeInsets(top: 0, leading: 20, bottom: 10, trailing: 20))
 
             if !model.suggestions.isEmpty {
                 // Bis zu 20 Vorschläge: sieben sind sofort zu sehen, der Rest per Scrollen.
@@ -337,12 +342,9 @@ struct ComposeView: View {
                 }
                 .frame(height: min(CGFloat(model.suggestions.count), 7) * 26)
                 .background(RoundedRectangle(cornerRadius: 8).fill(p.surface))
-                .padding(.leading, 104).padding(.trailing, 20).padding(.bottom, 8)
+                .padding(.leading, 92).padding(.trailing, 20).padding(.vertical, 6)
             }
 
-            Rectangle().fill(p.separator).frame(height: 1)
-            FormatBar(controller: model.rich, palette: p)
-            Rectangle().fill(p.separator).frame(height: 1)
 
             // Text, Anhänge und der bisherige Verlauf
             ScrollView {
@@ -405,6 +407,16 @@ struct ComposeView: View {
                 }
                 .padding(EdgeInsets(top: 14, leading: 20, bottom: 24, trailing: 20))
             }
+            // Diktat (Kai, 13.12.2026): statt des System-Fensters eine dezente Leiste „Big Thought hört zu …“.
+            if model.listening {
+                ListeningBar(model: model, palette: p)
+                    .padding(.horizontal, 14).padding(.bottom, 8)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            Rectangle().fill(p.separator).frame(height: 1)
+            FormatBar(controller: model.rich, palette: p, sparkOn: model.listening) {
+                withAnimation(Motion.soft) { model.listening.toggle() }
+            }
         }
         .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(p.background)
@@ -428,25 +440,6 @@ struct ComposeView: View {
         .onChange(of: model.subject) { _ in model.window?.title = model.title + " · Mail42" }
     }
 
-    private func tools(_ p: Palette) -> some View {
-        HStack(spacing: 8) {
-                Button { model.attach() } label: {
-                    Label("Anhängen", systemImage: "paperclip").font(Fonts.ui(13))
-                }
-                .buttonStyle(SoftButtonStyle(palette: p))
-                .help("Datei anhängen. Dateien lassen sich auch ins Fenster ziehen.")
-                SnippetMenu(model: model)
-                DictateButton(model: model, palette: p)
-                Button { Task { await model.saveDraft() } } label: {
-                    Label(model.saveLabel, systemImage: "square.and.arrow.down").font(Fonts.ui(13))
-                }
-                .buttonStyle(SoftButtonStyle(palette: p))
-                .keyboardShortcut("s", modifiers: .command)
-                .help("Als Entwurf sichern (⌘S). Der Entwurf liegt dann im Ordner „Entwürfe“.")
-        }
-        .fixedSize()
-    }
-
     private func label(_ text: String, _ p: Palette) -> some View {
         Text(text).font(Fonts.ui(13)).foregroundColor(p.textSecondary).frame(width: 72, alignment: .leading)
     }
@@ -456,9 +449,19 @@ struct ComposeView: View {
             .textFieldStyle(.plain)
             .font(Fonts.ui(13.5))
             .foregroundColor(p.textPrimary)
-            .padding(.horizontal, 10).frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: 6).fill(p.surface))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.separator))
+            .frame(height: 30)
+    }
+
+    /// Eine flache Zeile im Kopf: leises Etikett links, Inhalt rechts, feine Linie darunter.
+    private func row<Content: View>(_ title: String, _ p: Palette, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text(title).font(Fonts.ui(13.5)).foregroundColor(p.textTertiary).frame(width: 64, alignment: .leading)
+                content()
+            }
+            .padding(.horizontal, 20).padding(.vertical, 6)
+            Rectangle().fill(p.separator).frame(height: 1)
+        }
     }
 
     /// Empfänger als ruhige Namens-Chips (Kai, 13.12.2026: „die komplette Adresse ausblenden, der Name reicht“).
@@ -493,11 +496,9 @@ struct ComposeView: View {
                     else if parts.tail.contains("@") { text.wrappedValue += ", " }
                 }
         }
-        .padding(.horizontal, 6).padding(.vertical, 3)
+        .padding(.vertical, 3)
         .frame(minHeight: 30)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6).fill(p.surface))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(p.separator))
         .contentShape(Rectangle())
         .onTapGesture { focus = f }
         .onChange(of: text.wrappedValue) { value in model.suggest(key, text: value) }
@@ -691,52 +692,107 @@ struct LaterMenu: View {
     }
 }
 
-/// Diktieren: ein Feld, in das die Diktierfunktion des Mac schreibt; „Übernehmen“ lässt Big Thought
-/// daraus eine saubere Mail machen (wie auf Android). Gesendet wird nur auf Knopfdruck.
-private struct DictateButton: View {
+/// Diktieren: dezente Leiste über der Formatleiste. Die Diktierfunktion des Mac schreibt hinein, „Fertig“ lässt
+/// Big Thought daraus eine saubere Mail machen (wie auf Android). Gesendet wird nur auf Knopfdruck.
+private struct ListeningBar: View {
     @ObservedObject var model: ComposeModel
     let palette: Palette
-    @State private var open = false
     @State private var spoken = ""
     @FocusState private var focused: Bool
 
     var body: some View {
         let p = palette
-        Button { open = true } label: {
-            Label("Diktieren", systemImage: "mic").font(Fonts.ui(13))
-        }
-        .buttonStyle(SoftButtonStyle(palette: p))
-        .help("Mail sprechen, Big Thought macht daraus eine saubere Mail")
-        .popover(isPresented: $open, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Sprich deine Mail").font(Fonts.ui(14, .semibold))
-                Text("Die Diktierfunktion des Mac schreibt mit. Big Thought macht daraus eine saubere Mail mit Anrede und Gruß.")
-                    .font(Fonts.ui(12)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
-                TextEditor(text: $spoken).font(Fonts.ui(13)).focused($focused)
-                    .frame(height: 120)
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.3)))
-                HStack {
-                    Button("Neu zuhören") { listen() }
-                    Spacer()
-                    Button("Abbrechen") { open = false; spoken = "" }
-                    Button("Übernehmen") {
-                        let text = spoken.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !text.isEmpty else { return }
-                        Task { if await model.polishDictation(text) { open = false; spoken = "" } }
+        HStack(alignment: .center, spacing: 12) {
+            OrangeOrb(moving: true).frame(width: 18, height: 18)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(model.busy ? "Big Thought schreibt …" : "Big Thought hört zu …").font(Fonts.ui(13.5)).foregroundColor(p.textPrimary)
+                ZStack(alignment: .topLeading) {
+                    if spoken.isEmpty {
+                        Text("Sprich einfach. Klick auf „Fertig“, dann macht er die Mail sauber.")
+                            .font(Fonts.ui(12.5)).foregroundColor(Color(hex: "#B5652A"))
                     }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(model.busy || spoken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    TextField("", text: $spoken, axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .font(Fonts.ui(12.5)).foregroundColor(p.textSecondary)
+                        .lineLimit(1...4)
+                        .focused($focused)
                 }
             }
-            .padding(16).frame(width: 380)
-            .onAppear { listen() }
+            Spacer(minLength: 8)
+            Button("Abbrechen") { withAnimation(Motion.soft) { model.listening = false } }
+                .buttonStyle(.plain).font(Fonts.ui(12.5)).foregroundColor(p.textTertiary)
+            Button {
+                let text = spoken.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !text.isEmpty else { withAnimation(Motion.soft) { model.listening = false }; return }
+                Task {
+                    if await model.polishDictation(text) {
+                        spoken = ""
+                        withAnimation(Motion.soft) { model.listening = false }
+                    }
+                }
+            } label: {
+                Text("Fertig").font(Fonts.ui(13.5, .semibold)).foregroundColor(Color(hex: "#C2410C"))
+            }
+            .buttonStyle(.plain)
+            .disabled(model.busy)
+            .keyboardShortcut(.defaultAction)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(hex: "#FF7A1A", alpha: p.dark ? 0.14 : 0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color(hex: "#FF7A1A", alpha: 0.28)))
+        .onAppear {
+            focused = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil)
+            }
+        }
+    }
+}
+
+/// „···“ im Kopf: Später senden, Textbausteine, Entwurf sichern.
+private struct ComposeMoreMenu: View {
+    @ObservedObject var model: ComposeModel
+    let palette: Palette
+    @ObservedObject var app = AppModel.shared
+    @State private var later: [LaterOption] = []
+    @State private var snippets: [TextSnippet] = []
+
+    var body: some View {
+        Menu {
+            Menu("Später senden") {
+                ForEach(later, id: \.at) { o in
+                    Button(o.label) { Task { await model.send(laterAt: o.at) } }
+                }
+            }
+            Menu("Textbaustein") {
+                ForEach(snippets, id: \.id) { s in
+                    Button(s.title) { Task { await insert(s.id) } }
+                }
+                if !snippets.isEmpty { Divider() }
+                Button("Textbausteine bearbeiten …") { SnippetsWindow.show() }
+            }
+            Divider()
+            Button(model.saveLabel) { Task { await model.saveDraft() } }
+                .keyboardShortcut("s", modifiers: .command)
+        } label: {
+            Image(systemName: "ellipsis").font(.system(size: 15, weight: .medium)).foregroundColor(palette.textSecondary)
+                .frame(width: 34, height: 34)
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help("Später senden, Textbausteine, Entwurf sichern")
+        .task(id: app.snippetsVersion) { snippets = AppCore.engine.snippets() }
+        .task {
+            while !Task.isCancelled {
+                later = AppCore.engine.sendLaterOptions()
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+            }
         }
     }
 
-    private func listen() {
-        focused = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-            NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil)
+    private func insert(_ id: String) async {
+        let to = model.to
+        if let text = await AppCore.quiet("Textbaustein", { try $0.snippetText(id: id, to: to) }) {
+            model.insertSnippet(text)
         }
     }
 }

@@ -404,6 +404,9 @@ struct FormatBar: View {
     @State private var linkAsk = false
     @State private var url = "https://"
     @State private var more = false
+    /// Diktat über den orangen Funken (Kai, 13.12.2026).
+    var sparkOn = false
+    var onSpark: (() -> Void)?
 
     var body: some View {
         let p = palette
@@ -443,14 +446,6 @@ struct FormatBar: View {
                     }
                     .padding(14).frame(width: 310)
                 }
-            Button { withAnimation(Motion.soft) { more.toggle() } } label: {
-                Text("Aa").font(Fonts.ui(12.5, .medium)).foregroundColor(more ? p.textPrimary : p.textTertiary)
-                    .frame(width: 30, height: 26)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(more ? p.textPrimary.opacity(0.08) : Color.clear))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(more ? "Weniger" : "Mehr: Schrift, Größe, Listen …")
             if more {
                 HStack(spacing: 2) {
                     divider(p)
@@ -474,9 +469,27 @@ struct FormatBar: View {
                 .transition(.opacity.combined(with: .move(edge: .leading)))
             }
             Spacer(minLength: 0)
+            if let onSpark {
+                Button(action: onSpark) {
+                    SparkMark(moving: false, working: sparkOn).frame(width: 18, height: 18)
+                        .frame(width: 30, height: 26)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(sparkOn ? Color(hex: "#FF7A1A", alpha: 0.12) : Color.clear))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Mail sprechen: Big Thought hört zu und macht daraus eine saubere Mail")
+            }
+            Button { withAnimation(Motion.soft) { more.toggle() } } label: {
+                Text("Aa").font(Fonts.ui(12.5, .medium)).foregroundColor(more ? p.textPrimary : p.textTertiary)
+                    .frame(width: 30, height: 26)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(more ? p.textPrimary.opacity(0.08) : Color.clear))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(more ? "Weniger" : "Mehr: Schrift, Größe, Listen …")
         }
         .padding(.horizontal, 16).padding(.vertical, 3)
-        .frame(height: 32)
+        .frame(height: 40)
         .clipped()
     }
 

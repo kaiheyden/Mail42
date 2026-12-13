@@ -845,6 +845,27 @@ final class MailListModel: ObservableObject {
     // ---------- Aktionen ----------
 
     /// Führt eine Aktion für alle ausgewählten Mails aus (oder nur für `only`).
+    /// Welcher Knopf der schwebenden Leiste gerade Mails „einsaugt“ (nur im Panik-Modus, sonst leer).
+    @Published var sucking = ""
+
+    /// Aktion aus der schwebenden Leiste. Im Panik-Modus werden die Zeilen in den Knopf gesaugt
+    /// (Papierkorb/Ordner geht kurz auf), im Seriös-Modus verschwinden sie nur weich.
+    func bulk(_ action: String, folder: String = "") {
+        let leaves = ["delete", "archive", "move"].contains(action)
+        let suck = leaves && AppModel.shared.playful && animationsEnabled
+        Task {
+            if suck {
+                sucking = action
+                try? await Task.sleep(nanoseconds: 40_000_000)
+            }
+            if action == "move" { await move(selectedRows, to: folder) } else { await run(action) }
+            if suck {
+                try? await Task.sleep(nanoseconds: 650_000_000)
+                sucking = ""
+            }
+        }
+    }
+
     func run(_ action: String, only: [MailRow]? = nil) async {
         let rows = only ?? selectedRows
         guard !rows.isEmpty else { return }
@@ -857,7 +878,7 @@ final class MailListModel: ObservableObject {
                 if rows.count == 1 { await app.compose(action, messageId: ids[0]) }
             case "delete":
                 // Panik-Modus: die Zeilen zerfallen erst in Pixelstaub, dann sind sie weg (wie auf Android).
-                if app.playful && animationsEnabled && ids.count <= 200 {
+                if app.playful && animationsEnabled && ids.count <= 200 && sucking.isEmpty {
                     dissolving = Set(ids)
                     try? await Task.sleep(nanoseconds: UInt64(RowDust.duration * 1_000_000_000))
                 }

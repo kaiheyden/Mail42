@@ -196,3 +196,17 @@ enum Motion {
     /// Wechsel zwischen Seiten (Mails, Einstellungen, Kalender …).
     static var page: Animation? { animationsEnabled ? .easeInOut(duration: 0.26) : nil }
 }
+
+/// Menüs fast schwarz wie der Kopfstreifen (Kai, 13.12.2026): dunkles Popover, stark gerundete Fläche.
+struct DarkMenu: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(hex: "#151517")))
+            .environment(\.colorScheme, .dark)
+            .preferredColorScheme(.dark)
+    }
+}
+
+extension View {
+    func darkMenu() -> some View { modifier(DarkMenu()) }
+}

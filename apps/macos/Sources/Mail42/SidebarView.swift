@@ -519,7 +519,7 @@ struct PlaceButton: View {
         .onHover { hover = $0 }
         .help("Konto oder Ordner wechseln (⌘O)")
         .popover(isPresented: $open, arrowEdge: .bottom) {
-            PlaceMenu { open = false }.environmentObject(app)
+            PlaceMenu { open = false }.environmentObject(app).darkMenu()
         }
         .onChange(of: app.openPlaces) { _ in open = true }
         .accessibilityLabel("Konto oder Ordner wechseln")

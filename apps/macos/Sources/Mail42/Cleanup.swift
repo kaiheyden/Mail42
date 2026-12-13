@@ -531,7 +531,7 @@ struct AiSparkButton: View {
         .buttonStyle(.plain)
         .help("Big Thought: KI-Funktionen")
         .popover(isPresented: $open, arrowEdge: .bottom) {
-            let p = app.modePalette
+            let p = Palette(app.darkTheme)
             VStack(alignment: .leading, spacing: 2) {
                 if app.aiReady {
                     row("Mail zusammenfassen", "text.alignleft", p) { app.askAi(reply: false) }
@@ -557,6 +557,7 @@ struct AiSparkButton: View {
             }
             .padding(8)
             .frame(minWidth: 240, alignment: .leading)
+            .darkMenu()
         }
     }
 

@@ -7,7 +7,20 @@
 
     <!-- Fenster zum Schreiben: neue Mail, Antwort oder Weiterleitung. Dateien lassen sich hineinziehen. -->
     <Grid x:Name="Root" AllowDrop="True" Background="{ThemeResource M42Background}" DragOver="Root_DragOver" Drop="Root_Drop">
+        <Grid.Resources>
+            <Style x:Key="FormatButton" TargetType="Button">
+                <Setter Property="Width" Value="34" />
+                <Setter Property="Height" Value="32" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="AllowFocusOnInteraction" Value="False" />
+                <Setter Property="Foreground" Value="{ThemeResource M42TextPrimary}" />
+            </Style>
+        </Grid.Resources>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -113,8 +126,50 @@
             <TextBox x:Name="Subject" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" TextChanged="Subject_TextChanged" />
         </Grid>
 
+        <!-- Formatierung wie in der Textverarbeitung (Kai 13.12.2026): Schrift, Größe, fett, kursiv, unterstrichen, Farbe, Liste, Link. -->
+        <ScrollViewer Grid.Row="4" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,1,0,0" HorizontalScrollBarVisibility="Auto"
+                      HorizontalScrollMode="Enabled" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
+            <StackPanel x:Name="FormatBar" Padding="16,6,16,6" Orientation="Horizontal" Spacing="4">
+                <ComboBox x:Name="FormatFont" Width="160" Height="32" MinHeight="32" AutomationProperties.AutomationId="FormatFont"
+                          AutomationProperties.Name="Schrift" SelectionChanged="FormatFont_SelectionChanged" ToolTipService.ToolTip="Schrift" />
+                <ComboBox x:Name="FormatSize" Width="112" Height="32" MinHeight="32" AutomationProperties.AutomationId="FormatSize"
+                          AutomationProperties.Name="Schriftgröße" SelectionChanged="FormatSize_SelectionChanged" ToolTipService.ToolTip="Schriftgröße" />
+                <Button x:Name="FormatBold" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="FormatBold" AutomationProperties.Name="Fett"
+                        Click="FormatBold_Click" ToolTipService.ToolTip="Fett (Strg+B)">
+                    <FontIcon FontSize="14" Glyph="&#xE8DD;" />
+                </Button>
+                <Button x:Name="FormatItalic" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="FormatItalic" AutomationProperties.Name="Kursiv"
+                        Click="FormatItalic_Click" ToolTipService.ToolTip="Kursiv (Strg+I)">
+                    <FontIcon FontSize="14" Glyph="&#xE8DB;" />
+                </Button>
+                <Button x:Name="FormatUnderline" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="FormatUnderline" AutomationProperties.Name="Unterstrichen"
+                        Click="FormatUnderline_Click" ToolTipService.ToolTip="Unterstrichen (Strg+U)">
+                    <FontIcon FontSize="14" Glyph="&#xE8DC;" />
+                </Button>
+                <Button x:Name="FormatColor" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="FormatColor" AutomationProperties.Name="Schriftfarbe"
+                        Click="FormatColor_Click" ToolTipService.ToolTip="Schriftfarbe">
+                    <Grid>
+                        <FontIcon FontSize="14" Glyph="&#xE8D3;" />
+                        <Rectangle x:Name="FormatColorBar" Height="3" Margin="1,0,1,-6" VerticalAlignment="Bottom" Fill="#C62828" RadiusX="1" RadiusY="1" />
+                    </Grid>
+                </Button>
+                <Button x:Name="FormatList" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="FormatList" AutomationProperties.Name="Aufzählung"
+                        Click="FormatList_Click" ToolTipService.ToolTip="Aufzählung">
+                    <FontIcon FontSize="14" Glyph="&#xE8FD;" />
+                </Button>
+                <Button x:Name="FormatLink" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="FormatLink" AutomationProperties.Name="Link einfügen"
+                        Click="FormatLink_Click" ToolTipService.ToolTip="Link einfügen (Strg+K)">
+                    <FontIcon FontSize="14" Glyph="&#xE71B;" />
+                </Button>
+                <Button x:Name="FormatClear" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="FormatClear" AutomationProperties.Name="Formatierung entfernen"
+                        Click="FormatClear_Click" ToolTipService.ToolTip="Formatierung entfernen">
+                    <FontIcon FontSize="14" Glyph="&#xE894;" />
+                </Button>
+            </StackPanel>
+        </ScrollViewer>
+
         <!-- Text, Anhänge und der bisherige Verlauf -->
-        <ScrollViewer Grid.Row="4" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,1,0,0" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer Grid.Row="5" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,1,0,0" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Padding="20,14,20,24" Spacing="14">
                 <ItemsControl x:Name="Attachments" Visibility="Collapsed">
                     <ItemsControl.ItemTemplate>
@@ -141,14 +196,15 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <TextBox x:Name="Body" MinHeight="220" Padding="0" AcceptsReturn="True" Background="Transparent" BorderThickness="0"
-                         FontSize="14.5" IsSpellCheckEnabled="True" PlaceholderText="Schreib deine Nachricht …" PreviewKeyDown="Body_PreviewKeyDown" TextWrapping="Wrap">
-                    <TextBox.Resources>
+                <RichEditBox x:Name="Body" MinHeight="220" Padding="0" Background="Transparent" BorderThickness="0" AutomationProperties.AutomationId="Body"
+                             FontSize="14.5" IsSpellCheckEnabled="True" PlaceholderText="Schreib deine Nachricht …" PreviewKeyDown="Body_PreviewKeyDown"
+                             TextWrapping="Wrap">
+                    <RichEditBox.Resources>
                         <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
                         <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
                         <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
-                    </TextBox.Resources>
-                </TextBox>
+                    </RichEditBox.Resources>
+                </RichEditBox>
 
                 <!-- Der Verlauf wird beim Senden vollständig und im Original angehängt. Hier nur zur Ansicht. -->
                 <Border x:Name="History" Padding="14,12,14,12" BorderBrush="{ThemeResource M42Separator}" BorderThickness="1" CornerRadius="10"

@@ -84,7 +84,9 @@ public sealed partial class MainWindow : Window
         {
             if (Nav.SettingsItem is NavigationViewItem settings)
             {
-                settings.Content = "Einstellungen";
+                // Kai 13.12.2026: nur das Zahnrad, kein Wort (wie Android); der Name bleibt für Bildschirmleser.
+                settings.Content = string.Empty;
+                ToolTipService.SetToolTip(settings, "Einstellungen");
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(settings, "Einstellungen");
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(settings, "Nav_settings");
             }

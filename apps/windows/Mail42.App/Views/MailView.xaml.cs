@@ -236,6 +236,24 @@ public sealed partial class MailView : UserControl
         && row.categories.Select(c => c.name).SequenceEqual(item.Row.categories.Select(c => c.name))
         && row.workState == item.Row.workState && row.handler == item.Row.handler && row.handledByMe == item.Row.handledByMe;
 
+    /// <summary>Reiter „Fokus“ zeigen (UiState tab_focus, wie Android).</summary>
+    public static bool FocusTabOn { get; set; } = Read("tab_focus");
+
+    /// <summary>Reiter „Sonstige“ zeigen (UiState tab_other).</summary>
+    public static bool OtherTabOn { get; set; } = Read("tab_other");
+
+    private static bool Read(string key)
+    {
+        try
+        {
+            return AppCore.Engine.UiState(key) != "0";
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
     /// <summary>Liste nach dem gewählten Filter (Alle, Ungelesen, Wichtig) und in Gruppen anzeigen.</summary>
     private void ShowItems(ICollection<long> keep)
     {
@@ -252,8 +270,14 @@ public sealed partial class MailView : UserControl
             if (_filter == "all") _filter = "everything";
             _everythingPaused = false;
         }
+        // Kai 13.12.2026: Fokus und Sonstige lassen sich im Filter-Editor ausblenden, nur „Alle“ bleibt immer.
+        var focusOn = FocusTabOn;
+        var otherOn = OtherTabOn;
+        if (other > 0 && !focusOn && _filter == "all") _filter = "everything";
+        if (other > 0 && !otherOn && _filter == "other") _filter = "everything";
         ChipEverything.Visibility = Ui.Visible(other > 0);
-        ChipOther.Visibility = Ui.Visible(other > 0);
+        ChipAll.Visibility = Ui.Visible(other == 0 || focusOn);
+        ChipOther.Visibility = Ui.Visible(other > 0 && otherOn);
         ChipOther.Content = other > 0 ? $"Sonstige {other}" : "Sonstige";
         ChipAll.Content = other > 0 ? "Fokus" : "Alle";
         UpdateChips();

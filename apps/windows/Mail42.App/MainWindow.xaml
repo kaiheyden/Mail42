@@ -191,10 +191,10 @@
             </NavigationView.PaneHeader>
             <NavigationView.PaneFooter>
                 <StackPanel x:Name="PaneFooterPanel" Margin="16,8,16,8">
-                    <HyperlinkButton Padding="0" Click="AddAccount_Click">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <FontIcon FontSize="13" Glyph="&#xE710;" />
-                            <TextBlock Text="Konto hinzufügen" />
+                    <HyperlinkButton Padding="0,4,0,4" Click="AddAccount_Click" AutomationProperties.AutomationId="SidebarAddAccount">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <FontIcon FontSize="15" Glyph="&#xE710;" />
+                            <TextBlock FontSize="15" FontWeight="SemiBold" Text="Konto hinzufügen" />
                         </StackPanel>
                     </HyperlinkButton>
                 </StackPanel>

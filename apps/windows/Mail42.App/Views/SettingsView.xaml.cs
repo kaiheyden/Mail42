@@ -807,7 +807,10 @@ public sealed partial class SettingsView : UserControl
         foreach (var (title, _, arrow, body) in _sectionParts)
         {
             var open = all || title == _openSection;
+            // Weich aufklappen (Kai 13.12.2026: weiche Übergänge überall).
+            var opening = open && body.Visibility != Visibility.Visible;
             body.Visibility = Ui.Visible(open);
+            if (opening) Ui.FadeIn(body, 200);
             arrow.Glyph = open ? "\uE70E" : "\uE70D";
             arrow.Visibility = Ui.Visible(!all);
         }

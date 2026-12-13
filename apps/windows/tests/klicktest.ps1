@@ -258,6 +258,14 @@ function Click-Undo($point) {
     Click-Screen $point[0] $point[1]
 }
 
+# Text im Schreibfeld (ein RichEditBox: Wert oder Textmuster, je nachdem, was die Automatisierung anbietet).
+function Body-Value($field) {
+    $value = $null
+    try { $value = $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } catch { }
+    if (-not $value) { try { $value = $field.GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(20000) } catch { } }
+    return "$value"
+}
+
 function Compose-Windows {
     $found = @()
     foreach ($window in (Get-AppWindows)) {
@@ -417,6 +425,33 @@ try {
             if ($value -eq $subject -and $subject -notmatch "^(?i)(re|aw|wg|fwd?):") { throw "Der Betreff hat keinen Vorsatz wie AW: oder WG: bekommen" }
             Close-Compose
             if ((Compose-Windows).Count -gt 0) { throw "Das Schreibfenster lässt sich nicht schließen" }
+        }
+    }
+
+    Test "Schreiben mit Formatierung: Leiste und Link einfügen" {
+        Open-Row (Get-Rows)[0] | Out-Null
+        Click (Need (Find-One (ById "ActionReply") $script:Main) "Knopf 'Antworten' fehlt")
+        $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 }) "Das Schreibfenster ist nicht aufgegangen"
+        try {
+            foreach ($id in @("FormatFont", "FormatSize", "FormatBold", "FormatItalic", "FormatUnderline", "FormatColor", "FormatList", "FormatLink")) {
+                Need (Find-One (ById $id) $window) "In der Formatierungsleiste fehlt '$id'" | Out-Null
+            }
+            Click (Find-One (ById "FormatBold") $window)
+            Click (Find-One (ById "FormatLink") $window)
+            $text = Need (Wait-For { Find-One (ById "LinkText") } 8) "'Link einfügen' fragt nicht nach Text und Adresse"
+            $text.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("Unsere Preisliste")
+            (Need (Find-One (ById "LinkUrl")) "Im Dialog fehlt die Adresse").GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("example.com/preise")
+            Start-Sleep -Milliseconds 300
+            Save-Shot "schreiben-link.png"
+            Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Einfügen"))) "Im Dialog fehlt 'Einfügen'")
+            Need (Wait-For { $f = Find-One (ById "Body") $window; if ($f -and (Body-Value $f) -like "*Unsere Preisliste*") { $true } } 8) "Der Link steht nicht im Text" | Out-Null
+            Start-Sleep -Milliseconds 400
+            Save-Shot "schreiben-formatierung.png"
+        }
+        finally {
+            $cancel = Find-One (Both (ByType $Type::Button) (ByName "Abbrechen"))
+            if ($cancel -and (Find-One (ById "LinkUrl"))) { Click $cancel }
+            Close-Compose
         }
     }
 
@@ -1907,8 +1942,8 @@ try {
             Need (Wait-For { $t = Find-One (ById "AiText") $script:Main; if ($t -and (Name-Of $t) -like "Guten Tag*") { $t } } 15) "Der Antwortvorschlag erscheint nicht" | Out-Null
             Click (Need (Find-One (Both (ByType $Type::Button) (ByName "In Antwort übernehmen")) $script:Main) "Im KI-Fenster fehlt 'In Antwort übernehmen'")
             $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 } 10) "Mit dem Vorschlag geht kein Schreibfenster auf"
-            $body = Need (Wait-For { Find-One (Both (ById "Body") (ByType $Type::Edit)) $window } 20) "Im Schreibfenster fehlt das Textfeld"
-            $written = $body.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+            $body = Need (Wait-For { Find-One (ById "Body") $window } 20) "Im Schreibfenster fehlt das Textfeld"
+            $written = Body-Value $body
             if ($written -notlike "Guten Tag*") { throw "Der Vorschlag steht nicht im Schreibfenster: '$($written.Substring(0, [Math]::Min(60, $written.Length)))'" }
             Start-Sleep -Milliseconds 300
             Save-Shot "ki-antwort.png"
@@ -1929,7 +1964,7 @@ try {
                 $value = $null
                 foreach ($one in (Compose-Windows)) {
                     $field = Find-One (ById "Body") $one
-                    if ($field) { try { $value = $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } catch { } }
+                    if ($field) { $value = Body-Value $field }
                 }
                 if ($value -like "Hallo,*das passt so*") { $value }
             } 20
@@ -1948,6 +1983,8 @@ try {
         Open-Nav "all-inboxes"
         Click (Need (Wait-For { Find-One (ById "ChipEdit") $script:Main } 10) "Über der Liste fehlt das Plus für eigene Filter")
         $name = Need (Wait-For { Find-One (ById "ChipNewName") } 8) "Der Dialog 'Filter oben' ist nicht aufgegangen"
+        Need (Find-One (ById "ChipFocusTab")) "Im Dialog 'Filter oben' fehlt der Schalter für 'Fokus'" | Out-Null
+        Need (Find-One (ById "ChipOtherTab")) "Im Dialog 'Filter oben' fehlt der Schalter für 'Sonstige'" | Out-Null
         Set-Value $name "Testfilter"
         Set-Value (Need (Find-One (ById "ChipNewKeywords")) "Im Dialog fehlt das Feld für Stichwörter") "Rechnung"
         Click (Need (Find-One (ById "ChipNewAdd")) "Im Dialog fehlt 'Filter anlegen'")

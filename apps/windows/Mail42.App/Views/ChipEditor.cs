@@ -35,9 +35,42 @@ public static class ChipEditor
             }
         }
 
+        // Fokus und Sonstige: nur zeigen oder ausblenden, sie stehen immer direkt nach „Alle“ (Kai 13.12.2026).
+        UIElement TabRow(string title, string hint, string id, bool on, Action<bool> set)
+        {
+            var line = new Grid { ColumnSpacing = 8, MinHeight = 44 };
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock { Text = title, FontSize = 14, Foreground = Ui.Brush(colors.textPrimary) });
+            text.Children.Add(new TextBlock { Text = hint, FontSize = 12, Foreground = Ui.Brush(colors.textSecondary) });
+            line.Children.Add(text);
+            var toggle = new ToggleSwitch { IsOn = on, OnContent = string.Empty, OffContent = string.Empty, MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetAutomationId(toggle, id);
+            AutomationProperties.SetName(toggle, "Reiter „" + title + "“ zeigen");
+            toggle.Toggled += (_, _) =>
+            {
+                set(toggle.IsOn);
+                changed = true;
+            };
+            Grid.SetColumn(toggle, 1);
+            line.Children.Add(toggle);
+            return line;
+        }
+
         void Fill()
         {
             rows.Children.Clear();
+            rows.Children.Add(TabRow("Fokus", "Wichtiges ohne Werbung", "ChipFocusTab", MailView.FocusTabOn, on =>
+            {
+                MailView.FocusTabOn = on;
+                AppCore.Engine.SetUiState("tab_focus", on ? "1" : "0");
+            }));
+            rows.Children.Add(TabRow("Sonstige", "Newsletter und Werbung", "ChipOtherTab", MailView.OtherTabOn, on =>
+            {
+                MailView.OtherTabOn = on;
+                AppCore.Engine.SetUiState("tab_other", on ? "1" : "0");
+            }));
             for (var i = 0; i < chips.Count; i++)
             {
                 var index = i;

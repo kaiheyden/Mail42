@@ -11193,6 +11193,10 @@ class FfiConverterTypeDavConnection: FfiConverterRustBuffer<DavConnection> {
 /// <param name="draft_id">
 /// Nachricht im Ordner „Entwürfe“, als die dieser Entwurf gespeichert ist (0 = noch nicht gespeichert).
 /// </param>
+/// <param name="body_html">
+/// Der eigene Text mit Formatierung (Schrift, fett, Links …) als HTML aus dem Editor; leer = nur `body`.
+/// `body` bleibt immer der reine Text davon (Kai 13.12.2026).
+/// </param>
 public record Draft (
     /// <summary>
     /// Konto, von dem gesendet wird.
@@ -11227,7 +11231,12 @@ public record Draft (
     /// <summary>
     /// Nachricht im Ordner „Entwürfe“, als die dieser Entwurf gespeichert ist (0 = noch nicht gespeichert).
     /// </summary>
-    long @draftId
+    long @draftId, 
+    /// <summary>
+    /// Der eigene Text mit Formatierung (Schrift, fett, Links …) als HTML aus dem Editor; leer = nur `body`.
+    /// `body` bleibt immer der reine Text davon (Kai 13.12.2026).
+    /// </summary>
+    string @bodyHtml = ""
 ) {
 }
 
@@ -11247,7 +11256,8 @@ class FfiConverterTypeDraft: FfiConverterRustBuffer<Draft> {
             @attachments: FfiConverterSequenceTypeDraftAttachment.INSTANCE.Read(stream),
             @historyLabel: FfiConverterString.INSTANCE.Read(stream),
             @historyText: FfiConverterString.INSTANCE.Read(stream),
-            @draftId: FfiConverterInt64.INSTANCE.Read(stream)
+            @draftId: FfiConverterInt64.INSTANCE.Read(stream),
+            @bodyHtml: FfiConverterString.INSTANCE.Read(stream)
         );
     }
 
@@ -11264,7 +11274,8 @@ class FfiConverterTypeDraft: FfiConverterRustBuffer<Draft> {
             + FfiConverterSequenceTypeDraftAttachment.INSTANCE.AllocationSize(value.@attachments)
             + FfiConverterString.INSTANCE.AllocationSize(value.@historyLabel)
             + FfiConverterString.INSTANCE.AllocationSize(value.@historyText)
-            + FfiConverterInt64.INSTANCE.AllocationSize(value.@draftId);
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@draftId)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@bodyHtml);
     }
 
     public override void Write(Draft value, BigEndianStream stream) {
@@ -11280,6 +11291,7 @@ class FfiConverterTypeDraft: FfiConverterRustBuffer<Draft> {
             FfiConverterString.INSTANCE.Write(value.@historyLabel, stream);
             FfiConverterString.INSTANCE.Write(value.@historyText, stream);
             FfiConverterInt64.INSTANCE.Write(value.@draftId, stream);
+            FfiConverterString.INSTANCE.Write(value.@bodyHtml, stream);
     }
 }
 

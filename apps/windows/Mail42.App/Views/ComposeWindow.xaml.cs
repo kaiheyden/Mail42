@@ -58,7 +58,7 @@ public sealed partial class ComposeWindow : Window
             else
             {
                 Body.Focus(FocusState.Programmatic);
-                Body.SelectionStart = 0;
+                Body.Document.Selection.SetRange(0, 0);
             }
         };
         try
@@ -86,7 +86,9 @@ public sealed partial class ComposeWindow : Window
         Bcc.Text = draft.bcc;
         if (draft.cc.Length + draft.bcc.Length > 0) ShowCopyFields();
         Subject.Text = draft.subject;
-        Body.Text = draft.body;
+        SetupFormatBar();
+        if (draft.bodyHtml.Trim().Length > 0) LoadBodyHtml(draft.bodyHtml, draft.body);
+        else SetBodyText(draft.body);
         foreach (var a in draft.attachments) _attachments.Add(a);
         Attachments.ItemsSource = _attachments;
         _attachments.CollectionChanged += (_, _) => Attachments.Visibility = Ui.Visible(_attachments.Count > 0);
@@ -144,6 +146,7 @@ public sealed partial class ComposeWindow : Window
     {
         CcLabel.Visibility = Cc.Visibility = BccLabel.Visibility = Bcc.Visibility = Visibility.Visible;
         MoreButton.Visibility = Visibility.Collapsed;
+        foreach (var part in new UIElement[] { CcLabel, Cc, BccLabel, Bcc }) Ui.FadeIn(part, 200);
     }
 
     private void More_Click(object sender, RoutedEventArgs e)
@@ -322,17 +325,14 @@ public sealed partial class ComposeWindow : Window
         try
         {
             var to = To.Text;
-            var text = (await AppCore.Run(en => en.SnippetText(id, to))).Replace("\n", "\r");
-            var at = Math.Clamp(Body.SelectionStart, 0, Body.Text.Length);
-            var length = Math.Clamp(Body.SelectionLength, 0, Body.Text.Length - at);
+            var text = await AppCore.Run(en => en.SnippetText(id, to));
+            var all = BodyText;
+            var end = Math.Clamp(Body.Document.Selection.EndPosition, 0, all.Length);
             // Steht direkt dahinter schon Text (etwa die Signatur), kommt eine Leerzeile dazwischen.
-            var rest = Body.Text[(at + length)..];
-            if (rest.Length > 0 && !rest.StartsWith('\r') && !rest.StartsWith('\n')) text += "\r\r";
-            else if (rest.Length > 0 && !rest.StartsWith("\r\r")) text += "\r";
-            Body.Focus(FocusState.Programmatic);
-            Body.Select(at, length);
-            Body.SelectedText = text; // wie getippt: Strg+Z nimmt den Baustein wieder heraus
-            Body.Select(at + text.Length, 0);
+            var rest = all[end..];
+            if (rest.Length > 0 && !rest.StartsWith('\n')) text += "\n\n";
+            else if (rest.Length > 0 && !rest.StartsWith("\n\n")) text += "\n";
+            InsertAtCursor(text); // wie getippt: Strg+Z nimmt den Baustein wieder heraus
         }
         catch (Exception ex)
         {
@@ -348,14 +348,14 @@ public sealed partial class ComposeWindow : Window
         cc = Cc.Text,
         bcc = Bcc.Text,
         subject = Subject.Text,
-        // Das Textfeld trennt Zeilen mit einem Wagenrücklauf.
-        body = Body.Text.Replace("\r\n", "\n").Replace('\r', '\n'),
+        body = BodyText,
+        bodyHtml = BodyHtml(),
         attachments = _attachments.ToList(),
     };
 
     /// <summary>Zum Erkennen, ob etwas geschrieben wurde.</summary>
     private string Fingerprint() =>
-        string.Join("\u0001", To.Text, Cc.Text, Bcc.Text, Subject.Text, Body.Text, string.Join("|", _attachments.Select(a => a.name + a.path)));
+        string.Join("\u0001", To.Text, Cc.Text, Bcc.Text, Subject.Text, BodyText, string.Join("|", _attachments.Select(a => a.name + a.path)));
 
     private void ShowError(string text)
     {
@@ -566,11 +566,7 @@ public sealed partial class ComposeWindow : Window
                 text = spoken;
             }
             if (text.Trim().Length == 0) text = spoken;
-            var at = Math.Clamp(Body.SelectionStart, 0, Body.Text.Length);
-            Body.Select(at, Math.Clamp(Body.SelectionLength, 0, Body.Text.Length - at));
-            Body.SelectedText = text.Trim() + "\n";
-            Body.Select(at + text.Trim().Length + 1, 0);
-            Body.Focus(FocusState.Programmatic);
+            InsertAtCursor(text.Trim() + "\n");
         }
         finally
         {

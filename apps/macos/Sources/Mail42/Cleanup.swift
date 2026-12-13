@@ -448,17 +448,9 @@ struct SparkMark: View {
                                                      center: c, startRadius: 0, endRadius: CGFloat(r)))
                 let dr = r0 * 0.13
                 if working {
-                    // Punkt kreist auf etwas engerer Bahn, dahinter drei blassere Punkte als Schweif.
-                    let orbit = r0 * 0.86
-                    let base = -Double.pi / 4 + t.truncatingRemainder(dividingBy: 1.4) / 1.4 * 2 * Double.pi
-                    for k in stride(from: 3, through: 0, by: -1) {
-                        let a = base - Double(k) * 0.32
-                        let px = cx + orbit * Foundation.cos(a), py = cy + orbit * Foundation.sin(a)
-                        let rr = dr * (1 - Double(k) * 0.18)
-                        let alpha = k == 0 ? 1.0 : 0.5 - Double(k) * 0.12
-                        ctx.fill(Path(ellipseIn: CGRect(x: px - rr, y: py - rr, width: rr * 2, height: rr * 2)),
-                                 with: .color(Color(hex: "#FF9A3C").opacity(alpha)))
-                    }
+                    // Kai, 13.12.2026: Der Punkt zieht einen Kometenschweif mit Nebel hinter sich her (wie Android).
+                    let head = -Double.pi / 4 + t.truncatingRemainder(dividingBy: 1.4) / 1.4 * 2 * Double.pi
+                    SparkMark.comet(ctx, cx: cx, cy: cy, r0: r0, head: head)
                 } else {
                     let dot = CGPoint(x: cx + r0 * 0.78, y: cy - r0 * 0.78)
                     ctx.fill(Path(ellipseIn: CGRect(x: Double(dot.x) - dr, y: Double(dot.y) - dr, width: dr * 2, height: dr * 2)),
@@ -467,6 +459,43 @@ struct SparkMark: View {
             }
         }
         .allowsHitTesting(false)
+    }
+}
+
+extension SparkMark {
+    /// Schweif: 18 weiche Nebelwolken über 150° hinter dem Kopf (größer, dunkler, blasser, leicht nach außen),
+    /// heller Kern aus 24 Punkten über 85°, Glühen um den Kopf, dann der Punkt selbst.
+    static func comet(_ ctx: GraphicsContext, cx: Double, cy: Double, r0: Double, head: Double) {
+        let reach = r0 * 0.78 * 1.4142 * 0.72
+        let wob = head * 3
+        let n = 18
+        for k in stride(from: n, through: 1, by: -1) {
+            let f = Double(k) / Double(n)
+            let b = head - f * 150 * Double.pi / 180
+            let d = reach * (1 + 0.12 * f) + r0 * 0.05 * f * Foundation.sin(wob + Double(k))
+            let px = cx + d * Foundation.cos(b), py = cy + d * Foundation.sin(b)
+            let rad = r0 * (0.12 + 0.36 * f)
+            let col = Color(red: (255 + (194 - 255) * f) / 255, green: (194 + (65 - 194) * f) / 255, blue: (122 + (12 - 122) * f) / 255)
+            let alpha = 0.06 + 0.46 * Foundation.pow(1 - f, 1.2)
+            ctx.fill(Path(ellipseIn: CGRect(x: px - rad, y: py - rad, width: rad * 2, height: rad * 2)),
+                     with: .radialGradient(Gradient(colors: [col.opacity(alpha), .clear]),
+                                           center: CGPoint(x: px, y: py), startRadius: 0, endRadius: CGFloat(rad)))
+        }
+        for k in stride(from: 24, through: 1, by: -1) {
+            let f = Double(k) / 24
+            let b = head - f * 85 * Double.pi / 180
+            let px = cx + reach * Foundation.cos(b), py = cy + reach * Foundation.sin(b)
+            let rr = r0 * 0.12 * (1 - 0.7 * f)
+            ctx.fill(Path(ellipseIn: CGRect(x: px - rr, y: py - rr, width: rr * 2, height: rr * 2)),
+                     with: .color(Color(hex: "#FFC27A").opacity(0.8 * (1 - f))))
+        }
+        let hx = cx + reach * Foundation.cos(head), hy = cy + reach * Foundation.sin(head)
+        let g = r0 * 0.34
+        ctx.fill(Path(ellipseIn: CGRect(x: hx - g, y: hy - g, width: g * 2, height: g * 2)),
+                 with: .radialGradient(Gradient(colors: [Color(hex: "#FFE7C2").opacity(0.75), Color(hex: "#FF9A3C").opacity(0.25), .clear]),
+                                       center: CGPoint(x: hx, y: hy), startRadius: 0, endRadius: CGFloat(g)))
+        let dr = r0 * 0.13
+        ctx.fill(Path(ellipseIn: CGRect(x: hx - dr, y: hy - dr, width: dr * 2, height: dr * 2)), with: .color(Color(hex: "#FF9A3C")))
     }
 }
 

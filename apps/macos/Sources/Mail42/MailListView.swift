@@ -805,6 +805,12 @@ struct MailRowView: View {
             Button("Antworten") { Task { await model.run("reply", only: rows) } }
             Button("Allen antworten") { Task { await model.run("reply-all", only: rows) } }
             Button("Weiterleiten") { Task { await model.run("forward", only: rows) } }
+            Button("Regel erstellen …") {
+                let id = rows[0].id
+                Task {
+                    if let r = await AppCore.quiet("Regel aus Mail", { try $0.mailRuleFromMessage(messageId: id) }) { app.sheet = .rule(r) }
+                }
+            }
             Divider()
         }
         Button(anyUnread ? "Als gelesen markieren" : "Als ungelesen markieren") { Task { await model.run("toggle-read", only: rows) } }

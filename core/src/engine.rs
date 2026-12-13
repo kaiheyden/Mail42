@@ -783,6 +783,8 @@ impl MailEngine {
     /// die anderen Konten werden trotzdem abgeglichen.
     pub fn sync_all(&self) -> SyncReport {
         let mut report = self.sync_accounts(imap_sync::sync_account);
+        // Regeln für neue Mails (Kai 13.12.2026).
+        self.apply_rules_to_new();
         // Alte Vorschauen mit Newsletter-Resten nach und nach neu bilden.
         let _ = self.store().refresh_previews(400);
         // Kalender und Adressbücher von Servern gleich mit abgleichen.
@@ -1114,7 +1116,9 @@ impl MailEngine {
     /// Der schnelle Abgleich beim Öffnen: nur die Posteingänge aller Konten, gleichzeitig. Die App
     /// zeigt das Ergebnis sofort und ruft danach leise [`Self::sync_all`] für den Rest auf.
     pub fn sync_inbox(&self) -> SyncReport {
-        self.sync_accounts(imap_sync::sync_inbox)
+        let report = self.sync_accounts(imap_sync::sync_inbox);
+        self.apply_rules_to_new();
+        report
     }
 
     // ---------- Seitenleiste und Listen ----------

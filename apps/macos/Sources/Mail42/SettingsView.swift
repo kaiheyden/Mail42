@@ -437,6 +437,11 @@ struct SettingsView: View {
                     CalendarSourcesSection()
                 }
 
+                // Kai, 13.12.2026 (alle Plattformen): Regeln für neue Mails.
+                section("Regeln", p) {
+                    RulesSection()
+                }
+
                 if pro {
                 section("Gemeinsame Postfächer", p) {
                     field("Dein Name im Team", p) {
@@ -450,24 +455,7 @@ struct SettingsView: View {
                 }
                 }
 
-                if pro {
-                section("Anmeldung über Microsoft und Google", p) {
-                    note("Nur nötig, wenn deine Firma eine eigene Google- oder Microsoft-Kennung vorgibt. Normalerweise leer lassen.", p)
-                    ForEach(oauth.indices, id: \.self) { i in
-                        field(oauth[i].provider == .microsoft ? "Microsoft: Anwendungs-ID (Client-ID)" : "Google: Client-ID", p) {
-                            TextField("noch nicht eingerichtet", text: oauthBinding(i, secret: false))
-                                .textFieldStyle(.roundedBorder).frame(width: 460)
-                        }
-                        if oauth[i].needsSecret {
-                            field("Google: Clientschlüssel", p) {
-                                TextField("", text: oauthBinding(i, secret: true))
-                                    .textFieldStyle(.roundedBorder).frame(width: 460)
-                            }
-                        }
-                        oauthSaveRow(i, p)
-                    }
-                }
-                }
+                // Keine Kennung für Google/Microsoft mehr von Hand (Kai, 13.12.2026): es gilt die eingebaute.
 
                 section("Updates", p) {
                     if pro {

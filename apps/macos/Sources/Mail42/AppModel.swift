@@ -37,6 +37,8 @@ enum Sheet: Identifiable {
     case ai(messageId: Int64, reply: Bool)
     /// „Mails mit KI aufräumen“. Zeitraum 0/0 = erst fragen.
     case cleanup(from: Int64, to: Int64)
+    /// Regel für neue Mails anlegen oder bearbeiten (id 0 = neu).
+    case rule(MailRule)
 
     var id: String {
         switch self {
@@ -52,6 +54,7 @@ enum Sheet: Identifiable {
         case let .outOfOffice(a): return "away\(a.id)"
         case let .ai(id, reply): return "ai\(id)-\(reply)"
         case let .cleanup(from, to): return "cleanup\(from)-\(to)"
+        case let .rule(r): return "rule\(r.id)"
         }
     }
 }
@@ -103,6 +106,8 @@ final class AppModel: ObservableObject {
     @Published var bigThought: BigThoughtModel?
     /// Big Thought oder das Aufräumen arbeitet gerade: der Funke zeigt einen kreisenden Punkt.
     @Published var aiWorking = false
+    /// Zählt hoch, wenn sich die Regeln geändert haben (Einstellungen laden neu).
+    @Published var rulesVersion = 0
     /// Standbild, das beim Öffnen von Big Thought in Pixel zerfällt.
     @Published var dissolve: PixelDissolveState?
 

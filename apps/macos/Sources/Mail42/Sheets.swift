@@ -34,6 +34,8 @@ struct SheetHost: View {
                 AiSheet(messageId: id, reply: reply)
             case let .cleanup(from, to):
                 CleanupSheet(from: from, to: to)
+            case let .rule(r):
+                RuleSheet(rule: r)
             }
         }
         .font(Fonts.ui(13))
@@ -300,7 +302,7 @@ private struct AddAccountSheet: View {
         }
         .onAppear {
             providers = AppCore.engine.oauthSetups()
-                .filter { !$0.clientId.trimmingCharacters(in: .whitespaces).isEmpty || $0.builtIn }
+                .filter { $0.builtIn }
                 .map(\.provider)
             if !app.testAccountEmail.isEmpty { email = app.testAccountEmail }
         }

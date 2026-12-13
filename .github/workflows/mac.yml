@@ -145,7 +145,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha="${{ github.event.pull_request.head.sha || github.sha }}"
-          title="Mail42 für Mac, Testversion 0.1.${{ github.run_number }}"
+          title="Mail42 für Mac, Testversion 0.9.${{ github.run_number }}"
           notes="Automatisch gebaute Testversion aus ${sha:0:7}. Beim ersten Öffnen: Rechtsklick auf Mail42 und „Öffnen“, oder unter Systemeinstellungen › Datenschutz & Sicherheit „Dennoch öffnen“."
           if gh release view testversion-mac --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release edit testversion-mac --repo "$GITHUB_REPOSITORY" --title "$title" --notes "$notes"

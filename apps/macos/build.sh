@@ -12,9 +12,9 @@ root="$PWD"
 mac="$root/apps/macos"
 dist="$mac/dist"
 
-# Wie unter Windows: 0.1.<Laufnummer des Baus>. Die Update-Prüfung vergleicht mit dieser Nummer.
+# 0.9.<Laufnummer des Baus> (Kai, 13.12.2026; 1.0 zum Start bei den Kollegen). Die Update-Prüfung vergleicht mit dieser Nummer.
 build="${GITHUB_RUN_NUMBER:-1}"
-version="${MAIL42_VERSION:-0.1.$build}"
+version="${MAIL42_VERSION:-0.9.$build}"
 
 echo "== Kern bauen"
 rustup target add aarch64-apple-darwin x86_64-apple-darwin >/dev/null

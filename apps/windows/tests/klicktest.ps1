@@ -454,7 +454,8 @@ try {
             Start-Sleep -Milliseconds 400
             Save-Shot "schreiben-formatierung.png"
             # Kai 13.12.2026: Schließen einer angefangenen Mail fragt 'Mail schließen?'; 'Weiter schreiben' lässt sie offen.
-            Close-Window $window
+            # Nach dem Link-Dialog ist der alte Verweis auf das Fenster veraltet: frisch suchen.
+            foreach ($w in (Compose-Windows)) { Close-Window $w }
             $goOn = Need (Wait-For { Find-One (Both (ByType $Type::Button) (ByName "Weiter schreiben")) } 6) "Beim Schließen einer angefangenen Mail kommt keine Frage"
             Need (Find-One (ByName "Mail schließen?")) "Die Frage heißt nicht 'Mail schließen?'" | Out-Null
             Need (Find-One (Both (ByType $Type::Button) (ByName "Verwerfen"))) "In der Frage fehlt 'Verwerfen'" | Out-Null

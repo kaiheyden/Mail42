@@ -22,7 +22,7 @@ use crate::{
 
 #[derive(uniffi::Object)]
 pub struct MailEngine {
-    store: Mutex<Store>,
+    pub(crate) store: Mutex<Store>,
     sync_lock: Mutex<()>,
     data_dir: PathBuf,
     /// Eine Anmeldung im Browser, auf deren Antwort Mail42 gerade wartet.
@@ -200,6 +200,7 @@ impl MailEngine {
             chips: vec![],
             to_me: true,
             place: String::new(),
+            filed: false,
         }
     }
 }
@@ -1558,6 +1559,8 @@ impl MailEngine {
                 row.section = "Angeheftet".into();
             }
         }
+        // Abgelegte Anhänge: kleine Wolke mit Haken (Kai 13.12.2026).
+        crate::filing::mark_filed(&s, &mut out);
         // „In Bearbeitung von mir“ oder von jemand anderem?
         let own = s.setting("team_name").unwrap_or_default();
         let names: std::collections::HashMap<i64, String> =
@@ -4146,6 +4149,44 @@ impl MailEngine {
             .ok_or_else(|| Mail42Error::NotFound("Die Verbindung wurde nicht gespeichert.".into()))
     }
 
+    /// Google-Kalender ohne Google-Mailkonto (Kai 13.12.2026): bereitet die Anmeldung im Browser vor, nur mit
+    /// Erlaubnis für Kalender und Kontakte. Danach `google_calendar_finish` mit derselben Adresse.
+    pub fn google_calendar_begin(&self, email: String) -> Result<String> {
+        if !email.contains('@') {
+            return Err(Mail42Error::InvalidInput("Bitte die Google-Adresse eingeben".into()));
+        }
+        let provider = OAuthProvider::Google;
+        let app = oauth::client_app(&self.store(), provider);
+        let mut ends = oauth::endpoints(provider);
+        ends.scope = oauth::GOOGLE_CALENDAR_SCOPE;
+        let (url, pending) = oauth::begin(provider, ends, app, email.trim())?;
+        if let Some(old) = self.oauth_cancel.lock().unwrap().replace(pending.cancelled.clone()) {
+            old.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        *self.oauth_pending.lock().unwrap() = Some(pending);
+        Ok(url)
+    }
+
+    /// Wartet auf die Anmeldung im Browser und verbindet dann Kalender und Kontakte dieses Google-Kontos.
+    pub fn google_calendar_finish(&self, email: String) -> Result<DavConnection> {
+        let pending = self.oauth_pending.lock().unwrap().take().ok_or_else(|| {
+            Mail42Error::InvalidInput("Es läuft gerade keine Anmeldung".into())
+        })?;
+        let tokens = oauth::finish(pending, std::time::Duration::from_secs(300))?;
+        self.oauth_cancel.lock().unwrap().take();
+        let refresh = tokens
+            .refresh
+            .as_deref()
+            .ok_or_else(|| Mail42Error::Authentication("Der dauerhafte Schlüssel fehlt".into()))?;
+        let secret = oauth::pack_secret(OAuthProvider::Google, refresh);
+        let _guard = self.sync_lock.lock().unwrap_or_else(|p| p.into_inner());
+        let id = crate::dav::add_google(&self.store, &email, &secret)?;
+        crate::dav::connections(&self.store())?
+            .into_iter()
+            .find(|c| c.id == id)
+            .ok_or_else(|| Mail42Error::NotFound("Die Verbindung wurde nicht gespeichert.".into()))
+    }
+
     /// Abonniert einen Kalender per Link (ICS oder webcal://), z. B. Feiertage oder einen geteilten
     /// Kalender. Nur zum Ansehen; wird mit den anderen Verbindungen abgeglichen.
     pub fn add_calendar_subscription(&self, url: String, name: String) -> Result<DavConnection> {
@@ -6001,6 +6042,11 @@ impl MailEngine {
                 !safety::warnings(&m, html.as_deref(), &own_names, &own_addresses).is_empty()
             })
             .unwrap_or(false)
+    }
+
+    /// Wie `loaded`, für andere Teile des Kerns (Ablage).
+    pub(crate) fn loaded_pub(&self, message_id: i64) -> Result<(crate::store::MsgRow, crate::store::AccountRow, Vec<u8>)> {
+        self.loaded(message_id)
     }
 
     fn loaded(

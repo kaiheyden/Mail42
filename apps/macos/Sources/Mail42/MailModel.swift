@@ -239,7 +239,7 @@ final class MailListModel: ObservableObject {
         focus = e.uiState(key: "focus") != "0"
         tabFocus = e.uiState(key: "tab_focus") != "0"
         tabOther = e.uiState(key: "tab_other") != "0"
-        pinnedShows = e.uiState(key: "tabs_pinned").split(separator: ",").map(String.init)
+        pinnedShows = e.uiState(key: "tab_pins").split(separator: ",").map(String.init)
         if let lines = Int(e.uiState(key: "preview_lines")), (0...3).contains(lines) { previewLines = lines } else { previewLines = 1 }
         let standard = e.theme(dark: false).metrics.listWidth
         if let saved = Double(e.uiState(key: "list_width")), saved >= Self.minListWidth { listWidth = saved } else { listWidth = standard }
@@ -688,7 +688,7 @@ final class MailListModel: ObservableObject {
             if pinnedShows.contains(id) { pinnedShows.removeAll { $0 == id } } else { pinnedShows.append(id) }
         }
         let value = pinnedShows.joined(separator: ",")
-        Task { await AppCore.quiet("Reiter") { try $0.setUiState(key: "tabs_pinned", value: value) } }
+        Task { await AppCore.quiet("Reiter") { try $0.setUiState(key: "tab_pins", value: value) } }
     }
 
     /// Reiter Fokus und Sonstige zeigen oder ausblenden.

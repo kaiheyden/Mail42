@@ -73,6 +73,7 @@ struct CalendarSourcesSection: View {
 
             heading("Kalender hinzufügen", p).padding(.top, 14)
             HStack(spacing: 8) {
+                pill("Google", "google", p)
                 pill("Link (Abo)", "abo", p)
                 pill("iCloud", "icloud", p)
                 pill("CalDAV-Server", "caldav", p)
@@ -109,16 +110,22 @@ struct CalendarSourcesSection: View {
     @ViewBuilder
     private func addForm(_ p: Palette) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(kind == "abo"
+            Text(kind == "google"
+                 ? "Nur den Google-Kalender nutzen, ohne das Postfach in Mail42. Google-Adresse eingeben, dann im Browser anmelden."
+                 : kind == "abo"
                  ? "Link zu einem Kalender (.ics oder webcal://), z. B. Feiertage, Schulferien oder ein geteilter Kalender. Nur zum Ansehen."
                  : kind == "icloud"
                  ? "Apple-ID und ein App-spezifisches Passwort (appleid.apple.com › Anmeldung und Sicherheit › App-spezifische Passwörter)."
                  : "Adresse des Servers (z. B. Nextcloud, Synology, mailbox.org), Benutzername und Passwort.")
                 .font(Fonts.ui(12.5)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
-            if kind != "icloud" {
+            if kind == "google" {
+                TextField("Google-Adresse", text: $user).textFieldStyle(.roundedBorder).frame(maxWidth: 460)
+                    .onSubmit { Task { await add() } }
+            } else if kind != "icloud" {
                 TextField(kind == "abo" ? "Link" : "Adresse", text: $url).textFieldStyle(.roundedBorder).frame(maxWidth: 460)
             }
-            if kind == "abo" {
+            if kind == "google" {
+            } else if kind == "abo" {
                 TextField("Name (freiwillig)", text: $name).textFieldStyle(.roundedBorder).frame(maxWidth: 460)
             } else {
                 TextField(kind == "icloud" ? "Apple-ID" : "Benutzername", text: $user).textFieldStyle(.roundedBorder).frame(maxWidth: 460)
@@ -129,7 +136,7 @@ struct CalendarSourcesSection: View {
                 Text(addError).font(Fonts.ui(12.5)).foregroundColor(p.danger).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 10) {
-                Button(adding ? "Verbinde …" : "Hinzufügen") { Task { await add() } }
+                Button(adding ? (kind == "google" ? "Warte auf Browser …" : "Verbinde …") : (kind == "google" ? "Mit Google anmelden" : "Hinzufügen")) { Task { await add() } }
                     .buttonStyle(AccentButtonStyle(palette: p)).disabled(adding)
                 if adding { ProgressView().controlSize(.small) }
             }
@@ -209,6 +216,19 @@ struct CalendarSourcesSection: View {
         addError = ""
         let k = kind, u = url.trimmingCharacters(in: .whitespaces), n = name, us = user.trimmingCharacters(in: .whitespaces), pw = pass
         do {
+            if k == "google" {
+                let link = try await AppCore.run { try $0.googleCalendarBegin(email: us) }
+                guard Shell.open(link) else {
+                    AppCore.engine.oauthCancel()
+                    throw NSError(domain: "Mail42", code: 1, userInfo: [NSLocalizedDescriptionKey: "Der Browser ließ sich nicht öffnen."])
+                }
+                let c = try await AppCore.run { try $0.googleCalendarFinish(email: us) }
+                NSApp.activate(ignoringOtherApps: true)
+                message = "\(c.name): \(c.calendars) Kalender verbunden."; messageIsError = false
+                kind = ""; adding = false
+                app.calendarVersion += 1
+                return
+            }
             let c = try await AppCore.run { e in
                 k == "abo" ? try e.addCalendarSubscription(url: u, name: n) : try e.addDavConnection(url: u, username: us, password: pw)
             }

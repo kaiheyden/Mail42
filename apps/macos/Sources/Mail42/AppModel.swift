@@ -229,7 +229,7 @@ final class AppModel: ObservableObject {
         Fonts.family = settings.fontFamily
         // Kai, 06.12.2026: Standard ist die Ansicht ohne Ordnerleiste (G); „d“ = mit Leiste (D).
         sidebarCollapsed = engine.uiState(key: "sidebar_view") != "d"
-        AnimationSwitch.off = engine.uiState(key: "animations_off") == "1"
+        AnimationSwitch.off = engine.uiState(key: "anim_off") == "1"
         animationsOff = AnimationSwitch.off
         sidebarBlack = engine.uiState(key: "sidebar_black") == "1"
         expanded = Set(engine.uiState(key: "expanded_folders").split(separator: "|").map(String.init))
@@ -752,7 +752,7 @@ final class AppModel: ObservableObject {
     func setAnimationsOff(_ on: Bool) {
         AnimationSwitch.off = on
         animationsOff = on
-        Task { await AppCore.quiet("Animationen") { try $0.setUiState(key: "animations_off", value: on ? "1" : "0") } }
+        Task { await AppCore.quiet("Animationen") { try $0.setUiState(key: "anim_off", value: on ? "1" : "0") } }
     }
 
     func toggleSidebar() {

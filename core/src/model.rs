@@ -270,6 +270,9 @@ pub struct MessageRow {
     /// Wo die Mail liegt, z. B. „Gesendet · Klug“. Nur bei der Suche „Überall“ gefüllt, sonst leer.
     #[uniffi(default = "")]
     pub place: String,
+    /// Ein Anhang dieser Mail ist abgelegt (Drive oder Ordner): kleine Wolke mit Haken statt Büroklammer.
+    #[uniffi(default = false)]
+    pub filed: bool,
 }
 
 /// Stand des Volltext-Suchindex (Kai, 12.12.2026: „Mail-Index wird erstellt …“).

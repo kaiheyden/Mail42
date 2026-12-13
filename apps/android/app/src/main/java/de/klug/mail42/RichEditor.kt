@@ -175,7 +175,7 @@ private val COLORS = listOf(
 
 /** Die Leiste über dem Text: Schrift, Größe, B/I/U, Farbe, Listen, Link, Formatierung weg. */
 @Composable
-fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier) {
+fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier, onSpark: (() -> Unit)? = null, sparkWorking: Boolean = false) {
     val p = P
     var fontMenu by remember { mutableStateOf(false) }
     var sizeMenu by remember { mutableStateOf(false) }
@@ -210,7 +210,7 @@ fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier) {
             ) {
                 Box {
                     Key("Schrift ▾") { fontMenu = true }
-                    DropdownMenu(fontMenu, onDismissRequest = { fontMenu = false }) {
+                    Menu42(fontMenu, onDismissRequest = { fontMenu = false }) {
                         for ((name, css) in FONTS) {
                             DropdownMenuItem(text = { androidx.compose.material3.Text(name, fontFamily = if (name == "Standard") Fonts.ui else FontFamily.Default) },
                                 onClick = { fontMenu = false; state.exec("fontName", css) })
@@ -219,7 +219,7 @@ fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier) {
                 }
                 Box {
                     Key("Größe ▾") { sizeMenu = true }
-                    DropdownMenu(sizeMenu, onDismissRequest = { sizeMenu = false }) {
+                    Menu42(sizeMenu, onDismissRequest = { sizeMenu = false }) {
                         for ((name, v) in SIZES) DropdownMenuItem(text = { androidx.compose.material3.Text(name) }, onClick = { sizeMenu = false; state.exec("fontSize", v) })
                     }
                 }
@@ -242,7 +242,7 @@ fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier) {
                 ) {
                     Box(Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).background(state.color ?: p.text).border(1.dp, p.separator, RoundedCornerShape(5.dp)))
                 }
-                DropdownMenu(colorMenu, onDismissRequest = { colorMenu = false }) {
+                Menu42(colorMenu, onDismissRequest = { colorMenu = false }) {
                     for ((name, hexColor) in COLORS) {
                         DropdownMenuItem(
                             text = { androidx.compose.material3.Text(name) },
@@ -257,6 +257,13 @@ fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier) {
                 contentAlignment = Alignment.Center,
             ) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Link, "Link einfügen", tint = p.text, modifier = Modifier.size(21.dp)) }
             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            // Kai 13.12.2026: Diktieren über den Funken von Big Thought, nicht mehr über das Mikro oben.
+            if (onSpark != null) {
+                Box(
+                    Modifier.padding(horizontal = 2.dp).size(36.dp).clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Diktieren") { onSpark() },
+                    contentAlignment = Alignment.Center,
+                ) { BigThoughtMark(Modifier.size(22.dp), 0f, 1f, working = sparkWorking) }
+            }
             Key(if (more) "Aa ▴" else "Aa ▾", more, description = "Mehr Formatierung") { more = !more }
         }
     }

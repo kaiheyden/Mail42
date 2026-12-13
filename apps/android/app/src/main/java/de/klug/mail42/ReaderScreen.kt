@@ -404,7 +404,7 @@ fun ReaderScreen(model: AppModel, id: Long) {
             }
             Box {
                 IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, "Mehr", tint = p.text) }
-                DropdownMenu(expanded = more, onDismissRequest = { more = false }, containerColor = p.card) {
+                Menu42(expanded = more, onDismissRequest = { more = false }, containerColor = p.card) {
                     MenuItem("Allen antworten", Icons.AutoMirrored.Outlined.ReplyAll) { more = false; model.reply(id, true) }
                     MenuItem("Als ungelesen markieren", Icons.Outlined.MarkEmailUnread) { more = false; model.setRead(listOf(id), false); model.back() }
                     val flagged = d?.flagged == true

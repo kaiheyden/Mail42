@@ -26,6 +26,11 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -37,9 +42,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.AttachFile
-import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -127,28 +131,42 @@ fun ComposeScreen(model: AppModel, start: Draft) {
         }
     }
 
-    // Diktieren: Android hört zu (Spracheingabe des Systems), Big Thought macht daraus eine saubere Mail.
+    // Diktieren: Mail42 hört zu, Big Thought macht daraus eine saubere Mail.
     // Der Text kommt als Entwurf über die Signatur, gesendet wird nur auf Knopfdruck.
     var polishing by remember { mutableStateOf(false) }
-    val dictate = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        val spoken = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        if (spoken.isNullOrBlank()) return@rememberLauncherForActivityResult
+    // Kai 13.12.2026: kein Google-Fenster mehr, Mail42 hört selbst zu (kleine orange Leiste unten).
+    fun polish(spoken: String) {
         polishing = true
         scope.launch {
             Core.call { it.aiDictation(draft.originalId, spoken) }.onSuccess { a ->
-                // Der diktierte Text kommt oben in den Editor, die Formatierung darunter bleibt.
                 editor.prepend(textToEditorHtml(a.text.trim()) + "<br><br>")
                 if (a.note.isNotEmpty()) model.toast(a.note)
             }.onFailure { model.toast(it.message ?: "Diktat ging nicht") }
             polishing = false
         }
     }
-    fun startDictation() {
+    val dictate = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val spoken = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (spoken.isNullOrBlank()) return@rememberLauncherForActivityResult
+        polish(spoken)
+    }
+    fun dictateWithWindow() {
         val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "de-DE")
             .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Sprich deine Mail, Big Thought macht sie sauber")
         try { dictate.launch(intent) } catch (_: android.content.ActivityNotFoundException) { model.toast("Keine Spracheingabe auf diesem Gerät") }
+    }
+    val dictation = remember { Dictation(context, onDone = { polish(it) }, onFail = { model.toast(it) }) }
+    DisposableEffect(Unit) { onDispose { dictation.cancel() } }
+    fun listenNow() { if (!dictation.start()) dictateWithWindow() }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) listenNow() else model.toast("Ohne Mikrofon-Freigabe kann Big Thought nicht zuhören")
+    }
+    fun startDictation() {
+        if (dictation.listening) { dictation.finish(); return }
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listenNow()
+        else micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
 
     fun hasContent() = draft.to.isNotBlank() || draft.subject.isNotBlank() || draft.body.isNotBlank() || draft.attachments.isNotEmpty()
@@ -172,23 +190,21 @@ fun ComposeScreen(model: AppModel, start: Draft) {
     Column(Modifier.fillMaxSize().background(p.background).imePadding()) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { leave() }) { Icon(Icons.Outlined.Close, "Schließen", tint = p.text) }
+            // Kai 13.12.2026 (Vorschlag A): ruhiger Kopf, nur X, leiser Titel, Büroklammer, „···“ und runder Senden-Knopf.
             T(
                 when (draft.kind) {
                     DraftKind.REPLY, DraftKind.REPLY_ALL -> "Antworten"
                     DraftKind.FORWARD -> "Weiterleiten"
                     else -> "Neue Mail"
                 },
-                size = 17f, weight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 4.dp),
+                size = 15.5f, color = p.text3, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 2.dp),
             )
-            if (polishing) {
-                androidx.compose.material3.CircularProgressIndicator(Modifier.padding(12.dp).size(22.dp), color = p.brand, strokeWidth = 2.dp)
-            } else {
-                IconButton(onClick = { startDictation() }) { Icon(Icons.Outlined.Mic, "Diktieren", tint = p.text) }
-            }
-            IconButton(onClick = { picker.launch(arrayOf("*/*")) }) { Icon(Icons.Outlined.AttachFile, "Anhang", tint = p.text) }
+            IconButton(onClick = { picker.launch(arrayOf("*/*")) }) { Icon(Icons.Outlined.AttachFile, "Anhang", tint = p.text3) }
             Box {
-                IconButton(onClick = { laterMenu = true }) { Icon(Icons.Outlined.Schedule, "Später senden", tint = p.text) }
-                DropdownMenu(expanded = laterMenu, onDismissRequest = { laterMenu = false }, containerColor = p.card) {
+                IconButton(onClick = { laterMenu = true }) { Icon(Icons.Outlined.MoreHoriz, "Mehr", tint = p.text3) }
+                Menu42(expanded = laterMenu, onDismissRequest = { laterMenu = false }, containerColor = p.card) {
+                    DropdownMenuItem(text = { T("Diktieren", size = 15f) }, onClick = { laterMenu = false; startDictation() })
+                    HorizontalDivider(color = p.separator, thickness = 0.5.dp)
                     T("Später senden", size = 13f, color = p.text3, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                     for (o in laterOptions) {
                         DropdownMenuItem(text = { T(o.label, size = 15f) }, onClick = {
@@ -204,17 +220,13 @@ fun ComposeScreen(model: AppModel, start: Draft) {
                 }
             }
             Box(
-                Modifier.padding(start = 4.dp, end = 8.dp).height(38.dp).clip(RoundedCornerShape(50)).background(p.accent)
-                    .clickable {
+                Modifier.padding(start = 2.dp, end = 8.dp).size(40.dp).clip(CircleShape).background(p.text)
+                    .clickable(onClickLabel = "Senden") {
                         if (draft.to.isBlank()) model.toast("Bitte einen Empfänger eintragen") else model.send(draft)
-                    }
-                    .padding(horizontal = 16.dp),
+                    },
                 contentAlignment = Alignment.Center,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.AutoMirrored.Outlined.Send, null, tint = p.onAccent, modifier = Modifier.size(16.dp))
-                    T("Senden", size = 14f, weight = FontWeight.SemiBold, color = p.onAccent, modifier = Modifier.padding(start = 6.dp))
-                }
+                Icon(Icons.AutoMirrored.Outlined.Send, "Senden", tint = p.background, modifier = Modifier.size(19.dp))
             }
         }
 
@@ -227,7 +239,7 @@ fun ComposeScreen(model: AppModel, start: Draft) {
                         T(current?.let { it.label.ifBlank { it.email } } ?: "", size = 15.5f, maxLines = 1,
                             modifier = Modifier.fillMaxWidth().clickable { accountMenu = true }.padding(vertical = 12.dp))
                     }
-                    DropdownMenu(expanded = accountMenu, onDismissRequest = { accountMenu = false }, containerColor = p.card) {
+                    Menu42(expanded = accountMenu, onDismissRequest = { accountMenu = false }, containerColor = p.card) {
                         for (a in accounts) {
                             DropdownMenuItem(text = { T("${a.label} · ${a.email}", size = 15f) }, onClick = {
                                 accountMenu = false
@@ -311,8 +323,15 @@ fun ComposeScreen(model: AppModel, start: Draft) {
             Box(Modifier.height(12.dp))
         }
         // Formatierung unten über der Tastatur (Kai 13.12.2026), nicht oben unter dem Systemmenü der Textauswahl.
+        androidx.compose.animation.AnimatedVisibility(
+            visible = dictation.listening || polishing,
+            enter = androidx.compose.animation.expandVertically(Motion.spec()) + androidx.compose.animation.fadeIn(Motion.spec()),
+            exit = androidx.compose.animation.shrinkVertically(Motion.spec()) + androidx.compose.animation.fadeOut(Motion.spec()),
+        ) {
+            ListenStrip(listening = dictation.listening, live = dictation.live, onDone = { dictation.finish() }, onCancel = { dictation.cancel() })
+        }
         Box(Modifier.fillMaxWidth().height(0.7.dp).background(p.separator))
-        FormatBar(editor, Modifier.background(p.background).navigationBarsPadding())
+        FormatBar(editor, Modifier.background(p.background).navigationBarsPadding(), onSpark = { startDictation() }, sparkWorking = dictation.listening || polishing)
     }
 }
 
@@ -407,7 +426,7 @@ private fun RecipientField(value: String, modifier: Modifier, onChange: (String)
                     Modifier.clip(RoundedCornerShape(14.dp)).background(p.text.copy(alpha = 0.07f))
                         .clickable { shown = i }.padding(horizontal = 11.dp, vertical = 6.dp),
                 ) { T(name, size = 14.5f, maxLines = 1) }
-                DropdownMenu(expanded = shown == i, onDismissRequest = { shown = null }, containerColor = p.card) {
+                Menu42(expanded = shown == i, onDismissRequest = { shown = null }, containerColor = p.card) {
                     T(email, size = 13.5f, color = p.text2, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                     DropdownMenuItem(text = { T("Entfernen", size = 15f, color = p.danger) }, onClick = {
                         shown = null
@@ -515,4 +534,32 @@ private fun CloseDialog(onSave: () -> Unit, onDiscard: () -> Unit, onStay: () ->
 private fun CloseChoice(label: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
     T(label, size = 16f, weight = FontWeight.Medium, color = color,
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 12.dp, horizontal = 4.dp))
+}
+
+/** Kleine orange Leiste beim Diktieren: „Big Thought hört zu …“ mit den erkannten Worten, „Fertig“ rechts. */
+@Composable
+private fun ListenStrip(listening: Boolean, live: String, onDone: () -> Unit, onCancel: () -> Unit) {
+    val p = P
+    val dark = p.background.luminance() < 0.3f
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(16.dp))
+            .background(if (dark) Color(0xFF2A1A0E) else Color(0xFFFFF4EA))
+            .border(0.7.dp, if (dark) Color(0xFF5A3418) else Color(0xFFFFD9B8), RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OrangeOrb(Modifier.size(20.dp), moving = true)
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            T(if (listening) "Big Thought hört zu …" else "Big Thought schreibt die Mail …", size = 14.5f,
+                color = if (dark) Color(0xFFFFE2C4) else Color(0xFF2A1406))
+            val hint = if (!listening) "Gleich fertig" else live.ifBlank { "Sprich einfach, dann „Fertig“ tippen" }
+            T(hint, size = 13f, maxLines = 2, color = if (dark) Color(0xFFC79A76) else Color(0xFF9A7A62), modifier = Modifier.padding(top = 2.dp))
+        }
+        if (listening) {
+            T("Abbrechen", size = 13.5f, color = if (dark) Color(0xFFC79A76) else Color(0xFF9A7A62),
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onCancel).padding(horizontal = 8.dp, vertical = 6.dp))
+            T("Fertig", size = 14.5f, weight = FontWeight.SemiBold, color = Color(0xFFC2410C),
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onDone).padding(horizontal = 8.dp, vertical = 6.dp))
+        }
+    }
 }

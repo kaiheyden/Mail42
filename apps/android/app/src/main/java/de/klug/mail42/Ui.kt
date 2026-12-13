@@ -347,3 +347,60 @@ fun SlimSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: M
         )
     }
 }
+
+/** Hintergrund aller Aufklapp-Menüs: fast schwarz wie der Kopfstreifen (Kai 13.12.2026, Vorschlag B). */
+private val MenuBg = Color(0xFF18181B)
+
+/** Die Farben im Menü: immer dunkel, egal ob die App hell oder dunkel ist. */
+private fun menuPalette(p: Palette) = p.copy(
+    dark = true, card = MenuBg, background = MenuBg, list = MenuBg, page = MenuBg,
+    surface = Color(0xFF242428), surfaceStrong = Color(0xFF2C2C30),
+    text = Color(0xFFEDEDEF), text2 = Color(0xFFB8B8BE), text3 = Color(0xFF8A8A90),
+    separator = Color(0xFF2C2C30), selection = Color(0xFF2A2A2E), danger = Color(0xFFFF6369),
+)
+
+/**
+ * Alle Aufklapp-Menüs von Mail42 (Kai 13.12.2026): fast schwarz, stark abgerundet, weicher Schatten, und der
+ * Inhalt wächst weich aus dem Knopf heraus, statt hart aufzuspringen. Gleiche Parameter wie DropdownMenu;
+ * `shape` und `containerColor` der Aufrufer werden bewusst übergangen, damit alle Menüs gleich aussehen.
+ */
+@Composable
+fun Menu42(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    offset: androidx.compose.ui.unit.DpOffset = androidx.compose.ui.unit.DpOffset(0.dp, 0.dp),
+    @Suppress("UNUSED_PARAMETER") shape: androidx.compose.ui.graphics.Shape? = null,
+    @Suppress("UNUSED_PARAMETER") containerColor: Color = Color.Unspecified,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    val p = P
+    val dark = remember(p) { menuPalette(p) }
+    MaterialTheme(colorScheme = dark.colorScheme(), typography = MaterialTheme.typography) {
+        CompositionLocalProvider(LocalPalette provides dark) {
+            androidx.compose.material3.DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = onDismissRequest,
+                modifier = modifier,
+                offset = offset,
+                shape = RoundedCornerShape(20.dp),
+                containerColor = MenuBg,
+                tonalElevation = 0.dp,
+                shadowElevation = 14.dp,
+                border = androidx.compose.foundation.BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f)),
+            ) {
+                val shown = remember { androidx.compose.animation.core.MutableTransitionState(false) }
+                shown.targetState = true
+                androidx.compose.animation.AnimatedVisibility(
+                    visibleState = shown,
+                    enter = androidx.compose.animation.expandVertically(
+                        androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                        expandFrom = Alignment.Top,
+                    ) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)),
+                ) {
+                    androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 6.dp)) { content() }
+                }
+            }
+        }
+    }
+}

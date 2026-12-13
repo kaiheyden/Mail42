@@ -150,7 +150,7 @@ fun AiSparkMenu(model: AppModel) {
         ) {
             BigThoughtMark(Modifier.size(24.dp), 0f, breathe, working = model.bigThinking)
         }
-        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = P.card) {
+        Menu42(expanded = open, onDismissRequest = { open = false }, containerColor = P.card) {
             val hint = model.cleanupHint
             MenuItem("Mails mit KI aufräumen", Icons.Outlined.AutoAwesome) { open = false; model.openCleanup(hint) }
             if (hint != null) {
@@ -468,7 +468,7 @@ private fun GroupCard(
                     T(folder.ifEmpty { "Ordner wählen" }, size = 14.5f, weight = FontWeight.Medium, color = if (folder.isEmpty()) p.brand else p.text, maxLines = 1)
                     T("  ▾", size = 13f, color = p.text3)
                 }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = p.card, modifier = Modifier.heightIn(max = 420.dp)) {
+                Menu42(expanded = menu, onDismissRequest = { menu = false }, containerColor = p.card, modifier = Modifier.heightIn(max = 420.dp)) {
                     if (targets.isEmpty()) DropdownMenuItem(text = { T("Ordner werden geladen …", size = 14f, color = p.text3) }, onClick = { menu = false })
                     for (f in targets) {
                         DropdownMenuItem(

@@ -183,7 +183,7 @@ struct MailListView: View {
             actionButton(anyUnread ? "envelope.open" : "envelope", anyUnread ? "Gelesen" : "Ungelesen", slot: 2) {
                 model.setRead(ids, anyUnread)
             }
-            actionButton(sucking == 3 ? "trash.fill" : "trash", "Löschen", slot: 3, color: p.danger) {
+            actionButton(sucking == 3 ? "trash.fill" : "trash", "Löschen", slot: 3, color: Color(hex: "#FF5A52")) {
                 suck(into: 3) { model.deleteWithDust(ids) }
             }
             Menu {
@@ -203,17 +203,17 @@ struct MailListView: View {
                     Image(systemName: "ellipsis").font(.system(size: 19, weight: .medium)).frame(height: 24)
                     Text("Mehr").font(Fonts.ui(12.5))
                 }
-                .foregroundColor(p.text)
+                .foregroundColor(Color(hex: "#ECECEF"))
                 .frame(maxWidth: .infinity).frame(height: 58).contentShape(Rectangle())
             }
             .environment(\.colorScheme, .dark)
         }
         .padding(.horizontal, 6)
         // Kai 13.12.2026: muss sich klar abheben, hell wie dunkel.
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(p.dark ? Color(hex: "#2C2C31") : Color.white)
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(p.dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08), lineWidth: 1))
-            .shadow(color: .black.opacity(p.dark ? 0.7 : 0.22), radius: 18, y: 6))
+        // Kai 13.12.2026: dunkelgrau wie die aufgeklappten Menüs, helle Zeichen, Löschen bleibt rot.
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color(hex: "#18181B"))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color.white.opacity(0.10), lineWidth: 1))
+            .shadow(color: .black.opacity(p.dark ? 0.7 : 0.25), radius: 18, y: 6))
         .padding(.horizontal, 14).padding(.bottom, 8)
     }
 
@@ -224,7 +224,7 @@ struct MailListView: View {
                     .scaleEffect(sucking == slot ? 1.18 : 1)
                 Text(label).font(Fonts.ui(12.5)).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .foregroundColor(color ?? p.text)
+            .foregroundColor(color ?? Color(hex: "#ECECEF"))
             .frame(maxWidth: .infinity).frame(height: 58).contentShape(Rectangle())
         }
         .buttonStyle(FullTap())

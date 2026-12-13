@@ -25,6 +25,7 @@ mod calendar;
 mod chat;
 mod chips;
 mod clean;
+mod ai_search;
 mod cleanup;
 mod compose;
 mod contacts;
@@ -63,6 +64,7 @@ mod unsubscribe;
 mod update;
 mod voice;
 
+pub use ai_search::*;
 pub use cleanup::*;
 pub use rules::*;
 pub use engine::MailEngine;

@@ -267,6 +267,9 @@ pub struct MessageRow {
     pub chips: Vec<String>,
     /// Geht an eine der eigenen Adressen des Kontos (Reiter „An mich“). Ohne Auswahl im Konto immer wahr.
     pub to_me: bool,
+    /// Wo die Mail liegt, z. B. „Gesendet · Klug“. Nur bei der Suche „Überall“ gefüllt, sonst leer.
+    #[uniffi(default = "")]
+    pub place: String,
 }
 
 /// Stand des Volltext-Suchindex (Kai, 12.12.2026: „Mail-Index wird erstellt …“).

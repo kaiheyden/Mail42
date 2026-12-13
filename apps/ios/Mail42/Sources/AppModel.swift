@@ -18,18 +18,22 @@ enum Screen: Equatable {
     case attachments
     case cleanup(Int64, Int64)
     case game(GameModel)
+    /// Regeln für neue Mails; ≠ 0 öffnet gleich eine neue Regel mit dem Absender dieser Mail.
+    case rules(Int64)
+    case contacts
 
     static func == (a: Screen, b: Screen) -> Bool {
         switch (a, b) {
         case (.intro, .intro), (.welcome, .welcome), (.home, .home), (.mail, .mail), (.settings, .settings),
              (.addAccount, .addAccount), (.bigThought, .bigThought), (.calendar, .calendar), (.outbox, .outbox),
-             (.attachments, .attachments):
+             (.attachments, .attachments), (.contacts, .contacts):
             return true
         case let (.reader(x), .reader(y)): return x == y
         case let (.compose(x), .compose(y)): return x === y
         case let (.event(x), .event(y)): return x === y
         case let (.cleanup(a, b), .cleanup(c, d)): return a == c && b == d
         case let (.game(x), .game(y)): return x === y
+        case let (.rules(x), .rules(y)): return x == y
         default: return false
         }
     }
@@ -52,6 +56,8 @@ enum Screen: Equatable {
         case .attachments: return "attachments"
         case .cleanup: return "cleanup"
         case .game: return "game"
+        case let .rules(id): return "rules-\(id)"
+        case .contacts: return "contacts"
         }
     }
 }

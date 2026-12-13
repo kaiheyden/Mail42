@@ -605,6 +605,7 @@ private struct FolderDrawer: View {
                         .padding(.top, 10)
                 }
                 placeRow("Anhänge", count: 0, dim: true, p: p) { close(); model.go(.attachments) }
+                placeRow("Kontakte", count: 0, dim: true, p: p) { close(); model.go(.contacts) }
                 week(p: p)
             }
             .padding(.horizontal, 10).padding(.bottom, 12)

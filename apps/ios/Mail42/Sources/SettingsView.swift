@@ -51,6 +51,9 @@ struct SettingsView: View {
                     } else {
                         ForEach(Section.allCases) { s in row(s) }
                             .transition(.opacity)
+                        // Kai 13.12.2026: Regeln und Kontakte als eigene Seiten (wie Android).
+                        link("Regeln", "Neue Mails automatisch einsortieren", "line.3.horizontal.decrease.circle") { app.go(.rules(0)) }
+                        link("Kontakte", "Adressbuch ansehen und bearbeiten", "person.2") { app.go(.contacts) }
                     }
                 }
                 .padding(.bottom, 40)
@@ -59,6 +62,24 @@ struct SettingsView: View {
         .background(p.page.ignoresSafeArea())
         .onAppear { if app.options.view == "settings-look" && section == nil { section = .look } }
         .swipeBack { if section != nil { withAnimation(Motion.spec) { section = nil } } else { app.back() } }
+    }
+
+    private func link(_ title: String, _ hint: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: icon).font(.system(size: 17)).foregroundColor(p.link).frame(width: 26)
+                VStack(alignment: .leading, spacing: 2) {
+                    T(title, size: 15.5, weight: .medium)
+                    T(hint, size: 13, color: p.text3, lines: 1)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(p.text3)
+            }
+            .padding(.horizontal, 18).frame(minHeight: 62)
+            .contentShape(Rectangle())
+            .overlay(Rectangle().fill(p.separator).frame(height: 0.5).padding(.leading, 58), alignment: .bottom)
+        }
+        .buttonStyle(FullTap())
     }
 
     private func row(_ s: Section) -> some View {

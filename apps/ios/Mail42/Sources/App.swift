@@ -140,6 +140,8 @@ struct RootView: View {
         case .attachments: AttachmentsView()
         case let .cleanup(from, to): CleanupView(from: from, to: to)
         case let .game(g): GameView(model: g)
+        case let .rules(id): RulesView(fromMessage: id)
+        case .contacts: ContactsView()
         }
     }
 

@@ -1,4 +1,4 @@
-// Kern-Stand: Android-Zweig bis 578786b (Ordner anlegen unter INBOX., Aufräumen-Wunsch per Volltext).
+// Kern-Stand: Android-Zweig bis 8ce3cdd (Regeln für neue Mails, Kontaktseite, Funke mit Kometenschweif).
 import Foundation
 import UIKit
 

@@ -129,6 +129,7 @@ struct ReaderView: View {
                 Button { model.setPinned([id], !pinned) } label: { Label(pinned ? "Lösen" : "Anheften", systemImage: "pin") }
                 Button { moving = true } label: { Label("Verschieben …", systemImage: "folder") }
                 Button { team = true } label: { Label("Bearbeitung und Kategorie …", systemImage: "person.2") }
+                Button { model.go(.rules(id)) } label: { Label("Regel erstellen …", systemImage: "line.3.horizontal.decrease.circle") }
                 if detail?.cleanDocument.isEmpty == false {
                     Button { original.toggle() } label: {
                         Label(original ? "Aufgeräumt anzeigen" : "Original anzeigen", systemImage: "doc.plaintext")

@@ -367,15 +367,40 @@ struct SparkMark: View {
                 ctx.fill(star, with: .radialGradient(Gradient(colors: [inner, outer]), center: c, startRadius: 0, endRadius: CGFloat(r)))
                 let dr = r0 * 0.13
                 if working {
-                    let orbit = r0 * 0.86
-                    let base = -Double.pi / 4 + t.truncatingRemainder(dividingBy: 1.4) / 1.4 * 2 * Double.pi
-                    for k in stride(from: 3, through: 0, by: -1) {
-                        let a = base - Double(k) * 0.32
-                        let px = cx + orbit * Foundation.cos(a), py = cy + orbit * Foundation.sin(a)
-                        let rr = dr * (1 - Double(k) * 0.18)
-                        let alpha = k == 0 ? 1.0 : 0.5 - Double(k) * 0.12
-                        ctx.fill(Path(ellipseIn: CGRect(x: px - rr, y: py - rr, width: rr * 2, height: rr * 2)), with: .color(hot.opacity(alpha)))
+                    // Kai 13.12.2026 (wie Android 8ce3cdd): der Punkt zieht einen Kometenschweif mit Nebel.
+                    let orbit = r0 * 0.82
+                    let head = -Double.pi / 4 + t.truncatingRemainder(dividingBy: 1.4) / 1.4 * 2 * Double.pi
+                    let wob = head * 3
+                    func circle(_ x: Double, _ y: Double, _ rad: Double) -> Path {
+                        Path(ellipseIn: CGRect(x: x - rad, y: y - rad, width: rad * 2, height: rad * 2))
                     }
+                    // Nebel: weiche Wolken, hinter dem Punkt größer, dunkler und blasser, leicht nach außen treibend.
+                    let n = 18
+                    for k in stride(from: n, through: 1, by: -1) {
+                        let f = Double(k) / Double(n)
+                        let b = head - f * 150 * Double.pi / 180
+                        let d = orbit * (1 + 0.12 * f) + r0 * 0.05 * f * Foundation.sin(wob + Double(k))
+                        let px = cx + d * Foundation.cos(b), py = cy + d * Foundation.sin(b)
+                        let rad = r0 * (0.12 + 0.36 * f)
+                        // Von #FFC27A zu #C2410C
+                        let col = Color(red: (255 + (194 - 255) * f) / 255, green: (194 + (65 - 194) * f) / 255, blue: (122 + (12 - 122) * f) / 255)
+                        let alpha = 0.06 + 0.46 * Foundation.pow(1 - f, 1.2)
+                        ctx.fill(circle(px, py, rad), with: .radialGradient(Gradient(colors: [col.opacity(alpha), col.opacity(0)]),
+                                                                            center: CGPoint(x: px, y: py), startRadius: 0, endRadius: CGFloat(rad)))
+                    }
+                    // Heller Kern des Schweifs: dicht hinter dem Punkt, schmaler werdend.
+                    for k in stride(from: 24, through: 1, by: -1) {
+                        let f = Double(k) / 24
+                        let b = head - f * 85 * Double.pi / 180
+                        let px = cx + orbit * Foundation.cos(b), py = cy + orbit * Foundation.sin(b)
+                        ctx.fill(circle(px, py, r0 * 0.12 * (1 - 0.7 * f)), with: .color(Color(hex: "#FFC27A").opacity(0.8 * (1 - f))))
+                    }
+                    let hx = cx + orbit * Foundation.cos(head), hy = cy + orbit * Foundation.sin(head)
+                    // Glühen um den Kopf.
+                    ctx.fill(circle(hx, hy, r0 * 0.34), with: .radialGradient(
+                        Gradient(colors: [Color(hex: "#FFE7C2").opacity(0.75), Color(hex: "#FF9A3C").opacity(0.25), .clear]),
+                        center: CGPoint(x: hx, y: hy), startRadius: 0, endRadius: CGFloat(r0 * 0.34)))
+                    ctx.fill(circle(hx, hy, dr), with: .color(hot))
                 } else {
                     let dx = cx + r0 * 0.78, dy = cy - r0 * 0.78
                     ctx.fill(Path(ellipseIn: CGRect(x: dx - dr, y: dy - dr, width: dr * 2, height: dr * 2)),

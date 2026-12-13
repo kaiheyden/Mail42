@@ -1,3 +1,4 @@
+import SafariServices
 import SwiftUI
 
 /// Einstellungen › Kalender (wie Android): alle eingebundenen Kalender mit Schaltern, und neue einbinden
@@ -65,10 +66,13 @@ struct CalendarSettings: View {
             }
             SettingsGroup(title: "Kalender hinzufügen") {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 8) {
-                        Pill(text: "Link (Abo)", filled: kind == "abo") { pick("abo") }
-                        Pill(text: "iCloud", filled: kind == "icloud") { pick("icloud") }
-                        Pill(text: "CalDAV", filled: kind == "caldav") { pick("caldav") }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            Pill(text: "Google", filled: kind == "google") { pick("google") }
+                            Pill(text: "Link (Abo)", filled: kind == "abo") { pick("abo") }
+                            Pill(text: "iCloud", filled: kind == "icloud") { pick("icloud") }
+                            Pill(text: "CalDAV", filled: kind == "caldav") { pick("caldav") }
+                        }
                     }
                     if !kind.isEmpty { form }
                 }
@@ -80,6 +84,49 @@ struct CalendarSettings: View {
 
     @ViewBuilder
     private var form: some View {
+        if kind == "google" {
+            // Kai 13.12.2026: Google-Kalender auch ohne Google-Mailkonto in Mail42.
+            T("Nur Kalender und Kontakte, ohne Mails. Google-Adresse eingeben, dann im Browser anmelden.", size: 12.5, color: p.text3)
+            input("Google-Adresse", $user, keyboard: .emailAddress)
+            if !error.isEmpty { T(error, size: 13, color: p.danger) }
+            Pill(text: busy ? "Warte auf die Anmeldung …" : "Mit Google anmelden", filled: true) { Task { await googleOnly() } }
+        } else {
+            plainForm
+        }
+    }
+
+    /// Anmeldung im Browser in der App, der Kern bekommt die Rückmeldung und legt die Verbindung an.
+    private func googleOnly() async {
+        let mail = user.trimmingCharacters(in: .whitespaces)
+        guard mail.contains("@") else { error = "Bitte die Google-Adresse eingeben."; return }
+        error = ""
+        busy = true
+        defer { busy = false }
+        var safari: SFSafariViewController?
+        do {
+            let link = try await AppCore.run { try $0.googleCalendarBegin(email: mail) }
+            guard let url = URL(string: link), let host = RootHost.current else {
+                AppCore.engine.oauthCancel()
+                error = "Die Anmeldeseite ließ sich nicht öffnen."
+                return
+            }
+            let vc = SFSafariViewController(url: url)
+            safari = vc
+            host.present(vc, animated: true)
+            _ = try await AppCore.run { try $0.googleCalendarFinish(email: mail) }
+            vc.dismiss(animated: true)
+            kind = ""
+            app.calendarChanged()
+            app.show("Google-Kalender verbunden")
+            reload += 1
+        } catch {
+            safari?.dismiss(animated: true)
+            self.error = error.text
+        }
+    }
+
+    @ViewBuilder
+    private var plainForm: some View {
         T(kind == "abo" ? "Link zu einem Kalender (.ics oder webcal://), z. B. Feiertage, Schulferien oder ein geteilter Kalender. Nur zum Ansehen."
           : (kind == "icloud" ? "Apple-ID und ein App-spezifisches Passwort (appleid.apple.com › Anmeldung und Sicherheit › App-spezifische Passwörter)."
              : "Adresse des Servers (z. B. Nextcloud, Synology, mailbox.org), Benutzername und Passwort."),

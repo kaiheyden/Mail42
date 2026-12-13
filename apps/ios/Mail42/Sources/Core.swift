@@ -1,4 +1,4 @@
-// Kern-Stand: Android-Zweig bis 23ae3eb (ruhiger Schreibkopf, Diktat mit Big Thought, Markier-Leiste unten, dunkle Menüs, ruhige Reiter).
+// Kern-Stand: Android-Zweig bis 6fc277c (Google-Kalender ohne Mailkonto, Morgen-Termine, Animationen aus).
 import Foundation
 import UIKit
 

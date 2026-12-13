@@ -194,7 +194,7 @@ final class AppModel: ObservableObject {
 
     func changeAnimationsOff(_ off: Bool) {
         animationsOff = off
-        Task { _ = await AppCore.quiet("Animationen") { try $0.setUiState(key: "animations_off", value: off ? "1" : "0") } }
+        Task { _ = await AppCore.quiet("Animationen") { try $0.setUiState(key: "anim_off", value: off ? "1" : "0") } }
     }
 
     /// Termine von morgen (Kai 13.12.2026): beim Betreten der Mailbox pulsiert der Funke orange, daneben leise
@@ -483,7 +483,7 @@ final class AppModel: ObservableObject {
             swipeRight = e.uiState(key: "swipe_right").isEmpty ? "archive" : e.uiState(key: "swipe_right")
             swipeLeft = e.uiState(key: "swipe_left").isEmpty ? "delete" : e.uiState(key: "swipe_left")
             chips = e.listChips()
-            animationsOff = e.uiState(key: "animations_off") == "1"
+            animationsOff = e.uiState(key: "anim_off") == "1"
             showFocusTab = e.uiState(key: "tab_focus") != "0"
             showOtherTab = e.uiState(key: "tab_other") != "0"
             if !showFocusTab && filter == .focus { filter = .everything }

@@ -39,6 +39,8 @@ sealed interface Screen {
     /** Postausgang: was noch nicht verschickt ist (geplant oder beim Senden gescheitert). */
     data object Outbox : Screen
     data object AddAccount : Screen
+    /** Kai 14.12.2026: Konto bearbeiten (Name in Mail42, Absendername, Server). */
+    data class EditAccount(val id: Long) : Screen
     data object Game : Screen
     data object Calendar : Screen
     data object BigThought : Screen
@@ -497,6 +499,7 @@ class AppModel : ViewModel() {
                     filter = ListFilter.FLAGGED
                 }
             }
+            "konto-bearbeiten" -> { stack.add(Screen.Settings); accounts.firstOrNull()?.let { stack.add(Screen.EditAccount(it.id)) } }
             "filter" -> { stack.add(Screen.Mail); chipEditor = true } // Bildschirmfoto: Filter oben bestimmen
             "settings-open" -> { settingsOpen = "Mails"; stack.add(Screen.Settings) } // Bildschirmfoto: ein Bereich aufgeklappt
             "calendar" -> stack.add(Screen.Calendar)

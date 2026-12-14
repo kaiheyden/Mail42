@@ -524,8 +524,8 @@ private fun StartButton(label: String, glow: Color, playful: Boolean, onClick: (
                 if (!playful) { onClick(); return@clickable }
                 scope.launch {
                     panic = true
-                    delay(750)
-                    progress.animateTo(1f, tween(550, easing = LinearEasing))
+                    delay(520)
+                    progress.animateTo(1f, tween(800, easing = androidx.compose.animation.core.FastOutSlowInEasing))
                     onClick()
                 }
             }
@@ -533,11 +533,17 @@ private fun StartButton(label: String, glow: Color, playful: Boolean, onClick: (
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.animation.Crossfade(panic, label = "start") { on ->
-                Text(
-                    (if (on) "Keine Panik" else label).uppercase(), color = Color.White.copy(alpha = 0.94f), fontFamily = Fonts.grotesk,
-                    fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 4.sp,
-                )
+            // Kai 14.12.2026: Der Knopf schrumpfte kurz, weil „Keine Panik“ kürzer ist. Jetzt hält der
+            // unsichtbare Originaltext die Breite, der Text blendet nur über und geht fließend in den Staub.
+            Box(contentAlignment = Alignment.Center) {
+                Text(label.uppercase(), color = Color.Transparent, fontFamily = Fonts.grotesk,
+                    fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 4.sp)
+                androidx.compose.animation.Crossfade(panic, animationSpec = tween(380), label = "start") { on ->
+                    Text(
+                        (if (on) "Keine Panik" else label).uppercase(), color = Color.White.copy(alpha = 0.94f), fontFamily = Fonts.grotesk,
+                        fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 4.sp,
+                    )
+                }
             }
             Icon(
                 Icons.AutoMirrored.Filled.ArrowForward, null, tint = hex("#9DBBFF"),

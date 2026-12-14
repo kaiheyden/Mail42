@@ -281,6 +281,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
                     is Screen.Compose -> ComposeScreen(model, current.draft)
                     Screen.Settings -> SettingsScreen(model)
                     Screen.AddAccount -> AddAccountScreen(model)
+                    is Screen.EditAccount -> EditAccountScreen(model, current.id)
                     Screen.Game -> GameScreen(demo = model.options.view, intro = model.gameSnapshot, onIntroDone = { model.gameSnapshot = null }, onClose = { model.back() })
                     Screen.Calendar -> CalendarScreen(model)
                     Screen.BigThought -> BigThoughtScreen(model)

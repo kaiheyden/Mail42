@@ -290,7 +290,7 @@ fun SettingsScreen(model: AppModel) {
                         logoPicker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }
                     RowLine()
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().clickable { model.go(Screen.EditAccount(a.id)) }.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         ProviderMark(a, 28.dp)
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             T(a.label, size = 15f, maxLines = 1)
@@ -299,6 +299,7 @@ fun SettingsScreen(model: AppModel) {
                         Box {
                             IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreHoriz, "Mehr", tint = p.text2) }
                             Menu42(expanded = more, onDismissRequest = { more = false }, shape = RoundedCornerShape(12.dp), containerColor = p.card) {
+                                androidx.compose.material3.DropdownMenuItem(text = { T("Bearbeiten …", size = 15f) }, onClick = { more = false; model.go(Screen.EditAccount(a.id)) })
                                 androidx.compose.material3.DropdownMenuItem(text = { T(if (a.logo.isEmpty()) "Logo wählen" else "Logo ändern", size = 15f) }, onClick = { more = false; pickLogo() })
                                 if (a.logo.isNotEmpty()) androidx.compose.material3.DropdownMenuItem(text = { T("Logo entfernen", size = 15f) }, onClick = {
                                     more = false
@@ -581,6 +582,95 @@ fun AddAccountScreen(model: AppModel) {
                             error = it.message ?: "Verbindung fehlgeschlagen"
                             expert = true
                         }
+                    }
+                }
+                if (busy) CircularProgressIndicator(Modifier.padding(start = 14.dp).height(22.dp), color = p.brand, strokeWidth = 2.dp)
+            }
+        }
+    }
+}
+
+/**
+ * Kai 14.12.2026: Konto bearbeiten. Name in Mail42 (z. B. zwei Klug-Konten unterscheiden), Absendername,
+ * Adresse und die Server. Ein neues Passwort wird erst geprüft; leer lassen behält das gespeicherte.
+ */
+@Composable
+fun EditAccountScreen(model: AppModel, id: Long) {
+    val p = P
+    val scope = rememberCoroutineScope()
+    val acc = model.accounts.firstOrNull { it.id == id }
+    var label by remember { mutableStateOf(acc?.label ?: "") }
+    var loaded by remember { mutableStateOf<ImapAccountSettings?>(null) }
+    var name by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var imapHost by remember { mutableStateOf("") }
+    var imapPort by remember { mutableStateOf("") }
+    var smtpHost by remember { mutableStateOf("") }
+    var smtpPort by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    val demo = acc?.kind == de.klug.mail42.core.AccountKind.DEMO
+    LaunchedEffect(id) {
+        if (demo) return@LaunchedEffect
+        Core.call { it.accountSettings(id) }.onSuccess { s ->
+            loaded = s; name = s.name; email = s.email; username = s.username
+            imapHost = s.imapHost; imapPort = s.imapPort.toString(); smtpHost = s.smtpHost; smtpPort = s.smtpPort.toString()
+        }
+    }
+    fun security(port: Int, old: Security?): Security = when (port) {
+        143, 587 -> Security.START_TLS
+        993, 465 -> Security.TLS
+        else -> old ?: Security.TLS
+    }
+    Column(Modifier.fillMaxSize().background(p.background).imePadding()) {
+        ScreenBar("Konto bearbeiten", onBack = { model.back() })
+        if (acc == null) { T("Dieses Konto gibt es nicht mehr.", size = 14.5f, color = p.text2, modifier = Modifier.padding(20.dp)); return@Column }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding()) {
+            Labeled("Name in Mail42 (z. B. „Klug Kai“)", label) { label = it }
+            T("So heißt das Konto in der Seitenleiste und oben im Kopf. Leer = Name des Anbieters.", size = 12.5f, color = p.text3, modifier = Modifier.padding(bottom = 6.dp))
+            val l = loaded
+            if (!demo && l != null) {
+                Labeled("Absendername", name) { name = it }
+                Labeled("E-Mail-Adresse", email, KeyboardType.Email) { email = it }
+                T("SERVER", size = 11.5f, color = p.text3, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
+                Labeled("Benutzername", username) { username = it }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.weight(2f)) { Labeled("Posteingang (IMAP)", imapHost) { imapHost = it } }
+                    Box(Modifier.weight(1f)) { Labeled("Port", imapPort, KeyboardType.Number) { imapPort = it } }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.weight(2f)) { Labeled("Postausgang (SMTP)", smtpHost) { smtpHost = it } }
+                    Box(Modifier.weight(1f)) { Labeled("Port", smtpPort, KeyboardType.Number) { smtpPort = it } }
+                }
+                T("Port 993/465: TLS. Port 143/587: STARTTLS.", size = 12.5f, color = p.text3)
+                Labeled("Neues Passwort (leer lassen = bleibt)", password, KeyboardType.Password, secret = true) { password = it }
+            } else if (!demo) {
+                CircularProgressIndicator(Modifier.padding(top = 16.dp).height(22.dp), color = p.brand, strokeWidth = 2.dp)
+            }
+            if (error.isNotEmpty()) T(error, size = 14f, color = p.danger, modifier = Modifier.padding(top = 10.dp))
+            Row(Modifier.padding(top = 18.dp, bottom = 30.dp), verticalAlignment = Alignment.CenterVertically) {
+                Pill(if (busy) "Speichere …" else "Speichern", filled = true) {
+                    if (busy) return@Pill
+                    busy = true; error = ""
+                    scope.launch {
+                        val result = Core.call { e ->
+                            if (l != null) {
+                                val ip = imapPort.toIntOrNull() ?: l.imapPort.toInt()
+                                val sp = smtpPort.toIntOrNull() ?: l.smtpPort.toInt()
+                                e.updateImapAccount(id, ImapAccountSettings(
+                                    name = name.trim(), email = email.trim(),
+                                    imapHost = imapHost.trim(), imapPort = ip.toUShort(), imapSecurity = security(ip, l.imapSecurity),
+                                    username = username.trim().ifEmpty { email.trim() }, password = password,
+                                    smtpHost = smtpHost.trim(), smtpPort = sp.toUShort(), smtpSecurity = security(sp, l.smtpSecurity),
+                                ))
+                            }
+                            e.setAccountLook(id, label.trim(), acc.logo)
+                        }
+                        busy = false
+                        result.onSuccess { model.refreshAll(); model.toast("Gespeichert"); model.back() }
+                            .onFailure { error = it.message ?: "Speichern hat nicht geklappt" }
                     }
                 }
                 if (busy) CircularProgressIndicator(Modifier.padding(start = 14.dp).height(22.dp), color = p.brand, strokeWidth = 2.dp)

@@ -131,12 +131,12 @@ struct IntroView: View {
                 .frame(width: 1440)
                 .position(x: 720, y: 814)
             HStack(spacing: 16) {
-                modeBox("PANIKMODUS", "Mit Spiel, Effekten und Witz", on: app.playful, accent: accent) {
+                modeBox("PANIKMODUS", "Mit Effekten und Handtuch", on: app.playful, accent: accent) {
                     if !app.playful { start = Date().addingTimeInterval(-10) }
                     app.setPlayful(true)
                     withAnimation(.easeOut(duration: 0.45)) { choiceGone = true }
                 }
-                modeBox("PERFORMANCE-MODUS", "Schlicht und schnell, ohne Spielereien", on: !app.playful, accent: accent) {
+                modeBox("PERFORMANCE-MODUS", "Schlicht und schnell", on: !app.playful, accent: accent) {
                     guard !closing, t * 1000 >= Double(spec.durationMs) else { return }
                     closing = true
                     app.startPerformance()

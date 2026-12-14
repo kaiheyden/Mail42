@@ -1,0 +1,55 @@
+# Tempo-Messung Mail42 (14.12.2026)
+
+Ziel (Kai): mindestens so schnell wie Outlook und Thunderbird, auf allen Geräten.
+
+## So misst man
+
+- Kern mit vielen Mails (3 Konten, 57.900 Mails, 9.357 mit Inhalt, 259 MB):
+  `cargo test -p mail42-core --release --lib perf -- --ignored --nocapture`
+- Abgleich gegen einen echten IMAP-Server (6.000 Mails im Posteingang) mit Mobilfunk-Verzögerung
+  (40 ms je Richtung): `scripts/test-imap-server.sh`, Postfach füllen, dann
+  `MAIL42_TEST_IMAP=127.0.0.1:1143:kai@test.example:geheim cargo test -p mail42-core --release --test perf_imap -- --ignored --nocapture`
+
+Gemessen im Linux-Container (4 Kerne). Ein Handy ist etwa 1,5- bis 3-mal langsamer.
+
+## Ergebnis Kern (Median)
+
+| Vorgang | Zeit |
+|---|---|
+| Speicher öffnen | 0,5 ms |
+| Startseite (home) | 136 ms |
+| Seitenleiste (sidebar) | 90 ms |
+| Seitenleiste Favoriten | 109 ms |
+| Liste Alle Eingänge (5.000 Zeilen, ~1,6 MB über die Brücke) | 53 ms |
+| Ordnerwechsel (Konto-Eingang / Gesendet / Archiv 3.000) | 70 / 45 / 39 ms |
+| Mail öffnen, Inhalt schon gespeichert | 1–5 ms |
+| Suche „Alarmanlage“ in Alle Eingänge (mit und ohne Index) | 90 ms |
+| Suchindex komplett aufbauen | 10 s, Schritte bis 156 ms |
+| Liste, während Abgleich + Index laufen | 155 ms, bis 228 ms |
+| Mail öffnen, während Abgleich + Index laufen | bis 145 ms |
+
+Bausteine: `list(Unread, 100000).len()` nur zum Zählen 35 ms, `list(Flagged, …)` 18 ms,
+`threads::assign` 12 ms, rohe Liste 5.000 Zeilen 26 ms, 200 Zeilen 1,3 ms.
+
+## Ergebnis Abgleich (80 ms Hin und zurück)
+
+| Vorgang | Zeit |
+|---|---|
+| Erster Abgleich Posteingang (5.000 Mails) | 5,6 s |
+| Abgleich Posteingang, nichts Neues | 0,5 s |
+| Abgleich alles, nichts Neues | 0,8 s |
+| Abgleich Posteingang mit 1 neuen Mail | 1,8 s |
+| Alte Mail öffnen (Inhalt vom Server) | 0,4 s |
+| Suche auf dem Server | 1,0 s |
+
+## Größte Bremsen
+
+1. Jeder Abgleich und jede alte Mail baut eine neue Verbindung auf (Verbinden, Anmelden, Ordner wählen).
+   Eine neue Mail braucht 1,8 s bis in die Liste, weil danach auch der Status aller 5.000 bekannten Mails
+   neu geholt wird (ohne CONDSTORE).
+2. Eine einzige Datenbanksperre für alles: Abgleich und Suchindex halten die Liste und das Öffnen auf.
+3. Startseite, Seitenleiste und Liste laufen beim Start nacheinander (~400 ms Kern, auf dem Handy mehr) und
+   holen ganze Listen nur zum Zählen. Die Liste schickt immer 5.000 Zeilen auf einmal über die Brücke.
+4. Ältere Mails (außer den neuesten 500 je Eingang) haben keinen gespeicherten Inhalt: Öffnen wartet auf den
+   Server, Suche im Text findet sie nicht.
+5. Suche: Volltextindex hilft nicht, weil die Suche zusätzlich mit LIKE durch alle Vorschauen geht.

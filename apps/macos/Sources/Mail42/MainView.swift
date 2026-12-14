@@ -56,14 +56,7 @@ struct MainView: View {
                     .transition(.opacity)
             }
 
-            // Erinnerung an einen Termin: Karte unten rechts, über der kurzen Meldung.
-            // Kai, 14.12.2026: nicht über dem Startbildschirm, dort reichen die Kacheln.
-            if let reminder = app.reminders.first, app.page != .home, app.page != .welcome, app.bigThought == nil {
-                ReminderCard(reminder: reminder, palette: p)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    .padding(.trailing, 24).padding(.bottom, app.toast == nil ? 24 : 84)
-                    .transition(.opacity)
-            }
+            // Keine schwebende Termin-Erinnerungskarte mehr (Kai, 14.12.2026: Termine reichen in den Kacheln).
 
             if let viewer = app.imageViewer {
                 ImageViewer(state: viewer)

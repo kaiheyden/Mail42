@@ -561,6 +561,8 @@ public sealed partial class MainWindow : Window
             Grid.SetRowSpan(_intro, 2);
             Canvas.SetZIndex(_intro, 100);
             _intro.Finished += EndIntro;
+            // Performance gewählt: Die Startseite steht schon unter dem zerfallenden Startbild.
+            _intro.Reveal += () => { if (_started && _currentKey != "home") Navigate("home"); };
             _introShown = !hold;
             Root.Children.Add(_intro);
             UpdateCaptionButtons();
@@ -1031,7 +1033,7 @@ public sealed partial class MainWindow : Window
     // ---------- Panik-Modus oder seriöser Modus ----------
 
     /// <summary>Schaltet zwischen Panik-Modus und seriösem Modus um (der Schalter steht in den Einstellungen).</summary>
-    public void SetPlayful(bool on)
+    public void SetPlayful(bool on, bool quiet = false)
     {
         if (Ui.Playful == on) return;
         Ui.Playful = on;
@@ -1039,7 +1041,7 @@ public sealed partial class MainWindow : Window
         _ = AppCore.Run(x => x.SetUiState("fun_mode", value));
         if (!on) CloseGame();
         ShowIdleStatus();
-        ShowToast(on ? "Panik-Modus: alles Verspielte ist an" : "Seriöser Modus: ohne Effekte", 2500);
+        if (!quiet) ShowToast(on ? "Panik-Modus: alles Verspielte ist an" : "Performance-Modus: schlicht und schnell", 2500);
     }
 
     public async Task RefreshSidebarAsync()

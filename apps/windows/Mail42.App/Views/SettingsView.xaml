@@ -56,7 +56,7 @@
                     <ToggleSwitch x:Name="WeekGroupsToggle" AutomationProperties.AutomationId="WeekGroupsToggle" AutomationProperties.Name="Nach Wochen gruppieren"
                                   Header="Mailliste nach Wochen gruppieren (ältere Wochen lassen sich einklappen)" OffContent="Aus" OnContent="Ein" Toggled="ListSwitch_Toggled" />
                     <ToggleSwitch x:Name="FunModeToggle" AutomationProperties.AutomationId="FunModeToggle" AutomationProperties.Name="Panik-Modus"
-                                  Header="Panik-Modus (Intro, Pixelstaub und kleine Spiele; aus = seriös ohne Effekte)" OffContent="Aus" OnContent="Ein"
+                                  Header="Panik-Modus (Intro, Pixelstaub und kleine Spiele; aus = Performance-Modus, schlicht und schnell)" OffContent="Aus" OnContent="Ein"
                                   Toggled="FunMode_Toggled" />
                     <ToggleSwitch x:Name="AnimationsOffToggle" Tag="pro" AutomationProperties.AutomationId="AnimationsOffToggle" AutomationProperties.Name="Animationen aus"
                                   Header="Animationen aus (für ältere Geräte): alles erscheint sofort, ohne Bewegung" OffContent="Aus" OnContent="Ein"

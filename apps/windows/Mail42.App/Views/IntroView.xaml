@@ -45,7 +45,13 @@
                     <LinearDoubleKeyFrame KeyTime="0:0:3.52" Value="0" />
                 </DoubleAnimationUsingKeyFrames>
                 <DoubleAnimation BeginTime="0:0:2.5" Storyboard.TargetName="BarScale" Storyboard.TargetProperty="ScaleX" From="0" To="1" Duration="0:0:3.1" />
-                <DoubleAnimation BeginTime="0:0:2.75" Storyboard.TargetName="Footer" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.88" />
+                <!-- Die Fußzeile macht später der Moduswahl Platz: eine Animation, nicht zwei auf derselben Eigenschaft. -->
+                <DoubleAnimationUsingKeyFrames BeginTime="0:0:2.75" Storyboard.TargetName="Footer" Storyboard.TargetProperty="Opacity">
+                    <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0" />
+                    <LinearDoubleKeyFrame KeyTime="0:0:0.88" Value="1" />
+                    <LinearDoubleKeyFrame KeyTime="0:0:2.95" Value="1" />
+                    <LinearDoubleKeyFrame KeyTime="0:0:3.4" Value="0" />
+                </DoubleAnimationUsingKeyFrames>
 
                 <!-- Der Balken ist voll: Der Start-Knopf erscheint an seiner Stelle. -->
                 <DoubleAnimation BeginTime="0:0:5.7" Storyboard.TargetName="StartPanel" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.7" />
@@ -55,6 +61,7 @@
                     </DoubleAnimation.EasingFunction>
                 </DoubleAnimation>
                 <DoubleAnimation BeginTime="0:0:5.7" Storyboard.TargetName="StartHint" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.7" />
+                <DoubleAnimation BeginTime="0:0:5.7" Storyboard.TargetName="ModeChoice" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.7" />
                 <!-- Der Pfeil wippt ab und zu ein Stück nach rechts. -->
                 <DoubleAnimationUsingKeyFrames BeginTime="0:0:6.4" RepeatBehavior="Forever" Storyboard.TargetName="StartArrowMove" Storyboard.TargetProperty="X">
                     <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0" />
@@ -79,7 +86,7 @@
         </Grid.Resources>
 
         <!-- Alles auf einer festen Zeichenfläche, die sich an die Fenstergröße anpasst. -->
-        <Viewbox Stretch="Uniform">
+        <Viewbox x:Name="Scene" Stretch="Uniform">
             <Canvas x:Name="Stage" Width="1440" Height="900">
                 <!-- Die Sterne reichen über die Zeichenfläche hinaus, damit auch breite Fenster gefüllt sind. -->
                 <Canvas x:Name="Stars" Canvas.Left="-1440" Canvas.Top="-900" Width="4320" Height="2700" />
@@ -202,8 +209,36 @@
 
                 <TextBlock x:Name="Footer" Canvas.Left="0" Canvas.Top="806" Width="1440" CharacterSpacing="60" FontSize="13"
                            Foreground="#8E9BC4" Opacity="0" TextAlignment="Center" />
+
+                <!-- Kai 14.12.2026: Moduswahl unter dem Start-Knopf. Panik = mit Spiel und Effekten,
+                     Performance = schlicht (das frühere „Seriös“). Rahmen und Füllung setzt IntroView.xaml.cs. -->
+                <Grid x:Name="ModeChoice" Canvas.Left="0" Canvas.Top="796" Width="1440" Opacity="0">
+                    <StackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="16">
+                        <Button x:Name="ModePanic" Width="300" Padding="0" AllowFocusOnInteraction="False" AutomationProperties.AutomationId="ModePanic"
+                                AutomationProperties.Name="Panikmodus" BorderThickness="0" Click="ModePanic_Click" IsTabStop="False" Background="Transparent">
+                            <Border x:Name="ModePanicBox" Width="300" Padding="14,12,14,12" BorderThickness="0.8" CornerRadius="14">
+                                <StackPanel Spacing="5">
+                                    <TextBlock HorizontalAlignment="Center" CharacterSpacing="180" FontSize="11" FontWeight="Medium" Foreground="#E6FFFFFF" Text="PANIKMODUS" />
+                                    <TextBlock HorizontalAlignment="Center" FontSize="11" Foreground="#9AA8D0" Text="Mit Spiel, Effekten und Witz" TextAlignment="Center" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </Button>
+                        <Button x:Name="ModePerformance" Width="300" Padding="0" AllowFocusOnInteraction="False" AutomationProperties.AutomationId="ModePerformance"
+                                AutomationProperties.Name="Performance-Modus" BorderThickness="0" Click="ModePerformance_Click" IsTabStop="False" Background="Transparent">
+                            <Border x:Name="ModePerformanceBox" Width="300" Padding="14,12,14,12" BorderThickness="0.8" CornerRadius="14">
+                                <StackPanel Spacing="5">
+                                    <TextBlock HorizontalAlignment="Center" CharacterSpacing="180" FontSize="11" FontWeight="Medium" Foreground="#E6FFFFFF" Text="PERFORMANCE-MODUS" />
+                                    <TextBlock HorizontalAlignment="Center" FontSize="11" Foreground="#9AA8D0" Text="Schlicht und schnell, ohne Spielereien" TextAlignment="Center" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </Button>
+                    </StackPanel>
+                </Grid>
             </Canvas>
         </Viewbox>
+
+        <!-- Performance gewählt: Das Startbild zerfällt in feinen Pixelstaub über der Startseite. -->
+        <Canvas x:Name="SnapshotDust" IsHitTestVisible="False" />
 
         <TextBlock x:Name="StartHint" Margin="0,0,28,24" HorizontalAlignment="Right" VerticalAlignment="Bottom" FontSize="12"
                    Foreground="#8E9BC4" Opacity="0" />

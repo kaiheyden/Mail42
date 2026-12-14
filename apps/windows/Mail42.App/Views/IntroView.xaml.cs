@@ -63,6 +63,7 @@ public sealed partial class IntroView : UserControl
         }
 
         BuildMotion(text);
+        PaintModes();
 
         _endTimer = DispatcherQueue.CreateTimer();
         _endTimer.Interval = TimeSpan.FromMilliseconds(spec.durationMs);
@@ -235,14 +236,141 @@ public sealed partial class IntroView : UserControl
         {
             Log.Write("Intro, Standbild: " + ex.Message);
         }
-        foreach (var element in new UIElement[] { Ring, Digits, Wordmark, Tagline, Footer, StartPanel, StartHint })
+        foreach (var element in new UIElement[] { Ring, Digits, Wordmark, Tagline, StartPanel, StartHint, ModeChoice })
         {
             element.Opacity = 1;
         }
+        // Die Moduswahl steht dort, wo sonst die Fußzeile wäre.
+        Footer.Opacity = 0;
         StartHalo.Opacity = 0.8;
         BarTrack.Opacity = 0;
         Ring.StrokeDashOffset = 0;
         StartPanel.IsHitTestVisible = true;
+    }
+
+    // ---------- Moduswahl (Kai 14.12.2026) ----------
+
+    /// <summary>Wird gerufen, wenn „Performance“ gewählt ist: Die Startseite soll schon darunter stehen.</summary>
+    public event Action? Reveal;
+
+    /// <summary>Gleiche Kästen, der gewählte Modus mit feinem Rand in der Akzentfarbe.</summary>
+    private void PaintModes()
+    {
+        var accent = Ui.Brush(_spec.accent) is SolidColorBrush a ? a.Color : Microsoft.UI.Colors.CornflowerBlue;
+        void Paint(Border box, bool on)
+        {
+            box.Background = new SolidColorBrush(Windows.UI.Color.FromArgb((byte)(on ? 18 : 7), 255, 255, 255));
+            box.BorderBrush = new SolidColorBrush(on ? Windows.UI.Color.FromArgb(140, accent.R, accent.G, accent.B) : Windows.UI.Color.FromArgb(26, 255, 255, 255));
+        }
+        Paint(ModePanicBox, Ui.Playful);
+        Paint(ModePerformanceBox, !Ui.Playful);
+    }
+
+    /// <summary>Panik: still einschalten, nur die Wahl blendet aus. Der Start-Knopf bleibt.</summary>
+    private void ModePanic_Click(object sender, RoutedEventArgs e)
+    {
+        if (_closing) return;
+        App.Window?.SetPlayful(true, quiet: true);
+        PaintModes();
+        ModeChoice.IsHitTestVisible = false;
+        FadeOut(ModeChoice, 450);
+    }
+
+    /// <summary>Performance: still ausschalten, dann zerfällt das Startbild in feinen Pixelstaub über der Startseite.</summary>
+    private async void ModePerformance_Click(object sender, RoutedEventArgs e)
+    {
+        if (_closing || _starting) return;
+        _starting = true;
+        ToMail = true;
+        App.Window?.SetPlayful(false, quiet: true);
+        PaintModes();
+        if (!Ui.AnimationsEnabled)
+        {
+            Close();
+            return;
+        }
+        try
+        {
+            var shot = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+            await shot.RenderAsync(Root);
+            _closing = true;
+            _endTimer.Stop();
+            _rescueTimer.Stop();
+            IsHitTestVisible = false;
+            DissolveSnapshot(shot);
+            Root.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            Scene.Visibility = Visibility.Collapsed;
+            StartHint.Visibility = Visibility.Collapsed;
+            _cometTimer?.Stop();
+            StopFrames();
+            Reveal?.Invoke();
+            await Task.Delay(1150);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Intro, Performance-Staub: " + ex.Message);
+        }
+        _cometTimer?.Stop();
+        StopFrames();
+        Finished?.Invoke();
+    }
+
+    /// <summary>Feiner Pixelstaub: 90 Spalten aus kleinen Stücken des Standbilds, die von links nach rechts wegwehen.</summary>
+    private void DissolveSnapshot(Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap shot)
+    {
+        var width = Root.ActualWidth;
+        var height = Root.ActualHeight;
+        const int columns = 90;
+        var cell = width / columns;
+        var rows = Math.Max(1, (int)Math.Ceiling(height / cell / 2.5));
+        var rowHeight = height / rows;
+        var board = new Storyboard();
+        void Animate(DependencyObject target, string property, double to, double beginMs, double lengthMs)
+        {
+            var animation = new DoubleAnimation
+            {
+                To = to,
+                BeginTime = TimeSpan.FromMilliseconds(beginMs),
+                Duration = TimeSpan.FromMilliseconds(lengthMs),
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn },
+            };
+            Storyboard.SetTarget(animation, target);
+            Storyboard.SetTargetProperty(animation, property);
+            board.Children.Add(animation);
+        }
+        for (var c = 0; c < columns; c++)
+        {
+            for (var r = 0; r < rows; r++)
+            {
+                var move = new TranslateTransform();
+                var piece = new Image
+                {
+                    Source = shot,
+                    Width = width,
+                    Height = height,
+                    Stretch = Stretch.Fill,
+                    Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(c * cell, r * rowHeight, cell + 0.5, rowHeight + 0.5) },
+                    RenderTransform = move,
+                };
+                SnapshotDust.Children.Add(piece);
+                var begin = c * 7.0 + _random.NextDouble() * 220;
+                var length = Math.Max(200, 1100 - begin - _random.NextDouble() * 120);
+                Animate(move, "X", 10 + _random.NextDouble() * 50, begin, length);
+                Animate(move, "Y", -(8 + _random.NextDouble() * 60), begin, length);
+                Animate(piece, "Opacity", 0, begin, length);
+            }
+        }
+        board.Begin();
+    }
+
+    private static void FadeOut(UIElement element, int ms)
+    {
+        var fade = new DoubleAnimation { To = 0, Duration = TimeSpan.FromMilliseconds(ms) };
+        Storyboard.SetTarget(fade, element);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+        var board = new Storyboard();
+        board.Children.Add(fade);
+        board.Begin();
     }
 
     /// <summary>Für die Klicktests: ob das Intro animiert läuft (nur mit --test-hooks).</summary>

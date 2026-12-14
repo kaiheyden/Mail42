@@ -1139,7 +1139,11 @@ private fun FilterRow(model: AppModel) {
                     Box(Modifier.fillMaxWidth().height(2.5.dp).clip(RoundedCornerShape(2.dp)).background(if (on) p.brand else Color.Transparent))
                 }
             }
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.Bottom) {
+            val tabScroll = rememberScrollState()
+            // Ein neu gewählter Filter steht ganz rechts: dorthin rollen, damit sein × und die Nadel sichtbar sind.
+            val loose = (extra && "f:" + model.filter.name !in model.tabPins) || (model.chip != null && model.chip !in model.tabPins)
+            LaunchedEffect(model.filter, model.chip, loose) { if (loose) { kotlinx.coroutines.delay(50); tabScroll.animateScrollTo(tabScroll.maxValue) } }
+            Row(Modifier.weight(1f).horizontalScroll(tabScroll), verticalAlignment = Alignment.Bottom) {
                 val plain = model.chip == null
                 Tab("Alle", plain && (model.filter == ListFilter.EVERYTHING || (other == 0 && model.filter == ListFilter.ALL))) { model.chip = null; model.filter = ListFilter.EVERYTHING }
                 if (other > 0) {

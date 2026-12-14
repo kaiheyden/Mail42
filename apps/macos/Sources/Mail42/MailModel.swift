@@ -1069,9 +1069,17 @@ final class MailListModel: ObservableObject {
         // Kai, 13.12.2026: Beim Löschen ruckelte das Aufrücken. Die Zeilen gehen jetzt sofort und weich aus der
         // Liste (eine Feder-Animation, die übrigen rücken sanft nach), der Kern arbeitet danach.
         // Im Panik-Modus mit der Leiste langsamer, damit man das Knüllen und Einsaugen sieht.
+        let started = Date()
+        let length = !animationsEnabled ? 0.0 : (sucking.isEmpty ? 0.55 : 0.95)
         withAnimation(animationsEnabled ? (sucking.isEmpty ? MailListModel.closeUp : .easeIn(duration: 0.85)) : nil) {
             all.removeAll { gone.contains($0.id) }
             showItems(keep: next == 0 ? [] : [next])
+        }
+        // Kai, 14.12.2026: am Ende zuckte die Liste, weil sie neu geladen wurde, während die Animation noch lief.
+        // Jetzt erst die Animation sauber zu Ende laufen lassen, dann still neu laden.
+        func settle() async {
+            let rest = length - Date().timeIntervalSince(started)
+            if rest > 0 { try? await Task.sleep(nanoseconds: UInt64(rest * 1_000_000_000)) }
         }
         let outcome: MoveOutcome
         do {
@@ -1085,6 +1093,7 @@ final class MailListModel: ObservableObject {
             await refresh(rebuild: true)
             return
         }
+        await settle()
         await refresh(select: next, replaceSelection: true)
         AppModel.shared.showMoved(outcome)
         MessageWindow.closeWindows(for: gone)

@@ -57,7 +57,8 @@ struct MainView: View {
             }
 
             // Erinnerung an einen Termin: Karte unten rechts, über der kurzen Meldung.
-            if let reminder = app.reminders.first {
+            // Kai, 14.12.2026: nicht über dem Startbildschirm, dort reichen die Kacheln.
+            if let reminder = app.reminders.first, app.page != .home {
                 ReminderCard(reminder: reminder, palette: p)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(.trailing, 24).padding(.bottom, app.toast == nil ? 24 : 84)

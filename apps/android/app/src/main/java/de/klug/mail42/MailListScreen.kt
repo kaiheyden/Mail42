@@ -226,15 +226,28 @@ private fun ListBody(model: AppModel, accountSheet: Boolean, setAccountSheet: (B
     val p = P
       Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(p.list)) {
-            if (model.selecting) {
-                SelectionBar(model, onMove = { moving(model.selection.toList()) }, onTeam = { model.teamDialog = model.selection.toList() })
-            } else if (!bare) {
-                ListBar(model, onMenu = { setAccountSheet(true) }, onFolders = { openDrawer() })
+            // Kai 14.12.2026: nach Löschen/Ablegen zuckte es, weil Kopf und Ecken hart zurücksprangen.
+            // Jetzt blenden Auswahlkopf und schwarzer Streifen weich ineinander, Ecken und Hintergrund gleiten mit.
+            androidx.compose.animation.AnimatedContent(
+                targetState = model.selecting,
+                transitionSpec = {
+                    (androidx.compose.animation.fadeIn(Motion.spec(60)) togetherWith androidx.compose.animation.fadeOut(Motion.spec()))
+                        .using(androidx.compose.animation.SizeTransform(clip = false) { _, _ -> Motion.spec() })
+                },
+                label = "kopf",
+            ) { sel ->
+                if (sel) {
+                    SelectionBar(model, onMove = { moving(model.selection.toList()) }, onTeam = { model.teamDialog = model.selection.toList() })
+                } else if (!bare) {
+                    ListBar(model, onMenu = { setAccountSheet(true) }, onFolders = { openDrawer() })
+                } else Spacer(Modifier.fillMaxWidth())
             }
+            val corner by androidx.compose.animation.core.animateDpAsState(if (model.selecting) 0.dp else p.tileRadius, Motion.spec(), label = "ecke")
+            val under by androidx.compose.animation.animateColorAsState(if (model.selecting) p.list else Color.Black, Motion.spec(), label = "unter")
             // Die Liste verschwindet sauber an der runden weißen Kante unter dem schwarzen Streifen.
             Box(
-                Modifier.weight(1f).background(if (model.selecting) p.list else Color.Black)
-                    .clip(RoundedCornerShape(topStart = if (model.selecting) 0.dp else p.tileRadius, topEnd = if (model.selecting) 0.dp else p.tileRadius))
+                Modifier.weight(1f).background(under)
+                    .clip(RoundedCornerShape(topStart = corner, topEnd = corner))
                     .background(p.list),
             ) {
                 PullToRefreshBox(isRefreshing = model.syncing, onRefresh = { model.sync() }, modifier = Modifier.fillMaxSize()) {

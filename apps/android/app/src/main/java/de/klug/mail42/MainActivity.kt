@@ -309,7 +309,10 @@ private fun Root(model: AppModel, activity: MainActivity) {
                 )
             }
             SeriesQuestion(model)
-            model.reminders.firstOrNull()?.let { r ->
+            // Kai 14.12.2026: nie über dem Start- oder Hauptbildschirm, dort reichen die Termin-Kacheln.
+            val calm = screen == null || screen is Screen.Intro || screen is Screen.Welcome || screen is Screen.Home ||
+                screen is Screen.Game || screen is Screen.BigThought
+            if (!calm) model.reminders.firstOrNull()?.let { r ->
                 ReminderCard(model, r, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(12.dp))
             }
         }

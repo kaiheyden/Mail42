@@ -154,6 +154,12 @@ struct RootView: View {
     }
 
     private func transition(for screen: Screen) -> AnyTransition {
+        let base = baseTransition(for: screen)
+        // Zurück: die freigelegte Ansicht ist sofort da, nur die obere fährt hinaus.
+        return model.popping && screen != .intro ? .asymmetric(insertion: .identity, removal: base) : base
+    }
+
+    private func baseTransition(for screen: Screen) -> AnyTransition {
         if !model.playful || !animationsEnabled { return .opacity }
         switch screen {
         case .intro, .home, .welcome: return .opacity

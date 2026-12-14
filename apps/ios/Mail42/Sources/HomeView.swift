@@ -159,7 +159,10 @@ struct HomeTileGrid: View {
     let widgets: [HomeWidget]
     @Binding var editing: Bool
     let onSave: ([HomeWidget]) -> Void
-    @State private var width: CGFloat = 0
+    /// Zuletzt gemessene Breite: beim Zurückkommen stehen die Kacheln sofort da, statt erst nach dem
+    /// Messen hineinzuspringen (Kai 14.12.2026: komische Animation beim Zurück zur Startseite).
+    private static var lastWidth: CGFloat = 0
+    @State private var width: CGFloat = Self.lastWidth
     @State private var live: [String]?
     @State private var dragging: String?
     @State private var dragBase: CGPoint = .zero
@@ -214,7 +217,9 @@ struct HomeTileGrid: View {
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(GeometryReader { g in
-            Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { width = $0 }
+            Color.clear
+                .onAppear { if width != g.size.width { width = g.size.width }; Self.lastWidth = g.size.width }
+                .onChange(of: g.size.width) { width = $0; Self.lastWidth = $0 }
         })
         .animation(.spring(response: 0.32, dampingFraction: 0.78), value: order.map(\.kind))
         .animation(.spring(response: 0.32, dampingFraction: 0.78), value: order.map { "\($0.size)" })

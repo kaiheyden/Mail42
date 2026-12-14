@@ -669,7 +669,15 @@ final class AppModel: ObservableObject {
     func go(_ s: Screen) {
         if s == .mail, screen == .mail { return }
         if s == .mail { filter = defaultFilter; chip = nil }
+        popping = false
         withAnimation(Motion.spec) { stack.append(s) }
+    }
+
+    /// Beim Zurückgehen fährt nur die obere Ansicht hinaus; die darunter steht sofort da, ohne eigenes
+    /// Einblenden (Kai 14.12.2026: Zurück zum Kalender/Startseite zuckte).
+    @Published private(set) var popping = false
+    private func endPopSoon() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.popping = false }
     }
 
     /// Im Lesefenster zur nächsten oder vorigen Mail blättern.
@@ -686,14 +694,18 @@ final class AppModel: ObservableObject {
         if selecting && screen == .mail { endSelection(); return }
         // Ganz unten im Stapel (z. B. direkt in eine Mail gesprungen): zurück heißt dann Startseite.
         guard stack.count > 1 else {
-            if screen != .home && !accounts.isEmpty { withAnimation(Motion.spec) { stack = [.home] }; refreshAll() }
+            if screen != .home && !accounts.isEmpty { popping = true; endPopSoon(); withAnimation(Motion.spec) { stack = [.home] }; refreshAll() }
             return
         }
+        popping = true
+        endPopSoon()
         withAnimation(Motion.spec) { _ = stack.popLast() }
         if screen == .home || screen == .mail { refreshAll() }
     }
 
     func goHome() {
+        popping = true
+        endPopSoon()
         withAnimation(Motion.spec) {
             while stack.count > 1 { stack.removeLast() }
             if screen != .home { stack.append(.home) }
@@ -724,6 +736,7 @@ final class AppModel: ObservableObject {
             await loadRows()
         }
         if screen != .mail {
+            popping = false
             withAnimation(Motion.spec) {
                 while stack.count > 1, stack.last != .home { stack.removeLast() }
                 stack.append(.mail)

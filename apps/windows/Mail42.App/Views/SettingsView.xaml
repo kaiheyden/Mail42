@@ -53,6 +53,8 @@
                         <x:String>Mittel</x:String>
                         <x:String>Kompakt</x:String>
                     </ComboBox>
+                    <ToggleSwitch x:Name="ReadingBottomToggle" AutomationProperties.AutomationId="ReadingBottomToggle" AutomationProperties.Name="Lesebereich unten"
+                                  Header="Lesebereich unten (Liste oben, Mail darunter, wie in Outlook)" OffContent="Rechts" OnContent="Unten" Toggled="ReadingBottom_Toggled" />
                     <ToggleSwitch x:Name="WeekGroupsToggle" AutomationProperties.AutomationId="WeekGroupsToggle" AutomationProperties.Name="Nach Wochen gruppieren"
                                   Header="Mailliste nach Wochen gruppieren (ältere Wochen lassen sich einklappen)" OffContent="Aus" OnContent="Ein" Toggled="ListSwitch_Toggled" />
                     <ToggleSwitch x:Name="FunModeToggle" AutomationProperties.AutomationId="FunModeToggle" AutomationProperties.Name="Panik-Modus"

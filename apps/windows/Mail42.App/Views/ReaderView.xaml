@@ -120,7 +120,7 @@
                             Click="Original_Click" AutomationProperties.AutomationId="OriginalButton" AutomationProperties.Name="Original anzeigen"
                             ToolTipService.ToolTip="Zwischen der aufgeräumten Ansicht und der Mail im Original umschalten">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE8A5;" />
+                            <FontIcon x:Name="OriginalIcon" FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE8A5;" />
                             <TextBlock x:Name="OriginalText" FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Original" />
                         </StackPanel>
                     </Button>

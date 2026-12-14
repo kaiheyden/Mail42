@@ -42,8 +42,14 @@ public sealed partial class MailView : UserControl
         }
         _preferredListWidth = width;
         ListColumn.Width = new GridLength(width);
+        if (double.TryParse(AppCore.Engine.UiState("list_height"), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var savedHeight) && savedHeight >= MinListHeight)
+        {
+            _preferredListHeight = savedHeight;
+        }
+        ApplyReadingPane(AppCore.Engine.UiState("reading_pane") == "bottom");
         // Fenster schmaler oder breiter: Wunschbreite bleibt, wird nur vorübergehend begrenzt.
-        SizeChanged += (_, _) => ApplyListWidth();
+        SizeChanged += (_, _) => { ApplyListWidth(); ApplyListHeight(); };
 
         // Wie in Mac Mail: Nach kurzem Lesen gilt die Mail als gelesen.
         _markReadDelay = DispatcherQueue.CreateTimer();
@@ -2186,7 +2192,7 @@ public sealed partial class MailView : UserControl
 
     private void ApplyListWidth()
     {
-        if (ActualWidth <= 0) return;
+        if (ActualWidth <= 0 || ReadingBottom) return;
         // Der Lesebereich behält immer genug Platz, auch in einem schmalen Fenster.
         var clamped = Math.Clamp(_preferredListWidth, MinListWidth, MaxListWidth);
         if (Math.Abs(clamped - ListColumn.Width.Value) > 0.5) ListColumn.Width = new GridLength(clamped);
@@ -2198,11 +2204,109 @@ public sealed partial class MailView : UserControl
         _ = AppCore.Run(e => e.SetUiState("list_width", value));
     }
 
+    // ---------- Lesebereich rechts oder unten (Kai 14.12.2026, wie Outlook und Thunderbird) ----------
+
+    private const double MinListHeight = 140;
+    private const double MinReaderHeight = 200;
+    private double _preferredListHeight = 340;
+
+    /// <summary>Lesebereich unten: Liste oben, Mail darunter, Griff dazwischen hoch und runter ziehbar.</summary>
+    public bool ReadingBottom { get; private set; }
+
+    private double MaxListHeight => Math.Max(MinListHeight, ActualHeight - MinReaderHeight);
+
+    public void ApplyReadingPane(bool bottom)
+    {
+        ReadingBottom = bottom;
+        if (bottom)
+        {
+            ListColumn.Width = new GridLength(1, GridUnitType.Star);
+            ReaderColumn.Width = new GridLength(0);
+            ReaderRow.Height = new GridLength(1, GridUnitType.Star);
+            Place(ListPane, 0, 0, 3, 1);
+            Place(Splitter, 1, 0, 3, 1);
+            Place(Reader, 2, 0, 3, 1);
+            Splitter.Width = double.NaN;
+            Splitter.Height = 14;
+            Splitter.Margin = new Thickness(0, -7, 0, -6);
+            SplitterLine.Width = double.NaN;
+            SplitterLine.Height = 1;
+            SplitterLine.HorizontalAlignment = HorizontalAlignment.Stretch;
+            SplitterLine.VerticalAlignment = VerticalAlignment.Center;
+            SplitterGrip.Width = 30;
+            SplitterGrip.Height = 6;
+            SplitterDots.Orientation = Orientation.Horizontal;
+            ToolTipService.SetToolTip(Splitter, "Ziehen, um die Höhe zu ändern");
+            Splitter.SetUpDown(true);
+            ApplyListHeight(force: true);
+        }
+        else
+        {
+            ReaderColumn.Width = new GridLength(1, GridUnitType.Star);
+            ListRow.Height = new GridLength(1, GridUnitType.Star);
+            ReaderRow.Height = GridLength.Auto;
+            Place(ListPane, 0, 0, 1, 3);
+            Place(Splitter, 0, 1, 1, 3);
+            Place(Reader, 0, 2, 1, 3);
+            Splitter.Height = double.NaN;
+            Splitter.Width = 14;
+            Splitter.Margin = new Thickness(-7, 0, -6, 0);
+            SplitterLine.Height = double.NaN;
+            SplitterLine.Width = 1;
+            SplitterLine.HorizontalAlignment = HorizontalAlignment.Center;
+            SplitterLine.VerticalAlignment = VerticalAlignment.Stretch;
+            SplitterGrip.Width = 6;
+            SplitterGrip.Height = 30;
+            SplitterDots.Orientation = Orientation.Vertical;
+            ToolTipService.SetToolTip(Splitter, "Ziehen, um die Breite zu ändern");
+            Splitter.SetUpDown(false);
+            ListColumn.Width = new GridLength(_preferredListWidth > 0 ? _preferredListWidth : ThemeService.Light.metrics.listWidth);
+            ApplyListWidth();
+        }
+        // Das Zeichen zeigt, wohin ein Klick den Lesebereich legt.
+        PaneToggleIcon.Data = (Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Geometry),
+            bottom ? "M1,1 H14 V12 H1 Z M6,1 V12" : "M1,1 H14 V12 H1 Z M1,6.5 H14");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(PaneToggle, bottom ? "Lesebereich rechts" : "Lesebereich unten");
+        ToolTipService.SetToolTip(PaneToggle, bottom ? "Lesebereich rechts" : "Lesebereich unten");
+    }
+
+    private static void Place(FrameworkElement element, int row, int column, int columnSpan, int rowSpan)
+    {
+        Grid.SetRow(element, row);
+        Grid.SetColumn(element, column);
+        Grid.SetColumnSpan(element, columnSpan);
+        Grid.SetRowSpan(element, rowSpan);
+    }
+
+    private void ApplyListHeight(bool force = false)
+    {
+        if (!ReadingBottom) return;
+        var height = ActualHeight > 0 ? Math.Clamp(_preferredListHeight, MinListHeight, MaxListHeight) : _preferredListHeight;
+        if (force || Math.Abs(height - ListRow.Height.Value) > 0.5 || ListRow.Height.IsStar) ListRow.Height = new GridLength(height);
+    }
+
+    private void SetListHeight(double height)
+    {
+        if (ActualHeight <= 0) return;
+        _preferredListHeight = Math.Clamp(height, MinListHeight, MaxListHeight);
+        ApplyListHeight();
+    }
+
+    /// <summary>Knopf über der Liste und Schalter in den Einstellungen: Lesebereich rechts oder unten.</summary>
+    private void PaneToggle_Click(object sender, RoutedEventArgs e) => SetReadingPane(!ReadingBottom);
+
+    public void SetReadingPane(bool bottom)
+    {
+        ApplyReadingPane(bottom);
+        var value = bottom ? "bottom" : "right";
+        _ = AppCore.Run(en => en.SetUiState("reading_pane", value));
+    }
+
     private void Splitter_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
         _dragging = Splitter.CapturePointer(e.Pointer);
-        _dragStartX = e.GetCurrentPoint(this).Position.X;
-        _dragStartWidth = ListColumn.Width.Value;
+        _dragStartX = ReadingBottom ? e.GetCurrentPoint(this).Position.Y : e.GetCurrentPoint(this).Position.X;
+        _dragStartWidth = ReadingBottom ? ListRow.Height.Value : ListColumn.Width.Value;
         _dragWidth = null;
         if (_dragging) Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += Splitter_Frame;
         e.Handled = true;
@@ -2215,7 +2319,8 @@ public sealed partial class MailView : UserControl
     {
         if (!_dragging) return;
         // Nur merken: Jede Meldung sofort umzusetzen hieße, Liste und Mail mehrmals pro Bild neu anzuordnen, und das ruckelt.
-        _dragWidth = _dragStartWidth + e.GetCurrentPoint(this).Position.X - _dragStartX;
+        var at = e.GetCurrentPoint(this).Position;
+        _dragWidth = _dragStartWidth + (ReadingBottom ? at.Y : at.X) - _dragStartX;
         e.Handled = true;
     }
 
@@ -2224,7 +2329,8 @@ public sealed partial class MailView : UserControl
     {
         if (_dragWidth is not { } width) return;
         _dragWidth = null;
-        SetListWidth(width);
+        if (ReadingBottom) SetListHeight(width);
+        else SetListWidth(width);
     }
 
     private void Splitter_PointerReleased(object sender, PointerRoutedEventArgs e)
@@ -2232,15 +2338,31 @@ public sealed partial class MailView : UserControl
         if (!_dragging) return;
         _dragging = false;
         Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= Splitter_Frame;
-        if (_dragWidth is { } last) SetListWidth(last);
+        if (_dragWidth is { } last)
+        {
+            if (ReadingBottom) SetListHeight(last);
+            else SetListWidth(last);
+        }
         _dragWidth = null;
         Splitter.ReleasePointerCapture(e.Pointer);
         SetSplitterHighlight(false);
-        SaveListWidth();
+        if (ReadingBottom)
+        {
+            var value = _preferredListHeight.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+            _ = AppCore.Run(en => en.SetUiState("list_height", value));
+        }
+        else SaveListWidth();
     }
 
     private void Splitter_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
+        if (ReadingBottom)
+        {
+            SetListHeight(ActualHeight * 0.42);
+            var value = _preferredListHeight.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+            _ = AppCore.Run(en => en.SetUiState("list_height", value));
+            return;
+        }
         SetListWidth(ThemeService.Light.metrics.listWidth);
         SaveListWidth();
     }
@@ -2256,7 +2378,8 @@ public sealed partial class MailView : UserControl
     {
         var theme = ThemeService.For(ActualTheme);
         SplitterLine.Fill = Ui.Brush(on ? theme.colors.accent : theme.colors.separator);
-        SplitterLine.Width = on ? 2 : 1;
+        if (ReadingBottom) SplitterLine.Height = on ? 2 : 1;
+        else SplitterLine.Width = on ? 2 : 1;
         SplitterGrip.Background = Ui.Brush(on ? theme.colors.accent : theme.colors.textTertiary, on ? (byte)255 : (byte)150);
         var dots = Ui.Brush(theme.colors.background);
         SplitterDot1.Fill = SplitterDot2.Fill = SplitterDot3.Fill = dots;

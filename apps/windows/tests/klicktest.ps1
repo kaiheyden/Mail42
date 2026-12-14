@@ -408,6 +408,31 @@ try {
         Open-Row $rows[0] | Out-Null
     }
 
+    # Kai 14.12.2026: Lesebereich wahlweise unten wie in Outlook: Liste oben, Mail darunter, Griff dazwischen.
+    Test "Lesebereich unten und wieder rechts" {
+        $rows = Get-Rows
+        Open-Row $rows[0] | Out-Null
+        $reply = Need (Wait-For { Find-One (ById "ActionReply") $script:Main } 8) "Knopf 'Antworten' fehlt"
+        $rightX = $reply.Current.BoundingRectangle.X
+        Click (Need (Find-One (ById "PaneToggle") $script:Main) "Über der Liste fehlt der Knopf 'Lesebereich unten'")
+        try {
+            Need (Wait-For {
+                $r = Find-One (ById "ActionReply") $script:Main
+                $first = (Get-Rows)[0]
+                if ($r -and $first -and $r.Current.BoundingRectangle.Y -gt $first.Current.BoundingRectangle.Bottom) { $true }
+            } 6) "Nach 'Lesebereich unten' steht die Mail nicht unter der Liste" | Out-Null
+            if ((Find-One (ById "ActionReply") $script:Main).Current.BoundingRectangle.X -ge $rightX) { throw "Unten beginnt die Mail nicht weiter links als rechts daneben" }
+            Need (Find-One (ById "PaneSplitter") $script:Main) "Zwischen Liste und Mail fehlt der Griff" | Out-Null
+            Start-Sleep -Milliseconds 500
+            Save-Shot "lesebereich-unten.png"
+        }
+        finally {
+            $toggle = Find-One (ById "PaneToggle") $script:Main
+            if ((Name-Of $toggle) -eq "Lesebereich rechts") { Click $toggle }
+        }
+        Need (Wait-For { $r = Find-One (ById "ActionReply") $script:Main; if ($r -and [Math]::Abs($r.Current.BoundingRectangle.X - $rightX) -lt 4) { $true } } 6) "Der Lesebereich kommt nicht wieder nach rechts" | Out-Null
+    }
+
     Test "Einstellungen: Bereiche klappen einzeln auf, 'Alle aufklappen' zeigt alles" {
         Open-Nav "settings"
         Need (Wait-For { Find-One (ById "DensityChoice") $script:Main } 10) "Der Bereich 'Darstellung' ist beim Öffnen nicht aufgeklappt" | Out-Null

@@ -49,6 +49,7 @@ public sealed partial class SettingsView : UserControl
         AiAutoToggle.IsOn = AppCore.Engine.AiAuto();
         BriefingToggle.IsOn = AppCore.Engine.UiState("briefing") != "0";
         WeekGroupsToggle.IsOn = AppCore.Engine.UiState("week_groups") != "0";
+        ReadingBottomToggle.IsOn = AppCore.Engine.UiState("reading_pane") == "bottom";
         AiListToggle.IsOn = AppCore.Engine.UiState("ai_list") != "0";
         AiTidyToggle.IsOn = AppCore.Engine.UiState("ai_tidy") != "0";
         HeaderAddressesToggle.IsOn = AppCore.Engine.UiState("header_addresses") == "1";
@@ -905,6 +906,14 @@ public sealed partial class SettingsView : UserControl
         AppCore.Engine.SetUiState("ai_tidy", AiTidyToggle.IsOn ? "1" : "0");
         MailView.WeekGroups = WeekGroupsToggle.IsOn;
         MailView.AiList = AiListToggle.IsOn;
+    }
+
+    /// <summary>Kai 14.12.2026: Lesebereich rechts (Standard) oder unten wie in Outlook.</summary>
+    private void ReadingBottom_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        AppCore.Engine.SetUiState("reading_pane", ReadingBottomToggle.IsOn ? "bottom" : "right");
+        App.Window?.ApplyReadingPane(ReadingBottomToggle.IsOn);
     }
 
     private void Briefing_Toggled(object sender, RoutedEventArgs e)

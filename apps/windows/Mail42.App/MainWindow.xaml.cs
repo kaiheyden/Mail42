@@ -1710,6 +1710,9 @@ public sealed partial class MainWindow : Window
         _ = _mailView.LoadAsync(key, selectMessage, search);
     }
 
+    /// <summary>Lesebereich rechts oder unten (Schalter in den Einstellungen).</summary>
+    public void ApplyReadingPane(bool bottom) => _mailView?.ApplyReadingPane(bottom);
+
     /// <summary>Die Startseite, solange sie gezeigt wird.</summary>
     private HomeView? Home => HomeHost.Visibility == Visibility.Visible ? HomeHost : null;
 

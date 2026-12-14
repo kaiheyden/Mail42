@@ -38,15 +38,22 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid>
+    <Grid x:Name="Panes">
         <Grid.ColumnDefinitions>
             <ColumnDefinition x:Name="ListColumn" Width="384" />
             <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="*" />
+            <ColumnDefinition x:Name="ReaderColumn" Width="*" />
         </Grid.ColumnDefinitions>
+        <!-- Lesebereich rechts (Standard): alles über alle Zeilen. Lesebereich unten (Kai 14.12.2026, wie Outlook):
+             Liste oben, Griff in der Mitte, Mail darunter (MailView.xaml.cs, ApplyReadingPane). -->
+        <Grid.RowDefinitions>
+            <RowDefinition x:Name="ListRow" Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition x:Name="ReaderRow" Height="Auto" />
+        </Grid.RowDefinitions>
 
         <!-- Nachrichtenliste -->
-        <Grid Background="{ThemeResource M42List}">
+        <Grid x:Name="ListPane" Grid.RowSpan="3" Background="{ThemeResource M42List}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -130,7 +137,13 @@
                             </Grid>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="RefreshButton" Grid.Column="2" Width="32" Height="28" MinHeight="28" Padding="0"
+                    <Button x:Name="PaneToggle" Grid.Column="2" Width="32" Height="28" MinHeight="28" Padding="0" Margin="0,0,32,0"
+                            Background="Transparent" BorderThickness="0" Click="PaneToggle_Click" AutomationProperties.AutomationId="PaneToggle"
+                            AutomationProperties.Name="Lesebereich unten" ToolTipService.ToolTip="Lesebereich unten oder rechts">
+                        <Path x:Name="PaneToggleIcon" Width="15" Height="13" Stroke="{ThemeResource M42TextSecondary}" StrokeThickness="1.2"
+                              Data="M1,1 H14 V12 H1 Z M1,6.5 H14" />
+                    </Button>
+                    <Button x:Name="RefreshButton" Grid.Column="2" Width="32" Height="28" MinHeight="28" Padding="0" HorizontalAlignment="Right"
                             Background="Transparent" BorderThickness="0" Click="Refresh_Click"
                             ToolTipService.ToolTip="Neue Mails abrufen (F5)">
                         <Button.KeyboardAccelerators>
@@ -505,7 +518,7 @@
 
         <!-- Trennlinie zum Ziehen, über die ganze Höhe greifbar: Breite der Liste anpassen, Doppelklick stellt den Standard
              wieder her. Der Doppelpfeil erscheint nur direkt über der Linie. -->
-        <local:SplitterBar x:Name="Splitter" Grid.Column="1" Width="14" Margin="-7,0,-6,0" Background="Transparent"
+        <local:SplitterBar x:Name="Splitter" Grid.Column="1" Grid.RowSpan="3" Width="14" AutomationProperties.AutomationId="PaneSplitter" Margin="-7,0,-6,0" Background="Transparent"
                            Canvas.ZIndex="1" DoubleTapped="Splitter_DoubleTapped" PointerCanceled="Splitter_PointerReleased"
                            PointerCaptureLost="Splitter_PointerReleased" PointerEntered="Splitter_PointerEntered"
                            PointerExited="Splitter_PointerExited" PointerMoved="Splitter_PointerMoved"
@@ -515,7 +528,7 @@
             <!-- Kleine Griffmarke in der Mitte (Kapsel mit drei Punkten): zeigt, dass sich hier ziehen lässt. -->
             <Border x:Name="SplitterGrip" Width="6" Height="30" HorizontalAlignment="Center" VerticalAlignment="Center"
                     Background="{ThemeResource M42Separator}" CornerRadius="3" IsHitTestVisible="False">
-                <StackPanel VerticalAlignment="Center" Spacing="3">
+                <StackPanel x:Name="SplitterDots" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="3">
                     <Ellipse x:Name="SplitterDot1" Width="2" Height="2" Fill="{ThemeResource M42Background}" />
                     <Ellipse x:Name="SplitterDot2" Width="2" Height="2" Fill="{ThemeResource M42Background}" />
                     <Ellipse x:Name="SplitterDot3" Width="2" Height="2" Fill="{ThemeResource M42Background}" />
@@ -523,6 +536,6 @@
             </Border>
         </local:SplitterBar>
 
-        <local:ReaderView x:Name="Reader" Grid.Column="2" />
+        <local:ReaderView x:Name="Reader" Grid.Column="2" Grid.RowSpan="3" />
     </Grid>
 </UserControl>

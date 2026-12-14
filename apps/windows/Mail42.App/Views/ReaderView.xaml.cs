@@ -270,6 +270,7 @@ public sealed partial class ReaderView : UserControl
             var clean = detail.cleanDocument.Length > 0;
             OriginalButton.Visibility = Ui.Visible(clean);
             OriginalText.Text = _original ? "Aufgeräumt" : "Original";
+            PaintOriginalButton();
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(OriginalButton, _original ? "Aufgeräumt anzeigen" : "Original anzeigen");
             Web.NavigateToString(clean && !_original ? detail.cleanDocument : detail.htmlDocument);
             _ = LoadSmartAsync(detail);
@@ -1084,6 +1085,9 @@ public sealed partial class ReaderView : UserControl
         TidyView.Visibility = Ui.Visible(show);
         Web.Visibility = Ui.Visible(!show);
         TidyToggle.Content = show ? "Aufbereitet · Original zeigen" : "Original · Aufbereitet zeigen";
+        // Kai 14.12.2026: Die aufbereitete Fassung lässt Teile weg, das Original zeigt alles. Darum deutlich in Orange.
+        TidyToggle.Foreground = show ? Ui.Brush("#FF7A1A") : Ui.Brush(ThemeService.For(ActualTheme).colors.textTertiary);
+        TidyToggle.FontWeight = show ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
         TidyToggle.IsEnabled = true;
         TidyToggle.Visibility = Visibility.Visible;
         if (show) Ui.FadeIn(TidyView, 180);
@@ -1094,6 +1098,19 @@ public sealed partial class ReaderView : UserControl
         if (_tidy == null) return;
         _tidyOriginal = !_tidyOriginal;
         ShowTidy();
+    }
+
+    /// <summary>Kai 14.12.2026: Solange die aufgeräumte Fassung zu sehen ist, steht „Original“ orange und hervorgehoben da.</summary>
+    private void PaintOriginalButton()
+    {
+        var colors = ThemeService.For(ActualTheme).colors;
+        var hint = !_original;
+        var fore = Ui.Brush(hint ? "#FF7A1A" : colors.textSecondary);
+        OriginalIcon.Foreground = fore;
+        OriginalText.Foreground = fore;
+        OriginalText.FontWeight = hint ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+        OriginalButton.Background = hint ? Ui.Brush("#FF7A1A", 30) : new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        OriginalButton.CornerRadius = new CornerRadius(8);
     }
 
     /// <summary>Antwortketten aufgeräumt oder im Original zeigen.</summary>

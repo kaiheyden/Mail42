@@ -10,4 +10,8 @@ public sealed class SplitterBar : Grid
     {
         ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast);
     }
+
+    /// <summary>Waagerechter Griff (Lesebereich unten): Pfeil hoch/runter.</summary>
+    public void SetUpDown(bool upDown) =>
+        ProtectedCursor = InputSystemCursor.Create(upDown ? InputSystemCursorShape.SizeNorthSouth : InputSystemCursorShape.SizeWestEast);
 }

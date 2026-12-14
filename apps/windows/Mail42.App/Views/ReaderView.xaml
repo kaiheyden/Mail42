@@ -15,6 +15,15 @@
         <Border x:Name="Toolbar" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,0,0,1" SizeChanged="Toolbar_SizeChanged" Visibility="Collapsed">
             <StackPanel x:Name="ToolbarPanel" Height="48" Padding="16,0,16,0" Orientation="Horizontal" Spacing="2">
                 <!-- Antworten gibt es nur für genau eine Mail -->
+                <!-- Antwortketten zeigt Mail42 aufgeräumt; dieser Knopf schaltet auf die Mail im Original um und zurück. -->
+                <Button x:Name="OriginalButton" Height="32" Margin="0,0,8,0" Padding="8,0,10,0" Background="Transparent" BorderThickness="0" Visibility="Collapsed"
+                        Click="Original_Click" AutomationProperties.AutomationId="OriginalButton" AutomationProperties.Name="Original anzeigen"
+                        ToolTipService.ToolTip="Zwischen der aufgeräumten Ansicht und der Mail im Original umschalten">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon x:Name="OriginalIcon" FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE8A5;" />
+                        <TextBlock x:Name="OriginalText" FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Original" />
+                    </StackPanel>
+                </Button>
                 <StackPanel x:Name="ReplyButtons" Orientation="Horizontal" Spacing="2">
                     <Button Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0"
                             Click="Action_Click" Tag="reply" AutomationProperties.AutomationId="ActionReply" AutomationProperties.Name="Antworten" ToolTipService.ToolTip="Antworten (Strg+R)">
@@ -113,15 +122,6 @@
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE749;" />
                             <TextBlock FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Drucken" />
-                        </StackPanel>
-                    </Button>
-                    <!-- Antwortketten zeigt Mail42 aufgeräumt; dieser Knopf schaltet auf die Mail im Original um und zurück. -->
-                    <Button x:Name="OriginalButton" Height="32" Padding="8,0,10,0" Background="Transparent" BorderThickness="0" Visibility="Collapsed"
-                            Click="Original_Click" AutomationProperties.AutomationId="OriginalButton" AutomationProperties.Name="Original anzeigen"
-                            ToolTipService.ToolTip="Zwischen der aufgeräumten Ansicht und der Mail im Original umschalten">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <FontIcon x:Name="OriginalIcon" FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE8A5;" />
-                            <TextBlock x:Name="OriginalText" FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="Original" />
                         </StackPanel>
                     </Button>
             </StackPanel>

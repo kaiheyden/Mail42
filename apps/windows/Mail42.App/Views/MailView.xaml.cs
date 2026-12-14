@@ -48,6 +48,9 @@ public sealed partial class MailView : UserControl
             _preferredListHeight = savedHeight;
         }
         ApplyReadingPane(AppCore.Engine.UiState("reading_pane") == "bottom");
+        // „Morgen 1 Termin“ und „N ungelesen“ teilen sich den Platz: Steht der Hinweis da, tritt die Zahl zurück.
+        TomorrowHint.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) =>
+            CountLabel.Visibility = TomorrowHint.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible);
         // Fenster schmaler oder breiter: Wunschbreite bleibt, wird nur vorübergehend begrenzt.
         SizeChanged += (_, _) => { ApplyListWidth(); ApplyListHeight(); };
 
@@ -2208,7 +2211,7 @@ public sealed partial class MailView : UserControl
 
     private const double MinListHeight = 140;
     private const double MinReaderHeight = 200;
-    private double _preferredListHeight = 340;
+    private double _preferredListHeight = -1; // -1: noch nie gezogen, dann gut vier Zehntel für die Liste
 
     /// <summary>Lesebereich unten: Liste oben, Mail darunter, Griff dazwischen hoch und runter ziehbar.</summary>
     public bool ReadingBottom { get; private set; }
@@ -2281,6 +2284,11 @@ public sealed partial class MailView : UserControl
     private void ApplyListHeight(bool force = false)
     {
         if (!ReadingBottom) return;
+        if (_preferredListHeight < 0)
+        {
+            ListRow.Height = new GridLength(0.8, GridUnitType.Star);
+            return;
+        }
         var height = ActualHeight > 0 ? Math.Clamp(_preferredListHeight, MinListHeight, MaxListHeight) : _preferredListHeight;
         if (force || Math.Abs(height - ListRow.Height.Value) > 0.5 || ListRow.Height.IsStar) ListRow.Height = new GridLength(height);
     }
@@ -2306,7 +2314,7 @@ public sealed partial class MailView : UserControl
     {
         _dragging = Splitter.CapturePointer(e.Pointer);
         _dragStartX = ReadingBottom ? e.GetCurrentPoint(this).Position.Y : e.GetCurrentPoint(this).Position.X;
-        _dragStartWidth = ReadingBottom ? ListRow.Height.Value : ListColumn.Width.Value;
+        _dragStartWidth = ReadingBottom ? ListPane.ActualHeight : ListColumn.Width.Value;
         _dragWidth = null;
         if (_dragging) Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += Splitter_Frame;
         e.Handled = true;

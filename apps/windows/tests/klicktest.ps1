@@ -423,7 +423,7 @@ try {
             } 6) "Nach 'Lesebereich unten' steht die Mail nicht unter der Liste" | Out-Null
             if ((Find-One (ById "ActionReply") $script:Main).Current.BoundingRectangle.X -ge $rightX) { throw "Unten beginnt die Mail nicht weiter links als rechts daneben" }
             # Der Griff ist ein Grid und für die Bedienhilfe unsichtbar; er ist auf dem Bild zu prüfen.
-            Start-Sleep -Milliseconds 500
+            Start-Sleep -Milliseconds 1500
             Save-Shot "lesebereich-unten.png"
         }
         finally {

@@ -56,6 +56,7 @@ public sealed partial class ReaderView : UserControl
                 }
             }
             Collect(ToolbarPanel);
+            labels.Remove(OriginalText); // „Original“ bleibt immer lesbar (Kai 14.12.2026)
             foreach (var label in labels) label.Visibility = Visibility.Visible;
             ToolbarPanel.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
             var compact = ToolbarPanel.DesiredSize.Width > Toolbar.ActualWidth;
@@ -269,6 +270,7 @@ public sealed partial class ReaderView : UserControl
             if (_shownId != detail.id) _original = false;
             var clean = detail.cleanDocument.Length > 0;
             OriginalButton.Visibility = Ui.Visible(clean);
+            UpdateToolbarLabels();
             OriginalText.Text = _original ? "Aufgeräumt" : "Original";
             PaintOriginalButton();
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(OriginalButton, _original ? "Aufgeräumt anzeigen" : "Original anzeigen");

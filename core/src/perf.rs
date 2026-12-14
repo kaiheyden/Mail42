@@ -209,6 +209,9 @@ fn measure_everyday_operations() {
     let rows = e.messages("all-inboxes".into(), None).unwrap();
     let first_list = t.elapsed();
     report(&format!("Liste: Alle Eingänge ({} Zeilen)", rows.len()), time(5, || e.messages("all-inboxes".into(), None).unwrap()));
+    report("Liste: Alle Eingänge, erste 200 (messages_first)", time(5, || e.messages_first("all-inboxes".into(), None, 200).unwrap()));
+    report("Suche erste 200: „xyzunbekannt“ Überall", time(5, || e.messages_first("everything".into(), Some("xyzunbekannt".into()), 200).unwrap()));
+    report("Suche erste 200: „Kunde 17“ Überall", time(5, || e.messages_first("everything".into(), Some("Kunde 17".into()), 200).unwrap()));
     println!("PERF | {:<58} | {:>10}", "  (allererster Aufruf davon)", ms(first_list));
 
     // Wie viel die App über die Brücke bekommt: grob die Textmenge der Zeilen.
@@ -312,8 +315,9 @@ fn measure_everyday_operations() {
                 }
                 tx.commit().unwrap();
                 drop(s);
-                // danach Suchindex für die neuen
-                let _ = bg.search_index_step(500);
+                // danach Suchindex für die neuen; wie im echten Abgleich kommt zwischendurch das Netz
+                let _ = bg.search_index_step(150);
+                std::thread::sleep(Duration::from_millis(30));
             }
         });
         std::thread::sleep(Duration::from_millis(200));
@@ -357,4 +361,41 @@ fn measure_building_blocks() {
     let mut st = s.conn.prepare("EXPLAIN QUERY PLAN SELECT m.id FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.expunge=0 AND f.role='inbox' AND m.seen=0 AND m.id NOT IN (SELECT message_id FROM snoozes) ORDER BY m.date DESC LIMIT 100000").unwrap();
     let plan: Vec<String> = st.query_map([], |r| r.get::<_, String>(3)).unwrap().map(|r| r.unwrap()).collect();
     println!("PERF | Plan Ungelesen: {plan:?}");
+}
+
+/// Welche Teile der Suche Zeit kosten (SQL direkt).
+#[test]
+#[ignore = "Zeitmessung, läuft nur auf Wunsch"]
+fn measure_search_variants() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = MailEngine::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    fill(&e, 3);
+    while !e.search_index_step(2000).unwrap().done {}
+    let s = e.store();
+    let base = "SELECT m.id FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.expunge=0 AND f.role NOT IN ('trash','junk') AND m.id NOT IN (SELECT message_id FROM snoozes) AND ";
+    let q = |name: &str, cond: &str| {
+        let sql = format!("{base}{cond} ORDER BY m.date DESC LIMIT 5000");
+        let mut n = 0;
+        let t = time(5, || {
+            let mut st = s.conn.prepare(&sql).unwrap();
+            n = st.query_map([], |r| r.get::<_, i64>(0)).unwrap().count();
+        });
+        report(&format!("{name} ({n})"), t);
+    };
+    q("nur Filter, ohne Suche", "1=1");
+    q("LIKE Betreff+Absender", "(m.subject LIKE '%anlage%' OR m.from_name LIKE '%anlage%' OR m.from_email LIKE '%anlage%')");
+    q("LIKE Betreff+Absender+Vorschau", "(m.subject LIKE '%anlage%' OR m.from_name LIKE '%anlage%' OR m.from_email LIKE '%anlage%' OR m.preview LIKE '%anlage%')");
+    q("nur Index (Wortanfang)", "m.id IN (SELECT rowid FROM mail_fts WHERE mail_fts MATCH '\"anlage\"*')");
+    q("Index + LIKE Betreff/Absender", "(m.subject LIKE '%anlage%' OR m.from_name LIKE '%anlage%' OR m.from_email LIKE '%anlage%' OR m.id IN (SELECT rowid FROM mail_fts WHERE mail_fts MATCH '\"anlage\"*'))");
+    q("nur Index, seltenes Wort", "m.id IN (SELECT rowid FROM mail_fts WHERE mail_fts MATCH '\"xyzunbekannt\"*')");
+    q("Index Alarmanlage", "m.id IN (SELECT rowid FROM mail_fts WHERE mail_fts MATCH '\"alarmanlage\"*')");
+    drop(s);
+    let wal = std::fs::metadata(dir.path().join("mail42.sqlite-wal")).map(|m| m.len()).unwrap_or(0);
+    println!("PERF | WAL nach Indexaufbau: {} MB", wal / 1_000_000);
+    report("messages Überall „xyzunbekannt“", time(5, || e.messages("everything".into(), Some("xyzunbekannt".into())).unwrap()));
+    report("messages_first Überall „xyzunbekannt“", time(5, || e.messages_first("everything".into(), Some("xyzunbekannt".into()), 200).unwrap()));
+    e.store().conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
+    report("nach Checkpoint: messages Überall „xyzunbekannt“", time(5, || e.messages("everything".into(), Some("xyzunbekannt".into())).unwrap()));
+    report("nach Checkpoint: Liste Alle Eingänge", time(5, || e.messages("all-inboxes".into(), None).unwrap()));
+    println!("PERF | fts_query: {:?}", crate::mime::fts_query("Alarmanlage"));
 }

@@ -140,6 +140,28 @@ fn measure_sync_and_open_against_a_server() {
     e.message(rows.last().unwrap().id, false).unwrap();
     line("Dieselbe alte Mail noch einmal (jetzt gespeichert)", t.elapsed());
 
+    // Inhalte der älteren Mails im Hintergrund nachladen, danach öffnet sich jede sofort.
+    let t = Instant::now();
+    let mut total = 0;
+    let mut steps = 0;
+    loop {
+        let n = e.prefetch_bodies(200);
+        if n == 0 {
+            break;
+        }
+        total += n;
+        steps += 1;
+    }
+    line(&format!("Vorladen aller älteren Inhalte ({total} Mails, {steps} Schritte)"), t.elapsed());
+    let old_id = rows[rows.len() - 10].id;
+    let t = Instant::now();
+    let d = e.message(old_id, false).unwrap();
+    line("Mail öffnen: alte Mail nach dem Vorladen", t.elapsed());
+    assert!(!d.plain_text.is_empty() || !d.html_document.is_empty());
+    let again = e.messages(format!("account:{account}"), None).unwrap();
+    let empty: Vec<String> = again.iter().filter(|r| r.preview.is_empty()).map(|r| r.subject.clone()).take(5).collect();
+    println!("PERF | Ohne Vorschau nach dem Vorladen: {} (z. B. {empty:?})", again.iter().filter(|r| r.preview.is_empty()).count());
+
     let t = Instant::now();
     let n = e.search_server("Baustelle".into()).unwrap();
     line(&format!("Suche auf dem Server „Baustelle“ ({n} nachgeladen)"), t.elapsed());

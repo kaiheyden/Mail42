@@ -835,15 +835,31 @@ class AppModel : ViewModel() {
         }
     }
 
+    /** Zu welchem Postfach und welcher Suche die angezeigte Liste gehört. */
+    private var shownListKey = ""
+
     private suspend fun loadRows() {
         loadingList = true
         val box = mailboxKey
         val query = search.trim().ifEmpty { null }
         // Suche „Überall“ (Kai 13.12.2026): alle Ordner aller Konten, Papierkorb und Spam nur zugeschaltet.
         val key = if (query != null && searchEverywhere) (if (searchTrash) "everything-trash" else "everything") else box
+        // Tempo (Kai 14.12.2026): Bei einem anderen Postfach oder einer neuen Suche erst die neuesten 200 Mails
+        // zeigen (wenige Millisekunden), gleich danach die ganze Liste. Beim Auffrischen derselben Liste nicht,
+        // sonst spränge die Liste beim Scrollen.
+        val listKey = "$key|${query ?: ""}"
+        if (listKey != shownListKey) {
+            Core.call { it.messagesFirst(key, query, 200u) }.onSuccess { first ->
+                if (box == mailboxKey && (search.trim().ifEmpty { null }) == query) {
+                    allRows = first
+                    shownListKey = listKey
+                }
+            }
+        }
         Core.call { it.messages(key, query) }.onSuccess { list ->
             if (box == mailboxKey) {
                 allRows = list
+                shownListKey = listKey
                 hidden.retainAll(list.map { it.id }.toSet())
                 selection.retainAll(list.map { it.id }.toSet())
                 loadLogos()
@@ -1073,6 +1089,7 @@ class AppModel : ViewModel() {
                     refreshNow()
                     buildIndex()
                     runFiling()
+                    prefetchBodies()
                 }
             }
             report.onSuccess { r ->
@@ -1231,6 +1248,40 @@ class AppModel : ViewModel() {
             indexInfo = null
             indexing = false
         }
+    }
+
+    // ---------------------------------------------------------------- Inhalte vorladen (Tempo)
+
+    private var prefetching = false
+
+    /**
+     * Tempo (Kai 14.12.2026): Vom Abgleich kommen nur die neuesten Mails mit Inhalt. Hier lädt Mail42 im
+     * Hintergrund die Inhalte der Mails der letzten 12 Monate nach, damit sich jede Mail sofort öffnet und die
+     * Suche ihren Text findet. Nur im WLAN (oder sonst ohne Datenvolumen), in kleinen Schritten.
+     */
+    fun prefetchBodies() {
+        if (prefetching || options.demo) return
+        prefetching = true
+        viewModelScope.launch {
+            try {
+                var any = false
+                while (isActive && unmetered()) {
+                    val n = Core.call { it.prefetchBodies(100u) }.getOrNull() ?: break
+                    if (n == 0u) break
+                    any = true
+                    delay(150)
+                }
+                // Neue Inhalte gleich in den Suchindex.
+                if (any) buildIndex()
+            } finally {
+                prefetching = false
+            }
+        }
+    }
+
+    private fun unmetered(): Boolean {
+        val cm = Mail42App.app.getSystemService(android.net.ConnectivityManager::class.java) ?: return false
+        return cm.activeNetwork != null && !cm.isActiveNetworkMetered
     }
 
     private suspend fun sendDue() {

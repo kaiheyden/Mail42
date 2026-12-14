@@ -1115,7 +1115,7 @@ private fun FilterRow(model: AppModel) {
     val other = model.otherCount
     // Reiter unterstrichen statt Kästchen (Kai 06.12.2026).
     Column(Modifier.fillMaxWidth().background(p.list)) {
-        val extra = model.chip == null && model.filter in setOf(ListFilter.UNREAD, ListFilter.FLAGGED, ListFilter.ATTACHMENTS, ListFilter.TO_ME, ListFilter.IMPORTANT)
+        val extra = model.chip == null && model.filter in setOf(ListFilter.UNREAD, ListFilter.FLAGGED, ListFilter.ATTACHMENTS, ListFilter.TO_ME, ListFilter.IMPORTANT, ListFilter.PINNED)
         // Kai 13.12.2026 (ruhig wie im Vorbild): nur Alle, Fokus (N), Sonstige (N) in Mail-Schriftgröße, ein aktiver
         // Filter erscheint als Reiter mit ×. Weitere Filter holt das leise „+“ rechts (Menü), nicht als feste Reiter.
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp), verticalAlignment = Alignment.Bottom) {
@@ -1157,7 +1157,7 @@ private fun FilterRow(model: AppModel) {
                 }
                 // Filter aus dem Sortierknopf (Ungelesen, Wichtig, …) lassen sich genauso anheften: „f:UNREAD“.
                 for (f in ListFilter.entries.filter { "f:" + it.name in model.tabPins }) {
-                    Tab(f.title, model.chip == null && model.filter == f, onLong = { model.toggleTabPin("f:" + f.name); model.toast("„${f.title}“ gelöst") }) {
+                    Tab(if (f == ListFilter.PINNED) "📌 " + f.title else f.title, model.chip == null && model.filter == f, onLong = { model.toggleTabPin("f:" + f.name); model.toast("„${f.title}“ gelöst") }) {
                         model.chip = null; model.filter = if (model.filter == f) ListFilter.ALL else f
                     }
                 }
@@ -1194,6 +1194,22 @@ private fun FilterRow(model: AppModel) {
                             },
                         )
                     }
+                    // Kai 14.12.2026: angeheftete Mails als eigener Reiter; mit der Nadel fest eingeblendet stehen sie nur dort.
+                    val pinOn = model.pinnedApart
+                    DropdownMenuItem(
+                        text = { T("Angeheftet", size = 15f, weight = if (model.chip == null && model.filter == ListFilter.PINNED) FontWeight.SemiBold else FontWeight.Normal) },
+                        leadingIcon = { Icon(Icons.Filled.PushPin, null, tint = Color(0xFFFF9A3C), modifier = Modifier.size(17.dp)) },
+                        onClick = { pick = false; model.chip = null; model.filter = ListFilter.PINNED },
+                        trailingIcon = {
+                            Box(
+                                Modifier.size(36.dp).clip(CircleShape).clickable(onClickLabel = if (pinOn) "Reiter lösen" else "Als Reiter anheften") { model.toggleTabPin("f:PINNED") },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(if (pinOn) Icons.Filled.PushPin else Icons.Outlined.PushPin, null,
+                                    tint = if (pinOn) Color(0xFFFF9A3C) else P.text3, modifier = Modifier.size(18.dp))
+                            }
+                        },
+                    )
                     androidx.compose.material3.HorizontalDivider(color = P.separator, thickness = 0.5.dp, modifier = Modifier.padding(vertical = 2.dp))
                     DropdownMenuItem(text = { T("Filter bearbeiten …", size = 15f, color = P.text2) }, onClick = { pick = false; model.chipEditor = true })
                 }

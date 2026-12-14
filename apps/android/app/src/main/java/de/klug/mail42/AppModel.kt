@@ -69,7 +69,7 @@ class Toast(val text: String, val action: String? = null, val onAction: (() -> U
  * Filter über der Liste. ALL ist der Fokus-Posteingang (ohne Newsletter und Werbung, sobald es welche gibt),
  * EVERYTHING zeigt wirklich alles, OTHER nur Newsletter und Werbung (wie auf dem Mac).
  */
-enum class ListFilter(val title: String) { EVERYTHING("Alle"), ALL("Fokus"), OTHER("Sonstige"), UNREAD("Ungelesen"), IMPORTANT("Wichtig"), TO_ME("An mich"), FLAGGED("Markiert"), ATTACHMENTS("Mit Anhang") }
+enum class ListFilter(val title: String) { EVERYTHING("Alle"), ALL("Fokus"), OTHER("Sonstige"), UNREAD("Ungelesen"), IMPORTANT("Wichtig"), TO_ME("An mich"), FLAGGED("Markiert"), ATTACHMENTS("Mit Anhang"), PINNED("Angeheftet") }
 
 /** Startoptionen für Tests und Bildschirmfotos (siehe .github/workflows/android.yml). */
 data class LaunchOptions(
@@ -154,6 +154,8 @@ class AppModel : ViewModel() {
     /** Filter, die Kai als feste Reiter angeheftet hat (Kai 13.12.2026), z. B. „unread“. */
     var tabPins by mutableStateOf<List<String>>(emptyList())
         private set
+    /** Reiter „Angeheftet“ fest eingeblendet: angeheftete Mails verschwinden dann aus „Alle“ und „Fokus“. */
+    val pinnedApart: Boolean get() = "f:PINNED" in tabPins
     fun toggleTabPin(id: String) {
         tabPins = if (id in tabPins) tabPins - id else tabPins + id
         val v = tabPins.joinToString(",")
@@ -178,7 +180,7 @@ class AppModel : ViewModel() {
     }
 
     /** Mails im Reiter „Fokus“ (für die Zahl in Klammern, Kai 13.12.2026). */
-    val focusCount: Int get() = allRows.count { !(it.bulk && !it.pinned) && it.id !in hidden }
+    val focusCount: Int get() = allRows.count { !(it.bulk && !it.pinned) && it.id !in hidden && !(pinnedApart && it.pinned) }
     val otherCount: Int get() = allRows.count { it.bulk && !it.pinned && it.id !in hidden }
 
     /**
@@ -194,12 +196,15 @@ class AppModel : ViewModel() {
             val chosen = chip
             val everywhere = searchEverywhere && search.isNotBlank()
             val f = if (chosen != null || everywhere) ListFilter.EVERYTHING else if (other == 0 && filter == ListFilter.OTHER) ListFilter.ALL else filter
+            // Kai 14.12.2026: Ist der Reiter „Angeheftet“ fest eingeblendet, stehen angeheftete Mails nur dort.
+            val apart = pinnedApart && !everywhere
             val list = allRows.filter { r ->
             r.id !in hidden && (chosen == null || chosen in r.chips) && when (f) {
-                ListFilter.EVERYTHING -> true
+                ListFilter.EVERYTHING -> !(apart && r.pinned)
                 // Angeheftete Mails stehen immer im Fokus, nie unter „Sonstige“ (Kai 13.12.2026: 11 am Mac, 9 auf Android).
-                ListFilter.ALL -> other == 0 || !r.bulk || r.pinned
+                ListFilter.ALL -> (other == 0 || !r.bulk || r.pinned) && !(apart && r.pinned)
                 ListFilter.OTHER -> r.bulk && !r.pinned
+                ListFilter.PINNED -> r.pinned
                 ListFilter.UNREAD -> r.unread
                 ListFilter.IMPORTANT -> r.important
                 ListFilter.TO_ME -> r.toMe

@@ -9,7 +9,10 @@ use std::collections::{BTreeSet, HashSet};
 use std::net::TcpStream;
 use std::sync::Mutex;
 
-use imap::{ClientBuilder, ConnectionMode, Session, TlsKind};
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+use imap::Session;
 
 use crate::error::{Mail42Error, Result};
 use crate::mime;
@@ -71,6 +74,17 @@ pub(crate) fn password_hint(host: &str, server_text: &str) -> String {
 }
 
 pub(crate) fn connect(p: &ConnectParams<'_>) -> Result<Session<Conn>> {
+    connect_with_socket(p).map(|(session, _)| session)
+}
+
+/// Höchstens so lange wird auf den Aufbau einer Verbindung gewartet.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
+/// Antwortet der Server so lange gar nicht, gilt die Verbindung als tot.
+const READ_TIMEOUT: Duration = Duration::from_secs(90);
+
+/// Verbinden und anmelden. Dazu ein zweiter Griff auf dieselbe Leitung, über den sich die Wartezeit später
+/// ändern lässt (für offen gehaltene Verbindungen).
+pub(crate) fn connect_with_socket(p: &ConnectParams<'_>) -> Result<(Session<Conn>, TcpStream)> {
     if p.host.trim().is_empty() {
         return Err(Mail42Error::InvalidInput("IMAP-Server fehlt".into()));
     }
@@ -91,37 +105,59 @@ pub(crate) fn connect(p: &ConnectParams<'_>) -> Result<Session<Conn>> {
         }
     };
     // Alle Adressen probieren, IPv4 zuerst: manche Netze melden IPv6, leiten es aber nicht weiter.
+    // Die erste Verbindung, die steht, wird gleich benutzt (früher wurde danach ein zweites Mal verbunden).
     let mut addrs = addrs;
     addrs.sort_by_key(|a| a.is_ipv6());
     let mut last = None;
-    let mut reached = false;
+    let mut tcp = None;
     for sock in addrs.iter().take(4) {
-        match TcpStream::connect_timeout(sock, std::time::Duration::from_secs(8)) {
-            Ok(_) => {
-                reached = true;
+        match TcpStream::connect_timeout(sock, CONNECT_TIMEOUT) {
+            Ok(t) => {
+                tcp = Some(t);
                 break;
             }
             Err(e) => last = Some(e),
         }
     }
-    if !reached {
+    let Some(tcp) = tcp else {
         return Err(Mail42Error::Connection(format!(
             "{addr} antwortet nicht ({})",
             last.map(|e| e.to_string()).unwrap_or_default()
         )));
-    }
-
-    let mode = match p.security {
-        Security::Tls => ConnectionMode::Tls,
-        Security::StartTls => ConnectionMode::StartTls,
-        Security::None => ConnectionMode::Plaintext,
     };
-    let client = ClientBuilder::new(p.host.trim(), p.port)
-        .mode(mode)
-        .tls_kind(TlsKind::Native)
-        .connect()
-        .map_err(|e| Mail42Error::Connection(e.to_string()))?;
-    match p.credential {
+    // Ohne Zeitgrenze konnte eine tote Verbindung (Funkloch, Netzwechsel) ewig hängen.
+    let io = |e: std::io::Error| Mail42Error::Connection(e.to_string());
+    tcp.set_read_timeout(Some(READ_TIMEOUT)).map_err(io)?;
+    tcp.set_write_timeout(Some(READ_TIMEOUT)).map_err(io)?;
+    let _ = tcp.set_nodelay(true);
+    let socket = tcp.try_clone().map_err(io)?;
+    let tls = |tcp: TcpStream| -> Result<imap::Connection> {
+        let connector = native_tls::TlsConnector::new().map_err(|e| Mail42Error::Connection(e.to_string()))?;
+        let stream = connector
+            .connect(p.host.trim(), tcp)
+            .map_err(|e| Mail42Error::Connection(e.to_string()))?;
+        Ok(Box::new(stream))
+    };
+    let mut client = match p.security {
+        Security::None => {
+            let mut c = imap::Client::new(Box::new(tcp) as imap::Connection);
+            c.read_greeting().map_err(conn_err)?;
+            c
+        }
+        Security::Tls => {
+            let mut c = imap::Client::new(tls(tcp)?);
+            c.read_greeting().map_err(conn_err)?;
+            c
+        }
+        Security::StartTls => {
+            starttls(&tcp)?;
+            let mut c = imap::Client::new(tls(tcp)?);
+            c.greeting_read = true;
+            c
+        }
+    };
+    let _ = &mut client;
+    let session = match p.credential {
         Credential::Password(password) => client
             .login(p.username, password)
             .map_err(|(e, _)| Mail42Error::Authentication(password_hint(p.host, &e.to_string()))),
@@ -138,16 +174,42 @@ pub(crate) fn connect(p: &ConnectParams<'_>) -> Result<Session<Conn>> {
                     "Der Mailserver nimmt die Anmeldung nicht an. Ist der Zugriff per IMAP für das Postfach erlaubt? ({e})"
                 ))
             }),
+    }?;
+    Ok((session, socket))
+}
+
+/// STARTTLS von Hand: Begrüßung lesen, auf Verschlüsselung umschalten. Danach spricht der Server erst wieder,
+/// wenn die Verschlüsselung steht, darum liest das hier nie zu weit.
+fn starttls(tcp: &TcpStream) -> Result<()> {
+    use std::io::{BufRead, BufReader, Write};
+    let io = |e: std::io::Error| Mail42Error::Connection(e.to_string());
+    let mut reader = BufReader::new(tcp.try_clone().map_err(io)?);
+    let mut line = String::new();
+    reader.read_line(&mut line).map_err(io)?;
+    (&*tcp).write_all(b"m42 STARTTLS\r\n").map_err(io)?;
+    loop {
+        line.clear();
+        if reader.read_line(&mut line).map_err(io)? == 0 {
+            return Err(Mail42Error::Connection("Server hat die Verbindung beendet (STARTTLS)".into()));
+        }
+        if let Some(rest) = line.strip_prefix("m42 ") {
+            return if rest.to_ascii_uppercase().starts_with("OK") {
+                Ok(())
+            } else {
+                Err(Mail42Error::Connection(format!("Der Server kann kein STARTTLS: {}", rest.trim())))
+            };
+        }
     }
 }
 
-pub(crate) fn connect_account(store: &Mutex<Store>, account: &AccountRow) -> Result<Session<Conn>> {
+/// Frisch verbinden und anmelden (ohne die offen gehaltenen Verbindungen).
+fn connect_fresh(store: &Mutex<Store>, account: &AccountRow) -> Result<(Session<Conn>, TcpStream)> {
     let scope = store.lock().unwrap().scope();
     let attempt = || {
         let credential =
             crate::oauth::credential(store, &scope, account.id, &crate::oauth::endpoints)
                 .map_err(|e| (e, false))?;
-        connect(&ConnectParams {
+        connect_with_socket(&ConnectParams {
             host: &account.imap_host,
             port: account.imap_port,
             security: account.imap_security,
@@ -165,6 +227,117 @@ pub(crate) fn connect_account(store: &Mutex<Store>, account: &AccountRow) -> Res
         }
         Err((e, _)) => Err(e),
     }
+}
+
+// ---------- Offen gehaltene Verbindungen (Tempo, Kai 14.12.2026) ----------
+//
+// Früher baute jeder Abgleich und jede ältere Mail eine neue Verbindung auf: Verbinden, Verschlüsseln,
+// Anmelden, Ordner wählen. Mit Handynetz sind das sechs bis acht Wege hin und zurück, bevor die erste Mail
+// kommt. Jetzt bleibt je Konto eine angemeldete Verbindung ein paar Minuten offen und wird wiederverwendet,
+// so wie Outlook und Thunderbird es machen.
+
+/// So lange bleibt eine unbenutzte Verbindung offen. Danach (oder nach einem Netzwechsel) wird neu verbunden.
+const KEEP_OPEN: Duration = Duration::from_secs(5 * 60);
+/// So frisch benutzt, gilt eine Verbindung ohne Nachfrage als lebendig (spart einen Weg übers Netz). Geht es
+/// doch schief, versuchen die Aufrufer es einmal mit einer neuen Verbindung.
+const FRESH: Duration = Duration::from_secs(20);
+/// Vor der Wiederverwendung ein kurzes NOOP: Antwortet der Server darauf nicht so schnell, ist die Leitung tot.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(4);
+
+struct Parked {
+    session: Session<Conn>,
+    socket: TcpStream,
+    since: Instant,
+}
+
+fn parked() -> std::sync::MutexGuard<'static, HashMap<(String, i64), Parked>> {
+    static PARKED: std::sync::OnceLock<Mutex<HashMap<(String, i64), Parked>>> = std::sync::OnceLock::new();
+    PARKED.get_or_init(Default::default).lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// Alle offen gehaltenen Verbindungen schließen (Netzwechsel, Konto geändert oder entfernt).
+pub(crate) fn forget_connections() {
+    let all: Vec<Parked> = parked().drain().map(|(_, p)| p).collect();
+    // Nicht höflich abmelden: Nach einem Netzwechsel würde das nur warten.
+    drop(all);
+}
+
+/// Eine angemeldete Verbindung zu einem Konto. Mit [`Lease::keep`] geht sie danach zurück in den Vorrat,
+/// sonst wird sie geschlossen.
+pub(crate) struct Lease {
+    session: Option<Session<Conn>>,
+    socket: TcpStream,
+    key: (String, i64),
+    keep: bool,
+}
+
+impl Lease {
+    /// Hat alles geklappt: Verbindung für den nächsten Abgleich offen halten.
+    pub(crate) fn keep(mut self) {
+        self.keep = true;
+    }
+
+    /// Nach getaner Arbeit: Hat alles geklappt, bleibt die Verbindung offen; nach einem Fehler wird sie
+    /// geschlossen (ohne Abmelden, das könnte auf einer toten Leitung lange warten).
+    pub(crate) fn finish<T>(self, result: &Result<T>) {
+        if result.is_ok() {
+            self.keep();
+        }
+    }
+
+    /// Sauber abmelden statt offen halten (z. B. nach IDLE ohne Neuigkeit).
+    pub(crate) fn logout(mut self) {
+        if let Some(mut s) = self.session.take() {
+            let _ = s.logout();
+        }
+    }
+}
+
+impl std::ops::Deref for Lease {
+    type Target = Session<Conn>;
+    fn deref(&self) -> &Session<Conn> {
+        self.session.as_ref().expect("Verbindung")
+    }
+}
+
+impl std::ops::DerefMut for Lease {
+    fn deref_mut(&mut self) -> &mut Session<Conn> {
+        self.session.as_mut().expect("Verbindung")
+    }
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        let Some(session) = self.session.take() else { return };
+        if !self.keep {
+            return; // schließt die Leitung
+        }
+        let _ = self.socket.set_read_timeout(Some(READ_TIMEOUT));
+        let Ok(socket) = self.socket.try_clone() else { return };
+        parked().insert(self.key.clone(), Parked { session, socket, since: Instant::now() });
+    }
+}
+
+/// Verbindung zu einem Konto: eine offen gehaltene, wenn sie noch lebt, sonst eine neue.
+pub(crate) fn connect_account(store: &Mutex<Store>, account: &AccountRow) -> Result<Lease> {
+    let key = (store.lock().unwrap().scope(), account.id);
+    let waiting = parked().remove(&key);
+    if let Some(mut p) = waiting {
+        if p.since.elapsed() < FRESH {
+            return Ok(Lease { session: Some(p.session), socket: p.socket, key, keep: false });
+        }
+        if p.since.elapsed() < KEEP_OPEN {
+            let _ = p.socket.set_read_timeout(Some(PROBE_TIMEOUT));
+            if p.session.noop().is_ok() {
+                let _ = p.socket.set_read_timeout(Some(READ_TIMEOUT));
+                return Ok(Lease { session: Some(p.session), socket: p.socket, key, keep: false });
+            }
+        }
+    }
+    let (mut session, socket) = connect_fresh(store, account)?;
+    // Einmal je Verbindung (gilt, solange sie offen ist).
+    enable_condstore(&mut session);
+    Ok(Lease { session: Some(session), socket, key, keep: false })
 }
 
 fn conn_err(e: imap::Error) -> Mail42Error {
@@ -194,7 +367,7 @@ pub(crate) fn wait_for_inbox(
     let mut session = connect_account(store, account)?;
     let caps = session.capabilities().map_err(conn_err)?;
     if !caps.has_str("IDLE") {
-        let _ = session.logout();
+        session.logout();
         return Err(Mail42Error::InvalidInput(
             "Der Server kann kein IDLE".into(),
         ));
@@ -215,12 +388,14 @@ pub(crate) fn wait_for_inbox(
             }
             Ok(imap::extensions::idle::WaitOutcome::TimedOut) => {}
             Err(e) => {
-                let _ = session.logout();
+                // Leitung vermutlich tot: schließen, nicht abmelden.
+                drop(session);
                 return Err(conn_err(e));
             }
         }
     }
-    let _ = session.logout();
+    // Die angemeldete Verbindung gleich für den folgenden Abgleich offen halten.
+    session.keep();
     Ok(changed)
 }
 
@@ -238,7 +413,6 @@ pub(crate) fn sync_inbox(store: &Mutex<Store>, account: &AccountRow) -> Result<u
         return sync_account(store, account);
     };
     let mut session = connect_account(store, account)?;
-    enable_condstore(&mut session);
     let result = (|| {
         push_pending_flags(store, account, &mut session)?;
         push_pending_moves(store, account, &mut session, UNDO_SECONDS)?;
@@ -251,7 +425,7 @@ pub(crate) fn sync_inbox(store: &Mutex<Store>, account: &AccountRow) -> Result<u
             FolderRole::Inbox,
         )
     })();
-    let _ = session.logout();
+    session.finish(&result);
     result
 }
 
@@ -259,7 +433,7 @@ pub(crate) fn sync_inbox(store: &Mutex<Store>, account: &AccountRow) -> Result<u
 pub(crate) fn sync_account(store: &Mutex<Store>, account: &AccountRow) -> Result<u32> {
     let mut session = connect_account(store, account)?;
     let result = sync_with_session(store, account, &mut session);
-    let _ = session.logout();
+    session.finish(&result);
     if result.is_ok() {
         store
             .lock()
@@ -286,7 +460,6 @@ fn sync_with_session(
     account: &AccountRow,
     session: &mut Session<Conn>,
 ) -> Result<u32> {
-    enable_condstore(session);
     push_pending_flags(store, account, session)?;
     push_pending_moves(store, account, session, UNDO_SECONDS)?;
 
@@ -355,16 +528,20 @@ fn sync_folder(
     let now = chrono::Utc::now().timestamp();
     let local_count = store.lock().unwrap().known_uids(folder_id)?.len();
     let signature = folder_signature(&mailbox, local_count);
+    let saved = store
+        .lock()
+        .unwrap()
+        .setting(&state_key)
+        .unwrap_or_default();
     if let Some(sig) = &signature {
-        let saved = store
-            .lock()
-            .unwrap()
-            .setting(&state_key)
-            .unwrap_or_default();
         if unchanged(&saved, sig, mailbox.highest_mod_seq.is_some(), now) {
             return Ok(0);
         }
     }
+    // Kann der Server CONDSTORE und kennen wir den letzten Stand, reicht es, nur die seither geänderten
+    // Markierungen zu holen statt die aller bekannten Mails (Tempo, Kai 14.12.2026).
+    let changed_since = previous_modseq(&saved, mailbox.uid_validity.unwrap_or(0))
+        .filter(|_| mailbox.highest_mod_seq.is_some());
     let server_uids: BTreeSet<u32> = if mailbox.exists == 0 {
         BTreeSet::new()
     } else {
@@ -383,10 +560,9 @@ fn sync_folder(
         .collect();
     if server_uids.len() > keep.len() {
         let mut extra: BTreeSet<u32> = BTreeSet::new();
-        for query in ["UNSEEN", "FLAGGED"] {
-            if let Ok(found) = session.uid_search(query) {
-                extra.extend(found);
-            }
+        // Eine Frage statt zwei: ein Weg weniger übers Netz.
+        if let Ok(found) = session.uid_search("OR UNSEEN FLAGGED") {
+            extra.extend(found);
         }
         let have: HashSet<u32> = keep.iter().copied().collect();
         keep.extend(extra.into_iter().rev().filter(|u| !have.contains(u)));
@@ -417,10 +593,19 @@ fn sync_folder(
         .filter(|u| known.contains_key(u))
         .copied()
         .collect();
-    for chunk in known_keep.chunks(500) {
-        let fetches = session
-            .uid_fetch(uid_set(chunk), "(UID FLAGS)")
-            .map_err(conn_err)?;
+    // Mit CONDSTORE nur, was sich seit dem letzten Mal geändert hat (eine Anfrage, meist fast leer).
+    // Ohne: in großen Stücken, damit es wenige Wege übers Netz sind (früher 500er Stücke, also zehn Wege).
+    let flag_requests: Vec<(String, String)> = match changed_since {
+        Some(modseq) if !known_keep.is_empty() => {
+            vec![(uid_set(&known_keep), format!("(UID FLAGS) (CHANGEDSINCE {modseq})"))]
+        }
+        _ => known_keep
+            .chunks(5000)
+            .map(|chunk| (uid_set(chunk), "(UID FLAGS)".to_string()))
+            .collect(),
+    };
+    for (set, query) in flag_requests {
+        let fetches = session.uid_fetch(set, query).map_err(conn_err)?;
         let s = store.lock().unwrap();
         let tx = s.conn.unchecked_transaction()?;
         for f in fetches.iter() {
@@ -507,6 +692,16 @@ fn folder_signature(mailbox: &imap::types::Mailbox, local_count: usize) -> Optio
 
 /// Ohne HIGHESTMODSEQ sieht man geänderte Lese-Markierungen nicht am Fingerabdruck: dann trotzdem
 /// spätestens alle 10 Minuten den Status auffrischen.
+/// HIGHESTMODSEQ aus dem gespeicherten Fingerabdruck, wenn er zur selben UIDVALIDITY gehört.
+fn previous_modseq(saved: &str, uid_validity: u32) -> Option<u64> {
+    let sig = saved.split('|').next()?;
+    let parts: Vec<&str> = sig.split(':').collect();
+    if parts.len() < 4 || parts[0] != uid_validity.to_string() {
+        return None;
+    }
+    parts[3].parse().ok().filter(|m: &u64| *m > 0)
+}
+
 fn unchanged(saved: &str, signature: &str, has_modseq: bool, now: i64) -> bool {
     let Some((sig, at)) = saved.split_once('|') else {
         return false;
@@ -588,7 +783,7 @@ pub(crate) fn push_only(store: &Mutex<Store>, account: &AccountRow, grace: i64) 
         }
         Ok(())
     });
-    let _ = session.logout();
+    session.finish(&r);
     r
 }
 
@@ -640,7 +835,7 @@ pub(crate) fn file_sent(
         }
         Ok(())
     })();
-    let _ = session.logout();
+    session.finish(&r);
     r
 }
 
@@ -684,7 +879,7 @@ pub(crate) fn store_draft(
         )?;
         Ok(drafts.id)
     })();
-    let _ = session.logout();
+    session.finish(&r);
     r
 }
 
@@ -697,7 +892,7 @@ pub(crate) fn remove_draft(
 ) -> Result<()> {
     let mut session = connect_account(store, account)?;
     expunge_uid(&mut session, path, uid);
-    let _ = session.logout();
+    session.keep();
     Ok(())
 }
 
@@ -943,13 +1138,84 @@ pub(crate) fn server_search(
         for f in fetches.iter() {
             let (Some(uid), Some(body)) = (f.uid, f.body()) else { continue };
             if let Some((id, _)) = missing.iter().find(|(_, u)| *u == uid) {
-                s.set_raw(*id, body)?;
+                s.store_full(*id, body, &mime::summarize(body, 0))?;
                 loaded += 1;
             }
         }
     }
-    let _ = session.logout();
+    session.keep();
     Ok(loaded)
+}
+
+/// Inhalte älterer Mails im Hintergrund nachladen (Tempo, Kai 14.12.2026): Vom Abgleich kommen nur die neuesten
+/// Mails mit Inhalt, ältere nur mit Kopf. Damit sich jede Mail sofort öffnet und die Suche auch ihren Text
+/// findet, holt das hier nach und nach die Inhalte seit `since`, neueste zuerst, höchstens `max` Stück.
+/// Mails über 2 MB bleiben dem Öffnen überlassen. Liefert, wie viele erledigt wurden (0 = nichts mehr zu tun).
+pub(crate) fn prefetch_bodies(store: &Mutex<Store>, account: &AccountRow, since: i64, max: u32) -> Result<u32> {
+    let todo = store.lock().unwrap().header_only(account.id, since, max)?;
+    if todo.is_empty() {
+        return Ok(0);
+    }
+    let mut session = connect_account(store, account)?;
+    let result = (|| {
+        let mut loaded = 0u32;
+        // Ordner für Ordner, in der Reihenfolge der Liste (neueste zuerst).
+        let mut paths: Vec<String> = vec![];
+        for (_, path, _) in &todo {
+            if !paths.contains(path) {
+                paths.push(path.clone());
+            }
+        }
+        for path in paths {
+            let in_folder: Vec<(i64, u32)> =
+                todo.iter().filter(|(_, p, _)| *p == path).map(|(id, _, uid)| (*id, *uid)).collect();
+            if session.examine(&path).is_err() {
+                let ids: Vec<i64> = in_folder.iter().map(|(id, _)| *id).collect();
+                store.lock().unwrap().skip_prefetch(&ids)?;
+                continue;
+            }
+            for chunk in in_folder.chunks(25) {
+                let uids: Vec<u32> = chunk.iter().map(|(_, u)| *u).collect();
+                let sizes = session.uid_fetch(uid_set(&uids), "(UID RFC822.SIZE)").map_err(conn_err)?;
+                let small: Vec<u32> = sizes
+                    .iter()
+                    .filter_map(|f| Some((f.uid?, f.size.unwrap_or(0))))
+                    .filter(|(_, size)| *size <= FULL_FETCH_LIMIT)
+                    .map(|(u, _)| u)
+                    .collect();
+                let mut got: Vec<(i64, mime::Parsed, Vec<u8>)> = vec![];
+                if !small.is_empty() {
+                    let fetches = session.uid_fetch(uid_set(&small), "(UID BODY.PEEK[])").map_err(conn_err)?;
+                    for f in fetches.iter() {
+                        let (Some(uid), Some(body)) = (f.uid, f.body()) else { continue };
+                        if let Some((id, _)) = chunk.iter().find(|(_, u)| *u == uid) {
+                            // Zerlegen ohne Datenbanksperre.
+                            got.push((*id, mime::summarize(body, 0), body.to_vec()));
+                        }
+                    }
+                }
+                let s = store.lock().unwrap();
+                let tx = s.conn.unchecked_transaction()?;
+                for (id, parsed, raw) in &got {
+                    s.store_full(*id, raw, parsed)?;
+                }
+                // Zu groß oder auf dem Server nicht mehr da: nicht jedes Mal wieder versuchen.
+                let missing: Vec<i64> = chunk
+                    .iter()
+                    .map(|(id, _)| *id)
+                    .filter(|id| !got.iter().any(|(g, _, _)| g == id))
+                    .collect();
+                s.skip_prefetch(&missing)?;
+                tx.commit()?;
+                loaded += got.len() as u32;
+            }
+        }
+        let _ = loaded;
+        // Alles aus `todo` ist jetzt geladen oder für später ausgeklammert.
+        Ok(todo.len() as u32)
+    })();
+    session.finish(&result);
+    result
 }
 
 /// Eine einzelne große Mail beim Öffnen nachladen.
@@ -959,6 +1225,17 @@ pub(crate) fn fetch_raw(
     folder_path: &str,
     uid: u32,
 ) -> Result<Vec<u8>> {
+    match fetch_raw_once(store, account, folder_path, uid) {
+        // Eine offen gehaltene Verbindung kann inzwischen tot sein: einmal frisch versuchen.
+        Err(Mail42Error::Connection(_)) => {
+            forget_connections();
+            fetch_raw_once(store, account, folder_path, uid)
+        }
+        other => other,
+    }
+}
+
+fn fetch_raw_once(store: &Mutex<Store>, account: &AccountRow, folder_path: &str, uid: u32) -> Result<Vec<u8>> {
     let mut session = connect_account(store, account)?;
     session.examine(folder_path).map_err(conn_err)?;
     let fetches = session
@@ -968,7 +1245,7 @@ pub(crate) fn fetch_raw(
         .iter()
         .find_map(|f| f.body().map(|b| b.to_vec()))
         .ok_or_else(|| Mail42Error::NotFound("Nachricht auf dem Server".into()))?;
-    let _ = session.logout();
+    session.keep();
     Ok(raw)
 }
 
@@ -1268,7 +1545,7 @@ pub(crate) fn create_folder(
             .unwrap()
             .upsert_folder(account.id, &path, name, FolderRole::Other, depth, &delim)
     })();
-    let _ = session.logout();
+    session.finish(&r);
     r
 }
 

@@ -366,7 +366,8 @@ fn drafts(store: &Store) -> Result<(String, Vec<MsgRow>)> {
 fn rows_for(store: &Store, kind: &str) -> Result<Vec<MsgRow>> {
     Ok(match kind {
         "reply" => needs_reply(store)?,
-        "inbox" => store.list(&MessageFilter::AllInboxes, None, 1000)?,
+        // Beim Posteingang zählt nur Ungelesenes (siehe `build`): gleich nur das laden.
+        "inbox" => store.list(&MessageFilter::Unread, None, 1000)?,
         "unread" => store.list(&MessageFilter::Unread, None, 1000)?,
         "news" => news(store)?,
         "waiting" => awaiting(store)?,
@@ -415,9 +416,10 @@ pub(crate) fn initials(name: &str) -> String {
 /// Die verschiedenen Absender in Reihenfolge: Initialen der ersten drei und ein Satz mit Namen.
 fn people(rows: &[MsgRow]) -> (Vec<String>, String) {
     let mut names: Vec<String> = vec![];
+    let mut seen: HashSet<String> = HashSet::new();
     for m in rows {
         let name = sender(m);
-        if !names.contains(&name) {
+        if seen.insert(name.clone()) {
             names.push(name);
         }
     }
@@ -484,9 +486,7 @@ fn caption(kind: &str, count: usize) -> String {
 fn chips(store: &Store) -> Result<Vec<HomeChip>> {
     let mut out = vec![];
     for (name, _) in store.categories()? {
-        let count = store
-            .list(&MessageFilter::Category(name.clone()), None, 1000)?
-            .len();
+        let count = store.count(&MessageFilter::Category(name.clone()))?.min(1000) as usize;
         if count > 0 {
             out.push(HomeChip {
                 mailbox_key: format!("category:{name}"),
@@ -495,7 +495,7 @@ fn chips(store: &Store) -> Result<Vec<HomeChip>> {
             });
         }
     }
-    let newsletters = store.list(&MessageFilter::Newsletters, None, 1000)?.len();
+    let newsletters = store.count(&MessageFilter::Newsletters)?.min(1000) as usize;
     if newsletters > 0 {
         out.push(HomeChip {
             title: "Newsletter".into(),

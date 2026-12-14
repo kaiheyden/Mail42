@@ -68,6 +68,9 @@ CREATE TABLE IF NOT EXISTS pending_flags (
     flagged INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS dev_secrets (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- Mails, deren Inhalt das Vorladen im Hintergrund nicht holt (zu groß, auf dem Server weg). Ohne Stufe, damit
+-- sich die Plattform-Zweige mit ihren Datenbankstufen nicht in die Quere kommen.
+CREATE TABLE IF NOT EXISTS prefetch_skip (message_id INTEGER PRIMARY KEY);
 "#;
 
 pub(crate) struct Store {
@@ -151,6 +154,38 @@ pub(crate) struct PendingMove {
     /// `None` = endgültig löschen.
     pub target_path: Option<String>,
     pub target_folder: i64,
+}
+
+/// Eine Mail, die in den Suchindex muss (aus [`Store::fts_todo`]).
+pub(crate) struct FtsTodo {
+    pub id: i64,
+    pub subject: String,
+    pub sender: String,
+    pub preview: String,
+    pub raw: Option<Vec<u8>>,
+}
+
+/// Ein fertiger Eintrag für den Suchindex (Text schon aus der Mail gezogen).
+pub(crate) struct FtsEntry {
+    pub id: i64,
+    pub subject: String,
+    pub sender: String,
+    pub body: String,
+    pub full: bool,
+}
+
+/// Text aus den Mails ziehen. Braucht keine Datenbank und läuft deshalb ohne Sperre.
+pub(crate) fn fts_prepare(todo: Vec<FtsTodo>) -> Vec<FtsEntry> {
+    todo.into_iter()
+        .map(|t| {
+            let full = t.raw.is_some();
+            let body = match &t.raw {
+                Some(r) => crate::mime::search_text(r),
+                None => t.preview,
+            };
+            FtsEntry { id: t.id, subject: t.subject, sender: t.sender, body, full }
+        })
+        .collect()
 }
 
 pub(crate) struct NewMessage<'a> {
@@ -241,6 +276,8 @@ pub(crate) enum MessageFilter {
     Attachments,
     /// Zurückgestellte Mails, die sonst nirgends auftauchen.
     Snoozed,
+    /// Mails in einem Posteingang, die neuer sind als diese Nummer (für Regeln nach dem Abgleich).
+    InboxAfter(i64),
 }
 
 /// Ein gespeicherter öffentlicher OpenPGP-Schlüssel.
@@ -271,9 +308,19 @@ impl Store {
         Self::init(Connection::open_in_memory()?)
     }
 
+    /// Eine zweite Verbindung zur selben Datei, nur zum Lesen (Liste, Mail, Seitenleiste). Mit WAL lesen
+    /// Leser, während der Abgleich schreibt; so wartet die Liste nie auf den Abgleich (Kai, 14.12.2026).
+    pub fn open_reader(path: &Path) -> Result<Store> {
+        let conn = Connection::open(path)?;
+        conn.execute_batch(
+            "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA cache_size=-16000; PRAGMA temp_store=MEMORY;",
+        )?;
+        Ok(Store { conn })
+    }
+
     fn init(conn: Connection) -> Result<Store> {
         conn.execute_batch(
-            "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL;",
+            "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000; PRAGMA cache_size=-16000; PRAGMA temp_store=MEMORY;",
         )?;
         conn.execute_batch(SCHEMA)?;
         Self::migrate(&conn)?;
@@ -563,38 +610,44 @@ impl Store {
     /// Ein Schritt beim Aufbau des Suchindex: höchstens `limit` Mails, neueste zuerst. Liefert, wie viele
     /// bearbeitet wurden (0 = fertig, bis neue Mails kommen).
     pub fn fts_step(&self, limit: u32) -> Result<u32> {
-        let todo: Vec<(i64, String, String, String, Option<Vec<u8>>)> = {
-            let mut st = self.conn.prepare(
-                "SELECT m.id, m.subject, m.from_name || ' ' || m.from_email || ' ' || m.to_list, m.preview, b.raw
-                 FROM messages m LEFT JOIN bodies b ON b.message_id=m.id LEFT JOIN fts_done d ON d.message_id=m.id
-                 WHERE m.expunge=0 AND (d.message_id IS NULL OR (d.full=0 AND b.message_id IS NOT NULL))
-                 ORDER BY m.date DESC LIMIT ?1",
-            )?;
-            let rows = st.query_map([limit], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?;
-            rows.collect::<rusqlite::Result<_>>()?
-        };
-        if todo.is_empty() {
+        let todo = self.fts_todo(limit)?;
+        let entries = fts_prepare(todo);
+        self.fts_write(&entries)
+    }
+
+    /// Welche Mails noch in den Suchindex gehören (neueste zuerst), mit allem, was dafür nötig ist.
+    pub fn fts_todo(&self, limit: u32) -> Result<Vec<FtsTodo>> {
+        let mut st = self.conn.prepare(
+            "SELECT m.id, m.subject, m.from_name || ' ' || m.from_email || ' ' || m.to_list, m.preview, b.raw
+             FROM messages m LEFT JOIN bodies b ON b.message_id=m.id LEFT JOIN fts_done d ON d.message_id=m.id
+             WHERE m.expunge=0 AND (d.message_id IS NULL OR (d.full=0 AND b.message_id IS NOT NULL))
+             ORDER BY m.date DESC LIMIT ?1",
+        )?;
+        let rows = st.query_map([limit], |r| {
+            Ok(FtsTodo { id: r.get(0)?, subject: r.get(1)?, sender: r.get(2)?, preview: r.get(3)?, raw: r.get(4)? })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Fertig aufbereitete Einträge in einem Rutsch in den Suchindex schreiben (kurz, ohne Zerlegen).
+    pub fn fts_write(&self, entries: &[FtsEntry]) -> Result<u32> {
+        if entries.is_empty() {
             return Ok(0);
         }
         let tx = self.conn.unchecked_transaction()?;
-        for (id, subject, sender, preview, raw) in &todo {
-            let full = raw.is_some();
-            let body = match raw {
-                Some(r) => crate::mime::search_text(r),
-                None => preview.clone(),
-            };
-            tx.execute("DELETE FROM mail_fts WHERE rowid=?1", [id])?;
+        for e in entries {
+            tx.execute("DELETE FROM mail_fts WHERE rowid=?1", [e.id])?;
             tx.execute(
                 "INSERT INTO mail_fts(rowid, subject, sender, body) VALUES(?1, ?2, ?3, ?4)",
-                params![id, subject, sender, body],
+                params![e.id, e.subject, e.sender, e.body],
             )?;
             tx.execute(
                 "INSERT OR REPLACE INTO fts_done(message_id, full) VALUES(?1, ?2)",
-                params![id, full as i64],
+                params![e.id, e.full as i64],
             )?;
         }
         tx.commit()?;
-        Ok(todo.len() as u32)
+        Ok(entries.len() as u32)
     }
 
     /// Mails, in denen eines der Suchwörter vorkommt (Wortanfang), beste Treffer zuerst, höchstens `limit`.
@@ -1253,6 +1306,41 @@ impl Store {
         Ok(())
     }
 
+    /// Mails seit `since`, von denen nur der Kopf gespeichert ist (neueste zuerst), für das Vorladen im
+    /// Hintergrund: (Nummer, Ordnerpfad, UID auf dem Server). Papierkorb und Spam bleiben außen vor.
+    pub fn header_only(&self, account_id: i64, since: i64, limit: u32) -> Result<Vec<(i64, String, u32)>> {
+        let mut st = self.conn.prepare_cached(
+            "SELECT m.id, f.path, m.uid FROM messages m JOIN folders f ON f.id=m.folder_id
+             LEFT JOIN bodies b ON b.message_id=m.id
+             WHERE m.account_id=?1 AND m.date>=?2 AND m.expunge=0 AND m.uid>0 AND m.orig_folder IS NULL
+               AND b.message_id IS NULL AND f.role NOT IN ('trash','junk')
+               AND m.id NOT IN (SELECT message_id FROM prefetch_skip)
+             ORDER BY m.date DESC LIMIT ?3",
+        )?;
+        let rows = st.query_map(params![account_id, since, limit], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Diese Mails beim Vorladen nicht mehr versuchen.
+    pub fn skip_prefetch(&self, ids: &[i64]) -> Result<()> {
+        for id in ids {
+            self.conn.execute("INSERT OR IGNORE INTO prefetch_skip(message_id) VALUES(?1)", [id])?;
+        }
+        Ok(())
+    }
+
+    /// Nachgeladenen Inhalt speichern und die Angaben der Liste (Vorschau, Anhang, Newsletter …) aus der ganzen
+    /// Mail nachziehen; vorher kannte Mail42 nur den Kopf.
+    pub fn store_full(&self, id: i64, raw: &[u8], p: &Parsed) -> Result<()> {
+        self.set_raw(id, raw)?;
+        self.conn.execute(
+            "UPDATE messages SET preview=?2, has_attachments=(has_attachments OR ?3), is_newsletter=?4, has_invite=?5,
+                                 is_invoice=?6 WHERE id=?1",
+            params![id, p.preview, p.has_attachments, p.is_newsletter, p.has_invite, p.is_invoice],
+        )?;
+        Ok(())
+    }
+
     /// Vorschauen, die noch Newsletter-Reste enthalten (CSS, &zwnj;, Links), einmal aus der gespeicherten
     /// Mail neu bilden. Höchstens `limit` Stück pro Aufruf, damit der Abgleich nicht lange hängt.
     pub fn refresh_previews(&self, limit: u32) -> Result<u32> {
@@ -1374,8 +1462,42 @@ impl Store {
         search: Option<&str>,
         limit: u32,
     ) -> Result<Vec<MsgRow>> {
+        let Some((mut sql, args)) = Self::filter_sql(MSG_COLS, filter, search) else {
+            return Ok(vec![]);
+        };
+        sql.push_str(&format!(" ORDER BY m.date DESC LIMIT {limit}"));
+        let mut st = self.conn.prepare_cached(&sql)?;
+        let rows = st
+            .query_map(rusqlite::params_from_iter(args), msg_from_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    /// Höchste Nummer einer Mail (0 ohne Mails).
+    pub fn max_message_id(&self) -> Result<i64> {
+        Ok(self.conn.query_row("SELECT COALESCE(MAX(id),0) FROM messages", [], |r| r.get(0))?)
+    }
+
+    /// Wie viele Mails zu einem Filter passen, ohne sie zu laden (für Zähler in Seitenleiste und Startseite).
+    pub fn count(&self, filter: &MessageFilter) -> Result<u32> {
+        let Some((sql, args)) = Self::filter_sql("COUNT(*)", filter, None) else {
+            return Ok(0);
+        };
+        let n: i64 = self
+            .conn
+            .prepare_cached(&sql)?
+            .query_row(rusqlite::params_from_iter(args), |r| r.get(0))?;
+        Ok(n.max(0) as u32)
+    }
+
+    /// SQL und Werte für einen Filter samt Suche. `None`, wenn sicher nichts passt.
+    fn filter_sql(
+        cols: &str,
+        filter: &MessageFilter,
+        search: Option<&str>,
+    ) -> Option<(String, Vec<rusqlite::types::Value>)> {
         let mut sql =
-            format!("SELECT {MSG_COLS} FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.expunge=0 AND ");
+            format!("SELECT {cols} FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.expunge=0 AND ");
         let mut args: Vec<rusqlite::types::Value> = vec![];
         match filter {
             MessageFilter::AllInboxes => sql.push_str("f.role='inbox'"),
@@ -1398,7 +1520,7 @@ impl Store {
             MessageFilter::Newsletters => sql.push_str("m.is_newsletter=1 AND f.role='inbox'"),
             MessageFilter::Ids(ids) => {
                 if ids.is_empty() {
-                    return Ok(vec![]);
+                    return None;
                 }
                 sql.push_str(&format!(
                     "m.id IN ({})",
@@ -1416,6 +1538,10 @@ impl Store {
                 sql.push_str("m.has_attachments=1 AND f.role NOT IN ('trash','junk')")
             }
             MessageFilter::Snoozed => sql.push_str("m.id IN (SELECT message_id FROM snoozes)"),
+            MessageFilter::InboxAfter(id) => {
+                sql.push_str("m.id>? AND f.role='inbox'");
+                args.push((*id).into());
+            }
             MessageFilter::Category(name) => {
                 // Schlagwörter stehen zeilenweise in einer Spalte.
                 sql.push_str(
@@ -1482,12 +1608,7 @@ impl Store {
                 args.push(account.into());
             }
         }
-        sql.push_str(&format!(" ORDER BY m.date DESC LIMIT {limit}"));
-        let mut st = self.conn.prepare(&sql)?;
-        let rows = st
-            .query_map(rusqlite::params_from_iter(args), msg_from_row)?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(rows)
+        Some((sql, args))
     }
 
     // ---------- Zurückstellen ----------

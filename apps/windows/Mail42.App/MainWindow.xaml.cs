@@ -2019,7 +2019,7 @@ public sealed partial class MainWindow : Window
                 else if (Nav.Content == _mailView && _mailView != null) await _mailView.RefreshAsync();
             }
             if (!_syncFailed) _ = NotifySuggestionAsync();
-            _ = BuildSearchIndexAsync();
+            _ = PrefetchThenIndexAsync();
             if (!_syncFailed && report.newMessages == 0) _ = NotifyNewMailsAsync(0);
             if (!_syncFailed)
             {
@@ -2039,6 +2039,36 @@ public sealed partial class MainWindow : Window
             _syncing = false;
             _mailView?.SetBusy(false);
         }
+    }
+
+    private bool _prefetching;
+
+    /// <summary>
+    /// Tempo (Kai 14.12.2026): nach dem Abgleich die Inhalte der letzten zwölf Monate in Hunderterschritten
+    /// nachladen, bis der Kern 0 meldet; danach den Suchindex weiterbauen.
+    /// </summary>
+    private async Task PrefetchThenIndexAsync()
+    {
+        if (_prefetching) return;
+        _prefetching = true;
+        try
+        {
+            for (var round = 0; round < 500; round++)
+            {
+                var loaded = await AppCore.Run(e => e.PrefetchBodies(100));
+                if (loaded == 0) break;
+                await Task.Delay(100);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Inhalte nachladen: " + ex.Message);
+        }
+        finally
+        {
+            _prefetching = false;
+        }
+        await BuildSearchIndexAsync();
     }
 
     private bool _indexing;

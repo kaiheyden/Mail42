@@ -240,6 +240,23 @@ public sealed partial class MailView : UserControl
         var key = SearchKey(search);
         try
         {
+            // Tempo (Kai 14.12.2026): Neues Postfach oder neue Suche zeigt erst die neuesten 200 sofort,
+            // die ganze Liste kommt gleich danach. Beim Auffrischen derselben Liste nicht.
+            if (rebuild)
+            {
+                var first = await AppCore.Run(e => e.MessagesFirst(key, search, 200));
+                if (version != _loadVersion) return;
+                var firstKeep = selectMessage != 0 || replaceSelection
+                    ? new HashSet<long> { selectMessage }
+                    : Selected.Select(i => i.Id).ToHashSet();
+                var darkFirst = ActualTheme == ElementTheme.Dark;
+                _all = first.Select(r => new MessageItem(r, darkFirst)).ToList();
+                ShowItems(firstKeep);
+                if (_fadeNext) Ui.FadeIn(List, 220);
+                _fadeNext = false;
+                if (first.Count < 200) return; // alles schon da
+                rebuild = false;
+            }
             var rows = await AppCore.Run(e => e.Messages(key, search));
             if (version != _loadVersion) return; // inzwischen neuere Anfrage
             var keep = selectMessage != 0 || replaceSelection

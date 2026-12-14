@@ -207,8 +207,13 @@ struct EdgeSwipeBack: ViewModifier {
                         guard active else { return }
                         active = false
                         if v.translation.width > 90 || v.predictedEndTranslation.width > 220 {
-                            offset = 0
+                            // Kai 14.12.2026 (Kalender): nicht erst auf 0 zurückspringen und dann hinausschieben,
+                            // das zuckte. Die Ansicht fährt von da weiter, wo der Finger sie losgelassen hat.
                             action()
+                            // Bleibt die Ansicht stehen (z. B. Suche geschlossen), weich zurück an ihren Platz.
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                                withAnimation(Motion.spec) { offset = 0 }
+                            }
                         } else {
                             withAnimation(Motion.spec) { offset = 0 }
                         }

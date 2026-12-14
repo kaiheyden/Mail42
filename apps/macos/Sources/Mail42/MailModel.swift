@@ -92,6 +92,8 @@ final class MailListModel: ObservableObject {
 
     func setShow(_ value: String) {
         show = value
+        // Ein „Zeigen“-Reiter steht für sich: er gilt über alle Mails, nicht nur innerhalb von Fokus oder einem Filter.
+        if !value.isEmpty { chip = nil; filter = "everything" }
         showItems()
     }
 
@@ -457,6 +459,8 @@ final class MailListModel: ObservableObject {
 
     func setChip(_ id: String?) {
         chip = id
+        // Kai, 14.12.2026: Reiter schließen sich gegenseitig aus, ein „Zeigen“-Reiter (Angeheftet, Ungelesen …) geht dann aus.
+        show = ""
         showItems()
     }
 
@@ -693,9 +697,10 @@ final class MailListModel: ObservableObject {
     // ---------- Ansicht ----------
 
     func setFilter(_ f: String) {
-        guard f != filter || chip != nil else { return }
+        guard f != filter || chip != nil || !show.isEmpty else { return }
         filter = f
         chip = nil
+        show = ""
         showItems()
     }
 

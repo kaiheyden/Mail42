@@ -447,16 +447,16 @@ struct MailListView: View {
                 HStack(alignment: .bottom, spacing: 0) {
                     ScrollViewReader { proxy in ScrollView(.horizontal, showsIndicators: false) {
                         HStack(alignment: .bottom, spacing: 18) {
-                            tab("Alle", active: model.chip == nil && (model.filter == "everything" || model.otherCount == 0
+                            tab("Alle", active: model.chip == nil && model.show.isEmpty && (model.filter == "everything" || model.otherCount == 0
                                 || (model.filter == "all" && !model.tabFocus) || (model.filter == "other" && !model.tabOther)), p) { model.setFilter("everything") }
                                 .help("Alle Mails, auch Newsletter und Werbung")
                             if model.otherCount > 0 {
                                 if model.tabFocus {
-                                    tab("Fokus", active: model.chip == nil && model.filter == "all", p) { model.setFilter("all") }
+                                    tab("Fokus", active: model.chip == nil && model.show.isEmpty && model.filter == "all", p) { model.setFilter("all") }
                                         .help("Ohne Newsletter und Werbung")
                                 }
                                 if model.tabOther {
-                                    tab("Sonstige (\(model.otherCount))", active: model.chip == nil && model.filter == "other", p) { model.setFilter("other") }
+                                    tab("Sonstige (\(model.otherCount))", active: model.chip == nil && model.show.isEmpty && model.filter == "other", p) { model.setFilter("other") }
                                         .help("Newsletter und Werbung")
                                 }
                             }
@@ -487,7 +487,7 @@ struct MailListView: View {
                                 .id("active-show")
                             }
                             ForEach(model.chips.filter(\.visible), id: \.id) { c in
-                                tab(c.name, active: model.chip == c.id, p) { model.setChip(model.chip == c.id ? nil : c.id) }
+                                tab(c.name, active: model.chip == c.id && model.show.isEmpty, p) { model.setChip(model.chip == c.id ? nil : c.id) }
                             }
                         }
                         .padding(.leading, 2)

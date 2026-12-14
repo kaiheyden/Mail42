@@ -1,4 +1,4 @@
-// Kern-Stand: Android-Zweig bis d72e96f (Tempo, Rechtschreibprüfung check_text).
+// Kern-Stand: Android-Zweig bis 67f66bd (Tempo, Rechtschreibprüfung, Postausgang findet Original per Message-ID).
 import Foundation
 import UIKit
 

@@ -1530,6 +1530,24 @@ class AppModel : ViewModel() {
     var playful by mutableStateOf(true)
         private set
 
+    /** Kai 14.12.2026: Wahl direkt auf dem Startbild, ohne Hinweis unten. */
+    fun setPlayfulQuiet(on: Boolean) {
+        if (playful == on) return
+        playful = on
+        val v = if (on) "1" else "0"
+        viewModelScope.launch { Core.quiet("Modus") { it.setUiState("fun_mode", v) } }
+    }
+
+    /** Bild des Startbildschirms, das nach „Performance-Modus“ in feinem Pixelstaub zerfällt. */
+    var introSnapshot by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+
+    /** „Performance-Modus“ auf dem Startbild: Seriös einschalten, Startbild zerfällt, Kachelseite. */
+    fun startPerformance() {
+        introSnapshot = if (animOff) null else screenshot?.invoke()
+        setPlayfulQuiet(false)
+        finishIntro()
+    }
+
     fun togglePlayful() {
         playful = !playful
         val v = if (playful) "1" else "0"

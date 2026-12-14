@@ -112,7 +112,7 @@ private val comets: List<Comet> = Seeded(4242).let { s ->
  * aus dem Kern, damit es aussieht wie unter Windows und auf dem Mac – nur fürs Telefon hochkant angeordnet.
  */
 @Composable
-fun IntroScreen(onStart: () -> Unit, onGame: () -> Unit) {
+fun IntroScreen(onStart: () -> Unit, onGame: () -> Unit, onPanik: () -> Unit = {}, onPerformance: () -> Unit = {}) {
     val spec = remember { Core.e.intro() }
     var t by remember { mutableFloatStateOf(0f) }
     var closing by remember { mutableStateOf(false) }
@@ -325,11 +325,43 @@ fun IntroScreen(onStart: () -> Unit, onGame: () -> Unit) {
             }
         }
 
+        // Kai 14.12.2026: Modus gleich hier wählen. Panik: nur die Wahl blendet aus. Performance: Seriös,
+        // das Startbild zerfällt in feinem Pixelstaub und es geht auf die Kachelseite.
+        var picked by remember { mutableStateOf(false) }
+        val pickGone by androidx.compose.animation.core.animateFloatAsState(if (picked) 0f else 1f, tween(450), label = "wahl")
+        val modeAppear = phase(t, 6.0f, 0.7f, false) * pickGone
+        if (modeAppear > 0.01f) Row(
+            Modifier.fillMaxWidth().offset(y = (buttonY + 58).dp).alpha(modeAppear).padding(horizontal = 20.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+        ) {
+            @Composable
+            fun Mode(title: String, line: String, on: Boolean, modifier: Modifier, click: () -> Unit) {
+                androidx.compose.foundation.layout.Column(
+                    modifier.clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = if (on) 0.07f else 0.025f))
+                        .border(0.8.dp, if (on) accent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                        .clickable(enabled = !picked && !closing) { click() }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(title.uppercase(), color = Color.White.copy(alpha = if (on) 0.95f else 0.7f), fontFamily = Fonts.grotesk,
+                        fontSize = 11.sp, letterSpacing = 1.6.sp, maxLines = 1)
+                    Text(line, color = dim, fontFamily = Fonts.ui, fontSize = 11.sp, lineHeight = 14.sp, textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 3.dp))
+                }
+            }
+            Mode("Panikmodus", "Mit Spiel, Effekten und Witz", playful, Modifier.weight(1f)) { picked = true; onPanik() }
+            Mode("Performance-Modus", "Schlicht und schnell, ohne Spielereien", !playful, Modifier.weight(1f)) {
+                if (!ready) return@Mode
+                picked = true; closing = true; onPerformance()
+            }
+        }
+
         Text(
             spec.footer, color = dim, fontFamily = Fonts.ui, fontSize = 12.sp, letterSpacing = 0.6.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp)
-                .padding(bottom = 40.dp).alpha(phase(t, 2.75f, 0.88f, false)),
+                .padding(bottom = 40.dp).alpha(phase(t, 2.75f, 0.88f, false) * (1f - modeAppear)),
         )
     }
 }

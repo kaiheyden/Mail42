@@ -273,7 +273,7 @@ private fun Root(model: AppModel, activity: MainActivity) {
                 Box(Modifier.fillMaxSize().background(if (current is Screen.Intro || current == null) hex("#04060D") else own.background)) {
                 when (current) {
                     null -> Box(Modifier.fillMaxSize().background(hex("#04060D")))
-                    Screen.Intro -> IntroScreen(onStart = { model.finishIntro() }, onGame = { model.openGame() })
+                    Screen.Intro -> IntroScreen(onStart = { model.finishIntro() }, onGame = { model.openGame() }, onPanik = { model.setPlayfulQuiet(true) }, onPerformance = { model.startPerformance() })
                     Screen.Welcome -> WelcomeScreen(model)
                     Screen.Home -> HomeScreen(model)
                     Screen.Mail -> if (model.wide) WideMail(model, (model.screen as? Screen.Reader)?.id) else MailListScreen(model)
@@ -308,6 +308,8 @@ private fun Root(model: AppModel, activity: MainActivity) {
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
                 )
             }
+            // Kai 14.12.2026: nach „Performance-Modus“ zerfällt das Startbild in feinem Pixelstaub über der Kachelseite.
+            model.introSnapshot?.let { snap -> PixelDissolve(snap, cols = 90, millis = 1100) { model.introSnapshot = null } }
             SeriesQuestion(model)
             // Kai 14.12.2026: nie über dem Start- oder Hauptbildschirm, dort reichen die Termin-Kacheln.
             val calm = screen == null || screen is Screen.Intro || screen is Screen.Welcome || screen is Screen.Home ||

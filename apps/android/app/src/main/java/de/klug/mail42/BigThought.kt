@@ -307,15 +307,14 @@ private fun Nebula(modifier: Modifier, thinking: Boolean) {
 
 /** Das alte Bild zerfällt in Pixelblöcke, die nach oben wegwehen und verglühen. */
 @Composable
-private fun PixelDissolve(image: ImageBitmap, onDone: () -> Unit) {
+internal fun PixelDissolve(image: ImageBitmap, cols: Int = 36, millis: Int = 1250, onDone: () -> Unit) {
     val progress = remember { Animatable(0f) }
-    val cols = 36
     val cellW = image.width / cols.toFloat()
     val rows = (image.height / cellW).toInt().coerceAtLeast(1)
     val cellH = image.height / rows.toFloat()
     val seeds = remember(image) { List(cols * rows) { FloatArray(3) { Random.nextFloat() } } }
     LaunchedEffect(image) {
-        progress.animateTo(1f, tween(1250, easing = LinearEasing))
+        progress.animateTo(1f, tween(millis, easing = LinearEasing))
         onDone()
     }
     Canvas(Modifier.fillMaxSize()) {

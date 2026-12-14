@@ -170,7 +170,8 @@ struct SlimSwitchStyle: ToggleStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let dark = scheme == .dark
-        let on = dark ? Color(hex: "#7FA8E0") : Color(hex: "#9CC3F5")
+        // Kai, 14.12.2026: dasselbe kräftige Blau wie die Pfeile der Auswahlfelder (Systemakzent).
+        let on = Color(nsColor: .controlAccentColor)
         let off = dark ? Color.white.opacity(0.16) : Color.black.opacity(0.12)
         return HStack(spacing: 8) {
             configuration.label

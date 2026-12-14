@@ -221,7 +221,21 @@ struct SidebarAccountRow: View {
     var body: some View {
         let inbox = section.items.first(where: { $0.icon == .inbox }) ?? section.items.first
         let inside = (section.items.contains { $0.key == app.currentKey } || app.currentKey == "account:\(section.accountId)") && app.page == .mail
-        HStack(spacing: 10) {
+        let treeKey = "acct:\(section.accountId)"
+        let tree = app.expanded.contains(treeKey)
+        VStack(alignment: .leading, spacing: 0) {
+        HStack(spacing: 8) {
+            // Kai, 14.12.2026: Ordner direkt in der Leiste auf- und zuklappen, damit man Mails hineinziehen kann.
+            Button {
+                withAnimation(animationsEnabled ? Motion.soft : nil) { app.setExpanded(treeKey, !tree) }
+            } label: {
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+                    .foregroundColor(Color(hex: "#8A8A90"))
+                    .rotationEffect(.degrees(tree ? 90 : 0))
+                    .frame(width: 14, height: 22).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(tree ? "Ordner einklappen" : "Alle Ordner zeigen")
             mark
             Text(section.title).font(Fonts.ui(13.5, inside ? .medium : .regular)).foregroundColor(.white).lineLimit(1)
             Spacer(minLength: 0)
@@ -240,17 +254,28 @@ struct SidebarAccountRow: View {
                 FolderPopover(section: section) { open = false }.environmentObject(app)
             }
         }
-        .padding(.leading, 12).padding(.trailing, 6).frame(height: 34)
+        .padding(.leading, 2).padding(.trailing, 6).frame(height: 34)
         .background(RoundedRectangle(cornerRadius: 8).fill(inside ? Color(hex: "#1C1C1F") : hover || dropTarget ? Color(hex: "#141416") : Color.clear))
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture { app.openAccount(section) }
         .modifier(FolderDrop(enabled: inbox != nil, key: inbox?.key ?? "", target: $dropTarget))
         .contextMenu {
-            Button("Ordner zeigen …") { open = true }
+            Button(tree ? "Ordner einklappen" : "Ordner in der Leiste zeigen") { app.setExpanded(treeKey, !tree) }
+            Button("Ordner suchen …") { open = true }
             Button("Name und Icon ändern …") {
                 app.sheet = .accountLook(id: section.accountId, title: section.title, logo: section.logo)
             }
+        }
+        if tree {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(section.items.filter { $0.key != "calendar" }, id: \.key) { item in
+                    SidebarFolderRow(item: item)
+                }
+            }
+            .padding(.leading, 16)
+            .transition(.opacity.combined(with: .move(edge: .top)))
+        }
         }
     }
 
@@ -260,6 +285,24 @@ struct SidebarAccountRow: View {
         } else {
             Circle().fill(Color(hex: section.color.isEmpty ? "#8E8E93" : section.color)).frame(width: 8, height: 8).frame(width: 14)
         }
+    }
+}
+
+/// Ein Ordner im aufgeklappten Konto: anklicken öffnet ihn, Mails lassen sich hineinziehen.
+struct SidebarFolderRow: View {
+    let item: SidebarItem
+    @EnvironmentObject var app: AppModel
+    @State private var dropTarget = false
+
+    var body: some View {
+        PlaceRow(title: item.title, count: item.unread, selected: app.currentKey == item.key && app.page == .mail,
+                 indent: item.icon == .folder ? CGFloat(min(item.depth, 4)) * 12 : 0) { app.navigate(item.key) }
+            .background(RoundedRectangle(cornerRadius: 8).fill(dropTarget ? Color(hex: "#2A2A30") : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(dropTarget ? Color(hex: "#FF8A1F") : Color.clear, lineWidth: 1))
+            .modifier(FolderDrop(enabled: true, key: item.key, target: $dropTarget))
+            .contextMenu {
+                Button(app.isFavorite(item.key) ? "Aus den Favoriten nehmen" : "Als Favorit nach oben") { app.toggleFavorite(item.key) }
+            }
     }
 }
 

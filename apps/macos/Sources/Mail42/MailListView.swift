@@ -340,7 +340,11 @@ struct MailListView: View {
                                 }
                                 if !closed {
                                     ForEach(group.rows) { row in
-                                        MailRowView(row: row, model: model, palette: p)
+                                        MailRowView(row: row, model: model, palette: p,
+                                                    selected: model.selection.contains(row.id), multi: model.isMarking,
+                                                    expandedRow: model.expandedRows.contains(row.id), logo: model.logos[row.row.id],
+                                                    aiLine: app.aiList ? model.aiLines[row.row.id] : nil, aiReason: model.aiReasons[row.row.id],
+                                                    previewLines: model.previewLines, testHover: model.testHover == row.id)
                                             .modifier(RowDust(active: model.dissolving.contains(row.id), seed: row.id, color: p.textSecondary))
                                             .id(row.id)
                                             .transition(.asymmetric(insertion: .opacity, removal: model.sucking.isEmpty
@@ -787,16 +791,24 @@ struct SelectDot: View {
 /// Eine Mail in der Liste. Beim Überfahren blendet ein zartes Blau weich ein, die Auswahl ist ebenfalls blau.
 struct MailRowView: View {
     let row: MailRow
-    @ObservedObject var model: MailListModel
+    /// Bewusst nicht beobachtet (Kai, 14.12.2026: Ruckeln beim Scrollen): sonst baute jede kleine Änderung
+    /// im Modell alle sichtbaren Zeilen neu auf. Was die Zeile zeigt, kommt als fester Wert herein.
+    let model: MailListModel
     let palette: Palette
+    var selected = false
+    var multi = false
+    var expandedRow = false
+    var logo: NSImage? = nil
+    var aiLine: String? = nil
+    var aiReason: String? = nil
+    var previewLines = 1
+    var testHover = false
     @EnvironmentObject var app: AppModel
     @State private var hover = false
 
     var body: some View {
         let p = palette
         let r = row.row
-        let selected = model.selection.contains(row.id)
-        let multi = model.isMarking
         let showCheck = hover || multi
         let metrics = app.lightTheme.metrics
         let typo = app.lightTheme.typography
@@ -805,7 +817,7 @@ struct MailRowView: View {
         let compact = app.settings.density == .compact
         // Mittel: wie luftig, aber dichter und mit höchstens einer Zeile Vorschau.
         let medium = app.settings.density == .medium
-        let expanded = compact && model.expandedRows.contains(row.id)
+        let expanded = compact && expandedRow
         HStack(alignment: .top, spacing: 0) {
             // Volle Breite für die Mail (Kai, 04.12.2026, wie Android): Die Spalte mit dem Handtuch fährt
             // erst im Markier-Modus herein. Sonst sitzen Punkt und Handtuch (beim Überfahren) im Rand.
@@ -821,7 +833,7 @@ struct MailRowView: View {
             }
             VStack(alignment: .leading, spacing: compact ? 3 : 2) {
                 HStack(spacing: 6) {
-                    if let logo = model.logos[r.id] {
+                    if let logo {
                         Image(nsImage: logo).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                             .frame(width: 16, height: 16).clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                     }
@@ -856,7 +868,7 @@ struct MailRowView: View {
                     }
                 }
                 // Mit KI (Pro-Schalter): kurze Einordnung statt der Vorschau, sonst die normale Vorschau.
-                let preview = (app.aiList ? model.aiLines[r.id] : nil) ?? r.preview
+                let preview = (app.aiList ? aiLine : nil) ?? r.preview
                 // Suche „Überall“: klein, wo die Mail liegt (Kai, 13.12.2026).
                 if !r.place.isEmpty {
                     Text(r.place).font(Fonts.ui(11.5)).foregroundColor(p.textTertiary).lineLimit(1)
@@ -869,12 +881,12 @@ struct MailRowView: View {
                     Text(r.subject).font(Fonts.ui(CGFloat(typo.body)))
                         .foregroundColor(p.textPrimary).lineLimit(1).padding(.top, 1)
                 }
-                if compact ? expanded : model.previewLines > 0 {
+                if compact ? expanded : previewLines > 0 {
                     Text(preview).font(Fonts.ui(12.5)).foregroundColor(p.textTertiary)
-                        .lineLimit(compact ? 4 : medium ? 1 : model.previewLines).lineSpacing(1.5)
+                        .lineLimit(compact ? 4 : medium ? 1 : previewLines).lineSpacing(1.5)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if let reason = model.aiReasons[r.id], !reason.isEmpty {
+                if let reason = aiReason, !reason.isEmpty {
                     Text(reason).font(Fonts.ui(12.5)).foregroundColor(p.brand).lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -930,7 +942,7 @@ struct MailRowView: View {
             }
         }
         .overlay(alignment: .bottomTrailing) {
-            if hover || model.testHover == row.id { QuickActions(row: row, model: model, palette: p).padding(.trailing, 8).padding(.bottom, 5) }
+            if hover || testHover { QuickActions(row: row, model: model, palette: p).padding(.trailing, 8).padding(.bottom, 5) }
         }
         .contentShape(Rectangle())
         .onHover { hover = $0 }

@@ -584,6 +584,7 @@ public sealed partial class MainWindow : Window
         Root.Children.Remove(_intro);
         _intro = null;
         UpdateCaptionButtons();
+        UpdateRemindersVisible();
         if (_started && LaunchOptions.Current.View == null && _currentKey != "home") Navigate("home");
     }
 
@@ -1667,9 +1668,11 @@ public sealed partial class MainWindow : Window
             Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(HomeHost)?.InvalidatePeer();
             _ = HomeHost.OpenAsync();
             Ui.FadeIn(HomeHost);
+            UpdateRemindersVisible();
             return;
         }
         HideHome();
+        UpdateRemindersVisible();
         if (key == "outbox")
         {
             // Geplante Mails: eine eigene Seite, keine Mailliste.
@@ -1714,6 +1717,7 @@ public sealed partial class MainWindow : Window
         HomeHost.Visibility = Visibility.Collapsed;
         ShowSidebarButton(true);
         ApplyRootTheme();
+        UpdateRemindersVisible();
     }
 
     /// <summary>
@@ -1738,6 +1742,7 @@ public sealed partial class MainWindow : Window
         Nav.SelectedItem = null;
         _suppressSelection = false;
         Nav.Content = new WelcomeView();
+        UpdateRemindersVisible();
     }
 
     /// <summary>Nach Konto- oder Einstellungsänderungen alles neu aufbauen.</summary>

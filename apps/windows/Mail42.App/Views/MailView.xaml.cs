@@ -376,6 +376,7 @@ public sealed partial class MailView : UserControl
         try
         {
             List.ItemsSource = new CollectionViewSource { IsSourceGrouped = true, Source = groups }.View;
+            RestoreFolded();
         }
         finally
         {
@@ -649,7 +650,9 @@ public sealed partial class MailView : UserControl
         List.Padding = new Thickness(8, 0, 8, on ? 84 : 12);
         if (!on)
         {
+            // Kai 14.12.2026: kein harter Wechsel nach dem Löschen oder Verschieben, die Kopfzeile blendet weich ein.
             BulkBar.Visibility = Visibility.Collapsed;
+            Ui.FadeIn(ListHeader, 300);
             return;
         }
         BulkBar.Visibility = Visibility.Visible;
@@ -715,6 +718,7 @@ public sealed partial class MailView : UserControl
                     finally
                     {
                         flight?.Stop();
+                        RestoreFolded();
                     }
                     break;
                 case "move":
@@ -923,7 +927,8 @@ public sealed partial class MailView : UserControl
             _ = PopIconLaterAsync(icon, -18, landing - 120);
             await Task.Delay(landing + 60);
             RowDust.Children.Clear();
-            return board;
+            await CloseFoldedAsync(board, rows);
+            return null;
         }
         catch (Exception ex)
         {
@@ -954,7 +959,8 @@ public sealed partial class MailView : UserControl
             _ = PopIconLaterAsync(icon, 8, landing - 120);
             await Task.Delay(landing + 60);
             RowDust.Children.Clear();
-            return board;
+            await CloseFoldedAsync(board, rows);
+            return null;
         }
         catch (Exception ex)
         {
@@ -962,6 +968,55 @@ public sealed partial class MailView : UserControl
             RowDust.Children.Clear();
             return null;
         }
+    }
+
+    private readonly List<FrameworkElement> _folded = new();
+
+    /// <summary>
+    /// Kai 14.12.2026: sauberer Abschluss ohne Zucken. Die zusammengefalteten Zeilen schließen ihre Lücke weich
+    /// (die Mails darunter rücken nach) und bleiben unsichtbar, bis die Liste ohne sie neu steht.
+    /// </summary>
+    private async Task CloseFoldedAsync(Microsoft.UI.Xaml.Media.Animation.Storyboard fold, List<FrameworkElement> rows)
+    {
+        var close = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        foreach (var row in rows)
+        {
+            var shrink = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+            {
+                From = row.ActualHeight,
+                To = 0,
+                Duration = TimeSpan.FromMilliseconds(220),
+                EnableDependentAnimation = true,
+                EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase { EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseInOut },
+            };
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(shrink, row);
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(shrink, "Height");
+            close.Children.Add(shrink);
+        }
+        close.Begin();
+        await Task.Delay(240);
+        // Endzustand fest setzen, dann die Animationen beenden: so springt nichts zurück.
+        foreach (var row in rows)
+        {
+            row.Opacity = 0;
+            row.Height = 0;
+            row.MinHeight = 0;
+            _folded.Add(row);
+        }
+        close.Stop();
+        fold.Stop();
+    }
+
+    /// <summary>Zusammengefaltete Zeilen wieder normal machen (die Liste steht neu oder das Verschieben ging schief).</summary>
+    private void RestoreFolded()
+    {
+        foreach (var row in _folded)
+        {
+            row.Opacity = 1;
+            row.ClearValue(FrameworkElement.HeightProperty);
+            row.ClearValue(FrameworkElement.MinHeightProperty);
+        }
+        _folded.Clear();
     }
 
     private async Task PopIconLaterAsync(FrameworkElement icon, double tilt, int delay)
@@ -1816,6 +1871,7 @@ public sealed partial class MailView : UserControl
                 finally
                 {
                     flight?.Stop();
+                    RestoreFolded();
                 }
             };
             into.Add(entry);

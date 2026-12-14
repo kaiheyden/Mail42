@@ -49,8 +49,19 @@ public sealed partial class MainWindow
         }
     }
 
+    /// <summary>
+    /// Kai 14.12.2026: Keine Erinnerungskarte über dem Startbild, der Startseite oder der Begrüßung,
+    /// dort reichen die Kacheln. Sonst wie bisher unten rechts.
+    /// </summary>
+    private void UpdateRemindersVisible()
+    {
+        var quiet = _intro != null || HomeHost.Visibility == Visibility.Visible || _currentKey == "welcome";
+        Reminders.Visibility = quiet ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private void DrawReminders(List<Reminder> due)
     {
+        UpdateRemindersVisible();
         var c = ThemeService.For(Root.ActualTheme).colors;
         Reminders.Children.Clear();
         // Mehr als vier Karten übereinander wären keine Hilfe mehr; die übrigen rücken nach.

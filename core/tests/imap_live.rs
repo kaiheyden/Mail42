@@ -35,8 +35,10 @@ fn session(s: &Server) -> imap::Session<imap::Connection> {
 }
 
 fn mail(from: &str, to: &str, subject: &str, body: &str) -> Vec<u8> {
+    // Immer gestern: „Wartet auf Antwort“ zählt nur die letzten 14 Tage, ein festes Datum veraltet.
+    let date = (chrono::Utc::now() - chrono::Duration::days(1)).to_rfc2822();
     format!(
-        "From: {from}\r\nTo: {to}\r\nSubject: {subject}\r\nDate: Mon, 30 Nov 2026 10:00:00 +0100\r\n\
+        "From: {from}\r\nTo: {to}\r\nSubject: {subject}\r\nDate: {date}\r\n\
 Content-Type: text/plain; charset=utf-8\r\n\r\n{body}\r\n"
     )
     .into_bytes()

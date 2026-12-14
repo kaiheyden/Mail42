@@ -463,7 +463,7 @@ struct MailListView: View {
                             // Angeheftete „Zeigen“-Filter stehen als feste Reiter da (Kai, 13.12.2026).
                             ForEach(model.pinnedShows, id: \.self) { id in
                                 let title = MailListModel.showTitles.first { $0.id == id }?.title ?? id
-                                tab(id == "pinned" ? "📌 " + title : title, active: model.show == id, p) { model.setShow(model.show == id ? "" : id) }
+                                tab(title, active: model.show == id, pin: id == "pinned", p) { model.setShow(model.show == id ? "" : id) }
                                     .contextMenu {
                                         Button("Reiter lösen") {
                                             model.togglePinShow(id)
@@ -478,7 +478,7 @@ struct MailListView: View {
                                     tab(title + "  ×", active: true, p) { model.setShow("") }
                                         .help("Filter aufheben")
                                     Button { model.togglePinShow(model.show) } label: {
-                                        Image(systemName: "pin.fill").font(.system(size: 11)).foregroundColor(Color(hex: "#FF9A3C"))
+                                        Image(systemName: "pin.fill").font(.system(size: 11)).foregroundColor(p.link)
                                             .frame(width: 22, height: 22).contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
@@ -500,7 +500,7 @@ struct MailListView: View {
                     }
                     // Kai, 14.12.2026: „+“ bietet „Angeheftet“ als eigenen Reiter an (wie Android), dazu die Reiter-Einstellung.
                     Menu {
-                        Button("📌 Angeheftete Mails zeigen") { model.setShow(model.show == "pinned" ? "" : "pinned") }
+                        Button("Angeheftete Mails zeigen") { model.setShow(model.show == "pinned" ? "" : "pinned") }
                         Button(model.pinnedApart ? "✓ „Angeheftet“ als festen Reiter" : "„Angeheftet“ als festen Reiter") {
                             let on = !model.pinnedApart
                             model.togglePinShow("pinned")
@@ -682,12 +682,16 @@ struct MailListView: View {
     }
 
     /// Ein Reiter: Text wie die Mails, aktiv dunkel mit orangem Strich.
-    private func tab(_ title: String, active: Bool, _ p: Palette, _ action: @escaping () -> Void) -> some View {
+    private func tab(_ title: String, active: Bool, pin: Bool = false, _ p: Palette, _ action: @escaping () -> Void) -> some View {
         Button { withAnimation(Motion.soft) { action() } } label: {
             VStack(spacing: 6) {
-                Text(title).font(Fonts.ui(13.5, active ? .semibold : .regular))
-                    .foregroundColor(active ? p.textPrimary : p.textTertiary)
-                    .lineLimit(1).fixedSize()
+                HStack(spacing: 4) {
+                    // Kai, 14.12.2026: der Pin blau, nicht orange.
+                    if pin { Image(systemName: "pin.fill").font(.system(size: 10.5)).foregroundColor(p.link).rotationEffect(.degrees(35)) }
+                    Text(title).font(Fonts.ui(13.5, active ? .semibold : .regular))
+                        .foregroundColor(active ? p.textPrimary : p.textTertiary)
+                        .lineLimit(1).fixedSize()
+                }
                 Rectangle().fill(active ? p.accent : Color.clear).frame(height: 2)
             }
             .padding(.top, 4)
@@ -852,7 +856,7 @@ struct MailRowView: View {
                     Text(r.sender).font(Fonts.ui(CGFloat(typo.body) + 0.5, row.unread ? .semibold : .medium))
                         .foregroundColor(p.textPrimary).lineLimit(1)
                     Spacer(minLength: 0)
-                    if r.pinned { smallIcon("pin.fill", p.unreadDot).rotationEffect(.degrees(35)).help("Angeheftet") }
+                    if r.pinned { smallIcon("pin.fill", p.link).rotationEffect(.degrees(35)).help("Angeheftet") }
                     if r.answered { smallIcon("arrowshape.turn.up.left", p.textSecondary).help("Beantwortet") }
                     if r.hasAttachments { smallIcon("paperclip", p.textSecondary).help("Anhang") }
                     if row.flagged { smallIcon("flag.fill", p.flag) }

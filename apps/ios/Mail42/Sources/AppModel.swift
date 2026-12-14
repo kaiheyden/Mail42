@@ -1197,11 +1197,21 @@ final class AppModel: ObservableObject {
 
     // ---------------------------------------------------------------- Einstellungen der Oberfläche
 
+    /// Moduswahl auf dem Startbild (Kai 14.12.2026): still setzen, ohne Meldung.
+    func setPlayfulQuiet(_ on: Bool) {
+        playful = on
+        let v = on ? "1" : "0"
+        Task { await AppCore.quiet("Modus") { try $0.setUiState(key: "fun_mode", value: v) } }
+    }
+
+    /// Bild des Startbildschirms, das nach „Performance-Modus“ über der Startseite in feinen Staub zerfällt.
+    @Published var introDust: UIImage?
+
     func togglePlayful() {
         playful.toggle()
         let v = playful ? "1" : "0"
         Task { await AppCore.quiet("Modus") { try $0.setUiState(key: "fun_mode", value: v) } }
-        show(playful ? "Panik-Modus: alles Verspielte ist an" : "Seriöser Modus: ohne Effekte")
+        show(playful ? "Panik-Modus: alles Verspielte ist an" : "Performance-Modus: ohne Effekte")
     }
 
     func changeShowAddresses(_ on: Bool) {

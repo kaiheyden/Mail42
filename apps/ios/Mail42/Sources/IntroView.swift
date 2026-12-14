@@ -11,6 +11,9 @@ struct IntroView: View {
 
     @State private var start = Date()
     @State private var closing = false
+    /// Moduswahl unter „Mail42 starten“ (Kai 14.12.2026): ausgeblendet, sobald Panik gewählt ist.
+    @State private var choiceGone = false
+    @State private var mode = AppModel.shared.playful
     /// Im seriösen Modus steht das Bild still: kein Zahlenrattern, kein Funkeln, der Knopf ist sofort da.
     private var moving: Bool { animationsEnabled && AppModel.shared.playful }
 
@@ -31,6 +34,10 @@ struct IntroView: View {
                             .frame(width: 1440, height: 900, alignment: .topLeading)
                             .scaleEffect(scale, anchor: .topLeading)
                             .offset(x: geo.size.width / 2 - 720 * scale, y: (geo.size.height - 900 * scale) / 2)
+                        modeChoice(accent: accent)
+                            .opacity(choiceGone ? 0 : phase(t, 5.7, 0.7, ease: false))
+                            .allowsHitTesting(!choiceGone && t * 1000 >= Double(spec.durationMs))
+                            .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
                     }
                 }
             }
@@ -117,10 +124,55 @@ struct IntroView: View {
             Text(spec.footer)
                 .font(Fonts.ui(18)).tracking(0.8).foregroundColor(Color(hex: "#8E9BC4"))
                 .multilineTextAlignment(.center)
-                .opacity(phase(t, 2.75, 0.88, ease: false))
+                .opacity(phase(t, 2.75, 0.88, ease: false) * (choiceGone ? 1 : 1 - phase(t, 5.4, 0.4, ease: false)))
                 .frame(width: 520)
                 .position(x: 720, y: 846)
         }
+    }
+
+    /// Zwei gleiche Kästen: Panikmodus und Performance-Modus (wie Android e665b91).
+    private func modeChoice(accent: Color) -> some View {
+        HStack(spacing: 10) {
+            modeBox("PANIKMODUS", "Mit Spiel, Effekten und Witz", on: mode, accent: accent) {
+                mode = true
+                AppModel.shared.setPlayfulQuiet(true)
+                withAnimation(.easeOut(duration: 0.45)) { choiceGone = true }
+            }
+            modeBox("PERFORMANCE-MODUS", "Schlicht und schnell, ohne Spielereien", on: !mode, accent: accent) {
+                mode = false
+                AppModel.shared.setPlayfulQuiet(false)
+                if animationsEnabled { AppModel.shared.introDust = Self.snapshot() }
+                close(toMail: true)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.bottom, 26)
+    }
+
+    private func modeBox(_ title: String, _ line: String, on: Bool, accent: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(Fonts.ui(11, .semibold, exact: true)).tracking(1.6)
+                    .foregroundColor(.white.opacity(on ? 0.95 : 0.8)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(line).font(Fonts.ui(11, exact: true)).foregroundColor(Color(hex: "#8E9BC4"))
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, minHeight: 58, alignment: .topLeading)
+            .padding(.horizontal, 12).padding(.vertical, 11)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(on ? 0.07 : 0.025)))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? accent.opacity(0.55) : Color.white.opacity(0.10), lineWidth: 0.8))
+            .contentShape(RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(FullTap())
+    }
+
+    /// Bild des ganzen Fensters für den Staub über der Startseite.
+    static func snapshot() -> UIImage? {
+        let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows).first { $0.isKeyWindow }
+        guard let window else { return nil }
+        let renderer = UIGraphicsImageRenderer(bounds: window.bounds)
+        return renderer.image { _ in _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: false) }
     }
 
     private func run() async {
@@ -562,6 +614,51 @@ struct IntroOrbit: View {
                                                center: head, startRadius: 0, endRadius: glowR))
             let d = 11 * (1 - 0.6 * fadeK)
             context.fill(Path(ellipseIn: CGRect(x: head.x - d / 2, y: head.y - d / 2, width: d, height: d)), with: .color(.white.opacity(dotAlpha)))
+        }
+    }
+}
+
+/// Das Startbild zerfällt über der Startseite in feinen Pixelstaub (Performance-Modus gewählt):
+/// 90 Spalten, 1100 ms, die Zellen gehen von links nach rechts mit etwas Zufall weg und wehen leicht davon.
+struct FineDustOverlay: View {
+    let image: UIImage
+    let done: () -> Void
+    @State private var start = Date()
+
+    var body: some View {
+        GeometryReader { geo in
+            TimelineView(.animation) { tl in
+                let t = min(tl.date.timeIntervalSince(start) / 1.1, 1)
+                Canvas { ctx, size in
+                    let cols = 90
+                    let cell = size.width / CGFloat(cols)
+                    let rows = Int(ceil(size.height / cell))
+                    var seed: UInt64 = 42
+                    func next() -> Double {
+                        seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                        return Double((seed >> 33) % 10_000) / 10_000
+                    }
+                    var keep = Path()
+                    for r in 0..<rows {
+                        for c in 0..<cols {
+                            let delay = Double(c) / Double(cols) * 0.45 + next() * 0.3
+                            let local = min(max((t - delay) / 0.25, 0), 1)
+                            if local >= 1 { continue }
+                            let dx = CGFloat(local * local) * cell * 6
+                            let dy = -CGFloat(local * local) * cell * 3
+                            let side = cell * CGFloat(1 - 0.5 * local)
+                            keep.addRect(CGRect(x: CGFloat(c) * cell + dx, y: CGFloat(r) * cell + dy, width: side, height: side))
+                        }
+                    }
+                    ctx.clip(to: keep)
+                    ctx.draw(Image(uiImage: image), in: CGRect(origin: .zero, size: size))
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+            }
+        }
+        .task {
+            try? await Task.sleep(nanoseconds: 1_150_000_000)
+            done()
         }
     }
 }

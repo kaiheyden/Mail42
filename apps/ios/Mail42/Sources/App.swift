@@ -93,6 +93,12 @@ struct RootView: View {
                         if !faded { withAnimation(.easeOut(duration: animationsEnabled ? 0.55 : 0)) { faded = true } }
                     }
             }
+            if let img = model.introDust {
+                FineDustOverlay(image: img) { model.introDust = nil }
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .zIndex(999)
+            }
             if let t = model.toast {
                 ToastView(toast: t) { withAnimation(Motion.spec) { model.toast = nil } }
                     .padding(.bottom, bottomInset(model.screen))

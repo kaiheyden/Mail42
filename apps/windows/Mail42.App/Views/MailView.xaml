@@ -173,6 +173,9 @@
                     <!-- Fokus-Posteingang: Newsletter und Werbung liegen hier, nicht zwischen der Post. -->
                     <Button x:Name="ChipOther" Click="Chip_Click" Content="Sonstige" Style="{StaticResource Tab}" Tag="other"
                             ToolTipService.ToolTip="Newsletter und Werbung" Visibility="Collapsed" />
+                    <!-- Kai 14.12.2026: eigener Reiter für angeheftete Mails (im Filter-Editor ein- und ausschalten). -->
+                    <Button x:Name="ChipPinned" AutomationProperties.AutomationId="ChipPinned" Click="Chip_Click" Content="📌 Angeheftet" Style="{StaticResource Tab}" Tag="pinned"
+                            ToolTipService.ToolTip="Nur angeheftete Mails" Visibility="Collapsed" />
                     <Button x:Name="ChipUnread" Click="Chip_Click" Content="Ungelesen" Style="{StaticResource Tab}" Tag="unread" />
                     <Button x:Name="ChipImportant" Click="Chip_Click" Content="Wichtig" Style="{StaticResource Tab}" Tag="important" />
                     <!-- Frei bestimmbare Filter (Werbung, Rechnungen, eigene): baut MailView.xaml.cs aus dem Kern. -->

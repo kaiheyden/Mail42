@@ -524,6 +524,32 @@ try {
         }
     }
 
+    Test "Rechtschreibung prüfen beim Schreiben" {
+        Open-Row (Get-Rows)[0] | Out-Null
+        Click (Need (Find-One (ById "ActionReply") $script:Main) "Knopf 'Antworten' fehlt")
+        $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 }) "Das Schreibfenster ist nicht aufgegangen"
+        try {
+            $button = Need (Find-One (ById "CheckButton") $window) "In der Formatleiste fehlt 'Rechtschreibung prüfen'"
+            $body = Need (Find-One (ById "Body") $window) "Das Textfeld fehlt"
+            $body.SetFocus()
+            Start-Sleep -Milliseconds 300
+            [System.Windows.Forms.SendKeys]::SendWait("^{HOME}das ist garnicht schlimm.{ENTER}")
+            Need (Wait-For { if ((Body-Value (Find-One (ById "Body") $window)) -like "*garnicht*") { $true } } 6) "Der Text kam nicht im Textfeld an" | Out-Null
+            Click $button
+            Need (Wait-For { Find-One (ById "CheckTake0") } 15) "Die Prüfung findet 'garnicht' nicht" | Out-Null
+            Start-Sleep -Milliseconds 300
+            Save-Shot "rechtschreibung.png"
+            $all = Find-One (Both (ByType $Type::Button) (ByName "Alle übernehmen"))
+            if ($all) { Click $all } else { Click (Find-One (ById "CheckTake0")); Start-Sleep -Milliseconds 300; Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Fertig"))) "Im Dialog fehlt 'Fertig'") }
+            Need (Wait-For { $f = Find-One (ById "Body"); if ($f -and (Body-Value $f) -like "*gar nicht*") { $true } } 8) "Die Korrektur 'gar nicht' steht nicht im Text" | Out-Null
+        }
+        finally {
+            $done = Find-One (Both (ByType $Type::Button) (ByName "Fertig"))
+            if ($done -and (Find-One (ById "CheckNote"))) { Click $done }
+            Close-Compose
+        }
+    }
+
     Test "Textbaustein einfügen" {
         Open-Row (Get-Rows)[0] | Out-Null
         Click (Need (Find-One (ById "ActionReply") $script:Main) "Knopf 'Antworten' fehlt")
@@ -2166,6 +2192,53 @@ try {
         Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Fertig"))) "Im Dialog fehlt 'Fertig'")
         Need (Wait-For { if (-not ((Find-All (ByType $Type::Button) $script:Main) | Where-Object { (Name-Of $_) -eq "Testfilter" })) { $true } } 8) "Der gelöschte Filter steht noch über der Liste" | Out-Null
         Need (Wait-For { if ((Get-Rows).Count -ge $before) { $true } } 8) "Nach dem Löschen des Filters zeigt die Liste nicht wieder alles" | Out-Null
+    }
+
+    Test "Reiter 'Angeheftet': angeheftete Mails nur dort, gelöst wieder unter 'Alle'" {
+        function Right-Click($element) {
+            $r = $element.Current.BoundingRectangle
+            [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null
+            [M42Input]::SetCursorPos([int]($r.Left + $r.Width / 2), [int]($r.Top + $r.Height / 2)) | Out-Null
+            Start-Sleep -Milliseconds 200
+            [M42Input]::mouse_event(0x8, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 60
+            [M42Input]::mouse_event(0x10, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 400
+        }
+        Open-Nav "all-inboxes"
+        Click (Need (Wait-For { Find-One (ById "ChipEverything") $script:Main } 10) "Über der Liste fehlt 'Alle'")
+        Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 10) "Die Liste unter 'Alle' erscheint nicht" | Out-Null
+        Start-Sleep -Milliseconds 400
+        $before = (Get-Rows).Count
+        if (Find-One (ById "ChipPinned") $script:Main) { throw "Der Reiter 'Angeheftet' steht schon da, bevor er eingeschaltet wurde" }
+        Click (Need (Find-One (ById "ChipEdit") $script:Main) "Das Plus für die Filter fehlt")
+        $toggle = Need (Wait-For { Find-One (ById "ChipPinnedTab") } 8) "Im Dialog 'Filter oben' fehlt der Schalter für 'Angeheftet'"
+        $toggle.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        Start-Sleep -Milliseconds 300
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Fertig"))) "Im Dialog fehlt 'Fertig'")
+        try {
+            $tab = Need (Wait-For { Find-One (ById "ChipPinned") $script:Main } 10) "Der Reiter 'Angeheftet' erscheint nicht über der Liste"
+            Click (Need (Wait-For { Find-One (ById "ChipEverything") $script:Main } 6) "'Alle' fehlt")
+            Need (Wait-For { $n = (Get-Rows).Count; if ($n -gt 0 -and $n -lt $before) { $true } } 8) "Unter 'Alle' stehen die angehefteten Mails noch ($((Get-Rows).Count) von $before)" | Out-Null
+            Click $tab
+            Need (Wait-For { $n = (Get-Rows).Count; if ($n -gt 0 -and $n -lt $before) { $true } } 8) "Der Reiter 'Angeheftet' zeigt keine Mails" | Out-Null
+            Start-Sleep -Milliseconds 400
+            Save-Shot "reiter-angeheftet.png"
+            Right-Click $tab
+            Activate (Need (Menu-Entry "Reiter lösen") "Rechtsklick auf den Reiter bietet 'Reiter lösen' nicht an")
+            Need (Wait-For { if (-not (Find-One (ById "ChipPinned") $script:Main)) { $true } } 8) "Nach 'Reiter lösen' steht der Reiter noch da" | Out-Null
+        }
+        finally {
+            if (Find-One (ById "ChipPinned") $script:Main) {
+                Click (Need (Find-One (ById "ChipEdit") $script:Main) "Das Plus für die Filter fehlt")
+                $t = Wait-For { Find-One (ById "ChipPinnedTab") } 8
+                if ($t) { $t.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle(); Start-Sleep -Milliseconds 300 }
+                $done = Find-One (Both (ByType $Type::Button) (ByName "Fertig"))
+                if ($done) { Click $done }
+            }
+        }
+        Click (Need (Wait-For { Find-One (ById "ChipEverything") $script:Main } 6) "'Alle' fehlt")
+        Need (Wait-For { if ((Get-Rows).Count -ge $before) { $true } } 8) "Nach dem Lösen stehen die angehefteten Mails nicht wieder unter 'Alle'" | Out-Null
     }
 
     Test "Anheften: Die Mail bleibt oben in der Liste, Lösen stellt sie zurück" {

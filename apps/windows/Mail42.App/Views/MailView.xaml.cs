@@ -33,6 +33,17 @@ public sealed partial class MailView : UserControl
     public MailView()
     {
         InitializeComponent();
+        // Rechtsklick auf den Reiter „Angeheftet“: lösen, dann stehen die Mails wieder unter „Alle“.
+        var unpinTab = new MenuFlyoutItem { Text = "Reiter lösen", Icon = new FontIcon { Glyph = "\uE77A" } };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(unpinTab, "ChipPinnedOff");
+        unpinTab.Click += (_, _) =>
+        {
+            SetPinnedTab(false);
+            ShowItems(Selected.Select(i => i.Id).ToHashSet());
+        };
+        var tabMenu = new MenuFlyout();
+        tabMenu.Items.Add(unpinTab);
+        ChipPinned.ContextFlyout = tabMenu;
         // Gemerkte Breite der Liste wiederherstellen (sonst Standard aus den Design-Werten).
         var width = ThemeService.Light.metrics.listWidth;
         if (double.TryParse(AppCore.Engine.UiState("list_width"), System.Globalization.NumberStyles.Float,
@@ -296,6 +307,40 @@ public sealed partial class MailView : UserControl
     /// <summary>Reiter „Sonstige“ zeigen (UiState tab_other).</summary>
     public static bool OtherTabOn { get; set; } = Read("tab_other");
 
+    /// <summary>
+    /// Reiter „Angeheftet“ fest eingeblendet (UiState tab_pins enthält „f:PINNED“, wie Android).
+    /// Dann stehen angeheftete Mails nur dort und nicht mehr unter „Alle“ und „Fokus“.
+    /// </summary>
+    public static bool PinnedTabOn { get; private set; } = ReadPins().Contains("f:PINNED");
+
+    private static List<string> ReadPins()
+    {
+        try
+        {
+            return AppCore.Engine.UiState("tab_pins").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        }
+        catch
+        {
+            return new List<string>();
+        }
+    }
+
+    public static void SetPinnedTab(bool on)
+    {
+        var pins = ReadPins();
+        pins.Remove("f:PINNED");
+        if (on) pins.Add("f:PINNED");
+        PinnedTabOn = on;
+        try
+        {
+            AppCore.Engine.SetUiState("tab_pins", string.Join(",", pins));
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Reiter Angeheftet: " + ex.Message);
+        }
+    }
+
     private static bool Read(string key)
     {
         try
@@ -329,6 +374,9 @@ public sealed partial class MailView : UserControl
         var otherOn = OtherTabOn;
         if (other > 0 && !focusOn && _filter == "all") _filter = "everything";
         if (other > 0 && !otherOn && _filter == "other") _filter = "everything";
+        var apart = PinnedTabOn && !(_search != null && _searchEverywhere);
+        if (!PinnedTabOn && _filter == "pinned") _filter = other > 0 ? "everything" : "all";
+        ChipPinned.Visibility = Ui.Visible(PinnedTabOn);
         ChipEverything.Visibility = Ui.Visible(other > 0);
         ChipAll.Visibility = Ui.Visible(other == 0 || focusOn);
         ChipOther.Visibility = Ui.Visible(other > 0 && otherOn);
@@ -340,9 +388,10 @@ public sealed partial class MailView : UserControl
             "unread" => _all.Where(i => i.Unread).ToList(),
             "important" => _all.Where(i => i.Row.important).ToList(),
             "other" => _all.Where(i => i.Row.bulk).ToList(),
-            "everything" => _all,
+            "pinned" => _all.Where(i => i.Pinned).ToList(),
+            "everything" => _all.Where(i => !(apart && i.Pinned)).ToList(),
             { } chip when chip.StartsWith("chip:") => _all.Where(i => i.Row.chips.Contains(chip[5..])).ToList(),
-            _ => other > 0 ? _all.Where(i => !i.Row.bulk).ToList() : _all,
+            _ => (other > 0 ? _all.Where(i => !i.Row.bulk) : _all).Where(i => !(apart && i.Pinned)).ToList(),
         };
         // Der Kern liefert die Zeilen nach Gruppen und neueste zuerst. Andere Reihenfolgen entstehen hier.
         Func<MessageItem, string> section = i => i.Row.section;
@@ -416,6 +465,7 @@ public sealed partial class MailView : UserControl
         EmptyLabel.Text = _search != null ? "Keine Treffer"
             : _filter == "unread" ? "Alles gelesen"
             : _filter == "important" ? "Nichts Wichtiges"
+            : _filter == "pinned" ? "Nichts angeheftet"
             : "Keine Nachrichten";
         EmptyLabel.Visibility = Ui.Visible(groups.Count == 0);
         SelectIds(keep);
@@ -1461,7 +1511,7 @@ public sealed partial class MailView : UserControl
         // Kai 13.12.2026: Reiter statt Pillen. Aktiv dunkel mit orangem Strich, die anderen leise grau.
         var orange = Ui.Brush("#FF7A1A");
         var none = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        foreach (var chip in new[] { ChipEverything, ChipAll, ChipOther, ChipUnread, ChipImportant }.Concat(CustomChips.Children.OfType<Button>()))
+        foreach (var chip in new[] { ChipEverything, ChipAll, ChipPinned, ChipOther, ChipUnread, ChipImportant }.Concat(CustomChips.Children.OfType<Button>()))
         {
             var active = (string)chip.Tag == _filter;
             chip.Background = none;

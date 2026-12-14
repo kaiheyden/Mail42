@@ -191,6 +191,17 @@
             </StackPanel>
             </ScrollViewer>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                <!-- Kai 14.12.2026: Rechtschreibung und Zeichensetzung prüfen, links neben dem Funken. -->
+                <Button x:Name="CheckButton" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="CheckButton" AutomationProperties.Name="Rechtschreibung prüfen"
+                        Click="Check_Click" ToolTipService.ToolTip="Rechtschreibung und Zeichensetzung prüfen">
+                    <Grid>
+                        <StackPanel x:Name="CheckIcon" Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
+                            <TextBlock FontSize="10" FontWeight="SemiBold" Text="ABC" VerticalAlignment="Center" />
+                            <FontIcon FontSize="9" Glyph="&#xE73E;" Foreground="#2E9E5B" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <ProgressRing x:Name="CheckRing" Width="14" Height="14" IsActive="False" Visibility="Collapsed" />
+                    </Grid>
+                </Button>
                 <Button x:Name="DictateButton" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="DictateButton" AutomationProperties.Name="Diktieren"
                         Click="Dictate_Click" ToolTipService.ToolTip="Diktieren: sprechen, Big Thought schreibt es sauber in die Mail">
                     <Path x:Name="DictateIcon" Width="16" Height="16" Stretch="Uniform" Fill="#FF7A1A"

@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Network
 
 /// Die Ansichten der App. Es gibt nur ein Fenster; „Zurück“ geht eine Ansicht zurück (wie auf Android).
 enum Screen: Equatable {
@@ -827,6 +828,17 @@ final class AppModel: ObservableObject {
         let query = search.trimmingCharacters(in: .whitespaces).isEmpty ? nil : search.trimmingCharacters(in: .whitespaces)
         // Suche „Überall“: alle Ordner aller Konten, Papierkorb und Spam nur zugeschaltet.
         let key = (query != nil && searchEverywhere) ? (searchTrash ? "everything-trash" : "everything") : box
+        // Tempo-Basis (14.12.2026): neues Postfach oder neue Suche zeigt erst die neuesten 200 sofort,
+        // die ganze Liste kommt gleich danach. Beim Auffrischen derselben Liste nicht.
+        let listId = "\(key)|\(query ?? "")"
+        if listId != lastListId {
+            lastListId = listId
+            if let first = try? await AppCore.run({ try $0.messagesFirst(mailboxKey: key, search: query, limit: 200) }),
+               box == mailboxKey, !first.isEmpty {
+                allRows = first
+                hidden = hidden.intersection(Set(first.map(\.id)))
+            }
+        }
         do {
             let list = try await AppCore.run { try $0.messages(mailboxKey: key, search: query) }
             if box == mailboxKey {
@@ -953,6 +965,24 @@ final class AppModel: ObservableObject {
     @Published private(set) var indexInfo: String?
     private var indexing = false
 
+    private var lastListId = ""
+    private var prefetching = false
+
+    /// Tempo-Basis: nach dem vollen Abgleich die Inhalte der letzten 12 Monate nachladen (nur im WLAN),
+    /// danach den Suchindex weiterbauen.
+    func prefetchThenIndex() {
+        if prefetching { return }
+        prefetching = true
+        Task {
+            while NetWatch.shared.unmetered {
+                guard let n = await AppCore.quiet("Vorladen", { $0.prefetchBodies(max: 100) }), n > 0 else { break }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+            prefetching = false
+            buildIndex()
+        }
+    }
+
     func buildIndex() {
         if indexing { return }
         indexing = true
@@ -983,6 +1013,7 @@ final class AppModel: ObservableObject {
     /// Abgleich: erst die Posteingänge (schnell), die übrigen Ordner danach leise im Hintergrund.
     /// Ist der Server nur kurz weg, bleibt es still; erst nach 15 Minuten kommt ein Hinweis.
     func sync(manual: Bool = true) {
+        _ = NetWatch.shared
         if syncing { return }
         Task {
             syncing = true
@@ -1000,7 +1031,7 @@ final class AppModel: ObservableObject {
                     if let r = await AppCore.quiet("Abgleich", { $0.syncAll() }), !told, let first = r.errors.first { show(first) }
                     restSyncing = false
                     await refreshNow()
-                    buildIndex()
+                    prefetchThenIndex()
                 }
             }
             switch result {
@@ -1584,5 +1615,19 @@ final class AppModel: ObservableObject {
     func openOutbox() {
         Task { await loadOutbox() }
         go(.outbox)
+    }
+}
+
+
+/// Merkt, ob gerade WLAN (nicht teuer, nicht eingeschränkt) da ist; Vorladen nur dann.
+final class NetWatch {
+    static let shared = NetWatch()
+    private let monitor = NWPathMonitor()
+    private(set) var unmetered = false
+    private init() {
+        monitor.pathUpdateHandler = { [weak self] path in
+            self?.unmetered = path.status == .satisfied && !path.isExpensive && !path.isConstrained
+        }
+        monitor.start(queue: DispatchQueue(label: "mail42.netwatch"))
     }
 }

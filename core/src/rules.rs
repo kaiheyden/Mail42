@@ -174,13 +174,13 @@ impl MailEngine {
             let s = self.store();
             let rules: Vec<MailRule> = load(&s).into_iter().filter(|r| r.enabled).collect();
             let seen: i64 = s.setting(SEEN).and_then(|v| v.parse().ok()).unwrap_or(0);
-            let Ok(inbox) = s.list(&MessageFilter::AllInboxes, None, 100_000) else { return 0 };
-            let top = inbox.iter().map(|m| m.id).max().unwrap_or(seen).max(seen);
+            // Nur die neuen Mails laden, nicht jedes Mal den ganzen Eingang (Tempo, Kai 14.12.2026).
+            let top = s.max_message_id().unwrap_or(seen).max(seen);
             let _ = s.set_setting(SEEN, &top.to_string());
-            if rules.is_empty() {
+            if rules.is_empty() || top == seen {
                 return 0;
             }
-            let todo: Vec<MsgRow> = inbox.into_iter().filter(|m| m.id > seen).collect();
+            let Ok(todo) = s.list(&MessageFilter::InboxAfter(seen), None, 100_000) else { return 0 };
             (rules, todo)
         };
         let mut n = 0;

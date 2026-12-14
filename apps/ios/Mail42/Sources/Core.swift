@@ -1,4 +1,4 @@
-// Kern-Stand: Android-Zweig bis 6fc277c (Google-Kalender ohne Mailkonto, Morgen-Termine, Animationen aus).
+// Kern-Stand: Android-Zweig bis 6fc277c + Tempo-Basis edc8c3c (messages_first, prefetch_bodies).
 import Foundation
 import UIKit
 

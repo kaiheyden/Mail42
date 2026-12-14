@@ -29,6 +29,33 @@ final class ComposeModel: ObservableObject {
     @Published var checking = false
     @Published var checkResult: TextCheck?
     @Published var checkShown = false
+    /// Empfängerfeld mit der Schreibmarke ("to", "cc", "bcc") und der Chip, den ⌫ schon markiert hat (Kai, 14.12.2026).
+    var recipientFocus: String?
+    @Published var armedChip: String?
+    var keyMonitor: Any?
+
+    /// ⌫ im leeren Empfängerfeld: erst den letzten Chip markieren, beim zweiten Mal entfernen (wie Apple Mail).
+    func backspaceInRecipients() -> Bool {
+        guard let key = recipientFocus else { return false }
+        let value = key == "to" ? to : key == "cc" ? cc : bcc
+        let parts = ComposeView.splitRecipients(value)
+        guard parts.tail.isEmpty, !parts.done.isEmpty else { armedChip = nil; return false }
+        if armedChip == key {
+            let rest = Array(parts.done.dropLast())
+            let joined = rest.isEmpty ? "" : rest.joined(separator: ", ") + ", "
+            withAnimation(Motion.soft) {
+                switch key {
+                case "to": to = joined
+                case "cc": cc = joined
+                default: bcc = joined
+                }
+            }
+            armedChip = nil
+        } else {
+            armedChip = key
+        }
+        return true
+    }
     private var initial = ""
     var done = false
     weak var window: NSWindow?
@@ -468,6 +495,32 @@ struct ComposeView: View {
             }
         }
         .onChange(of: model.subject) { _ in model.window?.title = model.title + " · Mail42" }
+        .onChange(of: focus) { f in
+            model.armedChip = nil
+            switch f {
+            case .to: model.recipientFocus = "to"
+            case .cc: model.recipientFocus = "cc"
+            case .bcc: model.recipientFocus = "bcc"
+            default: model.recipientFocus = nil
+            }
+        }
+        // ⌫ löscht Empfänger-Chips (Kai, 14.12.2026). Ein lokaler Tastenwächter, weil macOS 13 kein onKeyPress kennt.
+        .onAppear {
+            guard model.keyMonitor == nil else { return }
+            model.keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak model] event in
+                MainActor.assumeIsolated {
+                    guard let model, event.window === model.window else { return event }
+                    if event.keyCode == 51 && event.modifierFlags.intersection([.command, .option, .control]).isEmpty {
+                        return model.backspaceInRecipients() ? nil : event
+                    }
+                    if model.armedChip != nil { model.armedChip = nil }
+                    return event
+                }
+            }
+        }
+        .onDisappear {
+            if let m = model.keyMonitor { NSEvent.removeMonitor(m); model.keyMonitor = nil }
+        }
     }
 
     private func label(_ text: String, _ p: Palette) -> some View {
@@ -506,7 +559,7 @@ struct ComposeView: View {
             })
         return FlowLayout(spacing: 5) {
             ForEach(Array(parts.done.enumerated()), id: \.offset) { i, entry in
-                RecipientChip(entry: entry, palette: p) {
+                RecipientChip(entry: entry, palette: p, marked: model.armedChip == key && i == parts.done.count - 1) {
                     var rest = parts.done
                     rest.remove(at: i)
                     withAnimation(Motion.soft) {
@@ -549,6 +602,7 @@ struct ComposeView: View {
 private struct RecipientChip: View {
     let entry: String
     let palette: Palette
+    var marked = false
     let remove: () -> Void
     @State private var open = false
 
@@ -565,9 +619,9 @@ private struct RecipientChip: View {
         let p = palette
         let info = parts
         Button { open = true } label: {
-            Text(info.name).font(Fonts.ui(13)).foregroundColor(p.textPrimary).lineLimit(1)
+            Text(info.name).font(Fonts.ui(13)).foregroundColor(marked ? .white : p.textPrimary).lineLimit(1)
                 .padding(.horizontal, 9).frame(height: 22)
-                .background(Capsule().fill(p.textPrimary.opacity(0.07)))
+                .background(Capsule().fill(marked ? Color(nsColor: .controlAccentColor) : p.textPrimary.opacity(0.07)))
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)

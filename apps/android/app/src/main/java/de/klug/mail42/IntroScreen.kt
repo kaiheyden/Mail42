@@ -350,7 +350,7 @@ fun IntroScreen(onStart: () -> Unit, onGame: () -> Unit, onPanik: () -> Unit = {
                         modifier = Modifier.padding(top = 3.dp))
                 }
             }
-            Mode("Panikmodus", "Mit Effekten und Handtuch", playful, Modifier.weight(1f)) { picked = true; onPanik() }
+            Mode("Panikmodus", "Für Anhalter", playful, Modifier.weight(1f)) { picked = true; onPanik() }
             Mode("Performance-Modus", "Schlicht und schnell", !playful, Modifier.weight(1f)) {
                 if (!ready) return@Mode
                 picked = true; closing = true; onPerformance()

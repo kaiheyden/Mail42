@@ -233,6 +233,7 @@ final class AppModel: ObservableObject {
         sidebarCollapsed = engine.uiState(key: "sidebar_view") != "d"
         AnimationSwitch.off = engine.uiState(key: "anim_off") == "1"
         animationsOff = AnimationSwitch.off
+        readerBelow = engine.uiState(key: "reader_below") == "1"
         sidebarBlack = engine.uiState(key: "sidebar_black") == "1"
         expanded = Set(engine.uiState(key: "expanded_folders").split(separator: "|").map(String.init))
         let options = LaunchOptions.current
@@ -770,6 +771,13 @@ final class AppModel: ObservableObject {
 
     /// Animationen aus: alles erscheint sofort (ältere Macs). Mit „Bewegung reduzieren“ in macOS ohnehin aus.
     @Published var animationsOff = AnimationSwitch.off
+
+    /// Lesebereich unter der Liste wie Outlook/Thunderbird (Kai, 14.12.2026); Standard rechts.
+    @Published var readerBelow = false
+    func setReaderBelow(_ on: Bool) {
+        withAnimation(animationsEnabled ? .easeInOut(duration: 0.25) : nil) { readerBelow = on }
+        Task { await AppCore.quiet("Lesebereich") { try $0.setUiState(key: "reader_below", value: on ? "1" : "0") } }
+    }
 
     func setAnimationsOff(_ on: Bool) {
         AnimationSwitch.off = on

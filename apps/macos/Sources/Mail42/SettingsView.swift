@@ -141,6 +141,8 @@ struct SettingsView: View {
                     // Der Schalter saß früher oben rechts auf der Startseite; dort ist jetzt Big Thought (Kai, 03.12.2026).
                     toggle("Panik-Modus (Pixelstaub, Spiel und 42-Witze)",
                            Binding(get: { app.playful }, set: { on in if on != app.playful { app.togglePlayful() } }), p)
+                    toggle("Lesebereich unter der Liste (wie Outlook), sonst rechts daneben",
+                           Binding(get: { app.readerBelow }, set: { app.setReaderBelow($0) }), p)
                     toggle("Mailketten als Chat (Antworten als Sprechblasen)",
                            Binding(get: { app.chatView }, set: { app.setChatView($0) }), p)
                     if pro {

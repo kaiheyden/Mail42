@@ -107,6 +107,8 @@ final class MailListModel: ObservableObject {
         }
     }
     @Published var listWidth: Double
+    /// Höhe der Liste, wenn der Lesebereich darunter liegt.
+    var listHeight: Double = 320
     /// Ordner zum Verschieben, je Konto.
     @Published var moveTargets: [Int64: [SidebarItem]] = [:]
 
@@ -232,6 +234,8 @@ final class MailListModel: ObservableObject {
 
     static let minListWidth = 260.0
     static let minReaderWidth = 440.0
+    static let minListHeight = 140.0
+    static let minReaderHeight = 200.0
 
     init() {
         let e = AppCore.engine!
@@ -245,6 +249,7 @@ final class MailListModel: ObservableObject {
         if let lines = Int(e.uiState(key: "preview_lines")), (0...3).contains(lines) { previewLines = lines } else { previewLines = 1 }
         let standard = e.theme(dark: false).metrics.listWidth
         if let saved = Double(e.uiState(key: "list_width")), saved >= Self.minListWidth { listWidth = saved } else { listWidth = standard }
+        if let saved = Double(e.uiState(key: "list_height")), saved >= Self.minListHeight { listHeight = saved }
         reader.onAction = { [weak self] action in Task { await self?.run(action) } }
         chips = (try? e.listChips()) ?? []
         weekGroups = e.uiState(key: "week_groups") != "0"
@@ -724,6 +729,11 @@ final class MailListModel: ObservableObject {
     func setPreviewLines(_ n: Int) {
         previewLines = n
         Task { await AppCore.quiet("Vorschau") { try $0.setUiState(key: "preview_lines", value: String(n)) } }
+    }
+
+    func saveListHeight() {
+        let value = String(Int(listHeight))
+        Task { await AppCore.quiet("Listenhöhe") { try $0.setUiState(key: "list_height", value: value) } }
     }
 
     func saveListWidth() {

@@ -13,16 +13,25 @@ struct MailView: View {
 
     var body: some View {
         let p = app.palette
+        let below = app.readerBelow
         ListSplitView(
             model: model, app: app,
-            width: model.listWidth,
-            standard: app.lightTheme.metrics.listWidth,
+            vertical: !below,
+            width: below ? model.listHeight : model.listWidth,
+            standard: below ? 320 : app.lightTheme.metrics.listWidth,
             leftColor: NSColor(p.list), rightColor: NSColor(p.background),
             lineColor: NSColor(p.separator), gripColor: NSColor(p.textTertiary), activeColor: NSColor(p.accent),
-            onResized: { width in
-                model.listWidth = width
-                model.saveListWidth()
+            onResized: { size in
+                if below {
+                    model.listHeight = size
+                    model.saveListHeight()
+                } else {
+                    model.listWidth = size
+                    model.saveListWidth()
+                }
             })
+        // Umschalten rechts/unten baut die Teilung neu auf.
+        .id(below)
     }
 }
 
@@ -50,6 +59,9 @@ private struct ReaderPane: View {
 struct ListSplitView: NSViewRepresentable {
     let model: MailListModel
     let app: AppModel
+    /// true = Lesebereich rechts, false = darunter (Kai, 14.12.2026).
+    var vertical = true
+    /// Breite der Liste (rechts) bzw. ihre Höhe (unten).
     let width: Double
     let standard: Double
     let leftColor, rightColor, lineColor, gripColor, activeColor: NSColor
@@ -63,18 +75,23 @@ struct ListSplitView: NSViewRepresentable {
         deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
 
         func splitView(_ splitView: NSSplitView, constrainMinCoordinate proposed: CGFloat, ofSubviewAt index: Int) -> CGFloat {
-            max(proposed, CGFloat(MailListModel.minListWidth))
+            max(proposed, CGFloat(splitView.isVertical ? MailListModel.minListWidth : MailListModel.minListHeight))
         }
 
         func splitView(_ splitView: NSSplitView, constrainMaxCoordinate proposed: CGFloat, ofSubviewAt index: Int) -> CGFloat {
-            min(proposed, max(CGFloat(MailListModel.minListWidth), splitView.bounds.width - CGFloat(MailListModel.minReaderWidth)))
+            if !splitView.isVertical {
+                return min(proposed, max(CGFloat(MailListModel.minListHeight), splitView.bounds.height - CGFloat(MailListModel.minReaderHeight)))
+            }
+            return min(proposed, max(CGFloat(MailListModel.minListWidth), splitView.bounds.width - CGFloat(MailListModel.minReaderWidth)))
         }
 
         func splitView(_ splitView: NSSplitView, canCollapseSubview subview: NSView) -> Bool { false }
 
         /// Greifbar über die ganze Höhe und ein gutes Stück links und rechts der Linie.
         func splitView(_ splitView: NSSplitView, effectiveRect proposed: NSRect, forDrawnRect drawn: NSRect, ofDividerAt index: Int) -> NSRect {
-            NSRect(x: drawn.minX - 5, y: 0, width: drawn.width + 10, height: splitView.bounds.height)
+            splitView.isVertical
+                ? NSRect(x: drawn.minX - 5, y: 0, width: drawn.width + 10, height: splitView.bounds.height)
+                : NSRect(x: 0, y: drawn.minY - 5, width: splitView.bounds.width, height: drawn.height + 10)
         }
 
         /// Beim Größerziehen des Fensters behält die Liste ihre Breite, der Lesebereich wächst.
@@ -85,7 +102,7 @@ struct ListSplitView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> GripSplitView {
         let split = GripSplitView()
-        split.isVertical = true
+        split.isVertical = vertical
         split.dividerStyle = .thin
         split.delegate = context.coordinator
         let l = NSHostingView(rootView: AnyView(ListPane(model: model).environmentObject(app)))
@@ -166,11 +183,19 @@ final class GripSplitView: NSSplitView {
 
     override var dividerThickness: CGFloat { 5 }
 
-    private var listWidth: CGFloat { arrangedSubviews.first?.frame.width ?? 0 }
+    /// Breite (rechts) bzw. Höhe (unten) der Liste.
+    private var listWidth: CGFloat {
+        isVertical ? (arrangedSubviews.first?.frame.width ?? 0) : (arrangedSubviews.first?.frame.height ?? 0)
+    }
 
-    private var grabRect: NSRect { NSRect(x: listWidth - 5, y: 0, width: dividerThickness + 10, height: bounds.height) }
+    private var grabRect: NSRect {
+        isVertical
+            ? NSRect(x: listWidth - 5, y: 0, width: dividerThickness + 10, height: bounds.height)
+            : NSRect(x: 0, y: listWidth - 5, width: bounds.width, height: dividerThickness + 10)
+    }
 
     override func drawDivider(in rect: NSRect) {
+        if !isVertical { drawFlatDivider(in: rect); return }
         // Links und rechts der Linie die Farbe des jeweiligen Bereichs, damit der Trenner kein Spalt ist.
         colors.left.setFill()
         NSRect(x: rect.minX, y: rect.minY, width: 2, height: rect.height).fill()
@@ -194,6 +219,29 @@ final class GripSplitView: NSSplitView {
         }
     }
 
+    /// Waagerechter Trenner, wenn der Lesebereich unten liegt: oben Listenfarbe, unten Lesebereich.
+    private func drawFlatDivider(in rect: NSRect) {
+        colors.left.setFill()
+        NSRect(x: rect.minX, y: rect.minY, width: rect.width, height: 2).fill()
+        colors.right.setFill()
+        NSRect(x: rect.minX, y: rect.minY + 2, width: rect.width, height: rect.height - 2).fill()
+        let active = hovering || dragging
+        (active ? colors.active : colors.line).setFill()
+        let lineWidth: CGFloat = active ? 2 : 1
+        NSRect(x: rect.minX, y: rect.midY - lineWidth / 2, width: rect.width, height: lineWidth).fill()
+        let grip = NSRect(x: rect.midX - 15, y: rect.midY - 2.5, width: 30, height: 5)
+        let capsule = NSBezierPath(roundedRect: grip, xRadius: 2.5, yRadius: 2.5)
+        colors.right.setFill()
+        capsule.fill()
+        (active ? colors.active : colors.grip.withAlphaComponent(0.6)).setStroke()
+        capsule.lineWidth = 1
+        capsule.stroke()
+        (active ? colors.active : colors.grip).setFill()
+        for dx in [-6.0, 0.0, 6.0] {
+            NSBezierPath(ovalIn: NSRect(x: rect.midX + CGFloat(dx) - 1, y: rect.midY - 1, width: 2, height: 2)).fill()
+        }
+    }
+
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let t = tracking { removeTrackingArea(t) }
@@ -211,7 +259,7 @@ final class GripSplitView: NSSplitView {
 
     /// Doppelpfeil nur über dem Trenner: Der Mac setzt den Zeiger beim Verlassen dieser Fläche selbst zurück.
     override func resetCursorRects() {
-        addCursorRect(grabRect, cursor: .resizeLeftRight)
+        addCursorRect(grabRect, cursor: isVertical ? .resizeLeftRight : .resizeUpDown)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -347,6 +395,10 @@ struct MailListView: View {
                 // Kai, 13.12.2026: stehen morgen Termine an, pulsiert der Funke im Nebel, daneben „Morgen 2 Termine“.
                 TomorrowHint()
                 AiSparkButton(inList: true)
+                // Lesebereich rechts oder unten wie Outlook (Kai, 14.12.2026).
+                IconButton(icon: app.readerBelow ? "rectangle.split.2x1" : "rectangle.split.1x2",
+                           tip: app.readerBelow ? "Lesebereich rechts neben der Liste" : "Lesebereich unter der Liste (wie Outlook)",
+                           palette: p) { app.setReaderBelow(!app.readerBelow) }
                 IconButton(icon: "arrow.clockwise", tip: "Neue Mails abrufen (⇧⌘N)", palette: p) {
                     Task { await app.sync(manual: true) }
                 }

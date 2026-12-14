@@ -53,3 +53,19 @@ Bausteine: `list(Unread, 100000).len()` nur zum Zählen 35 ms, `list(Flagged, �
 4. Ältere Mails (außer den neuesten 500 je Eingang) haben keinen gespeicherten Inhalt: Öffnen wartet auf den
    Server, Suche im Text findet sie nicht.
 5. Suche: Volltextindex hilft nicht, weil die Suche zusätzlich mit LIKE durch alle Vorschauen geht.
+
+## Nach der Tempo-Basis (14.12.2026, immer an)
+
+| Vorgang | vorher | nachher |
+|---|---|---|
+| Neue Mail bis in die Liste (80 ms Netz) | 1,8 s | 0,5 s |
+| Abgleich Posteingang, nichts Neues | 0,49 s | 0,09 s |
+| Abgleich alles, nichts Neues | 0,82 s | 0,42 s |
+| Alte Mail öffnen (Inhalt vom Server) | 0,40 s | 0,17 s |
+| Alte Mail öffnen nach dem Vorladen | 0,40 s | 0,001 s |
+| Liste: erste 200 Mails (`messages_first`) | 53 ms (alle 5.000) | 11 ms |
+| Seitenleiste | 90 ms | 23 ms |
+| Mail öffnen, während Abgleich + Index laufen | bis 145 ms | bis 18 ms |
+
+Vorladen: 4.494 ältere Inhalte (172 MB) in 34 s bei 80 ms Netz, im Hintergrund, auf dem Handy nur ohne
+Datenvolumen. Offen: Startseite (`home`) braucht noch rund 120 ms, die ganze Liste mit 5.000 Zeilen rund 50 ms.

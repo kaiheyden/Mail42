@@ -192,7 +192,7 @@
             </ScrollViewer>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
                 <!-- Kai 14.12.2026: Rechtschreibung und Zeichensetzung prüfen, links neben dem Funken. -->
-                <Button x:Name="CheckButton" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="CheckButton" AutomationProperties.Name="Rechtschreibung prüfen"
+                <Button x:Name="CheckButton" Style="{StaticResource FormatButton}" Width="46" AutomationProperties.AutomationId="CheckButton" AutomationProperties.Name="Rechtschreibung prüfen"
                         Click="Check_Click" ToolTipService.ToolTip="Rechtschreibung und Zeichensetzung prüfen">
                     <Grid>
                         <StackPanel x:Name="CheckIcon" Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">

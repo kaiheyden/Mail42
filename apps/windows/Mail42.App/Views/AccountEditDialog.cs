@@ -175,6 +175,12 @@ public static class AccountEditDialog
         };
         dialog.Resources["ContentDialogMaxWidth"] = 560.0;
 
+        ushort Number(NumberBox box) => double.IsNaN(box.Value) ? (ushort)0 : (ushort)Math.Clamp(box.Value, 0, 65535);
+        ImapAccountSettings Current() => new(
+            name.Text.Trim(), email.Text.Trim(), imapHost.Text.Trim(), Number(imapPort), ToSecurity(imapSecurity.SelectedIndex),
+            user.Text.Trim(), password.Password, smtpHost.Text.Trim(), Number(smtpPort), ToSecurity(smtpSecurity.SelectedIndex));
+        // So wie die Felder beim Öffnen dastehen (NumberBox und Auswahl können Werte des Kerns schon angepasst haben).
+        var before = Current();
         var saved = false;
         dialog.PrimaryButtonClick += async (sender, args) =>
         {
@@ -182,7 +188,6 @@ public static class AccountEditDialog
             var deferral = args.GetDeferral();
             args.Cancel = true;
             error.Visibility = Visibility.Collapsed;
-            ushort Number(NumberBox box) => double.IsNaN(box.Value) ? (ushort)0 : (ushort)Math.Clamp(box.Value, 0, 65535);
             busyText.Text = password.Password.Length == 0 ? "Wird gespeichert …" : "Anmeldung wird geprüft …";
             busy.Visibility = Visibility.Visible;
             sender.IsPrimaryButtonEnabled = false;
@@ -191,12 +196,12 @@ public static class AccountEditDialog
                 // Erst der Server: scheitert er, bleibt alles, wie es war.
                 if (withServer)
                 {
-                    var settings = new ImapAccountSettings(
-                        name.Text.Trim(), email.Text.Trim(), imapHost.Text.Trim(), Number(imapPort), ToSecurity(imapSecurity.SelectedIndex),
-                        user.Text.Trim(), password.Password, smtpHost.Text.Trim(), Number(smtpPort), ToSecurity(smtpSecurity.SelectedIndex));
+                    var settings = Current();
                     // Beim Beispielkonto (nur in den Klicktests sichtbar) nur, wenn sich an den Server-Feldern etwas geändert hat.
-                    var unchanged = s != null && settings with { password = s.password } == s;
-                    if (account.kind == AccountKind.Imap || !unchanged)
+                    // Verglichen werden nur die Textfelder: NumberBox und Auswahl passen Werte beim Anzeigen manchmal selbst an.
+                    var changed = settings with { imapPort = 0, smtpPort = 0, imapSecurity = Security.Tls, smtpSecurity = Security.Tls }
+                        != before with { imapPort = 0, smtpPort = 0, imapSecurity = Security.Tls, smtpSecurity = Security.Tls };
+                    if (account.kind == AccountKind.Imap || changed)
                     {
                         await AppCore.Run(en => en.UpdateImapAccount(account.id, settings));
                     }

@@ -417,7 +417,7 @@ struct MailListView: View {
         case "later":
             Button { model.swipe(action, row) } label: { Label("Später", systemImage: "moon.zzz") }.tint(p.brand)
         case "pin":
-            Button { model.swipe(action, row) } label: { Label(row.pinned ? "Lösen" : "Anheften", systemImage: "pin") }.tint(p.brand)
+            Button { model.swipe(action, row) } label: { Label(row.pinned ? "Lösen" : "Anheften", systemImage: "pin") }.tint(p.link)
         case "read":
             Button { model.swipe(action, row) } label: {
                 Label(row.unread ? "Gelesen" : "Ungelesen", systemImage: row.unread ? "envelope.open" : "envelope.badge")
@@ -700,7 +700,7 @@ struct MailListView: View {
             Haptics.tap()
         } label: {
             Image(systemName: "pin.fill").font(.system(size: 12, weight: .semibold))
-                .foregroundColor(Color(hex: "#FF9A3C"))
+                .foregroundColor(p.link)
                 .rotationEffect(.degrees(35))
                 .frame(width: 30, height: 38).contentShape(Rectangle())
         }
@@ -774,7 +774,7 @@ struct MailRowView: View {
                     Text(row.sender).font(Fonts.ui(15, row.unread ? .semibold : .medium, exact: true)).foregroundColor(p.text).lineLimit(1)
                     Spacer(minLength: 4)
                     if row.flagged { Image(systemName: "flag.fill").font(.system(size: 11)).foregroundColor(p.flag) }
-                    if row.pinned { Image(systemName: "pin.fill").font(.system(size: 12)).foregroundColor(p.unread).rotationEffect(.degrees(35)) }
+                    if row.pinned { Image(systemName: "pin.fill").font(.system(size: 12)).foregroundColor(p.link).rotationEffect(.degrees(35)) }
                     if row.hasAttachments { Image(systemName: "paperclip").font(.system(size: 12)).foregroundColor(p.text3) }
                     if row.answered { Image(systemName: "arrowshape.turn.up.left").font(.system(size: 11)).foregroundColor(p.text3) }
                     Text(row.dateLabel).font(Fonts.ui(13, exact: true)).foregroundColor(p.text3).lineLimit(1).padding(.leading, 4)

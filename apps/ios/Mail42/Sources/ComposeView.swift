@@ -26,6 +26,7 @@ struct ComposeView: View {
     @State private var showHistory = false
     @State private var loaded = false
     @State private var checking = false
+    @State private var markedLast: Field?
     @State private var check: TextCheck?
     @State private var openFixes: [TextFix] = []
     @FocusState private var focused: Field?
@@ -201,7 +202,23 @@ struct ComposeView: View {
         func build(_ list: [String], _ t: String) -> String {
             list.joined(separator: ", ") + (list.isEmpty ? "" : ", ") + t
         }
-        let typed = Binding<String>(get: { typing }, set: { value.wrappedValue = build(chips, $0) })
+        // Kai 14.12.2026: Löschtaste im leeren Feld markiert den letzten Empfänger, nochmal löschen entfernt ihn.
+        // Ein unsichtbares Zeichen vorn im Feld verrät, dass im leeren Feld gelöscht wurde.
+        let zw = "\u{200B}"
+        let typed = Binding<String>(get: { zw + typing }, set: { new in
+            if !new.hasPrefix(zw) && typing.isEmpty && new.isEmpty {
+                guard !chips.isEmpty else { return }
+                if markedLast == f {
+                    markedLast = nil
+                    withAnimation(Motion.spec) { value.wrappedValue = build(Array(chips.dropLast()), "") }
+                } else {
+                    markedLast = f
+                }
+                return
+            }
+            markedLast = nil
+            value.wrappedValue = build(chips, new.replacingOccurrences(of: zw, with: ""))
+        })
         return FlowLayout(spacing: 6) {
             ForEach(chips.indices, id: \.self) { i in
                 let who = recipientParts(chips[i])
@@ -213,9 +230,10 @@ struct ComposeView: View {
                         withAnimation(Motion.spec) { value.wrappedValue = build(rest, typing) }
                     }
                 } label: {
-                    Text(who.0).font(Fonts.ui(14.5)).foregroundColor(p.text).lineLimit(1)
+                    let marked = markedLast == f && i == chips.count - 1
+                    Text(who.0).font(Fonts.ui(14.5)).foregroundColor(marked ? .white : p.text).lineLimit(1)
                         .padding(.horizontal, 11).padding(.vertical, 6)
-                        .background(Capsule().fill(p.text.opacity(0.07)))
+                        .background(Capsule().fill(marked ? p.link : p.text.opacity(0.07)))
                 }
             }
             input(typed, f).frame(minWidth: 90)
@@ -232,7 +250,7 @@ struct ComposeView: View {
                     .keyboardType(f == .subject ? .default : .emailAddress)
                     .focused($focused, equals: f)
                     .submitLabel(.next)
-                    .onChange(of: value.wrappedValue) { v in if f != .subject { suggest(v) } }
+                    .onChange(of: value.wrappedValue) { v in if f != .subject { suggest(v.replacingOccurrences(of: "\u{200B}", with: "")) } }
     }
 
     @ViewBuilder

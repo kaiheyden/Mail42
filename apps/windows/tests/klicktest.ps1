@@ -410,9 +410,23 @@ try {
 
     # Kai 14.12.2026: Lesebereich wahlweise unten wie in Outlook: Liste oben, Mail darunter, Griff dazwischen.
     Test "Lesebereich unten und wieder rechts" {
+        # Wie dunkel der dunkelste Punkt im Bereich unter dem Mailkopf ist: Text ist dunkel, eine leere Ansicht weiß.
+        function Mail-Text-Darkness {
+            $bar = (Find-One (ById "ActionReply") $script:Main).Current.BoundingRectangle
+            $area = New-Object System.Drawing.Bitmap 700, 120
+            $g = [System.Drawing.Graphics]::FromImage($area)
+            $g.CopyFromScreen([int]$bar.X, [int]($bar.Y + 200), 0, 0, $area.Size)
+            $darkest = 765
+            for ($x = 0; $x -lt 700; $x += 2) { for ($y = 0; $y -lt 120; $y += 2) { $p = $area.GetPixel($x, $y); $v = [int]$p.R + [int]$p.G + [int]$p.B; if ($v -lt $darkest) { $darkest = $v } } }
+            $g.Dispose(); $area.Dispose()
+            return $darkest
+        }
         $rows = Get-Rows
-        Open-Row $rows[0] | Out-Null
+        Open-Row $rows[1] | Out-Null
         $reply = Need (Wait-For { Find-One (ById "ActionReply") $script:Main } 8) "Knopf 'Antworten' fehlt"
+        $before = Wait-For { $d = Mail-Text-Darkness; if ($d -le 450) { $d } } 8
+        Save-Shot "lesebereich-rechts-vorher.png"
+        if (-not $before) { Write-Host "        Hinweis: Schon rechts ist der Mailtext nicht zu sehen (dunkelster Punkt $(Mail-Text-Darkness))" }
         $rightX = $reply.Current.BoundingRectangle.X
         Click (Need (Find-One (ById "PaneToggle") $script:Main) "Über der Liste fehlt der Knopf 'Lesebereich unten'")
         try {
@@ -426,14 +440,7 @@ try {
             Start-Sleep -Milliseconds 1500
             Save-Shot "lesebereich-unten.png"
             # Der Text der Mail muss unten auch zu sehen sein (die Webansicht zeichnet sonst manchmal nichts).
-            $bar = (Find-One (ById "ActionReply") $script:Main).Current.BoundingRectangle
-            $area = New-Object System.Drawing.Bitmap 700, 120
-            $g = [System.Drawing.Graphics]::FromImage($area)
-            $g.CopyFromScreen([int]$bar.X, [int]($bar.Y + 200), 0, 0, $area.Size)
-            $darkest = 765
-            for ($x = 0; $x -lt 700; $x += 2) { for ($y = 0; $y -lt 120; $y += 2) { $p = $area.GetPixel($x, $y); $v = [int]$p.R + [int]$p.G + [int]$p.B; if ($v -lt $darkest) { $darkest = $v } } }
-            $g.Dispose(); $area.Dispose()
-            if ($darkest -gt 450) { throw "Unten ist der Text der Mail nicht zu sehen (dunkelster Punkt $darkest)" }
+            $darkest = Need (Wait-For { $d = Mail-Text-Darkness; if ($d -le 450) { $d } } 6) "Unten ist der Text der Mail nicht zu sehen (dunkelster Punkt $(Mail-Text-Darkness))"
         }
         finally {
             $toggle = Find-One (ById "PaneToggle") $script:Main

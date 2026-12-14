@@ -51,6 +51,7 @@ shot abholen --es view syncing --es theme light
 shot kopf-offen --es view kopf-offen --es theme light
 shot liste-dunkel --es view list --es theme dark
 shot auswahl --es view selection --es theme light
+shot reiter --es view reiter --es theme light
 shot liste-mittel --es view list --es theme light --es density medium
 shot liste-kompakt --es view list --es theme light --es density compact
 shot auswahl-kompakt --es view selection --es theme dark --es density compact

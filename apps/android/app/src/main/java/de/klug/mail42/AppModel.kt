@@ -485,6 +485,18 @@ class AppModel : ViewModel() {
             // Bildschirmfotos: Anhänge ablegen (Beispielkonto, Ziel ein Ordner in der App) und die Liste mit den Wolken.
             "ablage" -> { stack.add(Screen.Settings); stack.add(Screen.Filing); demoFiling() }
             "ablage-liste" -> { stack.add(Screen.Mail); demoFiling() }
+            // Bildschirmfoto (Kai 14.12.2026): „Ungelesen“ angeheftet, danach auf „Markiert“ gewechselt.
+            // „Ungelesen“ muss als fester Reiter stehen bleiben, „Markiert ×“ zeigt die Nadel zum Anheften.
+            "reiter" -> {
+                stack.add(Screen.Mail)
+                viewModelScope.launch {
+                    kotlinx.coroutines.delay(1500)
+                    if ("f:UNREAD" !in tabPins) toggleTabPin("f:UNREAD")
+                    chip = null; filter = ListFilter.UNREAD
+                    kotlinx.coroutines.delay(300)
+                    filter = ListFilter.FLAGGED
+                }
+            }
             "filter" -> { stack.add(Screen.Mail); chipEditor = true } // Bildschirmfoto: Filter oben bestimmen
             "settings-open" -> { settingsOpen = "Mails"; stack.add(Screen.Settings) } // Bildschirmfoto: ein Bereich aufgeklappt
             "calendar" -> stack.add(Screen.Calendar)

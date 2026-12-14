@@ -1120,15 +1120,22 @@ private fun FilterRow(model: AppModel) {
         // Filter erscheint als Reiter mit ×. Weitere Filter holt das leise „+“ rechts (Menü), nicht als feste Reiter.
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp), verticalAlignment = Alignment.Bottom) {
             @Composable
-            fun Tab(title: String, on: Boolean, onClick: () -> Unit) {
+            fun Tab(title: String, on: Boolean, onLong: (() -> Unit)? = null, pin: (() -> Unit)? = null, onClick: () -> Unit) {
                 Column(
                     Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onClick)
+                        .combinedClickable(onClick = onClick, onLongClick = onLong)
                         .padding(horizontal = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    T(title, size = 15f, weight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = if (on) p.text else p.text3, maxLines = 1,
-                        modifier = Modifier.padding(top = 6.dp, bottom = 9.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        T(title, size = 15f, weight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = if (on) p.text else p.text3, maxLines = 1,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 9.dp))
+                        // Kai 14.12.2026: ein gewählter Filter lässt sich direkt am Reiter mit der Nadel anheften.
+                        if (pin != null) Box(
+                            Modifier.padding(start = 4.dp, bottom = 3.dp).size(28.dp).clip(CircleShape).clickable(onClickLabel = "Als Reiter anheften", onClick = pin),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Outlined.PushPin, "Als Reiter anheften", tint = Color(0xFFFF9A3C), modifier = Modifier.size(16.dp)) }
+                    }
                     Box(Modifier.fillMaxWidth().height(2.5.dp).clip(RoundedCornerShape(2.dp)).background(if (on) p.brand else Color.Transparent))
                 }
             }
@@ -1140,12 +1147,24 @@ private fun FilterRow(model: AppModel) {
                     if (model.showOtherTab) Tab("Sonstige ($other)", plain && model.filter == ListFilter.OTHER) { model.chip = null; model.filter = ListFilter.OTHER }
                 }
                 // Angeheftete Filter stehen als feste Reiter da (Kai 13.12.2026), ein anderer gewählter mit ×.
+                // Lösen: langer Druck auf den angehefteten Reiter.
                 for (c in model.chips.filter { it.id in model.tabPins }) {
-                    Tab(c.name, model.chip == c.id) { model.chip = if (model.chip == c.id) null else c.id }
+                    Tab(c.name, model.chip == c.id, onLong = { model.toggleTabPin(c.id); model.toast("„${c.name}“ gelöst") }) { model.chip = if (model.chip == c.id) null else c.id }
                 }
-                model.chips.firstOrNull { it.id == model.chip && it.id !in model.tabPins }?.let { c -> Tab("${c.name}  ×", true) { model.chip = null } }
-                // Filter aus dem Sortierknopf (Kai 12.12.2026): als eigener Reiter mit ×, ein Tipp nimmt ihn weg.
-                if (extra) Tab("${model.filter.title}  ×", true) { model.filter = ListFilter.ALL }
+                // Filter aus dem Sortierknopf (Ungelesen, Wichtig, …) lassen sich genauso anheften: „f:UNREAD“.
+                for (f in ListFilter.entries.filter { "f:" + it.name in model.tabPins }) {
+                    Tab(f.title, model.chip == null && model.filter == f, onLong = { model.toggleTabPin("f:" + f.name); model.toast("„${f.title}“ gelöst") }) {
+                        model.chip = null; model.filter = if (model.filter == f) ListFilter.ALL else f
+                    }
+                }
+                model.chips.firstOrNull { it.id == model.chip && it.id !in model.tabPins }?.let { c ->
+                    Tab("${c.name}  ×", true, pin = { model.toggleTabPin(c.id) }) { model.chip = null }
+                }
+                // Filter aus dem Sortierknopf (Kai 12.12.2026): als eigener Reiter mit ×, ein Tipp nimmt ihn weg, die Nadel heftet ihn an.
+                if (extra && "f:" + model.filter.name !in model.tabPins) {
+                    val f = model.filter
+                    Tab("${f.title}  ×", true, pin = { model.toggleTabPin("f:" + f.name) }) { model.filter = ListFilter.ALL }
+                }
             }
             var pick by remember { mutableStateOf(false) }
             Box {

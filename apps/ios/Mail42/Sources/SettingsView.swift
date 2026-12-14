@@ -244,21 +244,33 @@ private struct AccountSettings: View {
     @EnvironmentObject private var app: AppModel
     @Environment(\.palette) private var p
     @State private var removing: Account?
+    @State private var editing: Account?
     var body: some View {
         SettingsGroup(title: "Postfächer") {
             ForEach(app.accounts, id: \.id) { a in
                 HStack(spacing: 12) {
-                    ProviderMark(account: a, size: 22)
-                    VStack(alignment: .leading, spacing: 2) {
-                        T(a.label.isEmpty ? a.name : a.label, size: 15, weight: .medium)
-                        T(a.email, size: 12.5, color: p.text3, lines: 1)
+                    // Kai 14.12.2026: Antippen öffnet „Konto bearbeiten“ (Name, Absender, Server, Passwort).
+                    Button { editing = a } label: {
+                        HStack(spacing: 12) {
+                            ProviderMark(account: a, size: 22)
+                            VStack(alignment: .leading, spacing: 2) {
+                                T(a.label.isEmpty ? a.name : a.label, size: 15, weight: .medium)
+                                T(a.email, size: 12.5, color: p.text3, lines: 1)
+                            }
+                            Spacer()
+                        }
+                        .contentShape(Rectangle())
                     }
-                    Spacer()
-                    Button { removing = a } label: {
-                        Image(systemName: "trash").font(.system(size: 15)).foregroundColor(p.danger)
-                            .frame(width: 40, height: 40)
+                    .buttonStyle(FullTap())
+                    Menu {
+                        Button { editing = a } label: { Label("Bearbeiten …", systemImage: "pencil") }
+                        Button(role: .destructive) { removing = a } label: { Label("Entfernen …", systemImage: "trash") }
+                    } label: {
+                        Image(systemName: "ellipsis").font(.system(size: 15)).foregroundColor(p.text3)
+                            .frame(width: 36, height: 40).contentShape(Rectangle())
                     }
-                    .accessibilityLabel("Konto entfernen")
+                    .environment(\.colorScheme, .dark)
+                    .accessibilityLabel("Mehr zum Konto")
                 }
                 .padding(.horizontal, 16).padding(.vertical, 6)
                 Divide()
@@ -274,12 +286,159 @@ private struct AccountSettings: View {
             }
             .buttonStyle(FullTap())
         }
+        .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
+            if let a = editing {
+                AccountEditor(account: a) { editing = nil }.environment(\.palette, p).environmentObject(app)
+            }
+        }
         .confirmationDialog("Konto entfernen?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { a in
             Button("\(a.email) entfernen", role: .destructive) { app.removeAccount(a.id) }
             Button("Abbrechen", role: .cancel) {}
         } message: { _ in
             Text("Die Mails bleiben auf dem Server. Auf diesem iPhone werden Konto, Passwort und Zwischenspeicher gelöscht.")
+        }
+    }
+}
+
+/// „Konto bearbeiten“ (Kai 14.12.2026, wie Android 64579c7): Name in Mail42, Absender, Server, Passwort.
+private struct AccountEditor: View {
+    let account: Account
+    let close: () -> Void
+    @EnvironmentObject private var app: AppModel
+    @Environment(\.palette) private var p
+    @State private var label = ""
+    @State private var settings: ImapAccountSettings?
+    @State private var name = ""
+    @State private var email = ""
+    @State private var user = ""
+    @State private var imapHost = ""
+    @State private var imapPort = ""
+    @State private var smtpHost = ""
+    @State private var smtpPort = ""
+    @State private var password = ""
+    @State private var error = ""
+    @State private var busy = false
+
+    private var demo: Bool { account.kind == .demo }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    box("Name in Mail42 (z. B. „Klug Kai“)", $label)
+                    T("So heißt das Konto in der Seitenleiste und oben im Kopf. Leer = Name des Anbieters.", size: 12.5, color: p.text3, lines: 3)
+                    if !demo {
+                        if settings == nil {
+                            ProgressView().frame(maxWidth: .infinity).padding(.top, 20)
+                        } else {
+                            box("Absendername", $name)
+                            box("E-Mail-Adresse", $email, keyboard: .emailAddress)
+                            Caps("Server").padding(.top, 8)
+                            box("Benutzername", $user, keyboard: .emailAddress)
+                            HStack(spacing: 10) {
+                                box("IMAP-Server", $imapHost, keyboard: .URL)
+                                box("Port", $imapPort, keyboard: .numberPad).frame(width: 90)
+                            }
+                            HStack(spacing: 10) {
+                                box("SMTP-Server", $smtpHost, keyboard: .URL)
+                                box("Port", $smtpPort, keyboard: .numberPad).frame(width: 90)
+                            }
+                            T("Port 993/465: TLS. Port 143/587: STARTTLS.", size: 12.5, color: p.text3)
+                            box("Neues Passwort (leer lassen = bleibt)", $password, secret: true)
+                        }
+                    }
+                    if !error.isEmpty { T(error, size: 13.5, color: p.danger, lines: 6) }
+                }
+                .padding(18)
+            }
+            .background(p.background.ignoresSafeArea())
+            .navigationTitle("Konto bearbeiten")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { close() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Speichern") { save() }.disabled(busy || (!demo && settings == nil))
+                }
+            }
+        }
+        .task { await load() }
+    }
+
+    private func box(_ title: String, _ text: Binding<String>, keyboard: UIKeyboardType = .default, secret: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            T(title, size: 12.5, color: p.text2)
+            Group {
+                if secret { SecureField("", text: text) } else { TextField("", text: text).keyboardType(keyboard) }
+            }
+            .textInputAutocapitalization(keyboard == .default ? .sentences : .never)
+            .autocorrectionDisabled(keyboard != .default)
+            .font(Fonts.ui(15)).foregroundColor(p.text)
+            .padding(.horizontal, 12).frame(height: 42)
+            .background(RoundedRectangle(cornerRadius: 10).fill(p.card))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(p.separator, lineWidth: 1))
+        }
+    }
+
+    private func load() async {
+        label = account.label
+        guard !demo else { return }
+        let id = account.id
+        if let s = await AppCore.quiet("Konto", { try $0.accountSettings(accountId: id) }) {
+            settings = s
+            name = s.name; email = s.email; user = s.username
+            imapHost = s.imapHost; imapPort = "\(s.imapPort)"
+            smtpHost = s.smtpHost; smtpPort = "\(s.smtpPort)"
+        }
+    }
+
+    private func security(_ port: UInt16, _ old: Security) -> Security {
+        switch port {
+        case 993, 465: return .tls
+        case 143, 587: return .startTls
+        default: return old
+        }
+    }
+
+    private func save() {
+        busy = true
+        error = ""
+        let id = account.id
+        let newLabel = label.trimmingCharacters(in: .whitespaces)
+        let logo = account.logo
+        var updated: ImapAccountSettings?
+        if var s = settings {
+            guard let ip = UInt16(imapPort.trimmingCharacters(in: .whitespaces)),
+                  let sp = UInt16(smtpPort.trimmingCharacters(in: .whitespaces)) else {
+                error = "Bitte gültige Ports eintragen."
+                busy = false
+                return
+            }
+            s.name = name.trimmingCharacters(in: .whitespaces)
+            s.email = email.trimmingCharacters(in: .whitespaces)
+            s.username = user.trimmingCharacters(in: .whitespaces)
+            s.imapHost = imapHost.trimmingCharacters(in: .whitespaces)
+            s.imapPort = ip
+            s.imapSecurity = security(ip, s.imapSecurity)
+            s.smtpHost = smtpHost.trimmingCharacters(in: .whitespaces)
+            s.smtpPort = sp
+            s.smtpSecurity = security(sp, s.smtpSecurity)
+            s.password = password
+            updated = s
+        }
+        Task {
+            do {
+                try await AppCore.run { e in
+                    try e.setAccountLook(accountId: id, label: newLabel, logo: logo)
+                    if let u = updated { try e.updateImapAccount(accountId: id, settings: u) }
+                }
+                await app.refreshNow()
+                app.show("Gespeichert")
+                close()
+            } catch {
+                self.error = error.text
+            }
+            busy = false
         }
     }
 }

@@ -230,6 +230,19 @@ public sealed partial class ReaderView : UserControl
 
     public Task ReloadAsync() => _item == null ? Task.CompletedTask : LoadAsync();
 
+    /// <summary>
+    /// Nach dem Umstellen des Lesebereichs zieht die Webansicht ihre Zeichenfläche nicht immer mit:
+    /// einmal kurz aus- und wieder einblenden, dann sitzt sie richtig.
+    /// </summary>
+    public async void KickWeb()
+    {
+        if (Web.Visibility != Visibility.Visible) return;
+        Web.Visibility = Visibility.Collapsed;
+        await Task.Delay(80);
+        Web.Visibility = Visibility.Visible;
+        Web.UpdateLayout();
+    }
+
     private async Task LoadAsync(bool withImages = false)
     {
         if (_item == null) return;

@@ -425,6 +425,15 @@ try {
             # Der Griff ist ein Grid und für die Bedienhilfe unsichtbar; er ist auf dem Bild zu prüfen.
             Start-Sleep -Milliseconds 1500
             Save-Shot "lesebereich-unten.png"
+            # Der Text der Mail muss unten auch zu sehen sein (die Webansicht zeichnet sonst manchmal nichts).
+            $bar = (Find-One (ById "ActionReply") $script:Main).Current.BoundingRectangle
+            $area = New-Object System.Drawing.Bitmap 700, 120
+            $g = [System.Drawing.Graphics]::FromImage($area)
+            $g.CopyFromScreen([int]$bar.X, [int]($bar.Y + 200), 0, 0, $area.Size)
+            $darkest = 765
+            for ($x = 0; $x -lt 700; $x += 2) { for ($y = 0; $y -lt 120; $y += 2) { $p = $area.GetPixel($x, $y); $v = [int]$p.R + [int]$p.G + [int]$p.B; if ($v -lt $darkest) { $darkest = $v } } }
+            $g.Dispose(); $area.Dispose()
+            if ($darkest -gt 450) { throw "Unten ist der Text der Mail nicht zu sehen (dunkelster Punkt $darkest)" }
         }
         finally {
             $toggle = Find-One (ById "PaneToggle") $script:Main

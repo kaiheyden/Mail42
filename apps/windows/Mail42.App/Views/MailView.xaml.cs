@@ -2272,7 +2272,7 @@ public sealed partial class MailView : UserControl
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(PaneToggle, bottom ? "Lesebereich rechts" : "Lesebereich unten");
         ToolTipService.SetToolTip(PaneToggle, bottom ? "Lesebereich rechts" : "Lesebereich unten");
         // Die Webansicht zeichnet nach dem Umstellen sonst manchmal nichts: die offene Mail neu laden.
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => _ = Reader.ReloadAsync());
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Reader.KickWeb);
     }
 
     private static void Place(FrameworkElement element, int row, int column, int columnSpan, int rowSpan)

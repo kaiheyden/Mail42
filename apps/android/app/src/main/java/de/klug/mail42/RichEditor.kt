@@ -1,5 +1,6 @@
 package de.klug.mail42
 
+import androidx.compose.material.icons.outlined.Spellcheck
 import android.annotation.SuppressLint
 import android.webkit.JavascriptInterface
 import android.webkit.WebView

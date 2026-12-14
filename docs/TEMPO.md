@@ -64,8 +64,11 @@ Bausteine: `list(Unread, 100000).len()` nur zum Zählen 35 ms, `list(Flagged, �
 | Alte Mail öffnen (Inhalt vom Server) | 0,40 s | 0,17 s |
 | Alte Mail öffnen nach dem Vorladen | 0,40 s | 0,001 s |
 | Liste: erste 200 Mails (`messages_first`) | 53 ms (alle 5.000) | 11 ms |
-| Seitenleiste | 90 ms | 23 ms |
+| Startseite (`home`) | 136 ms | 43–49 ms |
+| Seitenleiste | 90 ms | 11 ms |
 | Mail öffnen, während Abgleich + Index laufen | bis 145 ms | bis 18 ms |
 
 Vorladen: 4.494 ältere Inhalte (172 MB) in 34 s bei 80 ms Netz, im Hintergrund, auf dem Handy nur ohne
-Datenvolumen. Offen: Startseite (`home`) braucht noch rund 120 ms, die ganze Liste mit 5.000 Zeilen rund 50 ms.
+Datenvolumen. Startseite: Teil-Indizes für Ungelesenes, Markiertes, Einladungen, Rechnungen und ungelesene Mails je
+Ordner (`TEMPO_INDEXES` in store.rs, ohne eigene Datenbankstufe), „Braucht dich“ und Entwürfe nur einmal berechnet.
+Offen: die ganze Liste mit 5.000 Zeilen braucht rund 45 ms (die App zeigt vorher die ersten 200).

@@ -566,7 +566,17 @@ pub(crate) fn build(store: &Store, settings: &AppSettings) -> Result<HomeScreen>
             });
             continue;
         }
-        let mut rows = rows_for(store, kind.0)?;
+        // „Braucht dich“ ist oben schon berechnet: nicht noch einmal.
+        let mut drafts_key = String::new();
+        let mut rows = match kind.0 {
+            "reply" => reply.clone(),
+            "drafts" => {
+                let (key, rows) = drafts(store)?;
+                drafts_key = key;
+                rows
+            }
+            _ => rows_for(store, kind.0)?,
+        };
         // Posteingang: Kai will nicht „1000 Mails“ sehen, sondern nur, was ungelesen ist.
         if kind.0 == "inbox" {
             rows.retain(|m| !m.seen);
@@ -582,7 +592,7 @@ pub(crate) fn build(store: &Store, settings: &AppSettings) -> Result<HomeScreen>
             title: kind.1.into(),
             size: item.size,
             mailbox_key: if kind.0 == "drafts" {
-                drafts(store)?.0
+                drafts_key
             } else {
                 kind.2.into()
             },
@@ -649,4 +659,14 @@ mod tests {
         assert_eq!(initials("info@firma.example"), "IE");
         assert_eq!(initials(""), "?");
     }
+}
+
+#[cfg(test)]
+pub(crate) fn rows_for_pub(store: &Store, kind: &str) -> Result<Vec<MsgRow>> {
+    rows_for(store, kind)
+}
+
+#[cfg(test)]
+pub(crate) fn chips_pub(store: &Store) -> Result<Vec<HomeChip>> {
+    chips(store)
 }

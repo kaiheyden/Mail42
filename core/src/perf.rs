@@ -399,3 +399,22 @@ fn measure_search_variants() {
     report("nach Checkpoint: Liste Alle Eingänge", time(5, || e.messages("all-inboxes".into(), None).unwrap()));
     println!("PERF | fts_query: {:?}", crate::mime::fts_query("Alarmanlage"));
 }
+
+/// Startseite in Einzelteilen.
+#[test]
+#[ignore = "Zeitmessung, läuft nur auf Wunsch"]
+fn measure_home_parts() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = MailEngine::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    fill(&e, 3);
+    let settings = e.settings();
+    let s = e.reader();
+    for kind in ["reply", "inbox", "unread", "news", "waiting", "drafts", "flagged", "important", "invoices", "invites", "newsletters"] {
+        report(&format!("home rows_for {kind}"), time(5, || crate::home::rows_for_pub(&s, kind).unwrap()));
+    }
+    report("home layout", time(5, || crate::home::layout(&s)));
+    report("calendar agenda 7", time(5, || crate::calendar::agenda(&s, 7, chrono::Local::now().date_naive()).unwrap()));
+    report("home chips", time(5, || crate::home::chips_pub(&s).unwrap()));
+    report("home build gesamt", time(5, || crate::home::build(&s, &settings).unwrap()));
+    println!("PERF | Kacheln: {:?}", crate::home::layout(&s).iter().map(|i| i.kind.clone()).collect::<Vec<_>>());
+}

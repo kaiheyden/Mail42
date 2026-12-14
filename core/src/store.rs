@@ -9,6 +9,18 @@ use crate::error::Result;
 use crate::mime::Parsed;
 use crate::model::{AccountKind, FolderRole, Security};
 
+/// Kleine Teil-Indizes, angelegt nach den Datenbankstufen (sie brauchen Spalten aus späteren Stufen). Ohne eigene
+/// Stufe, damit sich die Plattform-Zweige nicht in die Quere kommen.
+const TEMPO_INDEXES: &str = r#"
+-- Kleine Teil-Indizes für Startseite, Seitenleiste und Filter (Tempo, Kai 14.12.2026): Ungelesenes, Markiertes,
+-- Einladungen, Rechnungen und Newsletter, neueste zuerst, ohne den ganzen Bestand durchzugehen.
+CREATE INDEX IF NOT EXISTS messages_unseen_date ON messages(date DESC) WHERE seen=0;
+CREATE INDEX IF NOT EXISTS messages_flagged_date ON messages(date DESC) WHERE flagged=1;
+CREATE INDEX IF NOT EXISTS messages_invite_date ON messages(date DESC) WHERE has_invite=1;
+CREATE INDEX IF NOT EXISTS messages_invoice_date ON messages(date DESC) WHERE is_invoice=1;
+CREATE INDEX IF NOT EXISTS messages_unseen_folder ON messages(folder_id) WHERE seen=0 AND expunge=0;
+"#;
+
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS accounts (
@@ -324,6 +336,7 @@ impl Store {
         )?;
         conn.execute_batch(SCHEMA)?;
         Self::migrate(&conn)?;
+        conn.execute_batch(TEMPO_INDEXES)?;
         Ok(Store { conn })
     }
 

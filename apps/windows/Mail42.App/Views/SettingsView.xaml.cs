@@ -86,7 +86,6 @@ public sealed partial class SettingsView : UserControl
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             FrameworkElement mark = new Ellipse { Width = 10, Height = 10, Margin = new Thickness(9, 0, 9, 0), Fill = Ui.Brush(a.color), VerticalAlignment = VerticalAlignment.Center };
             try
             {
@@ -100,15 +99,36 @@ public sealed partial class SettingsView : UserControl
                 Log.Write("Logo: " + ex.Message);
             }
             row.Children.Add(mark);
+            async Task EditAsync()
+            {
+                if (App.Window == null) return;
+                if (await App.Window.EditAccountAsync(a.id)) await LoadAccountsAsync();
+            }
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             text.Children.Add(new TextBlock { Text = a.label, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
             var detail = a.kind == AccountKind.Demo ? "Beispielmails zum Ausprobieren" : $"{a.name} · {a.email}";
             if (!string.IsNullOrEmpty(a.lastSyncLabel)) detail += " · aktualisiert " + a.lastSyncLabel;
             text.Children.Add(new TextBlock { Text = detail, FontSize = 12, Opacity = 0.65, TextTrimming = TextTrimming.CharacterEllipsis });
-            Grid.SetColumn(text, 1);
-            row.Children.Add(text);
-            var edit = new Button { Content = "Name und Logo", Tag = a };
-            edit.Click += EditLook_Click;
+            // Kai 14.12.2026: ein Klick auf die Kontozeile öffnet „Konto bearbeiten“.
+            var open = new Button
+            {
+                Content = text,
+                Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(4, 2, 4, 2),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(open, "AccountRow");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(open, a.label);
+            ToolTipService.SetToolTip(open, "Konto bearbeiten: Name in Mail42, Icon, Absender, Server, Passwort");
+            open.Click += async (_, _) => await EditAsync();
+            Grid.SetColumn(open, 1);
+            row.Children.Add(open);
+            var edit = new Button { Content = "Bearbeiten …", Tag = a };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(edit, "AccountEdit");
+            ToolTipService.SetToolTip(edit, "Name in Mail42, Icon, Absender, Server und Passwort ändern");
+            edit.Click += async (_, _) => await EditAsync();
             Grid.SetColumn(edit, 2);
             row.Children.Add(edit);
             var sign = new Button { Content = "Signatur", Tag = a };
@@ -131,36 +151,9 @@ public sealed partial class SettingsView : UserControl
             };
             Grid.SetColumn(away, 4);
             row.Children.Add(away);
-            // Das Beispielkonto hat keinen Server; nur die Klicktests öffnen den Dialog auch dort.
-            if (a.kind == AccountKind.Imap || LaunchOptions.Current.TestHooks)
-            {
-                var server = new Button { Content = "Server", Tag = a };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(server, "AccountServer");
-                ToolTipService.SetToolTip(server, "Posteingang, Postausgang, Benutzer und Passwort ändern");
-                server.Click += async (_, _) =>
-                {
-                    try
-                    {
-                        if (!await AccountServerDialog.ShowAsync(XamlRoot, ActualTheme, a)) return;
-                        await LoadAccountsAsync();
-                        if (App.Window != null)
-                        {
-                            await App.Window.RefreshSidebarAsync();
-                            App.Window.ShowMessage("Server-Einstellungen gespeichert");
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        Log.Write("Server-Einstellungen: " + ex);
-                        App.Window?.ShowMessage(ex.Message);
-                    }
-                };
-                Grid.SetColumn(server, 5);
-                row.Children.Add(server);
-            }
             var remove = new Button { Content = "Entfernen", Tag = a };
             remove.Click += Remove_Click;
-            Grid.SetColumn(remove, 6);
+            Grid.SetColumn(remove, 5);
             row.Children.Add(remove);
             AccountList.Children.Add(row);
         }
@@ -499,15 +492,6 @@ public sealed partial class SettingsView : UserControl
             Log.Write("Signatur: " + ex);
             App.Window?.ShowMessage("Die Signatur ließ sich nicht speichern: " + ex.Message);
         }
-    }
-
-    /// <summary>Anzeigename („Klug“, „Google“) und Logo eines Kontos ändern.</summary>
-    private async void EditLook_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: Account account }) return;
-        if (!await AccountLook.EditAsync(XamlRoot, ActualTheme, account.id, account.label, account.logo)) return;
-        await LoadAccountsAsync();
-        if (App.Window != null) await App.Window.RefreshSidebarAsync();
     }
 
     private async void AddAccount_Click(object sender, RoutedEventArgs e)

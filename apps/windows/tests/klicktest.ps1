@@ -768,22 +768,43 @@ try {
         Open-Row (Get-Rows)[0] | Out-Null
     }
 
-    Test "Konto in der Seitenleiste: Name und Icon ändern" {
+    Test "Konto in der Seitenleiste: Konto bearbeiten und umbenennen" {
+        function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
         $account = Need ((Find-All (ByType $Type::ListItem) $script:Main) | Where-Object { $_.Current.AutomationId -like "Account_*" } | Select-Object -First 1) "In der Seitenleiste steht kein Konto"
+        $accountId = $account.Current.AutomationId
+        $oldName = Name-Of $account
         $box = $account.Current.BoundingRectangle
         Click-Screen ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
-        $entry = Wait-For { (Find-All (ByType $Type::MenuItem)) | Where-Object { (Name-Of $_) -like "Name und Icon*" } | Select-Object -First 1 } 6
+        $entry = Wait-For { (Find-All (ByType $Type::MenuItem)) | Where-Object { (Name-Of $_) -like "Konto bearbeiten*" } | Select-Object -First 1 } 6
         if (-not $entry) {
             # Der Mausklick kam einmal nicht an (kommt auf dem Testrechner selten vor): wie ein Mensch noch einmal klicken.
             Write-Host "        Hinweis: Das Menü am Konto ging erst beim zweiten Klick auf."
             Click-Screen ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
-            $entry = Wait-For { (Find-All (ByType $Type::MenuItem)) | Where-Object { (Name-Of $_) -like "Name und Icon*" } | Select-Object -First 1 } 6
+            $entry = Wait-For { (Find-All (ByType $Type::MenuItem)) | Where-Object { (Name-Of $_) -like "Konto bearbeiten*" } | Select-Object -First 1 } 6
         }
-        Click (Need $entry "Der Klick auf das Konto bietet 'Name und Icon ändern' nicht an")
-        Need (Wait-For { Find-One (Both (ByType $Type::Button) (ByName "Icon entfernen")) } 8) "Der Dialog für Name und Icon ist nicht aufgegangen" | Out-Null
-        Save-Shot "konto-icon.png"
-        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Abbrechen"))) "Im Dialog fehlt 'Abbrechen'")
-        Need (Wait-For { if (-not (Find-One (Both (ByType $Type::Button) (ByName "Icon entfernen")))) { $true } } 6) "Der Dialog lässt sich nicht schließen" | Out-Null
+        Click (Need $entry "Der Klick auf das Konto bietet 'Konto bearbeiten' nicht an")
+        $label = Need (Wait-For { Find-One (ById "AccountLabel") } 8) "Im Dialog 'Konto bearbeiten' fehlt das Feld 'Name in Mail42'"
+        Need (Find-One (Both (ByType $Type::Button) (ByName "Icon entfernen"))) "Im Dialog fehlt 'Icon entfernen'" | Out-Null
+        Save-Shot "konto-bearbeiten.png"
+        # Kai 14.12.2026: zwei gleich heißende Konten auseinanderhalten, also umbenennen.
+        Set-Value $label "Klug Kai"
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Speichern"))) "Im Dialog fehlt 'Speichern'")
+        Need (Wait-For { if (-not (Find-One (ById "AccountLabel"))) { $true } } 8) "Nach 'Speichern' bleibt der Dialog offen" | Out-Null
+        Need (Wait-For { $a = Find-One (ById $accountId) $script:Main; if ($a -and (Name-Of $a) -eq "Klug Kai") { $a } } 8) "Der neue Name steht nicht in der Seitenleiste" | Out-Null
+        Save-Shot "konto-umbenannt.png"
+        # Wieder zurück, damit die anderen Tests den alten Namen finden.
+        $account = Need (Find-One (ById $accountId) $script:Main) "Das Konto ist aus der Seitenleiste verschwunden"
+        $box = $account.Current.BoundingRectangle
+        Click-Screen ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+        $entry = Wait-For { (Find-All (ByType $Type::MenuItem)) | Where-Object { (Name-Of $_) -like "Konto bearbeiten*" } | Select-Object -First 1 } 6
+        if (-not $entry) {
+            Click-Screen ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+            $entry = Wait-For { (Find-All (ByType $Type::MenuItem)) | Where-Object { (Name-Of $_) -like "Konto bearbeiten*" } | Select-Object -First 1 } 6
+        }
+        Click (Need $entry "Beim zweiten Mal bietet das Konto 'Konto bearbeiten' nicht an")
+        Set-Value (Need (Wait-For { Find-One (ById "AccountLabel") } 8) "Der Dialog geht beim zweiten Mal nicht auf") $oldName
+        Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Speichern"))) "Im Dialog fehlt 'Speichern'")
+        Need (Wait-For { $a = Find-One (ById $accountId) $script:Main; if ($a -and (Name-Of $a) -eq $oldName) { $a } } 8) "Der alte Name kommt nicht zurück" | Out-Null
     }
 
     Test "Seitenleiste einklappen, Ordner aufklappen" {
@@ -2754,16 +2775,19 @@ try {
         Need (Wait-For { Find-One (ById "CalendarButton") $script:Main } 8) "Zurück in der Mailliste fehlt der Kalender-Knopf" | Out-Null
     }
 
-    Test "Server-Einstellungen eines Kontos öffnen" {
+    Test "Konto bearbeiten: Klick auf die Kontozeile in den Einstellungen" {
+        function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
         Open-Nav "settings"
-        Click (Need (Wait-For { Find-One (ById "AccountServer") $script:Main } 10) "Am Konto fehlt der Knopf 'Server'")
+        Need (Wait-For { Find-One (ById "AccountEdit") $script:Main } 10) "Am Konto fehlt der Knopf 'Bearbeiten'" | Out-Null
+        Click (Need (Wait-For { Find-One (ById "AccountRow") $script:Main } 10) "Die Kontozeile in den Einstellungen ist nicht anklickbar")
         try {
-            foreach ($id in "ServerName", "ServerEmail", "ServerImapHost", "ServerImapPort", "ServerImapSecurity", "ServerUser", "ServerPassword", "ServerSmtpHost", "ServerSmtpPort", "ServerSmtpSecurity") {
+            foreach ($id in "AccountLabel", "ServerName", "ServerEmail", "ServerImapHost", "ServerImapPort", "ServerImapSecurity", "ServerUser", "ServerPassword", "ServerSmtpHost", "ServerSmtpPort", "ServerSmtpSecurity") {
                 Need (Wait-For { Find-One (ById $id) $script:Main } 8) "In den Server-Einstellungen fehlt das Feld $id" | Out-Null
             }
             Start-Sleep -Milliseconds 400
             Save-Shot "server-einstellungen.png"
-            # Das Beispielkonto hat keinen Server: Speichern wird mit einer klaren Meldung abgelehnt, der Dialog bleibt offen.
+            # Das Beispielkonto hat keinen Server: eine Änderung am Server wird mit einer klaren Meldung abgelehnt, der Dialog bleibt offen.
+            Set-Value (Need (Find-One (ById "ServerUser") $script:Main) "Das Feld für den Benutzernamen fehlt") "klicktest"
             Click (Need (Find-One (Both (ByType $Type::Button) (ByName "Speichern")) $script:Main) "Im Dialog fehlt 'Speichern'")
             $error = Need (Wait-For { $e = Find-One (ById "ServerError") $script:Main; if ($e -and (Name-Of $e)) { $e } } 8) "Ohne Server speichert der Dialog, ohne etwas zu melden"
             if ((Name-Of $error) -notlike "*Server und Port*") { throw "Die Meldung lautet '$(Name-Of $error)'" }
@@ -2772,7 +2796,7 @@ try {
             $cancel = Find-One (Both (ByType $Type::Button) (ByName "Abbrechen")) $script:Main
             if ($cancel) { Click $cancel; Start-Sleep -Milliseconds 600 }
         }
-        Need (Wait-For { if (-not (Find-One (ById "ServerSmtpHost") $script:Main)) { $true } } 6) "Der Dialog 'Server-Einstellungen' schließt sich nicht" | Out-Null
+        Need (Wait-For { if (-not (Find-One (ById "ServerSmtpHost") $script:Main)) { $true } } 6) "Der Dialog 'Konto bearbeiten' schließt sich nicht" | Out-Null
         Open-Nav "all-inboxes"
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 10) "Nach den Einstellungen erscheint die Mailliste nicht" | Out-Null
     }

@@ -1044,6 +1044,26 @@ public sealed partial class MainWindow : Window
         if (!quiet) ShowToast(on ? "Panik-Modus: alles Verspielte ist an" : "Performance-Modus: schlicht und schnell", 2500);
     }
 
+    /// <summary>Öffnet „Konto bearbeiten“ und frischt danach Seitenleiste und Kopf auf.</summary>
+    public async Task<bool> EditAccountAsync(long accountId)
+    {
+        try
+        {
+            var account = (await AppCore.Run(en => en.Accounts())).FirstOrDefault(a => a.id == accountId);
+            if (account == null) return false;
+            if (!await AccountEditDialog.ShowAsync(Root.XamlRoot, Root.ActualTheme, account)) return false;
+            await RefreshSidebarAsync();
+            ShowMessage("Gespeichert");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Konto bearbeiten: " + ex);
+            ShowMessage(ex.Message);
+            return false;
+        }
+    }
+
     public async Task RefreshSidebarAsync()
     {
         var sections = await AppCore.Run(e => e.Sidebar());
@@ -1278,7 +1298,12 @@ public sealed partial class MainWindow : Window
             {
                 account.Items.Add(Entry(item.key, item.title, item.depth == 0 ? Ui.Glyph(item.icon) : string.Empty, item.unread, (int)item.depth));
             }
-            if (account.Items.Count > 0) menu.Items.Add(account);
+            account.Items.Add(new MenuFlyoutSeparator());
+            var edit = new MenuFlyoutItem { Text = "Konto bearbeiten …", Icon = new FontIcon { Glyph = "\uE70F" } };
+            var accountId = section.accountId;
+            edit.Click += async (_, _) => await EditAccountAsync(accountId);
+            account.Items.Add(edit);
+            menu.Items.Add(account);
         }
         var more = new MenuFlyoutSubItem { Text = "Mehr", Icon = new FontIcon { Glyph = "\uE712" } };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(more, "PlaceMore");
@@ -1413,15 +1438,9 @@ public sealed partial class MainWindow : Window
             Margin = new Thickness(0, 10, 0, 0),
         };
         ApplyBlackLook(header);
-        // Klick oder Rechtsklick auf das Konto: Name und eigenes Icon (statt des Farbpunkts) festlegen.
-        var look = new MenuFlyoutItem { Text = "Name und Icon ändern …", Icon = new FontIcon { Glyph = "\uE91B" } };
-        look.Click += async (_, _) =>
-        {
-            if (await AccountLook.EditAsync(Root.XamlRoot, Root.ActualTheme, section.accountId, section.title, section.logo))
-            {
-                await RefreshSidebarAsync();
-            }
-        };
+        // Klick oder Rechtsklick auf das Konto: „Konto bearbeiten“ (Name in Mail42, Icon, Server).
+        var look = new MenuFlyoutItem { Text = "Konto bearbeiten …", Icon = new FontIcon { Glyph = "\uE70F" } };
+        look.Click += async (_, _) => await EditAccountAsync(section.accountId);
         var all = new MenuFlyoutItem { Icon = new FontIcon { Glyph = "\uE8B7" } };
         all.Click += (_, _) => folders.IsExpanded = !folders.IsExpanded;
         var menu = new MenuFlyout();

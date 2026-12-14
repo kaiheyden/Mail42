@@ -20,6 +20,9 @@ pub(crate) struct Waiting {
     pub undo: bool,
     pub error: String,
     pub draft: Draft,
+    /// Message-ID der Ursprungsmail (Antwort/Weiterleiten): Bekommt sie beim Abgleich eine neue Nummer,
+    /// findet der Postausgang sie darüber wieder (Kai 14.12.2026, „Nicht gefunden: Nachricht …“).
+    pub original_mid: String,
 }
 
 fn kind_name(kind: &DraftKind) -> &'static str {
@@ -45,7 +48,7 @@ fn kind_of(name: &str) -> DraftKind {
 fn to_json(w: &Waiting) -> Value {
     let d = &w.draft;
     json!({
-        "id": w.id, "due": w.due, "undo": w.undo, "error": w.error,
+        "id": w.id, "due": w.due, "undo": w.undo, "error": w.error, "original_mid": w.original_mid,
         "account_id": d.account_id, "kind": kind_name(&d.kind), "original_id": d.original_id,
         "to": d.to, "cc": d.cc, "bcc": d.bcc, "subject": d.subject, "body": d.body,
         "history_label": d.history_label, "history_text": d.history_text, "draft_id": d.draft_id, "body_html": d.body_html,
@@ -97,6 +100,7 @@ fn from_json(v: &Value) -> Option<Waiting> {
         due: number("due"),
         undo: v.get("undo").and_then(Value::as_bool).unwrap_or(false),
         error: text("error"),
+        original_mid: text("original_mid"),
         draft: Draft {
             account_id: number("account_id"),
             kind: kind_of(&text("kind")),
@@ -142,12 +146,14 @@ pub(crate) fn add(store: &Store, draft: Draft, due: i64, undo: bool) -> Result<O
     }
     let mut list = all(store);
     let id = list.iter().map(|w| w.id).max().unwrap_or(0) + 1;
+    let original_mid = if draft.original_id != 0 { store.message_id_header(draft.original_id) } else { String::new() };
     list.push(Waiting {
         id,
         due,
         undo,
         error: String::new(),
         draft,
+        original_mid,
     });
     write(store, &list)?;
     let entry = entry(

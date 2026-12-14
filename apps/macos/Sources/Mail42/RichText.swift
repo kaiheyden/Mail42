@@ -190,6 +190,17 @@ final class RichTextController: ObservableObject {
         tv.window?.makeFirstResponder(tv)
     }
 
+    /// Eine Korrektur der Rechtschreibprüfung übernehmen: das erste Vorkommen ersetzen, Formatierung bleibt.
+    @discardableResult
+    func replaceFirst(_ from: String, with to: String) -> Bool {
+        guard let tv = textView, let storage = tv.textStorage else { return false }
+        let range = (storage.string as NSString).range(of: from)
+        guard range.location != NSNotFound, tv.shouldChangeText(in: range, replacementString: to) else { return false }
+        storage.replaceCharacters(in: range, with: to)
+        tv.didChangeText()
+        return true
+    }
+
     func removeFormat() {
         let base = textView?.textColor ?? .textColor
         apply { a in
@@ -407,6 +418,9 @@ struct FormatBar: View {
     /// Diktat über den orangen Funken (Kai, 13.12.2026).
     var sparkOn = false
     var onSpark: (() -> Void)?
+    /// Rechtschreibung und Zeichensetzung prüfen (Kai, 14.12.2026), links neben dem Funken.
+    var checking = false
+    var onCheck: (() -> Void)?
 
     var body: some View {
         let p = palette
@@ -469,6 +483,24 @@ struct FormatBar: View {
                 .transition(.opacity.combined(with: .move(edge: .leading)))
             }
             Spacer(minLength: 0)
+            if let onCheck {
+                Button(action: onCheck) {
+                    Group {
+                        if checking {
+                            ProgressView().controlSize(.small).scaleEffect(0.7)
+                        } else {
+                            Image(systemName: "text.badge.checkmark").font(.system(size: 13))
+                                .foregroundColor(p.textSecondary)
+                        }
+                    }
+                    .frame(width: 30, height: 26)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(checking)
+                .help("Rechtschreibung und Zeichensetzung prüfen")
+                .accessibilityLabel("Rechtschreibung prüfen")
+            }
             if let onSpark {
                 Button(action: onSpark) {
                     SparkMark(moving: false, working: sparkOn).frame(width: 18, height: 18)

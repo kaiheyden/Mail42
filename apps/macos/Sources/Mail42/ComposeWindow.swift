@@ -25,9 +25,36 @@ final class ComposeModel: ObservableObject {
     @Published var saveLabel = "Entwurf sichern"
     @Published var suggestions: [String] = []
     @Published var suggestFor: String?
+    /// Rechtschreibprüfung (Kai, 14.12.2026): läuft gerade, und das Ergebnis für das Blatt.
+    @Published var checking = false
+    @Published var checkResult: TextCheck?
+    @Published var checkShown = false
     private var initial = ""
     var done = false
     weak var window: NSWindow?
+
+    /// Eigenen Text prüfen lassen; das Zitat darunter lässt der Kern weg.
+    func checkText() {
+        guard !checking else { return }
+        checking = true
+        let text = body
+        Task { @MainActor in
+            defer { checking = false }
+            do {
+                let result = try await AppCore.run { try $0.checkText(text: text) }
+                checkResult = result
+                checkShown = true
+            } catch {
+                self.error = "Prüfen ging nicht: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// Eine Korrektur übernehmen und aus der Liste nehmen.
+    func applyFix(_ fix: TextFix) {
+        rich.replaceFirst(fix.from, with: fix.to)
+        checkResult?.fixes.removeAll { $0 == fix }
+    }
 
     init(draft: Draft, accounts: [Account]) {
         self.draft = draft
@@ -414,9 +441,12 @@ struct ComposeView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             Rectangle().fill(p.separator).frame(height: 1)
-            FormatBar(controller: model.rich, palette: p, sparkOn: model.listening) {
+            FormatBar(controller: model.rich, palette: p, sparkOn: model.listening, onSpark: {
                 withAnimation(Motion.soft) { model.listening.toggle() }
-            }
+            }, checking: model.checking, onCheck: { model.checkText() })
+        }
+        .sheet(isPresented: $model.checkShown) {
+            TextCheckSheet(model: model, palette: p)
         }
         .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(p.background)
@@ -794,5 +824,63 @@ private struct ComposeMoreMenu: View {
         if let text = await AppCore.quiet("Textbaustein", { try $0.snippetText(id: id, to: to) }) {
             model.insertSnippet(text)
         }
+    }
+}
+
+
+/// Ergebnis der Rechtschreibprüfung (Kai, 14.12.2026): alt rot durchgestrichen, neu grün, Grund klein.
+private struct TextCheckSheet: View {
+    @ObservedObject var model: ComposeModel
+    let palette: Palette
+
+    var body: some View {
+        let p = palette
+        let fixes = model.checkResult?.fixes ?? []
+        VStack(alignment: .leading, spacing: 12) {
+            Text(fixes.isEmpty ? "Alles in Ordnung" : "Rechtschreibung").font(Fonts.ui(16, .semibold))
+                .foregroundColor(p.textPrimary)
+            if fixes.isEmpty {
+                Text("Keine Fehler gefunden.").font(Fonts.ui(13)).foregroundColor(p.textSecondary)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(fixes.enumerated()), id: \.offset) { _, f in
+                            HStack(alignment: .center, spacing: 12) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(f.from).font(Fonts.ui(13.5)).strikethrough(true, color: Color(hex: "#D93025"))
+                                        .foregroundColor(Color(hex: "#D93025"))
+                                    Text(f.to).font(Fonts.ui(13.5, .medium)).foregroundColor(Color(hex: "#188038"))
+                                    if !f.why.isEmpty {
+                                        Text(f.why).font(Fonts.ui(11.5)).foregroundColor(p.textTertiary)
+                                    }
+                                }
+                                .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 8)
+                                Button("Übernehmen") { withAnimation(Motion.soft) { model.applyFix(f) } }
+                            }
+                            .padding(.vertical, 9)
+                            Rectangle().fill(p.separator).frame(height: 1)
+                        }
+                    }
+                }
+                .frame(maxHeight: 360)
+            }
+            if let note = model.checkResult?.note, !note.isEmpty {
+                Text(note).font(Fonts.ui(11.5)).foregroundColor(p.textTertiary).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Spacer()
+                if fixes.count > 1 {
+                    Button("Alle übernehmen") {
+                        for f in fixes { model.applyFix(f) }
+                        model.checkShown = false
+                    }
+                }
+                Button("Fertig") { model.checkShown = false }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 460)
+        .background(p.background)
     }
 }

@@ -463,7 +463,7 @@ struct MailListView: View {
                             // Angeheftete „Zeigen“-Filter stehen als feste Reiter da (Kai, 13.12.2026).
                             ForEach(model.pinnedShows, id: \.self) { id in
                                 let title = MailListModel.showTitles.first { $0.id == id }?.title ?? id
-                                tab(title, active: model.show == id, p) { model.setShow(model.show == id ? "" : id) }
+                                tab(id == "pinned" ? "📌 " + title : title, active: model.show == id, p) { model.setShow(model.show == id ? "" : id) }
                                     .contextMenu {
                                         Button("Reiter lösen") {
                                             model.togglePinShow(id)
@@ -498,16 +498,27 @@ struct MailListView: View {
                         DispatchQueue.main.async { withAnimation(Motion.soft) { proxy.scrollTo("active-show", anchor: .trailing) } }
                     }
                     }
-                    Button {
-                        model.chipEditorIds = []
-                        model.chipEditor = true
+                    // Kai, 14.12.2026: „+“ bietet „Angeheftet“ als eigenen Reiter an (wie Android), dazu die Reiter-Einstellung.
+                    Menu {
+                        Button("📌 Angeheftete Mails zeigen") { model.setShow(model.show == "pinned" ? "" : "pinned") }
+                        Button(model.pinnedApart ? "✓ „Angeheftet“ als festen Reiter" : "„Angeheftet“ als festen Reiter") {
+                            let on = !model.pinnedApart
+                            model.togglePinShow("pinned")
+                            if !on && model.show == "pinned" { model.setShow("") }
+                            AppModel.shared.showMessage(on ? "Angeheftete Mails stehen jetzt nur unter „Angeheftet“" : "Angeheftete Mails stehen wieder in „Alle“")
+                        }
+                        Divider()
+                        Button("Reiter bearbeiten …") {
+                            model.chipEditorIds = []
+                            model.chipEditor = true
+                        }
                     } label: {
                         Image(systemName: "plus").font(.system(size: 12, weight: .regular)).foregroundColor(p.textTertiary)
                             .frame(width: 28, height: 30)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .help("Reiter bestimmen: zeigen, ausblenden, verschieben, eigene anlegen")
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .help("Angeheftet zeigen, Reiter bestimmen")
                 }
                 Rectangle().fill(p.separator).frame(height: 1)
             }

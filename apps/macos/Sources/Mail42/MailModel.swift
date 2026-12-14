@@ -84,7 +84,11 @@ final class MailListModel: ObservableObject {
 
     static let showTitles: [(id: String, title: String)] = [
         ("", "Alle"), ("unread", "Ungelesen"), ("flagged", "Markiert"), ("attach", "Mit Anhang"), ("tome", "An mich"),
+        ("pinned", "Angeheftet"),
     ]
+
+    /// Kai, 14.12.2026: Ist der Reiter „Angeheftet“ fest eingeblendet, stehen angeheftete Mails nur dort.
+    var pinnedApart: Bool { pinnedShows.contains("pinned") }
 
     func setShow(_ value: String) {
         show = value
@@ -557,7 +561,9 @@ final class MailListModel: ObservableObject {
         case "flagged": list = list.filter { $0.row.flagged || $0.row.pinned }
         case "attach": list = list.filter(\.row.hasAttachments)
         case "tome": list = list.filter(\.row.toMe)
-        default: break
+        case "pinned": list = list.filter(\.row.pinned)
+        default:
+            if pinnedApart && !everywhereActive { list = list.filter { !$0.row.pinned } }
         }
         var section: (MailRow) -> String = { $0.row.section }
         // Nur „Fokus“ teilt in „Wichtig“, Datum und „Newsletter und Werbung“. „Alle“, „Ungelesen“ und
@@ -705,6 +711,7 @@ final class MailListModel: ObservableObject {
         withAnimation(Motion.soft) {
             if pinnedShows.contains(id) { pinnedShows.removeAll { $0 == id } } else { pinnedShows.append(id) }
         }
+        if id == "pinned" { showItems() }
         let value = pinnedShows.joined(separator: ",")
         Task { await AppCore.quiet("Reiter") { try $0.setUiState(key: "tab_pins", value: value) } }
     }

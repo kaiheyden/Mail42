@@ -1885,8 +1885,24 @@ impl MailEngine {
         let now = Local::now().timestamp();
         let due = crate::outbox::due(&self.store(), now);
         let mut report = OutboxReport::default();
-        for waiting in due {
+        for mut waiting in due {
             let who = waiting.draft.to.clone();
+            // Hat die Ursprungsmail inzwischen eine neue Nummer (Abgleich, verschoben), über ihre Message-ID suchen.
+            if waiting.draft.original_id != 0 && !waiting.original_mid.is_empty() {
+                let s = self.store();
+                if s.message(waiting.draft.original_id).is_err() {
+                    if let Ok(Some(found)) = s.find_moved(waiting.draft.account_id, -1, &waiting.original_mid) {
+                        waiting.draft.original_id = found;
+                    } else if let Ok(accounts) = s.accounts() {
+                        for a in accounts {
+                            if let Ok(Some(found)) = s.find_moved(a.id, -1, &waiting.original_mid) {
+                                waiting.draft.original_id = found;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
             match self.send(waiting.draft) {
                 Ok(outcome) => {
                     let _ = crate::outbox::done(&self.store(), waiting.id);
@@ -7000,6 +7016,65 @@ pub(crate) mod tests {
             MailEngine::open(dir.path().to_string_lossy().into_owned()).unwrap(),
             dir,
         )
+    }
+
+    /// Kai 14.12.2026: Weiterleiten einer gerade angekommenen Mail scheiterte mit „Nicht gefunden: Nachricht …“.
+    /// Die Lese-Leitung muss neue Mails sofort sehen, auch nachdem Liste, Startseite und Seitenleiste gelesen haben.
+    #[test]
+    fn reader_sees_a_mail_that_just_arrived() {
+        let (e, _d) = engine();
+        let acc = e.add_demo_account().unwrap();
+        let first = e.messages("all-inboxes".into(), None).unwrap();
+        let _ = e.messages_first("all-inboxes".into(), None, 5).unwrap();
+        let _ = e.home(false).unwrap();
+        let _ = e.sidebar().unwrap();
+        let _ = e.loaded(first[0].id).unwrap();
+        let id = {
+            let s = e.store();
+            let inbox = s.folders(acc).unwrap().into_iter().find(|f| f.role == FolderRole::Inbox).unwrap();
+            let raw = b"From: Neu <neu@example.com>\r\nTo: me@example.com\r\nSubject: Frisch\r\nMessage-ID: <frisch@example.com>\r\nDate: Mon, 14 Dec 2026 20:04:00 +0100\r\n\r\nHallo".to_vec();
+            let parsed = mime::summarize(&raw, chrono::Utc::now().timestamp());
+            s.insert_message(acc, inbox.id, &crate::store::NewMessage {
+                uid: s.next_local_uid(inbox.id).unwrap(), parsed: &parsed, seen: false, flagged: false,
+                answered: false, keywords: &[], raw: Some(&raw),
+            }).unwrap()
+        };
+        let (row, _, _) = e.loaded(id).expect("die Lese-Leitung kennt die neue Mail nicht");
+        assert_eq!(row.subject, "Frisch");
+        assert!(e.messages("all-inboxes".into(), None).unwrap().iter().any(|m| m.id == id));
+    }
+
+    /// Kai 14.12.2026: Bekommt die weitergeleitete Mail vor dem Senden eine neue Nummer (Abgleich),
+    /// findet der Postausgang sie über die Message-ID wieder, statt „Nicht gefunden“ zu melden.
+    #[test]
+    fn outbox_finds_the_forwarded_mail_after_it_got_a_new_number() {
+        let (e, _d) = engine();
+        let acc = e.add_demo_account().unwrap();
+        let rows = e.messages("all-inboxes".into(), None).unwrap();
+        let orig = rows.iter().find(|r| r.has_attachments).unwrap_or(&rows[0]).id;
+        let mut d = e.forward_draft(orig).unwrap();
+        d.to = "x@example.com".into();
+        if d.attachments.is_empty() {
+            d.attachments.push(DraftAttachment { name: "a".into(), path: String::new(), original_index: 0, size_label: String::new() });
+        }
+        e.set_undo_send_seconds(0).unwrap();
+        e.send_with_undo(d).unwrap();
+        // Abgleich: die Mail verschwindet und kommt mit neuer Nummer zurück.
+        let new_id = {
+            let s = e.store();
+            let raw = s.raw(orig).unwrap().unwrap();
+            let folder = s.folders(acc).unwrap().into_iter().find(|f| f.role == FolderRole::Inbox).unwrap();
+            s.delete_messages(&[orig]).unwrap();
+            let parsed = mime::summarize(&raw, chrono::Utc::now().timestamp());
+            s.insert_message(acc, folder.id, &crate::store::NewMessage {
+                uid: s.next_local_uid(folder.id).unwrap(), parsed: &parsed, seen: true, flagged: false,
+                answered: false, keywords: &[], raw: Some(&raw),
+            }).unwrap()
+        };
+        assert_ne!(new_id, orig);
+        let report = e.send_due();
+        assert!(report.failed.is_empty(), "{:?}", report.failed);
+        assert_eq!(report.sent.len(), 1);
     }
 
     #[test]

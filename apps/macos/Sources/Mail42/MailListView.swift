@@ -472,6 +472,8 @@ struct MailListView: View {
             }
         }
         .padding(EdgeInsets(top: 16, leading: 16, bottom: 10, trailing: 10))
+        // Kai, 14.12.2026: nach Löschen/Verschieben sprang der Kopf hart zurück; jetzt blendet er weich über.
+        .animation(animationsEnabled ? .easeInOut(duration: 0.3) : nil, value: model.isMarking)
     }
 
     /// Suche eingrenzen: Mit Anhang, Zeitraum, Absender, Konto. Nur in der Trefferliste sichtbar.

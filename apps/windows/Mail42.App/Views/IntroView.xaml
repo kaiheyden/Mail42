@@ -219,7 +219,7 @@
                             <Border x:Name="ModePanicBox" Width="300" Padding="14,12,14,12" BorderThickness="0.8" CornerRadius="14">
                                 <StackPanel Spacing="5">
                                     <TextBlock HorizontalAlignment="Center" CharacterSpacing="180" FontSize="11" FontWeight="Medium" Foreground="#E6FFFFFF" Text="PANIKMODUS" />
-                                    <TextBlock HorizontalAlignment="Center" FontSize="11" Foreground="#9AA8D0" Text="Mit Spiel, Effekten und Witz" TextAlignment="Center" TextWrapping="Wrap" />
+                                    <TextBlock HorizontalAlignment="Center" FontSize="11" Foreground="#9AA8D0" Text="Mit Effekten und Handtuch" TextAlignment="Center" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
                         </Button>
@@ -228,7 +228,7 @@
                             <Border x:Name="ModePerformanceBox" Width="300" Padding="14,12,14,12" BorderThickness="0.8" CornerRadius="14">
                                 <StackPanel Spacing="5">
                                     <TextBlock HorizontalAlignment="Center" CharacterSpacing="180" FontSize="11" FontWeight="Medium" Foreground="#E6FFFFFF" Text="PERFORMANCE-MODUS" />
-                                    <TextBlock HorizontalAlignment="Center" FontSize="11" Foreground="#9AA8D0" Text="Schlicht und schnell, ohne Spielereien" TextAlignment="Center" TextWrapping="Wrap" />
+                                    <TextBlock HorizontalAlignment="Center" FontSize="11" Foreground="#9AA8D0" Text="Schlicht und schnell" TextAlignment="Center" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
                         </Button>

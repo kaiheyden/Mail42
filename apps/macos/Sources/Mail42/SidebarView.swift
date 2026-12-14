@@ -110,7 +110,10 @@ struct SidebarView: View {
                 Spacer(minLength: 0)
                 // Die 42 rechts in der Fußzeile (Kai, 12.12.2026); wer draufklickt, findet das kleine Spiel.
                 Button { app.openGame() } label: {
+                    // Kai, 14.12.2026: auf eine Höhe mit „+ Konto hinzufügen“ und Zahnrad. Der Punkt oben am Ring
+                    // ließ die 42 höher wirken, darum ein Stück nach unten.
                     OrbitLogo(state: .idle, palette: p)
+                        .offset(y: 2)
                         .frame(width: 24, height: 24)
                         .contentShape(Circle())
                 }

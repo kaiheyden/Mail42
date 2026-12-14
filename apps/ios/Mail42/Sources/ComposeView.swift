@@ -25,6 +25,9 @@ struct ComposeView: View {
     @State private var asking = false
     @State private var showHistory = false
     @State private var loaded = false
+    @State private var checking = false
+    @State private var check: TextCheck?
+    @State private var openFixes: [TextFix] = []
     @FocusState private var focused: Field?
 
     enum Field: Hashable { case to, cc, bcc, subject, body }
@@ -140,7 +143,7 @@ struct ComposeView: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
             Rectangle().fill(p.separator).frame(height: 0.5)
-            FormatBar(state: editor, onSpark: startDictation).background(p.page)
+            FormatBar(state: editor, onSpark: startDictation, onCheck: runCheck, checking: checking).background(p.page)
         }
         .background(p.page.ignoresSafeArea())
         .swipeBack(close)
@@ -148,6 +151,16 @@ struct ComposeView: View {
         .onChange(of: focused) { f in if let f { focus = f } }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case let .success(urls) = result { add(urls) }
+        }
+        .sheet(isPresented: Binding(get: { check != nil }, set: { if !$0 { check = nil } })) {
+            if let c = check {
+                CheckSheet(check: c, open: openFixes,
+                           take: { f in editor.replace(f.from, f.to); openFixes.removeAll { $0 == f } },
+                           takeAll: { for f in openFixes { editor.replace(f.from, f.to) }; openFixes = []; check = nil },
+                           close: { check = nil })
+                    .environment(\.palette, p)
+                    .presentationDetents([.medium, .large])
+            }
         }
         .confirmationDialog("Mail schließen?", isPresented: $asking, titleVisibility: .visible) {
             Button("Als Entwurf speichern") { app.saveDraft(draft); app.closeCompose() }
@@ -300,6 +313,22 @@ struct ComposeView: View {
         Task { laterOptions = (await AppCore.quiet("Später") { $0.sendLaterOptions() }) ?? [] }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             if d.to.isEmpty { focused = .to } else if d.subject.isEmpty { focused = .subject }
+        }
+    }
+
+    /// Rechtschreibung und Zeichensetzung prüfen (Kai 14.12.2026): nur der eigene Text, das Zitat bleibt außen vor.
+    private func runCheck() {
+        checking = true
+        let body = text
+        Task {
+            do {
+                let c = try await AppCore.run { try $0.checkText(text: body) }
+                openFixes = c.fixes
+                check = c
+            } catch {
+                app.show(error.text)
+            }
+            checking = false
         }
     }
 
@@ -462,5 +491,57 @@ struct FlowLayout: Layout {
             x += w + spacing
         }
         return rows
+    }
+}
+
+/// Ergebnis der Rechtschreibprüfung: jede Korrektur einzeln übernehmen oder alle auf einmal.
+private struct CheckSheet: View {
+    let check: TextCheck
+    let open: [TextFix]
+    let take: (TextFix) -> Void
+    let takeAll: () -> Void
+    let close: () -> Void
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                T(open.isEmpty ? "Alles in Ordnung" : "Rechtschreibung", size: 18, weight: .semibold)
+                Spacer()
+                if open.count > 1 {
+                    Button(action: takeAll) { T("Alle übernehmen", size: 15, color: p.link, weight: .medium) }
+                        .buttonStyle(FullTap()).padding(.trailing, 12)
+                }
+                Button(action: close) { T("Fertig", size: 15, color: p.text2) }.buttonStyle(FullTap())
+            }
+            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 10)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if open.isEmpty {
+                        T(check.fixes.isEmpty ? "Keine Fehler gefunden." : "Alle Korrekturen sind übernommen.", size: 14.5, color: p.text2)
+                            .padding(.vertical, 6)
+                    }
+                    ForEach(Array(open.enumerated()), id: \.offset) { _, f in
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(f.from).font(Fonts.ui(14.5)).foregroundColor(p.danger).strikethrough().lineLimit(2)
+                                T(f.to, size: 14.5, color: p.success, weight: .medium, lines: 2)
+                                if !f.why.isEmpty { T(f.why, size: 12, color: p.text3, lines: 1) }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Button { take(f) } label: {
+                                T("Übernehmen", size: 13.5, color: p.link).padding(.horizontal, 8).padding(.vertical, 8)
+                            }
+                            .buttonStyle(FullTap())
+                        }
+                        .padding(.vertical, 7)
+                        Rectangle().fill(p.separator).frame(height: 0.5)
+                    }
+                    if !check.note.isEmpty { T(check.note, size: 12, color: p.text3, lines: 4).padding(.top, 10) }
+                }
+                .padding(.horizontal, 18).padding(.bottom, 20)
+            }
+        }
+        .background(p.card.ignoresSafeArea())
     }
 }

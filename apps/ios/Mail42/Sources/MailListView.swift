@@ -602,7 +602,7 @@ struct MailListView: View {
                         // lange drücken löst sie wieder.
                         ForEach(model.filterPins.indices, id: \.self) { i in
                             let f = model.filterPins[i]
-                            tab(f.title, on: plain && model.filter == f, onLong: {
+                            tab(f == .pinned ? "📌 " + f.title : f.title, on: plain && model.filter == f, onLong: {
                                 model.setFilterPinned(f, false)
                                 model.show("„\(f.title)“ gelöst")
                             }) {
@@ -647,6 +647,16 @@ struct MailListView: View {
                             Button { withAnimation(Motion.spec) { model.chip = model.chip == c.id ? nil : c.id } } label: {
                                 if model.chip == c.id { Label(c.name, systemImage: "checkmark") } else { Text(c.name) }
                             }
+                        }
+                    }
+                    // Kai 14.12.2026: angeheftete Mails als eigener Reiter; mit der Nadel fest eingeblendet stehen sie nur dort.
+                    Section {
+                        Button { withAnimation(Motion.spec) { model.chip = nil; model.filter = .pinned } } label: {
+                            Label(model.chip == nil && model.filter == .pinned ? "Angeheftet ✓" : "Angeheftet", systemImage: "pin.fill")
+                        }
+                        Button { withAnimation(Motion.spec) { model.setFilterPinned(.pinned, !model.pinnedApart) } } label: {
+                            Label(model.pinnedApart ? "„Angeheftet“ als Reiter lösen" : "„Angeheftet“ als Reiter anheften",
+                                  systemImage: model.pinnedApart ? "pin.slash" : "pin")
                         }
                     }
                     Section("Als Reiter fixieren") {

@@ -79,9 +79,9 @@ struct Toast: Identifiable {
 
 /// Filter über der Liste (wie Android): „Alle“ zeigt wirklich alles, „Fokus“ ohne Newsletter, „Sonstige“ nur diese.
 enum ListFilter {
-    case everything, focus, other, toMe, unread, flagged, attachments
+    case everything, focus, other, toMe, unread, flagged, attachments, pinned
     /// Filter aus dem Sortierknopf (Kai 12.12.2026): erscheinen als eigener Reiter mit ×.
-    var extra: Bool { [.toMe, .unread, .flagged, .attachments].contains(self) }
+    var extra: Bool { [.toMe, .unread, .flagged, .attachments, .pinned].contains(self) }
     /// Name in UiState „tab_pins“ (wie Android: f:UNREAD, f:FLAGGED, …).
     var pinKey: String {
         switch self {
@@ -89,16 +89,18 @@ enum ListFilter {
         case .flagged: return "f:FLAGGED"
         case .attachments: return "f:ATTACHMENTS"
         case .toMe: return "f:TO_ME"
+        case .pinned: return "f:PINNED"
         default: return ""
         }
     }
-    static let pinnable: [ListFilter] = [.unread, .flagged, .attachments, .toMe]
+    static let pinnable: [ListFilter] = [.unread, .flagged, .attachments, .toMe, .pinned]
     var title: String {
         switch self {
         case .unread: return "Ungelesen"
         case .flagged: return "Markiert"
         case .attachments: return "Mit Anhang"
         case .toMe: return "An mich"
+        case .pinned: return "Angeheftet"
         default: return "Fokus"
         }
     }
@@ -155,7 +157,7 @@ final class AppModel: ObservableObject {
         }
     }
     /// Kai 14.12.2026: Filter aus „Zeigen“ lassen sich als Reiter anheften (UiState „tab_pins“, wie Android).
-    @Published private(set) var filterPins: [ListFilter] = []
+    @Published private(set) var filterPins: [ListFilter] = [] { didSet { rowsCache = nil } }
     private var otherPins: [String] = []
 
     func setFilterPinned(_ f: ListFilter, _ on: Bool) {
@@ -255,7 +257,9 @@ final class AppModel: ObservableObject {
     }
 
     /// Zahl im Reiter „Fokus (N)“.
-    var focusCount: Int { allRows.filter { !($0.bulk && !$0.pinned) && !hidden.contains($0.id) }.count }
+    var focusCount: Int { allRows.filter { !($0.bulk && !$0.pinned) && !hidden.contains($0.id) && !(pinnedApart && $0.pinned) }.count }
+    /// Reiter „Angeheftet“ fest eingeblendet (Kai 14.12.2026): angeheftete Mails stehen dann nur dort.
+    var pinnedApart: Bool { filterPins.contains(.pinned) }
 
     /// Die sichtbaren Zeilen (Filter, Chip, ausgeblendete, Angeheftete oben).
     /// Einmal berechnet und gemerkt, bis sich Ordner, Filter oder ausgeblendete Zeilen ändern. Vorher lief
@@ -278,12 +282,14 @@ final class AppModel: ObservableObject {
         let everywhere = searchEverywhere && !search.trimmingCharacters(in: .whitespaces).isEmpty
         var f: ListFilter = (chosen != nil || everywhere) ? .everything : (other == 0 && filter == .other ? .focus : filter)
         if f == .toMe && !hasMine { f = .focus }
+        let apart = pinnedApart && !everywhere
         let list = allRows.filter { r in
             if hidden.contains(r.id) { return false }
             if let chosen, !r.chips.contains(chosen) { return false }
             switch f {
-            case .everything: return true
-            case .focus: return other == 0 || !r.bulk || r.pinned
+            case .everything: return !(apart && r.pinned)
+            case .focus: return (other == 0 || !r.bulk || r.pinned) && !(apart && r.pinned)
+            case .pinned: return r.pinned
             case .other: return r.bulk && !r.pinned
             case .toMe: return r.toMe
             case .unread: return r.unread

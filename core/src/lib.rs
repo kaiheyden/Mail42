@@ -62,6 +62,7 @@ mod signature;
 mod snippets;
 mod store;
 mod team;
+mod textcheck;
 mod theme;
 mod threads;
 mod unsubscribe;

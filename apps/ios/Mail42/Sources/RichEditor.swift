@@ -30,6 +30,8 @@ final class RichEditorState: ObservableObject {
     func saveSelection() { js("m42save()") }
     func link(_ url: String) { js("m42link(\(Self.quote(url)))") }
     func prepend(_ html: String) { js("m42prepend(\(Self.quote(html)))") }
+    /// Kai 14.12.2026: eine Korrektur aus der Rechtschreibprüfung übernehmen (erste Stelle im Text).
+    func replace(_ from: String, _ to: String) { js("m42replace(\(Self.quote(from)), \(Self.quote(to)))") }
 }
 
 /// Reiner Text als HTML für den Editor (Zeilenumbrüche bleiben).
@@ -107,6 +109,9 @@ struct RichEditor: UIViewRepresentable {
           if(s.rangeCount){var r=s.getRangeAt(0);r.insertNode(a);r.setStartAfter(a);s.removeAllRanges();s.addRange(r);}else e.appendChild(a);}
          else document.execCommand('createLink',false,u);send();}
         function m42prepend(h){e.insertAdjacentHTML('afterbegin',h);send();}
+        function m42replace(f,t){var w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT,null),n;
+         while((n=w.nextNode())){var d=n.data.replace(/\u00a0/g,' '),i=d.indexOf(f);if(i>=0){n.data=n.data.substring(0,i)+t+n.data.substring(i+f.length);send();return true;}}
+         return false;}
         </script></body></html>
         """
     }
@@ -201,6 +206,9 @@ struct FormatBar: View {
     @ObservedObject var state: RichEditorState
     /// Orangener Funke: Big Thought hört zu (Diktat).
     var onSpark: (() -> Void)? = nil
+    /// Rechtschreibung und Zeichensetzung prüfen (Kai 14.12.2026), links neben dem Funken.
+    var onCheck: (() -> Void)? = nil
+    var checking = false
     @Environment(\.palette) private var p
     @State private var url = "https://"
 
@@ -270,6 +278,18 @@ struct FormatBar: View {
                 .buttonStyle(FullTap())
                 .accessibilityLabel("Link einfügen")
                 Spacer(minLength: 4)
+                if let onCheck {
+                    Button(action: onCheck) {
+                        Group {
+                            if checking { ProgressView().scaleEffect(0.8) }
+                            else { Image(systemName: "textformat.abc.dottedunderline").font(.system(size: 18, weight: .medium)).foregroundColor(p.text) }
+                        }
+                        .frame(width: 40, height: 34).contentShape(Rectangle())
+                    }
+                    .buttonStyle(FullTap())
+                    .disabled(checking)
+                    .accessibilityLabel("Rechtschreibung prüfen")
+                }
                 if let onSpark {
                     Button(action: onSpark) {
                         Image(systemName: "sparkle").font(.system(size: 19, weight: .medium)).foregroundColor(Color(hex: "#FF7A1A"))

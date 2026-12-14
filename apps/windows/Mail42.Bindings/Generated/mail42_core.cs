@@ -1249,6 +1249,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1434,6 +1436,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_chat_view(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_check_text(IntPtr @ptr,RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2681,6 +2687,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_check_text(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_check_update(
     );
 
@@ -3796,6 +3806,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_chat_view();
             if (checksum != 29214) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_chat_view` checksum `29214`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_check_text();
+            if (checksum != 37441) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_check_text` checksum `37441`, library returned `{checksum}`");
             }
         }
         {
@@ -5542,6 +5558,12 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     ChatView? ChatView(long @messageId);
     /// <summary>
+    /// Rechtschreibung und Zeichensetzung prüfen (Kai 14.12.2026). Ohne KI feste Regeln, mit KI das ganze
+    /// Lektorat. Nur der eigene Text, das Zitat darunter bleibt außen vor.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    TextCheck CheckText(string @text);
+    /// <summary>
     /// Fragt den eigenen Server, ob eine andere Version freigegeben ist. `current_version` ist die laufende.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -7160,6 +7182,19 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterOptionalTypeChatView.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_chat_view(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Rechtschreibung und Zeichensetzung prüfen (Kai 14.12.2026). Ohne KI feste Regeln, mit KI das ganze
+    /// Lektorat. Nur der eigene Text, das Zitat darunter bleibt außen vor.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public TextCheck CheckText(string @text) {
+        return CallWithPointer(thisPtr => FfiConverterTypeTextCheck.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_check_text(thisPtr, FfiConverterString.INSTANCE.Lower(@text), ref _status)
 )));
     }
     
@@ -16153,6 +16188,92 @@ class FfiConverterTypeSyncReport: FfiConverterRustBuffer<SyncReport> {
 
 
 /// <summary>
+/// Ergebnis der Prüfung.
+/// </summary>
+/// <param name="note">
+/// Kurzer Hinweis, z. B. „Ohne KI: nur einfache Regeln geprüft.“
+/// </param>
+/// <param name="ai">
+/// Ob eine KI mitgeprüft hat.
+/// </param>
+public record TextCheck (
+    List<TextFix> @fixes, 
+    /// <summary>
+    /// Kurzer Hinweis, z. B. „Ohne KI: nur einfache Regeln geprüft.“
+    /// </summary>
+    string @note, 
+    /// <summary>
+    /// Ob eine KI mitgeprüft hat.
+    /// </summary>
+    bool @ai
+) {
+}
+
+class FfiConverterTypeTextCheck: FfiConverterRustBuffer<TextCheck> {
+    public static FfiConverterTypeTextCheck INSTANCE = new FfiConverterTypeTextCheck();
+
+    public override TextCheck Read(BigEndianStream stream) {
+        return new TextCheck(
+            @fixes: FfiConverterSequenceTypeTextFix.INSTANCE.Read(stream),
+            @note: FfiConverterString.INSTANCE.Read(stream),
+            @ai: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(TextCheck value) {
+        return 0
+            + FfiConverterSequenceTypeTextFix.INSTANCE.AllocationSize(value.@fixes)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@note)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@ai);
+    }
+
+    public override void Write(TextCheck value, BigEndianStream stream) {
+            FfiConverterSequenceTypeTextFix.INSTANCE.Write(value.@fixes, stream);
+            FfiConverterString.INSTANCE.Write(value.@note, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@ai, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Eine Korrektur: `from` steht genau so im Text, `to` ersetzt es.
+/// </summary>
+public record TextFix (
+    string @from, 
+    string @to, 
+    string @why
+) {
+}
+
+class FfiConverterTypeTextFix: FfiConverterRustBuffer<TextFix> {
+    public static FfiConverterTypeTextFix INSTANCE = new FfiConverterTypeTextFix();
+
+    public override TextFix Read(BigEndianStream stream) {
+        return new TextFix(
+            @from: FfiConverterString.INSTANCE.Read(stream),
+            @to: FfiConverterString.INSTANCE.Read(stream),
+            @why: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(TextFix value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@from)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@to)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@why);
+    }
+
+    public override void Write(TextFix value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@from, stream);
+            FfiConverterString.INSTANCE.Write(value.@to, stream);
+            FfiConverterString.INSTANCE.Write(value.@why, stream);
+    }
+}
+
+
+
+/// <summary>
 /// Ein Textbaustein für häufige Antworten. Platzhalter im Text: `{vorname}`, `{name}`, `{datum}`.
 /// </summary>
 /// <param name="id">
@@ -20328,6 +20449,48 @@ class FfiConverterSequenceTypeSidebarSection: FfiConverterRustBuffer<List<Sideba
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeSidebarSection.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeTextFix: FfiConverterRustBuffer<List<TextFix>> {
+    public static FfiConverterSequenceTypeTextFix INSTANCE = new FfiConverterSequenceTypeTextFix();
+
+    public override List<TextFix> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<TextFix>(length);
+        var readFn = FfiConverterTypeTextFix.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<TextFix> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeTextFix.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<TextFix> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeTextFix.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }

@@ -1,4 +1,4 @@
-// Kern-Stand: Android-Zweig bis 6fc277c + Tempo-Basis edc8c3c + 7a702fb (Startseite schneller).
+// Kern-Stand: Android-Zweig bis d72e96f (Tempo, Rechtschreibprüfung check_text).
 import Foundation
 import UIKit
 

@@ -21,13 +21,22 @@ struct MailListView: View {
         ZStack(alignment: .topLeading) {
             Color.black.ignoresSafeArea()
             VStack(spacing: 0) {
-                if model.selecting { selectionBar } else { listBar }
+                // Kai 14.12.2026: nach Löschen/Verschieben kein Zucken. Kopf blendet weich über,
+                // Ecken und Farbe unter der Liste wandern mit (wie Android 18169f4).
+                ZStack(alignment: .top) {
+                    if model.selecting {
+                        selectionBar.transition(.opacity)
+                    } else {
+                        listBar.transition(.opacity)
+                    }
+                }
                 list
                     .background(p.list)
                     .clipShape(UnevenRoundedCorners(radius: model.selecting ? 0 : p.tileRadius))
                     .background(model.selecting ? p.list : Color.black)
                     .ignoresSafeArea(edges: .bottom)
             }
+            .animation(animationsEnabled ? .easeInOut(duration: 0.3) : nil, value: model.selecting)
             if !model.selecting {
                 // Kai 13.12.2026: „Neue Mail“ nur als runder Stift-Knopf.
                 Button { model.newMail() } label: {
@@ -62,7 +71,7 @@ struct MailListView: View {
                 MoveSheet(ids: ids) { key in
                     moving = nil
                     // Briefe fliegen in den Ordner, sobald das Blatt zu ist (nur im Panik-Modus).
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { suck(into: 1) { model.move(ids, to: key) } }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { suck(into: 1, ids: ids) { model.move(ids, to: key) } }
                 }
                 .environment(\.palette, p)
             }
@@ -177,14 +186,14 @@ struct MailListView: View {
         let anyFlagged = rows.contains(where: \.flagged)
         return HStack(spacing: 0) {
             actionButton(sucking == 0 ? "archivebox.fill" : "archivebox", "Archiv", slot: 0) {
-                suck(into: 0) { model.archive(ids) }
+                suck(into: 0, ids: ids) { model.archive(ids) }
             }
             actionButton(sucking == 1 ? "folder.fill" : "folder", "Verschieben", slot: 1) { moving = ids }
             actionButton(anyUnread ? "envelope.open" : "envelope", anyUnread ? "Gelesen" : "Ungelesen", slot: 2) {
                 model.setRead(ids, anyUnread)
             }
             actionButton(sucking == 3 ? "trash.fill" : "trash", "Löschen", slot: 3, color: Color(hex: "#FF5A52")) {
-                suck(into: 3) { model.deleteWithDust(ids) }
+                suck(into: 3, ids: ids, then: { model.delete(ids) }, plain: { model.deleteWithDust(ids) })
             }
             Menu {
                 Button { model.setPinned(ids, !allPinned) } label: {
@@ -233,21 +242,27 @@ struct MailListView: View {
 
     /// Animation (nur im Panik-Modus, Kai 13.12.2026): beim Löschen werden die Mails zerknüllt und wandern in
     /// den Papierkorb, beim Einsortieren fliegen kleine Briefe in den Ordner. Der Knopf geht kurz auf.
-    private func suck(into slot: Int, then run: @escaping () -> Void) {
-        guard playful && animationsEnabled else { run(); return }
-        ghosts = min(model.selection.count, 5)
+    private func suck(into slot: Int, ids: [Int64], then run: @escaping () -> Void, plain: (() -> Void)? = nil) {
+        guard playful && animationsEnabled else { (plain ?? run)(); return }
+        ghosts = min(max(ids.count, 1), 5)
         sucking = slot
         crumple = false
         ghostsGone = false
+        // Die echten Zeilen gehen sofort weg (sie sind jetzt die fliegenden Mails), so springt am Ende nichts mehr.
+        model.hideNow(ids)
         let crush = slot == 3
         withAnimation(.easeInOut(duration: crush ? 0.35 : 0.2)) { crumple = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + (crush ? 0.38 : 0.22)) {
             withAnimation(.easeIn(duration: 0.55)) { ghostsGone = true }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + (crush ? 0.98 : 0.82)) {
-            ghosts = 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + (crush ? 0.95 : 0.79)) {
+            // Sauberer Abschluss: Knopf federt ohne Überschwingen zurück, Geister erst danach entfernt.
             run()
-            withAnimation(Motion.spec) { sucking = nil }
+            withAnimation(.easeOut(duration: 0.25)) { sucking = nil }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                var t = Transaction(); t.disablesAnimations = true
+                withTransaction(t) { ghosts = 0; ghostsGone = false; crumple = false }
+            }
         }
     }
 
@@ -654,6 +669,7 @@ struct MailListView: View {
 /// Nur die oberen Ecken rund (die Liste unter dem schwarzen Streifen).
 struct UnevenRoundedCorners: Shape {
     var radius: CGFloat
+    var animatableData: CGFloat { get { radius } set { radius = newValue } }
     func path(in rect: CGRect) -> Path {
         Path(UIBezierPath(roundedRect: rect, byRoundingCorners: [.topLeft, .topRight],
                           cornerRadii: CGSize(width: radius, height: radius)).cgPath)
@@ -1146,6 +1162,7 @@ private struct AccountSheet: View {
 
 struct UnevenBottomCorners: Shape {
     var radius: CGFloat
+    var animatableData: CGFloat { get { radius } set { radius = newValue } }
     func path(in rect: CGRect) -> Path {
         Path(UIBezierPath(roundedRect: rect, byRoundingCorners: [.bottomLeft, .bottomRight],
                           cornerRadii: CGSize(width: radius, height: radius)).cgPath)

@@ -765,7 +765,10 @@ final class AppModel: ObservableObject {
     private func loadSuggestions() async {
         let on = AppCore.engine.uiState(key: "bt_suggestions") != "0"
         suggestionsOn = on
-        if let s = await AppCore.quiet("Vorschläge", { try $0.bigThoughtSuggestions(limit: 3) }) { suggestions = s }
+        // Kai 14.12.2026: Termine nur in den Kacheln, keine Termin-Karte über dem Startbildschirm.
+        if let s = await AppCore.quiet("Vorschläge", { try $0.bigThoughtSuggestions(limit: 3) }) {
+            suggestions = s.filter { $0.kind != "termin" }
+        }
     }
 
     func dismissSuggestion(_ key: String) {
@@ -1036,6 +1039,12 @@ final class AppModel: ObservableObject {
     func delete(_ ids: [Int64]) { remove(ids) { try $0.deleteMessages(messageIds: ids) } }
     func archive(_ ids: [Int64]) { remove(ids) { try $0.archiveMessages(messageIds: ids) } }
     func move(_ ids: [Int64], to key: String) { remove(ids) { try $0.moveMessages(messageIds: ids, folderKey: key) } }
+
+    /// Für die Knüll-/Brief-Animation (Kai 14.12.2026): die Zeilen verschwinden sofort, wenn die Mails
+    /// losfliegen, statt erst nach der Animation zu zucken. Schlägt die Aktion fehl, kommen sie zurück.
+    func hideNow(_ ids: [Int64]) {
+        withAnimation(.easeInOut(duration: animationsEnabled ? 0.3 : 0)) { hidden.formUnion(ids) }
+    }
 
     /// Löschen mit Pixelstaub (Panik-Modus): die Zeile zerfällt erst, dann ist die Mail weg.
     func deleteWithDust(_ ids: [Int64]) {

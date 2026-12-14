@@ -88,7 +88,8 @@ struct ReaderView: View {
                 if model.mode == .message, let d = model.detail, model.chat != nil || model.tidy != nil || !d.cleanDocument.isEmpty {
                     let alt = model.chat != nil ? "Als Chat" : model.tidy != nil ? "Aufbereitet" : "Aufgeräumt"
                     ToolButton(icon: model.original ? "text.bubble" : "doc.plaintext", label: model.original ? alt : "Original", showLabel: labels,
-                               tip: model.original ? "Wieder \(alt.lowercased()) anzeigen" : "Die Mail so zeigen, wie sie geschickt wurde", palette: p) {
+                               tip: model.original ? "Wieder \(alt.lowercased()) anzeigen" : "Die Mail so zeigen, wie sie geschickt wurde", palette: p,
+                               iconColor: model.original ? nil : Color(hex: "#E86F00")) {
                         withAnimation(.easeOut(duration: 0.15)) { model.original.toggle() }
                     }
                 }
@@ -214,8 +215,17 @@ struct ReaderView: View {
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "sparkles").font(.system(size: 11)).foregroundColor(p.brand)
-                            Text(model.tidy == nil ? "Wird aufbereitet …" : model.original ? "Original · Aufbereitet zeigen" : "Aufbereitet · Original zeigen")
-                                .font(Fonts.ui(12)).foregroundColor(p.textTertiary)
+                            if model.tidy == nil {
+                                Text("Wird aufbereitet …").font(Fonts.ui(12)).foregroundColor(p.textTertiary)
+                            } else {
+                                // Kai, 14.12.2026: „Original zeigen“ übersah man leicht. Jetzt orange als kleine Pille.
+                                Text(model.original ? "Original" : "Aufbereitet").font(Fonts.ui(12)).foregroundColor(p.textTertiary)
+                                Text(model.original ? "Aufbereitet zeigen" : "Original zeigen")
+                                    .font(Fonts.ui(12, .semibold)).foregroundColor(Color(hex: "#E86F00"))
+                                    .padding(.horizontal, 9).padding(.vertical, 3)
+                                    .background(Capsule().fill(Color(hex: "#FF8A1F").opacity(0.14)))
+                                    .overlay(Capsule().stroke(Color(hex: "#FF8A1F").opacity(0.45), lineWidth: 0.8))
+                            }
                         }
                         .contentShape(Rectangle())
                     }

@@ -27,6 +27,10 @@ public sealed partial class ComposeWindow
         {
             var text = BodyText;
             var result = await AppCore.Run(en => en.CheckText(text));
+            // Kreisel weg, sobald das Ergebnis da ist (nicht erst, wenn der Dialog zu ist).
+            CheckRing.IsActive = false;
+            CheckRing.Visibility = Visibility.Collapsed;
+            CheckIcon.Visibility = Visibility.Visible;
             await ShowCheckAsync(result);
         }
         catch (Exception ex)

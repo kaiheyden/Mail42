@@ -7705,7 +7705,8 @@ pub(crate) mod tests {
         {
             let conn = rusqlite::Connection::open(dir.path().join("mail42.sqlite")).unwrap();
             conn.execute_batch(
-                "ALTER TABLE folders DROP COLUMN delim;
+                "DROP INDEX IF EXISTS messages_unseen_folder; -- gab es damals noch nicht
+                 ALTER TABLE folders DROP COLUMN delim;
                  ALTER TABLE messages DROP COLUMN orig_folder;
                  ALTER TABLE messages DROP COLUMN orig_uid;
                  ALTER TABLE messages DROP COLUMN expunge;

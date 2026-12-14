@@ -1391,10 +1391,8 @@ final class AppModel: ObservableObject {
     }
 
     func checkReminders() async {
-        let due = (try? await AppCore.run { try $0.dueReminders() }) ?? []
-        if due.map(\.eventId) != reminders.map(\.eventId) || due.map(\.distance) != reminders.map(\.distance) {
-            withAnimation(.easeOut(duration: 0.2)) { reminders = due }
-        }
+        // Kai, 14.12.2026: keine Termin-Erinnerungskarte mehr, Termine nur in den Kacheln. Nichts mehr abfragen.
+        if !reminders.isEmpty { reminders = [] }
     }
 
     /// „OK“ (0) oder „In 5 Minuten“ (5).

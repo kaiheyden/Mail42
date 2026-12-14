@@ -110,7 +110,7 @@ struct RichEditor: UIViewRepresentable {
          else document.execCommand('createLink',false,u);send();}
         function m42prepend(h){e.insertAdjacentHTML('afterbegin',h);send();}
         function m42replace(f,t){var w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT,null),n;
-         while((n=w.nextNode())){var d=n.data.replace(/\u00a0/g,' '),i=d.indexOf(f);if(i>=0){n.data=n.data.substring(0,i)+t+n.data.substring(i+f.length);send();return true;}}
+         while((n=w.nextNode())){var d=n.data.replace(/\\u00a0/g,' '),i=d.indexOf(f);if(i>=0){n.data=n.data.substring(0,i)+t+n.data.substring(i+f.length);send();return true;}}
          return false;}
         </script></body></html>
         """

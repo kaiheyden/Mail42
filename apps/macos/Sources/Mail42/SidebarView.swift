@@ -266,7 +266,7 @@ struct SidebarAccountRow: View {
         .contextMenu {
             Button(tree ? "Ordner einklappen" : "Ordner in der Leiste zeigen") { app.setExpanded(treeKey, !tree) }
             Button("Ordner suchen …") { open = true }
-            Button("Name und Icon ändern …") {
+            Button("Umbenennen …") {
                 app.sheet = .accountLook(id: section.accountId, title: section.title, logo: section.logo)
             }
         }
@@ -813,7 +813,7 @@ struct SidebarRow: View {
         Button(app.expanded.contains(key) ? "Nur den Posteingang zeigen" : "Alle Ordner zeigen") {
             app.setExpanded(key, !app.expanded.contains(key))
         }
-        Button("Name und Icon ändern …") {
+        Button("Umbenennen …") {
             app.sheet = .accountLook(id: node.accountId, title: node.title, logo: node.logo)
         }
     }

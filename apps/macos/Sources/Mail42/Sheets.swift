@@ -473,11 +473,13 @@ private struct AccountLookSheet: View {
 
     var body: some View {
         let p = app.modePalette
-        DialogFrame(title: "Name und Icon", width: 440, primary: "Speichern", onPrimary: save, onCancel: { app.sheet = nil }) {
+        DialogFrame(title: "Konto bearbeiten", width: 440, primary: "Speichern", onPrimary: save, onCancel: { app.sheet = nil }) {
             VStack(alignment: .leading, spacing: 12) {
-                labeled("Name des Kontos") {
+                labeled("Name in Mail42 (z. B. „Klug Kai“)") {
                     TextField("Leer lassen für den Namen des Anbieters", text: $name).textFieldStyle(.roundedBorder)
                 }
+                Text("So heißt das Konto in der Seitenleiste und oben im Kopf. Leer = Name des Anbieters.")
+                    .font(Fonts.ui(12)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
                 Text("Das Icon steht in der Seitenleiste vor dem Konto. Am besten eignet sich ein kleines quadratisches Bild, zum Beispiel das Firmenlogo.")
                     .font(Fonts.ui(12)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {

@@ -823,8 +823,14 @@ struct SettingsView: View {
                 Text(a.label).font(Fonts.ui(13, .semibold)).foregroundColor(p.textPrimary)
                 Text(detail(a)).font(Fonts.ui(12)).foregroundColor(p.textSecondary).lineLimit(1).truncationMode(.tail)
             }
+            .contentShape(Rectangle())
+            .onTapGesture { app.sheet = .accountLook(id: a.id, title: a.label, logo: a.logo) }
+            .help("Klicken zum Umbenennen")
             Spacer(minLength: 8)
-            Button("Name und Logo") { app.sheet = .accountLook(id: a.id, title: a.label, logo: a.logo) }
+            // Kai, 14.12.2026 („sehr wichtig“): zwei Konten „Sicherheitstechnik Klug“ müssen unterscheidbar sein.
+            // Ein Klick auf die Zeile öffnet „Konto bearbeiten“ (Name in Mail42, Icon).
+            Button("Umbenennen …") { app.sheet = .accountLook(id: a.id, title: a.label, logo: a.logo) }
+                .help("Name in Mail42 und Icon ändern")
             if a.kind == .imap {
                 Button("Server") { app.sheet = .accountServers(a) }
                     .help("Posteingang, Postausgang, Benutzer und Passwort ändern")

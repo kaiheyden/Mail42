@@ -670,6 +670,26 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Moduswahl auf dem Startbild (Kai, 14.12.2026): still, ohne Meldung.
+    func setPlayful(_ on: Bool) {
+        guard playful != on else { return }
+        playful = on
+        Task { await AppCore.quiet("Modus") { try $0.setUiState(key: "fun_mode", value: on ? "1" : "0") } }
+    }
+
+    /// Performance-Modus vom Startbild: Bild festhalten, zur Startseite, das Bild zerfällt in feinen Staub.
+    func startPerformance() {
+        setPlayful(false)
+        if animationsEnabled, let shot = PixelDissolveState.capture(columns: 90) {
+            dissolve = shot
+            DispatchQueue.main.asyncAfter(deadline: .now() + PixelDissolveState.duration + 0.05) {
+                if PixelDissolveState.freeze == nil { self.dissolve = nil }
+            }
+        }
+        if accountsCount > 0 { navigate("home") }
+        introShown = false
+    }
+
     func togglePlayful() {
         playful.toggle()
         let value = playful ? "1" : "0"

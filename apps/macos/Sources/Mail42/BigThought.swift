@@ -560,7 +560,7 @@ struct PixelDissolveState {
 
     /// Nimmt das Hauptfenster auf, ohne Bildschirmaufnahme-Erlaubnis (zeichnet die eigene Ansicht nach).
     @MainActor
-    static func capture() -> PixelDissolveState? {
+    static func capture(columns wanted: Int = 0) -> PixelDissolveState? {
         guard let window = NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }),
               let view = window.contentView, view.bounds.width > 10,
               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
@@ -568,8 +568,10 @@ struct PixelDissolveState {
         guard let cg = rep.cgImage else { return nil }
         let image = NSImage(size: view.bounds.size)
         image.addRepresentation(rep)
-        let columns = max(1, Int((view.bounds.width / block).rounded(.up)))
-        let rows = max(1, Int((view.bounds.height / block).rounded(.up)))
+        // Feiner Staub (Start im Performance-Modus): feste Spaltenzahl wie Android (90).
+        let size = wanted > 0 ? view.bounds.width / CGFloat(wanted) : block
+        let columns = max(1, Int((view.bounds.width / size).rounded(.up)))
+        let rows = max(1, Int((view.bounds.height / size).rounded(.up)))
         // Auf ein Blockraster verkleinern: jeder Bildpunkt ist dann die Durchschnittsfarbe eines Blocks.
         var pixels = [UInt8](repeating: 0, count: columns * rows * 4)
         let ok: Bool = pixels.withUnsafeMutableBytes { buffer in

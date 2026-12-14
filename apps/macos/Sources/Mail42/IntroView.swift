@@ -11,6 +11,9 @@ struct IntroView: View {
 
     @State private var start = Date()
     @State private var closing = false
+    @ObservedObject private var app = AppModel.shared
+    /// Nach „Panikmodus“ blendet nur die Moduswahl aus (450 ms).
+    @State private var choiceGone = false
     /// Im seriösen Modus steht das Bild still: kein Zahlenrattern, kein Funkeln, der Knopf ist sofort da.
     private var moving: Bool { animationsEnabled && AppModel.shared.playful }
 
@@ -120,12 +123,47 @@ struct IntroView: View {
                 .allowsHitTesting(t * 1000 >= Double(spec.durationMs))
                 .position(x: 720, y: 743)
 
+            // Moduswahl (Kai, 14.12.2026): zwei gleiche Kästen unter dem Start-Knopf, erscheinen mit ihm.
+            let choice = choiceGone ? 0 : phase(t, 5.7, 0.7, ease: false)
             Text(spec.footer)
                 .font(Fonts.ui(13)).tracking(0.8).foregroundColor(Color(hex: "#8E9BC4"))
-                .opacity(phase(t, 2.75, 0.88, ease: false))
+                .opacity(phase(t, 2.75, 0.88, ease: false) * (choiceGone ? 1 : 1 - choice))
                 .frame(width: 1440)
                 .position(x: 720, y: 814)
+            HStack(spacing: 16) {
+                modeBox("PANIKMODUS", "Mit Spiel, Effekten und Witz", on: app.playful, accent: accent) {
+                    if !app.playful { start = Date().addingTimeInterval(-10) }
+                    app.setPlayful(true)
+                    withAnimation(.easeOut(duration: 0.45)) { choiceGone = true }
+                }
+                modeBox("PERFORMANCE-MODUS", "Schlicht und schnell, ohne Spielereien", on: !app.playful, accent: accent) {
+                    guard !closing, t * 1000 >= Double(spec.durationMs) else { return }
+                    closing = true
+                    app.startPerformance()
+                }
+            }
+            .frame(width: 560)
+            .opacity(choice)
+            .allowsHitTesting(choice > 0.5)
+            .position(x: 720, y: 838)
         }
+    }
+
+    private func modeBox(_ title: String, _ line: String, on: Bool, accent: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                Text(title).font(Fonts.ui(11, .medium)).tracking(1.6).foregroundColor(Color.white.opacity(on ? 0.92 : 0.7))
+                Text(line).font(Fonts.ui(11)).foregroundColor(Color(hex: "#8E9BC4"))
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 11)
+            .frame(maxWidth: .infinity, minHeight: 58)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(on ? 0.07 : 0.025)))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(on ? accent.opacity(0.55) : Color.white.opacity(0.10), lineWidth: 0.8))
+            .contentShape(RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
     }
 
     private func run() async {

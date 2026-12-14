@@ -1245,6 +1245,10 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1769,6 +1773,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_messages_first(IntPtr @ptr,RustBuffer @mailboxKey,RustBuffer @search,uint @limit,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_morning_briefing(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1886,6 +1894,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_pgp_secret_text(IntPtr @ptr,long @accountId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern uint uniffi_mail42_core_fn_method_mailengine_prefetch_bodies(IntPtr @ptr,uint @max,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3005,6 +3017,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_messages_first(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_morning_briefing(
     );
 
@@ -3122,6 +3138,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_pgp_secret_text(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_prefetch_bodies(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -4283,6 +4303,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_messages_first();
+            if (checksum != 20257) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_messages_first` checksum `20257`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_morning_briefing();
             if (checksum != 60786) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_morning_briefing` checksum `60786`, library returned `{checksum}`");
@@ -4460,6 +4486,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_pgp_secret_text();
             if (checksum != 28431) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_pgp_secret_text` checksum `28431`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_prefetch_bodies();
+            if (checksum != 19631) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_prefetch_bodies` checksum `19631`, library returned `{checksum}`");
             }
         }
         {
@@ -5903,6 +5935,12 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     List<MessageRow> Messages(string @mailboxKey, string? @search);
     /// <summary>
+    /// Wie [`MailEngine::messages`], aber nur die neuesten `limit` Mails (Tempo, Kai 14.12.2026): Die App
+    /// zeigt damit sofort den oberen Teil der Liste und holt gleich danach mit `messages` den Rest.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<MessageRow> MessagesFirst(string @mailboxKey, string? @search, uint @limit);
+    /// <summary>
     /// Big Thought als Morgenbriefing: was heute ansteht, in wenigen ruhigen Sätzen (ohne KI, ohne Kosten).
     /// Leer, wenn es nichts zu sagen gibt (keine Termine, nichts Offenes).
     /// </summary>
@@ -6055,6 +6093,13 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     string PgpSecretText(long @accountId);
+    /// <summary>
+    /// Lädt im Hintergrund die Inhalte älterer Mails der letzten 12 Monate (vom Abgleich kommt bei ihnen nur der
+    /// Kopf), damit sich jede Mail sofort öffnet und die Suche ihren Text findet (Tempo, Kai 14.12.2026). Je
+    /// Aufruf höchstens `max` Mails je Konto, neueste zuerst. Die App ruft das nach dem Abgleich in einer Schleife,
+    /// bis 0 kommt; auf dem Handy nur im WLAN. Fehler eines Kontos halten die anderen nicht auf.
+    /// </summary>
+    uint PrefetchBodies(uint @max);
     /// <summary>
     /// Die Mail als Dokument zum Drucken: immer hell, oben ein Kopf mit Absender, Empfängern,
     /// Datum und Betreff. Bilder aus dem Internet bleiben wie im Lesebereich gesperrt.
@@ -8115,6 +8160,19 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Wie [`MailEngine::messages`], aber nur die neuesten `limit` Mails (Tempo, Kai 14.12.2026): Die App
+    /// zeigt damit sofort den oberen Teil der Liste und holt gleich danach mit `messages` den Rest.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<MessageRow> MessagesFirst(string @mailboxKey, string? @search, uint @limit) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeMessageRow.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_messages_first(thisPtr, FfiConverterString.INSTANCE.Lower(@mailboxKey), FfiConverterOptionalString.INSTANCE.Lower(@search), FfiConverterUInt32.INSTANCE.Lower(@limit), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Big Thought als Morgenbriefing: was heute ansteht, in wenigen ruhigen Sätzen (ohne KI, ohne Kosten).
     /// Leer, wenn es nichts zu sagen gibt (keine Termine, nichts Offenes).
     /// </summary>
@@ -8476,6 +8534,20 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_pgp_secret_text(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Lädt im Hintergrund die Inhalte älterer Mails der letzten 12 Monate (vom Abgleich kommt bei ihnen nur der
+    /// Kopf), damit sich jede Mail sofort öffnet und die Suche ihren Text findet (Tempo, Kai 14.12.2026). Je
+    /// Aufruf höchstens `max` Mails je Konto, neueste zuerst. Die App ruft das nach dem Abgleich in einer Schleife,
+    /// bis 0 kommt; auf dem Handy nur im WLAN. Fehler eines Kontos halten die anderen nicht auf.
+    /// </summary>
+    public uint PrefetchBodies(uint @max) {
+        return CallWithPointer(thisPtr => FfiConverterUInt32.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_prefetch_bodies(thisPtr, FfiConverterUInt32.INSTANCE.Lower(@max), ref _status)
 )));
     }
     

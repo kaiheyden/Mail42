@@ -975,6 +975,13 @@ final class AppModel: ObservableObject {
         indexing = true
         Task {
             defer { indexing = false }
+            // Tempo-Basis (14.12.2026, alle Plattformen): erst die Inhalte der letzten 12 Monate im Hintergrund
+            // nachladen, dann den Suchindex weiterbauen. Mails öffnen sich danach ohne Warten.
+            while true {
+                let left = await AppCore.quiet("Inhalte vorladen") { $0.prefetchBodies(max: 100) } ?? 0
+                if left == 0 { break }
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
             while true {
                 guard let state = try? await AppCore.run({ try $0.searchIndexStep(limit: 150) }) else { break }
                 indexState = state

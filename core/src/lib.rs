@@ -47,6 +47,8 @@ mod model;
 mod oauth;
 mod order;
 mod outbox;
+#[cfg(test)]
+mod perf;
 #[allow(dead_code)]
 mod pgp;
 mod recipients;

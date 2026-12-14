@@ -362,6 +362,17 @@ final class MailListModel: ObservableObject {
         let key = everywhereActive ? (searchTrash ? "everything-trash" : "everything") : self.key
         let search = searchWithFilters
         do {
+            // Tempo-Basis (14.12.2026): Bei neuem Postfach oder neuer Suche zuerst die neuesten 200 zeigen,
+            // dann die ganze Liste. Beim Auffrischen derselben Liste nicht, sonst springt sie.
+            if rebuild {
+                let first = try await AppCore.run { try $0.messagesFirst(mailboxKey: key, search: search, limit: 200) }
+                if version != loadVersion { return }
+                if first.count >= 200 {
+                    let keep: Set<Int64> = select != 0 || replaceSelection ? [select] : selection
+                    all = first.map(MailRow.init)
+                    showItems(keep: keep)
+                }
+            }
             let rows = try await AppCore.run { try $0.messages(mailboxKey: key, search: search) }
             if version != loadVersion { return }
             let keep: Set<Int64> = select != 0 || replaceSelection ? [select] : selection

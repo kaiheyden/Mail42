@@ -23,6 +23,9 @@ use crate::{
 #[derive(uniffi::Object)]
 pub struct MailEngine {
     pub(crate) store: Mutex<Store>,
+    /// Lese-Leitung zur selben Datenbank: Liste, Mail öffnen, Seitenleiste und Startseite warten nie auf den
+    /// Abgleich oder den Suchindex, die über `store` schreiben.
+    pub(crate) reader: Mutex<Store>,
     sync_lock: Mutex<()>,
     data_dir: PathBuf,
     /// Eine Anmeldung im Browser, auf deren Antwort Mail42 gerade wartet.
@@ -146,6 +149,25 @@ impl MailEngine {
         self.store.lock().unwrap_or_else(|p| p.into_inner())
     }
 
+    /// Ein Schritt Suchindex: lesen über die Lese-Leitung, Text ohne Sperre herausziehen, dann kurz schreiben.
+    /// So hält der Index die Liste nicht auf.
+    pub(crate) fn fts_step(&self, limit: u32) -> Result<u32> {
+        // Lesen über die schreibende Leitung (die Oberfläche nutzt die andere), aber ohne sie beim Zerlegen zu halten.
+        let todo = self.store().fts_todo(limit)?;
+        // In Häppchen schreiben, damit die Schreibsperre nie lange gehalten wird.
+        let entries = crate::store::fts_prepare(todo);
+        let mut done = 0;
+        for chunk in entries.chunks(50) {
+            done += self.store().fts_write(chunk)?;
+        }
+        Ok(done)
+    }
+
+    /// Nur lesen: eigene Verbindung, die nie auf schreibende Arbeit (Abgleich, Index) warten muss.
+    pub(crate) fn reader(&self) -> std::sync::MutexGuard<'_, Store> {
+        self.reader.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
     pub(crate) fn row(&self, m: &MsgRow, palette: &[String], now: chrono::DateTime<Local>) -> MessageRow {
         // Wie im Leitstand steht dort immer ein Name, nie eine nackte Adresse.
         let sender = if m.from_name.trim().is_empty()
@@ -267,8 +289,10 @@ impl MailEngine {
         std::fs::create_dir_all(&dir)
             .map_err(|e| Mail42Error::Storage(format!("{data_dir}: {e}")))?;
         let store = Store::open(&dir.join("mail42.sqlite"))?;
+        let reader = Store::open_reader(&dir.join("mail42.sqlite"))?;
         Ok(Arc::new(MailEngine {
             store: Mutex::new(store),
+            reader: Mutex::new(reader),
             sync_lock: Mutex::new(()),
             data_dir: dir,
             oauth_pending: Mutex::new(None),
@@ -287,7 +311,7 @@ impl MailEngine {
     // ---------- Einstellungen und Aussehen ----------
 
     pub fn settings(&self) -> AppSettings {
-        let s = self.store();
+        let s = self.reader();
         AppSettings::from_lookup(|k| s.setting(k))
     }
 
@@ -411,6 +435,7 @@ impl MailEngine {
         account_id: i64,
         settings: ImapAccountSettings,
     ) -> Result<()> {
+        imap_sync::forget_connections();
         if !settings.email.contains('@') {
             return Err(Mail42Error::InvalidInput(
                 "Bitte eine gültige E-Mail-Adresse eingeben".into(),
@@ -763,6 +788,7 @@ impl MailEngine {
 #[uniffi::export]
 impl MailEngine {
     pub fn remove_account(&self, account_id: i64) -> Result<()> {
+        imap_sync::forget_connections();
         let s = self.store();
         // Kalender und Kontakte, die über die Anmeldung dieses Kontos kamen, gehen mit.
         if let Some(connection) = crate::dav::of_account(&s, account_id)? {
@@ -1113,6 +1139,8 @@ impl MailEngine {
     pub fn stop_waiting(&self) {
         self.idle_stop
             .store(true, std::sync::atomic::Ordering::Relaxed);
+        // Die Apps rufen das auch bei einem Netzwechsel: offen gehaltene Verbindungen gelten dann nicht mehr.
+        imap_sync::forget_connections();
     }
 
     /// Der schnelle Abgleich beim Öffnen: nur die Posteingänge aller Konten, gleichzeitig. Die App
@@ -1127,10 +1155,10 @@ impl MailEngine {
 
     pub fn sidebar(&self) -> Result<Vec<SidebarSection>> {
         self.wake_snoozed();
-        let s = self.store();
+        let s = self.reader();
         let accounts = s.accounts()?;
-        let all_unread = s.list(&MessageFilter::Unread, None, 100_000)?.len() as u32;
-        let flagged = s.list(&MessageFilter::Flagged, None, 100_000)?.len() as u32;
+        let all_unread = s.count(&MessageFilter::Unread)?;
+        let flagged = s.count(&MessageFilter::Flagged)?;
         let awaiting = home::awaiting(&s)?.len() as u32;
         let item = |key: String, title: &str, icon, unread, depth| SidebarItem {
             key,
@@ -1284,8 +1312,8 @@ impl MailEngine {
     /// Orte, die über alle Konten gehen und sich als Favorit in die Leiste holen lassen
     /// (Kai, 07.12.2026). „Alle Eingänge“ steht immer fest oben und gehört nicht dazu.
     pub fn sidebar_places(&self) -> Result<Vec<SidebarItem>> {
-        let s = self.store();
-        let flagged = s.list(&MessageFilter::Flagged, None, 100_000)?.len() as u32;
+        let s = self.reader();
+        let flagged = s.count(&MessageFilter::Flagged)?;
         let awaiting = home::awaiting(&s)?.len() as u32;
         let place = |key: &str, title: &str, icon, unread| SidebarItem {
             key: key.into(),
@@ -1416,12 +1444,25 @@ impl MailEngine {
     /// Betreff, Absender und Vorschau.
     pub fn messages(&self, mailbox_key: String, search: Option<String>) -> Result<Vec<MessageRow>> {
         // So viele Mails zeigt eine Liste höchstens; passt zu dem, was der Abgleich je Ordner lokal hält.
-        const LIST_LIMIT: u32 = 5000;
+        self.messages_upto(mailbox_key, search, 5000)
+    }
+
+    /// Wie [`MailEngine::messages`], aber nur die neuesten `limit` Mails (Tempo, Kai 14.12.2026): Die App
+    /// zeigt damit sofort den oberen Teil der Liste und holt gleich danach mit `messages` den Rest.
+    pub fn messages_first(&self, mailbox_key: String, search: Option<String>, limit: u32) -> Result<Vec<MessageRow>> {
+        self.messages_upto(mailbox_key, search, limit.clamp(1, 5000))
+    }
+}
+
+impl MailEngine {
+    fn messages_upto(&self, mailbox_key: String, search: Option<String>, list_limit: u32) -> Result<Vec<MessageRow>> {
+        #[allow(non_snake_case)]
+        let LIST_LIMIT = list_limit;
         let ai_sorting = self.settings().ai_enabled; // vor dem Sperren der Datenbank lesen
         self.wake_snoozed();
         // Fokus-Posteingang: an, solange niemand ihn abschaltet.
         let focus = self.ui_state("focus".into()) != "0";
-        let s = self.store();
+        let s = self.reader();
         let search = search.as_deref();
         let rows = match mailbox_key.as_str() {
             "smart:snoozed" => s.list(&MessageFilter::Snoozed, search, LIST_LIMIT)?,
@@ -1575,7 +1616,10 @@ impl MailEngine {
         }
         Ok(out)
     }
+}
 
+#[uniffi::export]
+impl MailEngine {
     /// Öffnet eine Nachricht. Große Mails werden bei Bedarf vom Server nachgeladen.
     pub fn message(&self, message_id: i64, dark: bool) -> Result<MessageDetail> {
         self.message_detail(message_id, dark, false)
@@ -1605,14 +1649,14 @@ impl MailEngine {
     fn message_detail(&self, message_id: i64, dark: bool, images: bool) -> Result<MessageDetail> {
         let (row, account, raw) = self.loaded(message_id)?;
         // Erst holen, dann öffnen: Das Öffnen braucht die Datenbank selbst noch einmal.
-        let stored = self.store().raw(message_id)?;
+        let stored = self.reader().raw(message_id)?;
         let protection = match stored {
             Some(stored) => self.unlocked(account.id, stored).1,
             None => Protection::default(),
         };
         let theme = self.theme(dark);
         let (sender_trusted, own_names, own_addresses) = {
-            let s = self.store();
+            let s = self.reader();
             let trusted = s
                 .setting(&format!("trusted_images:{}", row.from_email.to_lowercase()))
                 .is_some();
@@ -1834,6 +1878,7 @@ impl MailEngine {
     /// solange etwas wartet, und einmal beim Start.
     /// Das Netz ist zurück: alles, was ohne Verbindung im Postausgang gewartet hat, ist sofort dran.
     pub fn network_back(&self) -> OutboxReport {
+        imap_sync::forget_connections();
         let now = Local::now().timestamp();
         for w in crate::outbox::all(&self.store()) {
             if !w.error.is_empty() && !w.undo {
@@ -2484,7 +2529,7 @@ impl MailEngine {
     fn wake_snoozed(&self) {
         let now = Local::now().timestamp();
         let due: Vec<i64> = {
-            let s = self.store();
+            let s = self.reader();
             s.snoozes()
                 .unwrap_or_default()
                 .into_iter()
@@ -3125,7 +3170,7 @@ impl MailEngine {
     /// Kleiner Merkzettel für die Oberfläche (z. B. Spaltenbreite, aufgeklappte Ordner).
     /// Leer, wenn noch nichts gespeichert ist.
     pub fn ui_state(&self, key: String) -> String {
-        self.store()
+        self.reader()
             .setting(&format!("ui.{key}"))
             .unwrap_or_default()
     }
@@ -3304,7 +3349,7 @@ impl MailEngine {
     pub fn home(&self, dark: bool) -> Result<HomeScreen> {
         let _ = dark; // Farben kommen aus dem Design, nicht mehr aus der Startseite
         let settings = self.settings();
-        home::build(&self.store(), &settings)
+        home::build(&self.reader(), &settings)
     }
 
     /// Die Kacheln der Startseite neu anordnen: Reihenfolge und Größe wie übergeben.
@@ -3813,10 +3858,29 @@ impl MailEngine {
     /// Baut den Volltext-Suchindex in kleinen Schritten auf (die App ruft das im Hintergrund in einer Schleife,
     /// bis `done`): höchstens `limit` Mails pro Aufruf, neueste zuerst. Danach reicht ein Aufruf nach jedem Abgleich.
     pub fn search_index_step(&self, limit: u32) -> Result<SearchIndexState> {
-        let s = self.store();
-        let worked = s.fts_step(limit.clamp(1, 2000))?;
-        let (indexed, total) = s.fts_state()?;
+        let worked = self.fts_step(limit.clamp(1, 2000))?;
+        let (indexed, total) = self.reader().fts_state()?;
         Ok(SearchIndexState { indexed, total, done: worked == 0 })
+    }
+
+    /// Lädt im Hintergrund die Inhalte älterer Mails der letzten 12 Monate (vom Abgleich kommt bei ihnen nur der
+    /// Kopf), damit sich jede Mail sofort öffnet und die Suche ihren Text findet (Tempo, Kai 14.12.2026). Je
+    /// Aufruf höchstens `max` Mails je Konto, neueste zuerst. Die App ruft das nach dem Abgleich in einer Schleife,
+    /// bis 0 kommt; auf dem Handy nur im WLAN. Fehler eines Kontos halten die anderen nicht auf.
+    pub fn prefetch_bodies(&self, max: u32) -> u32 {
+        let since = Local::now().timestamp() - 365 * 86_400;
+        let accounts: Vec<_> = match self.store().accounts() {
+            Ok(a) => a.into_iter().filter(|a| a.kind == AccountKind::Imap).collect(),
+            Err(_) => return 0,
+        };
+        let max = max.clamp(1, 500);
+        let mut done = 0;
+        for a in &accounts {
+            if let Ok(n) = imap_sync::prefetch_bodies(&self.store, a, since, max) {
+                done += n;
+            }
+        }
+        done
     }
 
     /// Sucht die Wörter auch auf den Mailservern, in Ordnern mit Mails, deren Text Mail42 nicht gespeichert
@@ -3869,7 +3933,7 @@ impl MailEngine {
 
     /// Wie weit der Suchindex ist, ohne etwas zu tun.
     pub fn search_index_state(&self) -> Result<SearchIndexState> {
-        let (indexed, total) = self.store().fts_state()?;
+        let (indexed, total) = self.reader().fts_state()?;
         Ok(SearchIndexState { indexed, total, done: indexed >= total })
     }
 
@@ -6054,7 +6118,7 @@ impl MailEngine {
         message_id: i64,
     ) -> Result<(crate::store::MsgRow, crate::store::AccountRow, Vec<u8>)> {
         let (row, raw, account, folder_path) = {
-            let s = self.store();
+            let s = self.reader();
             let row = s.message(message_id)?;
             let raw = s.raw(message_id)?;
             let account = s.account(row.account_id)?;
@@ -6065,7 +6129,9 @@ impl MailEngine {
             Some(r) => r,
             None => {
                 let r = imap_sync::fetch_raw(&self.store, &account, &folder_path, row.uid)?;
-                self.store().set_raw(message_id, &r)?;
+                // Mit dem Inhalt auch die Vorschau in der Liste nachziehen (vorher kannte Mail42 nur den Kopf).
+                let parsed = mime::summarize(&r, row.date);
+                self.store().store_full(message_id, &r, &parsed)?;
                 r
             }
         };

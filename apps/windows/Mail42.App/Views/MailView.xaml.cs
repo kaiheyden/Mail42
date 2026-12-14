@@ -2271,6 +2271,8 @@ public sealed partial class MailView : UserControl
             bottom ? "M1,1 H14 V12 H1 Z M6,1 V12" : "M1,1 H14 V12 H1 Z M1,6.5 H14");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(PaneToggle, bottom ? "Lesebereich rechts" : "Lesebereich unten");
         ToolTipService.SetToolTip(PaneToggle, bottom ? "Lesebereich rechts" : "Lesebereich unten");
+        // Die Webansicht zeichnet nach dem Umstellen sonst manchmal nichts: die offene Mail neu laden.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => _ = Reader.ReloadAsync());
     }
 
     private static void Place(FrameworkElement element, int row, int column, int columnSpan, int rowSpan)

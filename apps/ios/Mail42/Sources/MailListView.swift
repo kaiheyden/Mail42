@@ -578,12 +578,13 @@ struct MailListView: View {
     /// gewählter Filter erscheint als Reiter mit ×. Weitere Filter holt das leise „+“ rechts.
     private var tabs: some View {
         let other = model.otherCount
-        let extra = model.chip == nil && model.filter.extra
+        let extra = model.chip == nil && model.filter.extra && !model.filterPins.contains(model.filter)
         let plain = model.chip == nil
         let all = model.chips
         let chosen = all.first { $0.id == model.chip }
         return VStack(spacing: 0) {
             HStack(alignment: .bottom, spacing: 0) {
+                ScrollViewReader { reader in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .bottom, spacing: 0) {
                         tab("Alle", on: plain && (model.filter == .everything || (other == 0 && model.filter == .focus))) {
@@ -597,21 +598,47 @@ struct MailListView: View {
                                 tab("Sonstige (\(other))", on: plain && model.filter == .other) { model.chip = nil; model.filter = .other }
                             }
                         }
+                        // Kai 14.12.2026: angeheftete Filter aus „Zeigen“ bleiben immer stehen; Antippen an/aus,
+                        // lange drücken löst sie wieder.
+                        ForEach(model.filterPins.indices, id: \.self) { i in
+                            let f = model.filterPins[i]
+                            tab(f.title, on: plain && model.filter == f, onLong: {
+                                model.setFilterPinned(f, false)
+                                model.show("„\(f.title)“ gelöst")
+                            }) {
+                                model.chip = nil
+                                model.filter = model.filter == f ? model.defaultFilter : f
+                            }
+                        }
                         // Kai 13.12.2026: fixierte Filter stehen als feste Reiter da (Antippen an/aus).
                         ForEach(all.indices, id: \.self) { i in
                             if all[i].visible {
                                 let c = all[i]
-                                tab(c.name, on: model.chip == c.id) { model.chip = model.chip == c.id ? nil : c.id }
+                                tab(c.name, on: model.chip == c.id, onLong: {
+                                    model.setChipVisible(c.id, false)
+                                    model.show("„\(c.name)“ gelöst")
+                                }) { model.chip = model.chip == c.id ? nil : c.id }
                             }
                         }
                         if let chosen, !chosen.visible {
-                            tab("\(chosen.name)  ×", on: true) { model.chip = nil }
+                            HStack(spacing: 0) {
+                                tab("\(chosen.name)  ×", on: true) { model.chip = nil }
+                                pinButton { model.setChipVisible(chosen.id, true) }
+                            }
+                            .id("gewaehlt")
                         }
-                        // Filter aus dem Sortierknopf (Kai 12.12.2026): eigener Reiter mit ×, ein Tipp nimmt ihn weg.
+                        // Filter aus dem Sortierknopf: Reiter mit ×, die orange Nadel heftet ihn an.
                         if extra {
-                            tab("\(model.filter.title)  ×", on: true) { model.filter = model.defaultFilter }
+                            HStack(spacing: 0) {
+                                tab("\(model.filter.title)  ×", on: true) { model.filter = model.defaultFilter }
+                                pinButton { model.setFilterPinned(model.filter, true) }
+                            }
+                            .id("gewaehlt")
                         }
                     }
+                }
+                .onChange(of: model.filter) { _ in scrollToChosen(reader) }
+                .onChange(of: model.chip) { _ in scrollToChosen(reader) }
                 }
                 Menu {
                     Section("Filter") {
@@ -650,8 +677,44 @@ struct MailListView: View {
         }
     }
 
-    private func tab(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button { withAnimation(Motion.spec) { action() } } label: {
+    private func scrollToChosen(_ reader: ScrollViewProxy) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+            withAnimation(Motion.spec) { reader.scrollTo("gewaehlt", anchor: .trailing) }
+        }
+    }
+
+    /// Kleine orange Nadel neben dem ×: heftet den gewählten Filter als festen Reiter an.
+    private func pinButton(_ action: @escaping () -> Void) -> some View {
+        Button {
+            withAnimation(Motion.spec) { action() }
+            Haptics.tap()
+        } label: {
+            Image(systemName: "pin.fill").font(.system(size: 12, weight: .semibold))
+                .foregroundColor(Color(hex: "#FF9A3C"))
+                .rotationEffect(.degrees(35))
+                .frame(width: 30, height: 38).contentShape(Rectangle())
+        }
+        .buttonStyle(FullTap())
+        .accessibilityLabel("Als Reiter anheften")
+    }
+
+    @ViewBuilder
+    private func tab(_ title: String, on: Bool, onLong: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
+        if let onLong {
+            tabLabel(title, on: on)
+                .onTapGesture { withAnimation(Motion.spec) { action() } }
+                .onLongPressGesture(minimumDuration: 0.5) {
+                    Haptics.tap()
+                    withAnimation(Motion.spec) { onLong() }
+                }
+                .accessibilityAddTraits(.isButton)
+        } else {
+            Button { withAnimation(Motion.spec) { action() } } label: { tabLabel(title, on: on) }
+                .buttonStyle(FullTap())
+        }
+    }
+
+    private func tabLabel(_ title: String, on: Bool) -> some View {
             VStack(spacing: 0) {
                 Text(title).font(Fonts.ui(15, on ? .semibold : .medium, exact: true))
                     .foregroundColor(on ? p.text : p.text3).lineLimit(1)
@@ -661,8 +724,7 @@ struct MailListView: View {
             .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 10)
             .contentShape(Rectangle())
-        }
-        .buttonStyle(FullTap())
+        
     }
 }
 

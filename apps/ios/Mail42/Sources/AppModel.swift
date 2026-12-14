@@ -81,6 +81,17 @@ enum ListFilter {
     case everything, focus, other, toMe, unread, flagged, attachments
     /// Filter aus dem Sortierknopf (Kai 12.12.2026): erscheinen als eigener Reiter mit ×.
     var extra: Bool { [.toMe, .unread, .flagged, .attachments].contains(self) }
+    /// Name in UiState „tab_pins“ (wie Android: f:UNREAD, f:FLAGGED, …).
+    var pinKey: String {
+        switch self {
+        case .unread: return "f:UNREAD"
+        case .flagged: return "f:FLAGGED"
+        case .attachments: return "f:ATTACHMENTS"
+        case .toMe: return "f:TO_ME"
+        default: return ""
+        }
+    }
+    static let pinnable: [ListFilter] = [.unread, .flagged, .attachments, .toMe]
     var title: String {
         switch self {
         case .unread: return "Ungelesen"
@@ -141,6 +152,21 @@ final class AppModel: ObservableObject {
                 try e.setUiState(key: "tab_other", value: other ? "1" : "0")
             }
         }
+    }
+    /// Kai 14.12.2026: Filter aus „Zeigen“ lassen sich als Reiter anheften (UiState „tab_pins“, wie Android).
+    @Published private(set) var filterPins: [ListFilter] = []
+    private var otherPins: [String] = []
+
+    func setFilterPinned(_ f: ListFilter, _ on: Bool) {
+        if on { if !filterPins.contains(f) { filterPins.append(f) } } else { filterPins.removeAll { $0 == f } }
+        let value = (otherPins + filterPins.map(\.pinKey)).joined(separator: ",")
+        Task { _ = await AppCore.quiet("Reiter") { try $0.setUiState(key: "tab_pins", value: value) } }
+    }
+
+    private func loadPins(_ raw: String) {
+        let parts = raw.split(separator: ",").map(String.init).filter { !$0.isEmpty }
+        filterPins = parts.compactMap { k in ListFilter.pinnable.first { $0.pinKey == k } }
+        otherPins = parts.filter { k in !ListFilter.pinnable.contains { $0.pinKey == k } }
     }
     @Published private(set) var chips: [ListChip] = []
     @Published private(set) var search = ""
@@ -486,6 +512,7 @@ final class AppModel: ObservableObject {
             animationsOff = e.uiState(key: "anim_off") == "1"
             showFocusTab = e.uiState(key: "tab_focus") != "0"
             showOtherTab = e.uiState(key: "tab_other") != "0"
+            loadPins(e.uiState(key: "tab_pins"))
             if !showFocusTab && filter == .focus { filter = .everything }
             aiAuto = e.aiAuto()
             weekGroups = e.uiState(key: "week_groups") != "0"

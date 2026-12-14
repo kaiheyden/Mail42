@@ -68,6 +68,8 @@ class RichEditorState {
     fun saveSelection() = js("m42save()")
     fun link(url: String) = js("m42link(${JSONObject.quote(url)})")
     fun prepend(html: String) = js("m42prepend(${JSONObject.quote(html)})")
+    /** Kai 14.12.2026: eine Korrektur aus der Rechtschreibprüfung in den Text übernehmen. */
+    fun replace(from: String, to: String) = js("m42replace(${JSONObject.quote(from)}, ${JSONObject.quote(to)})")
 }
 
 /** Reiner Text als HTML für den Editor (Zeilenumbrüche bleiben). */
@@ -112,6 +114,9 @@ function m42link(u){restore();e.focus();var s=window.getSelection();
   if(s.rangeCount){var r=s.getRangeAt(0);r.insertNode(a);r.setStartAfter(a);s.removeAllRanges();s.addRange(r);}else e.appendChild(a);}
  else document.execCommand('createLink',false,u);send();}
 function m42prepend(h){e.insertAdjacentHTML('afterbegin',h);send();}
+function m42replace(f,t){var w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT,null),n;
+ while((n=w.nextNode())){var d=n.data.replace(/\u00a0/g,' '),i=d.indexOf(f);if(i>=0){n.data=n.data.substring(0,i)+t+n.data.substring(i+f.length);send();return true;}}
+ return false;}
 </script></body></html>"""
     }
     AndroidView(
@@ -175,7 +180,8 @@ private val COLORS = listOf(
 
 /** Die Leiste über dem Text: Schrift, Größe, B/I/U, Farbe, Listen, Link, Formatierung weg. */
 @Composable
-fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier, onSpark: (() -> Unit)? = null, sparkWorking: Boolean = false) {
+fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier, onSpark: (() -> Unit)? = null, sparkWorking: Boolean = false,
+              onCheck: (() -> Unit)? = null, checking: Boolean = false) {
     val p = P
     var fontMenu by remember { mutableStateOf(false) }
     var sizeMenu by remember { mutableStateOf(false) }
@@ -257,6 +263,16 @@ fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier, onSpark: ((
                 contentAlignment = Alignment.Center,
             ) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Link, "Link einfügen", tint = p.text, modifier = Modifier.size(21.dp)) }
             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            // Kai 14.12.2026: Rechtschreibung und Zeichensetzung prüfen, direkt neben dem Funken.
+            if (onCheck != null) {
+                Box(
+                    Modifier.padding(horizontal = 2.dp).size(36.dp).clip(RoundedCornerShape(8.dp)).clickable(enabled = !checking, onClickLabel = "Rechtschreibung prüfen") { onCheck() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (checking) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = p.brand, strokeWidth = 2.dp)
+                    else androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Spellcheck, "Rechtschreibung prüfen", tint = p.text, modifier = Modifier.size(22.dp))
+                }
+            }
             // Kai 13.12.2026: Diktieren über den Funken von Big Thought, nicht mehr über das Mikro oben.
             if (onSpark != null) {
                 Box(

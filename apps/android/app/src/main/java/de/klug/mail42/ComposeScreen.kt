@@ -134,6 +134,10 @@ fun ComposeScreen(model: AppModel, start: Draft) {
     // Diktieren: Mail42 hört zu, Big Thought macht daraus eine saubere Mail.
     // Der Text kommt als Entwurf über die Signatur, gesendet wird nur auf Knopfdruck.
     var polishing by remember { mutableStateOf(false) }
+    // Rechtschreibprüfung (Kai 14.12.2026): Ergebnis und noch offene Korrekturen.
+    var checking by remember { mutableStateOf(false) }
+    var check by remember { mutableStateOf<de.klug.mail42.core.TextCheck?>(null) }
+    var open by remember { mutableStateOf<List<de.klug.mail42.core.TextFix>>(emptyList()) }
     // Kai 13.12.2026: kein Google-Fenster mehr, Mail42 hört selbst zu (kleine orange Leiste unten).
     fun polish(spoken: String) {
         polishing = true
@@ -181,6 +185,12 @@ fun ComposeScreen(model: AppModel, start: Draft) {
     }
 
     BackHandler { leave() }
+    check?.let { c ->
+        CheckDialog(c, open,
+            onTake = { f -> editor.replace(f.from, f.to); open = open - f },
+            onAll = { open.forEach { f -> editor.replace(f.from, f.to) }; open = emptyList(); check = null },
+            onClose = { check = null })
+    }
     if (askClose) CloseDialog(
         onSave = { askClose = false; model.saveDraft(draft); model.closeCompose() },
         onDiscard = { askClose = false; model.closeCompose() },
@@ -331,7 +341,16 @@ fun ComposeScreen(model: AppModel, start: Draft) {
             ListenStrip(listening = dictation.listening, live = dictation.live, onDone = { dictation.finish() }, onCancel = { dictation.cancel() })
         }
         Box(Modifier.fillMaxWidth().height(0.7.dp).background(p.separator))
-        FormatBar(editor, Modifier.background(p.background).navigationBarsPadding(), onSpark = { startDictation() }, sparkWorking = dictation.listening || polishing)
+        FormatBar(editor, Modifier.background(p.background).navigationBarsPadding(), onSpark = { startDictation() }, sparkWorking = dictation.listening || polishing,
+            onCheck = {
+                checking = true
+                scope.launch {
+                    Core.call { it.checkText(draft.body) }
+                        .onSuccess { check = it; open = it.fixes }
+                        .onFailure { model.toast(it.message ?: "Prüfen hat nicht geklappt") }
+                    checking = false
+                }
+            }, checking = checking)
     }
 }
 
@@ -527,6 +546,48 @@ private fun CloseDialog(onSave: () -> Unit, onDiscard: () -> Unit, onStay: () ->
             }
         },
         confirmButton = {},
+    )
+}
+
+/** Ergebnis der Rechtschreibprüfung: jede Korrektur einzeln übernehmen oder alle auf einmal. */
+@Composable
+private fun CheckDialog(
+    check: de.klug.mail42.core.TextCheck,
+    open: List<de.klug.mail42.core.TextFix>,
+    onTake: (de.klug.mail42.core.TextFix) -> Unit,
+    onAll: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val p = P
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = p.card,
+        title = { T(if (open.isEmpty()) "Alles in Ordnung" else "Rechtschreibung", size = 18f, weight = FontWeight.SemiBold) },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                if (open.isEmpty()) T(if (check.fixes.isEmpty()) "Keine Fehler gefunden." else "Alle Korrekturen sind übernommen.", size = 14.5f, color = p.text2)
+                for (f in open) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            androidx.compose.material3.Text(f.from, color = p.danger, fontSize = (14.5f * p.scale).sp, fontFamily = Fonts.ui, maxLines = 2,
+                                textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough)
+                            T(f.to, size = 14.5f, color = p.success, weight = FontWeight.Medium, maxLines = 2)
+                            if (f.why.isNotEmpty()) T(f.why, size = 12f, color = p.text3, maxLines = 1)
+                        }
+                        T("Übernehmen", size = 13.5f, color = p.link,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onTake(f) }.padding(horizontal = 8.dp, vertical = 8.dp))
+                    }
+                }
+                if (check.note.isNotEmpty()) T(check.note, size = 12f, color = p.text3, modifier = Modifier.padding(top = 10.dp))
+            }
+        },
+        confirmButton = {
+            if (open.size > 1) T("Alle übernehmen", size = 15f, color = p.link, weight = FontWeight.Medium,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onAll).padding(10.dp))
+        },
+        dismissButton = {
+            T("Fertig", size = 15f, color = p.text2, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClose).padding(10.dp))
+        },
     )
 }
 

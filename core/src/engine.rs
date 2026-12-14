@@ -4825,6 +4825,36 @@ impl MailEngine {
         })
     }
 
+    /// Rechtschreibung und Zeichensetzung prüfen (Kai 14.12.2026). Ohne KI feste Regeln, mit KI das ganze
+    /// Lektorat. Nur der eigene Text, das Zitat darunter bleibt außen vor.
+    pub fn check_text(&self, text: String) -> Result<crate::textcheck::TextCheck> {
+        use crate::textcheck as tc;
+        let own = tc::own_part(&text).trim().to_string();
+        let rules = tc::rule_fixes(&own);
+        if own.is_empty() {
+            return Ok(tc::TextCheck { fixes: Vec::new(), note: "Noch kein Text zum Prüfen.".into(), ai: false });
+        }
+        let settings = self.settings();
+        let demo = self.store().accounts()?.iter().all(|a| a.kind == AccountKind::Demo);
+        if !settings.ai_enabled || !self.ai_setup().ready || demo {
+            return Ok(tc::TextCheck {
+                fixes: rules,
+                note: "Ohne KI: Tippfehler, Leerzeichen und Satzanfänge geprüft. Mit KI auch Kommas und Grammatik.".into(),
+                ai: false,
+            });
+        }
+        let cut: String = own.chars().take(6000).collect();
+        let (system, user) = tc::prompt(&cut);
+        match self.ask_provider(&system, &user) {
+            Ok((answer, _)) => Ok(tc::TextCheck { fixes: tc::merge(tc::parse_ai(&answer, &own), rules), note: String::new(), ai: true }),
+            Err(_) => Ok(tc::TextCheck {
+                fixes: rules,
+                note: "Die KI war nicht erreichbar, nur einfache Regeln geprüft.".into(),
+                ai: false,
+            }),
+        }
+    }
+
     /// Anhänge in Alltagssprache finden: „letzte Rechnung von PayPal“, „Fotos von Anna“, „pdf Angebot“.
     /// Die neuesten zuerst; Füllwörter zählen nicht, Mehrzahl findet auch die Einzahl.
     pub fn find_attachments(&self, query: String) -> Result<Vec<AttachmentEntry>> {

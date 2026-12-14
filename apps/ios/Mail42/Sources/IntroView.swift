@@ -133,12 +133,12 @@ struct IntroView: View {
     /// Zwei gleiche Kästen: Panikmodus und Performance-Modus (wie Android e665b91).
     private func modeChoice(accent: Color) -> some View {
         HStack(spacing: 10) {
-            modeBox("PANIKMODUS", "Mit Spiel, Effekten und Witz", on: mode, accent: accent) {
+            modeBox("PANIKMODUS", "Mit Effekten und Handtuch", on: mode, accent: accent) {
                 mode = true
                 AppModel.shared.setPlayfulQuiet(true)
                 withAnimation(.easeOut(duration: 0.45)) { choiceGone = true }
             }
-            modeBox("PERFORMANCE-MODUS", "Schlicht und schnell, ohne Spielereien", on: !mode, accent: accent) {
+            modeBox("PERFORMANCE-MODUS", "Schlicht und schnell", on: !mode, accent: accent) {
                 mode = false
                 AppModel.shared.setPlayfulQuiet(false)
                 if animationsEnabled { AppModel.shared.introDust = Self.snapshot() }

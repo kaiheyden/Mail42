@@ -389,7 +389,7 @@ struct MailListView: View {
             // mit orangem Strich darunter, eine dünne Linie unter der Zeile, rechts ein leises „+“.
             VStack(spacing: 0) {
                 HStack(alignment: .bottom, spacing: 0) {
-                    ScrollView(.horizontal, showsIndicators: false) {
+                    ScrollViewReader { proxy in ScrollView(.horizontal, showsIndicators: false) {
                         HStack(alignment: .bottom, spacing: 18) {
                             tab("Alle", active: model.chip == nil && (model.filter == "everything" || model.otherCount == 0
                                 || (model.filter == "all" && !model.tabFocus) || (model.filter == "other" && !model.tabOther)), p) { model.setFilter("everything") }
@@ -408,7 +408,12 @@ struct MailListView: View {
                             ForEach(model.pinnedShows, id: \.self) { id in
                                 let title = MailListModel.showTitles.first { $0.id == id }?.title ?? id
                                 tab(title, active: model.show == id, p) { model.setShow(model.show == id ? "" : id) }
-                                    .contextMenu { Button("Reiter lösen") { model.togglePinShow(id) } }
+                                    .contextMenu {
+                                        Button("Reiter lösen") {
+                                            model.togglePinShow(id)
+                                            AppModel.shared.showMessage("„\(title)“ gelöst")
+                                        }
+                                    }
                             }
                             // Aktiver, nicht angehefteter „Zeigen“-Filter: × hebt ihn auf, die Nadel heftet ihn an.
                             if !model.show.isEmpty && !model.pinnedShows.contains(model.show) {
@@ -417,18 +422,25 @@ struct MailListView: View {
                                     tab(title + "  ×", active: true, p) { model.setShow("") }
                                         .help("Filter aufheben")
                                     Button { model.togglePinShow(model.show) } label: {
-                                        Image(systemName: "pin").font(.system(size: 11)).foregroundColor(p.textTertiary)
+                                        Image(systemName: "pin.fill").font(.system(size: 11)).foregroundColor(Color(hex: "#FF9A3C"))
                                             .frame(width: 22, height: 22).contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
                                     .help("Als festen Reiter behalten")
                                 }
+                                .id("active-show")
                             }
                             ForEach(model.chips.filter(\.visible), id: \.id) { c in
                                 tab(c.name, active: model.chip == c.id, p) { model.setChip(model.chip == c.id ? nil : c.id) }
                             }
                         }
                         .padding(.leading, 2)
+                    }
+                    // Neu gewählter Filter: Reiterzeile dorthin rollen, damit × und Nadel zu sehen sind.
+                    .onChange(of: model.show) { v in
+                        guard !v.isEmpty, !model.pinnedShows.contains(v) else { return }
+                        DispatchQueue.main.async { withAnimation(Motion.soft) { proxy.scrollTo("active-show", anchor: .trailing) } }
+                    }
                     }
                     Button {
                         model.chipEditorIds = []

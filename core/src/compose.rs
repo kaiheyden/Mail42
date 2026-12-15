@@ -192,7 +192,7 @@ pub(crate) fn draft_from_message(account_id: i64, message_id: i64, raw: &[u8]) -
             let t = m.body_text(0).map(|t| t.into_owned()).unwrap_or_default();
             if t.trim().is_empty() || t.trim_start().starts_with('<') {
                 m.body_html(0)
-                    .map(|h| crate::mime::html_text(&h).trim().to_string())
+                    .map(|h| crate::mime::html_lines(&h))
                     .filter(|h| !h.is_empty())
                     .unwrap_or(t)
             } else {
@@ -293,7 +293,7 @@ pub(crate) fn derived_draft(
         } else {
             format!("{sender} schrieb")
         },
-        history_text: m.body_text(0).map(|t| t.into_owned()).unwrap_or_default(),
+        history_text: crate::mime::quote_text(&m),
         draft_id: 0,
         body_html: String::new(),
     })

@@ -450,6 +450,11 @@ class AppModel : ViewModel() {
             // Bildschirmfoto: Empfänger als Namens-Chips, die Formatierungsleiste unten.
             "schreiben-an" -> { stack.add(Screen.Mail); newMail("Anna Schmidt <anna@example.com>, Markus Becker <m.becker@example.com>, info@example.com, ") }
             "postausgang" -> { stack.add(Screen.Mail); stack.add(Screen.Outbox) }
+            "antwort" -> {
+                // Bildschirmfoto: Antwort mit ganzem Verlauf darunter (Kai 14.12.2026).
+                stack.add(Screen.Mail)
+                viewModelScope.launch { kotlinx.coroutines.delay(1500); rows.firstOrNull()?.let { reply(it.id, false) } }
+            }
             "ki-mails" -> {
                 // Bildschirmfoto/Fehlersuche: KI an, Startseite, dann wie Kai zu den Mails.
                 Core.call { e -> e.saveSettings(e.settings().copy(aiEnabled = true)) }

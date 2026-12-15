@@ -1109,6 +1109,9 @@ fun MenuItem(text: String, icon: ImageVector, onClick: () -> Unit) {
     )
 }
 
+/** Nadel fürs Anheften: blau wie die Lupe (Kai 14.12.2026: „der pin blau nicht orange“). */
+internal val PinBlue = Color(0xFF58B4FF)
+
 @Composable
 private fun FilterRow(model: AppModel) {
     val p = P
@@ -1120,7 +1123,7 @@ private fun FilterRow(model: AppModel) {
         // Filter erscheint als Reiter mit ×. Weitere Filter holt das leise „+“ rechts (Menü), nicht als feste Reiter.
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp), verticalAlignment = Alignment.Bottom) {
             @Composable
-            fun Tab(title: String, on: Boolean, onLong: (() -> Unit)? = null, pin: (() -> Unit)? = null, onClick: () -> Unit) {
+            fun Tab(title: String, on: Boolean, onLong: (() -> Unit)? = null, pin: (() -> Unit)? = null, lead: Boolean = false, onClick: () -> Unit) {
                 Column(
                     Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).clip(RoundedCornerShape(8.dp))
                         .combinedClickable(onClick = onClick, onLongClick = onLong)
@@ -1128,13 +1131,15 @@ private fun FilterRow(model: AppModel) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (lead) Icon(Icons.Filled.PushPin, null, tint = PinBlue,
+                            modifier = Modifier.padding(end = 4.dp, bottom = 3.dp).size(14.dp).graphicsLayer { rotationZ = 35f })
                         T(title, size = 15f, weight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = if (on) p.text else p.text3, maxLines = 1,
                             modifier = Modifier.padding(top = 6.dp, bottom = 9.dp))
                         // Kai 14.12.2026: ein gewählter Filter lässt sich direkt am Reiter mit der Nadel anheften.
                         if (pin != null) Box(
                             Modifier.padding(start = 4.dp, bottom = 3.dp).size(28.dp).clip(CircleShape).clickable(onClickLabel = "Als Reiter anheften", onClick = pin),
                             contentAlignment = Alignment.Center,
-                        ) { Icon(Icons.Outlined.PushPin, "Als Reiter anheften", tint = Color(0xFFFF9A3C), modifier = Modifier.size(16.dp)) }
+                        ) { Icon(Icons.Outlined.PushPin, "Als Reiter anheften", tint = PinBlue, modifier = Modifier.size(16.dp)) }
                     }
                     Box(Modifier.fillMaxWidth().height(2.5.dp).clip(RoundedCornerShape(2.dp)).background(if (on) p.brand else Color.Transparent))
                 }
@@ -1157,7 +1162,7 @@ private fun FilterRow(model: AppModel) {
                 }
                 // Filter aus dem Sortierknopf (Ungelesen, Wichtig, …) lassen sich genauso anheften: „f:UNREAD“.
                 for (f in ListFilter.entries.filter { "f:" + it.name in model.tabPins }) {
-                    Tab(if (f == ListFilter.PINNED) "📌 " + f.title else f.title, model.chip == null && model.filter == f, onLong = { model.toggleTabPin("f:" + f.name); model.toast("„${f.title}“ gelöst") }) {
+                    Tab(f.title, model.chip == null && model.filter == f, lead = f == ListFilter.PINNED, onLong = { model.toggleTabPin("f:" + f.name); model.toast("„${f.title}“ gelöst") }) {
                         model.chip = null; model.filter = if (model.filter == f) ListFilter.ALL else f
                     }
                 }
@@ -1189,7 +1194,7 @@ private fun FilterRow(model: AppModel) {
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, null,
-                                        tint = if (pinned) Color(0xFFFF9A3C) else P.text3, modifier = Modifier.size(18.dp))
+                                        tint = if (pinned) PinBlue else P.text3, modifier = Modifier.size(18.dp))
                                 }
                             },
                         )
@@ -1198,7 +1203,7 @@ private fun FilterRow(model: AppModel) {
                     val pinOn = model.pinnedApart
                     DropdownMenuItem(
                         text = { T("Angeheftet", size = 15f, weight = if (model.chip == null && model.filter == ListFilter.PINNED) FontWeight.SemiBold else FontWeight.Normal) },
-                        leadingIcon = { Icon(Icons.Filled.PushPin, null, tint = Color(0xFFFF9A3C), modifier = Modifier.size(17.dp)) },
+                        leadingIcon = { Icon(Icons.Filled.PushPin, null, tint = PinBlue, modifier = Modifier.size(17.dp)) },
                         onClick = { pick = false; model.chip = null; model.filter = ListFilter.PINNED },
                         trailingIcon = {
                             Box(
@@ -1206,7 +1211,7 @@ private fun FilterRow(model: AppModel) {
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(if (pinOn) Icons.Filled.PushPin else Icons.Outlined.PushPin, null,
-                                    tint = if (pinOn) Color(0xFFFF9A3C) else P.text3, modifier = Modifier.size(18.dp))
+                                    tint = if (pinOn) PinBlue else P.text3, modifier = Modifier.size(18.dp))
                             }
                         },
                     )
@@ -1396,7 +1401,7 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
                 // Wie im Leitstand: Absender kaum größer als der Betreff, nur etwas kräftiger.
                 T(row.sender, size = 15f, weight = if (row.unread) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f), exact = true)
                 if (row.flagged) Icon(Icons.Outlined.Flag, "Markiert", tint = p.flag, modifier = Modifier.padding(start = 6.dp).size(15.dp))
-                if (row.pinned) Icon(Icons.Filled.PushPin, "Angeheftet", tint = p.unread, modifier = Modifier.padding(start = 6.dp).size(15.dp).graphicsLayer { rotationZ = 35f })
+                if (row.pinned) Icon(Icons.Filled.PushPin, "Angeheftet", tint = PinBlue, modifier = Modifier.padding(start = 6.dp).size(15.dp).graphicsLayer { rotationZ = 35f })
                 // Kai 13.12.2026: Ist der Anhang abgelegt (Drive oder Ordner), wird die Büroklammer zur kleinen Wolke mit Haken.
                 if (row.filed) Icon(Icons.Outlined.CloudDone, "Anhang abgelegt", tint = FiledBlue.copy(alpha = 0.85f), modifier = Modifier.padding(start = 4.dp).size(14.dp))
                 else if (row.hasAttachments) Icon(Icons.Outlined.AttachFile, "Anhang", tint = p.text3, modifier = Modifier.padding(start = 4.dp).size(14.dp))

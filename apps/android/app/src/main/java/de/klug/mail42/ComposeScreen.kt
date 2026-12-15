@@ -58,6 +58,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -312,21 +315,14 @@ fun ComposeScreen(model: AppModel, start: Draft) {
                 modifier = Modifier.fillMaxWidth().heightIn(min = 190.dp),
             )
             if (draft.historyText.isNotBlank()) {
-                // Der Verlauf geht vollständig mit; hier nur ruhig angezeigt: ohne lange Links und
-                // Leerblöcke, und erst nach Tippen auf „···“ ganz.
+                // Der ganze Verlauf steht direkt darunter, ohne Aufklappen (Kai 14.12.2026). Nur ruhig angezeigt:
+                // ohne lange Links und Leerblöcke.
                 val clean = remember(draft.historyText) { tidyQuote(draft.historyText) }
-                var whole by remember { mutableStateOf(false) }
-                val lines = clean.lines()
-                val shown = if (whole || lines.size <= 6) clean else lines.take(6).joinToString("\n")
                 Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 24.dp)) {
                     T(draft.historyLabel, size = 12.5f, color = p.text3)
                     Row(Modifier.padding(top = 6.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
                         Box(Modifier.width(2.dp).fillMaxHeight().background(p.separator))
-                        T(shown, size = 13.5f, color = p.text2, modifier = Modifier.padding(start = 10.dp), lineHeight = 19.sp)
-                    }
-                    if (!whole && lines.size > 6) {
-                        T("···", size = 16f, weight = FontWeight.SemiBold, color = p.text3,
-                            modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).clickable { whole = true }.padding(horizontal = 12.dp, vertical = 2.dp))
+                        T(clean, size = 13.5f, color = p.text2, modifier = Modifier.padding(start = 10.dp), lineHeight = 19.sp)
                     }
                 }
             }
@@ -433,6 +429,9 @@ private fun RecipientField(value: String, modifier: Modifier, onChange: (String)
     val typing = if (open) parts.last() else ""
     fun build(list: List<String>, t: String) = list.joinToString(", ") + (if (list.isNotEmpty()) ", " else "") + t
     var shown by remember { mutableStateOf<Int?>(null) }
+    // Rücktaste im leeren Feld (Kai 14.12.2026, wie am Mac): erst markiert sie den letzten Empfänger, dann löscht sie ihn.
+    var marked by remember { mutableStateOf(false) }
+    if (marked && (typing.isNotEmpty() || chips.isEmpty())) marked = false
     androidx.compose.foundation.layout.FlowRow(
         modifier,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
@@ -441,8 +440,9 @@ private fun RecipientField(value: String, modifier: Modifier, onChange: (String)
         chips.forEachIndexed { i, c ->
             val (name, email) = recipientParts(c)
             Box(Modifier.align(Alignment.CenterVertically).padding(vertical = 4.dp)) {
+                val hot = marked && i == chips.lastIndex
                 Box(
-                    Modifier.clip(RoundedCornerShape(14.dp)).background(p.text.copy(alpha = 0.07f))
+                    Modifier.clip(RoundedCornerShape(14.dp)).background(if (hot) p.link.copy(alpha = 0.28f) else p.text.copy(alpha = 0.07f))
                         .clickable { shown = i }.padding(horizontal = 11.dp, vertical = 6.dp),
                 ) { T(name, size = 14.5f, maxLines = 1) }
                 Menu42(expanded = shown == i, onDismissRequest = { shown = null }, containerColor = p.card) {
@@ -454,7 +454,27 @@ private fun RecipientField(value: String, modifier: Modifier, onChange: (String)
                 }
             }
         }
-        Input(typing, Modifier.weight(1f).widthIn(min = 90.dp), KeyboardType.Email) { t -> onChange(build(chips, t)) }
+        Input(
+            typing,
+            Modifier.weight(1f).widthIn(min = 90.dp).onPreviewKeyEvent { e ->
+                val back = e.key == androidx.compose.ui.input.key.Key.Backspace
+                if (!back || typing.isNotEmpty() || chips.isEmpty()) {
+                    if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && !back) marked = false
+                    false
+                } else {
+                    if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) {
+                        if (marked) {
+                            marked = false
+                            onChange(build(chips.dropLast(1), ""))
+                        } else {
+                            marked = true
+                        }
+                    }
+                    true
+                }
+            },
+            KeyboardType.Email,
+        ) { t -> marked = false; onChange(build(chips, t)) }
     }
 }
 

@@ -22,9 +22,6 @@ public static class ListColumns
         ["wichtig"] = 10, ["anhang"] = 14, ["von"] = 210, ["datum"] = 132, ["kategorien"] = 130, ["zeichen"] = 52,
     };
 
-    /// <summary>Spalten, deren Breite sich am Rand ziehen lässt (Betreff nimmt immer den Rest).</summary>
-    public static readonly HashSet<string> Resizable = new() { "von", "datum", "kategorien" };
-
     /// <summary>Sichtbare Spalten in ihrer Reihenfolge („vorschau“ ist nur ein Schalter für den Betreff).</summary>
     public static List<string> Order { get; private set; } = Load();
 
@@ -98,7 +95,8 @@ public static class ListColumns
 
     public static void SetWidth(string id, double width, bool save)
     {
-        Widths[id] = Math.Clamp(width, 60, 600);
+        var low = id switch { "wichtig" => 8, "anhang" => 12, "zeichen" => 20, _ => 50 };
+        Widths[id] = Math.Clamp(width, low, 700);
         if (!save) return;
         var value = string.Join(",", Widths.OrderBy(w => w.Key).Select(w => $"{w.Key}:{(int)w.Value}"));
         Quiet("list_column_widths", value);

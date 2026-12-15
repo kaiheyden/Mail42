@@ -462,6 +462,25 @@ try {
             Save-Shot "spalten-nach-absender.png"
             Click-Head (Need (Find-One (ById "ColumnHead_datum") $script:Main) "'Empfangsdatum' fehlt nach dem Sortieren")
             Start-Sleep -Milliseconds 500
+            # Kai 15.12.2026: Teilerstrich zwischen den Köpfen; Ziehen am Strich vor „Betreff“ macht „Von“ breiter.
+            function Drag-Divider([double]$dx) {
+                $b = (Find-One (ById "ColumnHead_betreff") $script:Main).Current.BoundingRectangle
+                $x = [int]($b.X - 8); $y = [int]($b.Y + $b.Height / 2)
+                [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null
+                [M42Input]::SetCursorPos($x, $y) | Out-Null
+                Start-Sleep -Milliseconds 300
+                [M42Input]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+                for ($i = 1; $i -le 10; $i++) { Start-Sleep -Milliseconds 30; [M42Input]::SetCursorPos([int]($x + $dx * $i / 10), $y) | Out-Null }
+                Start-Sleep -Milliseconds 100
+                [M42Input]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+                Start-Sleep -Milliseconds 400
+            }
+            $before = (Find-One (ById "ColumnHead_betreff") $script:Main).Current.BoundingRectangle.X
+            Drag-Divider 80
+            $after = (Find-One (ById "ColumnHead_betreff") $script:Main).Current.BoundingRectangle.X
+            if ($after - $before -lt 40) { throw "Ziehen am Teilerstrich ändert die Spaltenbreite nicht ($before -> $after)" }
+            Save-Shot "spalten-breiter.png"
+            Drag-Divider -80
             # Rechtsklick auf die Köpfe: Spalten wählen.
             $head = (Find-One (ById "ColumnHead_betreff") $script:Main).Current.BoundingRectangle
             [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null

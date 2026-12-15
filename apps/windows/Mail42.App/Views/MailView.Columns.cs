@@ -215,7 +215,8 @@ public sealed partial class MailView
         var colors = ThemeService.For(ActualTheme).colors;
         var column = 0;
         var hasSubject = false;
-        foreach (var id in ListColumns.Visible)
+        var visible = ListColumns.Visible.ToList();
+        foreach (var id in visible)
         {
             var flex = id == "betreff";
             hasSubject |= flex;
@@ -279,37 +280,50 @@ public sealed partial class MailView
             };
             Grid.SetColumn(cell, column);
             grid.Children.Add(cell);
-            if (ListColumns.Resizable.Contains(id)) grid.Children.Add(ResizeGrip(id, column, colors));
+            // Kai 15.12.2026: zwischen ALLEN Spalten ein Teilerstrich zum Ziehen. Neben „Betreff“ (nimmt den Rest)
+            // ändert er die Breite der rechten Spalte.
+            if (column < visible.Count - 1) grid.Children.Add(ResizeGrip(id == "betreff" ? visible[column + 1] : id, id == "betreff" ? -1 : 1, column, colors));
             column++;
         }
         if (!hasSubject) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
     }
 
-    /// <summary>Griff am rechten Rand einer Spalte: ziehen ändert die Breite wie bei Outlook.</summary>
-    private SplitterBar ResizeGrip(string id, int column, ThemeColors colors)
+    /// <summary>Teiler am rechten Rand einer Spalte: blau beim Darüberfahren, ziehen ändert die Breite wie bei Outlook.</summary>
+    private SplitterBar ResizeGrip(string id, int sign, int column, ThemeColors colors)
     {
         var grip = new SplitterBar
         {
-            Width = 10,
-            Margin = new Thickness(0, 4, -11, 4),
+            Width = 12,
+            Margin = new Thickness(0, 0, -12, 0),
             HorizontalAlignment = HorizontalAlignment.Right,
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
         };
-        grip.Children.Add(new Border { Width = 1, Background = Ui.Brush(colors.separator), HorizontalAlignment = HorizontalAlignment.Center });
+        var calm = Ui.Brush(colors.textTertiary, 115);
+        var line = new Border { Width = 1, Height = 14, Background = calm, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        grip.Children.Add(line);
+        void Light(bool on)
+        {
+            line.Width = on ? 2 : 1;
+            line.Background = on ? Ui.Brush("#58B4FF") : calm;
+        }
         Canvas.SetZIndex(grip, 1);
         AutomationProperties.SetAutomationId(grip, "ColumnGrip_" + id);
+        ToolTipService.SetToolTip(grip, "Ziehen ändert die Breite");
+        grip.PointerEntered += (_, _) => Light(true);
+        grip.PointerExited += (_, _) => { if (_resizing != id) Light(false); };
         grip.PointerPressed += (_, e) =>
         {
             _resizing = id;
             _resizeStartX = e.GetCurrentPoint(ColumnHeader).Position.X;
             _resizeStartWidth = ListColumns.Width(id);
             grip.CapturePointer(e.Pointer);
+            Light(true);
             e.Handled = true;
         };
         grip.PointerMoved += (_, e) =>
         {
             if (_resizing != id) return;
-            ListColumns.SetWidth(id, _resizeStartWidth + e.GetCurrentPoint(ColumnHeader).Position.X - _resizeStartX, save: false);
+            ListColumns.SetWidth(id, _resizeStartWidth + sign * (e.GetCurrentPoint(ColumnHeader).Position.X - _resizeStartX), save: false);
             ApplyColumnWidths();
             e.Handled = true;
         };
@@ -319,10 +333,11 @@ public sealed partial class MailView
             _resizing = null;
             ListColumns.SetWidth(id, ListColumns.Width(id), save: true);
             grip.ReleasePointerCaptures();
+            Light(false);
             e.Handled = true;
         }
         grip.PointerReleased += (_, e) => End(e);
-        grip.PointerCaptureLost += (_, _) => _resizing = null;
+        grip.PointerCaptureLost += (_, _) => { _resizing = null; Light(false); };
         Grid.SetColumn(grip, column);
         return grip;
     }

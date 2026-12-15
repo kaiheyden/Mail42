@@ -177,7 +177,7 @@
                     <Button x:Name="ChipPinned" AutomationProperties.AutomationId="ChipPinned" AutomationProperties.Name="Angeheftet" Click="Chip_Click" Style="{StaticResource Tab}" Tag="pinned"
                             ToolTipService.ToolTip="Nur angeheftete Mails" Visibility="Collapsed">
                         <StackPanel Orientation="Horizontal" Spacing="5">
-                            <FontIcon FontSize="11" Foreground="{ThemeResource M42Link}" Glyph="&#xE718;" />
+                            <FontIcon FontSize="11" Foreground="#58B4FF" Glyph="&#xE718;" />
                             <TextBlock Text="Angeheftet" />
                         </StackPanel>
                     </Button>
@@ -378,7 +378,7 @@
                                 </TextBlock>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                     <FontIcon FontSize="11" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE723;" Visibility="{x:Bind AttachmentVisibility}" />
-                                    <FontIcon FontSize="11" Foreground="{ThemeResource M42Link}" Glyph="&#xE718;" Visibility="{x:Bind PinVisibility}" />
+                                    <FontIcon FontSize="11" Foreground="#58B4FF" Glyph="&#xE718;" Visibility="{x:Bind PinVisibility}" />
                                     <FontIcon FontSize="11" Foreground="{ThemeResource M42Flag}" Glyph="&#xE7C1;" Visibility="{x:Bind FlagVisibility, Mode=OneWay}" />
                                 </StackPanel>
                                 <TextBlock Grid.Column="3" MinWidth="64" VerticalAlignment="Center" FontSize="{StaticResource M42Caption}" TextAlignment="Right"
@@ -410,7 +410,7 @@
                                     <FontIcon Grid.Column="2" FontSize="11" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE723;"
                                               Visibility="{x:Bind AttachmentVisibility}" ToolTipService.ToolTip="Anhang" />
                                     <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6">
-                                        <FontIcon FontSize="11" Foreground="{ThemeResource M42Link}" Glyph="&#xE718;"
+                                        <FontIcon FontSize="11" Foreground="#58B4FF" Glyph="&#xE718;"
                                                   Visibility="{x:Bind PinVisibility}" ToolTipService.ToolTip="Angeheftet" />
                                         <FontIcon FontSize="11" Foreground="{ThemeResource M42Flag}" Glyph="&#xE7C1;"
                                                   Visibility="{x:Bind FlagVisibility, Mode=OneWay}" />

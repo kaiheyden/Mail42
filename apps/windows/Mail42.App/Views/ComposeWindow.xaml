@@ -260,9 +260,6 @@
                                    TextWrapping="Wrap" />
                         <TextBlock x:Name="HistoryText" FontSize="13" Foreground="{ThemeResource M42TextSecondary}" LineHeight="19"
                                    TextWrapping="Wrap" />
-                        <Button x:Name="HistoryMore" Padding="12,0,12,2" HorizontalAlignment="Left" AutomationProperties.AutomationId="HistoryMore"
-                                AutomationProperties.Name="Ganzen Verlauf zeigen" Background="Transparent" BorderThickness="0" Content="···" FontSize="16"
-                                FontWeight="SemiBold" Foreground="{ThemeResource M42TextTertiary}" ToolTipService.ToolTip="Ganzen Verlauf zeigen" Visibility="Collapsed" />
                         <TextBlock FontSize="12" Foreground="{ThemeResource M42TextTertiary}"
                                    Text="Der bisherige Verlauf wird beim Senden vollständig angehängt, mit Bildern und Formatierung." TextWrapping="Wrap" />
                     </StackPanel>

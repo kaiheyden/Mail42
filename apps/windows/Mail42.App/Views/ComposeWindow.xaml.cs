@@ -96,16 +96,8 @@ public sealed partial class ComposeWindow : Window
         Attachments.Visibility = Ui.Visible(_attachments.Count > 0);
         History.Visibility = Ui.VisibleIfText(draft.historyLabel);
         HistoryLabel.Text = draft.historyLabel;
-        // Der Verlauf geht vollständig mit; hier nur ruhig angezeigt: ohne lange Links und Leerblöcke, nach sechs Zeilen hinter „···“.
-        var quote = TidyQuote(draft.historyText);
-        var lines = quote.Split('\n');
-        HistoryText.Text = lines.Length <= 6 ? quote : string.Join("\n", lines.Take(6));
-        HistoryMore.Visibility = Ui.Visible(lines.Length > 6);
-        HistoryMore.Click += (_, _) =>
-        {
-            HistoryText.Text = quote;
-            HistoryMore.Visibility = Visibility.Collapsed;
-        };
+        // Der Verlauf geht vollständig mit. Kai 15.12.2026: hier ganz zeigen, direkt unter dem Text, ohne „···“.
+        HistoryText.Text = TidyQuote(draft.historyText);
         UpdateTitle();
 
         _initial = Fingerprint();

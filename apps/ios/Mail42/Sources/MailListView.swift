@@ -417,7 +417,7 @@ struct MailListView: View {
         case "later":
             Button { model.swipe(action, row) } label: { Label("Später", systemImage: "moon.zzz") }.tint(p.brand)
         case "pin":
-            Button { model.swipe(action, row) } label: { Label(row.pinned ? "Lösen" : "Anheften", systemImage: "pin") }.tint(p.link)
+            Button { model.swipe(action, row) } label: { Label(row.pinned ? "Lösen" : "Anheften", systemImage: "pin") }.tint(MailListView.pinBlue)
         case "read":
             Button { model.swipe(action, row) } label: {
                 Label(row.unread ? "Gelesen" : "Ungelesen", systemImage: row.unread ? "envelope.open" : "envelope.badge")
@@ -602,7 +602,7 @@ struct MailListView: View {
                         // lange drücken löst sie wieder.
                         ForEach(model.filterPins.indices, id: \.self) { i in
                             let f = model.filterPins[i]
-                            tab(f == .pinned ? "📌 " + f.title : f.title, on: plain && model.filter == f, onLong: {
+                            tab(f.title, icon: f == .pinned ? "pin.fill" : nil, on: plain && model.filter == f, onLong: {
                                 model.setFilterPinned(f, false)
                                 model.show("„\(f.title)“ gelöst")
                             }) {
@@ -687,6 +687,9 @@ struct MailListView: View {
         }
     }
 
+    /// Anheft-Nadel überall in diesem Blau (Kai 15.12.2026, wie Android/Mac).
+    static let pinBlue = Color(hex: "#58B4FF")
+
     private func scrollToChosen(_ reader: ScrollViewProxy) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
             withAnimation(Motion.spec) { reader.scrollTo("gewaehlt", anchor: .trailing) }
@@ -700,7 +703,7 @@ struct MailListView: View {
             Haptics.tap()
         } label: {
             Image(systemName: "pin.fill").font(.system(size: 12, weight: .semibold))
-                .foregroundColor(p.link)
+                .foregroundColor(Self.pinBlue)
                 .rotationEffect(.degrees(35))
                 .frame(width: 30, height: 38).contentShape(Rectangle())
         }
@@ -709,9 +712,9 @@ struct MailListView: View {
     }
 
     @ViewBuilder
-    private func tab(_ title: String, on: Bool, onLong: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
+    private func tab(_ title: String, icon: String? = nil, on: Bool, onLong: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
         if let onLong {
-            tabLabel(title, on: on)
+            tabLabel(title, on: on, icon: icon)
                 .onTapGesture { withAnimation(Motion.spec) { action() } }
                 .onLongPressGesture(minimumDuration: 0.5) {
                     Haptics.tap()
@@ -719,15 +722,20 @@ struct MailListView: View {
                 }
                 .accessibilityAddTraits(.isButton)
         } else {
-            Button { withAnimation(Motion.spec) { action() } } label: { tabLabel(title, on: on) }
+            Button { withAnimation(Motion.spec) { action() } } label: { tabLabel(title, on: on, icon: icon) }
                 .buttonStyle(FullTap())
         }
     }
 
-    private func tabLabel(_ title: String, on: Bool) -> some View {
+    private func tabLabel(_ title: String, on: Bool, icon: String? = nil) -> some View {
             VStack(spacing: 0) {
-                Text(title).font(Fonts.ui(15, on ? .semibold : .medium, exact: true))
-                    .foregroundColor(on ? p.text : p.text3).lineLimit(1)
+                HStack(spacing: 4) {
+                    if let icon {
+                        Image(systemName: icon).font(.system(size: 11, weight: .semibold)).foregroundColor(Self.pinBlue).rotationEffect(.degrees(35))
+                    }
+                    Text(title).font(Fonts.ui(15, on ? .semibold : .medium, exact: true))
+                        .foregroundColor(on ? p.text : p.text3).lineLimit(1)
+                }
                     .padding(.top, 6).padding(.bottom, 9)
                 RoundedRectangle(cornerRadius: 2).fill(on ? p.brand : Color.clear).frame(height: 2.5)
             }
@@ -774,7 +782,7 @@ struct MailRowView: View {
                     Text(row.sender).font(Fonts.ui(15, row.unread ? .semibold : .medium, exact: true)).foregroundColor(p.text).lineLimit(1)
                     Spacer(minLength: 4)
                     if row.flagged { Image(systemName: "flag.fill").font(.system(size: 11)).foregroundColor(p.flag) }
-                    if row.pinned { Image(systemName: "pin.fill").font(.system(size: 12)).foregroundColor(p.link).rotationEffect(.degrees(35)) }
+                    if row.pinned { Image(systemName: "pin.fill").font(.system(size: 12)).foregroundColor(MailListView.pinBlue).rotationEffect(.degrees(35)) }
                     if row.hasAttachments { Image(systemName: "paperclip").font(.system(size: 12)).foregroundColor(p.text3) }
                     if row.answered { Image(systemName: "arrowshape.turn.up.left").font(.system(size: 11)).foregroundColor(p.text3) }
                     Text(row.dateLabel).font(Fonts.ui(13, exact: true)).foregroundColor(p.text3).lineLimit(1).padding(.leading, 4)

@@ -129,12 +129,12 @@ struct ComposeView: View {
                 // (für KI, Vorschau, Textteil der Mail), bodyHtml die Formatierung.
                 RichEditor(state: editor,
                            initialHtml: box.draft.bodyHtml.isEmpty ? textToEditorHtml(box.draft.body) : box.draft.bodyHtml,
-                           textColor: p.text, linkColor: p.link) { h, t in
+                           textColor: p.text, linkColor: p.link,
+                           history: box.draft.historyText, historyColor: p.text2) { h, t in
                     html = h
                     text = t
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if !box.draft.historyText.isEmpty { history }
             }
             .frame(maxHeight: .infinity, alignment: .top)
             .clipped()

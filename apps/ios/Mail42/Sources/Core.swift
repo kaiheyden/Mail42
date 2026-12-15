@@ -1,4 +1,4 @@
-// Kern-Stand: Android-Zweig bis 67f66bd (Tempo, Rechtschreibprüfung, Postausgang findet Original per Message-ID).
+// Kern-Stand: Android-Zweig bis ddcb6ef (Zitat behält Zeilen, Postausgang per Message-ID, Rechtschreibprüfung, Tempo).
 import Foundation
 import UIKit
 

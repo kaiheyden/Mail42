@@ -51,6 +51,9 @@ struct RichEditor: UIViewRepresentable {
     let initialHtml: String
     let textColor: Color
     let linkColor: Color
+    /// Kai 15.12.2026: der ganze Verlauf steht direkt unter dem Text (nicht bearbeitbar, kein Aufklappen).
+    var history: String = ""
+    var historyColor: Color = .gray
     let onChange: (_ html: String, _ text: String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -89,11 +92,13 @@ struct RichEditor: UIViewRepresentable {
         <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
         <style>
         html,body{margin:0;padding:0;background:transparent}
-        #e{outline:none;min-height:100vh;box-sizing:border-box;padding:12px 16px 40px 16px;color:\(cssColor(textColor));
+        #e{outline:none;min-height:\(history.isEmpty ? "100vh" : "45vh");box-sizing:border-box;padding:12px 16px 40px 16px;color:\(cssColor(textColor));
         font-family:Inter,-apple-system,sans-serif;font-size:16px;line-height:1.45;word-wrap:break-word;-webkit-user-select:text}
         #e a{color:\(cssColor(linkColor))}
         #e ul,#e ol{padding-left:22px;margin:4px 0}
-        </style></head><body><div id="e" contenteditable="true"></div>
+        #h{margin:0 16px 40px 16px;padding-top:12px;border-top:1px solid rgba(128,128,128,0.25);color:\(cssColor(historyColor));
+        font-family:Inter,-apple-system,sans-serif;font-size:14px;line-height:1.45;word-wrap:break-word;-webkit-user-select:text}
+        </style></head><body><div id="e" contenteditable="true"></div>\(history.isEmpty ? "" : "<div id=\"h\">" + textToEditorHtml(history) + "</div>")
         <script>
         var e=document.getElementById('e'),saved=null;
         function send(){window.webkit.messageHandlers.changed.postMessage([e.innerHTML,e.innerText]);}

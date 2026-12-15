@@ -83,13 +83,20 @@ final class ComposeModel: ObservableObject {
         checkResult?.fixes.removeAll { $0 == fix }
     }
 
+    nonisolated static func finished(_ v: String) -> String {
+        let t = v.trimmingCharacters(in: .whitespaces)
+        return t.isEmpty || t.hasSuffix(",") || t.hasSuffix(";") ? v : t + ", "
+    }
+
     init(draft: Draft, accounts: [Account]) {
         self.draft = draft
         self.accounts = accounts
         accountId = accounts.contains(where: { $0.id == draft.accountId }) ? draft.accountId : (accounts.first?.id ?? draft.accountId)
-        to = draft.to
-        cc = draft.cc
-        bcc = draft.bcc
+        // Vorbelegte Empfänger (Antworten, Weiterleiten, Entwurf) sind fertig: mit Komma am Ende stehen sie
+        // gleich als Namens-Chips da statt als lange Adresse im Tippfeld (Kai, 15.12.2026).
+        to = Self.finished(draft.to)
+        cc = Self.finished(draft.cc)
+        bcc = Self.finished(draft.bcc)
         subject = draft.subject
         body = draft.body
         bodyHtml = draft.bodyHtml

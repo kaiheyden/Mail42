@@ -2748,8 +2748,15 @@ try {
             if ((Name-Of $title) -ne "Wartungsplan.csv") { throw "Oben steht '$(Name-Of $title)'" }
             Start-Sleep -Milliseconds 2500
             Save-Shot "office-ansicht.png"
-            $cells = Wait-For { $window.FindAll($Scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { (Name-Of $_) -like "*Lagerhalle*" } | Select-Object -First 1 } 15
-            Need $cells "Die Tabelle wird nicht angezeigt" | Out-Null
+            # Der Inhalt der Webansicht ist für die Bedienhilfe nicht sichtbar: dunkle Schrift unter der Leiste suchen.
+            $bar = $title.Current.BoundingRectangle
+            $area = New-Object System.Drawing.Bitmap 500, 120
+            $g = [System.Drawing.Graphics]::FromImage($area)
+            $g.CopyFromScreen([int]($bar.X - 20), [int]($bar.Bottom + 30), 0, 0, $area.Size)
+            $darkest = 765
+            for ($x = 0; $x -lt 500; $x += 2) { for ($y = 0; $y -lt 120; $y += 2) { $p = $area.GetPixel($x, $y); $v = [int]$p.R + [int]$p.G + [int]$p.B; if ($v -lt $darkest) { $darkest = $v } } }
+            $g.Dispose(); $area.Dispose()
+            if ($darkest -gt 300) { throw "Die Tabelle wird nicht angezeigt (dunkelster Punkt $darkest)" }
             Click (Find-One (ById "OfficeClose") $window)
             Need (Wait-For { if (-not (Get-AppWindows | Where-Object { (Name-Of $_) -eq "Wartungsplan.csv · Mail42" })) { $true } } 8) "'Schließen' schließt die Office-Ansicht nicht" | Out-Null
         }

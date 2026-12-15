@@ -396,14 +396,9 @@ struct MailListView: View {
                     .foregroundColor(p.textPrimary).lineLimit(1)
                 Text(model.countLabel).font(Fonts.ui(CGFloat(app.lightTheme.typography.caption)))
                     .foregroundColor(p.textSecondary).lineLimit(1)
-                // Kai, 15.12.2026: Suche oben in der Titelzeile, mittig und ruhig, spart eine ganze Zeile.
-                if model.key != "everything" {
-                    Spacer(minLength: 12)
-                    listSearch(p).frame(minWidth: 160, maxWidth: 380)
-                    Spacer(minLength: 12)
-                } else {
-                    Spacer(minLength: 0)
-                }
+                // Kai, 15.12.2026: kein eigenes Suchfeld mehr über der Liste, gesucht wird oben in der schwarzen Leiste
+                // („Hier“ sucht im offenen Ordner, „Überall“ in allen Konten).
+                Spacer(minLength: 0)
                 // Oranger Funke mit allen KI-Funktionen, direkt neben „Mails holen“ (Kai, 11.12.2026).
                 // Kai, 13.12.2026: stehen morgen Termine an, pulsiert der Funke im Nebel, daneben „Morgen 2 Termine“.
                 TomorrowHint()

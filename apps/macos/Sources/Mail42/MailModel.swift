@@ -152,6 +152,10 @@ final class MailListModel: ObservableObject {
         aiReasons = [:]
         // Suchfeld bleibt offen, damit man direkt weitertippen kann.
         if AppModel.shared.searchArmed && AppModel.shared.searchText.isEmpty { AppModel.shared.focusSearch += 1 }
+        if !AppModel.shared.searchText.trimmingCharacters(in: .whitespaces).isEmpty {
+            AppModel.shared.rescopeSearch()
+            return
+        }
         Task { await refresh(replaceSelection: true, rebuild: true) }
     }
 

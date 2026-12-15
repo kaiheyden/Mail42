@@ -185,21 +185,37 @@ struct TitleBar: View {
                 }
 
                 // Suche in allen Konten
-                ZStack(alignment: .leading) {
-                    if app.searchText.isEmpty {
-                        Text("Suchen in allen Konten   (⌘K)").font(Fonts.ui(13)).foregroundColor(p.textSecondary)
-                            .allowsHitTesting(false)
+                // Kai, 15.12.2026: auf dem Schwarz leicht zu übersehen, jetzt heller mit Lupe und feinem Rand.
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .medium))
+                        .foregroundColor(Color.white.opacity(searchFocused ? 0.9 : 0.7))
+                    ZStack(alignment: .leading) {
+                        if app.searchText.isEmpty {
+                            Text(app.page == .mail && !app.mail.searchEverywhere ? "In diesem Ordner suchen   (⌘K)" : "Suchen in allen Konten   (⌘K)")
+                                .font(Fonts.ui(13)).foregroundColor(Color.white.opacity(0.62))
+                                .allowsHitTesting(false)
+                        }
+                        TextField("", text: $app.searchText)
+                            .textFieldStyle(.plain)
+                            .font(Fonts.ui(13))
+                            .foregroundColor(.white)
+                            .focused($searchFocused)
+                            .onExitCommand { app.searchText = "" }
                     }
-                    TextField("", text: $app.searchText)
-                        .textFieldStyle(.plain)
-                        .font(Fonts.ui(13))
-                        .foregroundColor(p.textPrimary)
-                        .focused($searchFocused)
-                        .onExitCommand { app.searchText = "" }
+                    if !app.searchText.isEmpty {
+                        Button { app.searchText = "" } label: {
+                            Image(systemName: "xmark.circle.fill").font(.system(size: 12)).foregroundColor(Color.white.opacity(0.6))
+                        }
+                        .buttonStyle(.plain)
+                        .help("Suche leeren")
+                    }
                 }
                 .padding(.horizontal, 12)
                 .frame(width: 380, height: 30)
-                .background(Capsule().fill(Color.white.opacity(0.10)))
+                .background(Capsule().fill(Color.white.opacity(searchFocused ? 0.22 : 0.16)))
+                .overlay(Capsule().stroke(searchFocused ? Color(hex: "#58B4FF").opacity(0.8) : Color.white.opacity(0.22), lineWidth: 1))
+                .contentShape(Capsule())
+                .onTapGesture { searchFocused = true }
                 .onChange(of: app.focusSearch) { _ in searchFocused = true }
                 .onChange(of: searchFocused) { on in
                     if on { app.searchArmed = true; return }

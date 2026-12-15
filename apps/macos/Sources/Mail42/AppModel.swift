@@ -1015,10 +1015,40 @@ final class AppModel: ObservableObject {
         suppressSearch = false
     }
 
+    /// „Hier“ oder „Überall“ gewechselt, während oben schon etwas steht: Suche im neuen Bereich wiederholen.
+    func rescopeSearch() {
+        let query = searchText.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return }
+        if mail.searchEverywhere {
+            mail.localSearch = ""
+            mail.localSearchChanged()
+            applySearch()
+        } else if currentKey == "everything" {
+            navigate(keyBeforeSearch)
+            suppressSearch = true
+            searchText = query
+            suppressSearch = false
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                guard let self else { return }
+                self.mail.localSearch = query
+                self.mail.localSearchChanged()
+            }
+        } else {
+            applySearch()
+        }
+    }
+
     /// Sucht in allen Konten. Leeres Feld führt dorthin zurück, wo man vorher war.
+    /// Kai, 15.12.2026: das Feld oben ist die einzige Suche; mit „Hier“ sucht es nur im offenen Ordner.
     private func applySearch() {
         if currentKey == "welcome" { return }
         let query = searchText.trimmingCharacters(in: .whitespaces)
+        if !mail.searchEverywhere && page == .mail && currentKey != "everything" {
+            mail.localSearch = query
+            mail.localSearchChanged()
+            return
+        }
         if query.isEmpty {
             if currentKey == "everything" { navigate(keyBeforeSearch) }
             return

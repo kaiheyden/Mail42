@@ -970,7 +970,7 @@ class AppModel : ViewModel() {
                 if (first) { first = false; return }
                 viewModelScope.launch {
                     Core.call { it.networkBack() }.onSuccess { r -> r.sent.forEach { toast(it) } }
-                    offlineSince = 0L; offlineTold = false
+                    offlineSince.clear(); offlineLine = ""
                     pushSync()
                 }
             }

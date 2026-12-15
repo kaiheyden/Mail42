@@ -480,6 +480,15 @@ struct MailListView: View {
                 T("Suche auch auf dem Server …", size: 12.5, color: p.text3).padding(.leading, 16).padding(.bottom, 6)
             }
             if !open { tabs }
+            if let line = model.offlineLine {
+                HStack(spacing: 8) {
+                    Image(systemName: "icloud.slash").font(.system(size: 12)).foregroundColor(p.text3)
+                    T(line, size: 12.5, color: p.text3, lines: 2)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 6)
+                .transition(.opacity)
+            }
             if let hint = model.cleanupHint {
                 // Gelegentlicher Vorschlag als schmale Zeile über der Liste (wie Android).
                 HStack(spacing: 8) {

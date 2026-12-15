@@ -1025,8 +1025,26 @@ final class AppModel: ObservableObject {
 
     // ---------------------------------------------------------------- Abgleich
 
-    private var offlineSince: Date?
-    private var offlineTold = false
+    /// Kai 15.12.2026: keine Meldung mehr; jedes Konto einzeln, erst nach 15 Minuten am Stück (mit Netz)
+    /// eine leise graue Zeile über der Liste.
+    private var offlineSince: [String: Date] = [:]
+    @Published private(set) var offlineLine: String?
+
+    private func trackOffline(_ entries: [String]) {
+        guard NetWatch.shared.online else { offlineSince = [:]; offlineLine = nil; return }
+        let names = Set(entries.map { e -> String in
+            if let r = e.range(of: ": ") { return String(e[..<r.lowerBound]) }
+            return e
+        })
+        let now = Date()
+        offlineSince = offlineSince.filter { names.contains($0.key) }
+        for n in names where offlineSince[n] == nil { offlineSince[n] = now }
+        let fmt = DateFormatter()
+        fmt.dateFormat = "HH:mm"
+        let long = offlineSince.filter { now.timeIntervalSince($0.value) >= 15 * 60 }.sorted { $0.key < $1.key }
+        let line = long.map { "\($0.key): Server nicht erreichbar seit \(fmt.string(from: $0.value))" }.joined(separator: " · ")
+        withAnimation(Motion.spec) { offlineLine = line.isEmpty ? nil : line }
+    }
     private var restSyncing = false
 
     /// Abgleich: erst die Posteingänge (schnell), die übrigen Ordner danach leise im Hintergrund.
@@ -1058,18 +1076,7 @@ final class AppModel: ObservableObject {
                 let n = Int(r.newMessages)
                 if n > 0 { show(n == 1 ? "Keine Panik. 1 neue Mail." : "Keine Panik. \(n) neue Mails.") }
                 if let first = r.errors.first { show(first) }
-                if r.offline.isEmpty {
-                    offlineSince = nil; offlineTold = false
-                } else {
-                    let since = offlineSince ?? Date()
-                    offlineSince = since
-                    let long = Date().timeIntervalSince(since) > 15 * 60
-                    if manual || (long && !offlineTold) {
-                        offlineTold = true
-                        show(long ? "Der Mailserver ist seit einer Weile nicht erreichbar. Mail42 versucht es weiter."
-                                  : "Gerade keine Verbindung zum Mailserver. Mail42 versucht es gleich noch einmal.")
-                    }
-                }
+                trackOffline(r.offline)
             case let .failure(err):
                 if manual { show(err.text) }
             }
@@ -1643,8 +1650,10 @@ final class NetWatch {
     static let shared = NetWatch()
     private let monitor = NWPathMonitor()
     private(set) var unmetered = false
+    private(set) var online = true
     private init() {
         monitor.pathUpdateHandler = { [weak self] path in
+            self?.online = path.status == .satisfied
             self?.unmetered = path.status == .satisfied && !path.isExpensive && !path.isConstrained
         }
         monitor.start(queue: DispatchQueue(label: "mail42.netwatch"))

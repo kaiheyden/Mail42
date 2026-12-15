@@ -1,4 +1,4 @@
-// Kern-Stand: Android-Zweig bis ddcb6ef (Zitat behält Zeilen, Postausgang per Message-ID, Rechtschreibprüfung, Tempo).
+// Kern-Stand: Android-Zweig bis e687448 (Office-Ansicht, Zitat behält Zeilen, Postausgang per Message-ID, Rechtschreibprüfung, Tempo).
 import Foundation
 import UIKit
 

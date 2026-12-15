@@ -17,6 +17,7 @@ struct ReaderView: View {
     @State private var moving = false
     @State private var team = false
     @State private var preview: URL?
+    @State private var office: OfficeDoc?
     @State private var reload = 0
     @State private var tidy: AiTidy?
     @State private var tidyBusy = false
@@ -60,6 +61,7 @@ struct ReaderView: View {
             .environment(\.palette, p)
         }
         .quickLookPreview($preview)
+        .fullScreenCover(item: $office) { d in OfficeView(doc: d) { office = nil } }
         .sheet(isPresented: $team) { TeamSheet(ids: [id]) { team = false }.environment(\.palette, p) }
         .swipeBack { model.back() }
     }
@@ -262,6 +264,16 @@ struct ReaderView: View {
     private func open(_ index: Int) {
         Task {
             do {
+                // Word, Excel & Co. in der eigenen Ansicht (wie Android), alles andere in der iPhone-Vorschau.
+                let all = detail?.attachments ?? []
+                if all.indices.contains(index) {
+                    let att = all[index]
+                    let kind = await Office.kind(att.name, att.mimeType)
+                    if !kind.isEmpty {
+                        office = try await Office.open(messageId: id, index: UInt32(index), name: att.name, dark: p.dark)
+                        return
+                    }
+                }
                 let a = try await AppCore.run { try $0.attachment(messageId: id, index: UInt32(index)) }
                 let dir = FileManager.default.temporaryDirectory.appendingPathComponent("Anhaenge/\(id)", isDirectory: true)
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

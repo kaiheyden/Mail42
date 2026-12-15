@@ -11,6 +11,7 @@ struct AttachmentsView: View {
     @State private var list: [AttachmentEntry] = []
     @State private var loading = true
     @State private var preview: URL?
+    @State private var office: OfficeDoc?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -35,6 +36,7 @@ struct AttachmentsView: View {
         }
         .background(p.page.ignoresSafeArea())
         .quickLookPreview($preview)
+        .fullScreenCover(item: $office) { d in OfficeView(doc: d) { office = nil } }
         .task(id: query) { await load() }
         .swipeBack { app.back() }
     }
@@ -68,7 +70,14 @@ struct AttachmentsView: View {
 
     private func open(_ a: AttachmentEntry) {
         Task {
-            do { preview = try await AttachmentFiles.file(messageId: a.messageId, index: a.index) }
+            do {
+                let kind = await Office.kind(a.name, a.mimeType)
+                if !kind.isEmpty {
+                    office = try await Office.open(messageId: a.messageId, index: a.index, name: a.name, dark: p.dark)
+                } else {
+                    preview = try await AttachmentFiles.file(messageId: a.messageId, index: a.index)
+                }
+            }
             catch { app.show(error.text) }
         }
     }

@@ -672,33 +672,10 @@ struct MailListView: View {
         }
     }
 
-    /// Suchfeld über der Liste: sucht schon beim Tippen, „Überall“ ist voreingestellt.
-    /// Spaltenköpfe wie bei Outlook: Klick sortiert, Ziehen verschiebt, der Rand ändert die Breite,
-    /// Rechtsklick wählt die Spalten (Kai, 15.12.2026).
+    /// Kopfleiste der Spalten wie bei Outlook (Kai, 15.12.2026): grau hinterlegt, Teilerstriche zum Ziehen,
+    /// Klick sortiert, Kopf ziehen verschiebt, rechts „Spalten“ zum Ein- und Ausblenden.
     private func columnHeader(_ p: Palette) -> some View {
-        let gutter = CGFloat(app.lightTheme.metrics.gutter)
-        let cols = app.listColumns.filter { $0 != "vorschau" }
-        // Kai, 15.12.2026: zwischen allen Spalten ein Teilerstrich, an dem man die Breite zieht (wie Outlook).
-        // Der Teiler ist 12 breit, genau so viel Abstand haben die Spalten in den Zeilen.
-        return HStack(spacing: 0) {
-            ForEach(Array(cols.enumerated()), id: \.element) { i, id in
-                ColumnHead(id: id, model: model, palette: p)
-                if i < cols.count - 1 {
-                    ColumnDivider(left: id, right: cols[i + 1], palette: p)
-                }
-            }
-            if !cols.contains("betreff") { Spacer(minLength: 0) }
-        }
-        .padding(EdgeInsets(top: 4, leading: 8 + gutter, bottom: 5, trailing: 8 + gutter))
-        .frame(height: 24)
-        .overlay(alignment: .bottom) { Rectangle().fill(p.separator).frame(height: 1) }
-        .contextMenu {
-            ForEach(AppModel.columnChoices, id: \.id) { col in
-                Button((app.listColumns.contains(col.id) ? "✓ " : "    ") + col.title) { app.toggleColumn(col.id) }
-            }
-            Divider()
-            Button("Spalten zurücksetzen") { app.resetColumns() }
-        }
+        ColumnHeaderBar(model: model, palette: p, gutter: CGFloat(app.lightTheme.metrics.gutter))
     }
 
     private func listSearch(_ p: Palette) -> some View {
@@ -861,6 +838,7 @@ struct MailRowView: View {
     var testHover = false
     /// Kai, 15.12.2026 (wie Outlook): bei Lesebereich unten Absender, Betreff und Datum nebeneinander in einer Zeile.
     var columns = false
+    @ObservedObject private var layout = ColumnLayout.shared
     @EnvironmentObject var app: AppModel
     @State private var hover = false
 
@@ -1042,8 +1020,8 @@ struct MailRowView: View {
 
     /// Eine Zeile im Spaltenstil wie Outlook, in Kais Reihenfolge und Breiten.
     private func columnLine(_ r: MessageRow, _ p: Palette, _ body: CGFloat, _ caption: CGFloat) -> some View {
-        let cols = app.listColumns.filter { $0 != "vorschau" }
-        return HStack(alignment: .center, spacing: 12) {
+        let cols = layout.visible
+        return HStack(alignment: .center, spacing: ColumnLayout.gap) {
             ForEach(cols, id: \.self) { id in
                 columnCell(id, r, p, body, caption)
             }
@@ -1054,7 +1032,7 @@ struct MailRowView: View {
 
     @ViewBuilder
     private func columnCell(_ id: String, _ r: MessageRow, _ p: Palette, _ body: CGFloat, _ caption: CGFloat) -> some View {
-        let w = app.columnWidth(id)
+        let w = layout.width(id)
         switch id {
         case "wichtig":
             Text(r.important ? "!" : " ").font(Fonts.ui(12.5, .bold)).foregroundColor(Color(hex: "#D93025")).frame(width: w)
@@ -1079,7 +1057,7 @@ struct MailRowView: View {
         case "betreff":
             let preview = (app.aiList ? aiLine : nil) ?? r.preview
             (Text(r.subject).font(Fonts.ui(body, row.unread ? .semibold : .regular)).foregroundColor(p.textPrimary)
-             + Text(app.listColumns.contains("vorschau") && !preview.isEmpty ? "  ·  " + preview : "").font(Fonts.ui(12.5)).foregroundColor(p.textTertiary))
+             + Text(layout.columns.contains("vorschau") && !preview.isEmpty ? "  ·  " + preview : "").font(Fonts.ui(12.5)).foregroundColor(p.textTertiary))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
         case "datum":
@@ -1532,12 +1510,142 @@ private struct PulseNebula: View {
 }
 
 
-/// Ein Spaltenkopf: Klick sortiert, Ziehen verschiebt die Spalte, der rechte Rand ändert die Breite.
+/// Spalten der Liste bei Lesebereich unten (Kai, 15.12.2026: „die selben Möglichkeiten wie bei Outlook“).
+/// Eigenes Modell, damit beim Ziehen eines Teilers nur Kopfleiste und Zeilen neu zeichnen, nicht die ganze App.
+@MainActor
+final class ColumnLayout: ObservableObject {
+    static let shared = ColumnLayout()
+    /// Abstand zwischen zwei Spalten; genau so breit ist der Teiler in der Kopfleiste.
+    static let gap: CGFloat = 12
+    static let choices: [(id: String, title: String)] = [
+        ("wichtig", "Wichtigkeit (!)"), ("anhang", "Anhang"), ("von", "Von"), ("betreff", "Betreff"),
+        ("vorschau", "Vorschau hinter dem Betreff"), ("datum", "Empfangsdatum"), ("kategorien", "Kategorien"),
+        ("zeichen", "Markiert, angeheftet, beantwortet"),
+    ]
+    static let standard = ["wichtig", "anhang", "von", "betreff", "datum", "kategorien", "zeichen"]
+    static let defaultWidths: [String: CGFloat] = ["wichtig": 10, "anhang": 14, "von": 210, "datum": 124, "kategorien": 130, "zeichen": 46]
+    static let minWidths: [String: CGFloat] = ["wichtig": 8, "anhang": 12, "zeichen": 20]
+
+    /// Sichtbare Spalten in ihrer Reihenfolge („vorschau“ ist nur ein Schalter für den Betreff).
+    @Published private(set) var columns: [String]
+    @Published private(set) var widths: [String: CGFloat] = [:]
+
+    private init() {
+        let e = AppCore.engine
+        let saved = e.uiState(key: "list_columns")
+        columns = saved.isEmpty ? Self.standard : saved.split(separator: ",").map(String.init).filter { $0 != "-" }
+        for pair in e.uiState(key: "list_column_widths").split(separator: ",") {
+            let kv = pair.split(separator: ":")
+            if kv.count == 2, let w = Double(kv[1]) { widths[String(kv[0])] = CGFloat(w) }
+        }
+    }
+
+    var visible: [String] { columns.filter { $0 != "vorschau" } }
+    func width(_ id: String) -> CGFloat { widths[id] ?? Self.defaultWidths[id] ?? 100 }
+
+    func toggle(_ id: String) {
+        if let i = columns.firstIndex(of: id) {
+            // Ohne Von und Betreff wäre die Liste leer: die beiden bleiben mindestens einzeln.
+            if (id == "von" && !columns.contains("betreff")) || (id == "betreff" && !columns.contains("von")) { return }
+            columns.remove(at: i)
+        } else {
+            let order = Self.choices.map(\.id)
+            let pos = order.firstIndex(of: id) ?? order.count
+            let at = columns.firstIndex { (order.firstIndex(of: $0) ?? 0) > pos } ?? columns.count
+            columns.insert(id, at: at)
+        }
+        saveColumns()
+    }
+
+    func move(_ id: String, before target: String) {
+        guard id != target, let from = columns.firstIndex(of: id) else { return }
+        withAnimation(Motion.soft) {
+            columns.remove(at: from)
+            columns.insert(id, at: columns.firstIndex(of: target) ?? columns.count)
+        }
+        saveColumns()
+    }
+
+    func setWidth(_ id: String, _ w: CGFloat) {
+        let v = (min(max(w, Self.minWidths[id] ?? 50), 700)).rounded()
+        if widths[id] != v { widths[id] = v }
+    }
+
+    func saveWidths() {
+        let value = widths.map { "\($0.key):\(Int($0.value))" }.sorted().joined(separator: ",")
+        Task { await AppCore.quiet("Spalten") { try $0.setUiState(key: "list_column_widths", value: value) } }
+    }
+
+    func reset() {
+        withAnimation(Motion.soft) {
+            columns = Self.standard
+            widths = [:]
+        }
+        saveColumns()
+        saveWidths()
+    }
+
+    private func saveColumns() {
+        let value = columns.joined(separator: ",")
+        Task { await AppCore.quiet("Spalten") { try $0.setUiState(key: "list_columns", value: value.isEmpty ? "-" : value) } }
+    }
+}
+
+/// Die graue Kopfleiste über der Liste.
+private struct ColumnHeaderBar: View {
+    @ObservedObject var model: MailListModel
+    let palette: Palette
+    let gutter: CGFloat
+    @ObservedObject private var layout = ColumnLayout.shared
+
+    var body: some View {
+        let p = palette
+        let cols = layout.visible
+        HStack(spacing: 0) {
+            ForEach(Array(cols.enumerated()), id: \.element) { i, id in
+                ColumnHead(id: id, model: model, palette: p)
+                if i < cols.count - 1 {
+                    ColumnDivider(left: id, right: cols[i + 1], palette: p)
+                }
+            }
+            if !cols.contains("betreff") { Spacer(minLength: 0) }
+        .padding(EdgeInsets(top: 0, leading: 8 + gutter, bottom: 0, trailing: 8 + gutter))
+        .frame(height: 26)
+        .background(p.surface)
+        // Spalten wählen, gut sichtbar ganz links im Rand (dort, wo in den Zeilen der Ungelesen-Punkt sitzt).
+        .overlay(alignment: .leading) {
+            Menu {
+                ForEach(ColumnLayout.choices, id: \.id) { col in
+                    Toggle(col.title, isOn: Binding(get: { layout.columns.contains(col.id) }, set: { _ in layout.toggle(col.id) }))
+                }
+                Divider()
+                Button("Spalten zurücksetzen") { layout.reset() }
+            } label: {
+                Image(systemName: "slider.horizontal.3").font(.system(size: 11)).foregroundColor(p.textSecondary)
+                    .frame(width: 22, height: 22).contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .help("Spalten ein- und ausblenden")
+            .padding(.leading, 2)
+        }
+        .overlay(alignment: .top) { Rectangle().fill(p.separator).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(p.separator).frame(height: 1) }
+        .contextMenu {
+            ForEach(ColumnLayout.choices, id: \.id) { col in
+                Button((layout.columns.contains(col.id) ? "✓ " : "    ") + col.title) { layout.toggle(col.id) }
+            }
+            Divider()
+            Button("Spalten zurücksetzen") { layout.reset() }
+        }
+    }
+}
+
+/// Ein Spaltenkopf: Klick sortiert, Ziehen verschiebt die Spalte.
 private struct ColumnHead: View {
     let id: String
     @ObservedObject var model: MailListModel
     let palette: Palette
-    @EnvironmentObject var app: AppModel
+    @ObservedObject private var layout = ColumnLayout.shared
     @State private var dropHere = false
 
     private var sortKey: String? {
@@ -1552,28 +1660,28 @@ private struct ColumnHead: View {
     var body: some View {
         let p = palette
         let flex = id == "betreff"
-        let w = app.columnWidth(id)
         let on = sortKey.map { $0 == model.sort || ($0 == "newest" && model.sort == "oldest") } ?? false
         HStack(spacing: 3) {
             switch id {
             case "wichtig": Text("!").font(Fonts.ui(11.5, .bold)).foregroundColor(Color(hex: "#D93025"))
-            case "anhang": Image(systemName: "paperclip").font(.system(size: 10)).foregroundColor(p.textTertiary)
-            case "zeichen": Image(systemName: "flag").font(.system(size: 10)).foregroundColor(p.textTertiary)
+            case "anhang": Image(systemName: "paperclip").font(.system(size: 10)).foregroundColor(p.textSecondary)
+            case "zeichen": Image(systemName: "flag").font(.system(size: 10)).foregroundColor(p.textSecondary)
             default:
-                Text(AppModel.columnChoices.first { $0.id == id }.map { $0.id == "datum" ? "Empfangsdatum" : $0.title } ?? id)
-                    .font(Fonts.ui(11.5, on ? .semibold : .regular)).foregroundColor(on ? p.textPrimary : p.textTertiary).lineLimit(1)
+                Text(ColumnLayout.choices.first { $0.id == id }.map { $0.id == "datum" ? "Empfangsdatum" : $0.title } ?? id)
+                    .font(Fonts.ui(11.5, .medium)).foregroundColor(on ? p.textPrimary : p.textSecondary).lineLimit(1)
             }
             if on {
                 Image(systemName: model.sort == "oldest" ? "chevron.up" : "chevron.down").font(.system(size: 7.5, weight: .bold))
-                    .foregroundColor(p.textTertiary)
+                    .foregroundColor(p.textSecondary)
             }
             if !flex { Spacer(minLength: 0) }
         }
-        .frame(width: flex ? nil : w, alignment: id == "zeichen" ? .trailing : .leading)
+        .frame(width: flex ? nil : layout.width(id), alignment: id == "zeichen" ? .trailing : .leading)
         .frame(maxWidth: flex ? .infinity : nil, alignment: .leading)
-        .frame(height: 18)
+        .frame(height: 26)
+        .clipped()
         .contentShape(Rectangle())
-        .background(RoundedRectangle(cornerRadius: 4).fill(dropHere ? Color(hex: "#58B4FF", alpha: 0.18) : Color.clear))
+        .background(dropHere ? Color(hex: "#58B4FF", alpha: 0.18) : Color.clear)
         .onTapGesture {
             guard let sortKey else { return }
             if sortKey == "newest" { model.setSort(model.sort == "newest" ? "oldest" : "newest") }
@@ -1585,7 +1693,7 @@ private struct ColumnHead: View {
             _ = provider.loadObject(ofClass: NSString.self) { obj, _ in
                 guard let text = obj as? String, text.hasPrefix("mail42-column:") else { return }
                 let moved = String(text.dropFirst("mail42-column:".count))
-                DispatchQueue.main.async { app.moveColumn(moved, before: id) }
+                DispatchQueue.main.async { ColumnLayout.shared.move(moved, before: id) }
             }
             return true
         }
@@ -1593,36 +1701,40 @@ private struct ColumnHead: View {
     }
 }
 
-
-/// Teiler zwischen zwei Spaltenköpfen: ziehen ändert die Breite der linken Spalte, bei „Betreff“ (nimmt den Rest)
-/// die der rechten.
+/// Teiler zwischen zwei Spaltenköpfen wie bei Outlook: ziehen ändert nur die Breite der Spalte links davon.
+/// Links vom Teiler „Betreff“ (nimmt immer den Rest): dann die Spalte rechts.
 private struct ColumnDivider: View {
     let left: String
     let right: String
     let palette: Palette
-    @EnvironmentObject var app: AppModel
     @State private var start: CGFloat?
     @State private var hover = false
 
     var body: some View {
         let target = left == "betreff" ? right : left
         let sign: CGFloat = left == "betreff" ? -1 : 1
-        Rectangle().fill(hover || start != nil ? Color(hex: "#58B4FF") : palette.textTertiary.opacity(0.45))
-            .frame(width: hover || start != nil ? 2 : 1, height: 14)
-            .frame(width: 12, height: 20)
+        let active = hover || start != nil
+        Rectangle().fill(active ? Color(hex: "#58B4FF") : palette.separator)
+            .frame(width: active ? 2 : 1)
+            .frame(width: ColumnLayout.gap, height: 26)
             .contentShape(Rectangle())
             .onHover { inside in
                 hover = inside
-                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+                if inside { NSCursor.resizeLeftRight.set() } else if start == nil { NSCursor.arrow.set() }
             }
-            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .highPriorityGesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
                 .onChanged { g in
-                    if start == nil { start = app.columnWidth(target) }
-                    app.setColumnWidth(target, (start ?? 0) + sign * g.translation.width, save: false)
+                    NSCursor.resizeLeftRight.set()
+                    let layout = ColumnLayout.shared
+                    if start == nil { start = layout.width(target) }
+                    var t = Transaction()
+                    t.disablesAnimations = true
+                    withTransaction(t) { layout.setWidth(target, (start ?? 0) + sign * g.translation.width) }
                 }
-                .onEnded { g in
-                    app.setColumnWidth(target, (start ?? 0) + sign * g.translation.width, save: true)
+                .onEnded { _ in
                     start = nil
+                    ColumnLayout.shared.saveWidths()
+                    if !hover { NSCursor.arrow.set() }
                 })
             .help("Ziehen ändert die Breite")
     }

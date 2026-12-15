@@ -234,12 +234,6 @@ final class AppModel: ObservableObject {
         AnimationSwitch.off = engine.uiState(key: "anim_off") == "1"
         animationsOff = AnimationSwitch.off
         readerBelow = engine.uiState(key: "reader_below") == "1"
-        let cols = engine.uiState(key: "list_columns")
-        if !cols.isEmpty { listColumns = cols.split(separator: ",").map(String.init).filter { $0 != "-" } }
-        for pair in engine.uiState(key: "list_column_widths").split(separator: ",") {
-            let kv = pair.split(separator: ":")
-            if kv.count == 2, let w = Double(kv[1]) { columnWidths[String(kv[0])] = CGFloat(w) }
-        }
         sidebarBlack = engine.uiState(key: "sidebar_black") == "1"
         expanded = Set(engine.uiState(key: "expanded_folders").split(separator: "|").map(String.init))
         let options = LaunchOptions.current
@@ -780,68 +774,6 @@ final class AppModel: ObservableObject {
 
     /// Lesebereich unter der Liste wie Outlook/Thunderbird (Kai, 14.12.2026); Standard rechts.
     @Published var readerBelow = false
-    /// Spalten der Liste bei Lesebereich unten (Kai, 15.12.2026: „die selben Möglichkeiten wie bei Outlook“).
-    static let columnChoices: [(id: String, title: String)] = [
-        ("wichtig", "Wichtigkeit (!)"), ("anhang", "Anhang"), ("von", "Von"), ("betreff", "Betreff"),
-        ("vorschau", "Vorschau hinter dem Betreff"), ("datum", "Empfangsdatum"), ("kategorien", "Kategorien"),
-        ("zeichen", "Markiert, angeheftet, beantwortet"),
-    ]
-    /// Sichtbare Spalten in ihrer Reihenfolge („vorschau“ ist nur ein Schalter für den Betreff).
-    @Published var listColumns: [String] = ["wichtig", "anhang", "von", "betreff", "datum", "kategorien", "zeichen"]
-    /// Breiten, die Kai gezogen hat (Betreff nimmt immer den Rest).
-    @Published var columnWidths: [String: CGFloat] = [:]
-    static let defaultWidths: [String: CGFloat] = ["wichtig": 8, "anhang": 12, "von": 210, "datum": 124, "kategorien": 130, "zeichen": 46]
-    static let resizable: Set<String> = ["von", "datum", "kategorien"]
-
-    func columnWidth(_ id: String) -> CGFloat { columnWidths[id] ?? Self.defaultWidths[id] ?? 100 }
-
-    func toggleColumn(_ id: String) {
-        withAnimation(Motion.soft) {
-            if let i = listColumns.firstIndex(of: id) { listColumns.remove(at: i) }
-            else {
-                // Neue Spalte an ihren gewohnten Platz (Reihenfolge der Auswahl), sonst ans Ende.
-                let order = Self.columnChoices.map(\.id)
-                let pos = order.firstIndex(of: id) ?? order.count
-                let at = listColumns.firstIndex { (order.firstIndex(of: $0) ?? 0) > pos } ?? listColumns.count
-                listColumns.insert(id, at: at)
-            }
-        }
-        saveColumns()
-    }
-
-    /// Spalte per Ziehen verschieben: `id` vor `target` setzen.
-    func moveColumn(_ id: String, before target: String) {
-        guard id != target, let from = listColumns.firstIndex(of: id) else { return }
-        withAnimation(Motion.soft) {
-            listColumns.remove(at: from)
-            let to = listColumns.firstIndex(of: target) ?? listColumns.count
-            listColumns.insert(id, at: to)
-        }
-        saveColumns()
-    }
-
-    func setColumnWidth(_ id: String, _ w: CGFloat, save: Bool) {
-        let low: CGFloat = ["wichtig": 8, "anhang": 12, "zeichen": 20][id] ?? 50
-        columnWidths[id] = min(max(w, low), 700)
-        guard save else { return }
-        let value = columnWidths.map { "\($0.key):\(Int($0.value))" }.sorted().joined(separator: ",")
-        Task { await AppCore.quiet("Spalten") { try $0.setUiState(key: "list_column_widths", value: value) } }
-    }
-
-    func resetColumns() {
-        withAnimation(Motion.soft) {
-            listColumns = ["wichtig", "anhang", "von", "betreff", "datum", "kategorien", "zeichen"]
-            columnWidths = [:]
-        }
-        saveColumns()
-        Task { await AppCore.quiet("Spalten") { try $0.setUiState(key: "list_column_widths", value: "") } }
-    }
-
-    private func saveColumns() {
-        let value = listColumns.joined(separator: ",")
-        Task { await AppCore.quiet("Spalten") { try $0.setUiState(key: "list_columns", value: value.isEmpty ? "-" : value) } }
-    }
-
     func setReaderBelow(_ on: Bool) {
         withAnimation(animationsEnabled ? .easeInOut(duration: 0.25) : nil) { readerBelow = on }
         Task { await AppCore.quiet("Lesebereich") { try $0.setUiState(key: "reader_below", value: on ? "1" : "0") } }

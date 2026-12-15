@@ -160,18 +160,19 @@ public sealed partial class MailView
     /// <summary>Nur die Breiten (beim Ziehen am Rand): ohne alles neu zu bauen.</summary>
     private void ApplyColumnWidths()
     {
-        void Apply(Grid grid)
+        // Im Kopf liegt zwischen den Spalten je eine eigene 12er-Spalte für den Teiler (in den Zeilen ColumnSpacing 12).
+        void Apply(Grid grid, int step)
         {
             var i = 0;
             foreach (var id in ListColumns.Visible)
             {
                 if (i >= grid.ColumnDefinitions.Count) break;
                 if (id != "betreff") grid.ColumnDefinitions[i].Width = new GridLength(ListColumns.Width(id));
-                i++;
+                i += step;
             }
         }
-        Apply(ColumnHeaderGrid);
-        foreach (var weak in _columnRows) if (weak.TryGetTarget(out var grid) && grid.ColumnDefinitions.Count > 0) Apply(grid);
+        Apply(ColumnHeaderGrid, 2);
+        foreach (var weak in _columnRows) if (weak.TryGetTarget(out var grid) && grid.ColumnDefinitions.Count > 0) Apply(grid, 1);
     }
 
     /// <summary>Kopf genau über die Spalten der Zeilen legen (Ränder der Liste und der Zeile).</summary>
@@ -280,10 +281,15 @@ public sealed partial class MailView
             };
             Grid.SetColumn(cell, column);
             grid.Children.Add(cell);
-            // Kai 15.12.2026: zwischen ALLEN Spalten ein Teilerstrich zum Ziehen. Neben „Betreff“ (nimmt den Rest)
-            // ändert er die Breite der rechten Spalte.
-            if (column < visible.Count - 1) grid.Children.Add(ResizeGrip(id == "betreff" ? visible[column + 1] : id, id == "betreff" ? -1 : 1, column, colors));
-            column++;
+            // Kai 15.12.2026: zwischen ALLEN Spalten ein Teilerstrich zum Ziehen (eigene 12er-Spalte). Neben „Betreff“
+            // (nimmt den Rest) ändert er die Breite der rechten Spalte.
+            var index = column / 2;
+            if (index < visible.Count - 1)
+            {
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
+                grid.Children.Add(ResizeGrip(id == "betreff" ? visible[index + 1] : id, id == "betreff" ? -1 : 1, column + 1, colors));
+            }
+            column += 2;
         }
         if (!hasSubject) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
     }
@@ -294,8 +300,6 @@ public sealed partial class MailView
         var grip = new SplitterBar
         {
             Width = 12,
-            Margin = new Thickness(0, 0, -12, 0),
-            HorizontalAlignment = HorizontalAlignment.Right,
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
         };
         var calm = Ui.Brush(colors.textTertiary, 115);

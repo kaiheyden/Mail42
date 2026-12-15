@@ -250,7 +250,7 @@
             <!-- Spaltenköpfe (nur mit Lesebereich unten): Klick sortiert, Ziehen verschiebt, Rand ändert die Breite, Rechtsklick wählt die Spalten. -->
             <Border x:Name="ColumnHeader" Grid.Row="1" Height="26" VerticalAlignment="Top" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,0,0,1"
                     Background="Transparent" Visibility="Collapsed">
-                <Grid x:Name="ColumnHeaderGrid" ColumnSpacing="12" />
+                <Grid x:Name="ColumnHeaderGrid" />
             </Border>
             <ListView x:Name="List" Grid.Row="1" Padding="8,0,8,12" CanDragItems="True" DragItemsCompleted="List_DragItemsCompleted"
                       DragItemsStarting="List_DragItemsStarting" DoubleTapped="List_DoubleTapped" IsItemClickEnabled="False"

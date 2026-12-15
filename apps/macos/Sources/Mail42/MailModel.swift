@@ -1552,6 +1552,15 @@ final class ReaderModel: ObservableObject {
             try data.data.write(to: URL(fileURLWithPath: path))
             let pdf = mimeType.lowercased() == "application/pdf" || name.lowercased().hasSuffix(".pdf")
             if pdf, PdfWindow.show(path: path, title: name) { return }
+            // Word, Excel, PowerPoint & Co. direkt in Mail42 lesen (Kai, 15.12.2026, wie Android).
+            if !pdf && !AppCore.engine.officeKind(name: name, mime: mimeType).isEmpty {
+                let bytes = data.data
+                let dark = AppModel.shared.isDark
+                if let html = try? await AppCore.run({ try $0.officeHtmlBytes(name: name, data: bytes, dark: dark) }) {
+                    OfficeWindow.show(html: html, path: path, title: name)
+                    return
+                }
+            }
             if !Shell.open(path) {
                 Shell.reveal(path)
                 AppModel.shared.showMessage("Für „\(name)“ ist auf diesem Mac kein Programm eingerichtet. Die Datei liegt jetzt im geöffneten Ordner.")

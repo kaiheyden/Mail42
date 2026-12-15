@@ -240,6 +240,121 @@ private struct PdfViewHost: NSViewRepresentable {
     func updateNSView(_ nsView: PDFView, context: Context) {}
 }
 
+// ---------- Word, Excel & Co. ----------
+
+/// Office-Anhänge lesen wie PDFs (Kai, 15.12.2026): der Kern macht daraus eine schlichte Seite ohne Skripte,
+/// hier in einer Webansicht ohne JavaScript und ohne Netz, mit Vergrößern, Sichern und „Öffnen mit …“.
+final class OfficeWindow: NSObject, NSWindowDelegate, WKNavigationDelegate {
+    private static var open: [OfficeWindow] = []
+    private let window: NSWindow
+    private let web: WKWebView
+
+    @MainActor
+    static func show(html: String, path: String, title: String) {
+        let w = OfficeWindow(html: html, path: path, title: title)
+        open.append(w)
+        w.window.makeKeyAndOrderFront(nil)
+    }
+
+    @MainActor
+    private init(html: String, path: String, title: String) {
+        let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1200, height: 900)
+        let size = NSSize(width: min(980, screen.width * 0.9), height: min(screen.height * 0.92, 1000))
+        window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                          backing: .buffered, defer: false)
+        let config = WKWebViewConfiguration()
+        config.defaultWebpagePreferences.allowsContentJavaScript = false
+        config.websiteDataStore = .nonPersistent()
+        web = WKWebView(frame: .zero, configuration: config)
+        web.allowsMagnification = true
+        super.init()
+        web.navigationDelegate = self
+        window.title = title
+        window.isReleasedWhenClosed = false
+        window.minSize = NSSize(width: 420, height: 360)
+        web.loadHTMLString(html, baseURL: nil)
+        window.contentView = NSHostingView(rootView: OfficeWindowView(web: web, path: path, title: title))
+        window.delegate = self
+        window.center()
+    }
+
+    // Kein Netz: nur die geladene Seite selbst, Links gehen (wenn überhaupt) in den Browser.
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let url = navigationAction.request.url
+        if navigationAction.navigationType == .other && (url?.scheme == "about" || url?.scheme == "data" || url == nil) {
+            decisionHandler(.allow)
+            return
+        }
+        if navigationAction.navigationType == .linkActivated, let url, ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") {
+            NSWorkspace.shared.open(url)
+        }
+        decisionHandler(.cancel)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        OfficeWindow.open.removeAll { $0 === self }
+    }
+}
+
+private struct OfficeWindowView: View {
+    let web: WKWebView
+    let path: String
+    let title: String
+    @ObservedObject var app = AppModel.shared
+
+    var body: some View {
+        let p = Palette(app.darkTheme)
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Button { web.window?.performClose(nil) } label: {
+                    Image(systemName: "xmark").font(.system(size: 13, weight: .medium)).foregroundColor(p.textPrimary)
+                        .frame(width: 28, height: 28).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).help("Schließen")
+                Text(title).font(Fonts.ui(13, .semibold)).foregroundColor(p.textPrimary).lineLimit(1)
+                Spacer()
+                ToolButton(icon: "minus.magnifyingglass", label: "Kleiner", showLabel: false, tip: "Verkleinern", palette: p) {
+                    web.pageZoom = max(0.5, web.pageZoom - 0.1)
+                }
+                ToolButton(icon: "plus.magnifyingglass", label: "Größer", showLabel: false, tip: "Vergrößern", palette: p) {
+                    web.pageZoom = min(3, web.pageZoom + 0.1)
+                }
+                ToolButton(icon: "arrow.up.forward.app", label: "Öffnen mit …", showLabel: true, tip: "Mit dem Programm des Mac öffnen (Word, Excel, Numbers …)", palette: p) {
+                    if !Shell.open(path) { Shell.reveal(path) }
+                }
+                ToolButton(icon: "square.and.arrow.down", label: "Sichern", showLabel: true, tip: "Sichern unter …", palette: p) { save() }
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 46)
+            .background(p.background)
+            Rectangle().fill(p.separator).frame(height: 1)
+            OfficeWebHost(view: web)
+        }
+        .environmentObject(app)
+        .environment(\.colorScheme, .dark)
+    }
+
+    private func save() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = (path as NSString).lastPathComponent
+        panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            try FileManager.default.copyItem(atPath: path, toPath: url.path)
+        } catch {
+            Log.write("Anhang sichern: \(error.text)")
+        }
+    }
+}
+
+private struct OfficeWebHost: NSViewRepresentable {
+    let view: WKWebView
+    func makeNSView(context: Context) -> WKWebView { view }
+    func updateNSView(_ nsView: WKWebView, context: Context) {}
+}
+
 // ---------- Drucken ----------
 
 /// Druckansicht: Die Mail mit Kopf (Von, An, Datum, Betreff) wie auf Papier, darüber „Drucken …“.

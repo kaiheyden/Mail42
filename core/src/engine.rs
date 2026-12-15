@@ -2034,6 +2034,23 @@ impl MailEngine {
         Ok(AttachmentData { name, data })
     }
 
+    /// Welche Office-Ansicht ein Anhang bekommt („docx“, „sheet“, „pptx“ …), leer = keine (Kai 15.12.2026).
+    pub fn office_kind(&self, name: String, mime: String) -> String {
+        crate::office::kind(&name, &mime).to_string()
+    }
+
+    /// Word, Excel, PowerPoint, OpenDocument, CSV, RTF oder Text als ruhige HTML-Seite zum Lesen in der App.
+    /// Ohne Skripte, Bilder stecken als data:-Adressen darin. Nichts verlässt das Gerät.
+    pub fn office_html(&self, message_id: i64, index: u32, dark: bool) -> Result<String> {
+        let a = self.attachment(message_id, index)?;
+        crate::office::to_html(&a.name, "", &a.data, dark).map_err(Mail42Error::InvalidInput)
+    }
+
+    /// Wie [`Self::office_html`], aber für Dateien, die schon auf dem Gerät liegen (Name und Inhalt).
+    pub fn office_html_bytes(&self, name: String, data: Vec<u8>, dark: bool) -> Result<String> {
+        crate::office::to_html(&name, "", &data, dark).map_err(Mail42Error::InvalidInput)
+    }
+
     /// Alle Anhänge auf einen Blick, die neuesten zuerst. `search` sucht im Dateinamen, im Absender
     /// und im Betreff. Mails aus Papierkorb und Spam bleiben draußen, ebenso Bilder aus Signaturen.
     pub fn attachment_overview(&self, search: Option<String>) -> Result<Vec<AttachmentEntry>> {

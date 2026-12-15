@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Close
@@ -64,9 +63,10 @@ fun OfficeViewer(id: Long, index: Int, name: String, mime: String, onSave: () ->
             .onFailure { error = it.message ?: "Diese Datei lässt sich nicht anzeigen." }
     }
     val bg = if (dark) Color(0xFF111114) else Color.White
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    // Fenster passt sich den Systemleisten selbst an: die Webansicht zeichnet sonst über den Kopf (Bildschirmfoto 15.12.).
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(bg)) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Column(Modifier.fillMaxSize()) {
                 Row(
                     Modifier.fillMaxWidth().background(Color(0xFF18181B)).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,

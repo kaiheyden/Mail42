@@ -399,7 +399,6 @@ struct MailListView: View {
                 if model.key != "everything" {
                     Spacer(minLength: 12)
                     listSearch(p).frame(minWidth: 160, maxWidth: 380)
-                        .alignmentGuide(.lastTextBaseline) { d in d[VerticalAlignment.center] + 5 }
                     Spacer(minLength: 12)
                 } else {
                     Spacer(minLength: 0)

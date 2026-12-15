@@ -344,7 +344,8 @@ struct MailListView: View {
                                                     selected: model.selection.contains(row.id), multi: model.isMarking,
                                                     expandedRow: model.expandedRows.contains(row.id), logo: model.logos[row.row.id],
                                                     aiLine: app.aiList ? model.aiLines[row.row.id] : nil, aiReason: model.aiReasons[row.row.id],
-                                                    previewLines: model.previewLines, testHover: model.testHover == row.id)
+                                                    previewLines: model.previewLines, testHover: model.testHover == row.id,
+                                                    columns: app.readerBelow)
                                             .modifier(RowDust(active: model.dissolving.contains(row.id), seed: row.id, color: p.textSecondary))
                                             .id(row.id)
                                             .transition(.asymmetric(insertion: .opacity, removal: model.sucking.isEmpty
@@ -818,6 +819,8 @@ struct MailRowView: View {
     var aiReason: String? = nil
     var previewLines = 1
     var testHover = false
+    /// Kai, 15.12.2026 (wie Outlook): bei Lesebereich unten Absender, Betreff und Datum nebeneinander in einer Zeile.
+    var columns = false
     @EnvironmentObject var app: AppModel
     @State private var hover = false
 
@@ -846,6 +849,10 @@ struct MailRowView: View {
                     .help("Markieren")
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
+            if columns {
+                columnLine(r, p, CGFloat(typo.body), CGFloat(typo.caption))
+                    .padding(.leading, row.threadChild ? 16 : 0)
+            } else {
             VStack(alignment: .leading, spacing: compact ? 3 : 2) {
                 HStack(spacing: 6) {
                     if let logo {
@@ -919,10 +926,11 @@ struct MailRowView: View {
                 }
             }
             .padding(.leading, row.threadChild ? 16 : 0)
+            }
         }
         // Kompakt soll dicht sein, aber nicht gequetscht: etwas mehr Luft als der Grundwert vorgibt.
-        .padding(EdgeInsets(top: compact ? 5 : metrics.rowPadding, leading: metrics.gutter,
-                            bottom: compact ? 5 : metrics.rowPadding, trailing: metrics.gutter))
+        .padding(EdgeInsets(top: compact || columns ? 5 : metrics.rowPadding, leading: metrics.gutter,
+                            bottom: compact || columns ? 5 : metrics.rowPadding, trailing: metrics.gutter))
         .overlay(alignment: .topLeading) {
             if !multi {
                 ZStack {
@@ -935,7 +943,7 @@ struct MailRowView: View {
                 .frame(width: CGFloat(metrics.gutter), height: 24)
                 .contentShape(Rectangle())
                 .highPriorityGesture(TapGesture().onEnded { model.toggle(row) })
-                .padding(.top, (compact ? 5 : CGFloat(metrics.rowPadding)) - 2)
+                .padding(.top, (compact || columns ? 5 : CGFloat(metrics.rowPadding)) - 2)
             }
         }
         .animation(.easeOut(duration: 0.22), value: multi)
@@ -983,6 +991,40 @@ struct MailRowView: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(r.sender): \(r.subject)")
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+    }
+
+    /// Eine Zeile im Spaltenstil: Absender | Betreff · Vorschau | Zeichen | Datum.
+    private func columnLine(_ r: MessageRow, _ p: Palette, _ body: CGFloat, _ caption: CGFloat) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            HStack(spacing: 6) {
+                if let logo {
+                    Image(nsImage: logo).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                        .frame(width: 15, height: 15).clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                }
+                Text(r.sender).font(Fonts.ui(body, row.unread ? .semibold : .medium))
+                    .foregroundColor(p.textPrimary).lineLimit(1)
+                if row.threadCount > 1 && !row.threadChild {
+                    Text("\(row.threadCount)").font(Fonts.ui(10.5, .semibold)).foregroundColor(p.textSecondary)
+                        .padding(EdgeInsets(top: 0, leading: 5, bottom: 1, trailing: 5))
+                        .background(Capsule().fill(p.separator))
+                }
+            }
+            .frame(width: 210, alignment: .leading)
+            let preview = (app.aiList ? aiLine : nil) ?? r.preview
+            (Text(r.subject).font(Fonts.ui(body, row.unread ? .semibold : .regular)).foregroundColor(p.textPrimary)
+             + Text(previewLines > 0 && !preview.isEmpty ? "  ·  " + preview : "").font(Fonts.ui(12.5)).foregroundColor(p.textTertiary))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 6) {
+                if r.pinned { smallIcon("pin.fill", p.link).rotationEffect(.degrees(35)).help("Angeheftet") }
+                if r.answered { smallIcon("arrowshape.turn.up.left", p.textSecondary).help("Beantwortet") }
+                if r.hasAttachments { smallIcon("paperclip", p.textSecondary).help("Anhang") }
+                if row.flagged { smallIcon("flag.fill", p.flag) }
+            }
+            Text(r.dateLabel).font(Fonts.ui(caption)).foregroundColor(p.textSecondary).lineLimit(1)
+                .frame(width: 92, alignment: .trailing)
+        }
+        .frame(minHeight: 22)
     }
 
     /// Kategorien der Mail, davor aus gemeinsamen Postfächern der Bearbeitungsstand: wer dran ist oder wer es erledigt hat.

@@ -677,10 +677,17 @@ struct MailListView: View {
     /// Rechtsklick wählt die Spalten (Kai, 15.12.2026).
     private func columnHeader(_ p: Palette) -> some View {
         let gutter = CGFloat(app.lightTheme.metrics.gutter)
-        return HStack(spacing: 12) {
-            ForEach(app.listColumns.filter { $0 != "vorschau" }, id: \.self) { id in
+        let cols = app.listColumns.filter { $0 != "vorschau" }
+        // Kai, 15.12.2026: zwischen allen Spalten ein Teilerstrich, an dem man die Breite zieht (wie Outlook).
+        // Der Teiler ist 12 breit, genau so viel Abstand haben die Spalten in den Zeilen.
+        return HStack(spacing: 0) {
+            ForEach(Array(cols.enumerated()), id: \.element) { i, id in
                 ColumnHead(id: id, model: model, palette: p)
+                if i < cols.count - 1 {
+                    ColumnDivider(left: id, right: cols[i + 1], palette: p)
+                }
             }
+            if !cols.contains("betreff") { Spacer(minLength: 0) }
         }
         .padding(EdgeInsets(top: 4, leading: 8 + gutter, bottom: 5, trailing: 8 + gutter))
         .frame(height: 24)
@@ -1531,7 +1538,6 @@ private struct ColumnHead: View {
     @ObservedObject var model: MailListModel
     let palette: Palette
     @EnvironmentObject var app: AppModel
-    @State private var startWidth: CGFloat?
     @State private var dropHere = false
 
     private var sortKey: String? {
@@ -1583,25 +1589,41 @@ private struct ColumnHead: View {
             }
             return true
         }
-        .overlay(alignment: .trailing) {
-            if AppModel.resizable.contains(id) {
-                // Rand zum Ziehen: Breite ändern wie bei Outlook.
-                Rectangle().fill(p.separator).frame(width: 1, height: 12)
-                    .frame(width: 9, height: 18)
-                    .contentShape(Rectangle())
-                    .offset(x: 6)
-                    .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
-                    .gesture(DragGesture(minimumDistance: 1)
-                        .onChanged { g in
-                            if startWidth == nil { startWidth = w }
-                            app.setColumnWidth(id, (startWidth ?? w) + g.translation.width, save: false)
-                        }
-                        .onEnded { g in
-                            app.setColumnWidth(id, (startWidth ?? w) + g.translation.width, save: true)
-                            startWidth = nil
-                        })
+        .help(sortKey == nil ? "Ziehen verschiebt die Spalte" : "Klick sortiert, Ziehen verschiebt die Spalte")
+    }
+}
+
+
+/// Teiler zwischen zwei Spaltenköpfen: ziehen ändert die Breite der linken Spalte, bei „Betreff“ (nimmt den Rest)
+/// die der rechten.
+private struct ColumnDivider: View {
+    let left: String
+    let right: String
+    let palette: Palette
+    @EnvironmentObject var app: AppModel
+    @State private var start: CGFloat?
+    @State private var hover = false
+
+    var body: some View {
+        let target = left == "betreff" ? right : left
+        let sign: CGFloat = left == "betreff" ? -1 : 1
+        Rectangle().fill(hover || start != nil ? Color(hex: "#58B4FF") : palette.textTertiary.opacity(0.45))
+            .frame(width: hover || start != nil ? 2 : 1, height: 14)
+            .frame(width: 12, height: 20)
+            .contentShape(Rectangle())
+            .onHover { inside in
+                hover = inside
+                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
             }
-        }
-        .help(sortKey == nil ? "Ziehen verschiebt die Spalte" : "Klick sortiert, Ziehen verschiebt, Rand ändert die Breite")
+            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                .onChanged { g in
+                    if start == nil { start = app.columnWidth(target) }
+                    app.setColumnWidth(target, (start ?? 0) + sign * g.translation.width, save: false)
+                }
+                .onEnded { g in
+                    app.setColumnWidth(target, (start ?? 0) + sign * g.translation.width, save: true)
+                    start = nil
+                })
+            .help("Ziehen ändert die Breite")
     }
 }

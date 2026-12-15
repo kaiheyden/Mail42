@@ -821,7 +821,8 @@ final class AppModel: ObservableObject {
     }
 
     func setColumnWidth(_ id: String, _ w: CGFloat, save: Bool) {
-        columnWidths[id] = min(max(w, 60), 600)
+        let low: CGFloat = ["wichtig": 8, "anhang": 12, "zeichen": 20][id] ?? 50
+        columnWidths[id] = min(max(w, low), 700)
         guard save else { return }
         let value = columnWidths.map { "\($0.key):\(Int($0.value))" }.sorted().joined(separator: ",")
         Task { await AppCore.quiet("Spalten") { try $0.setUiState(key: "list_column_widths", value: value) } }

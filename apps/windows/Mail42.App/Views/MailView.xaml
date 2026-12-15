@@ -248,9 +248,18 @@
             </StackPanel>
 
             <!-- Spaltenköpfe (nur mit Lesebereich unten): Klick sortiert, Ziehen verschiebt, Rand ändert die Breite, Rechtsklick wählt die Spalten. -->
-            <Border x:Name="ColumnHeader" Grid.Row="1" Height="26" VerticalAlignment="Top" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,0,0,1"
-                    Background="Transparent" Visibility="Collapsed">
-                <Grid x:Name="ColumnHeaderGrid" />
+            <!-- Kai 15.12.2026: klar abgesetzte graue Leiste mit Linie oben und unten, bleibt beim Blättern stehen.
+                 Ganz links der Knopf zum Ein- und Ausblenden der Spalten. -->
+            <Border x:Name="ColumnHeader" Grid.Row="1" Height="26" VerticalAlignment="Top" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,1,0,1"
+                    Background="{ThemeResource M42Surface}" Visibility="Collapsed">
+                <Grid>
+                    <Grid x:Name="ColumnHeaderGrid" />
+                    <Button x:Name="ColumnsButton" Width="24" Height="22" MinHeight="22" Margin="4,0,0,0" Padding="0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="ColumnsButton" AutomationProperties.Name="Spalten wählen" Background="Transparent" BorderThickness="0"
+                            Click="ColumnsButton_Click" ToolTipService.ToolTip="Spalten ein- und ausblenden">
+                        <FontIcon FontSize="12" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE9E9;" />
+                    </Button>
+                </Grid>
             </Border>
             <ListView x:Name="List" Grid.Row="1" Padding="8,0,8,12" CanDragItems="True" DragItemsCompleted="List_DragItemsCompleted"
                       DragItemsStarting="List_DragItemsStarting" DoubleTapped="List_DoubleTapped" IsItemClickEnabled="False"

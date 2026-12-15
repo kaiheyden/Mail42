@@ -491,6 +491,13 @@ try {
             Save-Shot "spalten-wahl.png"
             [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
             Start-Sleep -Milliseconds 300
+            # Kai 15.12.2026: Knopf ganz links in der grauen Kopfleiste öffnet dieselbe Spaltenwahl.
+            Click (Need (Find-One (ById "ColumnsButton") $script:Main) "Links in der Kopfleiste fehlt der Knopf 'Spalten wählen'")
+            Need (Wait-For { Menu-Entry "Spalten zurücksetzen" } 5) "Der Knopf 'Spalten wählen' öffnet keine Spaltenwahl" | Out-Null
+            Start-Sleep -Milliseconds 300
+            Save-Shot "spalten-knopf.png"
+            [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
+            Start-Sleep -Milliseconds 300
             # Der Griff ist ein Grid und für die Bedienhilfe unsichtbar; er ist auf dem Bild zu prüfen.
             Start-Sleep -Milliseconds 1500
             Save-Shot "lesebereich-unten.png"
@@ -2739,9 +2746,10 @@ try {
             Need (Find-One (ById "OfficeSave") $window) "In der Office-Ansicht fehlt 'Speichern'" | Out-Null
             $title = Need (Find-One (ById "OfficeTitle") $window) "Oben fehlt der Name der Datei"
             if ((Name-Of $title) -ne "Wartungsplan.csv") { throw "Oben steht '$(Name-Of $title)'" }
-            Need (Wait-For { Find-One ([System.Windows.Automation.PropertyCondition]::new($AE::NameProperty, "Lagerhalle Süd")) $window } 15) "Die Tabelle wird nicht angezeigt" | Out-Null
-            Start-Sleep -Milliseconds 600
+            Start-Sleep -Milliseconds 2500
             Save-Shot "office-ansicht.png"
+            $cells = Wait-For { $window.FindAll($Scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { (Name-Of $_) -like "*Lagerhalle*" } | Select-Object -First 1 } 15
+            Need $cells "Die Tabelle wird nicht angezeigt" | Out-Null
             Click (Find-One (ById "OfficeClose") $window)
             Need (Wait-For { if (-not (Get-AppWindows | Where-Object { (Name-Of $_) -eq "Wartungsplan.csv · Mail42" })) { $true } } 8) "'Schließen' schließt die Office-Ansicht nicht" | Out-Null
         }

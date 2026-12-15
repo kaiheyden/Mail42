@@ -386,6 +386,7 @@ public sealed partial class MailView
             }
             menu.Items.Add(new MenuFlyoutSeparator());
             var reset = new MenuFlyoutItem { Text = "Spalten zurücksetzen" };
+            AutomationProperties.SetAutomationId(reset, "ColumnsReset");
             reset.Click += (_, _) =>
             {
                 ListColumns.Reset();
@@ -394,6 +395,12 @@ public sealed partial class MailView
             menu.Items.Add(reset);
         };
         return menu;
+    }
+
+    private void ColumnsButton_Click(object sender, RoutedEventArgs e)
+    {
+        ColumnHeader.ContextFlyout ??= ColumnMenu();
+        ColumnHeader.ContextFlyout.ShowAt(ColumnsButton, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft });
     }
 
     /// <summary>Spaltenansicht an oder aus (mit dem Lesebereich unten).</summary>

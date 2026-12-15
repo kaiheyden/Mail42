@@ -176,6 +176,10 @@ public static class OfficeViewer
             args.Handled = true;
             if (args.Uri.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || args.Uri.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) Shell.Open(args.Uri);
         };
+        web.CoreWebView2.NavigationCompleted += (_, args) =>
+        {
+            if (!args.IsSuccess) Log.Write($"Office-Ansicht: Seite lädt nicht ({args.WebErrorStatus})");
+        };
         web.CoreWebView2.Navigate(allowed.AbsoluteUri);
     }
 }

@@ -443,11 +443,13 @@ try {
             $von = Need (Wait-For { Find-One (ById "ColumnHead_von") $script:Main } 6) "Über den Spalten fehlt der Kopf 'Von'"
             Need (Find-One (ById "ColumnHead_datum") $script:Main) "Über den Spalten fehlt 'Empfangsdatum'" | Out-Null
             Need (Find-One (ById "ColumnHead_betreff") $script:Main) "Über den Spalten fehlt 'Betreff'" | Out-Null
-            Click $von
+            # Die Köpfe sind Texte ohne Knopf-Muster: echt mit der Maus klicken.
+            function Click-Head($e) { $b = $e.Current.BoundingRectangle; Click-Screen ([int]($b.X + $b.Width / 2)) ([int]($b.Y + $b.Height / 2)) }
+            Click-Head $von
             Need (Wait-For { $r = @(Get-Rows); if ($r.Count -ge 3 -and [string]::Compare((Name-Of $r[0]), (Name-Of $r[1]), $true) -le 0 -and [string]::Compare((Name-Of $r[1]), (Name-Of $r[2]), $true) -le 0) { $true } } 8) "Klick auf 'Von' sortiert nicht nach Absender" | Out-Null
             Start-Sleep -Milliseconds 400
             Save-Shot "spalten-nach-absender.png"
-            Click (Need (Find-One (ById "ColumnHead_datum") $script:Main) "'Empfangsdatum' fehlt nach dem Sortieren")
+            Click-Head (Need (Find-One (ById "ColumnHead_datum") $script:Main) "'Empfangsdatum' fehlt nach dem Sortieren")
             Start-Sleep -Milliseconds 500
             # Rechtsklick auf die Köpfe: Spalten wählen.
             $head = (Find-One (ById "ColumnHead_betreff") $script:Main).Current.BoundingRectangle

@@ -316,6 +316,7 @@ struct MailListView: View {
             if app.sidebarCollapsed, let hint = app.cleanupHint {
                 CleanupHintStrip(hint: hint, palette: p)
             }
+            if app.readerBelow { columnHeader(p) }
             ZStack(alignment: .top) {
                 ScrollViewReader { proxy in
                     ScrollView(.vertical) {
@@ -667,6 +668,27 @@ struct MailListView: View {
     }
 
     /// Suchfeld über der Liste: sucht schon beim Tippen, „Überall“ ist voreingestellt.
+    /// Spaltenköpfe wie bei Outlook: Klick sortiert, Ziehen verschiebt, der Rand ändert die Breite,
+    /// Rechtsklick wählt die Spalten (Kai, 15.12.2026).
+    private func columnHeader(_ p: Palette) -> some View {
+        let gutter = CGFloat(app.lightTheme.metrics.gutter)
+        return HStack(spacing: 12) {
+            ForEach(app.listColumns.filter { $0 != "vorschau" }, id: \.self) { id in
+                ColumnHead(id: id, model: model, palette: p)
+            }
+        }
+        .padding(EdgeInsets(top: 4, leading: 8 + gutter, bottom: 5, trailing: 8 + gutter))
+        .frame(height: 24)
+        .overlay(alignment: .bottom) { Rectangle().fill(p.separator).frame(height: 1) }
+        .contextMenu {
+            ForEach(AppModel.columnChoices, id: \.id) { col in
+                Button((app.listColumns.contains(col.id) ? "✓ " : "    ") + col.title) { app.toggleColumn(col.id) }
+            }
+            Divider()
+            Button("Spalten zurücksetzen") { app.resetColumns() }
+        }
+    }
+
     private func listSearch(_ p: Palette) -> some View {
         HStack(spacing: 7) {
             Image(systemName: "magnifyingglass").font(.system(size: 11.5)).foregroundColor(p.textTertiary)
@@ -999,9 +1021,35 @@ struct MailRowView: View {
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     }
 
-    /// Eine Zeile im Spaltenstil: Absender | Betreff · Vorschau | Zeichen | Datum.
+    static let longDate: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "de_DE")
+        f.dateFormat = "EE, dd.MM.yy, HH:mm"
+        return f
+    }()
+
+    /// Eine Zeile im Spaltenstil wie Outlook, in Kais Reihenfolge und Breiten.
     private func columnLine(_ r: MessageRow, _ p: Palette, _ body: CGFloat, _ caption: CGFloat) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        let cols = app.listColumns.filter { $0 != "vorschau" }
+        return HStack(alignment: .center, spacing: 12) {
+            ForEach(cols, id: \.self) { id in
+                columnCell(id, r, p, body, caption)
+            }
+            if !cols.contains("betreff") { Spacer(minLength: 0) }
+        }
+        .frame(minHeight: 22)
+    }
+
+    @ViewBuilder
+    private func columnCell(_ id: String, _ r: MessageRow, _ p: Palette, _ body: CGFloat, _ caption: CGFloat) -> some View {
+        let w = app.columnWidth(id)
+        switch id {
+        case "wichtig":
+            Text(r.important ? "!" : " ").font(Fonts.ui(12.5, .bold)).foregroundColor(Color(hex: "#D93025")).frame(width: w)
+        case "anhang":
+            Image(systemName: "paperclip").font(.system(size: 10.5)).foregroundColor(p.textSecondary)
+                .opacity(r.hasAttachments ? 1 : 0).frame(width: w)
+        case "von":
             HStack(spacing: 6) {
                 if let logo {
                     Image(nsImage: logo).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
@@ -1015,22 +1063,38 @@ struct MailRowView: View {
                         .background(Capsule().fill(p.separator))
                 }
             }
-            .frame(width: 210, alignment: .leading)
+            .frame(width: w, alignment: .leading)
+        case "betreff":
             let preview = (app.aiList ? aiLine : nil) ?? r.preview
             (Text(r.subject).font(Fonts.ui(body, row.unread ? .semibold : .regular)).foregroundColor(p.textPrimary)
-             + Text(previewLines > 0 && !preview.isEmpty ? "  ·  " + preview : "").font(Fonts.ui(12.5)).foregroundColor(p.textTertiary))
+             + Text(app.listColumns.contains("vorschau") && !preview.isEmpty ? "  ·  " + preview : "").font(Fonts.ui(12.5)).foregroundColor(p.textTertiary))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 6) {
-                if r.pinned { smallIcon("pin.fill", Color(hex: "#58B4FF")).rotationEffect(.degrees(35)).help("Angeheftet") }
+        case "datum":
+            Text(Self.longDate.string(from: Date(timeIntervalSince1970: TimeInterval(r.timestamp))))
+                .font(Fonts.ui(caption + 0.5, row.unread ? .semibold : .regular))
+                .foregroundColor(row.unread ? p.textPrimary : p.textSecondary).lineLimit(1)
+                .frame(width: w, alignment: .leading)
+        case "kategorien":
+            HStack(spacing: 4) {
+                ForEach(Self.chips(r), id: \.0) { chip in
+                    Text(chip.0).font(Fonts.ui(10.5)).foregroundColor(categoryText(chip.1, dark: p.dark)).lineLimit(1)
+                        .padding(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
+                        .background(Capsule().fill(Color(hex: chip.1, alpha: p.dark ? 60.0 / 255 : 34.0 / 255)))
+                }
+            }
+            .frame(width: w, alignment: .leading)
+            .clipped()
+        case "zeichen":
+            HStack(spacing: 5) {
                 if r.answered { smallIcon("arrowshape.turn.up.left", p.textSecondary).help("Beantwortet") }
-                if r.hasAttachments { smallIcon("paperclip", p.textSecondary).help("Anhang") }
+                if r.pinned { smallIcon("pin.fill", Color(hex: "#58B4FF")).rotationEffect(.degrees(35)).help("Angeheftet") }
                 if row.flagged { smallIcon("flag.fill", p.flag) }
             }
-            Text(r.dateLabel).font(Fonts.ui(caption)).foregroundColor(p.textSecondary).lineLimit(1)
-                .frame(width: 92, alignment: .trailing)
+            .frame(width: w, alignment: .trailing)
+        default:
+            EmptyView()
         }
-        .frame(minHeight: 22)
     }
 
     /// Kategorien der Mail, davor aus gemeinsamen Postfächern der Bearbeitungsstand: wer dran ist oder wer es erledigt hat.
@@ -1452,5 +1516,87 @@ private struct PulseNebula: View {
             }
             .blur(radius: 2)
         }
+    }
+}
+
+
+/// Ein Spaltenkopf: Klick sortiert, Ziehen verschiebt die Spalte, der rechte Rand ändert die Breite.
+private struct ColumnHead: View {
+    let id: String
+    @ObservedObject var model: MailListModel
+    let palette: Palette
+    @EnvironmentObject var app: AppModel
+    @State private var startWidth: CGFloat?
+    @State private var dropHere = false
+
+    private var sortKey: String? {
+        switch id {
+        case "von": return "sender"
+        case "betreff": return "subject"
+        case "datum": return "newest"
+        default: return nil
+        }
+    }
+
+    var body: some View {
+        let p = palette
+        let flex = id == "betreff"
+        let w = app.columnWidth(id)
+        let on = sortKey.map { $0 == model.sort || ($0 == "newest" && model.sort == "oldest") } ?? false
+        HStack(spacing: 3) {
+            switch id {
+            case "wichtig": Text("!").font(Fonts.ui(11.5, .bold)).foregroundColor(Color(hex: "#D93025"))
+            case "anhang": Image(systemName: "paperclip").font(.system(size: 10)).foregroundColor(p.textTertiary)
+            case "zeichen": Image(systemName: "flag").font(.system(size: 10)).foregroundColor(p.textTertiary)
+            default:
+                Text(AppModel.columnChoices.first { $0.id == id }.map { $0.id == "datum" ? "Empfangsdatum" : $0.title } ?? id)
+                    .font(Fonts.ui(11.5, on ? .semibold : .regular)).foregroundColor(on ? p.textPrimary : p.textTertiary).lineLimit(1)
+            }
+            if on {
+                Image(systemName: model.sort == "oldest" ? "chevron.up" : "chevron.down").font(.system(size: 7.5, weight: .bold))
+                    .foregroundColor(p.textTertiary)
+            }
+            if !flex { Spacer(minLength: 0) }
+        }
+        .frame(width: flex ? nil : w, alignment: id == "zeichen" ? .trailing : .leading)
+        .frame(maxWidth: flex ? .infinity : nil, alignment: .leading)
+        .frame(height: 18)
+        .contentShape(Rectangle())
+        .background(RoundedRectangle(cornerRadius: 4).fill(dropHere ? Color(hex: "#58B4FF", alpha: 0.18) : Color.clear))
+        .onTapGesture {
+            guard let sortKey else { return }
+            if sortKey == "newest" { model.setSort(model.sort == "newest" ? "oldest" : "newest") }
+            else { model.setSort(model.sort == sortKey ? "newest" : sortKey) }
+        }
+        .onDrag { NSItemProvider(object: "mail42-column:\(id)" as NSString) }
+        .onDrop(of: [.plainText], isTargeted: $dropHere) { providers in
+            guard let provider = providers.first else { return false }
+            _ = provider.loadObject(ofClass: NSString.self) { obj, _ in
+                guard let text = obj as? String, text.hasPrefix("mail42-column:") else { return }
+                let moved = String(text.dropFirst("mail42-column:".count))
+                DispatchQueue.main.async { app.moveColumn(moved, before: id) }
+            }
+            return true
+        }
+        .overlay(alignment: .trailing) {
+            if AppModel.resizable.contains(id) {
+                // Rand zum Ziehen: Breite ändern wie bei Outlook.
+                Rectangle().fill(p.separator).frame(width: 1, height: 12)
+                    .frame(width: 9, height: 18)
+                    .contentShape(Rectangle())
+                    .offset(x: 6)
+                    .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+                    .gesture(DragGesture(minimumDistance: 1)
+                        .onChanged { g in
+                            if startWidth == nil { startWidth = w }
+                            app.setColumnWidth(id, (startWidth ?? w) + g.translation.width, save: false)
+                        }
+                        .onEnded { g in
+                            app.setColumnWidth(id, (startWidth ?? w) + g.translation.width, save: true)
+                            startWidth = nil
+                        })
+            }
+        }
+        .help(sortKey == nil ? "Ziehen verschiebt die Spalte" : "Klick sortiert, Ziehen verschiebt, Rand ändert die Breite")
     }
 }

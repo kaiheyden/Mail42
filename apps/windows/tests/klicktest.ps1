@@ -2077,7 +2077,10 @@ try {
         Start-Sleep -Milliseconds 300
         Save-Shot "schreiben-empfaenger-chip.png"
         # Kai 14.12.2026 (wie am Mac): erste Rücktaste im leeren Feld markiert den Empfänger, die zweite entfernt ihn.
-        (Need (Find-One (ById "To") $window) "Das Feld 'An' fehlt").SetFocus()
+        # Das Feld 'An' ist ein Vorschlagsfeld; fokussieren lässt sich nur das Textfeld darin.
+        $toBox = Need (Find-One (ById "To") $window) "Das Feld 'An' fehlt"
+        $toEdit = Find-One (ByType $Type::Edit) $toBox
+        if ($toEdit) { $toEdit.SetFocus() } else { $b = $toBox.Current.BoundingRectangle; Click-Screen ([int]($b.X + $b.Width / 2)) ([int]($b.Y + $b.Height / 2)) }
         Start-Sleep -Milliseconds 300
         [System.Windows.Forms.SendKeys]::SendWait("{BACKSPACE}")
         $marked = Need (Wait-For { $c = Find-One (ById "ToChip0") $window; if ($c -and $c.Current.HelpText -eq "markiert") { $c } } 5) "Die erste Rücktaste markiert den Empfänger nicht (oder entfernt ihn gleich)"

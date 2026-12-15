@@ -426,7 +426,13 @@ pub(crate) fn sync_inbox(store: &Mutex<Store>, account: &AccountRow) -> Result<u
         )
     })();
     session.finish(&result);
-    result
+    match result {
+        // Die Anmeldung hat geklappt, nur ein Schritt danach nicht (z. B. Posteingang umbenannt, Verschieben
+        // abgelehnt, Verbindung mittendrin weg). Dann nicht „Server nicht erreichbar“ melden, sondern einmal
+        // den vollen Abgleich versuchen (Kai 15.12.2026: Hinweis stand da, obwohl Mails kamen).
+        Err(Mail42Error::Connection(_)) => sync_account(store, account),
+        other => other,
+    }
 }
 
 /// Gleicht ein Konto ab und liefert die Zahl neuer Mails.

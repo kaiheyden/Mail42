@@ -1251,6 +1251,12 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1836,6 +1842,18 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_oauth_setups(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_office_html(IntPtr @ptr,long @messageId,uint @index,sbyte @dark,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_office_html_bytes(IntPtr @ptr,RustBuffer @name,RustBuffer @data,sbyte @dark,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_office_kind(IntPtr @ptr,RustBuffer @name,RustBuffer @mime,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3084,6 +3102,18 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_oauth_setups(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_office_html(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_office_html_bytes(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_office_kind(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -4406,6 +4436,24 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_oauth_setups();
             if (checksum != 34895) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_oauth_setups` checksum `34895`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_office_html();
+            if (checksum != 63611) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_office_html` checksum `63611`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_office_html_bytes();
+            if (checksum != 15351) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_office_html_bytes` checksum `15351`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_office_kind();
+            if (checksum != 55871) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_office_kind` checksum `55871`, library returned `{checksum}`");
             }
         }
         {
@@ -6033,6 +6081,21 @@ public interface IMailEngine {
     /// Für die Einstellungen: bei welchen Anbietern die Anmeldung im Browser eingerichtet ist.
     /// </summary>
     List<OAuthSetup> OauthSetups();
+    /// <summary>
+    /// Word, Excel, PowerPoint, OpenDocument, CSV, RTF oder Text als ruhige HTML-Seite zum Lesen in der App.
+    /// Ohne Skripte, Bilder stecken als data:-Adressen darin. Nichts verlässt das Gerät.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string OfficeHtml(long @messageId, uint @index, bool @dark);
+    /// <summary>
+    /// Wie [`Self::office_html`], aber für Dateien, die schon auf dem Gerät liegen (Name und Inhalt).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string OfficeHtmlBytes(string @name, byte[] @data, bool @dark);
+    /// <summary>
+    /// Welche Office-Ansicht ein Anhang bekommt („docx“, „sheet“, „pptx“ …), leer = keine (Kai 15.12.2026).
+    /// </summary>
+    string OfficeKind(string @name, string @mime);
     /// <summary>
     /// Liest aus einer Kundenmail heraus, was ein Auftrag braucht: Kunde, Firma, Telefon, Anschrift,
     /// Anliegen. Das Adressbuch hat Vorrang vor dem, was in der Mail steht.
@@ -8373,6 +8436,42 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterSequenceTypeOAuthSetup.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_oauth_setups(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Word, Excel, PowerPoint, OpenDocument, CSV, RTF oder Text als ruhige HTML-Seite zum Lesen in der App.
+    /// Ohne Skripte, Bilder stecken als data:-Adressen darin. Nichts verlässt das Gerät.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string OfficeHtml(long @messageId, uint @index, bool @dark) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_office_html(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), FfiConverterUInt32.INSTANCE.Lower(@index), FfiConverterBoolean.INSTANCE.Lower(@dark), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Wie [`Self::office_html`], aber für Dateien, die schon auf dem Gerät liegen (Name und Inhalt).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string OfficeHtmlBytes(string @name, byte[] @data, bool @dark) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_office_html_bytes(thisPtr, FfiConverterString.INSTANCE.Lower(@name), FfiConverterByteArray.INSTANCE.Lower(@data), FfiConverterBoolean.INSTANCE.Lower(@dark), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Welche Office-Ansicht ein Anhang bekommt („docx“, „sheet“, „pptx“ …), leer = keine (Kai 15.12.2026).
+    /// </summary>
+    public string OfficeKind(string @name, string @mime) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_office_kind(thisPtr, FfiConverterString.INSTANCE.Lower(@name), FfiConverterString.INSTANCE.Lower(@mime), ref _status)
 )));
     }
     

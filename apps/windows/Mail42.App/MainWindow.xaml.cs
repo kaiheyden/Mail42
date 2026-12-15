@@ -615,6 +615,7 @@ public sealed partial class MainWindow : Window
                 System.IO.File.Delete(file);
                 Log.Write("Testbefehl: " + command);
                 if (command == "pictures") ImageViewer.ShowExamples(Root.XamlRoot);
+                else if (command == "office") _ = OfficeViewer.ShowExampleAsync();
                 // „offline:Name“ = Konto seit 20 Minuten nicht erreichbar, „offline:“ = alle wieder da.
                 else if (command.StartsWith("offline:", StringComparison.Ordinal))
                 {

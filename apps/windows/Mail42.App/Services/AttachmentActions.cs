@@ -101,7 +101,7 @@ public static class AttachmentActions
         }
     }
 
-    /// <summary>Anhang öffnen: PDFs im eingebauten Betrachter, alles andere mit dem Programm von Windows.</summary>
+    /// <summary>Anhang öffnen: PDFs und Office-Dateien im eingebauten Betrachter, alles andere mit dem Programm von Windows.</summary>
     public static async Task OpenAsync(XamlRoot root, ElementTheme theme, long id, int index, string fileName, string mimeType, Action<string> tell)
     {
         try
@@ -148,6 +148,19 @@ public static class AttachmentActions
                 catch (Exception ex)
                 {
                     Log.Write("PDF-Betrachter: " + ex);
+                }
+            }
+            // Kai 15.12.2026: Word, Excel, PowerPoint und Co. direkt in Mail42 lesen.
+            if (OfficeViewer.Kind(name, mimeType).Length > 0)
+            {
+                try
+                {
+                    await OfficeViewer.ShowAsync(id, index, name, path, theme == ElementTheme.Dark);
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("Office-Betrachter: " + ex);
                 }
             }
             if (!Shell.Open(path))

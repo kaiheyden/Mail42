@@ -45,6 +45,7 @@ mod mcp_auth;
 mod mime;
 mod model;
 mod oauth;
+mod office;
 mod order;
 mod outbox;
 #[cfg(test)]

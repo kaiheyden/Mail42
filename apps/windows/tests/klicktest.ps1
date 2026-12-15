@@ -2729,6 +2729,27 @@ try {
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Nach dem Bildbetrachter fehlt die Mailliste" | Out-Null
     }
 
+    # Kai 15.12.2026: Word, Excel und Co. direkt in Mail42 lesen. Das Beispielpostfach hat keine solchen Anhänge,
+    # die App öffnet die Ansicht auf Zuruf mit einer Beispieltabelle.
+    Test "Office-Ansicht: Tabelle lesen, Leiste mit Öffnen mit und Speichern, schließen" {
+        Set-Content -Path (Join-Path $script:DataDir "test-command.txt") -Value "office" -Encoding ASCII
+        $window = Need (Wait-For { Get-AppWindows | Where-Object { (Name-Of $_) -eq "Wartungsplan.csv · Mail42" } | Select-Object -First 1 } 15) "Die Office-Ansicht geht nicht auf"
+        try {
+            Need (Wait-For { Find-One (ById "OfficeOpenWith") $window } 8) "In der Office-Ansicht fehlt 'Öffnen mit …'" | Out-Null
+            Need (Find-One (ById "OfficeSave") $window) "In der Office-Ansicht fehlt 'Speichern'" | Out-Null
+            $title = Need (Find-One (ById "OfficeTitle") $window) "Oben fehlt der Name der Datei"
+            if ((Name-Of $title) -ne "Wartungsplan.csv") { throw "Oben steht '$(Name-Of $title)'" }
+            Need (Wait-For { Find-One ([System.Windows.Automation.PropertyCondition]::new($AE::NameProperty, "Lagerhalle Süd")) $window } 15) "Die Tabelle wird nicht angezeigt" | Out-Null
+            Start-Sleep -Milliseconds 600
+            Save-Shot "office-ansicht.png"
+            Click (Find-One (ById "OfficeClose") $window)
+            Need (Wait-For { if (-not (Get-AppWindows | Where-Object { (Name-Of $_) -eq "Wartungsplan.csv · Mail42" })) { $true } } 8) "'Schließen' schließt die Office-Ansicht nicht" | Out-Null
+        }
+        finally {
+            Close-Window $window
+        }
+    }
+
     Test "Mailkopf: kompakt 'an dich', Adressen per Klick und per Einstellung" {
         $togglePattern = [System.Windows.Automation.TogglePattern]::Pattern
         function Head-Text([string]$id) { $e = Find-One (ById $id) $script:Main; if ($e) { Name-Of $e } else { "" } }

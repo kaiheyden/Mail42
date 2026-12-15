@@ -2288,6 +2288,12 @@ public sealed partial class MailView : UserControl
     public void ApplyReadingPane(bool bottom)
     {
         ReadingBottom = bottom;
+        // Lesebereich unten: Liste in Spalten wie Outlook (Absender | Betreff | Datum), sonst gestapelt.
+        if (MessageItem.Columns != bottom)
+        {
+            MessageItem.Columns = bottom;
+            if (_all.Count > 0) ShowItems(Selected.Select(i => i.Id).ToHashSet());
+        }
         if (bottom)
         {
             ListColumn.Width = new GridLength(1, GridUnitType.Star);

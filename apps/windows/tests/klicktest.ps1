@@ -436,6 +436,9 @@ try {
                 if ($r -and $first -and $r.Current.BoundingRectangle.Y -gt $first.Current.BoundingRectangle.Bottom) { $true }
             } 6) "Nach 'Lesebereich unten' steht die Mail nicht unter der Liste" | Out-Null
             if ((Find-One (ById "ActionReply") $script:Main).Current.BoundingRectangle.X -ge $rightX) { throw "Unten beginnt die Mail nicht weiter links als rechts daneben" }
+            # Kai 14.12.2026: unten wie Outlook in Spalten, jede Mail in einer Zeile.
+            $rowHeight = (Get-Rows)[0].Current.BoundingRectangle.Height
+            if ($rowHeight -gt 56) { throw "Mit Lesebereich unten ist eine Zeile $rowHeight hoch, die Spaltenansicht fehlt" }
             # Der Griff ist ein Grid und für die Bedienhilfe unsichtbar; er ist auf dem Bild zu prüfen.
             Start-Sleep -Milliseconds 1500
             Save-Shot "lesebereich-unten.png"
@@ -447,6 +450,7 @@ try {
             if ((Name-Of $toggle) -eq "Lesebereich rechts") { Click $toggle }
         }
         Need (Wait-For { $r = Find-One (ById "ActionReply") $script:Main; if ($r -and [Math]::Abs($r.Current.BoundingRectangle.X - $rightX) -lt 4) { $true } } 6) "Der Lesebereich kommt nicht wieder nach rechts" | Out-Null
+        Need (Wait-For { if ((Get-Rows)[0].Current.BoundingRectangle.Height -gt 56) { $true } } 6) "Rechts stehen die Mails noch in Spalten statt gestapelt" | Out-Null
     }
 
     Test "Einstellungen: Bereiche klappen einzeln auf, 'Alle aufklappen' zeigt alles" {
@@ -2072,6 +2076,14 @@ try {
         if ($value -notlike "*klick@test.example*") { throw "Im Feld 'An' steht '$value' statt des Kontakts" }
         Start-Sleep -Milliseconds 300
         Save-Shot "schreiben-empfaenger-chip.png"
+        # Kai 14.12.2026 (wie am Mac): erste Rücktaste im leeren Feld markiert den Empfänger, die zweite entfernt ihn.
+        (Need (Find-One (ById "To") $window) "Das Feld 'An' fehlt").SetFocus()
+        Start-Sleep -Milliseconds 300
+        [System.Windows.Forms.SendKeys]::SendWait("{BACKSPACE}")
+        $marked = Need (Wait-For { $c = Find-One (ById "ToChip0") $window; if ($c -and $c.Current.HelpText -eq "markiert") { $c } } 5) "Die erste Rücktaste markiert den Empfänger nicht (oder entfernt ihn gleich)"
+        Save-Shot "schreiben-empfaenger-markiert.png"
+        [System.Windows.Forms.SendKeys]::SendWait("{BACKSPACE}")
+        Need (Wait-For { if (-not (Find-One (ById "ToChip0") $window)) { $true } } 5) "Die zweite Rücktaste entfernt den Empfänger nicht" | Out-Null
         Close-Compose
         if (-not (Wait-For { if (Compose-Gone) { $true } } 5)) { throw "Das Schreibfenster lässt sich nicht schließen" }
 

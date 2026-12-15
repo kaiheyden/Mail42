@@ -174,8 +174,13 @@
                     <Button x:Name="ChipOther" Click="Chip_Click" Content="Sonstige" Style="{StaticResource Tab}" Tag="other"
                             ToolTipService.ToolTip="Newsletter und Werbung" Visibility="Collapsed" />
                     <!-- Kai 14.12.2026: eigener Reiter für angeheftete Mails (im Filter-Editor ein- und ausschalten). -->
-                    <Button x:Name="ChipPinned" AutomationProperties.AutomationId="ChipPinned" Click="Chip_Click" Content="📌 Angeheftet" Style="{StaticResource Tab}" Tag="pinned"
-                            ToolTipService.ToolTip="Nur angeheftete Mails" Visibility="Collapsed" />
+                    <Button x:Name="ChipPinned" AutomationProperties.AutomationId="ChipPinned" AutomationProperties.Name="Angeheftet" Click="Chip_Click" Style="{StaticResource Tab}" Tag="pinned"
+                            ToolTipService.ToolTip="Nur angeheftete Mails" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <FontIcon FontSize="11" Foreground="{ThemeResource M42Link}" Glyph="&#xE718;" />
+                            <TextBlock Text="Angeheftet" />
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="ChipUnread" Click="Chip_Click" Content="Ungelesen" Style="{StaticResource Tab}" Tag="unread" />
                     <Button x:Name="ChipImportant" Click="Chip_Click" Content="Wichtig" Style="{StaticResource Tab}" Tag="important" />
                     <!-- Frei bestimmbare Filter (Werbung, Rechnungen, eigene): baut MailView.xaml.cs aus dem Kern. -->
@@ -358,7 +363,28 @@
                                     </Grid>
                                 </Grid>
                             </Button>
-                            <StackPanel Grid.Column="1" Margin="{x:Bind ThreadMargin, Mode=OneWay}" Spacing="2">
+                            <!-- Spaltenansicht (Lesebereich unten): Absender | Betreff | Datum in einer Zeile. -->
+                            <Grid Grid.Column="1" Margin="{x:Bind ThreadMargin, Mode=OneWay}" ColumnSpacing="12" Visibility="{x:Bind ColumnsVisibility}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="220" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock FontSize="{StaticResource M42Body}" FontWeight="{x:Bind SenderWeight, Mode=OneWay}"
+                                           Foreground="{ThemeResource M42TextPrimary}" Text="{x:Bind Sender}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="1" FontSize="{StaticResource M42Body}" Foreground="{ThemeResource M42TextPrimary}" TextTrimming="CharacterEllipsis">
+                                    <Run FontWeight="{x:Bind SenderWeight, Mode=OneWay}" Text="{x:Bind Subject}" /><Run FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="{x:Bind ColumnPreview, Mode=OneWay}" />
+                                </TextBlock>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <FontIcon FontSize="11" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE723;" Visibility="{x:Bind AttachmentVisibility}" />
+                                    <FontIcon FontSize="11" Foreground="{ThemeResource M42Link}" Glyph="&#xE718;" Visibility="{x:Bind PinVisibility}" />
+                                    <FontIcon FontSize="11" Foreground="{ThemeResource M42Flag}" Glyph="&#xE7C1;" Visibility="{x:Bind FlagVisibility, Mode=OneWay}" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="3" MinWidth="64" VerticalAlignment="Center" FontSize="{StaticResource M42Caption}" TextAlignment="Right"
+                                           Foreground="{ThemeResource M42TextSecondary}" Text="{x:Bind Date}" />
+                            </Grid>
+                            <StackPanel Grid.Column="1" Margin="{x:Bind ThreadMargin, Mode=OneWay}" Spacing="2" Visibility="{x:Bind StackVisibility}">
                                 <Grid ColumnSpacing="6">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -384,7 +410,7 @@
                                     <FontIcon Grid.Column="2" FontSize="11" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE723;"
                                               Visibility="{x:Bind AttachmentVisibility}" ToolTipService.ToolTip="Anhang" />
                                     <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6">
-                                        <FontIcon FontSize="11" Foreground="{ThemeResource M42Brand}" Glyph="&#xE718;"
+                                        <FontIcon FontSize="11" Foreground="{ThemeResource M42Link}" Glyph="&#xE718;"
                                                   Visibility="{x:Bind PinVisibility}" ToolTipService.ToolTip="Angeheftet" />
                                         <FontIcon FontSize="11" Foreground="{ThemeResource M42Flag}" Glyph="&#xE7C1;"
                                                   Visibility="{x:Bind FlagVisibility, Mode=OneWay}" />

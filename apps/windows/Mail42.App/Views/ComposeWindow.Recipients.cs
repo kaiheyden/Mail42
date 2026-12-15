@@ -14,6 +14,9 @@ public sealed partial class ComposeWindow
 {
     private readonly Dictionary<AutoSuggestBox, List<string>> _chips = new();
 
+    /// <summary>Feld, dessen letzter Empfänger nach der ersten Rücktaste markiert ist.</summary>
+    private AutoSuggestBox? _marked;
+
     private List<string> ChipsOf(AutoSuggestBox field)
     {
         if (!_chips.TryGetValue(field, out var list))
@@ -23,12 +26,33 @@ public sealed partial class ComposeWindow
             field.LostFocus += (_, _) => CommitTyped(field, all: true);
             field.KeyDown += (_, e) =>
             {
-                // Rücktaste im leeren Feld nimmt den letzten Chip heraus.
+                // Kai 14.12.2026 (wie am Mac): Rücktaste im leeren Feld markiert erst den letzten Empfänger,
+                // ein zweites Mal nimmt ihn heraus. Jede andere Taste hebt die Markierung auf.
                 if (e.Key == Windows.System.VirtualKey.Back && field.Text.Length == 0 && list.Count > 0)
                 {
-                    list.RemoveAt(list.Count - 1);
+                    if (_marked == field)
+                    {
+                        _marked = null;
+                        list.RemoveAt(list.Count - 1);
+                    }
+                    else
+                    {
+                        _marked = field;
+                    }
+                    DrawChips(field);
+                    e.Handled = true;
+                }
+                else if (_marked == field)
+                {
+                    _marked = null;
                     DrawChips(field);
                 }
+            };
+            field.LostFocus += (_, _) =>
+            {
+                if (_marked != field) return;
+                _marked = null;
+                DrawChips(field);
             };
         }
         return list;
@@ -99,9 +123,10 @@ public sealed partial class ComposeWindow
         for (var i = 0; i < list.Count; i++)
         {
             var token = list[i];
+            var marked = _marked == field && i == list.Count - 1;
             var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            line.Children.Add(new TextBlock { Text = NameOf(token), FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Brush(colors.textPrimary) });
-            line.Children.Add(new FontIcon { Glyph = "", FontSize = 9, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Brush(colors.textSecondary) });
+            line.Children.Add(new TextBlock { Text = NameOf(token), FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Brush(marked ? "#FFFFFF" : colors.textPrimary) });
+            line.Children.Add(new FontIcon { Glyph = "", FontSize = 9, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Brush(marked ? "#FFFFFF" : colors.textSecondary) });
             var chip = new Button
             {
                 Content = line,
@@ -110,9 +135,10 @@ public sealed partial class ComposeWindow
                 Padding = new Thickness(12, 0, 10, 0),
                 CornerRadius = new CornerRadius(15),
                 BorderThickness = new Thickness(0),
-                Background = Ui.Brush(colors.surfaceStrong),
+                Background = Ui.Brush(marked ? colors.link : colors.surfaceStrong),
                 VerticalAlignment = VerticalAlignment.Center,
             };
+            if (marked) AutomationProperties.SetHelpText(chip, "markiert");
             ToolTipService.SetToolTip(chip, AddressOf(token) + " · Klicken zum Entfernen");
             AutomationProperties.SetAutomationId(chip, field.Name + "Chip" + i);
             AutomationProperties.SetName(chip, token);

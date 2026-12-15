@@ -72,7 +72,7 @@ public static class ChipEditor
                 AppCore.Engine.SetUiState("tab_other", on ? "1" : "0");
             }));
             // Kai 14.12.2026: angeheftete Mails als eigener Reiter. Ist er an, stehen sie nicht mehr unter „Alle“ und „Fokus“.
-            rows.Children.Add(TabRow("📌 Angeheftet", "Angeheftete Mails nur hier, nicht mehr unter „Alle“", "ChipPinnedTab", MailView.PinnedTabOn, on =>
+            rows.Children.Add(TabRow("Angeheftet", "Angeheftete Mails nur hier, nicht mehr unter „Alle“", "ChipPinnedTab", MailView.PinnedTabOn, on =>
             {
                 MailView.SetPinnedTab(on);
             }));

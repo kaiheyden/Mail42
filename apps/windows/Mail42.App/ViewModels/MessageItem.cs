@@ -55,6 +55,7 @@ public sealed class MessageItem : INotifyPropertyChanged
         _aiLine = text;
         OnChanged(nameof(Preview));
         OnChanged(nameof(InlinePreview));
+        OnChanged(nameof(ColumnPreview));
     }
     public string Date => Row.dateLabel;
     public SolidColorBrush AvatarBrush { get; }
@@ -175,6 +176,14 @@ public sealed class MessageItem : INotifyPropertyChanged
     public FontWeight SenderWeight => _unread ? FontWeights.SemiBold : FontWeights.Medium;
     public Visibility FlagVisibility => Ui.Visible(_flagged);
 
+    /// <summary>
+    /// Spaltenansicht wie in Outlook (Kai 14.12.2026): mit dem Lesebereich unten steht jede Mail in einer Zeile,
+    /// Absender, Betreff und Datum nebeneinander.
+    /// </summary>
+    public static bool Columns { get; set; }
+    public Visibility StackVisibility => Ui.Visible(!Columns);
+    public Visibility ColumnsVisibility => Ui.Visible(Columns);
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     // ---------- Ansicht der Liste: Vorschau und Unterhaltungen ----------
@@ -203,6 +212,7 @@ public sealed class MessageItem : INotifyPropertyChanged
             _expanded = value;
             OnChanged();
             OnChanged(nameof(InlinePreview));
+            OnChanged(nameof(ColumnPreview));
             OnChanged(nameof(ExpandGlyph));
             OnChanged(nameof(ExpandTip));
             OnChanged(nameof(ExpandOpacity));
@@ -212,6 +222,8 @@ public sealed class MessageItem : INotifyPropertyChanged
     }
 
     /// <summary>Kompakt und zugeklappt: Die Vorschau steht gleich hinter dem Betreff.</summary>
+    /// <summary>In der Spaltenansicht leise hinter dem Betreff.</summary>
+    public string ColumnPreview => Preview.Length > 0 ? "  ·  " + Preview : string.Empty;
     public string InlinePreview => Compact && !_expanded && Preview.Length > 0 ? "  ·  " + Preview : string.Empty;
     public Visibility ExpandVisibility => Ui.Visible(Compact);
     public string ExpandGlyph => _expanded ? "\uE70E" : "\uE70D";

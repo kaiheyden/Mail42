@@ -1718,7 +1718,11 @@ public sealed partial class MainWindow : Window
             Ui.FadeIn(Nav.Content as UIElement);
             return;
         }
-        _mailView ??= new MailView();
+        if (_mailView == null)
+        {
+            _mailView = new MailView();
+            _mailView.ScopeChanged += RescopeSearch;
+        }
         if (Nav.Content != _mailView)
         {
             Nav.Content = _mailView;
@@ -1727,6 +1731,7 @@ public sealed partial class MainWindow : Window
         }
         var search = key == "everything" ? SearchBox.Text.Trim() : null;
         _ = _mailView.LoadAsync(key, selectMessage, search);
+        UpdateSearchPlaceholder();
     }
 
     /// <summary>Lesebereich rechts oder unten (Schalter in den Einstellungen).</summary>
@@ -1831,11 +1836,78 @@ public sealed partial class MainWindow : Window
         _suppressSearch = false;
     }
 
+    /// <summary>Ein Ordner mit Mailliste (nicht Startseite, Einstellungen, Kalender …, nicht die Suchtreffer).</summary>
+    private static bool IsMailPlace(string key) =>
+        key is not ("welcome" or "home" or "settings" or "attachments" or "outbox" or "calendar" or "contacts" or "everything");
+
+    /// <summary>Was das Suchfeld oben durchsucht: mit „Hier“ nur den offenen Ordner, sonst alle Konten.</summary>
+    public void UpdateSearchPlaceholder()
+    {
+        var here = _mailView != null && !_mailView.SearchEverywhere && IsMailPlace(_currentKey);
+        SearchBox.PlaceholderText = here ? "In diesem Ordner suchen   (Strg+K)" : "Suchen in allen Konten   (Strg+K)";
+    }
+
+    private void SearchBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        if (_mailView != null && Nav.Content == _mailView && (IsMailPlace(_currentKey) || _currentKey == "everything")) _mailView.ShowSearchScope(true);
+    }
+
+    private async void SearchBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        // Kurz warten: ein Klick auf „Hier“ oder „Überall“ nimmt dem Feld den Fokus, die Wahl soll dabei stehen bleiben.
+        await Task.Delay(250);
+        if (SearchBox.FocusState != FocusState.Unfocused || SearchBox.Text.Trim().Length > 0) return;
+        _mailView?.ShowSearchScope(false);
+    }
+
+    /// <summary>„Hier“ oder „Überall“ gewechselt: steht oben schon etwas, im neuen Bereich weitersuchen.</summary>
+    private async void RescopeSearch()
+    {
+        if (_mailView == null) return;
+        UpdateSearchPlaceholder();
+        var query = SearchBox.Text.Trim();
+        if (query.Length == 0)
+        {
+            SearchBox.Focus(FocusState.Programmatic);
+            return;
+        }
+        if (_mailView.SearchEverywhere)
+        {
+            if (_currentKey != "everything")
+            {
+                await _mailView.SearchHereAsync(null);
+                ApplySearch();
+            }
+            else
+            {
+                await _mailView.LoadAsync("everything", 0, query);
+            }
+            return;
+        }
+        if (_currentKey == "everything")
+        {
+            // Zurück in den Ordner von vorher, dort mit demselben Text weitersuchen.
+            var key = _keyBeforeSearch;
+            _suppressSelection = true;
+            SelectKey(key);
+            _suppressSelection = false;
+            _currentKey = key;
+            await _mailView.LoadAsync(key);
+        }
+        await _mailView.SearchHereAsync(query);
+    }
+
     /// <summary>Sucht in allen Konten. Leeres Feld führt dorthin zurück, wo man vorher war.</summary>
     private void ApplySearch()
     {
         if (_currentKey == "welcome") return;
         var query = SearchBox.Text.Trim();
+        // „Hier“: nur im offenen Ordner suchen, die Liste bleibt, wo sie ist.
+        if (_mailView != null && !_mailView.SearchEverywhere && IsMailPlace(_currentKey) && Nav.Content == _mailView)
+        {
+            _ = _mailView.SearchHereAsync(query);
+            return;
+        }
         if (query.Length == 0)
         {
             if (_currentKey == "everything") Navigate(_keyBeforeSearch);

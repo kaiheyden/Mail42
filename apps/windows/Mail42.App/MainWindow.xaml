@@ -95,14 +95,37 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-            <TextBox x:Name="SearchBox" Height="30" MinHeight="30"
-                     Padding="12,5,8,5" VerticalAlignment="Center" Background="{ThemeResource M42Surface}" BorderThickness="0" CornerRadius="15" FontSize="13"
+            <!-- Kai 15.12.2026: auf dem Schwarz leicht zu übersehen, jetzt heller, mit Lupe und feinem Rand; blau beim Tippen.
+                 Die einzige Suche: „Hier“ sucht im offenen Ordner, „Überall“ (Standard) in allen Konten. -->
+            <TextBox x:Name="SearchBox" Height="30" MinHeight="30" AutomationProperties.AutomationId="SearchBox"
+                     Padding="34,5,8,5" VerticalAlignment="Center" Background="#29FFFFFF" BorderBrush="#38FFFFFF" BorderThickness="1" CornerRadius="15" FontSize="13"
+                     Foreground="White" RequestedTheme="Dark"
+                     GotFocus="SearchBox_GotFocus" LostFocus="SearchBox_LostFocus"
                      KeyDown="SearchBox_KeyDown" PlaceholderText="Suchen in allen Konten   (Strg+K)" TextChanged="SearchBox_TextChanged">
+                <TextBox.Resources>
+                    <SolidColorBrush x:Key="TextControlBackground" Color="#29FFFFFF" />
+                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#33FFFFFF" />
+                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#38FFFFFF" />
+                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#38FFFFFF" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#55FFFFFF" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#CC58B4FF" />
+                    <SolidColorBrush x:Key="TextControlElevationBorderBrush" Color="#38FFFFFF" />
+                    <SolidColorBrush x:Key="TextControlElevationBorderFocusedBrush" Color="#CC58B4FF" />
+                    <SolidColorBrush x:Key="TextControlForeground" Color="White" />
+                    <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="White" />
+                    <SolidColorBrush x:Key="TextControlForegroundFocused" Color="White" />
+                    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#A6FFFFFF" />
+                    <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#B3FFFFFF" />
+                    <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#8CFFFFFF" />
+                    <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
+                </TextBox.Resources>
                 <TextBox.KeyboardAccelerators>
                     <KeyboardAccelerator Key="K" Invoked="FocusSearch_Invoked" Modifiers="Control" />
                     <KeyboardAccelerator Key="F" Invoked="FocusSearch_Invoked" Modifiers="Control" />
                 </TextBox.KeyboardAccelerators>
             </TextBox>
+            <FontIcon Margin="13,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" FontSize="12" Foreground="#C8FFFFFF"
+                      Glyph="&#xE721;" IsHitTestVisible="False" />
             </Grid>
 
             <StackPanel Grid.Column="2" Margin="0,0,8,0" VerticalAlignment="Center" Orientation="Horizontal" Spacing="6">

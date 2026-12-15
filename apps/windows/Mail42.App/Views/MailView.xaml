@@ -152,11 +152,6 @@
                         <FontIcon FontSize="14" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE72C;" />
                     </Button>
                 </Grid>
-                <!-- Suchfeld über der Liste: sucht nur im geöffneten Ordner, schon beim Tippen. -->
-                <TextBox x:Name="ListSearch" Height="30" MinHeight="30" Margin="0,0,6,0" Padding="10,5,6,5" AutomationProperties.AutomationId="ListSearch"
-                         Background="{ThemeResource M42Surface}" BorderThickness="0" CornerRadius="7" FontSize="12.5" KeyDown="ListSearch_KeyDown"
-                         PlaceholderText="In diesem Ordner suchen" TextChanged="ListSearch_TextChanged"
-                         GotFocus="ListSearch_GotFocus" LostFocus="ListSearch_LostFocus" />
                 <!-- Passen nicht alle Filter in eine schmale Liste, lässt sich die Reihe seitlich schieben. -->
                 <Grid Margin="0,0,6,0" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,0,0,1">
                 <Grid.ColumnDefinitions>
@@ -242,6 +237,11 @@
                 </StackPanel>
             </StackPanel>
 
+            <!-- Spaltenköpfe (nur mit Lesebereich unten): Klick sortiert, Ziehen verschiebt, Rand ändert die Breite, Rechtsklick wählt die Spalten. -->
+            <Border x:Name="ColumnHeader" Grid.Row="1" Height="26" VerticalAlignment="Top" BorderBrush="{ThemeResource M42Separator}" BorderThickness="0,0,0,1"
+                    Background="Transparent" Visibility="Collapsed">
+                <Grid x:Name="ColumnHeaderGrid" ColumnSpacing="12" />
+            </Border>
             <ListView x:Name="List" Grid.Row="1" Padding="8,0,8,12" CanDragItems="True" DragItemsCompleted="List_DragItemsCompleted"
                       DragItemsStarting="List_DragItemsStarting" DoubleTapped="List_DoubleTapped" IsItemClickEnabled="False"
                       RightTapped="List_RightTapped" SelectionChanged="List_SelectionChanged" SelectionMode="Extended">
@@ -363,27 +363,9 @@
                                     </Grid>
                                 </Grid>
                             </Button>
-                            <!-- Spaltenansicht (Lesebereich unten): Absender | Betreff | Datum in einer Zeile. -->
-                            <Grid Grid.Column="1" Margin="{x:Bind ThreadMargin, Mode=OneWay}" ColumnSpacing="12" Visibility="{x:Bind ColumnsVisibility}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="220" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock FontSize="{StaticResource M42Body}" FontWeight="{x:Bind SenderWeight, Mode=OneWay}"
-                                           Foreground="{ThemeResource M42TextPrimary}" Text="{x:Bind Sender}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="1" FontSize="{StaticResource M42Body}" Foreground="{ThemeResource M42TextPrimary}" TextTrimming="CharacterEllipsis">
-                                    <Run FontWeight="{x:Bind SenderWeight, Mode=OneWay}" Text="{x:Bind Subject}" /><Run FontSize="12.5" Foreground="{ThemeResource M42TextSecondary}" Text="{x:Bind ColumnPreview, Mode=OneWay}" />
-                                </TextBlock>
-                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                    <FontIcon FontSize="11" Foreground="{ThemeResource M42TextSecondary}" Glyph="&#xE723;" Visibility="{x:Bind AttachmentVisibility}" />
-                                    <FontIcon FontSize="11" Foreground="#58B4FF" Glyph="&#xE718;" Visibility="{x:Bind PinVisibility}" />
-                                    <FontIcon FontSize="11" Foreground="{ThemeResource M42Flag}" Glyph="&#xE7C1;" Visibility="{x:Bind FlagVisibility, Mode=OneWay}" />
-                                </StackPanel>
-                                <TextBlock Grid.Column="3" MinWidth="64" VerticalAlignment="Center" FontSize="{StaticResource M42Caption}" TextAlignment="Right"
-                                           Foreground="{ThemeResource M42TextSecondary}" Text="{x:Bind Date}" />
-                            </Grid>
+                            <!-- Spaltenansicht (Lesebereich unten) wie Outlook: Spalten nach Kais Wahl, gebaut in MailView.Columns.cs. -->
+                            <Grid Grid.Column="1" Margin="{x:Bind ThreadMargin, Mode=OneWay}" ColumnSpacing="12" MinHeight="22"
+                                  Visibility="{x:Bind ColumnsVisibility}" DataContextChanged="ColumnRow_DataContextChanged" />
                             <StackPanel Grid.Column="1" Margin="{x:Bind ThreadMargin, Mode=OneWay}" Spacing="2" Visibility="{x:Bind StackVisibility}">
                                 <Grid ColumnSpacing="6">
                                     <Grid.ColumnDefinitions>

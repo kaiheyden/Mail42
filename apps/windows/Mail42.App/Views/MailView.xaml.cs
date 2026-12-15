@@ -115,20 +115,15 @@ public sealed partial class MailView : UserControl
             _fadeNext = true;
             _filter = "everything";
             UpdateChips();
-            _listSearchDelay?.Stop();
-            _settingListSearch = true;
-            ListSearch.Text = string.Empty;
-            _settingListSearch = false;
+            _hereSearch = null;
         }
         _key = key;
         _search = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
-        // Steht im Suchfeld der Liste noch etwas, gilt es weiter (z. B. nach einem Abgleich).
-        if (_search == null && ListSearch.Text.Trim().Length > 0) _search = ListSearch.Text.Trim();
+        // Läuft eine Suche „Hier“ im Ordner, gilt sie weiter (z. B. nach einem Abgleich).
+        if (_search == null && key != "everything" && _hereSearch != null) _search = _hereSearch;
         if (_search == null) ClearSearchFilters();
         SearchFilters.Visibility = SearchScope.Visibility = Ui.Visible(_search != null);
         UpdateSearchFilters();
-        // In den Treffern der Suche über alle Konten gibt es kein zweites Suchfeld.
-        ListSearch.Visibility = Ui.Visible(key != "everything");
         var title = await AppCore.Run(e => e.MailboxTitle(key));
         MailboxTitle.Text = title;
         _title = title;
@@ -137,42 +132,27 @@ public sealed partial class MailView : UserControl
         await RefreshAsync(selectMessage, replaceSelection: other, rebuild: other);
     }
 
-    // ---------- Suchfeld über der Liste ----------
+    // ---------- Suche „Hier“ (Kai 15.12.2026: nur noch das Feld oben in der schwarzen Leiste) ----------
 
-    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _listSearchDelay;
-    private bool _settingListSearch;
+    /// <summary>Suchtext der Suche „Hier“ im offenen Ordner, null ohne Suche.</summary>
+    private string? _hereSearch;
 
-    /// <summary>Text im Suchfeld der Liste hat sich geändert: kurz warten (Tippen), dann in diesem Ordner suchen.</summary>
-    private void ListSearch_TextChanged(object sender, TextChangedEventArgs e)
+    /// <summary>Gilt die Suche oben für alle Konten („Überall“, Standard) oder nur für den offenen Ordner („Hier“)?</summary>
+    public bool SearchEverywhere => _searchEverywhere;
+
+    /// <summary>Hier · Überall wurde gewechselt; das Fenster wiederholt die Suche im neuen Bereich.</summary>
+    public event Action? ScopeChanged;
+
+    /// <summary>Schon beim Klick ins Suchfeld oben steht die Wahl „Hier · Überall“ da, noch vor dem Tippen.</summary>
+    public void ShowSearchScope(bool on)
     {
-        if (_settingListSearch) return;
-        if (_listSearchDelay == null)
+        if (on)
         {
-            _listSearchDelay = DispatcherQueue.CreateTimer();
-            _listSearchDelay.Interval = TimeSpan.FromMilliseconds(250);
-            _listSearchDelay.IsRepeating = false;
-            _listSearchDelay.Tick += async (_, _) => await ApplyListSearchAsync();
+            UpdateSearchFilters();
+            SearchScope.Visibility = Visibility.Visible;
+            return;
         }
-        _listSearchDelay.Stop();
-        _listSearchDelay.Start();
-    }
-
-    /// <summary>
-    /// Kai 13.12.2026: Schon beim Klick ins Suchfeld, noch vor dem Tippen, steht darunter die Wahl
-    /// „Hier“ / „Überall“ / „Mit Papierkorb“, damit man sie vorher treffen kann.
-    /// </summary>
-    private void ListSearch_GotFocus(object sender, RoutedEventArgs e)
-    {
-        if (_key == "everything") return;
-        UpdateSearchFilters();
-        SearchScope.Visibility = Visibility.Visible;
-    }
-
-    private async void ListSearch_LostFocus(object sender, RoutedEventArgs e)
-    {
-        // Kurz warten: ein Klick auf „Überall“ nimmt dem Feld den Fokus, die Wahl soll dabei stehen bleiben.
-        await Task.Delay(250);
-        if (_search != null || ListSearch.FocusState != FocusState.Unfocused) return;
+        if (_search != null) return;
         if (XamlRoot != null && FocusManager.GetFocusedElement(XamlRoot) is DependencyObject focused && Inside(focused, SearchScope)) return;
         SearchScope.Visibility = Visibility.Collapsed;
     }
@@ -184,13 +164,17 @@ public sealed partial class MailView : UserControl
         return false;
     }
 
-    private async Task ApplyListSearchAsync()
+    /// <summary>Im offenen Ordner suchen („Hier“), schon beim Tippen; leerer Text beendet die Suche.</summary>
+    public async Task SearchHereAsync(string? text)
     {
         if (_key == "everything") return;
-        var text = ListSearch.Text.Trim();
-        _search = text.Length == 0 ? null : text;
+        text = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        if (text == _hereSearch && text == _search) return;
+        _hereSearch = text;
+        _search = text;
         if (_search == null) ClearSearchFilters();
-        SearchFilters.Visibility = SearchScope.Visibility = Ui.Visible(_search != null);
+        SearchFilters.Visibility = Ui.Visible(_search != null);
+        if (_search != null) SearchScope.Visibility = Visibility.Visible;
         UpdateSearchFilters();
         await RefreshAsync(replaceSelection: true, rebuild: true);
         if (_search != null) _ = SearchServerLaterAsync(_search);
@@ -213,14 +197,6 @@ public sealed partial class MailView : UserControl
         {
             Log.Write("Suche auf dem Server: " + ex.Message);
         }
-    }
-
-    /// <summary>Esc leert das Suchfeld der Liste.</summary>
-    private void ListSearch_KeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key != Windows.System.VirtualKey.Escape || ListSearch.Text.Length == 0) return;
-        ListSearch.Text = string.Empty;
-        e.Handled = true;
     }
 
     /// <summary>Die ausgewählten Mails in der Reihenfolge der Liste.</summary>
@@ -1275,9 +1251,7 @@ public sealed partial class MailView : UserControl
     private void Sort_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not RadioMenuFlyoutItem { Tag: string sort } || sort == _sort) return;
-        _sort = sort;
-        _ = AppCore.Run(en => en.SetUiState("sort", sort));
-        ShowItems(Selected.Select(i => i.Id).ToHashSet());
+        SetSort(sort);
     }
 
     private void Chip_Click(object sender, RoutedEventArgs e)
@@ -1333,16 +1307,18 @@ public sealed partial class MailView : UserControl
 
     private string _title = string.Empty;
 
-    private void UpdateSearchPlaceholder() =>
-        ListSearch.PlaceholderText = _searchEverywhere ? "Überall suchen"
-            : string.IsNullOrWhiteSpace(_title) ? "In diesem Ordner suchen" : $"In {_title} suchen";
+    private void UpdateSearchPlaceholder() => App.Window?.UpdateSearchPlaceholder();
 
     private async Task ScopeChangedAsync()
     {
-        // Noch nichts getippt: zurück ins Suchfeld, damit man gleich lostippen kann.
-        if (_search == null) ListSearch.Focus(FocusState.Programmatic);
         UpdateSearchPlaceholder();
         UpdateSearchFilters();
+        if (ScopeChanged != null)
+        {
+            // Das Fenster sucht im neuen Bereich weiter (oder legt nur die Wahl fest, solange nichts getippt ist).
+            ScopeChanged.Invoke();
+            return;
+        }
         await RefreshAsync(replaceSelection: true, rebuild: true);
     }
 
@@ -1389,7 +1365,6 @@ public sealed partial class MailView : UserControl
             chip.FontWeight = Ui.Weight(active);
         }
         var everywhere = _key == "everything" || _searchEverywhere;
-        ScopeHere.Visibility = Ui.Visible(_key != "everything");
         Paint(ScopeHere, !everywhere, "Hier");
         Paint(ScopeEverywhere, everywhere, "Überall");
         Paint(ScopeTrash, _searchTrash, _searchTrash ? "Mit Papierkorb ✓" : "Mit Papierkorb");
@@ -2294,6 +2269,7 @@ public sealed partial class MailView : UserControl
             MessageItem.Columns = bottom;
             if (_all.Count > 0) ShowItems(Selected.Select(i => i.Id).ToHashSet());
         }
+        ShowColumnHeader(bottom);
         if (bottom)
         {
             ListColumn.Width = new GridLength(1, GridUnitType.Star);

@@ -439,6 +439,30 @@ try {
             # Kai 14.12.2026: unten wie Outlook in Spalten, jede Mail in einer Zeile.
             $rowHeight = (Get-Rows)[0].Current.BoundingRectangle.Height
             if ($rowHeight -gt 56) { throw "Mit Lesebereich unten ist eine Zeile $rowHeight hoch, die Spaltenansicht fehlt" }
+            # Kai 15.12.2026: Spaltenköpfe wie Outlook. Klick auf 'Von' sortiert nach Absender, 'Empfangsdatum' wieder nach Datum.
+            $von = Need (Wait-For { Find-One (ById "ColumnHead_von") $script:Main } 6) "Über den Spalten fehlt der Kopf 'Von'"
+            Need (Find-One (ById "ColumnHead_datum") $script:Main) "Über den Spalten fehlt 'Empfangsdatum'" | Out-Null
+            Need (Find-One (ById "ColumnHead_betreff") $script:Main) "Über den Spalten fehlt 'Betreff'" | Out-Null
+            Click $von
+            Need (Wait-For { $r = @(Get-Rows); if ($r.Count -ge 3 -and [string]::Compare((Name-Of $r[0]), (Name-Of $r[1]), $true) -le 0 -and [string]::Compare((Name-Of $r[1]), (Name-Of $r[2]), $true) -le 0) { $true } } 8) "Klick auf 'Von' sortiert nicht nach Absender" | Out-Null
+            Start-Sleep -Milliseconds 400
+            Save-Shot "spalten-nach-absender.png"
+            Click (Need (Find-One (ById "ColumnHead_datum") $script:Main) "'Empfangsdatum' fehlt nach dem Sortieren")
+            Start-Sleep -Milliseconds 500
+            # Rechtsklick auf die Köpfe: Spalten wählen.
+            $head = (Find-One (ById "ColumnHead_betreff") $script:Main).Current.BoundingRectangle
+            [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null
+            [M42Input]::SetCursorPos([int]($head.X + 20), [int]($head.Y + $head.Height / 2)) | Out-Null
+            Start-Sleep -Milliseconds 200
+            [M42Input]::mouse_event(0x8, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 60
+            [M42Input]::mouse_event(0x10, 0, 0, 0, [UIntPtr]::Zero)
+            Need (Wait-For { Menu-Entry "Spalten zurücksetzen" } 5) "Rechtsklick auf die Spaltenköpfe bietet keine Spaltenwahl an" | Out-Null
+            Need (Menu-Entry "Kategorien") "In der Spaltenwahl fehlt 'Kategorien'" | Out-Null
+            Start-Sleep -Milliseconds 300
+            Save-Shot "spalten-wahl.png"
+            [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
+            Start-Sleep -Milliseconds 300
             # Der Griff ist ein Grid und für die Bedienhilfe unsichtbar; er ist auf dem Bild zu prüfen.
             Start-Sleep -Milliseconds 1500
             Save-Shot "lesebereich-unten.png"
@@ -2765,11 +2789,12 @@ try {
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
     }
 
-    Test "Suchfeld über der Liste und Filter 'Alle'" {
+    Test "Suche oben: 'Hier' im Ordner, 'Überall' in allen Konten, Filter 'Alle'" {
         function Newsletter { (Get-Rows) | Where-Object { (Name-Of $_) -like "Sicherheitstechnik aktuell*" } | Select-Object -First 1 }
-        function Set-Search([string]$text) { (Find-One (ById "ListSearch") $script:Main).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
+        function Set-Search([string]$text) { (Find-One (ById "SearchBox") $script:Main).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
         Open-Nav "all-inboxes"
-        Need (Wait-For { Find-One (ById "ListSearch") $script:Main } 10) "Über der Mailliste fehlt das Suchfeld" | Out-Null
+        # Kai 15.12.2026: nur noch eine Suche, oben in der schwarzen Leiste.
+        if (Find-One (ById "ListSearch") $script:Main) { throw "Über der Liste steht noch ein zweites Suchfeld" }
         try {
             # 'Alle' zeigt wirklich alles, auch den Newsletter. 'Fokus' lässt ihn weg.
             Click (Need (Wait-For { Find-One (ById "ChipAll") $script:Main } 10) "Über der Liste fehlt 'Fokus'")
@@ -2777,27 +2802,26 @@ try {
             Click (Need (Find-One (ById "ChipEverything") $script:Main) "Über der Liste fehlt der Filter 'Alle'")
             Need (Wait-For { Newsletter } 8) "'Alle' zeigt den Newsletter nicht" | Out-Null
             Need ((Get-Rows) | Where-Object { (Name-Of $_) -like "Anna Schmidt*" } | Select-Object -First 1) "'Alle' zeigt die normale Post nicht" | Out-Null
-            # 'Alle' ordnet schlicht nach Datum, ohne die Abschnitte des Fokus-Posteingangs.
             if (Find-One (ByName "Newsletter und Werbung") $script:Main) { throw "'Alle' teilt die Liste noch in Abschnitte wie 'Newsletter und Werbung'" }
             Start-Sleep -Milliseconds 400
             Save-Shot "liste-alle.png"
-            # Kai 13.12.2026: Die Wahl 'Hier · Überall' steht schon beim Klick ins Suchfeld da, vor dem Tippen.
-            (Find-One (ById "ListSearch") $script:Main).SetFocus()
-            Need (Wait-For { Find-One (ById "ScopeEverywhere") $script:Main } 5) "Beim Klick ins leere Suchfeld fehlt die Wahl 'Überall'" | Out-Null
+            # Klick ins Suchfeld oben: die Wahl 'Hier · Überall' steht schon vor dem Tippen da.
+            (Need (Find-One (ById "SearchBox") $script:Main) "Oben fehlt das Suchfeld").SetFocus()
+            Need (Wait-For { Find-One (ById "ScopeEverywhere") $script:Main } 5) "Beim Klick ins Suchfeld fehlt die Wahl 'Überall'" | Out-Null
             Start-Sleep -Milliseconds 300
-            Save-Shot "liste-suchfeld-leer.png"
-            # Suchen im geöffneten Ordner: schon beim Tippen, ohne Enter.
+            Save-Shot "suche-oben-leer.png"
+            # 'Hier': sucht nur im offenen Ordner, die Liste bleibt im Eingang.
+            Click (Need (Find-One (ById "ScopeHere") $script:Main) "Unter den Reitern fehlt 'Hier'")
             Set-Search "Wartungstermin"
-            Need (Wait-For { $r = @(Get-Rows); if ($r.Count -gt 0 -and -not ($r | Where-Object { (Name-Of $_) -notlike "*Wartungstermin*" })) { $true } } 8) "Das Suchfeld über der Liste grenzt nicht auf 'Wartungstermin' ein" | Out-Null
+            Need (Wait-For { $r = @(Get-Rows); if ($r.Count -gt 0 -and -not ($r | Where-Object { (Name-Of $_) -notlike "*Wartungstermin*" })) { $true } } 8) "Mit 'Hier' grenzt die Suche oben den Eingang nicht auf 'Wartungstermin' ein" | Out-Null
+            Need (Find-One (ById "ChipAll") $script:Main) "Mit 'Hier' verlässt die Suche den Eingang" | Out-Null
             Start-Sleep -Milliseconds 400
-            Save-Shot "liste-suchfeld.png"
-            # Kai 13.12.2026: Suche 'Hier · Überall' (voreingestellt Überall) und 'Mit KI suchen' über alle Postfächer.
-            Need (Find-One (ById "ScopeEverywhere") $script:Main) "Unter dem Suchfeld fehlt 'Überall'" | Out-Null
-            Need (Find-One (ById "ScopeTrash") $script:Main) "Unter dem Suchfeld fehlt 'Mit Papierkorb'" | Out-Null
-            Click (Need (Find-One (ById "ScopeHere") $script:Main) "Unter dem Suchfeld fehlt 'Hier'")
-            Need (Wait-For { $r = @(Get-Rows); if ($r.Count -gt 0 -and -not ($r | Where-Object { (Name-Of $_) -notlike "*Wartungstermin*" })) { $true } } 8) "Mit 'Hier' findet die Suche nichts mehr im Eingang" | Out-Null
-            Click (Find-One (ById "ScopeEverywhere") $script:Main)
-            Click (Need (Find-One (ById "AiSearch") $script:Main) "Unter dem Suchfeld fehlt 'Mit KI suchen'")
+            Save-Shot "suche-hier.png"
+            # 'Überall': dieselbe Suche in allen Konten, mit Papierkorb-Wahl und 'Mit KI suchen'.
+            Click (Need (Find-One (ById "ScopeEverywhere") $script:Main) "Es fehlt 'Überall'")
+            Need (Wait-For { $r = @(Get-Rows); if ($r.Count -gt 0 -and -not ($r | Where-Object { (Name-Of $_) -notlike "*Wartungstermin*" })) { $true } } 8) "Mit 'Überall' findet die Suche 'Wartungstermin' nicht" | Out-Null
+            Need (Wait-For { Find-One (ById "ScopeTrash") $script:Main } 5) "Es fehlt 'Mit Papierkorb'" | Out-Null
+            Click (Need (Find-One (ById "AiSearch") $script:Main) "Es fehlt 'Mit KI suchen'")
             try {
                 Need (Wait-For { $h = Find-One (ById "AiSearchHit0") $script:Main; if ($h) { $h } else { $st = Find-One (ById "AiSearchStatus") $script:Main; if ($st -and (Name-Of $st) -notlike "*sucht in allen*") { $st } } } 30) "'Mit KI suchen' bringt weder Treffer noch eine Meldung" | Out-Null
                 Start-Sleep -Milliseconds 400
@@ -2809,11 +2833,13 @@ try {
             }
             Need (Wait-For { if (-not (Find-One (ById "AiSearchStatus") $script:Main)) { $true } } 8) "Das Fenster 'Mit KI suchen' schließt nicht" | Out-Null
             Set-Search ""
-            Need (Wait-For { if ((Get-Rows) | Where-Object { (Name-Of $_) -like "Anna Schmidt*" }) { $true } } 8) "Nach dem Leeren des Suchfelds kommt die Liste nicht zurück" | Out-Null
+            Need (Wait-For { if ((Get-Rows) | Where-Object { (Name-Of $_) -like "Anna Schmidt*" }) { $true } } 8) "Nach dem Leeren der Suche kommt die Liste nicht zurück" | Out-Null
         }
         finally {
             try { Set-Search "" } catch { }
-            $focus = Find-One (ById "ChipAll") $script:Main
+            Start-Sleep -Milliseconds 600
+            Open-Nav "all-inboxes"
+            $focus = Wait-For { Find-One (ById "ChipAll") $script:Main } 6
             if ($focus) { Click $focus }
             Start-Sleep -Milliseconds 500
         }

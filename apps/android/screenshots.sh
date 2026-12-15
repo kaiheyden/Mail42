@@ -66,7 +66,10 @@ shot aufraeumen-start --es view aufraeumen-start --es theme light
 shot aufraeumen-denken --es view aufraeumen-denken --es theme light
 shot schreiben --es view compose --es theme light
 shot schreiben-an --es view schreiben-an --es theme light
-shot antwort --es view antwort --es theme light
+WAIT=9 shot antwort --es view antwort --es theme light
+# Fehlersuche 15.12.: beim ersten Lauf zeigte das Bild den Startbildschirm des Telefons.
+timeout 30 adb shell dumpsys activity activities | grep -iE "mail42|mResumedActivity|topResumed" | head -8
+timeout 30 adb logcat -d -t 3000 | grep -iE "AndroidRuntime|FATAL|ActivityTaskManager.*mail42|Mail42|chromium.*(crash|gone)|WebView" | tail -40
 shot team --es view team --es theme light
 shot einstellungen --es view settings --es theme light
 shot filter --es view filter --es theme light

@@ -335,6 +335,7 @@ fun SettingsScreen(model: AppModel) {
                 SwitchRow("Nach Wochen gruppieren", "", model.weekGroups) { model.changeWeekGroups(it) }
                 SwitchRow("Startseite immer dunkel", "Wie im Leitstand", s.homeDark) { model.saveSettings(s.copy(homeDark = it)) }
                 SwitchRow("Einstellungen immer dunkel", "", model.settingsDark) { model.changeSettingsDark(it) }
+                if (model.wide) SwitchRow("Lesebereich unten", "Tablet: Liste oben mit Spalten, die Mail darunter", model.readerBelow) { model.changeReaderBelow(it) }
                 SwitchRow("Mailketten als Chat", "Antworten als Sprechblasen", model.chatView) { model.changeChatView(it) }
                 SwitchRow("Panik-Modus", "Pixelstaub, Spiel und 42-Witze", model.playful) { if (it != model.playful) model.togglePlayful() }
                 // Kai 13.12.2026: klar benannt, nur in Pro. Panik = alles mit Spaß, Seriös = weiche Übergänge ohne Spaß,

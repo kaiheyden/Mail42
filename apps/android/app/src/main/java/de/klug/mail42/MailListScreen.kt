@@ -132,6 +132,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.outlined.HorizontalSplit
+import androidx.compose.material.icons.outlined.VerticalSplit
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
+import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -276,6 +287,8 @@ private fun ListBody(model: AppModel, accountSheet: Boolean, setAccountSheet: (B
                             item(key = "bedienung", contentType = "bedienung") {
                                 if (!model.selecting) ListControls(model, onFolders = { openDrawer() }) else FilterRow(model)
                             }
+                            // Tablet, Lesebereich unten: Spaltenköpfe wie Outlook, bleiben beim Rollen oben stehen.
+                            if (model.columnsMode) stickyHeader(key = "spalten", contentType = "spalten") { ColumnHeader(model) }
                             if (model.search.isNotEmpty() && !model.selecting) {
                                 if (model.canAiSearch && model.search.trim().length >= 3) {
                                     item(key = "ki-suche", contentType = "ki-suche") { AiSearchLine(model) }
@@ -674,6 +687,12 @@ private fun ListControls(model: AppModel, onFolders: () -> Unit) {
             }
             T(line, size = 13.5f, color = p.text2, maxLines = 1, modifier = Modifier.weight(1f))
             SortMenu(model)
+            // Tablet (Kai 15.12.2026, = Mac): Lesebereich unten (Spalten wie Outlook) oder daneben.
+            if (model.wide) Icon(
+                if (model.readerBelow) Icons.Outlined.VerticalSplit else Icons.Outlined.HorizontalSplit,
+                if (model.readerBelow) "Lesebereich rechts" else "Lesebereich unten", tint = p.text2,
+                modifier = Modifier.clip(CircleShape).clickable { model.changeReaderBelow(!model.readerBelow) }.padding(10.dp).size(21.dp),
+            )
             // Kai 07.12.2026: oben nur die Lupe, im Blau des Mail-Zeichens. Termine stehen in der Seitenleiste,
             // Ordner öffnet das Zeichen oben links, Auswählen geht mit langem Druck auf eine Mail.
             Icon(
@@ -1353,6 +1372,7 @@ fun TowelMark(checked: Boolean, modifier: Modifier = Modifier, faint: Boolean = 
 
 @Composable
 private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx.compose.runtime.State<androidx.compose.ui.unit.Dp>) {
+    if (model.columnsMode) { ColumnRowView(model, row); return }
     val p = P
     val selected = row.id in model.selection
     val density = model.settings?.density ?: Density.COMFORTABLE
@@ -1985,46 +2005,268 @@ fun WideMail(model: AppModel, readerId: Long?) {
                         }
                     }
                 }
-                // Liste so breit, wie zuletzt gezogen; die Mail bekommt mindestens 340 dp.
-                val side = if (model.sideOpen) 270.dp else 0.dp
-                val maxList = (total - side - 340.dp).coerceAtLeast(300.dp)
-                val listWidth = model.listWidth.dp.coerceIn(300.dp, maxList)
-                Box(
-                    Modifier.width(listWidth).fillMaxHeight()
-                        .clip(RoundedCornerShape(topStart = p.tileRadius, topEnd = p.tileRadius)).background(p.list),
-                ) {
-                    MailListScreen(model, fixedSidebar = true)
-                }
-                // Griff zum Verschieben der Trennung.
-                Box(
-                    Modifier.width(12.dp).fillMaxHeight().background(Color.Black)
-                        .draggable(
-                            androidx.compose.foundation.gestures.rememberDraggableState { delta ->
-                                model.listWidth = (model.listWidth + with(density) { delta.toDp().value }).coerceIn(300f, maxList.value)
-                            },
-                            androidx.compose.foundation.gestures.Orientation.Horizontal,
-                            onDragStopped = { model.saveListWidth() },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(Modifier.width(4.dp).height(40.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.25f)))
-                }
-                Box(
-                    Modifier.weight(1f).fillMaxHeight()
-                        .clip(RoundedCornerShape(topStart = p.tileRadius, topEnd = p.tileRadius)).background(p.background),
-                ) {
-                    if (readerId != null) {
-                        androidx.compose.runtime.key(readerId) { ReaderScreen(model, readerId) }
-                    } else {
-                        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            Mail42Mark(44.dp)
-                            T("Keine Mail ausgewählt", size = 15f, color = p.text3, modifier = Modifier.padding(top = 12.dp))
+                if (model.readerBelow) {
+                    // Lesebereich unten wie Outlook (Kai 15.12.2026, = Mac): oben die Spaltenliste, unten die Mail,
+                    // der Trennstrich dazwischen lässt sich hoch und runter ziehen.
+                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                        val totalH = maxHeight
+                        val maxH = (totalH - 220.dp).coerceAtLeast(180.dp)
+                        val listH = (if (model.listHeight > 0f) model.listHeight.dp else totalH * 0.42f).coerceIn(160.dp, maxH)
+                        Column(Modifier.fillMaxSize()) {
+                            Box(
+                                Modifier.fillMaxWidth().height(listH)
+                                    .clip(RoundedCornerShape(topStart = p.tileRadius, topEnd = p.tileRadius)).background(p.list),
+                            ) { MailListScreen(model, fixedSidebar = true) }
+                            Box(
+                                Modifier.fillMaxWidth().height(14.dp).background(Color.Black)
+                                    .draggable(
+                                        androidx.compose.foundation.gestures.rememberDraggableState { delta ->
+                                            val now = if (model.listHeight > 0f) model.listHeight else listH.value
+                                            model.listHeight = (now + with(density) { delta.toDp().value }).coerceIn(160f, maxH.value)
+                                        },
+                                        androidx.compose.foundation.gestures.Orientation.Vertical,
+                                        onDragStopped = { model.saveListHeight() },
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(Modifier.width(40.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.25f)))
+                            }
+                            ReaderPane(model, readerId, Modifier.weight(1f).fillMaxWidth())
                         }
                     }
+                } else {
+                    // Liste so breit, wie zuletzt gezogen; die Mail bekommt mindestens 340 dp.
+                    val side = if (model.sideOpen) 270.dp else 0.dp
+                    val maxList = (total - side - 340.dp).coerceAtLeast(300.dp)
+                    val listWidth = model.listWidth.dp.coerceIn(300.dp, maxList)
+                    Box(
+                        Modifier.width(listWidth).fillMaxHeight()
+                            .clip(RoundedCornerShape(topStart = p.tileRadius, topEnd = p.tileRadius)).background(p.list),
+                    ) {
+                        MailListScreen(model, fixedSidebar = true)
+                    }
+                    // Griff zum Verschieben der Trennung.
+                    Box(
+                        Modifier.width(12.dp).fillMaxHeight().background(Color.Black)
+                            .draggable(
+                                androidx.compose.foundation.gestures.rememberDraggableState { delta ->
+                                    model.listWidth = (model.listWidth + with(density) { delta.toDp().value }).coerceIn(300f, maxList.value)
+                                },
+                                androidx.compose.foundation.gestures.Orientation.Horizontal,
+                                onDragStopped = { model.saveListWidth() },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(Modifier.width(4.dp).height(40.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.25f)))
+                    }
+                    ReaderPane(model, readerId, Modifier.weight(1f).fillMaxHeight())
                 }
             }
         }
     }
     AccountSheet(model, accountSheet, onClose = { accountSheet = false })
+    }
+}
+
+/** Die Mail rechts oder unten auf dem Tablet; ohne Auswahl ein ruhiger Platzhalter. */
+@Composable
+private fun ReaderPane(model: AppModel, readerId: Long?, modifier: Modifier) {
+    val p = P
+    Box(modifier.clip(RoundedCornerShape(topStart = p.tileRadius, topEnd = p.tileRadius)).background(p.background)) {
+        if (readerId != null) {
+            androidx.compose.runtime.key(readerId) { ReaderScreen(model, readerId) }
+        } else {
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Mail42Mark(44.dp)
+                T("Keine Mail ausgewählt", size = 15f, color = p.text3, modifier = Modifier.padding(top = 12.dp))
+            }
+        }
+    }
+}
+
+// ------------------------- Spaltenliste (Tablet, Lesebereich unten; Kai 15.12.2026, = Mac) -------------------------
+
+/** Abstand zwischen zwei Spalten. Zugleich die unsichtbare Greiffläche zum Ändern der Breite (Finger). */
+private val COLUMN_GAP = 22.dp
+
+private val LONG_DATE = java.text.SimpleDateFormat("EE, dd.MM.yy, HH:mm", java.util.Locale.GERMANY)
+
+/** Spalten in Anzeige-Reihenfolge; „Vorschau“ ist keine eigene Spalte, sondern hängt am Betreff. */
+private fun shownColumns(model: AppModel) = model.listColumns.filter { it != "vorschau" }
+
+/** Die Kopfzeile: Tippen sortiert, langes Drücken wählt Spalten, Ziehen (nach kleiner Bewegung) verschiebt, Rand ändert die Breite. */
+@Composable
+private fun ColumnHeader(model: AppModel) {
+    val p = P
+    val cols = shownColumns(model)
+    val bounds = remember { mutableMapOf<String, androidx.compose.ui.geometry.Rect>() }
+    var menu by remember { mutableStateOf(false) }
+    var dragging by remember { mutableStateOf<String?>(null) }
+    var dragX by remember { mutableStateOf(0f) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Column(Modifier.fillMaxWidth().background(p.list)) {
+        Row(
+            Modifier.fillMaxWidth().height(34.dp).padding(start = 20.dp, end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Spacer(Modifier.width(14.dp))
+            cols.forEachIndexed { i, id ->
+                val flex = id == "betreff"
+                val on = when (id) {
+                    "datum" -> model.sort == "newest" || model.sort == "oldest"
+                    "von" -> model.sort == "sender"
+                    "betreff" -> model.sort == "subject"
+                    else -> false
+                }
+                val target = dragging?.let { d -> d != id && bounds[id]?.let { dragX >= it.left && dragX <= it.right } == true } == true
+                Row(
+                    (if (flex) Modifier.weight(1f) else Modifier.width(model.columnWidth(id).dp))
+                        .fillMaxHeight()
+                        .onGloballyPositioned { bounds[id] = it.boundsInRoot() }
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (target) PinBlue.copy(alpha = 0.18f) else if (dragging == id) p.text.copy(alpha = 0.06f) else Color.Transparent)
+                        .pointerInput(id) {
+                            detectDragGestures(
+                                onDragStart = { off -> dragging = id; dragX = (bounds[id]?.left ?: 0f) + off.x },
+                                onDrag = { change, amount -> change.consume(); dragX += amount.x },
+                                onDragEnd = {
+                                    val over = bounds.entries.firstOrNull { (k, r) -> k != id && dragX >= r.left && dragX <= r.right }?.key
+                                    if (over != null) {
+                                        val from = cols.indexOf(id); val to = cols.indexOf(over)
+                                        // Nach rechts gezogen: hinter die Zielspalte, nach links: davor.
+                                        model.moveColumn(id, if (to > from) cols.getOrNull(to + 1) else over)
+                                    }
+                                    dragging = null
+                                },
+                                onDragCancel = { dragging = null },
+                            )
+                        }
+                        .combinedClickable(onClick = { model.sortByColumn(id) }, onLongClick = { menu = true }),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    when (id) {
+                        "wichtig" -> T("!", size = 12.5f, weight = FontWeight.Bold, color = Color(0xFFD93025))
+                        "anhang" -> Icon(Icons.Outlined.AttachFile, "Anhang", tint = p.text3, modifier = Modifier.size(14.dp))
+                        "zeichen" -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                            Icon(Icons.Outlined.Flag, "Zeichen", tint = p.text3, modifier = Modifier.size(14.dp))
+                        }
+                        else -> {
+                            val title = if (id == "datum") "Empfangsdatum" else COLUMN_CHOICES.firstOrNull { it.first == id }?.second ?: id
+                            T(title, size = 12.5f, weight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) p.text else p.text3, maxLines = 1)
+                            if (on) Icon(
+                                if (model.sort == "oldest") Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown, null,
+                                tint = p.text3, modifier = Modifier.padding(start = 2.dp).size(16.dp),
+                            )
+                        }
+                    }
+                }
+                if (i < cols.lastIndex) {
+                    // Rand zwischen zwei Köpfen: ziehen ändert die Breite der linken Spalte, bei „Betreff“ die der rechten.
+                    val right = cols[i + 1]
+                    val grab = if (id == "betreff") right else id
+                    val sign = if (id == "betreff") -1f else 1f
+                    var active by remember(grab) { mutableStateOf(false) }
+                    val canResize = grab in RESIZABLE_COLUMNS
+                    Box(
+                        Modifier.width(COLUMN_GAP).fillMaxHeight()
+                            .then(
+                                if (canResize) Modifier.draggable(
+                                    androidx.compose.foundation.gestures.rememberDraggableState { delta ->
+                                        model.setColumnWidth(grab, model.columnWidth(grab) + sign * with(density) { delta.toDp().value }, save = false)
+                                    },
+                                    androidx.compose.foundation.gestures.Orientation.Horizontal,
+                                    onDragStarted = { active = true },
+                                    onDragStopped = { active = false; model.setColumnWidth(grab, model.columnWidth(grab), save = true) },
+                                ) else Modifier,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(Modifier.width(if (active) 2.dp else 1.dp).height(16.dp).background(if (active) PinBlue else p.text3.copy(alpha = 0.45f)))
+                    }
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(p.separator))
+        Menu42(expanded = menu, onDismissRequest = { menu = false }) {
+            T("Spalten zeigen", size = 12.5f, color = Color(0xFF9A9AA0), modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            for ((id, title) in COLUMN_CHOICES) {
+                val shown = id in model.listColumns
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { T(title, size = 15f, color = Color(0xFFE8E8EA)) },
+                    leadingIcon = {
+                        Icon(if (shown) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank, null,
+                            tint = if (shown) PinBlue else Color(0xFF8A8A90), modifier = Modifier.size(20.dp))
+                    },
+                    onClick = { model.toggleColumn(id) },
+                )
+            }
+            androidx.compose.material3.DropdownMenuItem(
+                text = { T("Standard wiederherstellen", size = 15f, color = Color(0xFFE8E8EA)) },
+                onClick = { menu = false; model.resetColumns() },
+            )
+        }
+    }
+}
+
+/** Eine Mail in einer Zeile, Spalten wie in der Kopfzeile. Tippen öffnet unten, langes Drücken markiert. */
+@Composable
+private fun ColumnRowView(model: AppModel, row: MessageRow) {
+    val p = P
+    val selected = row.id in model.selection
+    val open = (model.screen as? Screen.Reader)?.id == row.id
+    val cols = shownColumns(model)
+    Row(
+        Modifier.fillMaxWidth()
+            .onGloballyPositioned { model.rowBounds[row.id] = it.boundsInRoot() }
+            .dissolve(row.id in model.dusting, p.text2)
+            .background(if (selected || open) p.selection else p.list)
+            .combinedClickable(
+                onClick = { if (model.selecting) model.toggleSelect(row.id) else model.go(Screen.Reader(row.id)) },
+                onLongClick = { model.toggleSelect(row.id) },
+            )
+            .heightIn(min = 40.dp)
+            .padding(start = 20.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(14.dp), contentAlignment = Alignment.CenterStart) {
+            if (model.selecting) SelectDot(selected, Modifier.size(10.dp))
+            else if (row.unread) Box(Modifier.size(7.dp).clip(CircleShape).background(p.unread))
+        }
+        cols.forEachIndexed { i, id ->
+            val w = Modifier.width(model.columnWidth(id).dp)
+            when (id) {
+                "wichtig" -> Box(w) { if (row.important) T("!", size = 13f, weight = FontWeight.Bold, color = Color(0xFFD93025)) }
+                "anhang" -> Box(w) {
+                    if (row.filed) Icon(Icons.Outlined.CloudDone, "Anhang abgelegt", tint = FiledBlue, modifier = Modifier.size(14.dp))
+                    else if (row.hasAttachments) Icon(Icons.Outlined.AttachFile, "Anhang", tint = p.text2, modifier = Modifier.size(14.dp))
+                }
+                "von" -> T(row.sender, size = 14.5f, weight = if (row.unread) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, modifier = w)
+                "betreff" -> {
+                    val pv = (if (model.aiList) model.aiLines[row.id] else null) ?: row.preview
+                    val line = buildAnnotatedString {
+                        withStyle(SpanStyle(color = p.text, fontWeight = if (row.unread) FontWeight.SemiBold else FontWeight.Normal)) { append(row.subject) }
+                        if ("vorschau" in model.listColumns && pv.isNotEmpty()) withStyle(SpanStyle(color = p.text3)) { append("  ·  $pv") }
+                    }
+                    Text(line, maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = Fonts.ui, fontSize = (14.5f * p.scale).sp, modifier = Modifier.weight(1f))
+                }
+                "datum" -> T(LONG_DATE.format(java.util.Date(row.timestamp * 1000)), size = 13f,
+                    weight = if (row.unread) FontWeight.SemiBold else FontWeight.Normal, color = if (row.unread) p.text else p.text2, maxLines = 1, modifier = w)
+                "kategorien" -> Row(w.clipToBounds(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    WorkBadge(row)
+                    for (c in row.categories) {
+                        val color = hex(c.color)
+                        Box(Modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.16f)).padding(horizontal = 6.dp, vertical = 1.dp)) {
+                            T(c.name, size = 11f, color = color, weight = FontWeight.Medium, maxLines = 1)
+                        }
+                    }
+                }
+                "zeichen" -> Row(w, horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                    if (row.answered) Icon(Icons.AutoMirrored.Outlined.Reply, "Beantwortet", tint = p.text3, modifier = Modifier.size(14.dp))
+                    if (row.pinned) Icon(Icons.Filled.PushPin, "Angeheftet", tint = PinBlue, modifier = Modifier.size(14.dp).graphicsLayer { rotationZ = 35f })
+                    if (row.flagged) Icon(Icons.Outlined.Flag, "Markiert", tint = p.flag, modifier = Modifier.size(14.dp))
+                }
+            }
+            if (i < cols.lastIndex) Spacer(Modifier.width(COLUMN_GAP))
+        }
     }
 }

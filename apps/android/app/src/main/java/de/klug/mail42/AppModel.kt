@@ -371,6 +371,15 @@ class AppModel : ViewModel() {
                 sort = runCatching { e.uiState("sort") }.getOrDefault("").ifEmpty { "newest" }
                 sideChoice = runCatching { e.uiState("tablet_sidebar") }.getOrDefault("").takeIf { it.isNotEmpty() }
                 runCatching { e.uiState("tablet_list_width") }.getOrDefault("").toFloatOrNull()?.let { listWidth = it }
+                readerBelow = runCatching { e.uiState("reader_below") }.getOrDefault("") == "1"
+                runCatching { e.uiState("list_height") }.getOrDefault("").toFloatOrNull()?.let { listHeight = it }
+                runCatching { e.uiState("list_columns") }.getOrDefault("").takeIf { it.isNotEmpty() }?.let { v ->
+                    listColumns = v.split(',').filter { it.isNotBlank() && it != "-" && COLUMN_CHOICES.any { c -> c.first == it } }
+                }
+                runCatching { e.uiState("list_column_widths") }.getOrDefault("").split(',').forEach { pair ->
+                    val kv = pair.split(':')
+                    if (kv.size == 2) kv[1].toFloatOrNull()?.let { columnWidths[kv[0]] = it }
+                }
                 bugAddress = runCatching { e.uiState("bug_address") }.getOrDefault("")
                 showFocusTab = runCatching { e.uiState("tab_focus") }.getOrDefault("") != "0"
                 showOtherTab = runCatching { e.uiState("tab_other") }.getOrDefault("") != "0"
@@ -437,14 +446,15 @@ class AppModel : ViewModel() {
     /** Springt für Bildschirmfotos direkt in eine Ansicht. */
     private suspend fun applyView(view: String) {
         when (view) {
-            "list", "selection", "message", "compose" -> {
+            "list", "selection", "message", "compose", "unten" -> {
+                if (view == "unten") readerBelow = true
                 stack.add(Screen.Mail)
                 val first = rows.firstOrNull()
                 if (view == "selection" && first != null) {
                     selection.add(first.id)
                     rows.getOrNull(2)?.let { selection.add(it.id) }
                 }
-                if (view == "message" && first != null) stack.add(Screen.Reader(first.id))
+                if ((view == "message" || view == "unten") && first != null) stack.add(Screen.Reader(first.id))
                 if (view == "compose") newMail()
             }
             // Bildschirmfoto: Empfänger als Namens-Chips, die Formatierungsleiste unten.
@@ -662,6 +672,75 @@ class AppModel : ViewModel() {
     fun saveListWidth() {
         val v = listWidth.toInt().toString()
         viewModelScope.launch { Core.quiet("Listenbreite") { it.setUiState("tablet_list_width", v) } }
+    }
+
+    // ------------- Tablet: Lesebereich unten mit Spalten wie Outlook (Kai 15.12.2026, = Mac) -------------
+
+    /** Lesebereich unter der Liste statt daneben (UiState „reader_below“, wie am Mac). Nur auf dem Tablet. */
+    var readerBelow by mutableStateOf(false)
+        private set
+    fun changeReaderBelow(on: Boolean) {
+        readerBelow = on
+        viewModelScope.launch { Core.quiet("Lesebereich") { it.setUiState("reader_below", if (on) "1" else "0") } }
+    }
+    /** Spaltenliste: Tablet und Lesebereich unten. */
+    val columnsMode: Boolean get() = wide && readerBelow
+
+    /** Höhe der Liste über der Mail in dp (UiState „list_height“). */
+    var listHeight by mutableStateOf(0f)
+    fun saveListHeight() {
+        val v = listHeight.toInt().toString()
+        viewModelScope.launch { Core.quiet("Listenhöhe") { it.setUiState("list_height", v) } }
+    }
+
+    var listColumns by mutableStateOf(DEFAULT_COLUMNS)
+        private set
+    val columnWidths = androidx.compose.runtime.mutableStateMapOf<String, Float>()
+    fun columnWidth(id: String): Float = columnWidths[id] ?: DEFAULT_WIDTHS[id] ?: 100f
+
+    fun setColumnWidth(id: String, w: Float, save: Boolean) {
+        columnWidths[id] = w.coerceIn(60f, 420f)
+        if (save) {
+            val v = columnWidths.entries.map { "${it.key}:${it.value.toInt()}" }.sorted().joinToString(",")
+            viewModelScope.launch { Core.quiet("Spalten") { it.setUiState("list_column_widths", v) } }
+        }
+    }
+
+    fun toggleColumn(id: String) {
+        listColumns = if (id in listColumns) listColumns - id
+        else COLUMN_CHOICES.map { it.first }.filter { it in listColumns || it == id }
+        saveColumns()
+    }
+
+    /** Spalte [id] vor [before] setzen (null = ans Ende). */
+    fun moveColumn(id: String, before: String?) {
+        if (id == before) return
+        val list = listColumns.filter { it != id }.toMutableList()
+        val at = before?.let { list.indexOf(it) }?.takeIf { it >= 0 } ?: list.size
+        list.add(at, id)
+        listColumns = list
+        saveColumns()
+    }
+
+    fun resetColumns() {
+        listColumns = DEFAULT_COLUMNS
+        columnWidths.clear()
+        saveColumns()
+        viewModelScope.launch { Core.quiet("Spalten") { it.setUiState("list_column_widths", "") } }
+    }
+
+    private fun saveColumns() {
+        val v = listColumns.joinToString(",").ifEmpty { "-" }
+        viewModelScope.launch { Core.quiet("Spalten") { it.setUiState("list_columns", v) } }
+    }
+
+    /** Sortieren über einen Spaltenkopf: Datum dreht die Richtung, sonst an/aus (zurück auf Neueste). */
+    fun sortByColumn(id: String) {
+        when (id) {
+            "datum" -> changeSort(if (sort == "newest") "oldest" else "newest")
+            "von" -> changeSort(if (sort == "sender") "newest" else "sender")
+            "betreff" -> changeSort(if (sort == "subject") "newest" else "subject")
+        }
     }
 
     fun go(s: Screen) {
@@ -2332,3 +2411,14 @@ class AppModel : ViewModel() {
 object BrandMarks {
     val map = androidx.compose.runtime.mutableStateMapOf<Long, String>()
 }
+
+/** Spalten der Liste bei Lesebereich unten (gleiche Kennungen wie am Mac). */
+val COLUMN_CHOICES = listOf(
+    "wichtig" to "Wichtigkeit (!)", "anhang" to "Anhang", "von" to "Von", "betreff" to "Betreff",
+    "vorschau" to "Vorschau hinter dem Betreff", "datum" to "Empfangsdatum", "kategorien" to "Kategorien",
+    "zeichen" to "Markiert, angeheftet, beantwortet",
+)
+val DEFAULT_COLUMNS = listOf("wichtig", "anhang", "von", "betreff", "datum", "kategorien", "zeichen")
+/** Breiten in dp. Betreff nimmt den Rest; Wichtigkeit, Anhang und Zeichen sind fest. */
+val DEFAULT_WIDTHS = mapOf("wichtig" to 14f, "anhang" to 18f, "von" to 190f, "datum" to 136f, "kategorien" to 120f, "zeichen" to 56f)
+val RESIZABLE_COLUMNS = setOf("von", "datum", "kategorien")

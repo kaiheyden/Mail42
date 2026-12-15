@@ -118,9 +118,12 @@ sleep 3
 WAIT=8 shot tablet --es view list --es theme light
 WAIT=8 shot tablet-mail --es view message --es theme light
 WAIT=8 shot tablet-dunkel --es view message --es theme dark
+WAIT=8 shot tablet-unten --es view unten --es theme light
+WAIT=8 shot tablet-unten-dunkel --es view unten --es theme dark
 adb shell wm size 1600x2560 || true
 sleep 3
 WAIT=8 shot tablet-hoch --es view message --es theme light
+WAIT=8 shot tablet-hoch-unten --es view unten --es theme light
 adb shell wm size reset || true
 adb shell wm density reset || true
 exit $fail

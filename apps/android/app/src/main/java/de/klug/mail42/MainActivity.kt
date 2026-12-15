@@ -312,6 +312,8 @@ private fun Root(model: AppModel, activity: MainActivity) {
             // Kai 14.12.2026: nach „Performance-Modus“ zerfällt das Startbild in feinem Pixelstaub über der Kachelseite.
             model.introSnapshot?.let { snap -> PixelDissolve(snap, cols = 90, millis = 1100) { model.introSnapshot = null } }
             SeriesQuestion(model)
+            // Bildschirmfoto „office“: Word/Excel-Ansicht mit einer Beispieltabelle.
+            model.officeDemo?.let { html -> OfficeViewer(0, 0, "Wartungsplan.csv", "text/csv", onSave = {}, onClose = { model.officeDemo = null }, preset = html) }
             // Kai 14.12.2026: nie über dem Start- oder Hauptbildschirm, dort reichen die Termin-Kacheln.
             val calm = screen == null || screen is Screen.Intro || screen is Screen.Welcome || screen is Screen.Home ||
                 screen is Screen.Game || screen is Screen.BigThought

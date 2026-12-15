@@ -460,6 +460,11 @@ class AppModel : ViewModel() {
             // Bildschirmfoto: Empfänger als Namens-Chips, die Formatierungsleiste unten.
             "schreiben-an" -> { stack.add(Screen.Mail); newMail("Anna Schmidt <anna@example.com>, Markus Becker <m.becker@example.com>, info@example.com, ") }
             "postausgang" -> { stack.add(Screen.Mail); stack.add(Screen.Outbox) }
+            "office" -> {
+                stack.add(Screen.Mail)
+                val csv = "Objekt;Anlage;Letzte Wartung;Nächste Wartung;Kosten\nLagerhalle Süd;Videoüberwachung;12.03.2026;12.03.2027;480,00\nBüro Nord;Alarmanlage;02.06.2026;02.06.2027;320,50\nKita Neubau;Brandmelder;—;15.01.2027;890,00\n"
+                officeDemo = Core.call { it.officeHtmlBytes("Wartungsplan.csv", csv.toByteArray(), false) }.getOrNull()
+            }
             "offline" -> { stack.add(Screen.Mail); offlineLine = "Klug: Server nicht erreichbar seit 10:05" }
             "antwort" -> {
                 // Bildschirmfoto: Antwort mit ganzem Verlauf darunter (Kai 14.12.2026).
@@ -675,6 +680,9 @@ class AppModel : ViewModel() {
     }
 
     // ------------- Tablet: Lesebereich unten mit Spalten wie Outlook (Kai 15.12.2026, = Mac) -------------
+
+    /** Bildschirmfoto „office“: fertige HTML-Seite für die Office-Ansicht. */
+    var officeDemo by mutableStateOf<String?>(null)
 
     /** Lesebereich unter der Liste statt daneben (UiState „reader_below“, wie am Mac). Nur auf dem Tablet. */
     var readerBelow by mutableStateOf(false)

@@ -66,6 +66,7 @@ fun AttachmentsScreen(model: AppModel) {
     var found by remember { mutableStateOf<List<AttachmentEntry>>(emptyList()) }
     var searched by remember { mutableStateOf(false) }
     var pdf by remember { mutableStateOf<AttachmentEntry?>(null) }
+    var office by remember { mutableStateOf<AttachmentEntry?>(null) }
     var image by remember { mutableStateOf<AttachmentEntry?>(null) }
     val images = remember { mutableStateMapOf<Int, ImageBitmap>() }
     val focus = remember { FocusRequester() }
@@ -82,6 +83,7 @@ fun AttachmentsScreen(model: AppModel) {
     fun open(a: AttachmentEntry) {
         when {
             isPdf(a.mimeType, a.name) -> pdf = a
+            isOffice(a.mimeType, a.name) -> office = a
             isPreviewableImage(a.mimeType, a.name) -> scope.launch {
                 val bmp = decodeImage(a.messageId, a.index.toInt())
                 if (bmp != null) { images.clear(); images[0] = bmp; image = a } else model.go(Screen.Reader(a.messageId))
@@ -155,6 +157,9 @@ fun AttachmentsScreen(model: AppModel) {
         }
     }
 
+    office?.let { a ->
+        OfficeViewer(a.messageId, a.index.toInt(), a.name, a.mimeType, onSave = { model.go(Screen.Reader(a.messageId)); office = null }, onClose = { office = null })
+    }
     pdf?.let { a ->
         PdfViewer(a.messageId, a.index.toInt(), a.name, onSave = { model.go(Screen.Reader(a.messageId)); pdf = null }, onClose = { pdf = null })
     }

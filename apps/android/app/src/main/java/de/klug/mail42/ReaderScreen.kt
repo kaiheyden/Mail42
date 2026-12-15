@@ -136,6 +136,7 @@ fun ReaderScreen(model: AppModel, id: Long) {
     val thumbs = remember(id) { androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.graphics.ImageBitmap>() }
     var viewing by remember(id) { mutableStateOf<Int?>(null) }
     var pdfOpen by remember(id) { mutableStateOf<Int?>(null) }
+    var officeOpen by remember(id) { mutableStateOf<Int?>(null) }
     var toSave by remember { mutableStateOf<List<Int>>(emptyList()) }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         val wanted = toSave
@@ -317,6 +318,7 @@ fun ReaderScreen(model: AppModel, id: Long) {
                     }
                     LaunchedEffect(d) {
                         if (model.options.view == "pdf") d.attachments.indexOfFirst { isPdf(it.mimeType, it.name) }.takeIf { it >= 0 }?.let { pdfOpen = it }
+                        if (model.options.view == "office") d.attachments.indexOfFirst { isOffice(it.mimeType, it.name) }.takeIf { it >= 0 }?.let { officeOpen = it }
                     }
                     viewing?.let { start ->
                         ImageViewer(imageIdx, imageIdx.associateWith { d.attachments[it].name }, pictures, start, onSave = { save(listOf(it)) }, onClose = { viewing = null })
@@ -324,11 +326,16 @@ fun ReaderScreen(model: AppModel, id: Long) {
                     pdfOpen?.let { pi ->
                         PdfViewer(id, pi, d.attachments[pi].name, onSave = { save(listOf(pi)) }, onClose = { pdfOpen = null })
                     }
+                    officeOpen?.let { oi ->
+                        OfficeViewer(id, oi, d.attachments[oi].name, d.attachments[oi].mimeType, onSave = { save(listOf(oi)) }, onClose = { officeOpen = null })
+                    }
                     fun open(i: Int) {
                         val a = d.attachments[i]
                         // PDFs und Bilder direkt in Mail42 ansehen; nur andere Dateien gehen an eine fremde App.
                         when {
                             isPdf(a.mimeType, a.name) -> pdfOpen = i
+                            // Word, Excel & Co. ebenfalls direkt in Mail42 (Kai 15.12.2026).
+                            isOffice(a.mimeType, a.name) -> officeOpen = i
                             pictures.containsKey(i) -> viewing = i
                             i in imageIdx -> scope.launch {
                                 val bmp = decodeImage(id, i)

@@ -870,3 +870,128 @@ anbei die Rechnung.\r\n\
         assert!(allowed.html_document.contains("default-src 'none'"));
     }
 }
+
+/// Lesbarer Text einer Mail fürs Zitat beim Antworten und Weiterleiten, mit den Zeilen wie im Original
+/// (Kai 14.12.2026: „DankeMit freundlichen“, „Andreas KlugSicherheitstechnik Klug“). Bei reinen HTML-Mails
+/// macht der Text-Umbau der Bibliothek aus `<div>`-Zeilen eine Zeile; darum hier selbst umbauen.
+pub(crate) fn quote_text(m: &Message) -> String {
+    let html_only = m
+        .text_body
+        .first()
+        .and_then(|&i| m.parts.get(i as usize))
+        .map(|p| matches!(p.body, PartType::Html(_)))
+        .unwrap_or(true);
+    let text = if html_only {
+        m.body_html(0).map(|h| html_lines(&h)).unwrap_or_default()
+    } else {
+        let t = m.body_text(0).map(|t| t.into_owned()).unwrap_or_default();
+        if looks_like_html(&t) { html_lines(&t) } else { t }
+    };
+    text.replace("\r\n", "\n").trim_matches('\n').to_string()
+}
+
+/// HTML in Zeilen: Leerraum im Quelltext zählt als ein Leerzeichen, `<br>` ist immer ein Umbruch,
+/// Blöcke (`<div>`, `<p>`, …) beginnen und enden auf einer neuen Zeile, ohne leere Zeilen zu stapeln.
+pub(crate) fn html_lines(html: &str) -> String {
+    let lower = html.to_ascii_lowercase();
+    let bytes = html.as_bytes();
+    let mut out = String::with_capacity(html.len() / 2);
+    let line_open = |out: &String| out.rsplit('\n').next().is_some_and(|l| !l.trim().is_empty());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'<' {
+            let mut skipped = false;
+            for (open, close) in [
+                ("<head", "</head>"),
+                ("<style", "</style>"),
+                ("<script", "</script>"),
+                ("<title", "</title>"),
+                ("<!--", "-->"),
+            ] {
+                if lower[i..].starts_with(open) {
+                    i = lower[i..].find(close).map(|e| i + e + close.len()).unwrap_or(bytes.len());
+                    skipped = true;
+                    break;
+                }
+            }
+            if skipped {
+                continue;
+            }
+            let end = lower[i..].find('>').map(|e| i + e + 1).unwrap_or(bytes.len());
+            let tag = lower[i + 1..end.saturating_sub(1).max(i + 1)]
+                .trim_start_matches('/')
+                .split(|c: char| c.is_whitespace() || c == '/' || c == '>')
+                .next()
+                .unwrap_or("");
+            match tag {
+                "br" => out.push('\n'),
+                "p" | "div" | "tr" | "li" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "table" | "blockquote"
+                | "section" | "article" | "header" | "footer" | "ul" | "ol" | "hr" | "pre" => {
+                    if line_open(&out) {
+                        out.push('\n');
+                    }
+                }
+                "td" | "th" => out.push(' '),
+                _ => {}
+            }
+            i = end;
+        } else {
+            let next = lower[i..].find('<').map(|e| i + e).unwrap_or(bytes.len());
+            let mut space = false;
+            for c in html[i..next].chars() {
+                if c.is_whitespace() {
+                    space = true;
+                } else {
+                    if space && line_open(&out) {
+                        out.push(' ');
+                    }
+                    space = false;
+                    out.push(c);
+                }
+            }
+            if space && line_open(&out) {
+                out.push(' ');
+            }
+            i = next;
+        }
+    }
+    let decoded = html_escape::decode_html_entities(&out).into_owned();
+    let mut lines: Vec<String> = vec![];
+    for l in decoded.lines() {
+        let l: String = l.chars().filter(|c| !invisible(*c)).map(|c| if c == '\u{00A0}' { ' ' } else { c }).collect();
+        let l = l.trim().to_string();
+        // Höchstens eine leere Zeile hintereinander.
+        if l.is_empty() && lines.last().is_none_or(|p| p.is_empty()) {
+            continue;
+        }
+        lines.push(l);
+    }
+    lines.join("\n").trim().to_string()
+}
+
+#[cfg(test)]
+mod quote_tests {
+    use super::*;
+
+    #[test]
+    fn div_lines_stay_lines() {
+        let h = "<html><body><div>Danke</div><div><br></div><div>Mit freundlichen Grüßen</div>\
+                 <div>Andreas Klug</div><div>Sicherheitstechnik Klug</div></body></html>";
+        assert_eq!(html_lines(h), "Danke\n\nMit freundlichen Grüßen\nAndreas Klug\nSicherheitstechnik Klug");
+    }
+
+    #[test]
+    fn outlook_paragraphs_and_source_breaks() {
+        let h = "<p class=MsoNormal>Hallo Kai,<o:p></o:p></p>\n<p class=MsoNormal>&nbsp;<o:p></o:p></p>\n\
+                 <p class=MsoNormal>das passt\nso.<br>Gru&szlig;</p>";
+        assert_eq!(html_lines(h), "Hallo Kai,\n\ndas passt so.\nGruß");
+    }
+
+    #[test]
+    fn reply_quote_of_html_only_mail_keeps_breaks() {
+        let raw = b"From: a@b.de\r\nTo: c@d.de\r\nSubject: x\r\nContent-Type: text/html; charset=utf-8\r\n\r\n\
+<div>Danke</div><div>Mit freundlichen Gr&uuml;&szlig;en</div>";
+        let m = parse(raw).unwrap();
+        assert_eq!(quote_text(&m), "Danke\nMit freundlichen Grüßen");
+    }
+}

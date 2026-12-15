@@ -433,10 +433,8 @@ struct ComposeView: View {
                     }
                     if !model.draft.historyLabel.isEmpty {
                         // Der Verlauf geht beim Senden vollständig und im Original mit. Hier nur ruhig angezeigt
-                        // (wie Android): ohne lange Links und Leerblöcke, erst nach Klick auf „···“ ganz.
-                        let clean = Self.tidyQuote(model.draft.historyText)
-                        let lines = clean.components(separatedBy: "\n")
-                        let shown = wholeHistory || lines.count <= 6 ? clean : lines.prefix(6).joined(separator: "\n")
+                        // (wie Android): ohne lange Links und Leerblöcke. Kai, 15.12.2026: immer ganz, kein „···“ mehr.
+                        let shown = Self.tidyQuote(model.draft.historyText)
                         VStack(alignment: .leading, spacing: 6) {
                             Text(model.draft.historyLabel).font(Fonts.ui(12)).foregroundColor(p.textTertiary)
                             HStack(alignment: .top, spacing: 10) {
@@ -446,14 +444,6 @@ struct ComposeView: View {
                                     .textSelection(.enabled)
                             }
                             .fixedSize(horizontal: false, vertical: true)
-                            if !wholeHistory && lines.count > 6 {
-                                Button { withAnimation(.easeOut(duration: 0.3)) { wholeHistory = true } } label: {
-                                    Text("···").font(Fonts.ui(16, .semibold)).foregroundColor(p.textTertiary)
-                                        .padding(.horizontal, 12).padding(.vertical, 2).contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .help("Ganzen Verlauf zeigen")
-                            }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 6)

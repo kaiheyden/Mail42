@@ -1531,7 +1531,7 @@ final class ColumnLayout: ObservableObject {
     @Published private(set) var widths: [String: CGFloat] = [:]
 
     private init() {
-        let e = AppCore.engine
+        let e: MailEngine = AppCore.engine
         let saved = e.uiState(key: "list_columns")
         columns = saved.isEmpty ? Self.standard : saved.split(separator: ",").map(String.init).filter { $0 != "-" }
         for pair in e.uiState(key: "list_column_widths").split(separator: ",") {
@@ -1609,6 +1609,7 @@ private struct ColumnHeaderBar: View {
                 }
             }
             if !cols.contains("betreff") { Spacer(minLength: 0) }
+        }
         .padding(EdgeInsets(top: 0, leading: 8 + gutter, bottom: 0, trailing: 8 + gutter))
         .frame(height: 26)
         .background(p.surface)

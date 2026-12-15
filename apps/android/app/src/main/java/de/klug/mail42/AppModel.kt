@@ -1179,6 +1179,12 @@ class AppModel : ViewModel() {
             .joinToString(" · ") { "${it.key}: Server nicht erreichbar seit ${fmt.format(java.util.Date(it.value))}" }
     }
 
+    /** Vollabgleich: Konten, die dort geantwortet haben, aus dem Hinweis nehmen; neue Einträge entstehen hier nicht. */
+    fun clearOfflineAnswered(offline: List<String>) {
+        val down = offline.map { it.substringBefore(": ").trim() }.toSet()
+        if (offlineSince.keys.retainAll(down)) noteOffline(offlineSince.keys.toList())
+    }
+
     private fun networkUp(): Boolean {
         val cm = Mail42App.app.getSystemService(android.net.ConnectivityManager::class.java) ?: return false
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
@@ -1208,7 +1214,7 @@ class AppModel : ViewModel() {
                 restSyncing = true
                 val told = report.getOrNull()?.errors?.isNotEmpty() == true
                 viewModelScope.launch {
-                    Core.call { it.syncAll() }.onSuccess { r -> if (!told) r.errors.firstOrNull()?.let { toast(it) } }
+                    Core.call { it.syncAll() }.onSuccess { r -> clearOfflineAnswered(r.offline); if (!told) r.errors.firstOrNull()?.let { toast(it) } }
                     restSyncing = false
                     refreshNow()
                     buildIndex()

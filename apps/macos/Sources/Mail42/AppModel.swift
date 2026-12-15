@@ -1220,6 +1220,28 @@ final class AppModel: ObservableObject {
     /// Seit wann der Server nicht erreichbar ist (nil = alles gut) und ob das schon gesagt wurde.
     private var offlineSince: Date?
     private var offlineTold = false
+    /// Je Konto: seit wann der Server nicht antwortet (nur gezählt, solange der Mac Netz hat).
+    private var accountDownSince: [String: Date] = [:]
+    /// Leise Zeile über der Liste, z. B. „Klug: Server nicht erreichbar seit 14:05“ (erst nach 15 Minuten am Stück).
+    @Published var offlineLine: String?
+
+    func trackOffline(_ offline: [String]) {
+        if netWasDown { accountDownSince = [:]; offlineLine = nil; return }
+        let names = Set(offline.map { line -> String in
+            if let r = line.range(of: ": ") { return String(line[..<r.lowerBound]) }
+            return line
+        })
+        let now = Date()
+        accountDownSince = accountDownSince.filter { names.contains($0.key) }
+        for n in names where accountDownSince[n] == nil { accountDownSince[n] = now }
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        let long = accountDownSince.filter { now.timeIntervalSince($0.value) >= 15 * 60 }
+            .sorted { $0.key < $1.key }
+            .map { "\($0.key): Server nicht erreichbar seit \(f.string(from: $0.value))" }
+        let line = long.isEmpty ? nil : long.joined(separator: " · ")
+        if line != offlineLine { withAnimation(Motion.soft) { offlineLine = line } }
+    }
     /// Läuft gerade der leise Abgleich der übrigen Ordner, Kalender und Kontakte?
     private var restSyncing = false
 
@@ -1242,20 +1264,8 @@ final class AppModel: ObservableObject {
                          report.errors.isEmpty ? "" : ", Fehler: " + report.errors.joined(separator: " | "),
                          report.offline.isEmpty ? "" : ", nicht erreichbar: " + report.offline.joined(separator: " | ")))
         syncFailed = !report.errors.isEmpty
-        var offlineNote: String?
-        if report.offline.isEmpty {
-            offlineSince = nil
-            offlineTold = false
-        } else {
-            let now = Date()
-            if offlineSince == nil { offlineSince = now }
-            let long = now.timeIntervalSince(offlineSince!) > 15 * 60
-            if manual || (long && !offlineTold) {
-                offlineTold = true
-                offlineNote = long ? "Der Mailserver ist seit einer Weile nicht erreichbar. Mail42 versucht es weiter."
-                                   : "Gerade keine Verbindung zum Mailserver. Mail42 versucht es gleich noch einmal."
-            }
-        }
+        // Kai, 15.12.2026: keine Meldung mehr, nur nach 15 Minuten eine leise Zeile über der Liste, je Konto.
+        trackOffline(report.offline)
         if syncFailed {
             setStatus(.error, "Deep Thought kommt nicht durch.", report.errors.joined(separator: "\n"))
         } else {
@@ -1267,7 +1277,6 @@ final class AppModel: ObservableObject {
                 Task { @MainActor in await self?.sync() }
             }
         }
-        if let offlineNote { showToast(offlineNote, seconds: 5) }
         if report.newMessages > 0 || !syncFailed {
             await refreshSidebar()
             if page == .home { await home.load() } else if page == .mail { await mail.refresh() }
@@ -1444,7 +1453,7 @@ final class AppModel: ObservableObject {
             let route = path.availableInterfaces.map(\.name).joined(separator: ",")
             Task { @MainActor in
                 guard let self else { return }
-                if !up { self.netWasDown = true; return }
+                if !up { self.netWasDown = true; self.accountDownSince = [:]; self.offlineLine = nil; return }
                 // Netzwechsel (z. B. WLAN → Kabel): die alte IDLE-Verbindung ist tot. Sofort neu warten und
                 // den Eingang abgleichen, damit keine Mail verloren geht (Kai, 11.12.2026: neue Mails sofort).
                 let switched = self.lastRoute != nil && self.lastRoute != route
@@ -1462,6 +1471,8 @@ final class AppModel: ObservableObject {
                 }
                 self.offlineSince = nil
                 self.offlineTold = false
+                self.accountDownSince = [:]
+                self.offlineLine = nil
                 await self.pushSync()
             }
         }
@@ -1473,6 +1484,7 @@ final class AppModel: ObservableObject {
     private func pushSync() async {
         if syncing { return }
         guard let report = try? await AppCore.run({ $0.syncInbox() }) else { return }
+        trackOffline(report.offline)
         if report.errors.isEmpty && report.offline.isEmpty { lastSync = Date() }
         if report.newMessages > 0 {
             await refreshSidebar()

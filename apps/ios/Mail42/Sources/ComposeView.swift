@@ -44,15 +44,21 @@ struct ComposeView: View {
 
     private var draft: Draft {
         var d = box.draft
-        d.to = to; d.cc = cc; d.bcc = bcc
+        d.to = Self.clean(to); d.cc = Self.clean(cc); d.bcc = Self.clean(bcc)
         d.subject = subject; d.body = text; d.bodyHtml = html
         d.attachments = attachments
         return d
     }
 
+    /// Empfänger ohne angehängtes Komma (die Chips brauchen es, die Mail nicht).
+    static func clean(_ v: String) -> String { splitRecipients(v).joined(separator: ", ") }
+    /// Vorbelegte Empfänger sofort als Namens-Chips (Kai 15.12.2026, wie Android 1ba194e).
+    static func chipped(_ v: String) -> String { let c = clean(v); return c.isEmpty ? "" : c + ", " }
+
     private var changed: Bool {
         let d = box.draft
-        return d.to != to || d.cc != cc || d.bcc != bcc || d.subject != subject || d.body != text
+        return Self.clean(d.to) != Self.clean(to) || Self.clean(d.cc) != Self.clean(cc) || Self.clean(d.bcc) != Self.clean(bcc)
+            || d.subject != subject || d.body != text
             || d.bodyHtml != html
             || d.attachments.count != attachments.count
     }
@@ -325,7 +331,7 @@ struct ComposeView: View {
         guard !loaded else { return }
         loaded = true
         let d = box.draft
-        to = d.to; cc = d.cc; bcc = d.bcc; subject = d.subject; text = d.body; html = d.bodyHtml
+        to = Self.chipped(d.to); cc = Self.chipped(d.cc); bcc = Self.chipped(d.bcc); subject = d.subject; text = d.body; html = d.bodyHtml
         attachments = d.attachments
         showCc = !d.cc.isEmpty || !d.bcc.isEmpty
         Task { laterOptions = (await AppCore.quiet("Später") { $0.sendLaterOptions() }) ?? [] }

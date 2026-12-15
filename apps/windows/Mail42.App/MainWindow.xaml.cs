@@ -615,6 +615,12 @@ public sealed partial class MainWindow : Window
                 System.IO.File.Delete(file);
                 Log.Write("Testbefehl: " + command);
                 if (command == "pictures") ImageViewer.ShowExamples(Root.XamlRoot);
+                // „offline:Name“ = Konto seit 20 Minuten nicht erreichbar, „offline:“ = alle wieder da.
+                else if (command.StartsWith("offline:", StringComparison.Ordinal))
+                {
+                    var name = command["offline:".Length..].Trim();
+                    NoteOffline(name.Length > 0 ? new[] { name + ": Zeitüberschreitung" } : Array.Empty<string>(), longAgo: true);
+                }
             }
             catch (Exception e)
             {
@@ -1722,6 +1728,7 @@ public sealed partial class MainWindow : Window
         {
             _mailView = new MailView();
             _mailView.ScopeChanged += RescopeSearch;
+            _mailView.SetOfflineLine(_offlineLine);
         }
         if (Nav.Content != _mailView)
         {
@@ -2093,6 +2100,7 @@ public sealed partial class MainWindow : Window
         try
         {
             var report = await AppCore.Run(e => e.SyncAll());
+            NoteOffline(report.offline);
             _syncFailed = report.errors.Count > 0;
             if (_syncFailed)
             {
@@ -2189,6 +2197,41 @@ public sealed partial class MainWindow : Window
         finally
         {
             _indexing = false;
+        }
+    }
+
+    /// <summary>
+    /// Seit wann welches Konto nicht erreichbar ist (Kai 15.12.2026: keine aufpoppende Meldung). Jedes Konto zählt
+    /// einzeln und nur, solange Windows Internet hat. Erst nach 15 Minuten am Stück steht eine leise graue Zeile über
+    /// der Liste; sie verschwindet, sobald das Konto wieder antwortet oder das Netz zurückkommt.
+    /// </summary>
+    private readonly Dictionary<string, DateTime> _offlineSince = new();
+    private string _offlineLine = "";
+
+    /// <summary>Zum Testen: tut so, als wären die Konten seit 20 Minuten nicht erreichbar.</summary>
+    internal void NoteOffline(IEnumerable<string> offline, bool longAgo = false)
+    {
+        var now = DateTime.Now;
+        var down = offline.Select(o => { var i = o.IndexOf(": ", StringComparison.Ordinal); return (i > 0 ? o[..i] : o).Trim(); })
+            .Where(n => n.Length > 0).ToHashSet();
+        foreach (var gone in _offlineSince.Keys.Where(k => !down.Contains(k)).ToList()) _offlineSince.Remove(gone);
+        if (NetworkUp() || longAgo)
+            foreach (var name in down) _offlineSince.TryAdd(name, longAgo ? now.AddMinutes(-20) : now);
+        _offlineLine = string.Join(" · ", _offlineSince.Where(p => now - p.Value > TimeSpan.FromMinutes(15)).OrderBy(p => p.Value)
+            .Select(p => $"{p.Key}: Server nicht erreichbar seit {p.Value:HH:mm}"));
+        _mailView?.SetOfflineLine(_offlineLine);
+    }
+
+    private static bool NetworkUp()
+    {
+        try
+        {
+            return Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile()?.GetNetworkConnectivityLevel()
+                == Windows.Networking.Connectivity.NetworkConnectivityLevel.InternetAccess;
+        }
+        catch
+        {
+            return false;
         }
     }
 
@@ -2317,6 +2360,8 @@ public sealed partial class MainWindow : Window
         if (!back) return;
         DispatcherQueue.TryEnqueue(async () =>
         {
+            _offlineSince.Clear();
+            _mailView?.SetOfflineLine(_offlineLine = "");
             try
             {
                 await AppCore.Run(e => e.NetworkBack());

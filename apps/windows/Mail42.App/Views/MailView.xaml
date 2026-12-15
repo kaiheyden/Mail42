@@ -208,6 +208,16 @@
                     <Button x:Name="FilterSender" Click="FilterSender_Click" Content="Absender" Style="{StaticResource Chip}" />
                     <Button x:Name="FilterAccount" Click="FilterAccount_Click" Content="Konto" Style="{StaticResource Chip}" />
                 </StackPanel>
+                <!-- Kai 15.12.2026: statt aufpoppender Meldung eine leise graue Zeile, erst wenn ein Konto 15 Minuten am Stück nicht antwortet. -->
+                <StackPanel x:Name="OfflineLine" Orientation="Horizontal" Spacing="8" Margin="2,0,0,0" Visibility="Collapsed"
+                            AutomationProperties.AutomationId="OfflineLine">
+                    <Grid Width="16" Height="16" VerticalAlignment="Center">
+                        <FontIcon FontSize="13" Foreground="{ThemeResource M42TextTertiary}" Glyph="&#xE753;" />
+                        <Line X1="2" Y1="14" X2="14" Y2="2" Stroke="{ThemeResource M42TextTertiary}" StrokeThickness="1.3" />
+                    </Grid>
+                    <TextBlock x:Name="OfflineText" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource M42TextTertiary}"
+                               TextTrimming="CharacterEllipsis" Text="" />
+                </StackPanel>
                 <!-- Mehrere Mails markieren: kleines Handtuch vorn an jeder Mail,
                      Strg+Klick, Umschalt+Klick, Strg+A und hier „Alle auswählen“. -->
                 <StackPanel Margin="-4,-2,0,-4" Orientation="Horizontal" Spacing="2">

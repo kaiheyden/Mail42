@@ -408,6 +408,17 @@ try {
         Open-Row $rows[0] | Out-Null
     }
 
+    # Kai 15.12.2026: keine aufpoppende Meldung, wenn ein Server nicht antwortet, nur nach 15 Minuten eine leise Zeile pro Konto.
+    Test "Server länger nicht erreichbar: leise Zeile über der Liste" {
+        Set-Content -Path (Join-Path $script:DataDir "test-command.txt") -Value "offline:Klug" -Encoding UTF8
+        $line = Need (Wait-For { Find-One (ById "OfflineLine") $script:Main } 6) "Die leise Zeile 'Server nicht erreichbar' erscheint nicht"
+        if ((Name-Of $line) -notlike "Klug: Server nicht erreichbar seit *") { throw "Die Zeile lautet '$(Name-Of $line)'" }
+        Start-Sleep -Milliseconds 400
+        Save-Shot "server-nicht-erreichbar.png"
+        Set-Content -Path (Join-Path $script:DataDir "test-command.txt") -Value "offline:" -Encoding UTF8
+        Need (Wait-For { if (-not (Find-One (ById "OfflineLine") $script:Main)) { $true } } 6) "Die Zeile verschwindet nicht, wenn das Konto wieder antwortet" | Out-Null
+    }
+
     # Kai 14.12.2026: Lesebereich wahlweise unten wie in Outlook: Liste oben, Mail darunter, Griff dazwischen.
     Test "Lesebereich unten und wieder rechts" {
         # Wie dunkel der dunkelste Punkt im Bereich unter dem Mailkopf ist: Text ist dunkel, eine leere Ansicht weiß.

@@ -1617,6 +1617,15 @@ public sealed partial class MailView : UserControl
         }
     }
 
+    /// <summary>Leise Zeile über der Liste, wenn Konten länger nicht erreichbar sind (leer = ausblenden).</summary>
+    public void SetOfflineLine(string text)
+    {
+        OfflineText.Text = text;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(OfflineLine, text);
+        ToolTipService.SetToolTip(OfflineLine, string.IsNullOrEmpty(text) ? null : text.Replace(" · ", "\n"));
+        OfflineLine.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     public void SetBusy(bool busy)
     {
         RefreshButton.IsEnabled = !busy;

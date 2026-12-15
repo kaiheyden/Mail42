@@ -450,6 +450,7 @@ class AppModel : ViewModel() {
             // Bildschirmfoto: Empfänger als Namens-Chips, die Formatierungsleiste unten.
             "schreiben-an" -> { stack.add(Screen.Mail); newMail("Anna Schmidt <anna@example.com>, Markus Becker <m.becker@example.com>, info@example.com, ") }
             "postausgang" -> { stack.add(Screen.Mail); stack.add(Screen.Outbox) }
+            "offline" -> { stack.add(Screen.Mail); offlineLine = "Klug: Server nicht erreichbar seit 10:05" }
             "antwort" -> {
                 // Bildschirmfoto: Antwort mit ganzem Verlauf darunter (Kai 14.12.2026).
                 stack.add(Screen.Mail)
@@ -937,6 +938,7 @@ class AppModel : ViewModel() {
                 refreshNow()
             }
         }
+        Mail42App.onOffline = { list -> viewModelScope.launch { noteOffline(list) } }
         idleJob = viewModelScope.launch {
             var quiet = 0
             while (isActive && Mail42App.visible) {
@@ -1070,9 +1072,31 @@ class AppModel : ViewModel() {
 
     // ---------------------------------------------------------------- Abgleich
 
-    /** Seit wann der Server nicht erreichbar ist (0 = alles gut) und ob das schon gesagt wurde. */
-    private var offlineSince = 0L
-    private var offlineTold = false
+    /**
+     * Seit wann welches Konto nicht erreichbar ist (Kai 15.12.2026: die aufpoppende Meldung nervte). Jedes Konto
+     * zählt einzeln, nur Fehlschläge bei vorhandenem Netz. Erst nach 15 Minuten am Stück steht eine leise graue
+     * Zeile über der Liste ([offlineLine]); sie verschwindet, sobald das Konto wieder antwortet.
+     */
+    private val offlineSince = mutableMapOf<String, Long>()
+    var offlineLine by mutableStateOf("")
+        private set
+
+    /** Ergebnis eines Posteingang-Abgleichs (App oder Dienst für sofortige Mails) für die Offline-Zeile merken. */
+    fun noteOffline(offline: List<String>) {
+        val now = System.currentTimeMillis()
+        val down = offline.map { it.substringBefore(": ").trim() }.toSet()
+        offlineSince.keys.retainAll(down)
+        if (networkUp()) down.forEach { offlineSince.putIfAbsent(it, now) }
+        val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY)
+        offlineLine = offlineSince.entries.filter { now - it.value > 15 * 60_000 }.sortedBy { it.value }
+            .joinToString(" · ") { "${it.key}: Server nicht erreichbar seit ${fmt.format(java.util.Date(it.value))}" }
+    }
+
+    private fun networkUp(): Boolean {
+        val cm = Mail42App.app.getSystemService(android.net.ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
 
     /**
      * Abgleich. Ist der Server nur kurz nicht erreichbar (typisch direkt nach dem Öffnen, wenn das Netz
@@ -1109,17 +1133,8 @@ class AppModel : ViewModel() {
                 val n = r.newMessages.toInt()
                 if (n > 0) toast(if (n == 1) "Keine Panik. 1 neue Mail." else "Keine Panik. $n neue Mails.")
                 r.errors.firstOrNull()?.let { toast(it) }
-                if (r.offline.isEmpty()) {
-                    offlineSince = 0L; offlineTold = false
-                } else {
-                    val now = System.currentTimeMillis()
-                    if (offlineSince == 0L) offlineSince = now
-                    val long = now - offlineSince > 15 * 60_000
-                    if (manual || (long && !offlineTold)) {
-                        offlineTold = true
-                        toast(if (long) "Der Mailserver ist seit einer Weile nicht erreichbar. Mail42 versucht es weiter." else "Gerade keine Verbindung zum Mailserver. Mail42 versucht es gleich noch einmal.")
-                    }
-                }
+                // Keine aufpoppende Meldung mehr (Kai 15.12.2026), nur die leise Zeile über der Liste.
+                noteOffline(r.offline)
             }.onFailure { if (manual) toast(it.message ?: "Abgleich fehlgeschlagen") }
             refreshNow()
         }

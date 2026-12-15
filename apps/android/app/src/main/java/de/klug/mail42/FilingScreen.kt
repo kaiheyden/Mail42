@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -386,6 +387,26 @@ private fun folderName(uri: String): String = runCatching {
     val id = DocumentsContract.getTreeDocumentId(Uri.parse(uri))
     id.substringAfter(':').ifEmpty { "Telefon" }.replace("/", " › ")
 }.getOrDefault("Gewählter Ordner")
+
+/** Leise graue Zeile, wenn ein Konto seit über 15 Minuten nicht erreichbar ist (Kai 15.12.2026, statt Meldung). */
+@Composable
+fun OfflineStrip(model: AppModel) {
+    val line = model.offlineLine
+    androidx.compose.animation.AnimatedVisibility(
+        visible = line.isNotEmpty(),
+        enter = androidx.compose.animation.expandVertically(Motion.spec()) + androidx.compose.animation.fadeIn(Motion.spec()),
+        exit = androidx.compose.animation.shrinkVertically(Motion.spec()) + androidx.compose.animation.fadeOut(Motion.spec()),
+    ) {
+        val p = P
+        Row(
+            Modifier.fillMaxWidth().background(p.surface).padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.CloudOff, null, tint = p.text3, modifier = Modifier.size(15.dp))
+            T(line, size = 13f, color = p.text3, maxLines = 2, modifier = Modifier.padding(start = 8.dp).weight(1f))
+        }
+    }
+}
 
 /** Die leise Zeile über der Mailliste, nur wenn die Ablage etwas braucht. */
 @Composable

@@ -49,6 +49,8 @@ class Mail42App : Application() {
         /** Die offene App hört hier, wenn der Dauer-Dienst neue Mails abgeglichen hat (Zahl der neuen). */
         @Volatile
         var onNewMail: ((Int) -> Unit)? = null
+        /** Welche Konten beim letzten Abgleich des Dienstes nicht erreichbar waren (für die leise Zeile). */
+        var onOffline: ((List<String>) -> Unit)? = null
 
         /** Holt alle 15 Minuten (so oft erlaubt Android es) neue Mails, auch wenn die App zu ist. */
         fun scheduleBackgroundSync(context: Context) {

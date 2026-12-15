@@ -683,6 +683,7 @@ private fun ListControls(model: AppModel, onFolders: () -> Unit) {
         }
     }
     CleanupHintStrip(model)
+    OfflineStrip(model)
     FilingHintStrip(model)
     // Kai 13.12.2026 abends: sobald die Suche offen ist, oben wählen „Nur Eingang“ oder „Überall“ statt der Reiter.
     if (open) SearchScope(model) else FilterRow(model)

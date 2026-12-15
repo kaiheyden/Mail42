@@ -52,6 +52,7 @@ shot kopf-offen --es view kopf-offen --es theme light
 shot liste-dunkel --es view list --es theme dark
 shot auswahl --es view selection --es theme light
 shot reiter --es view reiter --es theme light
+shot offline --es view offline --es theme light
 shot konto-bearbeiten --es view konto-bearbeiten --es theme light
 shot liste-mittel --es view list --es theme light --es density medium
 shot liste-kompakt --es view list --es theme light --es density compact

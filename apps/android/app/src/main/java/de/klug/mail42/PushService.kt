@@ -95,6 +95,7 @@ class PushService : Service() {
             val report = engine.syncInbox()
             val n = report.newMessages.toInt()
             MailWidget.update(ctx)
+            Mail42App.onOffline?.invoke(report.offline)
             // Wie beim 15-Minuten-Abgleich: immer abhaken, was gemeldet wäre, aber nur melden, wenn die App zu ist.
             val worth = if (n > 0) runCatching { engine.mailsToNotify() }.getOrDefault(emptyList()) else emptyList()
             if (Mail42App.visible) {

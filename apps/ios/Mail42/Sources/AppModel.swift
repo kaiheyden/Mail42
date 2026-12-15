@@ -1030,15 +1030,33 @@ final class AppModel: ObservableObject {
     private var offlineSince: [String: Date] = [:]
     @Published private(set) var offlineLine: String?
 
-    private func trackOffline(_ entries: [String]) {
-        guard NetWatch.shared.online else { offlineSince = [:]; offlineLine = nil; return }
-        let names = Set(entries.map { e -> String in
+    private func offlineNames(_ entries: [String]) -> Set<String> {
+        Set(entries.map { e -> String in
             if let r = e.range(of: ": ") { return String(e[..<r.lowerBound]) }
             return e
         })
+    }
+
+    private func trackOffline(_ entries: [String]) {
+        guard NetWatch.shared.online else { offlineSince = [:]; offlineLine = nil; return }
+        let names = offlineNames(entries)
         let now = Date()
         offlineSince = offlineSince.filter { names.contains($0.key) }
         for n in names where offlineSince[n] == nil { offlineSince[n] = now }
+        showOfflineLine()
+    }
+
+    /// Der volle Abgleich legt keine neuen Einträge an, löscht aber Konten, die dort geantwortet haben
+    /// (wie Mac 0fa83b5: Hinweis stand da, obwohl Mails kamen).
+    private func clearOffline(answeredExcept entries: [String]) {
+        let names = offlineNames(entries)
+        let before = offlineSince.count
+        offlineSince = offlineSince.filter { names.contains($0.key) }
+        if offlineSince.count != before { showOfflineLine() }
+    }
+
+    private func showOfflineLine() {
+        let now = Date()
         let fmt = DateFormatter()
         fmt.dateFormat = "HH:mm"
         let long = offlineSince.filter { now.timeIntervalSince($0.value) >= 15 * 60 }.sorted { $0.key < $1.key }
@@ -1065,7 +1083,10 @@ final class AppModel: ObservableObject {
                 restSyncing = true
                 let told = ((try? result.get())?.errors.isEmpty == false)
                 Task {
-                    if let r = await AppCore.quiet("Abgleich", { $0.syncAll() }), !told, let first = r.errors.first { show(first) }
+                    if let r = await AppCore.quiet("Abgleich", { $0.syncAll() }) {
+                        if !told, let first = r.errors.first { show(first) }
+                        clearOffline(answeredExcept: r.offline)
+                    }
                     restSyncing = false
                     await refreshNow()
                     prefetchThenIndex()

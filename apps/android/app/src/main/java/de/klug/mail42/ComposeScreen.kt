@@ -424,7 +424,9 @@ private fun RecipientField(value: String, modifier: Modifier, onChange: (String)
     val p = P
     val parts = splitRecipients(value)
     val trimmed = value.trimEnd()
-    val open = parts.isNotEmpty() && !(trimmed.endsWith(",") || trimmed.endsWith(";"))
+    // Vorbelegte Empfänger (Antworten, Weiterleiten, Entwurf) sind fertig: alle als Chips zeigen (15.12.2026).
+    val first = remember { value }
+    val open = parts.isNotEmpty() && !(trimmed.endsWith(",") || trimmed.endsWith(";")) && value != first
     val chips = if (open) parts.dropLast(1) else parts
     val typing = if (open) parts.last() else ""
     fun build(list: List<String>, t: String) = list.joinToString(", ") + (if (list.isNotEmpty()) ", " else "") + t

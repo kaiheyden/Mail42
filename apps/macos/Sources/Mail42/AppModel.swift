@@ -1158,7 +1158,9 @@ final class AppModel: ObservableObject {
     /// Leise Zeile über der Liste, z. B. „Klug: Server nicht erreichbar seit 14:05“ (erst nach 15 Minuten am Stück).
     @Published var offlineLine: String?
 
-    func trackOffline(_ offline: [String]) {
+    /// `onlyClear`: aus dem Abgleich der übrigen Ordner. Ein Konto, das dort geantwortet hat, ist erreichbar;
+    /// neue Einträge kommen nur aus dem Posteingangs-Abgleich (Kai 15.12.2026: Zeile stand da, obwohl Mails kamen).
+    func trackOffline(_ offline: [String], onlyClear: Bool = false) {
         if netWasDown { accountDownSince = [:]; offlineLine = nil; return }
         let names = Set(offline.map { line -> String in
             if let r = line.range(of: ": ") { return String(line[..<r.lowerBound]) }
@@ -1166,7 +1168,7 @@ final class AppModel: ObservableObject {
         })
         let now = Date()
         accountDownSince = accountDownSince.filter { names.contains($0.key) }
-        for n in names where accountDownSince[n] == nil { accountDownSince[n] = now }
+        if !onlyClear { for n in names where accountDownSince[n] == nil { accountDownSince[n] = now } }
         let f = DateFormatter()
         f.dateFormat = "HH:mm"
         let long = accountDownSince.filter { now.timeIntervalSince($0.value) >= 15 * 60 }
@@ -1227,6 +1229,7 @@ final class AppModel: ObservableObject {
                 let rest = try? await AppCore.run { $0.syncAll() }
                 restSyncing = false
                 if let rest {
+                    trackOffline(rest.offline, onlyClear: true)
                     if !told, let first = rest.errors.first { Log.write("Abgleich Rest: \(first)") ; showToast(first, seconds: 5) }
                     if rest.newMessages > 0 {
                         await refreshSidebar()

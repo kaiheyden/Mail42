@@ -1,0 +1,92 @@
+name: Nachttest Kern
+
+# Nächtlicher Test des gemeinsamen Kerns auf jedem Plattform-Zweig (siehe tests/README.md):
+# alle Kern-Tests plus echter Mail-Kreislauf (tests/core/e2e_mail.rs) gegen einen Test-Mailserver,
+# der wie Strato nur kurze Befehlszeilen erlaubt. Blockiert keine Testversion.
+on:
+  push:
+    branches: ['claude/project-thread-ge8s7i']
+    paths:
+      - 'tests/core/**'
+      - 'tests/server/**'
+      - '.github/workflows/nacht-kern.yml'
+  schedule:
+    - cron: '0 0 * * *' # 01:00 Berlin (Winterzeit)
+  workflow_dispatch:
+
+concurrency:
+  group: nacht-kern-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  kern:
+    name: Kern ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Android
+            branch: claude/project-thread-6pph67
+          - name: iPhone
+            branch: claude/project-thread-88w14t
+          - name: Mac
+            branch: claude/project-thread-a1c5ch
+          - name: Windows
+            branch: claude/project-thread-gmkv9m
+    steps:
+      - name: Tests holen
+        uses: actions/checkout@v4
+        with:
+          path: nacht
+      - name: Zweig ${{ matrix.branch }} holen
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.branch }}
+          path: app
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app -> target
+          key: nacht-${{ matrix.name }}
+      - name: Test-Mailserver starten
+        run: |
+          app/scripts/test-imap-server.sh
+          PORT=1144 nacht/tests/server/start.sh
+      - name: Stand
+        working-directory: app
+        run: |
+          git log -1 --format='Geprüft: %h %cd %s' --date=iso
+      - name: Kern-Tests
+        id: kern
+        working-directory: app
+        continue-on-error: true
+        env:
+          MAIL42_TEST_IMAP: 127.0.0.1:1143:kai@test.example:geheim
+        # Ein Test nach dem anderen: die Tests teilen sich ein Postfach auf dem Testserver.
+        run: cargo test -p mail42-core -- --test-threads=1 2>&1 | tee ../kern.log
+      - name: Echter Mail-Kreislauf
+        id: e2e
+        working-directory: app
+        continue-on-error: true
+        env:
+          MAIL42_TEST_E2E: 127.0.0.1:1144
+        run: |
+          cp ../nacht/tests/core/e2e_mail.rs core/tests/
+          cargo test -p mail42-core --test e2e_mail -- --nocapture 2>&1 | tee ../e2e.log
+      - name: Zusammenfassung
+        if: always()
+        run: |
+          {
+            echo "### Kern ${{ matrix.name }} (${{ matrix.branch }})"
+            echo
+            echo "- Kern-Tests: ${{ steps.kern.outcome }}"
+            echo "- Mail-Kreislauf: ${{ steps.e2e.outcome }}"
+            grep -hE "^test .* (ok|FAILED)$|^test result" kern.log e2e.log | grep -E "FAILED|test result" | sed 's/^/    /'
+          } >> "$GITHUB_STEP_SUMMARY"
+          grep -hE "panicked at|^    left|^    right|^Abgleich|Erster Abgleich|angelegt" -A2 kern.log e2e.log | head -60 || true
+          [ "${{ steps.kern.outcome }}" = success ] && [ "${{ steps.e2e.outcome }}" = success ]

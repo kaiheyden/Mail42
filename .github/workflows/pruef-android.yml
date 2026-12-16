@@ -1,0 +1,99 @@
+name: Prüfung Android-Korrektur
+
+# Baut den Android-Zweig mit den Korrekturen aus tests/android/patches/ (nur für den Emulator, eigener
+# Schlüssel, wird NICHT veröffentlicht) und lässt Klick- und Dauertest darüber laufen. So lässt sich eine
+# Korrektur belegen, bevor sie im Android-Zweig landet.
+on:
+  push:
+    branches: ['claude/project-thread-ge8s7i']
+    paths:
+      - 'tests/android/patches/**'
+      - '.github/workflows/pruef-android.yml'
+  workflow_dispatch:
+    inputs:
+      dauer_minuten:
+        description: "Dauertest in Minuten"
+        default: "40"
+
+concurrency:
+  group: pruef-android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  pruefen:
+    name: Bauen und prüfen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - name: Tests holen
+        uses: actions/checkout@v4
+        with:
+          path: nacht
+      - name: Android-Zweig holen
+        uses: actions/checkout@v4
+        with:
+          ref: claude/project-thread-6pph67
+          path: app
+      - name: Korrekturen anwenden
+        working-directory: app
+        run: |
+          git log -1 --format='Grundlage: %h %cd %s' --date=iso
+          for p in ../nacht/tests/android/patches/*.patch; do echo "Korrektur: $p"; git apply --verbose "$p"; done
+          git diff --stat
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: pruef-android
+          workspaces: |
+            app -> target
+            app/apps/android/tools/uniffi-bindgen -> target
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+          cache-read-only: false
+      - name: Bauen (nur für den Emulator)
+        working-directory: app
+        run: |
+          apps/android/generate-bindings.sh
+          command -v cargo-ndk >/dev/null || cargo install cargo-ndk --locked
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
+          cargo ndk -t x86_64 --platform 26 -o apps/android/app/src/main/jniLibs build -p mail42-core --release
+          cd apps/android
+          for i in 1 2 3; do gradle --no-daemon :app:assembleRelease && break; [ "$i" = 3 ] && exit 1; sleep $((i * 30)); done
+          cp app/build/outputs/apk/release/app-release.apk ../../../Mail42.apk
+      - name: KVM für den Emulator freischalten
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Klick- und Dauertest mit der Korrektur
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          M42_OUT: pruefung
+          M42_APK: Mail42.apk
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            python3 -u nacht/tests/android/klicktest.py klick || true
+            python3 -u nacht/tests/android/klicktest.py dauer ${{ inputs.dauer_minuten || '40' }}
+      - name: Ergebnisse ablegen
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Android-Pruefung
+          path: pruefung
+          retention-days: 14

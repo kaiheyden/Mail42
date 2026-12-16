@@ -1,0 +1,47 @@
+diff --git a/apps/android/app/src/main/java/de/klug/mail42/OfficeViewer.kt b/apps/android/app/src/main/java/de/klug/mail42/OfficeViewer.kt
+index 73e3d42..d441708 100644
+--- a/apps/android/app/src/main/java/de/klug/mail42/OfficeViewer.kt
++++ b/apps/android/app/src/main/java/de/klug/mail42/OfficeViewer.kt
+@@ -104,6 +104,7 @@ fun OfficeViewer(id: Long, index: Int, name: String, mime: String, onSave: () ->
+                                     loadDataWithBaseURL(null, page, "text/html", "utf-8", null)
+                                 }
+                             },
++                            onRelease = { it.destroy() },
+                         )
+                     }
+                 }
+diff --git a/apps/android/app/src/main/java/de/klug/mail42/ReaderScreen.kt b/apps/android/app/src/main/java/de/klug/mail42/ReaderScreen.kt
+index 659b206..80d3b20 100644
+--- a/apps/android/app/src/main/java/de/klug/mail42/ReaderScreen.kt
++++ b/apps/android/app/src/main/java/de/klug/mail42/ReaderScreen.kt
+@@ -951,6 +951,13 @@ private fun MailBody(html: String, modifier: Modifier, openAll: Boolean = false)
+                 web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+             }
+         },
++        // Beim Verlassen der Mail freigeben: Ohne destroy() blieb jede geöffnete Mail samt Browser-Speicher
++        // liegen (Nachttest 16.12.2026: 17 WebViews und +470 MB nach einer Stunde Bedienen).
++        onRelease = { web ->
++            web.stopLoading()
++            web.webViewClient = WebViewClient()
++            web.destroy()
++        },
+     )
+ }
+ 
+diff --git a/apps/android/app/src/main/java/de/klug/mail42/RichEditor.kt b/apps/android/app/src/main/java/de/klug/mail42/RichEditor.kt
+index d9ee7cb..6120c78 100644
+--- a/apps/android/app/src/main/java/de/klug/mail42/RichEditor.kt
++++ b/apps/android/app/src/main/java/de/klug/mail42/RichEditor.kt
+@@ -159,6 +159,12 @@ function m42replace(f,t){var w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT,
+             }
+         },
+         modifier = modifier,
++        // Schreibfenster zu: Editor freigeben (sonst bleibt jeder geschlossene Entwurf im Speicher, Nachttest 16.12.2026).
++        onRelease = { web ->
++            if (state.web === web) state.web = null
++            web.removeJavascriptInterface("M42")
++            web.destroy()
++        },
+     )
+ }
+ 

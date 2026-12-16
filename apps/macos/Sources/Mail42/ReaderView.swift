@@ -50,9 +50,26 @@ struct ReaderView: View {
     // ---------- Werkzeugleiste ----------
 
     private func toolbar(_ p: Palette) -> some View {
-        GeometryReader { geo in
-            // Wird es eng, zeigen die Knöpfe nur noch ihr Symbol.
-            let labels = geo.size.width > (model.mode == .message ? 900 : 640)
+        // Kai, 16.12.2026: Beim Ein- und Ausklappen der Seitenleiste ruckelten die Knöpfe, und die Beschriftungen
+        // wurden abgeschnitten („A…“). Jetzt passt die Leiste entweder ganz mit Beschriftung hinein, oder sie
+        // zeigt nur Symbole. Nichts wird mehr gequetscht, und die Leiste läuft nicht mit der Animation mit.
+        HStack(spacing: 0) {
+            ViewThatFits(in: .horizontal) {
+                toolRow(p, labels: true).fixedSize()
+                toolRow(p, labels: false).fixedSize()
+                toolRow(p, labels: false)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 48)
+        .frame(maxWidth: .infinity)
+        .clipped()
+        .transaction { $0.animation = nil }
+    }
+
+    @ViewBuilder
+    private func toolRow(_ p: Palette, labels: Bool) -> some View {
             HStack(spacing: 2) {
                 if model.mode == .message {
                     ToolButton(icon: "arrowshape.turn.up.left", label: "Antworten", showLabel: labels, tip: "Antworten (⌘R)", palette: p) { model.onAction?("reply") }
@@ -100,12 +117,7 @@ struct ReaderView: View {
                                tip: "Aus dieser Mail einen Auftrag machen (für den Leitstand oder ES Office)", palette: p) { Task { await model.orderFromMessage() } }
                     ToolButton(icon: "printer", label: "Drucken", showLabel: labels, tip: "Drucken (⌘P)", palette: p) { Task { await model.print() } }
                 }
-                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 16)
-            .frame(height: 48)
-        }
-        .frame(height: 48)
     }
 
     private func divider(_ p: Palette) -> some View {
@@ -814,7 +826,7 @@ struct ToolLabel: View {
         HStack(spacing: 6) {
             Image(systemName: icon).font(.system(size: 13)).foregroundColor(iconColor ?? palette.textSecondary)
             if showLabel {
-                Text(label).font(Fonts.ui(12.5)).foregroundColor(palette.textSecondary).lineLimit(1)
+                Text(label).font(Fonts.ui(12.5)).foregroundColor(palette.textSecondary).lineLimit(1).fixedSize()
             }
         }
         .padding(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 10))

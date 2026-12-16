@@ -178,8 +178,9 @@ struct TitleBar: View {
                 .padding(.trailing, alignStatus ? 0 : 12)
                     // Kai, 16.12.2026 (Vorschlag B): Die große Überschrift über der Liste ist weg. Hier steht ruhig,
                     // wo man ist („EINGANG 81“). Während Mails abgeholt werden, steht hier kurz die Statusmeldung.
-                    if app.statusText.isEmpty && app.page == .mail {
-                        PlaceLabel(model: app.mail, palette: p)
+                    // Kai, 16.12.2026: auch nach „Alles aktuell“ den Ort zeigen; der Stand steht dann im Tooltip.
+                    if app.page == .mail && (app.statusText.isEmpty || app.orbit == .idle) {
+                        PlaceLabel(model: app.mail, palette: p).help(app.statusText)
                     } else {
                         Text(app.statusText).font(Fonts.ui(12)).foregroundColor(p.textSecondary).lineLimit(1)
                             .frame(maxWidth: 200, alignment: .leading)
@@ -897,7 +898,6 @@ struct PlaceLabel: View {
             }
         }
         .frame(maxWidth: 260, alignment: .leading)
-        .help(model.countLabel)
         .accessibilityElement(children: .combine)
     }
 }

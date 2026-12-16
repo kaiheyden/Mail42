@@ -165,6 +165,12 @@ def alive():
     return bool(sh("pidof " + PKG).strip())
 
 
+def in_front():
+    """Mail42 ist die sichtbare App (nicht nur ein Hintergrunddienst)."""
+    out = sh("dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity'", timeout=30)
+    return PKG in out
+
+
 def crash_log():
     log = adb("logcat", "-d", "-t", "3000", timeout=30)
     lines = [l for l in log.splitlines() if re.search(r"AndroidRuntime|FATAL|ANR in|Mail42|uniffi|panicked", l)]
@@ -184,7 +190,7 @@ def shot(name):
 def start(demo=True, extra=()):
     sh(f"am force-stop {PKG}")
     sh(f"pm clear {PKG}")
-    time.sleep(3)
+    time.sleep(6)  # „pm clear“ beendet die App verzögert und reißt sonst den nächsten Start mit
     adb("logcat", "-c")
     args = ["am", "start", "-W", "-n", f"{PKG}/.MainActivity"]
     if demo:
@@ -193,7 +199,7 @@ def start(demo=True, extra=()):
     for attempt in range(3):
         out = adb("shell", *args, timeout=90)
         time.sleep(5 + attempt * 3)
-        if alive():
+        if alive() and in_front():
             return
         # Nach pm clear beendet Android den neuen Start manchmal gleich wieder: kurz warten, neu starten.
         print(f"   (Start {attempt + 1} fehlgeschlagen: {out.strip()[-160:]})")
@@ -327,8 +333,10 @@ def t_reply_close():
     tap(r"^Antworten$", wait_after=2.5)
     if wait(r"^Senden$|Senden", 10) is None:
         raise AssertionError("Antwortfenster öffnet nicht")
-    w, h = screen_size()
-    tap((w // 2, int(h * 0.45)), wait_after=1.5)  # in den Text tippen
+    subj = wait(r"^AW: ", 5)
+    if subj is None:
+        raise AssertionError("Betreff „AW: …“ fehlt")
+    tap((subj.center[0], subj.box[3] + 140), wait_after=1.5)  # in den Text unter dem Betreff tippen
     type_text("Klicktest123")
     if wait(r"Klicktest123", 5) is None:
         raise AssertionError("Getippter Text erscheint nicht im Antwortfenster")
@@ -494,7 +502,7 @@ def t_calendar():
     nxt = find(r"Weiterbl(ä|a)ttern")
     if nxt:
         tap(nxt)
-    new = find(r"Neuer Termin", exact=True)
+    new = find(r"^[+＋]?\s*Neuer Termin$")
     if new is None:
         raise AssertionError("Knopf „Neuer Termin“ fehlt")
     tap(new, wait_after=2)

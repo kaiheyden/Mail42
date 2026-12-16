@@ -198,6 +198,9 @@ private struct LookSettings: View {
                 Divide()
                 SettingsChoice(title: "Schriftgröße", options: [("Klein", FontScale.small), ("Normal", .medium), ("Groß", .large)],
                                value: s.fontScale) { v in var n = s; n.fontScale = v; app.saveSettings(n) }
+                Divide()
+                SettingsChoice(title: "Trennstriche zwischen den Mails", options: [("Fein", 0), ("Mittel", 1), ("Kräftig", 2)],
+                               value: app.rowLines) { app.changeRowLines($0) }
             }
             SettingsGroup(title: "Stimmung") {
                 SettingsToggle(title: "Panik-Modus", note: "Startbild, Effekte, Spiel und Witze. Aus heißt seriös.",

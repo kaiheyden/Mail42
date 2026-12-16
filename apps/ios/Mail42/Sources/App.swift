@@ -11,6 +11,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         BackgroundMail.register()
         UNUserNotificationCenter.current().delegate = NotificationRouter.shared
+        BackgroundMail.registerActions()
         return true
     }
 

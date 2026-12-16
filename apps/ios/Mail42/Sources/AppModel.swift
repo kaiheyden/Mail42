@@ -221,6 +221,14 @@ final class AppModel: ObservableObject {
     /// „Animationen aus“ (Kai 13.12.2026): für ältere Geräte, alles sofort. Bei „Bewegung reduzieren“ von selbst.
     @Published private(set) var animationsOff = false { didSet { AnimationSwitch.off = animationsOff } }
 
+    /// Trennstriche zwischen den Mails (Kai 16.12.2026): 0 fein, 1 mittel, 2 kräftig (UiState „row_lines“).
+    @Published private(set) var rowLines = 0
+
+    func changeRowLines(_ level: Int) {
+        rowLines = level
+        Task { _ = await AppCore.quiet("Trennstriche") { try $0.setUiState(key: "row_lines", value: String(level)) } }
+    }
+
     func changeAnimationsOff(_ off: Bool) {
         animationsOff = off
         Task { _ = await AppCore.quiet("Animationen") { try $0.setUiState(key: "anim_off", value: off ? "1" : "0") } }
@@ -517,6 +525,7 @@ final class AppModel: ObservableObject {
             swipeLeft = e.uiState(key: "swipe_left").isEmpty ? "delete" : e.uiState(key: "swipe_left")
             chips = e.listChips()
             animationsOff = e.uiState(key: "anim_off") == "1"
+            rowLines = min(2, max(0, Int(e.uiState(key: "row_lines")) ?? 0))
             showFocusTab = e.uiState(key: "tab_focus") != "0"
             showOtherTab = e.uiState(key: "tab_other") != "0"
             loadPins(e.uiState(key: "tab_pins"))

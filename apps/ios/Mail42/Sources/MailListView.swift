@@ -384,7 +384,11 @@ struct MailListView: View {
                     }
                     // Eingeklappte Woche: nur die Überschrift bleibt stehen.
                     if !closed {
-                        if divider { Rectangle().fill(p.separator).frame(height: 1).padding(.horizontal, 16) }
+                        if divider {
+                            Rectangle()
+                                .fill(model.rowLines == 0 ? p.separator : p.text3.opacity(model.rowLines == 1 ? 0.32 : 0.55))
+                                .frame(height: model.rowLines == 2 ? 1.5 : 1).padding(.horizontal, 16)
+                        }
                         MailRowView(row: row)
                     }
                 }

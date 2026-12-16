@@ -23,7 +23,19 @@ enum BackgroundMail {
         try? BGTaskScheduler.shared.submit(request)
     }
 
+    /// Knöpfe in der Mitteilung (Kai 16.12.2026): Löschen und Antworten, Antwort direkt eintippen.
+    static let category = "mail42.mail"
+    static func registerActions() {
+        let delete = UNNotificationAction(identifier: "delete", title: "Löschen", options: [.destructive])
+        let reply = UNTextInputNotificationAction(identifier: "reply", title: "Antworten", options: [],
+                                                  textInputButtonTitle: "Senden", textInputPlaceholder: "Antwort …")
+        UNUserNotificationCenter.current().setNotificationCategories([
+            UNNotificationCategory(identifier: category, actions: [reply, delete], intentIdentifiers: [], options: [])
+        ])
+    }
+
     static func askPermission() {
+        registerActions()
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
@@ -65,6 +77,7 @@ enum BackgroundMail {
             content.sound = .default
             content.threadIdentifier = "mail42-\(row.accountId)"
             content.userInfo = ["messageId": NSNumber(value: row.id)]
+            content.categoryIdentifier = category
             center.add(UNNotificationRequest(identifier: "mail-\(row.id)", content: content, trigger: nil))
         }
     }
@@ -76,10 +89,49 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
-        if let id = (response.notification.request.content.userInfo["messageId"] as? NSNumber)?.int64Value {
-            Task { @MainActor in AppModel.shared.openFromNotification(id) }
+        guard let id = (response.notification.request.content.userInfo["messageId"] as? NSNumber)?.int64Value else {
+            completionHandler(); return
         }
-        completionHandler()
+        switch response.actionIdentifier {
+        case "delete":
+            work(completionHandler) { e in
+                _ = try e.deleteMessages(messageIds: [id])
+                _ = e.flushChanges()
+            }
+        case "reply":
+            let text = ((response as? UNTextInputNotificationResponse)?.userText ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.isEmpty { completionHandler(); return }
+            work(completionHandler) { e in
+                let draft = try e.replyDraftWith(messageId: id, text: text)
+                _ = try e.send(draft: draft)
+            }
+        case UNNotificationDefaultActionIdentifier:
+            Task { @MainActor in AppModel.shared.openFromNotification(id) }
+            completionHandler()
+        default:
+            completionHandler()
+        }
+    }
+
+    /// Löschen/Antworten ohne die App zu öffnen; geht es schief, kommt eine kurze Mitteilung.
+    private func work(_ done: @escaping () -> Void, _ body: @escaping (MailEngine) throws -> Void) {
+        let bg = UIApplication.shared.beginBackgroundTask(withName: "Mail42 Mitteilung", expirationHandler: nil)
+        DispatchQueue.global(qos: .userInitiated).async {
+            if AppCore.engine == nil { try? AppCore.initialize() }
+            if let e = AppCore.engine {
+                do { try body(e) } catch {
+                    let c = UNMutableNotificationContent()
+                    c.title = "Mail42"
+                    c.body = "Hat nicht geklappt: \(error.text)"
+                    UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
+                }
+            }
+            DispatchQueue.main.async {
+                Task { @MainActor in if AppModel.shared.ready { await AppModel.shared.refreshNow() } }
+                UIApplication.shared.endBackgroundTask(bg)
+                done()
+            }
+        }
     }
 
     /// Ist Mail42 vorn, zeigt die App selbst „1 neue Mail“; das System soll nicht zusätzlich einblenden.

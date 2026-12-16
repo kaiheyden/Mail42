@@ -1,4 +1,20 @@
 import XCTest
+import ObjectiveC
+
+/// Mail42 hat Dauer-Animationen (Funke, Nebel, Umlaufbahn). XCUITest wartet vor jedem Schritt, bis die
+/// App „ruhig“ ist, und hängt dann bei jedem Tippen bis zur Zeitgrenze. Das Warten wird hier (nur im
+/// Test, nicht in der App) abgeschaltet; die Tests warten stattdessen gezielt auf Elemente.
+private let skipQuiescence: Void = {
+    guard let cls = NSClassFromString("XCUIApplicationProcess") else { return }
+    let one: @convention(block) (AnyObject, Bool) -> Void = { _, _ in }
+    let two: @convention(block) (AnyObject, Bool, Bool) -> Void = { _, _, _ in }
+    for (name, block) in [("waitForQuiescenceIncludingAnimationsIdle:", one as Any),
+                          ("waitForQuiescenceIncludingAnimationsIdle:isPreEvent:", two as Any)] {
+        let sel = NSSelectorFromString(name)
+        guard let m = class_getInstanceMethod(cls, sel) else { continue }
+        method_setImplementation(m, imp_implementationWithBlock(block))
+    }
+}()
 
 /// Klick-Tests der iPhone-App mit Beispielmails (nächtlich, siehe tests/README.md).
 /// Bedient die App wie ein Mensch und prüft nach jedem Schritt, dass sie noch läuft.
@@ -7,6 +23,7 @@ final class Mail42UITests: XCTestCase {
     var app: XCUIApplication!
 
     override func setUp() {
+        _ = skipQuiescence
         continueAfterFailure = false
     }
 
@@ -29,6 +46,7 @@ final class Mail42UITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["--demo", "--no-intro"] + args
         app.launch()
+        sleep(2)
     }
 
     /// Erstes Element, dessen Beschriftung zum Muster passt (regulärer Ausdruck, ohne Groß/klein).

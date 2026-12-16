@@ -74,6 +74,7 @@ jobs:
           set +e
           xcodebuild test -project Mail42.xcodeproj -scheme Mail42Klicktests \
             -destination "id=$dev" -derivedDataPath "$RUNNER_TEMP/dd" -resultBundlePath "$RUNNER_TEMP/Klicktests.xcresult" \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 300 \
             ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
             > "$RUNNER_TEMP/test.log" 2>&1
           status=$?

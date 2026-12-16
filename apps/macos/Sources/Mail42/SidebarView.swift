@@ -902,12 +902,18 @@ struct HeaderAgenda: View {
             Color.clear.frame(width: 1, height: 1)
             if !next.isEmpty {
                 Button { open.toggle() } label: {
-                    Text(next).font(Fonts.ui(12)).lineLimit(1)
-                        .foregroundColor(hover || open ? p.textPrimary : p.textSecondary)
-                        .padding(.horizontal, 12).frame(height: 28)
-                        .frame(maxWidth: 260)
+                    // Kai, 16.12.2026: auf dem Schwarz kaum zu sehen. Jetzt orange (Orange = Aufmerksamkeit)
+                    // mit kleinem Kalendersymbol und leicht orangem Grund.
+                    HStack(spacing: 6) {
+                        Image(systemName: "calendar").font(.system(size: 11, weight: .semibold))
+                        Text(next).font(Fonts.ui(12, .medium)).lineLimit(1)
+                    }
+                        .foregroundColor(Color(hex: "#FF9A3C"))
+                        .padding(.horizontal, 12).frame(height: 26)
+                        .frame(maxWidth: 280)
                         .fixedSize(horizontal: true, vertical: false)
-                        .background(Capsule().fill(Color.white.opacity(hover || open ? 0.10 : 0)))
+                        .background(Capsule().fill(Color(hex: "#FF8A1F").opacity(hover || open ? 0.26 : 0.16)))
+                        .overlay(Capsule().stroke(Color(hex: "#FF8A1F").opacity(0.35), lineWidth: 1))
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)

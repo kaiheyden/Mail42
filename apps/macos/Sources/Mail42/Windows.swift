@@ -1,5 +1,6 @@
 import AppKit
 import PDFKit
+import Quartz
 import SwiftUI
 import UserNotifications
 import WebKit
@@ -534,5 +535,42 @@ enum Notifier {
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             if granted { send() }
         }
+    }
+}
+
+/// Quick Look wie im Finder (Kai, 16.12.2026: Anhänge beim Schreiben mit der Leertaste ansehen).
+
+@MainActor
+final class QuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
+    static let shared = QuickLook()
+    private var urls: [URL] = []
+
+    func show(_ urls: [URL], at index: Int) {
+        guard let panel = QLPreviewPanel.shared() else { return }
+        if panel.isVisible && self.urls == urls && panel.currentPreviewItemIndex == index {
+            panel.orderOut(nil)
+            return
+        }
+        self.urls = urls
+        panel.dataSource = self
+        panel.delegate = self
+        panel.reloadData()
+        panel.currentPreviewItemIndex = index
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    nonisolated func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
+        MainActor.assumeIsolated { urls.count }
+    }
+
+    nonisolated func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> QLPreviewItem! {
+        MainActor.assumeIsolated { urls[index] as NSURL }
+    }
+
+    /// Leertaste im offenen Quick-Look-Fenster schließt es wieder, wie im Finder.
+    nonisolated func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
+        guard event.type == .keyDown, event.keyCode == 49 else { return false }
+        MainActor.assumeIsolated { panel.orderOut(nil) }
+        return true
     }
 }

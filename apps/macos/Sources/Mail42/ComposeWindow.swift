@@ -18,7 +18,9 @@ final class ComposeModel: ObservableObject {
     /// Diktat läuft: unten steht „Big Thought hört zu …“.
     @Published var listening = false
     let rich = RichTextController()
-    @Published var attachments: [DraftAttachment]
+    @Published var attachments: [DraftAttachment] { didSet { if let i = lookIndex, i >= attachments.count { lookIndex = nil } } }
+    /// Der zuletzt angesehene Anhang; die Leertaste zeigt ihn wieder (Quick Look).
+    @Published var lookIndex: Int?
     @Published var showCopies: Bool
     @Published var busy = false
     @Published var error: String?
@@ -180,6 +182,32 @@ final class ComposeModel: ObservableObject {
         panel.canChooseDirectories = false
         guard panel.runModal() == .OK else { return }
         for url in panel.urls { add(url) }
+    }
+
+    /// Anhang mit Quick Look zeigen. Weitergeleitete Anhänge liegen noch nicht als Datei vor:
+    /// Die kommen erst aus der Originalmail in einen Ordner von Mail42.
+    func quickLook(_ index: Int) async {
+        guard index >= 0, index < attachments.count else { return }
+        var urls: [URL] = []
+        for (i, a) in attachments.enumerated() {
+            if !a.path.isEmpty {
+                urls.append(URL(fileURLWithPath: a.path))
+            } else if a.originalIndex >= 0 {
+                let id = draft.originalId
+                let n = UInt32(a.originalIndex)
+                guard let data = await AppCore.quiet("Anhang laden", { try $0.attachment(messageId: id, index: n) }) else {
+                    if i == index { return } else { continue }
+                }
+                let dir = (AppCore.dataDir as NSString).appendingPathComponent("Anhaenge/\(id)")
+                try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+                let path = (dir as NSString).appendingPathComponent(ReaderModel.safeName(a.name))
+                try? data.data.write(to: URL(fileURLWithPath: path))
+                urls.append(URL(fileURLWithPath: path))
+            }
+        }
+        guard !urls.isEmpty else { return }
+        let shown = attachments.prefix(index).filter { !$0.path.isEmpty || $0.originalIndex >= 0 }.count
+        QuickLook.shared.show(urls, at: min(shown, urls.count - 1))
     }
 
     func add(_ url: URL) {
@@ -414,7 +442,7 @@ struct ComposeView: View {
                         FlowLayout(spacing: 6) {
                             ForEach(Array(model.attachments.enumerated()), id: \.offset) { i, a in
                                 HStack(spacing: 10) {
-                                    Image(systemName: "doc").font(.system(size: 13)).foregroundColor(p.textSecondary)
+                                    Image(systemName: "eye").font(.system(size: 12)).foregroundColor(p.textSecondary)
                                     Text(a.name).font(Fonts.ui(13)).foregroundColor(p.textPrimary).lineLimit(1)
                                     Text(a.sizeLabel).font(Fonts.ui(12)).foregroundColor(p.textSecondary)
                                     Button { model.attachments.remove(at: i) } label: {
@@ -425,6 +453,11 @@ struct ComposeView: View {
                                 }
                                 .padding(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 6))
                                 .background(RoundedRectangle(cornerRadius: 8).fill(p.surface))
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(model.lookIndex == i ? p.link : Color.clear, lineWidth: 1.5))
+                                .contentShape(Rectangle())
+                                // Kai, 16.12.2026: Anhang ansehen wie im Finder. Klick zeigt ihn, Leertaste wieder.
+                                .onTapGesture { model.lookIndex = i; Task { await model.quickLook(i) } }
+                                .help("Ansehen (Leertaste)")
                             }
                         }
                     }
@@ -509,6 +542,12 @@ struct ComposeView: View {
                     guard let model, event.window === model.window else { return event }
                     if event.keyCode == 51 && event.modifierFlags.intersection([.command, .option, .control]).isEmpty {
                         return model.backspaceInRecipients() ? nil : event
+                    }
+                    // Leertaste bei gewähltem Anhang: Quick Look wie im Finder (nicht, solange im Text geschrieben wird).
+                    if event.keyCode == 49, let i = model.lookIndex, i < model.attachments.count,
+                       !(model.window?.firstResponder is NSText) {
+                        Task { await model.quickLook(i) }
+                        return nil
                     }
                     if model.armedChip != nil { model.armedChip = nil }
                     return event

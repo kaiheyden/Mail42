@@ -601,13 +601,17 @@ fn sync_folder(
         .collect();
     // Mit CONDSTORE nur, was sich seit dem letzten Mal geändert hat (eine Anfrage, meist fast leer).
     // Ohne: in großen Stücken, damit es wenige Wege übers Netz sind (früher 500er Stücke, also zehn Wege).
+    // Kai, 16.12.2026: Die Liste aller bekannten UIDs wurde bei verstreuten Nummern länger als die
+    // 20 KB, die manche Server je Befehl erlauben („Command line too long“), und der Posteingang kam nie
+    // mehr durch. Mit CONDSTORE reicht „1:*“ (der Server schickt ohnehin nur Geändertes), sonst werden
+    // die Listen nach Länge in Stücke geteilt.
     let flag_requests: Vec<(String, String)> = match changed_since {
         Some(modseq) if !known_keep.is_empty() => {
-            vec![(uid_set(&known_keep), format!("(UID FLAGS) (CHANGEDSINCE {modseq})"))]
+            vec![("1:*".to_string(), format!("(UID FLAGS) (CHANGEDSINCE {modseq})"))]
         }
-        _ => known_keep
-            .chunks(5000)
-            .map(|chunk| (uid_set(chunk), "(UID FLAGS)".to_string()))
+        _ => uid_sets(&known_keep, MAX_SET_BYTES)
+            .into_iter()
+            .map(|set| (set, "(UID FLAGS)".to_string()))
             .collect(),
     };
     for (set, query) in flag_requests {
@@ -714,6 +718,30 @@ fn unchanged(saved: &str, signature: &str, has_modseq: bool, now: i64) -> bool {
     };
     let at: i64 = at.parse().unwrap_or(0);
     sig == signature && (has_modseq || now - at < 600)
+}
+
+/// Höchstlänge einer UID-Liste in einem Befehl. Server begrenzen die ganze Befehlszeile oft auf
+/// rund 20 KB (Dovecot, Strato); mit Abstand darunter bleiben.
+const MAX_SET_BYTES: usize = 8000;
+
+/// UIDs als kompakte Listen („1:5,9,12:20“), keine länger als `max_bytes`.
+fn uid_sets(uids: &[u32], max_bytes: usize) -> Vec<String> {
+    let all = uid_set(uids);
+    let mut out = vec![];
+    let mut current = String::new();
+    for part in all.split(',').filter(|p| !p.is_empty()) {
+        if !current.is_empty() && current.len() + 1 + part.len() > max_bytes {
+            out.push(std::mem::take(&mut current));
+        }
+        if !current.is_empty() {
+            current.push(',');
+        }
+        current.push_str(part);
+    }
+    if !current.is_empty() {
+        out.push(current);
+    }
+    out
 }
 
 /// Nur den Kopf holen: der Inhalt wird beim Öffnen vom Server nachgeladen.
@@ -1710,5 +1738,22 @@ mod prefix_tests {
         // Normaler Server: oben.
         assert_eq!(top_prefix(&[f("INBOX"), f("Sent"), f("INBOX.Projekte")], "."), "");
         assert_eq!(top_prefix(&[f("INBOX")], "."), "");
+    }
+}
+
+#[cfg(test)]
+mod set_length_tests {
+    use super::*;
+
+    #[test]
+    fn long_uid_lists_are_split_below_the_limit() {
+        let uids: Vec<u32> = (0..20_000u32).map(|i| i * 3 + 100_000).collect();
+        let sets = uid_sets(&uids, MAX_SET_BYTES);
+        assert!(sets.len() > 1);
+        assert!(sets.iter().all(|s| s.len() <= MAX_SET_BYTES));
+        let count: usize = sets.iter().map(|s| s.split(',').count()).sum();
+        assert_eq!(count, uids.len());
+        assert_eq!(uid_sets(&[1, 2, 3, 7], MAX_SET_BYTES), vec!["1:3,7".to_string()]);
+        assert!(uid_sets(&[], MAX_SET_BYTES).is_empty());
     }
 }

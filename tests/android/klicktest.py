@@ -190,12 +190,15 @@ def start(demo=True, extra=()):
     if demo:
         args += ["--ez", "demo", "true"]
     args += list(extra)
-    adb("shell", *args, timeout=90)
-    time.sleep(5)
-    if not alive():  # nach pm clear beendet Android den neuen Start manchmal gleich wieder
-        time.sleep(3)
-        adb("shell", *args, timeout=90)
-        time.sleep(6)
+    for attempt in range(3):
+        out = adb("shell", *args, timeout=90)
+        time.sleep(5 + attempt * 3)
+        if alive():
+            return
+        # Nach pm clear beendet Android den neuen Start manchmal gleich wieder: kurz warten, neu starten.
+        print(f"   (Start {attempt + 1} fehlgeschlagen: {out.strip()[-160:]})")
+        print(crash_log()[-1500:])
+        time.sleep(4)
 
 
 # ---------------------------------------------------------------- Testrahmen
@@ -268,6 +271,14 @@ def to_list():
         raise AssertionError("Mail-Liste mit Beispielmails erscheint nicht")
 
 
+def open_drawer():
+    """Seitenleiste über das Konto-Zeichen oben links (ein Wischen vom Rand wäre die Zurück-Geste)."""
+    mark = [n for n in screen() if n.visible and n.label and n.box[0] < 140 and n.box[1] < 300 and len(n.label) <= 2]
+    if not mark:
+        raise AssertionError("Kein Konto-Zeichen oben links")
+    tap(mark[0], wait_after=1.5)
+
+
 def open_mail(rx=SUBJECT_RX):
     to_list()
     tap(rx, wait_after=2.5)
@@ -316,7 +327,11 @@ def t_reply_close():
     tap(r"^Antworten$", wait_after=2.5)
     if wait(r"^Senden$|Senden", 10) is None:
         raise AssertionError("Antwortfenster öffnet nicht")
-    type_text("Test vom Klicktest")
+    w, h = screen_size()
+    tap((w // 2, int(h * 0.45)), wait_after=1.5)  # in den Text tippen
+    type_text("Klicktest123")
+    if wait(r"Klicktest123", 5) is None:
+        raise AssertionError("Getippter Text erscheint nicht im Antwortfenster")
     tap(r"^Schlie(ss|ß)en$|^Zur(ü|u)ck$", wait_after=1.5)
     if wait(r"Mail schlie(ss|ß)en|Verwerfen", 6) is None:
         raise AssertionError("Keine Nachfrage beim Schließen einer geänderten Mail")
@@ -356,14 +371,15 @@ def t_compose_no_recipient():
 @test("Mail löschen und rückgängig")
 def t_delete():
     open_mail()
-    tap(r"^L(ö|o)schen$", wait_after=2)
-    if find(r"^Antworten$") is not None:
+    tap(r"^L(ö|o)schen$", wait_after=0.3)
+    undo = wait(r"R(ü|u)ckg(ä|a)ngig", 6)
+    nodes = screen()
+    if find(r"^Antworten$", nodes) is not None:
         raise AssertionError("Mail ist nach „Löschen“ noch offen")
-    if wait(SUBJECT_RX, 3, gone=True) is False:
+    if find(SUBJECT_RX, nodes) is not None:
         raise AssertionError("Gelöschte Mail steht noch in der Liste")
-    undo = wait(r"R(ü|u)ckg(ä|a)ngig", 5)
     if undo is None:
-        raise AssertionError("Kein „Rückgängig“ nach dem Löschen")
+        raise AssertionError("Kein „Rückgängig“ nach dem Löschen (zu sehen: " + " | ".join(labels(nodes)[:12]) + ")")
     tap(undo, wait_after=2)
     if wait(SUBJECT_RX, 8) is None:
         raise AssertionError("„Rückgängig“ holt die Mail nicht zurück")
@@ -458,40 +474,35 @@ def t_search():
 @test("Seitenleiste öffnen")
 def t_drawer():
     to_list()
-    w, h = screen_size()
-    sh(f"input swipe 5 {h // 2} {w * 2 // 3} {h // 2} 300")
-    time.sleep(1.5)
-    if wait(r"Alle Eing(ä|a)nge|KONTEN|Konten|Postausgang", 6) is None:
-        # Zweiter Weg: Symbol oben links
-        tap((60, 150), wait_after=1.5)
-        if wait(r"Alle Eing(ä|a)nge|KONTEN|Konten|Postausgang", 6) is None:
-            raise AssertionError("Seitenleiste öffnet nicht")
+    open_drawer()
+    if wait(r"Alle Eing(ä|a)nge|KONTEN|Postausgang", 6) is None:
+        raise AssertionError("Seitenleiste öffnet nicht (Konto-Zeichen oben links)")
+    n = find(r"^Gesendet$")
+    if n is None:
+        raise AssertionError("„Gesendet“ fehlt in der Seitenleiste")
+    tap(n, wait_after=2)
+    if wait(r"Gesendet", 6) is None or find(r"Alle Eing(ä|a)nge") is not None:
+        raise AssertionError("„Gesendet“ öffnet nicht")
 
 
 @test("Kalender öffnen, Monat blättern, neuer Termin")
 def t_calendar():
-    start(extra=["--ez", "noIntro", "true"])
-    n = wait(r"^Kalender$|Termine", 8)
-    if n is None:
-        to_list()
-        w, h = screen_size()
-        sh(f"input swipe 5 {h // 2} {w * 2 // 3} {h // 2} 300")
-        time.sleep(1.5)
-        n = wait(r"^Kalender$", 6)
-    if n is None:
-        raise AssertionError("Kein Weg zum Kalender gefunden")
-    tap(n, wait_after=2.5)
+    to_list()
+    tap(r"^Kalender$", wait_after=2.5)
     if wait(r"Monat|Woche|Heute|Neuer Termin", 8) is None:
         raise AssertionError("Kalender öffnet nicht")
     nxt = find(r"Weiterbl(ä|a)ttern")
     if nxt:
         tap(nxt)
-    new = find(r"Neuer Termin")
-    if new:
-        tap(new, wait_after=2)
-        if wait(r"^Titel$|Titel", 6) is None:
-            raise AssertionError("„Neuer Termin“ öffnet keinen Editor")
-        back()
+    new = find(r"Neuer Termin", exact=True)
+    if new is None:
+        raise AssertionError("Knopf „Neuer Termin“ fehlt")
+    tap(new, wait_after=2)
+    if wait(r"^Titel$", 6) is None:
+        raise AssertionError("„Neuer Termin“ öffnet keinen Editor")
+    back()
+    if wait(r"Abbrechen|Verwerfen|Monat", 5) is None:
+        raise AssertionError("Zurück aus dem Termin-Editor führt nicht zum Kalender")
 
 
 @test("Einstellungen öffnen und Bereich aufklappen")
@@ -562,6 +573,68 @@ def explore():
         dump("Ansicht " + v)
 
 
+# ---------------------------------------------------------------- Dauertest
+
+def meminfo():
+    """Gesamtspeicher der App (PSS) in MB, 0 wenn nicht lesbar."""
+    out = sh(f"dumpsys meminfo {PKG}", timeout=60)
+    m = re.search(r"TOTAL PSS:\s+(\d+)", out) or re.search(r"TOTAL\s+(\d+)", out)
+    return int(m.group(1)) // 1024 if m else 0
+
+
+def endurance(minutes):
+    """App läuft `minutes` Minuten und wird ständig zufällig bedient (Android „monkey“, nur in Mail42).
+    Nach jedem Abschnitt: läuft sie noch, hängt sie, wie viel Speicher braucht sie?"""
+    start(extra=["--ez", "noIntro", "true", "--es", "view", "list"])
+    adb("logcat", "-c")
+    end = time.time() + minutes * 60
+    samples, crashes, anrs, rounds, seed = [], [], [], 0, 4242
+    base = meminfo()
+    print(f"Speicher am Anfang: {base} MB")
+    with open(os.path.join(OUT, "speicher.csv"), "w") as csv:
+        csv.write("Minute,PSS_MB\n")
+        while time.time() < end:
+            rounds += 1
+            seed += 1
+            out = sh(
+                f"monkey -p {PKG} -s {seed} --throttle 250 --pct-syskeys 0 --pct-appswitch 0 "
+                f"--pct-anyevent 0 --ignore-crashes --ignore-timeouts --monitor-native-crashes -v 400",
+                timeout=600,
+            )
+            log = adb("logcat", "-d", timeout=60)
+            adb("logcat", "-c")
+            if "CRASH" in out or "FATAL EXCEPTION" in log or not alive():
+                crash = "\n".join(l for l in log.splitlines() if re.search(r"AndroidRuntime|FATAL|panicked|Caused by|at de\.klug", l))[:3000]
+                crashes.append((rounds, crash))
+                print(f"ABSTURZ in Runde {rounds} (Seed {seed}):\n{crash}")
+                shot(f"dauer-absturz-{rounds}")
+                start(extra=["--ez", "noIntro", "true", "--es", "view", "list"])
+            if re.search(rf"ANR in {re.escape(PKG)}", log) or "NOT RESPONDING" in out:
+                anr = "\n".join(l for l in log.splitlines() if "ANR" in l or "Reason" in l)[:1500]
+                anrs.append((rounds, anr))
+                print(f"HÄNGER in Runde {rounds} (Seed {seed}):\n{anr}")
+            if not alive():
+                start(extra=["--ez", "noIntro", "true", "--es", "view", "list"])
+            mb = meminfo()
+            minute = int(minutes - (end - time.time()) / 60)
+            samples.append(mb)
+            csv.write(f"{minute},{mb}\n")
+            csv.flush()
+            print(f"Runde {rounds}, Minute {minute}: {mb} MB", flush=True)
+    shot("dauer-ende")
+    ok = True
+    first = [m for m in samples[:3] if m] or [base]
+    last = [m for m in samples[-3:] if m] or [0]
+    grow = (sum(last) / len(last)) - (sum(first) / len(first))
+    detail = f"{rounds} Runden, Speicher {first[0]} → {last[-1]} MB (höchstens {max(samples or [0])} MB)"
+    results.append((f"Dauertest {minutes} Minuten: keine Abstürze", not crashes, f"{len(crashes)} Abstürze" if crashes else detail))
+    results.append((f"Dauertest {minutes} Minuten: keine Hänger", not anrs, f"{len(anrs)} Hänger" if anrs else ""))
+    leak = grow > max(150, first[0])  # mehr als verdoppelt und über 150 MB mehr
+    results.append(("Dauertest: Speicher wächst nicht stark", not leak, detail))
+    print(detail)
+    return not crashes and not anrs and not leak
+
+
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "klick"
     adb("wait-for-device", timeout=300)
@@ -572,6 +645,10 @@ if __name__ == "__main__":
     if mode == "erkunden":
         explore()
         sys.exit(0)
+    if mode == "dauer":
+        good = endurance(int(sys.argv[2]) if len(sys.argv) > 2 else 60)
+        summary("Android-Dauertest")
+        sys.exit(0 if good else 1)
     only = os.environ.get("M42_ONLY")
     chosen = [t for t in TESTS if not only or re.search(only, t.test_name, re.I)]
     good = run(chosen)

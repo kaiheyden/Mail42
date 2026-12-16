@@ -1,0 +1,96 @@
+name: Nachttest iPhone
+
+# Nächtliche Klick-Tests der iPhone-App im Simulator (siehe tests/README.md). Baut den aktuellen
+# Stand des iPhone-Zweigs nur für den Simulator; lädt NIE zu TestFlight hoch und ändert ios.yml nicht.
+on:
+  push:
+    branches: ['claude/project-thread-ge8s7i']
+    paths:
+      - 'tests/ios/**'
+      - '.github/workflows/nacht-ios.yml'
+  schedule:
+    - cron: '0 1 * * *' # 02:00 Berlin (Winterzeit)
+  workflow_dispatch:
+
+concurrency:
+  group: nacht-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  klick:
+    name: Klick-Tests iPhone
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - name: Tests holen
+        uses: actions/checkout@v4
+        with:
+          path: nacht
+      - name: iPhone-Zweig holen
+        uses: actions/checkout@v4
+        with:
+          ref: claude/project-thread-88w14t
+          path: app
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim,x86_64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: nacht-ios
+          workspaces: |
+            app -> target
+            app/apps/macos/tools/uniffi-bindgen -> target
+      - name: Werkzeuge
+        run: |
+          x=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$x" ]; then sudo xcode-select -s "$x"; fi
+          brew install xcodegen
+          xcodebuild -version
+          cd app && git log -1 --format='Geprüft: %h %cd %s' --date=iso
+      - name: Kern für den Simulator bauen
+        working-directory: app
+        run: apps/ios/build-core.sh sim
+      - name: Projekt mit Test-Ziel erzeugen
+        working-directory: app/apps/ios
+        run: |
+          cp ../../../nacht/tests/ios/project-tests.yml .
+          cp -R ../../../nacht/tests/ios/UITests .
+          xcodegen generate --spec project-tests.yml
+      - name: Klick-Tests im Simulator
+        working-directory: app/apps/ios
+        run: |
+          dev=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          d=json.load(sys.stdin)["devices"]
+          c=[x for r,l in d.items() if "iOS" in r for x in l if x["name"].startswith("iPhone")]
+          pref=[x for n in ("iPhone 17 Pro","iPhone 16 Pro","iPhone 17 Pro Max","iPhone 16 Pro Max") for x in c if x["name"]==n]
+          print((pref or c)[0]["udid"])')
+          echo "Simulator: $dev"
+          xcrun simctl boot "$dev" || true
+          xcrun simctl bootstatus "$dev" -b
+          set +e
+          xcodebuild test -project Mail42.xcodeproj -scheme Mail42Klicktests \
+            -destination "id=$dev" -derivedDataPath "$RUNNER_TEMP/dd" -resultBundlePath "$RUNNER_TEMP/Klicktests.xcresult" \
+            ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
+            > "$RUNNER_TEMP/test.log" 2>&1
+          status=$?
+          set -e
+          grep -E "error:|Test Case .*(passed|failed)|ZU SEHEN|XCTAssert|Executed|TEST (SUCCEEDED|FAILED)|\*\* " "$RUNNER_TEMP/test.log" | head -300
+          [ $status -ne 0 ] && tail -40 "$RUNNER_TEMP/test.log"
+          {
+            echo "### iPhone-Klicktests"
+            echo
+            grep -E "Test Case .*(passed|failed)" "$RUNNER_TEMP/test.log" | sed -E "s/.*-\[Mail42UITests (test[0-9]+_[A-Za-z]+)\] (passed|failed).*/- \2 \1/" | sed 's/- passed/- ✅/; s/- failed/- ❌/'
+            grep -E "error: .*Mail42UITests.swift" "$RUNNER_TEMP/test.log" | sed -E 's/.*error: -\[Mail42UITests ([^]]+)\] : /  - \1: /' | head -40
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - name: Ergebnisse ablegen
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: iPhone-Klicktests
+          path: ${{ runner.temp }}/Klicktests.xcresult
+          retention-days: 14

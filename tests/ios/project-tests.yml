@@ -1,0 +1,29 @@
+# Nächtliche Klick-Tests der iPhone-App (siehe tests/README.md). Wird beim Test nach apps/ios/
+# kopiert und erweitert dort das Projekt der App (project.yml) um ein UI-Test-Ziel, ohne es zu ändern:
+#   cp tests/ios/project-tests.yml apps/ios/ && cp -R tests/ios/UITests apps/ios/
+#   cd apps/ios && xcodegen generate --spec project-tests.yml
+include:
+  - project.yml
+targets:
+  Mail42UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: Mail42
+    settings:
+      base:
+        TEST_TARGET_NAME: Mail42
+        PRODUCT_BUNDLE_IDENTIFIER: de.klug.mail42.uitests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Mail42Klicktests:
+    build:
+      targets:
+        Mail42: all
+        Mail42UITests: [test]
+    test:
+      config: Debug
+      targets:
+        - Mail42UITests

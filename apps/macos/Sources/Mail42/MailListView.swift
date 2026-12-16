@@ -477,10 +477,12 @@ struct MailListView: View {
                         }
                     } label: {
                         Image(systemName: "plus").font(.system(size: 12, weight: .regular)).foregroundColor(p.textTertiary)
-                            .frame(width: 28, height: 30)
+                            .frame(width: 28, height: 28)
                             .contentShape(Rectangle())
                     }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    // Kai, 16.12.2026: auf einer Linie mit Funke, Ansicht und Aktualisieren (war nach unten gerutscht).
+                    .frame(height: 28).padding(.bottom, 3)
                     .help("Angeheftet zeigen, Reiter bestimmen")
                     // Kai, 16.12.2026 (Vorschlag B): keine eigene Überschriftszeile mehr, die Knöpfe stehen rechts
                     // in der Reiterzeile. Wo man ist, steht oben in der schwarzen Leiste.

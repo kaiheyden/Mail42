@@ -57,6 +57,8 @@ final class MailListModel: ObservableObject {
     @Published var marking = false
     var isMarking: Bool { marking || selection.count >= 2 }
     @Published var countLabel = ""
+    /// Zahl der ungelesenen Mails im offenen Ordner (für die schwarze Leiste und den Reiter „Ungelesen“).
+    @Published var unreadCount = 0
     @Published var emptyLabel = "Keine Nachrichten"
     @Published var busy = false
     @Published var sort: String
@@ -643,6 +645,7 @@ final class MailListModel: ObservableObject {
         items = list
         groups = built
         let unread = all.filter(\.unread).count
+        if unreadCount != unread { unreadCount = unread }
         if search != nil {
             countLabel = all.count == 1 ? "1 Treffer" : "\(all.count) Treffer"
         } else {
@@ -891,6 +894,7 @@ final class MailListModel: ObservableObject {
         if search == nil {
             let unread = all.filter(\.unread).count
             countLabel = unread > 0 ? "\(unread) ungelesen" : ""
+            if unreadCount != unread { unreadCount = unread }
         }
     }
 

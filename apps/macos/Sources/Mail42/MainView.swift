@@ -176,9 +176,15 @@ struct TitleBar: View {
                 }
                 .frame(width: alignStatus ? max(0, CGFloat(app.lightTheme.metrics.sidebarWidth) + 16 - 76) : nil, alignment: .leading)
                 .padding(.trailing, alignStatus ? 0 : 12)
-                    Text(app.statusText).font(Fonts.ui(12)).foregroundColor(p.textSecondary).lineLimit(1)
-                        .frame(maxWidth: 200, alignment: .leading)
-                        .help(app.statusDetail ?? "")
+                    // Kai, 16.12.2026 (Vorschlag B): Die große Überschrift über der Liste ist weg. Hier steht ruhig,
+                    // wo man ist („EINGANG 81“). Während Mails abgeholt werden, steht hier kurz die Statusmeldung.
+                    if app.statusText.isEmpty && app.page == .mail {
+                        PlaceLabel(model: app.mail, palette: p)
+                    } else {
+                        Text(app.statusText).font(Fonts.ui(12)).foregroundColor(p.textSecondary).lineLimit(1)
+                            .frame(maxWidth: 200, alignment: .leading)
+                            .help(app.statusDetail ?? "")
+                    }
                 }
                 .padding(.leading, 76) // Platz für die Ampelknöpfe
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -873,5 +879,25 @@ struct BottomRounded: Shape {
                     startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
         path.closeSubpath()
         return path
+    }
+}
+
+
+/// Ort in der schwarzen Leiste: Ordnername in Großbuchstaben, daneben die Zahl der Ungelesenen in Orange.
+struct PlaceLabel: View {
+    @ObservedObject var model: MailListModel
+    let palette: Palette
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Text(model.title.uppercased()).font(Fonts.ui(11.5, .semibold)).tracking(1.3)
+                .foregroundColor(Color.white.opacity(0.92)).lineLimit(1)
+            if model.unreadCount > 0 && !model.searching {
+                Text("\(model.unreadCount)").font(Fonts.ui(11.5, .semibold)).foregroundColor(Color(hex: "#FF8A1F"))
+            }
+        }
+        .frame(maxWidth: 260, alignment: .leading)
+        .help(model.countLabel)
+        .accessibilityElement(children: .combine)
     }
 }

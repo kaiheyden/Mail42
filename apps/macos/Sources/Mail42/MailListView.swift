@@ -404,59 +404,6 @@ struct MailListView: View {
 
     private func header(_ p: Palette) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .lastTextBaseline, spacing: 8) {
-                Text(model.title).font(Fonts.ui(CGFloat(app.lightTheme.typography.title), .semibold))
-                    .foregroundColor(p.textPrimary).lineLimit(1)
-                Text(model.countLabel).font(Fonts.ui(CGFloat(app.lightTheme.typography.caption)))
-                    .foregroundColor(p.textSecondary).lineLimit(1)
-                // Kai, 15.12.2026: kein eigenes Suchfeld mehr über der Liste, gesucht wird oben in der schwarzen Leiste
-                // („Hier“ sucht im offenen Ordner, „Überall“ in allen Konten).
-                Spacer(minLength: 0)
-                // Oranger Funke mit allen KI-Funktionen, direkt neben „Mails holen“ (Kai, 11.12.2026).
-                // Kai, 13.12.2026: stehen morgen Termine an, pulsiert der Funke im Nebel, daneben „Morgen 2 Termine“.
-                TomorrowHint()
-                AiSparkButton(inList: true)
-                // Lesebereich rechts oder unten wie Outlook (Kai, 14.12.2026).
-                IconButton(icon: app.readerBelow ? "rectangle.split.2x1" : "rectangle.split.1x2",
-                           tip: app.readerBelow ? "Lesebereich rechts neben der Liste" : "Lesebereich unter der Liste (wie Outlook)",
-                           palette: p) { app.setReaderBelow(!app.readerBelow) }
-                IconButton(icon: "arrow.clockwise", tip: "Neue Mails abrufen (⇧⌘N)", palette: p) {
-                    Task { await app.sync(manual: true) }
-                }
-                .disabled(model.busy)
-                Menu {
-                    Picker("Sortieren", selection: Binding(get: { model.sort }, set: { model.setSort($0) })) {
-                        Text("Neueste zuerst").tag("newest")
-                        Text("Älteste zuerst").tag("oldest")
-                        Text("Nach Absender").tag("sender")
-                        Text("Nach Betreff").tag("subject")
-                    }
-                    .pickerStyle(.inline)
-                    Divider()
-                    Toggle("Fokus-Posteingang (Wichtiges oben, Newsletter getrennt)", isOn: Binding(get: { model.focus }, set: { model.setFocus($0) }))
-                    Toggle("Unterhaltungen zusammenfassen", isOn: Binding(get: { model.threads }, set: { model.setThreads($0) }))
-                    Picker("Vorschau", selection: Binding(get: { model.previewLines }, set: { model.setPreviewLines($0) })) {
-                        Text("Nur Betreff").tag(0)
-                        Text("1 Zeile").tag(1)
-                        Text("2 Zeilen").tag(2)
-                        Text("3 Zeilen").tag(3)
-                    }
-                    .pickerStyle(.menu)
-                    Divider()
-                    Picker("Zeigen", selection: Binding(get: { model.show }, set: { model.setShow($0) })) {
-                        ForEach(MailListModel.showTitles.filter { $0.id != "tome" || model.hasMine }, id: \.id) { item in
-                            Text(item.title).tag(item.id)
-                        }
-                    }
-                    .pickerStyle(.inline)
-                } label: {
-                    Image(systemName: "arrow.up.arrow.down").font(.system(size: 13))
-                        .foregroundColor(model.show.isEmpty ? p.textSecondary : p.link)
-                }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .frame(width: 32, height: 28)
-                .help("Sortieren und Ansicht")
-            }
             // Kai, 13.12.2026: Reiterzeile ruhig. Alle, Fokus, Sonstige in der Schrift der Mails, der aktive dunkel
             // mit orangem Strich darunter, eine dünne Linie unter der Zeile, rechts ein leises „+“.
             VStack(spacing: 0) {
@@ -503,7 +450,7 @@ struct MailListView: View {
                                 .id("active-show")
                             }
                             ForEach(model.chips.filter(\.visible), id: \.id) { c in
-                                tab(c.name, active: model.chip == c.id && model.show.isEmpty, p) { model.setChip(model.chip == c.id ? nil : c.id) }
+                                tab(c.name, active: model.chip == c.id && model.show.isEmpty, badge: c.id == "unread" ? model.unreadCount : 0, p) { model.setChip(model.chip == c.id ? nil : c.id) }
                             }
                         }
                         .padding(.leading, 2)
@@ -535,6 +482,54 @@ struct MailListView: View {
                     }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     .help("Angeheftet zeigen, Reiter bestimmen")
+                    // Kai, 16.12.2026 (Vorschlag B): keine eigene Überschriftszeile mehr, die Knöpfe stehen rechts
+                    // in der Reiterzeile. Wo man ist, steht oben in der schwarzen Leiste.
+                    Spacer(minLength: 8)
+                    HStack(spacing: 8) {
+                        TomorrowHint()
+                        AiSparkButton(inList: true)
+                        // Lesebereich rechts oder unten wie Outlook (Kai, 14.12.2026).
+                        IconButton(icon: app.readerBelow ? "rectangle.split.2x1" : "rectangle.split.1x2",
+                                   tip: app.readerBelow ? "Lesebereich rechts neben der Liste" : "Lesebereich unter der Liste (wie Outlook)",
+                                   palette: p) { app.setReaderBelow(!app.readerBelow) }
+                        IconButton(icon: "arrow.clockwise", tip: "Neue Mails abrufen (⇧⌘N)", palette: p) {
+                            Task { await app.sync(manual: true) }
+                        }
+                        .disabled(model.busy)
+                        Menu {
+                            Picker("Sortieren", selection: Binding(get: { model.sort }, set: { model.setSort($0) })) {
+                                Text("Neueste zuerst").tag("newest")
+                                Text("Älteste zuerst").tag("oldest")
+                                Text("Nach Absender").tag("sender")
+                                Text("Nach Betreff").tag("subject")
+                            }
+                            .pickerStyle(.inline)
+                            Divider()
+                            Toggle("Fokus-Posteingang (Wichtiges oben, Newsletter getrennt)", isOn: Binding(get: { model.focus }, set: { model.setFocus($0) }))
+                            Toggle("Unterhaltungen zusammenfassen", isOn: Binding(get: { model.threads }, set: { model.setThreads($0) }))
+                            Picker("Vorschau", selection: Binding(get: { model.previewLines }, set: { model.setPreviewLines($0) })) {
+                                Text("Nur Betreff").tag(0)
+                                Text("1 Zeile").tag(1)
+                                Text("2 Zeilen").tag(2)
+                                Text("3 Zeilen").tag(3)
+                            }
+                            .pickerStyle(.menu)
+                            Divider()
+                            Picker("Zeigen", selection: Binding(get: { model.show }, set: { model.setShow($0) })) {
+                                ForEach(MailListModel.showTitles.filter { $0.id != "tome" || model.hasMine }, id: \.id) { item in
+                                    Text(item.title).tag(item.id)
+                                }
+                            }
+                            .pickerStyle(.inline)
+                        } label: {
+                            Image(systemName: "arrow.up.arrow.down").font(.system(size: 13))
+                                .foregroundColor(model.show.isEmpty ? p.textSecondary : p.link)
+                        }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                        .frame(width: 32, height: 28)
+                        .help("Sortieren und Ansicht")
+                    }
+                    .padding(.bottom, 3)
                 }
                 Rectangle().fill(p.separator).frame(height: 1)
             }
@@ -566,7 +561,7 @@ struct MailListView: View {
                 .transition(.opacity)
             }
         }
-        .padding(EdgeInsets(top: 16, leading: 16, bottom: 10, trailing: 10))
+        .padding(EdgeInsets(top: 8, leading: 16, bottom: 10, trailing: 10))
         // Kai, 14.12.2026: nach Löschen/Verschieben sprang der Kopf hart zurück; jetzt blendet er weich über.
         .animation(animationsEnabled ? .easeInOut(duration: 0.3) : nil, value: model.isMarking)
     }
@@ -703,7 +698,7 @@ struct MailListView: View {
     }
 
     /// Ein Reiter: Text wie die Mails, aktiv dunkel mit orangem Strich.
-    private func tab(_ title: String, active: Bool, pin: Bool = false, _ p: Palette, _ action: @escaping () -> Void) -> some View {
+    private func tab(_ title: String, active: Bool, pin: Bool = false, badge: Int = 0, _ p: Palette, _ action: @escaping () -> Void) -> some View {
         Button { withAnimation(Motion.soft) { action() } } label: {
             VStack(spacing: 6) {
                 HStack(spacing: 4) {
@@ -712,6 +707,13 @@ struct MailListView: View {
                     Text(title).font(Fonts.ui(13.5, active ? .semibold : .regular))
                         .foregroundColor(active ? p.textPrimary : p.textTertiary)
                         .lineLimit(1).fixedSize()
+                    // Zahl der Ungelesenen als kleines oranges Kästchen am Reiter (Kai, 16.12.2026).
+                    if badge > 0 {
+                        Text(badge > 999 ? "999+" : "\(badge)").font(Fonts.ui(10.5, .semibold)).foregroundColor(.white)
+                            .padding(EdgeInsets(top: 1, leading: 5, bottom: 1, trailing: 5))
+                            .background(Capsule().fill(Color(hex: "#FF8A1F")))
+                            .fixedSize()
+                    }
                 }
                 Rectangle().fill(active ? p.accent : Color.clear).frame(height: 2)
             }

@@ -1,0 +1,66 @@
+name: Nachttest Android
+
+# Nächtliche Tests der Android-App (siehe tests/README.md). Prüft die veröffentlichte Testversion
+# (dieselbe Datei, die Kai installiert) im Emulator: Klick-Tests mit Beispielmails, echtes Konto am
+# Test-Mailserver, Dauertest. Blockiert keine Testversion: läuft getrennt von android.yml.
+on:
+  push:
+    branches: ['claude/project-thread-ge8s7i']
+    paths:
+      - 'tests/android/**'
+      - 'tests/server/**'
+      - '.github/workflows/nacht-android.yml'
+  schedule:
+    - cron: '30 0 * * *' # 01:30 Berlin (Winterzeit)
+  workflow_dispatch:
+    inputs:
+      dauer_minuten:
+        description: "Dauertest in Minuten"
+        default: "60"
+
+concurrency:
+  group: nacht-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  klick:
+    name: Klick-Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testversion holen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download testversion-android --repo "${{ github.repository }}" --pattern Mail42.apk --clobber
+          gh release view testversion-android --repo "${{ github.repository }}" --json name,targetCommitish --jq '"Geprüft: " + .name'
+      - name: KVM für den Emulator freischalten
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Klick-Tests im Emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          M42_OUT: klicktest
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            python3 -u tests/android/klicktest.py erkunden > klicktest-erkunden.log 2>&1 || true
+            grep -v "^iVBOR" klicktest-erkunden.log | grep -vE "^[A-Za-z0-9+/=]{200,}$" || true
+            python3 -u tests/android/klicktest.py klick
+      - name: Ergebnisse ablegen
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Android-Klicktests
+          path: |
+            klicktest
+            klicktest-erkunden.log
+          retention-days: 14

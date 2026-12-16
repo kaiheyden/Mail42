@@ -605,11 +605,67 @@ def meminfo(parts=None):
         m = re.search(r"^\s*Views:\s+(\d+)", out, re.M)
         if m:
             parts["Views"] = int(m.group(1))
+        for key in ["Activities", "AppContexts", "ViewRootImpl"]:
+            m = re.search(rf"{key}:\s+(\d+)", out)
+            if m:
+                parts[key] = int(m.group(1))
         m = re.search(r"WebViews:\s+(\d+)", out)
         if m:
             parts["WebViews"] = int(m.group(1))
     m = re.search(r"TOTAL PSS:\s+(\d+)", out) or re.search(r"TOTAL\s+(\d+)", out)
     return int(m.group(1)) // 1024 if m else 0
+
+
+def leak_phases():
+    """Welche Tätigkeit lässt den Speicher wachsen? Je 40 Wiederholungen, danach Views/Activities zählen."""
+    start(extra=["--ez", "noIntro", "true", "--es", "view", "list"])
+    w, h = screen_size()
+
+    def rotate():
+        sh("settings put system accelerometer_rotation 0")
+        sh("settings put system user_rotation 1"); time.sleep(1.5)
+        sh("settings put system user_rotation 0"); time.sleep(1.5)
+
+    def open_close_mail():
+        n = find(SUBJECT_RX)
+        if n:
+            tap(n, wait_after=1.5)
+            back()
+
+    def compose_close():
+        n = find(r"^Neue Mail$")
+        if n:
+            tap(n, wait_after=1.5)
+            back()
+            d = find(r"^Verwerfen$")
+            if d:
+                tap(d, wait_after=1)
+
+    def home_list():
+        back(); time.sleep(1)
+        n = find(r"^Mails$")
+        if n:
+            tap(n, wait_after=1.5)
+
+    def background():
+        key(3); time.sleep(1)
+        sh(f"am start -n {PKG}/.MainActivity"); time.sleep(2)
+
+    for name, fn in [("Drehen", rotate), ("Mail öffnen/zurück", open_close_mail), ("Neue Mail auf/zu", compose_close),
+                     ("Startseite ↔ Liste", home_list), ("Hintergrund ↔ Vordergrund", background)]:
+        before = {}
+        meminfo(before)
+        for _ in range(40):
+            fn()
+            if not alive():
+                start(extra=["--ez", "noIntro", "true", "--es", "view", "list"])
+        sh(f"am send-trim-memory {PKG} RUNNING_CRITICAL"); time.sleep(4)
+        after = {}
+        mb = meminfo(after)
+        delta = {k: after.get(k, 0) - before.get(k, 0) for k in ["Views", "Activities", "WebViews", "ViewRootImpl", "Java Heap", "Native Heap"]}
+        print(f"PHASE {name}: {mb} MB, Zuwachs in 40 Runden: {delta}", flush=True)
+        results.append((f"Speicher bei „{name}“ (40×)", delta.get("Activities", 0) <= 1 and delta.get("Views", 0) < 200,
+                        f"Zuwachs {delta}"))
 
 
 def endurance(minutes):
@@ -683,6 +739,10 @@ if __name__ == "__main__":
     adb("install", "-r", "-g", os.environ.get("M42_APK", "Mail42.apk"), timeout=300)
     if mode == "erkunden":
         explore()
+        sys.exit(0)
+    if mode == "phasen":
+        leak_phases()
+        summary("Android-Speicher je Tätigkeit")
         sys.exit(0)
     if mode == "dauer":
         good = endurance(int(sys.argv[2]) if len(sys.argv) > 2 else 60)

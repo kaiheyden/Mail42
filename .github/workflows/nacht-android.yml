@@ -90,7 +90,9 @@ jobs:
           profile: pixel_6
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: python3 -u tests/android/klicktest.py dauer ${{ inputs.dauer_minuten || '60' }}
+          script: |
+            python3 -u tests/android/klicktest.py phasen || true
+            python3 -u tests/android/klicktest.py dauer ${{ inputs.dauer_minuten || '60' }}
       - name: Ergebnisse ablegen
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4

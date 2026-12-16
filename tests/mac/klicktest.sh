@@ -153,7 +153,7 @@ if [ "${M42_DIAG:-0}" = 1 ] && [ "$ax" = 1 ]; then
     sleep 5
     local b; b=$(rss)
     echo "DIAG $name: $a → $b MB (+$((b - a)) MB in $rounds Runden)"
-    lines+=("- ℹ️ Speicher bei „$name“: $a → $b MB (+$((b - a)) MB in $rounds Runden)")
+    lines+=("- ℹ️ Speicher bei „${name}“: $a → $b MB (+$((b - a)) MB in $rounds Runden)")
   }
   p_idle() { sleep 3; }
   p_compose() { keys 'keystroke "n" using command down' 1.5; close_compose; }

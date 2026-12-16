@@ -23,7 +23,7 @@ jobs:
   klick:
     name: Klick-Tests iPhone
     runs-on: macos-15
-    timeout-minutes: 120
+    timeout-minutes: 100
     steps:
       - name: Tests holen
         uses: actions/checkout@v4
@@ -61,6 +61,7 @@ jobs:
           xcodegen generate --spec project-tests.yml
       - name: Klick-Tests im Simulator
         working-directory: app/apps/ios
+        timeout-minutes: 50
         run: |
           dev=$(xcrun simctl list devices available -j | python3 -c '
           import json,sys
@@ -75,11 +76,11 @@ jobs:
           xcodebuild test -project Mail42.xcodeproj -scheme Mail42Klicktests \
             -destination "id=$dev" -derivedDataPath "$RUNNER_TEMP/dd" -resultBundlePath "$RUNNER_TEMP/Klicktests.xcresult" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 300 \
-            ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
-            > "$RUNNER_TEMP/test.log" 2>&1
-          status=$?
+            ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO 2>&1 \
+            | tee "$RUNNER_TEMP/test.log" \
+            | grep --line-buffered -E "error:|Test Case|ZU SEHEN|Executed|TEST (SUCCEEDED|FAILED)|\*\* |Testing started|Restarting|Timed out|Failed to|Compiling.*UITests|Ld "
+          status=${PIPESTATUS[0]}
           set -e
-          grep -E "error:|Test Case .*(passed|failed)|ZU SEHEN|XCTAssert|Executed|TEST (SUCCEEDED|FAILED)|\*\* " "$RUNNER_TEMP/test.log" | head -300
           [ $status -ne 0 ] && tail -40 "$RUNNER_TEMP/test.log"
           {
             echo "### iPhone-Klicktests"

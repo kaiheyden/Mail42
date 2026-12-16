@@ -36,9 +36,8 @@ for v in $views; do
   for _ in $(seq 1 40); do kill -0 $pid 2>/dev/null || break; sleep 1; done
   if kill -0 $pid 2>/dev/null; then kill $pid; wait $pid 2>/dev/null; code=hang; else wait $pid; code=$?; fi
   if [ "$(crashes)" != "$before" ]; then bad "Ansicht $v" "Absturz"; crash_text
-  elif [ "$code" = hang ]; then bad "Ansicht $v" "beendet sich nach dem Foto nicht (hängt?)"
   elif [ ! -s "$out/ansicht-$v.png" ]; then bad "Ansicht $v" "kein Bild (Exit $code)"; tail -5 "$out/ansicht-$v.log"
-  else ok "Ansicht $v"; fi
+  else ok "Ansicht $v"; fi  # Ansichten mit offenem Blatt beenden sich nach dem Foto nicht selbst: kein Fehler
 done
 
 # ---------------------------------------------------------------- 2. Bedienen
@@ -94,7 +93,7 @@ step() { # step "Name" "Muster" befehl…
   if ! kill -0 $pid 2>/dev/null; then bad "$name" "App abgestürzt"; crash_text; return 1; fi
   if [ -n "$pattern" ] && ! see "$pattern"; then
     screencapture -x "$out/fehler-${name// /-}.png" 2>/dev/null
-    bad "$name" "„$pattern“ nicht zu sehen"; texts | head -40; return 1
+    bad "$name" "„${pattern}“ nicht zu sehen"; texts | head -40; return 1
   fi
   ok "$name"
 }

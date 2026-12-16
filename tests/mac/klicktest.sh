@@ -48,19 +48,33 @@ sleep 12
 osa() { osascript -e "$1" 2>&1; }
 front() { osa 'tell application "System Events" to set frontmost of (first process whose unix id is '"$pid"') to true' >/dev/null; }
 keys() { front; osa 'tell application "System Events" to '"$1" >/dev/null; sleep "${2:-1.5}"; }
-texts() { # alle Beschriftungen im Fenster (Bedienungshilfen)
+texts() { # alle Beschriftungen in allen Fenstern der App (Bedienungshilfen)
   osa 'tell application "System Events" to tell (first process whose unix id is '"$pid"')
     set out to {}
-    repeat with e in (entire contents of front window)
+    repeat with w in windows
       try
-        set d to description of e
-        set n to name of e
-        set v to value of e
-        set out to out & {(n as text) & "|" & (d as text) & "|" & (v as text)}
+        set out to out & {"FENSTER " & (name of w as text)}
       end try
+      repeat with e in (entire contents of w)
+        repeat with p in {"name", "description", "value", "title"}
+          try
+            if p as text is "name" then set t to name of e
+            if p as text is "description" then set t to description of e
+            if p as text is "value" then set t to value of e
+            if p as text is "title" then set t to title of e
+            if t is not missing value and (t as text) is not "" then set out to out & {t as text}
+          end try
+        end repeat
+      end repeat
     end repeat
-    return out
-  end tell' | tr ',' '\n'
+    set AppleScript'"'"'s text item delimiters to linefeed
+    return out as text
+  end tell'
+}
+frontname() { osa 'tell application "System Events" to tell (first process whose unix id is '"$pid"') to get name of front window'; }
+close_compose() { # nur ein Schreibfenster schließen, nie das Hauptfenster (sonst endet die App)
+  local n; n=$(frontname)
+  if [ -n "$n" ] && [ "$n" != "Mail42" ]; then keys 'keystroke "w" using command down' 1.5; discard; fi
 }
 probe=$(osa 'tell application "System Events" to tell (first process whose unix id is '"$pid"') to get name of windows')
 if echo "$probe" | grep -qiE "not allowed|nicht erlaubt|-1719|-25211|assistive"; then
@@ -69,6 +83,7 @@ if echo "$probe" | grep -qiE "not allowed|nicht erlaubt|-1719|-25211|assistive";
 else
   ax=1
   echo "Fenster: $probe"
+  echo "--- Beschriftungen am Anfang:"; texts | head -60
 fi
 see() { texts | grep -qiE "$1"; }
 discard() { # „Verwerfen“ im Dialog „Mail schließen?“ anklicken (in jedem Fenster der App)
@@ -82,6 +97,11 @@ discard() { # „Verwerfen“ im Dialog „Mail schließen?“ anklicken (in jed
     end repeat
   end tell' >/dev/null
   sleep 1.5
+}
+close_ask() {
+  local n; n=$(frontname); echo "   vorderes Fenster: $n"
+  [ "$n" = "Mail42" ] && return 0   # kein Schreibfenster offen: nicht das Hauptfenster schließen
+  keys 'keystroke "w" using command down' 2
 }
 del_undo() {
   keys 'keystroke "2" using command down' 2; keys 'key code 125' 1
@@ -102,15 +122,15 @@ if [ "$ax" = 1 ]; then
   step "Mail auswählen (Pfeil runter)" "" keys 'key code 125' 2
   step "Antworten (⌘R) öffnet Schreibfenster" "Senden" keys 'keystroke "r" using command down' 3
   step "Text tippen" "" keys 'keystroke "Test vom Klicktest"' 1
-  step "Schließen fragt nach (⌘W)" "Verwerfen|Mail schließen" keys 'keystroke "w" using command down' 2
+  step "Schließen fragt nach (⌘W)" "Verwerfen|Mail schließen" close_ask
   step "Verwerfen schließt das Fenster" "" discard
   step "Neue Mail (⌘N)" "Senden" keys 'keystroke "n" using command down' 3
-  step "Leere Mail schließen ohne Nachfrage" "" keys 'keystroke "w" using command down' 2
+  step "Leere Mail schließen ohne Nachfrage" "" close_compose
   step "Suche (⌘K)" "" keys 'keystroke "k" using command down' 1.5
   step "Suchbegriff Rechnung" "Rechnung 2026-11873" keys 'keystroke "Rechnung"' 3
   step "Suche schließen (Esc)" "" keys 'key code 53' 1.5
   step "Einstellungen (⌘,)" "Konto|Aussehen|Allgemein" keys 'keystroke "," using command down' 3
-  step "Einstellungen schließen" "" keys 'keystroke "w" using command down' 1.5
+  step "Einstellungen schließen" "" close_compose
   step "Löschen (⌫) und Rückgängig (⌘Z)" "Angebot Video" del_undo
   step "Startseite (⌘1)" "" keys 'keystroke "1" using command down' 2
 fi
@@ -129,12 +149,11 @@ while [ "$(date +%s)" -lt "$end" ]; do
   if ! kill -0 $pid 2>/dev/null; then died="nach $n Runden"; break; fi
   if [ "$ax" = 1 ]; then
     for k in 'keystroke "2" using command down' 'key code 125' 'key code 125' 'key code 126' \
-             'keystroke "r" using command down' 'keystroke "Hallo"' 'keystroke "w" using command down' 'key code 53' \
+             'keystroke "r" using command down' 'keystroke "Hallo"' CLOSE 'key code 53' \
              'keystroke "k" using command down' 'keystroke "Angebot"' 'key code 53' 'keystroke "1" using command down' \
-             'keystroke "n" using command down' 'keystroke "w" using command down'; do
-      keys "$k" 0.8
+             'keystroke "n" using command down' CLOSE; do
+      if [ "$k" = CLOSE ]; then close_compose; else keys "$k" 0.8; fi
     done
-    discard
   else
     sleep 30
   fi

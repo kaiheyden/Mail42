@@ -583,9 +583,21 @@ def explore():
 
 # ---------------------------------------------------------------- Dauertest
 
-def meminfo():
-    """Gesamtspeicher der App (PSS) in MB, 0 wenn nicht lesbar."""
+def meminfo(parts=None):
+    """Gesamtspeicher der App (PSS) in MB, 0 wenn nicht lesbar. `parts` bekommt die Aufteilung
+    (Java, Native, Grafik, Code …) aus der „App Summary“ von dumpsys."""
     out = sh(f"dumpsys meminfo {PKG}", timeout=60)
+    if parts is not None:
+        for key in ["Java Heap", "Native Heap", "Code", "Stack", "Graphics", "Private Other", "System"]:
+            m = re.search(rf"^\s*{key}:\s+(\d+)", out, re.M)
+            if m:
+                parts[key] = int(m.group(1)) // 1024
+        m = re.search(r"^\s*Views:\s+(\d+)", out, re.M)
+        if m:
+            parts["Views"] = int(m.group(1))
+        m = re.search(r"WebViews:\s+(\d+)", out)
+        if m:
+            parts["WebViews"] = int(m.group(1))
     m = re.search(r"TOTAL PSS:\s+(\d+)", out) or re.search(r"TOTAL\s+(\d+)", out)
     return int(m.group(1)) // 1024 if m else 0
 
@@ -623,18 +635,27 @@ def endurance(minutes):
                 print(f"HÄNGER in Runde {rounds} (Seed {seed}):\n{anr}")
             if not alive():
                 start(extra=["--ez", "noIntro", "true", "--es", "view", "list"])
-            mb = meminfo()
+            parts = {}
+            mb = meminfo(parts)
             minute = int(minutes - (end - time.time()) / 60)
             samples.append(mb)
             csv.write(f"{minute},{mb}\n")
             csv.flush()
-            print(f"Runde {rounds}, Minute {minute}: {mb} MB", flush=True)
+            print(f"Runde {rounds}, Minute {minute}: {mb} MB  {parts}", flush=True)
     shot("dauer-ende")
+    # Lässt sich der Speicher freigeben (Zwischenspeicher) oder bleibt er belegt (Leck)?
+    print(sh(f"dumpsys meminfo {PKG}", timeout=60))
+    sh(f"am send-trim-memory {PKG} RUNNING_CRITICAL")
+    time.sleep(10)
+    parts = {}
+    after_trim = meminfo(parts)
+    print(f"Nach „Speicher knapp“-Signal: {after_trim} MB  {parts}")
     ok = True
     first = [m for m in samples[:3] if m] or [base]
     last = [m for m in samples[-3:] if m] or [0]
     grow = (sum(last) / len(last)) - (sum(first) / len(first))
-    detail = f"{rounds} Runden, Speicher {first[0]} → {last[-1]} MB (höchstens {max(samples or [0])} MB)"
+    detail = (f"{rounds} Runden, Speicher {first[0]} → {last[-1]} MB (höchstens {max(samples or [0])} MB, "
+              f"nach „Speicher knapp“ {after_trim} MB)")
     results.append((f"Dauertest {minutes} Minuten: keine Abstürze", not crashes, f"{len(crashes)} Abstürze" if crashes else detail))
     results.append((f"Dauertest {minutes} Minuten: keine Hänger", not anrs, f"{len(anrs)} Hänger" if anrs else ""))
     leak = grow > max(150, first[0])  # mehr als verdoppelt und über 150 MB mehr

@@ -182,6 +182,9 @@ final class AppModel: ObservableObject {
     @Published var headerName = false
     /// Mailadressen im Kopf einer Mail zeigen („header_addresses“ = „1“), sonst nur Namen (Kai, 04.12.2026).
     @Published var headerAddresses = false
+    /// Trennstriche zwischen den Mails (Kai, 16.12.2026, alle Plattformen): UiState „row_lines“ = „0“ fein (Standard),
+    /// „1“ mittel, „2“ kräftig.
+    @Published var rowLines = 0
     /// Mailketten als Chat (Sprechblasen). Auf dem Mac Standard aus (UiState „chat_view“ = „1“ schaltet ein).
     @Published var chatView = false
     /// Firmenlogos der Absender (BIMI), Pro-Einstellung, Standard aus (UiState „sender_logos“).
@@ -239,6 +242,7 @@ final class AppModel: ObservableObject {
         let options = LaunchOptions.current
         playful = engine.uiState(key: "fun_mode") != "0"
         headerAddresses = engine.uiState(key: "header_addresses") == "1"
+        rowLines = min(2, max(0, Int(engine.uiState(key: "row_lines")) ?? 0))
         chatView = engine.uiState(key: "chat_view") == "1" || options.view == "chat"
         aiAuto = engine.aiAuto()
         aiList = engine.uiState(key: "ai_list") != "0"
@@ -581,6 +585,12 @@ final class AppModel: ObservableObject {
         withAnimation(.easeOut(duration: 0.18)) { headerName.toggle() }
         let value = headerName ? "1" : "0"
         Task { await AppCore.quiet("Kopf") { try $0.setUiState(key: "header_name", value: value) } }
+    }
+
+    func setRowLines(_ level: Int) {
+        rowLines = level
+        let value = String(level)
+        Task { await AppCore.quiet("Trennstriche") { try $0.setUiState(key: "row_lines", value: value) } }
     }
 
     func setHeaderAddresses(_ on: Bool) {

@@ -991,7 +991,9 @@ struct MailRowView: View, Equatable {
         )
         .overlay(alignment: .bottom) {
             // Wie im Leitstand: feine Haarlinie mit Rand links und rechts (gilt auf allen Plattformen).
-            Rectangle().fill(p.separator).frame(height: 1).padding(.horizontal, 14)
+            // Kai, 16.12.2026: Stärke in den Einstellungen (Aussehen) wählbar: fein, mittel, kräftig.
+            Rectangle().fill(look.lines == 0 ? p.separator : p.textTertiary.opacity(look.lines == 1 ? 0.32 : 0.55))
+                .frame(height: look.lines == 2 ? 1.5 : 1).padding(.horizontal, 14)
         }
         .overlay(alignment: .leading) {
             // Ältere Mails einer Unterhaltung: eingerückt, mit einem feinen Strich davor.
@@ -1769,12 +1771,14 @@ struct RowLook: Equatable {
     let visible: [String]
     let columns: [String]
     let widths: [String: CGFloat]
+    let lines: Int
 
     @MainActor init(app: AppModel, layout: ColumnLayout) {
         density = app.settings.density
         metrics = app.lightTheme.metrics
         typo = app.lightTheme.typography
         aiList = app.aiList
+        lines = app.rowLines
         columns = layout.columns
         visible = layout.visible
         widths = Dictionary(uniqueKeysWithValues: layout.visible.map { ($0, layout.width($0)) })

@@ -128,6 +128,14 @@ struct SettingsView: View {
                         }
                         .labelsHidden().frame(width: 260)
                     }
+                    field("Trennstriche zwischen den Mails", p) {
+                        Picker("", selection: Binding(get: { app.rowLines }, set: { app.setRowLines($0) })) {
+                            Text("Fein").tag(0)
+                            Text("Mittel").tag(1)
+                            Text("Kräftig").tag(2)
+                        }
+                        .labelsHidden().frame(width: 260)
+                    }
                     field("Vorschau in der Mailliste", p) {
                         Picker("", selection: Binding(get: { app.mail.previewLines }, set: { app.mail.setPreviewLines($0) })) {
                             Text("Nur Betreff").tag(0)

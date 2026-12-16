@@ -53,6 +53,13 @@
                         <x:String>Mittel</x:String>
                         <x:String>Kompakt</x:String>
                     </ComboBox>
+                    <!-- Kai 16.12.2026: Trennstriche zwischen den Mails in drei Stufen. -->
+                    <ComboBox x:Name="RowLinesChoice" MinWidth="260" AutomationProperties.AutomationId="RowLinesChoice" Header="Trennstriche zwischen den Mails"
+                              SelectionChanged="RowLines_Changed">
+                        <x:String>Fein</x:String>
+                        <x:String>Mittel</x:String>
+                        <x:String>Kräftig</x:String>
+                    </ComboBox>
                     <ToggleSwitch x:Name="ReadingBottomToggle" AutomationProperties.AutomationId="ReadingBottomToggle" AutomationProperties.Name="Lesebereich unten"
                                   Header="Lesebereich unten (Liste oben, Mail darunter, wie in Outlook)" OffContent="Rechts" OnContent="Unten" Toggled="ReadingBottom_Toggled" />
                     <ToggleSwitch x:Name="WeekGroupsToggle" AutomationProperties.AutomationId="WeekGroupsToggle" AutomationProperties.Name="Nach Wochen gruppieren"

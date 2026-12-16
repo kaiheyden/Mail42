@@ -181,6 +181,11 @@ public sealed class MessageItem : INotifyPropertyChanged
     /// Absender, Betreff und Datum nebeneinander.
     /// </summary>
     public static bool Columns { get; set; }
+
+    /// <summary>Kai 16.12.2026: Trennstriche zwischen den Mails fein (0), mittel (1) oder kräftig (2), UiState „row_lines“.</summary>
+    public static int RowLines { get; set; }
+    public double LineHeight => RowLines == 2 ? 1.5 : 1;
+    public double LineOpacity => RowLines switch { 2 => 0.38, 1 => 0.22, _ => 0.12 };
     public Visibility StackVisibility => Ui.Visible(!Columns);
     public Visibility ColumnsVisibility => Ui.Visible(Columns);
 

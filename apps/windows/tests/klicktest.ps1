@@ -1050,6 +1050,28 @@ try {
         Need (Wait-For { if (-not (Find-One (ById "OooActive") $script:Main)) { $true } } 8) "Der Dialog schließt sich nicht" | Out-Null
     }
 
+    # Kai 16.12.2026: Trennstriche zwischen den Mails fein, mittel oder kräftig.
+    Test "Trennstriche zwischen den Mails: Fein, Mittel, Kräftig" {
+        function Set-Lines([string]$name) {
+            Open-Nav "settings"
+            $choice = Need (Wait-For { Find-One (ById "RowLinesChoice") $script:Main } 10) "In den Einstellungen fehlt 'Trennstriche zwischen den Mails'"
+            $choice.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+            $item = Need (Wait-For { (Find-All (ByType $Type::ListItem)) | Where-Object { (Name-Of $_) -eq $name } | Select-Object -First 1 } 6) "In der Auswahl fehlt '$name'"
+            $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+            Start-Sleep -Milliseconds 200
+            try { $choice.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse() } catch { }
+            Start-Sleep -Milliseconds 400
+            Open-Nav "all-inboxes"
+            Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nach '$name' nicht wieder" | Out-Null
+            Start-Sleep -Milliseconds 500
+        }
+        Set-Lines "Kräftig"
+        Save-Shot "trennstriche-kraeftig.png"
+        Set-Lines "Mittel"
+        Save-Shot "trennstriche-mittel.png"
+        Set-Lines "Fein"
+    }
+
     Test "Abstand in der Mailliste: Luftig, Mittel, Kompakt" {
         function Five-Rows { $rows = Get-Rows; return ($rows[4].Current.BoundingRectangle.Bottom - $rows[0].Current.BoundingRectangle.Top) }
         # In den Einstellungen einen Abstand wählen und zurück in den Eingang gehen.

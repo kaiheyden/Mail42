@@ -79,6 +79,7 @@ public sealed partial class MailView : UserControl
         MessageItem.Compact = ThemeService.Settings.density == Density.Compact;
         MessageItem.Medium = ThemeService.Settings.density == Density.Medium;
         WeekGroups = AppCore.Engine.UiState("week_groups") != "0";
+        MessageItem.RowLines = int.TryParse(AppCore.Engine.UiState("row_lines"), out var rowLines) && rowLines is >= 0 and <= 2 ? rowLines : 0;
         AiList = AppCore.Engine.UiState("ai_list") != "0";
         if (ClosedWeeks.Count == 0) ClosedWeeks.AddRange(AppCore.Engine.UiState("weeks_closed").Split(',', StringSplitOptions.RemoveEmptyEntries));
         MessageItem.PreviewLineCount = int.TryParse(AppCore.Engine.UiState("preview_lines"), out var lines) && lines is >= 0 and <= 3 ? lines : 1;

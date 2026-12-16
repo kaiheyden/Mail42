@@ -53,6 +53,7 @@ public sealed partial class SettingsView : UserControl
         AiListToggle.IsOn = AppCore.Engine.UiState("ai_list") != "0";
         AiTidyToggle.IsOn = AppCore.Engine.UiState("ai_tidy") != "0";
         HeaderAddressesToggle.IsOn = AppCore.Engine.UiState("header_addresses") == "1";
+        RowLinesChoice.SelectedIndex = int.TryParse(AppCore.Engine.UiState("row_lines"), out var rowLines) && rowLines is >= 0 and <= 2 ? rowLines : 0;
         ShowMcpSetup(AppCore.Engine.McpSetup(), string.Empty);
         VoiceToggle.IsOn = Voice.On;
         ShowVoiceSetup(AppCore.Engine.VoiceSetup(), string.Empty);
@@ -857,6 +858,14 @@ public sealed partial class SettingsView : UserControl
     {
         if (_loading) return;
         AppCore.Engine.SetUiState("header_addresses", HeaderAddressesToggle.IsOn ? "1" : "0");
+    }
+
+    /// <summary>Trennstriche zwischen den Mails: Fein, Mittel, Kräftig (gilt beim nächsten Zeigen der Liste).</summary>
+    private void RowLines_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || RowLinesChoice.SelectedIndex < 0) return;
+        Mail42.ViewModels.MessageItem.RowLines = RowLinesChoice.SelectedIndex;
+        AppCore.Engine.SetUiState("row_lines", RowLinesChoice.SelectedIndex.ToString());
     }
 
     /// <summary>Ob Big Thought auf der Startseite von sich aus Vorschläge macht.</summary>

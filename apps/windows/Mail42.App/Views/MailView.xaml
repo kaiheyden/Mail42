@@ -353,8 +353,8 @@
                                 </Border.OpacityTransition>
                             </Border>
                             <!-- Feine Trennlinie zwischen den Mails: dünn, dunkel und mittig, an beiden Seiten gleich weit eingerückt. -->
-                            <Border Height="1" Margin="16,0,16,0" VerticalAlignment="Bottom" Background="{ThemeResource M42TextPrimary}"
-                                    IsHitTestVisible="False" Opacity="0.12" />
+                            <Border Height="{x:Bind LineHeight}" Margin="16,0,16,0" VerticalAlignment="Bottom" Background="{ThemeResource M42TextPrimary}"
+                                    IsHitTestVisible="False" Opacity="{x:Bind LineOpacity}" />
                             <!-- Ältere Mails einer Unterhaltung: eingerückt, mit einem feinen Strich davor. -->
                             <Border Width="2" Margin="30,10,0,10" HorizontalAlignment="Left" Background="{ThemeResource M42Separator}"
                                     CornerRadius="1" IsHitTestVisible="False" Visibility="{x:Bind ThreadLineVisibility, Mode=OneWay}" />

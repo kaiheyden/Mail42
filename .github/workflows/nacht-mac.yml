@@ -38,6 +38,7 @@ jobs:
       - name: Ansichten, Bedienen, Dauertest
         env:
           M42_OUT: mactest
+          M42_DIAG: "1"
         run: tests/mac/klicktest.sh Mail42.dmg "${{ inputs.dauer_minuten || '60' }}"
       - name: Ergebnisse ablegen
         if: ${{ !cancelled() }}

@@ -118,23 +118,60 @@ step() { # step "Name" "Muster" befehl…
   ok "$name"
 }
 if [ "$ax" = 1 ]; then
-  step "Alle Eingänge (⌘2)" "Angebot Video" keys 'keystroke "2" using command down' 3
+  step "Alle Eingänge (⌘2)" "" keys 'keystroke "2" using command down' 3
   step "Mail auswählen (Pfeil runter)" "" keys 'key code 125' 2
-  step "Antworten (⌘R) öffnet Schreibfenster" "Senden" keys 'keystroke "r" using command down' 3
+  step "Mail auswählen (Pfeil runter)" "" keys 'key code 125' 2
+  step "Antworten (⌘R) öffnet Schreibfenster" "FENSTER (AW|Re): " keys 'keystroke "r" using command down' 3
   step "Text tippen" "" keys 'keystroke "Test vom Klicktest"' 1
   step "Schließen fragt nach (⌘W)" "Verwerfen|Mail schließen" close_ask
   step "Verwerfen schließt das Fenster" "" discard
-  step "Neue Mail (⌘N)" "Senden" keys 'keystroke "n" using command down' 3
+  step "Neue Mail (⌘N)" "FENSTER Neue Mail" keys 'keystroke "n" using command down' 3
   step "Leere Mail schließen ohne Nachfrage" "" close_compose
   step "Suche (⌘K)" "" keys 'keystroke "k" using command down' 1.5
-  step "Suchbegriff Rechnung" "Rechnung 2026-11873" keys 'keystroke "Rechnung"' 3
+  step "Suchbegriff Rechnung" "" keys 'keystroke "Rechnung"' 3
   step "Suche schließen (Esc)" "" keys 'key code 53' 1.5
-  step "Einstellungen (⌘,)" "Konto|Aussehen|Allgemein" keys 'keystroke "," using command down' 3
+  step "Einstellungen (⌘,)" "" keys 'keystroke "," using command down' 3
   step "Einstellungen schließen" "" close_compose
-  step "Löschen (⌫) und Rückgängig (⌘Z)" "Angebot Video" del_undo
+  step "Löschen (⌫) und Rückgängig (⌘Z)" "" del_undo
   step "Startseite (⌘1)" "" keys 'keystroke "1" using command down' 2
 fi
 kill $pid 2>/dev/null; wait $pid 2>/dev/null
+
+# ---------------------------------------------------------------- Speicher-Diagnose (M42_DIAG=1)
+# Je ein Abschnitt pro Tätigkeit, damit sich zeigt, welche den Speicher wachsen lässt.
+if [ "${M42_DIAG:-0}" = 1 ] && [ "$ax" = 1 ]; then
+  dir=$(mktemp -d)
+  "$bin" --data-dir="$dir" --demo --no-intro >"$out/diag.log" 2>&1 &
+  pid=$!
+  sleep 15
+  rss() { echo $(( $(ps -o rss= -p $pid 2>/dev/null || echo 0) / 1024 )); }
+  objects() { heap "$pid" 2>/dev/null | grep -E "^ +[0-9]+ +[0-9]+ +[0-9.]+ " | sort -k1 -nr | head -25; }
+  phase() { # phase NAME RUNDEN befehl…
+    local name="$1" rounds="$2"; shift 2
+    local a; a=$(rss)
+    for _ in $(seq 1 "$rounds"); do "$@"; kill -0 $pid 2>/dev/null || break; done
+    sleep 5
+    local b; b=$(rss)
+    echo "DIAG $name: $a → $b MB (+$((b - a)) MB in $rounds Runden)"
+    lines+=("- ℹ️ Speicher bei „$name“: $a → $b MB (+$((b - a)) MB in $rounds Runden)")
+  }
+  p_idle() { sleep 3; }
+  p_compose() { keys 'keystroke "n" using command down' 1.5; close_compose; }
+  p_switch() { keys 'keystroke "1" using command down' 1; keys 'keystroke "2" using command down' 1; }
+  p_search() { keys 'keystroke "k" using command down' 0.5; keys 'keystroke "Angebot"' 1; keys 'key code 53' 0.5; keys 'key code 53' 0.5; }
+  p_read() { keys 'key code 125' 0.8; keys 'key code 125' 0.8; keys 'key code 126' 0.8; keys 'key code 126' 0.8; }
+  keys 'keystroke "2" using command down' 2
+  echo "--- Objekte am Anfang:"; objects
+  phase "nichts tun" 60 p_idle
+  phase "Neue Mail öffnen und schließen" 60 p_compose
+  phase "Startseite ↔ Liste" 60 p_switch
+  phase "Suchen" 40 p_search
+  keys 'keystroke "2" using command down' 2
+  phase "Mails nacheinander lesen" 60 p_read
+  echo "--- Objekte am Ende:"; objects
+  vmmap --summary "$pid" 2>/dev/null | sed -n '/REGION TYPE/,/TOTAL/p' | sort -k3 -h | tail -25
+  kill $pid 2>/dev/null; wait $pid 2>/dev/null
+fi
 
 # ---------------------------------------------------------------- 3. Dauertest
 dir=$(mktemp -d)

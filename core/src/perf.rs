@@ -418,3 +418,26 @@ fn measure_home_parts() {
     report("home build gesamt", time(5, || crate::home::build(&s, &settings).unwrap()));
     println!("PERF | Kacheln: {:?}", crate::home::layout(&s).iter().map(|i| i.kind.clone()).collect::<Vec<_>>());
 }
+
+/// Nach dem Indexaufbau: Lese-Leitung gegen Schreib-Leitung, gleiche Abfrage.
+#[test]
+#[ignore = "Zeitmessung, läuft nur auf Wunsch"]
+fn measure_reader_after_index() {
+    use crate::store::MessageFilter;
+    let dir = tempfile::tempdir().unwrap();
+    let e = MailEngine::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    fill(&e, 3);
+    report("vor Index: reader list AllInboxes 5000", time(5, || e.reader().list(&MessageFilter::AllInboxes, None, 5000).unwrap()));
+    report("vor Index: writer list AllInboxes 5000", time(5, || e.store().list(&MessageFilter::AllInboxes, None, 5000).unwrap()));
+    while !e.search_index_step(2000).unwrap().done {}
+    report("nach Index: reader list AllInboxes 5000", time(5, || e.reader().list(&MessageFilter::AllInboxes, None, 5000).unwrap()));
+    report("nach Index: writer list AllInboxes 5000", time(5, || e.store().list(&MessageFilter::AllInboxes, None, 5000).unwrap()));
+    report("nach Index: reader Suche xyzunbekannt Überall", time(5, || e.reader().list(&MessageFilter::Everything, Some("xyzunbekannt"), 5000).unwrap()));
+    report("nach Index: writer Suche xyzunbekannt Überall", time(5, || e.store().list(&MessageFilter::Everything, Some("xyzunbekannt"), 5000).unwrap()));
+    report("nach Index: messages Überall xyzunbekannt", time(5, || e.messages("everything".into(), Some("xyzunbekannt".into())).unwrap()));
+    report("nach Index: messages all-inboxes", time(5, || e.messages("all-inboxes".into(), None).unwrap()));
+    let r = e.reader();
+    let mut st = r.conn.prepare("EXPLAIN QUERY PLAN SELECT m.id FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.expunge=0 AND f.role NOT IN ('trash','junk') AND m.id NOT IN (SELECT message_id FROM snoozes) AND (m.subject LIKE '%x%' OR m.preview LIKE '%x%' OR m.id IN (SELECT rowid FROM mail_fts WHERE mail_fts MATCH '\"x\"*')) ORDER BY m.date DESC LIMIT 5000").unwrap();
+    let plan: Vec<String> = st.query_map([], |r| r.get::<_, String>(3)).unwrap().map(|r| r.unwrap()).collect();
+    println!("PERF | Plan: {plan:?}");
+}

@@ -48,7 +48,6 @@ private struct ListPane: View {
 private struct ReaderPane: View {
     @ObservedObject var model: MailListModel
     @EnvironmentObject var app: AppModel
-    @ObservedObject private var columnLayout = ColumnLayout.shared
     var body: some View {
         ReaderView(model: model.reader, palette: app.palette, inWindow: false, moveTargets: model.moveTargetsForSelection)
             .environment(\.colorScheme, app.isDark ? .dark : .light)
@@ -299,6 +298,7 @@ struct MailListView: View {
 
     @ObservedObject var model: MailListModel
     @EnvironmentObject var app: AppModel
+    @ObservedObject private var columnLayout = ColumnLayout.shared
     @State private var searchAccounts: [Account] = []
 
     /// Abschnitte ohne eigene Überschrift (das Datum steht wie im Leitstand nur rechts in der Zeile).

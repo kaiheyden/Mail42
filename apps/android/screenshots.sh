@@ -53,6 +53,20 @@ shot liste-dunkel --es view list --es theme dark
 shot auswahl --es view selection --es theme light
 shot reiter --es view reiter --es theme light
 shot offline --es view offline --es theme light
+shot striche-kraeftig --es view striche --es theme light
+shot striche-kraeftig-dunkel --es view striche --es theme dark
+# Meldung neuer Mails mit „Löschen“ und „Antworten“: Erlaubnis geben, Meldung auslösen, Leiste aufziehen.
+timeout 30 adb shell am force-stop de.klug.mail42
+timeout 60 adb shell pm clear de.klug.mail42 >/dev/null
+sleep 3
+timeout 30 adb shell pm grant de.klug.mail42 android.permission.POST_NOTIFICATIONS
+timeout 60 adb shell am start -W -n de.klug.mail42/.MainActivity --ez demo true --es view meldung --es theme light >/dev/null
+sleep 9
+timeout 15 adb shell cmd statusbar expand-notifications
+sleep 3
+timeout 60 adb exec-out screencap -p > "screenshots/meldung.png"
+echo "M42SHOT-BEGIN meldung"; base64 -w 0 "screenshots/meldung.png"; echo; echo "M42SHOT-END meldung"
+timeout 15 adb shell cmd statusbar collapse
 shot office --es view office --es theme light
 WAIT=12 shot office-spaet --es view office --es theme dark
 shot konto-bearbeiten --es view konto-bearbeiten --es theme light

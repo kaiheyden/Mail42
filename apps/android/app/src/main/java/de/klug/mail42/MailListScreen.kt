@@ -358,7 +358,7 @@ private fun ListBody(model: AppModel, accountSheet: Boolean, setAccountSheet: (B
                                         fadeOutSpec = androidx.compose.animation.core.tween(220),
                                     )) {
                                         // Wie im Leitstand: feine Haarlinie mit Rand links und rechts.
-                                        if (divider && !firstOfWeek) Box(Modifier.fillMaxWidth().background(p.list).padding(horizontal = 16.dp).height(1.dp).background(p.separator))
+                                        if (divider && !firstOfWeek) Box(Modifier.fillMaxWidth().background(p.list).padding(horizontal = 16.dp).height(rowLineHeight(model)).background(rowLineColor(model, p)))
                                         SwipeRow(model, row, lead)
                                     }
                                 }
@@ -2269,4 +2269,14 @@ private fun ColumnRowView(model: AppModel, row: MessageRow) {
             if (i < cols.lastIndex) Spacer(Modifier.width(COLUMN_GAP))
         }
     }
+}
+
+/** Dicke der Trennlinie zwischen Mails nach Einstellung „Trennstriche“ (fein / mittel / kräftig). */
+internal fun rowLineHeight(model: AppModel) = when (model.rowLines) { 2 -> 1.5.dp; else -> 1.dp }
+
+/** Farbe der Trennlinie: fein = Standard, mittel = Schrift 3 mit 32 %, kräftig = 55 %. */
+internal fun rowLineColor(model: AppModel, p: Palette) = when (model.rowLines) {
+    1 -> p.text3.copy(alpha = 0.32f)
+    2 -> p.text3.copy(alpha = 0.55f)
+    else -> p.separator
 }

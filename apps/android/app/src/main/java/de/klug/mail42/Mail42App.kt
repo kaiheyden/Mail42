@@ -172,32 +172,41 @@ class BriefingWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 }
 
-/** Meldet neue Mails; eine einzelne öffnet sich beim Antippen direkt. */
+/**
+ * Meldet neue Mails: jede Mail als eigene Meldung mit „Löschen“ und „Antworten“ (Kai 16.12.2026),
+ * bei mehreren zusätzlich eine Sammelmeldung, unter der Android sie bündelt. Antippen öffnet die Mail.
+ */
 internal fun notifyNew(ctx: Context, mails: List<de.klug.mail42.core.MessageRow>) {
     if (Build.VERSION.SDK_INT >= 33 &&
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
     ) return
-    val open = PendingIntent.getActivity(
-        ctx, 0,
-        Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra("view", "list"),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
-    val first = mails.first()
-    val title = if (mails.size == 1) first.sender else "${mails.size} neue Mails"
-    val text = if (mails.size == 1) first.subject else mails.joinToString(", ") { it.sender }
-    val style = if (mails.size == 1) NotificationCompat.BigTextStyle().bigText(listOf(first.subject, first.preview).filter { it.isNotBlank() }.joinToString("\n"))
-    else NotificationCompat.InboxStyle().also { st -> mails.take(6).forEach { m -> st.addLine("${m.sender}: ${m.subject}") } }
-    val notification = NotificationCompat.Builder(ctx, Mail42App.CHANNEL)
-        .setSmallIcon(R.drawable.ic_launcher_monochrome)
-        .setContentTitle(title)
-        .setContentText(text)
-        .setStyle(style)
-        .setContentIntent(open)
-        .setAutoCancel(true)
-        .build()
+    val manager = NotificationManagerCompat.from(ctx)
+    val shown = mails.take(MailActions.MAX_SINGLE)
     try {
-        NotificationManagerCompat.from(ctx).notify(42, notification)
+        for (m in shown) manager.notify(MailActions.notificationId(m.id), MailActions.single(ctx, m, grouped = mails.size > 1))
+        if (mails.size > 1) {
+            val open = PendingIntent.getActivity(
+                ctx, 0,
+                Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    .putExtra("widget", "inbox"),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val style = NotificationCompat.InboxStyle().also { st -> mails.take(6).forEach { m -> st.addLine("${m.sender}: ${m.subject}") } }
+            val summary = NotificationCompat.Builder(ctx, Mail42App.CHANNEL)
+                .setSmallIcon(R.drawable.ic_launcher_monochrome)
+                .setContentTitle("${mails.size} neue Mails")
+                .setContentText(mails.joinToString(", ") { it.sender })
+                .setStyle(style)
+                .setContentIntent(open)
+                .setGroup(MailActions.GROUP)
+                .setGroupSummary(true)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)
+                .setAutoCancel(true)
+                .build()
+            manager.notify(42, summary)
+        } else {
+            manager.cancel(42)
+        }
     } catch (e: SecurityException) {
         Core.log("Benachrichtigung: ${e.message}")
     }

@@ -331,6 +331,7 @@ fun SettingsScreen(model: AppModel) {
                     listOf(Density.COMFORTABLE to "Luftig", Density.MEDIUM to "Mittel", Density.COMPACT to "Kompakt"),
                     s.density,
                 ) { model.saveSettings(s.copy(density = it)) }
+                Choice("Trennstriche zwischen den Mails", listOf(0 to "Fein", 1 to "Mittel", 2 to "Kräftig"), model.rowLines) { model.changeRowLines(it) }
                 Choice("Vorschau", listOf(1 to "1 Zeile", 2 to "2 Zeilen"), model.previewLines) { model.changePreviewLines(it) }
                 SwitchRow("Nach Wochen gruppieren", "", model.weekGroups) { model.changeWeekGroups(it) }
                 SwitchRow("Startseite immer dunkel", "Wie im Leitstand", s.homeDark) { model.saveSettings(s.copy(homeDark = it)) }

@@ -372,6 +372,7 @@ class AppModel : ViewModel() {
                 sideChoice = runCatching { e.uiState("tablet_sidebar") }.getOrDefault("").takeIf { it.isNotEmpty() }
                 runCatching { e.uiState("tablet_list_width") }.getOrDefault("").toFloatOrNull()?.let { listWidth = it }
                 readerBelow = runCatching { e.uiState("reader_below") }.getOrDefault("") == "1"
+                rowLines = runCatching { e.uiState("row_lines") }.getOrDefault("").toIntOrNull()?.coerceIn(0, 2) ?: 0
                 runCatching { e.uiState("list_height") }.getOrDefault("").toFloatOrNull()?.let { listHeight = it }
                 runCatching { e.uiState("list_columns") }.getOrDefault("").takeIf { it.isNotEmpty() }?.let { v ->
                     listColumns = v.split(',').filter { it.isNotBlank() && it != "-" && COLUMN_CHOICES.any { c -> c.first == it } }
@@ -466,6 +467,8 @@ class AppModel : ViewModel() {
                 officeDemo = Core.call { it.officeHtmlBytes("Wartungsplan.csv", csv.toByteArray(), false) }.getOrNull()
             }
             "offline" -> { stack.add(Screen.Mail); offlineLine = "Klug: Server nicht erreichbar seit 10:05" }
+            "striche" -> { stack.add(Screen.Mail); rowLines = 2 }
+            "meldung" -> { stack.add(Screen.Mail); notifyNew(Mail42App.app, rows.take(2)) }
             "antwort" -> {
                 // Bildschirmfoto: Antwort mit ganzem Verlauf darunter (Kai 14.12.2026).
                 stack.add(Screen.Mail)
@@ -684,6 +687,13 @@ class AppModel : ViewModel() {
     /** Bildschirmfoto „office“: fertige HTML-Seite für die Office-Ansicht. */
     var officeDemo by mutableStateOf<String?>(null)
 
+    /** Trennstriche zwischen den Mails: 0 fein, 1 mittel, 2 kräftig (UiState „row_lines“, alle Plattformen). */
+    var rowLines by mutableStateOf(0)
+        private set
+    fun changeRowLines(level: Int) {
+        rowLines = level.coerceIn(0, 2)
+        viewModelScope.launch { Core.quiet("Trennstriche") { it.setUiState("row_lines", rowLines.toString()) } }
+    }
     /** Lesebereich unter der Liste statt daneben (UiState „reader_below“, wie am Mac). Nur auf dem Tablet. */
     var readerBelow by mutableStateOf(false)
         private set

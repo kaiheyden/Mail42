@@ -69,6 +69,7 @@
                 android:value="Hält die IMAP-IDLE-Verbindung zum eigenen Mailserver, damit neue Mails sofort ankommen (kein Push-Dienst eines Anbieters)." />
         </service>
         <receiver android:name=".ReminderReceiver" android:exported="false" />
+        <receiver android:name=".MailActionReceiver" android:exported="false" />
         <receiver android:name=".MailWidget" android:exported="false" android:label="Mail42 Eingang">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

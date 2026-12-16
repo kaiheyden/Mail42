@@ -78,8 +78,11 @@ stage="$(mktemp -d)"
 cp -R "$app" "$stage/"
 ln -s /Applications "$stage/Programme"
 # hdiutil meldet auf den GitHub-Rechnern ab und zu „Resource busy“: dann kurz warten und noch einmal.
+# Die Größe selbst vorgeben: hdiutil schätzt sie bei großen Apps manchmal zu knapp, dann bricht es mit
+# „No space left on device“ ab (16.12.2026, zweimal).
+size_mb=$(( $(du -sm "$stage" | cut -f1) * 2 + 60 ))
 for try in 1 2 3 4 5; do
-  if hdiutil create -volname "Mail42" -srcfolder "$stage" -ov -format UDZO "$dist/Mail42.dmg"; then break; fi
+  if hdiutil create -volname "Mail42" -srcfolder "$stage" -size "${size_mb}m" -fs HFS+ -ov -format UDZO "$dist/Mail42.dmg"; then break; fi
   if [ "$try" = 5 ]; then exit 1; fi
   echo "hdiutil: neuer Versuch in $((try * 5)) s"
   sleep $((try * 5))

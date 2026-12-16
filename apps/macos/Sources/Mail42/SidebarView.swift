@@ -904,13 +904,15 @@ struct HeaderAgenda: View {
                 Button { open.toggle() } label: {
                     // Kai, 16.12.2026: auf dem Schwarz kaum zu sehen. Jetzt orange (Orange = Aufmerksamkeit)
                     // mit kleinem Kalendersymbol und leicht orangem Grund.
-                    HStack(spacing: 6) {
-                        Image(systemName: "calendar").font(.system(size: 11, weight: .semibold))
-                        Text(next).font(Fonts.ui(12, .medium)).lineLimit(1)
+                    // Kai, 16.12.2026: Feld etwas größer; passt der Text nicht hinein, läuft er langsam durch
+                    // (hält an, solange die Maus darauf steht; im Seriös-Modus steht er still).
+                    HStack(spacing: 7) {
+                        Image(systemName: "calendar").font(.system(size: 12, weight: .semibold))
+                        MarqueeText(text: next, size: 13, maxWidth: 340,
+                                    running: !hover && !open && AppModel.shared.playful)
                     }
                         .foregroundColor(Color(hex: "#FF9A3C"))
-                        .padding(.horizontal, 12).frame(height: 26)
-                        .frame(maxWidth: 280)
+                        .padding(.horizontal, 14).frame(height: 30)
                         .fixedSize(horizontal: true, vertical: false)
                         .background(Capsule().fill(Color(hex: "#FF8A1F").opacity(hover || open ? 0.26 : 0.16)))
                         .overlay(Capsule().stroke(Color(hex: "#FF8A1F").opacity(0.35), lineWidth: 1))
@@ -1047,5 +1049,40 @@ struct SidebarWeekRow: View {
         .buttonStyle(.plain)
         .onHover { hover = $0 }
         .help(ev.location.isEmpty ? "\(ev.title)\n\(ev.timeLabel)" : "\(ev.title)\n\(ev.timeLabel) · \(ev.location)")
+    }
+}
+
+
+/// Eine Zeile, die nur dann langsam durchläuft, wenn sie nicht in `maxWidth` passt.
+struct MarqueeText: View {
+    let text: String
+    let size: CGFloat
+    let maxWidth: CGFloat
+    let running: Bool
+
+    private var textWidth: CGFloat {
+        let font = NSFont(name: "Inter-Medium", size: size) ?? NSFont.systemFont(ofSize: size, weight: .medium)
+        return ceil((text as NSString).size(withAttributes: [.font: font]).width) + 2
+    }
+
+    var body: some View {
+        let label = Text(text).font(Fonts.ui(size, .medium)).lineLimit(1).fixedSize()
+        let width = textWidth
+        if width <= maxWidth {
+            label
+        } else if !running {
+            Text(text).font(Fonts.ui(size, .medium)).lineLimit(1).truncationMode(.tail)
+                .frame(width: maxWidth, alignment: .leading)
+        } else {
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: false)) { ctx in
+                let gap: CGFloat = 48
+                let cycle = Double(width + gap)
+                let x = (ctx.date.timeIntervalSinceReferenceDate * 28).truncatingRemainder(dividingBy: cycle)
+                HStack(spacing: gap) { label; label }
+                    .offset(x: -CGFloat(x))
+                    .frame(width: maxWidth, alignment: .leading)
+                    .clipped()
+            }
+        }
     }
 }

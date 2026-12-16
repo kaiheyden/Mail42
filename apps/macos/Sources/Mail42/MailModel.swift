@@ -126,9 +126,10 @@ final class MailListModel: ObservableObject {
     private var logoFiles: [String: NSImage] = [:]
     private var logoBusy = false
     /// Die angezeigten Mails in der Reihenfolge der Liste.
-    private(set) var items: [MailRow] = []
-    /// Reihenfolge der sichtbaren Mails (für das weiche Nachrücken der Liste).
-    var itemIds: [Int64] { items.map(\.id) }
+    private(set) var items: [MailRow] = [] { didSet { itemIds = items.map(\.id) } }
+    /// Reihenfolge der sichtbaren Mails (für das weiche Nachrücken der Liste). Einmal je Änderung
+    /// gerechnet, nicht bei jedem Aufbau der Liste.
+    private(set) var itemIds: [Int64] = []
     /// Weiches Aufrücken der Liste, wenn Mails verschwinden (Löschen, Archivieren, Verschieben).
     static let closeUp = Animation.spring(response: 0.42, dampingFraction: 0.92)
     private var search: String?

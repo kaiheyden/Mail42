@@ -114,11 +114,18 @@ enum Fonts {
 
     static func ui(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         let name = family.isEmpty || family.hasPrefix("Inter") ? "Inter" : family
-        if NSFont(name: name, size: size) != nil || NSFontManager.shared.availableMembers(ofFontFamily: name) != nil {
-            return .custom(name, size: size).weight(weight)
+        // Ob es die Schrift gibt, nur einmal je Familie nachsehen (Kai, 16.12.2026: Ruckeln beim Scrollen).
+        // Vorher fragte jede Zeile bei jedem Aufbau mehrmals das System nach der Schrift.
+        let has: Bool
+        if let known = fontKnown[name] {
+            has = known
+        } else {
+            has = NSFont(name: name, size: 13) != nil || NSFontManager.shared.availableMembers(ofFontFamily: name) != nil
+            fontKnown[name] = has
         }
-        return .system(size: size, weight: weight)
+        return has ? .custom(name, size: size).weight(weight) : .system(size: size, weight: weight)
     }
+    private static var fontKnown: [String: Bool] = [:]
 
     static func wordmark(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         NSFontManager.shared.availableMembers(ofFontFamily: "Jost") != nil

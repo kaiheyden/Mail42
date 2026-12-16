@@ -48,6 +48,7 @@ private struct ListPane: View {
 private struct ReaderPane: View {
     @ObservedObject var model: MailListModel
     @EnvironmentObject var app: AppModel
+    @ObservedObject private var columnLayout = ColumnLayout.shared
     var body: some View {
         ReaderView(model: model.reader, palette: app.palette, inWindow: false, moveTargets: model.moveTargetsForSelection)
             .environment(\.colorScheme, app.isDark ? .dark : .light)
@@ -328,6 +329,7 @@ struct MailListView: View {
             }
             if app.readerBelow { columnHeader(p) }
             ZStack(alignment: .top) {
+                let look = RowLook(app: app, layout: columnLayout)
                 ScrollViewReader { proxy in
                     ScrollView(.vertical) {
                         LazyVStack(alignment: .leading, spacing: 1, pinnedViews: []) {
@@ -356,7 +358,8 @@ struct MailListView: View {
                                                     expandedRow: model.expandedRows.contains(row.id), logo: model.logos[row.row.id],
                                                     aiLine: app.aiList ? model.aiLines[row.row.id] : nil, aiReason: model.aiReasons[row.row.id],
                                                     previewLines: model.previewLines, testHover: model.testHover == row.id,
-                                                    columns: app.readerBelow)
+                                                    columns: app.readerBelow, look: look)
+                                            .equatable()
                                             .modifier(RowDust(active: model.dissolving.contains(row.id), seed: row.id, color: p.textSecondary))
                                             .id(row.id)
                                             .transition(.asymmetric(insertion: .opacity, removal: model.sucking.isEmpty
@@ -822,7 +825,7 @@ struct SelectDot: View {
 }
 
 /// Eine Mail in der Liste. Beim Überfahren blendet ein zartes Blau weich ein, die Auswahl ist ebenfalls blau.
-struct MailRowView: View {
+struct MailRowView: View, Equatable {
     let row: MailRow
     /// Bewusst nicht beobachtet (Kai, 14.12.2026: Ruckeln beim Scrollen): sonst baute jede kleine Änderung
     /// im Modell alle sichtbaren Zeilen neu auf. Was die Zeile zeigt, kommt als fester Wert herein.
@@ -838,21 +841,33 @@ struct MailRowView: View {
     var testHover = false
     /// Kai, 15.12.2026 (wie Outlook): bei Lesebereich unten Absender, Betreff und Datum nebeneinander in einer Zeile.
     var columns = false
-    @ObservedObject private var layout = ColumnLayout.shared
-    @EnvironmentObject var app: AppModel
+    /// Kai, 16.12.2026 (Ruckeln beim Scrollen, Outlook ist flüssig): Die Zeile beobachtet weder AppModel noch
+    /// die Spaltenbreiten. Alles, was sie zeigt, kommt als Wert herein (`look`), und sie ist `Equatable`.
+    /// So baut SwiftUI beim Scrollen und bei jeder Statusmeldung („Deep Thought holt Mails ab …“) nicht
+    /// mehr alle sichtbaren Zeilen neu auf, sondern nur die, die sich wirklich geändert haben.
+    let look: RowLook
     @State private var hover = false
+    private var layout: RowLook { look }
+    private var app: RowLook { look }
+
+    static func == (a: MailRowView, b: MailRowView) -> Bool {
+        a.row == b.row && a.model === b.model && a.palette.dark == b.palette.dark && a.palette.raw == b.palette.raw
+            && a.selected == b.selected && a.multi == b.multi && a.expandedRow == b.expandedRow
+            && a.logo === b.logo && a.aiLine == b.aiLine && a.aiReason == b.aiReason
+            && a.previewLines == b.previewLines && a.testHover == b.testHover && a.columns == b.columns && a.look == b.look
+    }
 
     var body: some View {
         let p = palette
         let r = row.row
         let showCheck = hover || multi
-        let metrics = app.lightTheme.metrics
-        let typo = app.lightTheme.typography
+        let metrics = look.metrics
+        let typo = look.typo
         // Kompakte Liste: zwei Zeilen je Mail, oben Absender und Uhrzeit, darunter „Betreff · Vorschau“.
         // Der kleine Pfeil klappt eine Mail auf.
-        let compact = app.settings.density == .compact
+        let compact = look.density == .compact
         // Mittel: wie luftig, aber dichter und mit höchstens einer Zeile Vorschau.
-        let medium = app.settings.density == .medium
+        let medium = look.density == .medium
         let expanded = compact && expandedRow
         HStack(alignment: .top, spacing: 0) {
             // Volle Breite für die Mail (Kai, 04.12.2026, wie Android): Die Spalte mit dem Handtuch fährt
@@ -1116,7 +1131,7 @@ struct MailRowView: View {
             Button("Regel erstellen …") {
                 let id = rows[0].id
                 Task {
-                    if let r = await AppCore.quiet("Regel aus Mail", { try $0.mailRuleFromMessage(messageId: id) }) { app.sheet = .rule(r) }
+                    if let r = await AppCore.quiet("Regel aus Mail", { try $0.mailRuleFromMessage(messageId: id) }) { AppModel.shared.sheet = .rule(r) }
                 }
             }
             Divider()
@@ -1739,4 +1754,29 @@ private struct ColumnDivider: View {
                 })
             .help("Ziehen ändert die Breite")
     }
+}
+
+
+/// Was eine Mailzeile vom Rest der App braucht, als fester Wert (Kai, 16.12.2026: flüssiges Scrollen).
+/// Heißt bewusst wie die alten Quellen (`app.…`, `layout.…`), damit der Zeilencode gleich bleibt.
+struct RowLook: Equatable {
+    let density: Density
+    let metrics: ThemeMetrics
+    let typo: ThemeTypography
+    let aiList: Bool
+    let visible: [String]
+    let columns: [String]
+    let widths: [String: CGFloat]
+
+    @MainActor init(app: AppModel, layout: ColumnLayout) {
+        density = app.settings.density
+        metrics = app.lightTheme.metrics
+        typo = app.lightTheme.typography
+        aiList = app.aiList
+        columns = layout.columns
+        visible = layout.visible
+        widths = Dictionary(uniqueKeysWithValues: layout.visible.map { ($0, layout.width($0)) })
+    }
+
+    func width(_ id: String) -> CGFloat { widths[id] ?? 100 }
 }

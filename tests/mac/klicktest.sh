@@ -152,13 +152,23 @@ if [ "${M42_DIAG:-0}" = 1 ] && [ "$ax" = 1 ]; then
     for _ in $(seq 1 "$rounds"); do "$@"; kill -0 $pid 2>/dev/null || break; done
     sleep 5
     local b; b=$(rss)
-    echo "DIAG $name: $a → $b MB (+$((b - a)) MB in $rounds Runden)"
+    local w; w=$(osa 'tell application "System Events" to count windows of (first process whose unix id is '"$pid"')')
+    echo "DIAG $name: $a → $b MB (+$((b - a)) MB in $rounds Runden), offene Fenster: $w"
     lines+=("- ℹ️ Speicher bei „${name}“: $a → $b MB (+$((b - a)) MB in $rounds Runden)")
   }
   p_idle() { sleep 3; }
   p_compose() { keys 'keystroke "n" using command down' 1.5; close_compose; }
   p_switch() { keys 'keystroke "1" using command down' 1; keys 'keystroke "2" using command down' 1; }
   p_search() { keys 'keystroke "k" using command down' 0.5; keys 'keystroke "Angebot"' 1; keys 'key code 53' 0.5; keys 'key code 53' 0.5; }
+  p_reply() { keys 'keystroke "2" using command down' 1; keys 'key code 125' 0.8; keys 'keystroke "r" using command down' 1.5; keys 'keystroke "Hallo"' 0.8; close_compose; keys 'key code 53' 0.5; }
+  p_round() { # genau eine Runde des Dauertests
+    for k in 'keystroke "2" using command down' 'key code 125' 'key code 125' 'key code 126' \
+             'keystroke "r" using command down' 'keystroke "Hallo"' CLOSE 'key code 53' \
+             'keystroke "k" using command down' 'keystroke "Angebot"' 'key code 53' 'keystroke "1" using command down' \
+             'keystroke "n" using command down' CLOSE; do
+      if [ "$k" = CLOSE ]; then close_compose; else keys "$k" 0.8; fi
+    done
+  }
   p_read() { keys 'key code 125' 0.8; keys 'key code 125' 0.8; keys 'key code 126' 0.8; keys 'key code 126' 0.8; }
   keys 'keystroke "2" using command down' 2
   echo "--- Objekte am Anfang:"; objects
@@ -168,6 +178,8 @@ if [ "${M42_DIAG:-0}" = 1 ] && [ "$ax" = 1 ]; then
   phase "Suchen" 40 p_search
   keys 'keystroke "2" using command down' 2
   phase "Mails nacheinander lesen" 60 p_read
+  phase "Antworten, tippen, schließen" 40 p_reply
+  phase "Runde wie im Dauertest" 30 p_round
   echo "--- Objekte am Ende:"; objects
   vmmap --summary "$pid" 2>/dev/null | sed -n '/REGION TYPE/,/TOTAL/p' | sort -k3 -h | tail -25
   kill $pid 2>/dev/null; wait $pid 2>/dev/null
@@ -201,6 +213,7 @@ while [ "$(date +%s)" -lt "$end" ]; do
   echo "$(( (minutes * 60 - (end - $(date +%s))) / 60 )),$rss" >> "$out/speicher.csv"
 done
 end_rss=$(( $(ps -o rss= -p $pid 2>/dev/null || echo 0) / 1024 ))
+[ "$ax" = 1 ] && echo "Offene Fenster am Ende des Dauertests: $(osa 'tell application "System Events" to get name of every window of (first process whose unix id is '"$pid"')')"
 kill $pid 2>/dev/null; wait $pid 2>/dev/null
 if [ -n "$died" ] || [ "$(crashes)" != "$before" ]; then
   bad "Dauertest $minutes Minuten" "App beendet/abgestürzt $died"; crash_text; tail -30 "$out/dauer.log"

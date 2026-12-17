@@ -206,8 +206,9 @@ final class ComposeModel: ObservableObject {
             }
         }
         guard !urls.isEmpty else { return }
-        let shown = attachments.prefix(index).filter { !$0.path.isEmpty || $0.originalIndex >= 0 }.count
-        QuickLook.shared.show(urls, at: min(shown, urls.count - 1))
+        let shown = min(attachments.prefix(index).filter { !$0.path.isEmpty || $0.originalIndex >= 0 }.count, urls.count - 1)
+        let url = urls[shown]
+        await Preview.toggle(path: url.path, name: attachments[index].name)
     }
 
     func add(_ url: URL) {
@@ -456,7 +457,12 @@ struct ComposeView: View {
                                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(model.lookIndex == i ? p.link : Color.clear, lineWidth: 1.5))
                                 .contentShape(Rectangle())
                                 // Kai, 16.12.2026: Anhang ansehen wie im Finder. Klick zeigt ihn, Leertaste wieder.
-                                .onTapGesture { model.lookIndex = i; Task { await model.quickLook(i) } }
+                                .onTapGesture {
+                                    model.lookIndex = i
+                                    // Weg aus dem Textfeld, sonst schreibt die Leertaste danach ein Leerzeichen.
+                                    model.window?.makeFirstResponder(nil)
+                                    Task { await model.quickLook(i) }
+                                }
                                 .help("Ansehen (Leertaste)")
                             }
                         }
@@ -544,8 +550,9 @@ struct ComposeView: View {
                         return model.backspaceInRecipients() ? nil : event
                     }
                     // Leertaste bei gewähltem Anhang: Quick Look wie im Finder (nicht, solange im Text geschrieben wird).
-                    if event.keyCode == 49, let i = model.lookIndex, i < model.attachments.count,
-                       !(model.window?.firstResponder is NSText) {
+                    if event.keyCode == 49, !model.attachments.isEmpty, !(model.window?.firstResponder is NSText) {
+                        let i = min(model.lookIndex ?? 0, model.attachments.count - 1)
+                        model.lookIndex = i
                         Task { await model.quickLook(i) }
                         return nil
                     }

@@ -574,3 +574,56 @@ final class QuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegat
         return true
     }
 }
+
+
+/// Vorschau einer Datei wie mit der Leertaste im Finder (Kai, 17.12.2026: „mit Space hat es nicht geklappt“).
+/// PDFs und Office-Dateien im eigenen Mail42-Fenster, alles andere mit Quick Look. Die Leertaste öffnet
+/// die Vorschau und schließt sie wieder.
+@MainActor
+enum Preview {
+    private static weak var window: NSWindow?
+    private static var path = ""
+
+    /// Ist gerade eine Vorschau vorne? Dann schließt die Leertaste sie.
+    static func closeIfFront() -> Bool {
+        if let w = window, w.isVisible, NSApp.keyWindow === w {
+            w.performClose(nil)
+            window = nil
+            path = ""
+            return true
+        }
+        if let panel = QLPreviewPanel.sharedPreviewPanelExists() ? QLPreviewPanel.shared() : nil, panel.isVisible {
+            panel.orderOut(nil)
+            path = ""
+            return true
+        }
+        return false
+    }
+
+    static func toggle(path p: String, name: String, mime: String = "") async {
+        if p == path, let w = window, w.isVisible {
+            w.performClose(nil)
+            window = nil
+            path = ""
+            return
+        }
+        path = p
+        let lower = name.lowercased()
+        let pdf = mime.lowercased() == "application/pdf" || lower.hasSuffix(".pdf")
+        if pdf, PdfWindow.show(path: p, title: name) {
+            window = NSApp.windows.last { $0.title == name && $0.isVisible }
+            return
+        }
+        if !pdf && !AppCore.engine.officeKind(name: name, mime: mime).isEmpty,
+           let data = try? Data(contentsOf: URL(fileURLWithPath: p)) {
+            let dark = AppModel.shared.isDark
+            if let html = try? await AppCore.run({ try $0.officeHtmlBytes(name: name, data: data, dark: dark) }) {
+                OfficeWindow.show(html: html, path: p, title: name)
+                window = NSApp.windows.last { $0.title == name && $0.isVisible }
+                return
+            }
+        }
+        window = nil
+        QuickLook.shared.show([URL(fileURLWithPath: p)], at: 0)
+    }
+}

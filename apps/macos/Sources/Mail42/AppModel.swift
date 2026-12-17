@@ -1822,8 +1822,16 @@ final class AppModel: ObservableObject {
             if [36, 76, 49, 53].contains(event.keyCode) { endIntro() }
             return true
         }
+        // Leertaste in einer offenen Vorschau (PDF, Office, Quick Look): schließen, wie im Finder.
+        if event.keyCode == 49, !(NSApp.keyWindow?.firstResponder is NSText), Preview.closeIfFront() { return true }
         guard let window = NSApp.keyWindow, window.identifier?.rawValue == "main", sheet == nil else { return false }
         if window.firstResponder is NSText || window.firstResponder is NSTextView { return false }
+        // Leertaste in der Mailliste: Anhang der offenen Mail ansehen (Kai, 17.12.2026).
+        if event.keyCode == 49, page == .mail, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+           mail.reader.detail?.attachments.isEmpty == false {
+            Task { _ = await mail.reader.previewAttachment() }
+            return true
+        }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let cmd = flags.contains(.command)
         let shift = flags.contains(.shift)

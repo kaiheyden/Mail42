@@ -1524,8 +1524,29 @@ final class ReaderModel: ObservableObject {
 
     func openAttachment(_ index: Int) async {
         guard let d = detail, index >= 0, index < d.attachments.count else { return }
+        lookIndex = index
         let a = d.attachments[index]
         await Self.openAttachment(messageId: d.id, index: index, name: a.name, mimeType: a.mimeType)
+    }
+
+    /// Der zuletzt geöffnete Anhang dieser Mail; die Leertaste zeigt ihn (sonst den ersten) als Vorschau.
+    var lookIndex: Int?
+
+    /// Leertaste im Hauptfenster: Anhang der offenen Mail ansehen oder die Vorschau wieder schließen.
+    func previewAttachment() async -> Bool {
+        guard let d = detail, !d.attachments.isEmpty else { return false }
+        let i = min(lookIndex ?? 0, d.attachments.count - 1)
+        let a = d.attachments[i]
+        let name = Self.safeName(a.name)
+        if Self.risky.contains((name as NSString).pathExtension.lowercased()) { return false }
+        let id = d.id
+        guard let data = await AppCore.quiet("Anhang ansehen", { try $0.attachment(messageId: id, index: UInt32(i)) }) else { return true }
+        let dir = (AppCore.dataDir as NSString).appendingPathComponent("Anhaenge/\(id)")
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let path = (dir as NSString).appendingPathComponent(name)
+        try? data.data.write(to: URL(fileURLWithPath: path))
+        await Preview.toggle(path: path, name: name, mime: a.mimeType)
+        return true
     }
 
     func saveAttachment(_ index: Int, confirmed: Bool = false) async {

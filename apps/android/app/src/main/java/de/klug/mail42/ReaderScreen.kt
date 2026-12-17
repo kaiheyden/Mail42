@@ -906,7 +906,7 @@ private fun MailBody(html: String, modifier: Modifier, openAll: Boolean = false)
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
-            SlimWebView(ctx).apply {
+            MailWebPool.take(ctx).apply {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 // Erst zeigen, wenn die Seite fertig gezeichnet ist: kein weißes Aufblitzen.
                 alpha = 0f
@@ -951,6 +951,8 @@ private fun MailBody(html: String, modifier: Modifier, openAll: Boolean = false)
                 web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
             }
         },
+        // Tempo: das Fenster nicht wegwerfen, sondern für die nächste Mail zurücklegen.
+        onRelease = { web -> MailWebPool.give(web) },
     )
 }
 

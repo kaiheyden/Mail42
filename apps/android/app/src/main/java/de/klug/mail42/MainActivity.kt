@@ -67,6 +67,8 @@ class MainActivity : ComponentActivity() {
             setContent { StartFailed(e.message ?: e.toString()) }
             return
         }
+        // Tempo: ein Anzeigefenster für Mails schon vorbereiten, sobald die App kurz nichts zu tun hat.
+        MailWebPool.warmLater(this)
         model.start(
             LaunchOptions(
                 demo = intent.getBooleanExtra("demo", false),

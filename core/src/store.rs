@@ -320,19 +320,21 @@ impl Store {
         Self::init(Connection::open_in_memory()?)
     }
 
+    /// mmap_size: SQLite liest die Datei direkt aus dem Speicher. Ohne das wurde die Lese-Verbindung nach dem
+    /// Aufbau des Suchindex etwa dreimal langsamer (perf::measure_reader_after_index, 16.12.2026).
     /// Eine zweite Verbindung zur selben Datei, nur zum Lesen (Liste, Mail, Seitenleiste). Mit WAL lesen
     /// Leser, während der Abgleich schreibt; so wartet die Liste nie auf den Abgleich (Kai, 14.12.2026).
     pub fn open_reader(path: &Path) -> Result<Store> {
         let conn = Connection::open(path)?;
         conn.execute_batch(
-            "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA cache_size=-16000; PRAGMA temp_store=MEMORY;",
+            "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA cache_size=-16000; PRAGMA temp_store=MEMORY; PRAGMA mmap_size=268435456;",
         )?;
         Ok(Store { conn })
     }
 
     fn init(conn: Connection) -> Result<Store> {
         conn.execute_batch(
-            "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000; PRAGMA cache_size=-16000; PRAGMA temp_store=MEMORY;",
+            "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000; PRAGMA cache_size=-16000; PRAGMA temp_store=MEMORY; PRAGMA mmap_size=268435456;",
         )?;
         conn.execute_batch(SCHEMA)?;
         Self::migrate(&conn)?;
@@ -1482,6 +1484,35 @@ impl Store {
         let mut st = self.conn.prepare_cached(&sql)?;
         let rows = st
             .query_map(rusqlite::params_from_iter(args), msg_from_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    /// Für die Zahlen an den Reitern (Tempo, Kai 17.12.2026): je Mail nur (Newsletter?, angeheftet?, Ordnerrolle
+    /// Posteingang?) der neuesten `limit` Mails, ohne die ganzen Zeilen zu laden.
+    pub fn list_flags(
+        &self,
+        filter: &MessageFilter,
+        search: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<(bool, bool, bool)>> {
+        let Some((mut sql, args)) =
+            Self::filter_sql("m.is_newsletter, m.flagged, m.keywords, f.role", filter, search)
+        else {
+            return Ok(vec![]);
+        };
+        sql.push_str(&format!(" ORDER BY m.date DESC LIMIT {limit}"));
+        let mut st = self.conn.prepare_cached(&sql)?;
+        let rows = st
+            .query_map(rusqlite::params_from_iter(args), |r| {
+                let keywords: String = r.get(2)?;
+                let role: String = r.get(3)?;
+                Ok((
+                    r.get::<_, bool>(0)?,
+                    r.get::<_, bool>(1)? || crate::team::is_pinned(&keywords),
+                    FolderRole::parse(&role) == FolderRole::Inbox,
+                ))
+            })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows)
     }

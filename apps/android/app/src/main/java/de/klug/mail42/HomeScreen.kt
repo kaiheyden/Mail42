@@ -153,6 +153,8 @@ fun BrandBar(model: AppModel, actions: @Composable () -> Unit = {}) {
 /** Startseite: der Tag auf einen Blick, Kacheln wie im Leitstand, ruhig und aufgeräumt. */
 @Composable
 fun HomeScreen(model: AppModel) {
+    // Tempo: nach Aktionen in der Liste baut sich die Startseite erst hier neu auf, wenn man sie sieht.
+    androidx.compose.runtime.LaunchedEffect(Unit) { model.homeShown() }
     val p = P
     val home = model.home
     Column(Modifier.fillMaxSize().background(p.background)) {

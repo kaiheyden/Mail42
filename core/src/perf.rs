@@ -418,3 +418,50 @@ fn measure_home_parts() {
     report("home build gesamt", time(5, || crate::home::build(&s, &settings).unwrap()));
     println!("PERF | Kacheln: {:?}", crate::home::layout(&s).iter().map(|i| i.kind.clone()).collect::<Vec<_>>());
 }
+
+/// Nach dem Indexaufbau: Lese-Leitung gegen Schreib-Leitung, gleiche Abfrage.
+#[test]
+#[ignore = "Zeitmessung, läuft nur auf Wunsch"]
+fn measure_reader_after_index() {
+    use crate::store::MessageFilter;
+    let dir = tempfile::tempdir().unwrap();
+    let e = MailEngine::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    fill(&e, 3);
+    report("vor Index: reader list AllInboxes 5000", time(5, || e.reader().list(&MessageFilter::AllInboxes, None, 5000).unwrap()));
+    report("vor Index: writer list AllInboxes 5000", time(5, || e.store().list(&MessageFilter::AllInboxes, None, 5000).unwrap()));
+    while !e.search_index_step(2000).unwrap().done {}
+    report("nach Index: reader list AllInboxes 5000", time(5, || e.reader().list(&MessageFilter::AllInboxes, None, 5000).unwrap()));
+    report("nach Index: writer list AllInboxes 5000", time(5, || e.store().list(&MessageFilter::AllInboxes, None, 5000).unwrap()));
+    report("nach Index: reader Suche xyzunbekannt Überall", time(5, || e.reader().list(&MessageFilter::Everything, Some("xyzunbekannt"), 5000).unwrap()));
+    report("nach Index: writer Suche xyzunbekannt Überall", time(5, || e.store().list(&MessageFilter::Everything, Some("xyzunbekannt"), 5000).unwrap()));
+    report("nach Index: messages Überall xyzunbekannt", time(5, || e.messages("everything".into(), Some("xyzunbekannt".into())).unwrap()));
+    report("nach Index: messages all-inboxes", time(5, || e.messages("all-inboxes".into(), None).unwrap()));
+    let r = e.reader();
+    let mut st = r.conn.prepare("EXPLAIN QUERY PLAN SELECT m.id FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.expunge=0 AND f.role NOT IN ('trash','junk') AND m.id NOT IN (SELECT message_id FROM snoozes) AND (m.subject LIKE '%x%' OR m.preview LIKE '%x%' OR m.id IN (SELECT rowid FROM mail_fts WHERE mail_fts MATCH '\"x\"*')) ORDER BY m.date DESC LIMIT 5000").unwrap();
+    let plan: Vec<String> = st.query_map([], |r| r.get::<_, String>(3)).unwrap().map(|r| r.unwrap()).collect();
+    println!("PERF | Plan: {plan:?}");
+}
+
+/// Was Android nach jeder Aktion (Löschen, Verschieben, Gelesen) im Kern abfragt, Teil für Teil.
+#[test]
+#[ignore]
+fn measure_refresh_parts() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = MailEngine::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    fill(&e, 3);
+    while !e.search_index_step(2000).unwrap().done {}
+    let ids: Vec<i64> = e.accounts().unwrap().iter().map(|a| a.id).collect();
+    report("accounts", time(5, || e.accounts().unwrap()));
+    report("account_brand alle", time(5, || for id in &ids { e.account_brand(*id).unwrap(); }));
+    report("sidebar", time(5, || e.sidebar().unwrap()));
+    report("home", time(5, || e.home(true).unwrap()));
+    report("has_my_addresses", time(5, || e.has_my_addresses()));
+    report("big_thought_suggestions(3)", time(5, || e.big_thought_suggestions(3).unwrap()));
+    report("messages all-inboxes (5000)", time(5, || e.messages("all-inboxes".into(), None).unwrap()));
+    report("messages_first all-inboxes 200", time(5, || e.messages_first("all-inboxes".into(), None, 200).unwrap()));
+    report("messages_first all-inboxes 800", time(5, || e.messages_first("all-inboxes".into(), None, 800).unwrap()));
+    report("mails_to_notify", time(5, || e.mails_to_notify()));
+    report("ai_setup", time(5, || e.ai_setup()));
+    report("cleanup_hint", time(5, || e.cleanup_hint()));
+    report("cleanup_last", time(5, || e.cleanup_last()));
+}

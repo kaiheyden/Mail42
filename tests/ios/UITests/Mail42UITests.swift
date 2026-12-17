@@ -31,7 +31,7 @@ final class Mail42UITests: XCTestCase {
         if let app, app.state != .runningForeground {
             XCTFail("App läuft nicht mehr (abgestürzt?)")
         }
-        if testRun?.hasSucceeded == false, let app {
+        if (testRun?.totalFailureCount ?? 0) > 0, let app {
             let shot = XCTAttachment(screenshot: app.screenshot())
             shot.name = "Fehler \(name)"
             shot.lifetime = .keepAlways

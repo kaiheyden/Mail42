@@ -124,6 +124,8 @@ jobs:
       # Play Store: App-Paket (AAB), signiert mit dem Upload-Schlüssel aus den Repo-Geheimnissen.
       # Fehlt das Geheimnis, entsteht das AAB trotzdem (zum Prüfen), ist aber nicht für Play gedacht.
       - name: Play-Paket (AAB) bauen
+        # Ein Fehler hier darf die Test-APK für Kai nicht aufhalten.
+        continue-on-error: true
         working-directory: apps/android
         env:
           MAIL42_BUILD: ${{ github.run_number }}

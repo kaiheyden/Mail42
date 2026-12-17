@@ -21,12 +21,12 @@ val useUploadKey = System.getenv("MAIL42_USE_UPLOAD_KEY") == "1"
 
 android {
     namespace = "de.klug.mail42"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "de.klug.mail42"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = buildNumber
         versionName = "0.9.$buildNumber"
     }

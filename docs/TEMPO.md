@@ -72,3 +72,20 @@ Vorladen: 4.494 ältere Inhalte (172 MB) in 34 s bei 80 ms Netz, im Hintergrund,
 Datenvolumen. Startseite: Teil-Indizes für Ungelesenes, Markiertes, Einladungen, Rechnungen und ungelesene Mails je
 Ordner (`TEMPO_INDEXES` in store.rs, ohne eigene Datenbankstufe), „Braucht dich“ und Entwürfe nur einmal berechnet.
 Offen: die ganze Liste mit 5.000 Zeilen braucht rund 45 ms (die App zeigt vorher die ersten 200).
+
+## Runde 3 (17.12.2026, Kai „Ja bauen“)
+
+Nach großen Schreibvorgängen (Index-Aufbau, Vorladen) wurde die Lese-Verbindung rund dreimal langsamer als die
+Schreib-Verbindung. `PRAGMA mmap_size=256 MB` auf beiden Verbindungen behebt das (`perf::measure_reader_after_index`):
+
+| Nach dem Index-Aufbau | vorher | nachher |
+|---|---|---|
+| Liste Alle Eingänge, 5.000 Zeilen (Lese-Verbindung) | 49,9 ms | 14,5 ms |
+| Suche ohne Treffer „Überall“ (Lese-Verbindung) | 103,5 ms | 26,2 ms |
+| `messages` „Überall“ ohne Treffer | 120 ms | 44 ms |
+| `messages` Alle Eingänge | 88,5 ms | 40 ms |
+
+Was Android nach jeder Aktion abfragte (`perf::measure_refresh_parts`): Startseite 36 ms, ganze Liste 37 ms
+(plus Übergabe und Sortieren von 5.000 Zeilen in Kotlin), Seitenleiste 8 ms, Rest unter 6 ms. Jetzt: Startseite nur,
+wenn sie sichtbar ist; Liste in Teilen (300, 900, 2.700, 5.000 beim Scrollen, `messages_first` 300 Zeilen ≈ 9 ms),
+Reiterzahlen über `list_counts`. Mails öffnen in einem vorgewärmten WebView (`MailWebPool.kt`).

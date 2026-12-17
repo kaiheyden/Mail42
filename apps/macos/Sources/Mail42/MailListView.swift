@@ -117,10 +117,21 @@ struct ListSplitView: NSViewRepresentable {
         let c = context.coordinator, target = CGFloat(width)
         Self.kick(split, c: c, target: target)
         // Beim Wechsel von der Startseite zu den Mails frisch zeichnen.
-        c.observer = NotificationCenter.default.addObserver(forName: Self.shown, object: nil, queue: .main) { [weak split] _ in
-            if let split { MainActor.assumeIsolated { Self.kick(split, c: c, target: target) } }
+        // Schwach halten: sonst hält die Mitteilungszentrale den Coordinator (und mit ihm Liste und
+        // Lesebereich) für immer fest, und jeder Wechsel Startseite ↔ Mails ließ einen Baum liegen.
+        c.observer = NotificationCenter.default.addObserver(forName: Self.shown, object: nil, queue: .main) { [weak split, weak c] _ in
+            if let split, let c { MainActor.assumeIsolated { Self.kick(split, c: c, target: target) } }
         }
         return split
+    }
+
+    static func dismantleNSView(_ split: GripSplitView, coordinator: Coordinator) {
+        if let observer = coordinator.observer { NotificationCenter.default.removeObserver(observer) }
+        coordinator.observer = nil
+        split.onResized = { _ in }
+        split.delegate = nil
+        coordinator.left = nil
+        coordinator.right = nil
     }
 
     func updateNSView(_ split: GripSplitView, context: Context) {

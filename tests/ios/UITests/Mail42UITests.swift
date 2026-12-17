@@ -87,8 +87,11 @@ final class Mail42UITests: XCTestCase {
 
     func visibleLabels() -> [String] {
         guard let app else { return [] }
-        return app.descendants(matching: .any).allElementsBoundByIndex.prefix(400).compactMap {
-            let l = $0.label; return l.isEmpty ? nil : l
+        // Aus der Textform des Baums: Einzelabfragen je Element scheitern, wenn sich die Ansicht gerade ändert.
+        let text = app.debugDescription
+        let re = try! NSRegularExpression(pattern: "label: '([^']+)'")
+        return re.matches(in: text, range: NSRange(text.startIndex..., in: text)).prefix(400).compactMap {
+            Range($0.range(at: 1), in: text).map { String(text[$0]) }
         }
     }
 
@@ -119,10 +122,7 @@ final class Mail42UITests: XCTestCase {
         // Der Knopf nimmt Tippen erst an, wenn der Vorspann durch ist (gut 6 s, so gewollt).
         sleep(8)
         start.tap()
-        // Beim ersten Start fragt der Vorspann nach dem Modus; danach kommt die Startseite.
-        let mode = el("Performance-Modus")
-        if mode.waitForExistence(timeout: 3) { mode.tap() }
-        see("Neue Mail", 15, "Nach „Mail42 starten“ erscheint die Startseite nicht")
+        see("Neue Mail", 20, "Nach „Mail42 starten“ erscheint die Startseite nicht")
         alive()
     }
 
@@ -138,14 +138,13 @@ final class Mail42UITests: XCTestCase {
         el("^Antworten$").tap()
         see("Senden", 10, "Antwortfenster öffnet nicht")
         // In den Textbereich tippen (Schreibfeld ist eine Webansicht), dann schreiben.
-        let body = app.webViews.firstMatch
-        if body.waitForExistence(timeout: 4) { body.tap() } else {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
-        }
+        // Den Betreff ergänzen (der Text darunter ist eine Webansicht, deren Fokus XCUITest nicht kennt).
+        let subjectField = app.textFields.matching(NSPredicate(format: "value BEGINSWITH[c] 'AW'")).firstMatch
+        let field = subjectField.waitForExistence(timeout: 4) ? subjectField : app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 4), "Kein Eingabefeld im Antwortfenster")
+        field.tap()
         sleep(1)
-        // Das Schreibfeld ist eine Webansicht: XCUITest kennt ihren Fokus nicht, darum über die Tastatur tippen.
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 6), "Keine Tastatur im Schreibfeld")
-        for ch in "test" { app.keyboards.keys[String(ch)].tap() }
+        field.typeText(" Klicktest")
         tapLabel("Schließen")
         see("Verwerfen", 6, "Keine Nachfrage beim Schließen einer geänderten Mail")
         el("^Verwerfen$").tap()

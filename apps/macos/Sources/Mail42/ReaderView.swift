@@ -844,16 +844,17 @@ struct MailWebView: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> WKWebView {
-        let config = WKWebViewConfiguration()
-        config.defaultWebpagePreferences.allowsContentJavaScript = false
-        config.websiteDataStore = .nonPersistent()
-        let view = WKWebView(frame: .zero, configuration: config)
+        // Tempo-Runde 3 (17.12.2026, wie Android MailWebPool): ein fertiges Browserfenster aus der Reserve,
+        // mit gemeinsamer Einstellung statt bei jeder Mail neu aufgebaut.
+        let view = MailWebPool.take()
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
-        view.setValue(false, forKey: "drawsBackground")
         view.underPageBackgroundColor = background
-        view.allowsMagnification = true
         return view
+    }
+
+    static func dismantleNSView(_ view: WKWebView, coordinator: Coordinator) {
+        MailWebPool.giveBack(view)
     }
 
     func updateNSView(_ view: WKWebView, context: Context) {
@@ -964,5 +965,50 @@ struct TidyBody: View {
             .padding(EdgeInsets(top: 4, leading: 48, bottom: 32, trailing: 48))
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+}
+
+
+/// Reserve für die Mailanzeige: eine gemeinsame Einstellung (ohne Skripte der Mail, nichts wird gespeichert)
+/// und ein vorgewärmtes Browserfenster, damit die nächste Mail nicht auf den Start des Browsers wartet.
+@MainActor
+enum MailWebPool {
+    static let config: WKWebViewConfiguration = {
+        let c = WKWebViewConfiguration()
+        c.defaultWebpagePreferences.allowsContentJavaScript = false
+        c.websiteDataStore = .nonPersistent()
+        return c
+    }()
+    private static var spare: WKWebView?
+
+    private static func make() -> WKWebView {
+        let view = WKWebView(frame: .zero, configuration: config)
+        view.setValue(false, forKey: "drawsBackground")
+        view.allowsMagnification = true
+        return view
+    }
+
+    static func take() -> WKWebView {
+        let view = spare ?? make()
+        spare = nil
+        DispatchQueue.main.async { warm() }
+        return view
+    }
+
+    /// Eine Reserve anlegen und einmal laden, damit der Browser-Prozess schon läuft.
+    static func warm() {
+        guard spare == nil else { return }
+        let view = make()
+        view.loadHTMLString("<html><body></body></html>", baseURL: nil)
+        spare = view
+    }
+
+    static func giveBack(_ view: WKWebView) {
+        view.stopLoading()
+        view.navigationDelegate = nil
+        view.uiDelegate = nil
+        view.magnification = 1
+        view.loadHTMLString("<html><body></body></html>", baseURL: nil)
+        if spare == nil { spare = view }
     }
 }

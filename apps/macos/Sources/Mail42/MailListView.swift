@@ -383,6 +383,10 @@ struct MailListView: View {
                                     }
                                 }
                             }
+                            // Tempo-Runde 3: unten angekommen, die nächsten Mails nachladen.
+                            if !model.complete && !model.groups.isEmpty {
+                                Color.clear.frame(height: 1).onAppear { model.loadMore() }
+                            }
                         }
                         .padding(EdgeInsets(top: 0, leading: 8, bottom: 12, trailing: 8))
                         // Weich nachrücken: Wird eine Mail gelöscht oder archiviert, blendet sie aus und

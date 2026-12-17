@@ -71,6 +71,31 @@ final class MailListModel: ObservableObject {
     /// Fokus-Posteingang: Newsletter und Werbung (vom Kern gekennzeichnet) stehen unter „Sonstige“.
     @Published var focus: Bool
     @Published var otherCount = 0
+    /// Liste in Teilen (Tempo-Runde 3): so viele Zeilen sind geladen, die Stufen wie auf Android.
+    static let steps = [300, 900, 2700, 5000]
+    private(set) var loadedLimit = 300
+    /// Ist die ganze Liste geladen? Sonst kommen die Zahlen an den Reitern aus `listCounts`.
+    private(set) var complete = true
+    private var counts: ListCounts?
+    private var loadingMore = false
+
+    /// Beim Scrollen ans Ende: die nächste Stufe laden.
+    func loadMore() {
+        guard !complete, !loadingMore, let next = Self.steps.first(where: { $0 > loadedLimit }) else { return }
+        loadingMore = true
+        loadedLimit = next
+        Task {
+            await refresh()
+            loadingMore = false
+        }
+    }
+
+    /// Alles laden (für „Alle markieren“).
+    func loadAll() async {
+        guard !complete else { return }
+        loadedLimit = Self.steps.last!
+        await refresh()
+    }
     /// Kai, 13.12.2026: außer „Alle“ ist jeder Reiter abwählbar, auch Fokus und Sonstige (UiState "0" = aus).
     @Published var tabFocus: Bool
     /// „Zeigen“-Filter, die als feste Reiter angeheftet sind (Kai, 13.12.2026), z. B. ["unread"].
@@ -377,17 +402,26 @@ final class MailListModel: ObservableObject {
         do {
             // Tempo-Basis (14.12.2026): Bei neuem Postfach oder neuer Suche zuerst die neuesten 200 zeigen,
             // dann die ganze Liste. Beim Auffrischen derselben Liste nicht, sonst springt sie.
-            if rebuild {
-                let first = try await AppCore.run { try $0.messagesFirst(mailboxKey: key, search: search, limit: 200) }
-                if version != loadVersion { return }
-                if first.count >= 200 {
-                    let keep: Set<Int64> = select != 0 || replaceSelection ? [select] : selection
-                    all = first.map(MailRow.init)
-                    showItems(keep: keep)
-                }
+            // Tempo-Runde 3 (17.12.2026, wie Android): Die Liste kommt in Teilen. Zuerst 300 Zeilen, beim
+            // Scrollen ans Ende 900, 2700, dann alle (5000). Auffrischen lädt nur, was schon geladen war.
+            // Andere Sortierung als „Neueste“ braucht alle Zeilen.
+            if rebuild { loadedLimit = Self.steps[0] }
+            if sort != "newest" { loadedLimit = Self.steps.last! }
+            let limit = loadedLimit
+            let rows: [MessageRow]
+            if limit >= Self.steps.last! {
+                rows = try await AppCore.run { try $0.messages(mailboxKey: key, search: search) }
+            } else {
+                rows = try await AppCore.run { try $0.messagesFirst(mailboxKey: key, search: search, limit: UInt32(limit)) }
             }
-            let rows = try await AppCore.run { try $0.messages(mailboxKey: key, search: search) }
             if version != loadVersion { return }
+            complete = limit >= Self.steps.last! || rows.count < limit
+            if complete {
+                counts = nil
+            } else {
+                counts = await AppCore.quiet("Listenzahlen") { try $0.listCounts(mailboxKey: key, search: search) }
+                if version != loadVersion { return }
+            }
             let keep: Set<Int64> = select != 0 || replaceSelection ? [select] : selection
             // Hat sich nichts geändert (häufig nach einem Abgleich), bleibt die Liste, wie sie ist.
             let same = !rebuild && rows.count == all.count && zip(rows, all).allSatisfy { Self.sameRow($0, $1) }
@@ -548,7 +582,8 @@ final class MailListModel: ObservableObject {
         let keep = keep ?? selection
         var list: [MailRow]
         // Fokus-Posteingang: Der Kern kennzeichnet Newsletter und Werbung, sie liegen unter „Sonstige“.
-        let other = all.filter(\.row.bulk).count
+        // Nur teilweise geladen: die Zahl für „Sonstige“ kommt vom Kern (ohne angeheftete, wie `bulk`).
+        let other = counts.map { Int($0.bulk) } ?? all.filter(\.row.bulk).count
         otherCount = other
         if filter == "other" && other == 0 { filter = "all" }
         if (filter == "all" && !tabFocus) || (filter == "other" && !tabOther) { filter = "everything" }
@@ -645,11 +680,12 @@ final class MailListModel: ObservableObject {
         items = list
         groups = built
         let unread = all.filter(\.unread).count
-        if unreadCount != unread { unreadCount = unread }
+        let shownUnread = complete ? unread : max(unread, sidebarUnread() ?? 0)
+        if unreadCount != shownUnread { unreadCount = shownUnread }
         if search != nil {
             countLabel = all.count == 1 ? "1 Treffer" : "\(all.count) Treffer"
         } else {
-            countLabel = unread > 0 ? "\(unread) ungelesen" : ""
+            countLabel = shownUnread > 0 ? "\(shownUnread) ungelesen" : ""
         }
         emptyLabel = search != nil ? "Keine Treffer"
             : (chip ?? filter) == "unread" ? "Alles gelesen"
@@ -815,7 +851,23 @@ final class MailListModel: ObservableObject {
         applySelection()
     }
 
+    /// Ungelesene laut Seitenleiste, solange die Liste nur zum Teil geladen ist.
+    private func sidebarUnread() -> Int? {
+        for section in AppModel.shared.sections {
+            if let item = section.items.first(where: { $0.key == key }) { return Int(item.unread) }
+        }
+        return nil
+    }
+
     func selectAll() {
+        // Tempo-Runde 3: erst alles laden, dann markieren.
+        if !complete {
+            Task {
+                await loadAll()
+                selectAll()
+            }
+            return
+        }
         if !items.isEmpty && selection.count == items.count { selection = [] } else { selection = Set(items.map(\.id)) }
         marking = !selection.isEmpty
         applySelection()
@@ -893,8 +945,9 @@ final class MailListModel: ObservableObject {
         if rows.count > 1 { reader.showSelection(count: rows.count, anyUnread: rows.contains(where: \.unread), allFlagged: rows.allSatisfy(\.flagged)) }
         if search == nil {
             let unread = all.filter(\.unread).count
-            countLabel = unread > 0 ? "\(unread) ungelesen" : ""
-            if unreadCount != unread { unreadCount = unread }
+            let shownUnread = complete ? unread : max(unread, sidebarUnread() ?? 0)
+            countLabel = shownUnread > 0 ? "\(shownUnread) ungelesen" : ""
+            if unreadCount != shownUnread { unreadCount = shownUnread }
         }
     }
 

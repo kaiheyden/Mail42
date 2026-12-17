@@ -70,8 +70,24 @@ jobs:
           pref=[x for n in ("iPhone 17 Pro","iPhone 16 Pro","iPhone 17 Pro Max","iPhone 16 Pro Max") for x in c if x["name"]==n]
           print((pref or c)[0]["udid"])')
           echo "Simulator: $dev"
-          xcrun simctl boot "$dev" || true
-          xcrun simctl bootstatus "$dev" -b
+          # Der Simulator bleibt auf GitHub-Rechnern manchmal ewig beim Hochfahren hängen („Data Migration“).
+          # Darum höchstens 4 Minuten warten, sonst löschen und neu starten (bis zu 3 Versuche).
+          booted=no
+          for try in 1 2 3; do
+            xcrun simctl boot "$dev" 2>/dev/null || true
+            xcrun simctl bootstatus "$dev" -b > "$RUNNER_TEMP/boot.log" 2>&1 & p=$!
+            for i in $(seq 1 240); do kill -0 $p 2>/dev/null || break; sleep 1; done
+            if kill -0 $p 2>/dev/null; then
+              kill $p 2>/dev/null; tail -3 "$RUNNER_TEMP/boot.log"
+              echo "Simulator hängt beim Hochfahren (Versuch $try), wird gelöscht und neu gestartet"
+              xcrun simctl shutdown "$dev" 2>/dev/null || true
+              xcrun simctl erase "$dev" 2>/dev/null || true
+            else
+              booted=yes; break
+            fi
+          done
+          [ $booted = yes ] || { echo "::error::Simulator fährt nicht hoch (Rechner-Problem, nicht die App)"; exit 1; }
+          echo "Simulator läuft"
           set +e
           xcodebuild test -project Mail42.xcodeproj -scheme Mail42Klicktests \
             -destination "id=$dev" -derivedDataPath "$RUNNER_TEMP/dd" -resultBundlePath "$RUNNER_TEMP/Klicktests.xcresult" \

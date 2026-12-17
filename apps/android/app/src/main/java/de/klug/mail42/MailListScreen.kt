@@ -263,6 +263,8 @@ private fun ListBody(model: AppModel, accountSheet: Boolean, setAccountSheet: (B
             ) {
                 PullToRefreshBox(isRefreshing = model.syncing, onRefresh = { model.sync() }, modifier = Modifier.fillMaxSize()) {
                     val rows = model.rows
+                    // Ein Reiter (z. B. „Ungelesen“) findet im ersten Teil kaum Mails: gleich weiter nachladen.
+                    LaunchedEffect(rows.size, model.listComplete) { if (rows.size < 40 && !model.listComplete) model.loadMore() }
                     if (rows.isEmpty() && !model.loadingList && !model.syncing) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                         if (!model.selecting) ListControls(model, onFolders = { openDrawer() }) else FilterRow(model)
@@ -283,7 +285,16 @@ private fun ListBody(model: AppModel, accountSheet: Boolean, setAccountSheet: (B
                         val lead = androidx.compose.animation.core.animateDpAsState(
                             32.dp, androidx.compose.animation.core.tween(Motion.MS), label = "markieren",
                         )
-                        LazyColumn(Modifier.fillMaxSize()) {
+                        // Tempo (Kai 17.12.2026): Kurz vor dem Ende der geladenen Mails den nächsten Teil holen.
+                        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                        LaunchedEffect(listState) {
+                            androidx.compose.runtime.snapshotFlow {
+                                val info = listState.layoutInfo
+                                val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+                                if (last >= info.totalItemsCount - 25) info.totalItemsCount else -1
+                            }.collect { if (it >= 0) model.loadMore() }
+                        }
+                        LazyColumn(Modifier.fillMaxSize(), state = listState) {
                             item(key = "bedienung", contentType = "bedienung") {
                                 if (!model.selecting) ListControls(model, onFolders = { openDrawer() }) else FilterRow(model)
                             }

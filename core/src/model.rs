@@ -225,6 +225,17 @@ pub struct Category {
     pub color: String,
 }
 
+/// Zahlen einer ganzen Liste, auch wenn die App erst einen Teil geladen hat (`list_counts`).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ListCounts {
+    /// Mails in der Liste (höchstens 5000, wie `messages`).
+    pub total: u32,
+    /// Newsletter und Werbung, nicht angeheftet („Sonstige“). 0 außerhalb des Fokus-Posteingangs.
+    pub bulk: u32,
+    /// Angeheftete oder markierte Mails.
+    pub pinned: u32,
+}
+
 /// Eine Zeile in der Nachrichtenliste.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct MessageRow {

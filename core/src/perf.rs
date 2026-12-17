@@ -441,3 +441,27 @@ fn measure_reader_after_index() {
     let plan: Vec<String> = st.query_map([], |r| r.get::<_, String>(3)).unwrap().map(|r| r.unwrap()).collect();
     println!("PERF | Plan: {plan:?}");
 }
+
+/// Was Android nach jeder Aktion (Löschen, Verschieben, Gelesen) im Kern abfragt, Teil für Teil.
+#[test]
+#[ignore]
+fn measure_refresh_parts() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = MailEngine::open(dir.path().to_string_lossy().into_owned()).unwrap();
+    fill(&e, 3);
+    while !e.search_index_step(2000).unwrap().done {}
+    let ids: Vec<i64> = e.accounts().unwrap().iter().map(|a| a.id).collect();
+    report("accounts", time(5, || e.accounts().unwrap()));
+    report("account_brand alle", time(5, || for id in &ids { e.account_brand(*id).unwrap(); }));
+    report("sidebar", time(5, || e.sidebar().unwrap()));
+    report("home", time(5, || e.home(true).unwrap()));
+    report("has_my_addresses", time(5, || e.has_my_addresses()));
+    report("big_thought_suggestions(3)", time(5, || e.big_thought_suggestions(3).unwrap()));
+    report("messages all-inboxes (5000)", time(5, || e.messages("all-inboxes".into(), None).unwrap()));
+    report("messages_first all-inboxes 200", time(5, || e.messages_first("all-inboxes".into(), None, 200).unwrap()));
+    report("messages_first all-inboxes 800", time(5, || e.messages_first("all-inboxes".into(), None, 800).unwrap()));
+    report("mails_to_notify", time(5, || e.mails_to_notify()));
+    report("ai_setup", time(5, || e.ai_setup()));
+    report("cleanup_hint", time(5, || e.cleanup_hint()));
+    report("cleanup_last", time(5, || e.cleanup_last()));
+}

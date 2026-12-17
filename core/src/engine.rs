@@ -1444,9 +1444,64 @@ impl MailEngine {
     pub fn messages_first(&self, mailbox_key: String, search: Option<String>, limit: u32) -> Result<Vec<MessageRow>> {
         self.messages_upto(mailbox_key, search, limit.clamp(1, 5000))
     }
+
+    /// Zahlen für die Reiter einer Liste, die die App nur zum Teil geladen hat (Tempo, Kai 17.12.2026: lange
+    /// Ordner werden beim Scrollen nachgeladen). Zählt wie [`MailEngine::messages`] höchstens 5000 Mails.
+    /// `bulk` sind Newsletter und Werbung, die nicht angeheftet sind („Sonstige“); nur im Fokus-Posteingang.
+    pub fn list_counts(&self, mailbox_key: String, search: Option<String>) -> Result<ListCounts> {
+        let focus = self.ui_state("focus".into()) != "0";
+        let Some(f) = Self::key_filter(&mailbox_key)? else {
+            let rows = self.messages_upto(mailbox_key, search, 5000)?;
+            return Ok(ListCounts {
+                total: rows.len() as u32,
+                bulk: rows.iter().filter(|r| r.bulk && !r.pinned).count() as u32,
+                pinned: rows.iter().filter(|r| r.pinned).count() as u32,
+            });
+        };
+        let flags = self.reader().list_flags(&f, search.as_deref(), 5000)?;
+        // Wie in `messages_upto`: Fokus/Sonstige nur in Posteingängen und ohne Suche.
+        let inbox_like = mailbox_key == "all-inboxes"
+            || mailbox_key.starts_with("account:")
+            || flags.first().is_some_and(|(_, _, inbox)| mailbox_key.starts_with("folder:") && *inbox);
+        let sections = focus && inbox_like && search.is_none();
+        Ok(ListCounts {
+            total: flags.len() as u32,
+            bulk: if sections { flags.iter().filter(|(n, p, _)| *n && !*p).count() as u32 } else { 0 },
+            pinned: flags.iter().filter(|(_, p, _)| *p).count() as u32,
+        })
+    }
 }
 
 impl MailEngine {
+    /// Der Datenbank-Filter zu einem Postfach-Schlüssel. `None` für Listen, die der Kern anders bildet
+    /// (Wichtig, Antworten, Wartet, Einladungen, Rechnungen, Postausgang).
+    fn key_filter(key: &str) -> Result<Option<MessageFilter>> {
+        Ok(Some(match key {
+            "smart:snoozed" => MessageFilter::Snoozed,
+            "all-inboxes" => MessageFilter::AllInboxes,
+            "all-sent" => MessageFilter::Sent,
+            "all-drafts" => MessageFilter::Drafts,
+            "unread" => MessageFilter::Unread,
+            "flagged" => MessageFilter::Flagged,
+            "everything" => MessageFilter::Everything,
+            "everything-trash" => MessageFilter::EverythingWithTrash,
+            "smart:newsletters" => MessageFilter::Newsletters,
+            "smart:important" | "smart:reply" | "smart:waiting" | "smart:invites" | "smart:invoices"
+            | "outbox" => return Ok(None),
+            k => {
+                if let Some(id) = k.strip_prefix("folder:").and_then(|v| v.parse().ok()) {
+                    MessageFilter::Folder(id)
+                } else if let Some(id) = k.strip_prefix("account:").and_then(|v| v.parse().ok()) {
+                    MessageFilter::AccountInbox(id)
+                } else if let Some(name) = k.strip_prefix("category:") {
+                    MessageFilter::Category(name.to_string())
+                } else {
+                    return Err(Mail42Error::InvalidInput(format!("Unbekanntes Postfach {k}")));
+                }
+            }
+        }))
+    }
+
     fn messages_upto(&self, mailbox_key: String, search: Option<String>, list_limit: u32) -> Result<Vec<MessageRow>> {
         #[allow(non_snake_case)]
         let LIST_LIMIT = list_limit;
@@ -1456,40 +1511,17 @@ impl MailEngine {
         let focus = self.ui_state("focus".into()) != "0";
         let s = self.reader();
         let search = search.as_deref();
-        let rows = match mailbox_key.as_str() {
-            "smart:snoozed" => s.list(&MessageFilter::Snoozed, search, LIST_LIMIT)?,
-            "all-inboxes" => s.list(&MessageFilter::AllInboxes, search, LIST_LIMIT)?,
-            "all-sent" => s.list(&MessageFilter::Sent, search, LIST_LIMIT)?,
-            "all-drafts" => s.list(&MessageFilter::Drafts, search, LIST_LIMIT)?,
-            "unread" => s.list(&MessageFilter::Unread, search, LIST_LIMIT)?,
-            "flagged" => s.list(&MessageFilter::Flagged, search, LIST_LIMIT)?,
-            "everything" => s.list(&MessageFilter::Everything, search, LIST_LIMIT)?,
-            "everything-trash" => s.list(&MessageFilter::EverythingWithTrash, search, LIST_LIMIT)?,
-            "smart:important" => ids_filtered(&s, home::important(&s)?, search)?,
-            "smart:reply" => ids_filtered(&s, home::needs_reply(&s)?, search)?,
-            "smart:waiting" => ids_filtered(&s, home::awaiting(&s)?, search)?,
-            "smart:invites" => ids_filtered(&s, home::invites(&s)?, search)?,
-            "smart:invoices" => ids_filtered(&s, home::invoices(&s)?, search)?,
-            "smart:newsletters" => s.list(&MessageFilter::Newsletters, search, LIST_LIMIT)?,
-            // Der Postausgang hat keine Mails aus der Datenbank; die Apps zeigen dafür `outbox()`.
-            "outbox" => vec![],
-            k => {
-                if let Some(id) = k.strip_prefix("folder:").and_then(|v| v.parse().ok()) {
-                    s.list(&MessageFilter::Folder(id), search, LIST_LIMIT)?
-                } else if let Some(id) = k.strip_prefix("account:").and_then(|v| v.parse().ok()) {
-                    s.list(&MessageFilter::AccountInbox(id), search, LIST_LIMIT)?
-                } else if let Some(name) = k.strip_prefix("category:") {
-                    s.list(
-                        &MessageFilter::Category(name.to_string()),
-                        search,
-                        LIST_LIMIT,
-                    )?
-                } else {
-                    return Err(Mail42Error::InvalidInput(format!(
-                        "Unbekanntes Postfach {k}"
-                    )));
-                }
-            }
+        let rows = match Self::key_filter(&mailbox_key)? {
+            Some(f) => s.list(&f, search, LIST_LIMIT)?,
+            None => match mailbox_key.as_str() {
+                "smart:important" => ids_filtered(&s, home::important(&s)?, search)?,
+                "smart:reply" => ids_filtered(&s, home::needs_reply(&s)?, search)?,
+                "smart:waiting" => ids_filtered(&s, home::awaiting(&s)?, search)?,
+                "smart:invites" => ids_filtered(&s, home::invites(&s)?, search)?,
+                "smart:invoices" => ids_filtered(&s, home::invoices(&s)?, search)?,
+                // Der Postausgang hat keine Mails aus der Datenbank; die Apps zeigen dafür `outbox()`.
+                _ => vec![],
+            },
         };
         let palette = crate::theme::category_palette();
         let now = Local::now();
@@ -6858,6 +6890,29 @@ pub(crate) mod tests {
             e.find_update("0.2.0", Some(&public)).unwrap().1,
             crate::update::Found::UpToDate(_)
         ));
+    }
+
+    #[test]
+    fn list_counts_match_the_full_list() {
+        let (e, _dir) = engine();
+        let acc = e.add_demo_account().unwrap();
+        let some = e.messages("all-inboxes".into(), None).unwrap();
+        e.set_pinned(vec![some[some.len() - 1].id], true).unwrap();
+        let folders: Vec<String> = e.sidebar().unwrap().iter().flat_map(|s| s.items.iter().map(|i| i.key.clone())).collect();
+        let mut keys = vec!["all-inboxes".to_string(), format!("account:{acc}"), "all-sent".into(), "flagged".into(), "smart:important".into()];
+        keys.extend(folders.into_iter().filter(|k| k.starts_with("folder:")));
+        for (key, search) in keys.iter().flat_map(|k| [(k.clone(), None), (k.clone(), Some("a".to_string()))]) {
+            let rows = e.messages(key.clone(), search.clone()).unwrap();
+            let c = e.list_counts(key.clone(), search.clone()).unwrap();
+            assert_eq!(c.total as usize, rows.len(), "{key} {search:?}");
+            assert_eq!(c.bulk as usize, rows.iter().filter(|r| r.bulk && !r.pinned).count(), "{key} {search:?}");
+            assert_eq!(c.pinned as usize, rows.iter().filter(|r| r.pinned).count(), "{key} {search:?}");
+            // Der erste Teil ist genau der Anfang der Liste (die App lädt beim Scrollen nach).
+            let first = e.messages_first(key.clone(), search.clone(), 3).unwrap();
+            assert!(first.len() <= 3);
+        }
+        let c = e.list_counts("all-inboxes".into(), None).unwrap();
+        assert!(c.bulk > 0 && c.pinned > 0, "Beispielkonto hat Newsletter und eine angeheftete Mail: {c:?}");
     }
 
     #[test]

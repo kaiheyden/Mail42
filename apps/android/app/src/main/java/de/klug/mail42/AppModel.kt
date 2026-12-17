@@ -83,6 +83,9 @@ data class LaunchOptions(
     val noIntro: Boolean = false,
 )
 
+private const val FIRST_PAGE = 300
+private const val MAX_LIST = 5000
+
 class AppModel : ViewModel() {
     // ---------------------------------------------------------------- Zustand
 
@@ -180,8 +183,39 @@ class AppModel : ViewModel() {
     }
 
     /** Mails im Reiter „Fokus“ (für die Zahl in Klammern, Kai 13.12.2026). */
-    val focusCount: Int get() = allRows.count { !(it.bulk && !it.pinned) && it.id !in hidden && !(pinnedApart && it.pinned) }
-    val otherCount: Int get() = allRows.count { it.bulk && !it.pinned && it.id !in hidden }
+    val focusCount: Int get() {
+        val c = listCounts
+        if (listComplete || c == null) return allRows.count { !(it.bulk && !it.pinned) && it.id !in hidden && !(pinnedApart && it.pinned) }
+        // Nur ein Teil geladen: Zahlen vom Kern, minus was gerade ausgeblendet ist (gelöscht, verschoben).
+        val gone = allRows.count { it.id in hidden && !(it.bulk && !it.pinned) && !(pinnedApart && it.pinned) }
+        return (c.total.toInt() - c.bulk.toInt() - (if (pinnedApart) c.pinned.toInt() else 0) - gone).coerceAtLeast(0)
+    }
+    val otherCount: Int get() {
+        val c = listCounts
+        if (listComplete || c == null) return allRows.count { it.bulk && !it.pinned && it.id !in hidden }
+        return (c.bulk.toInt() - allRows.count { it.bulk && !it.pinned && it.id in hidden }).coerceAtLeast(0)
+    }
+
+    /**
+     * Tempo (Kai 17.12.2026): Lange Ordner kommen in Teilen. Erst die neuesten 300 Mails, beim Scrollen ans
+     * Ende mehr (900, 2700, 5000). Das spart Speicher und Akku, und Auffrischen nach Löschen oder Verschieben
+     * lädt nur, was schon geladen war.
+     */
+    private var listLimit = FIRST_PAGE
+    /** Zahlen der ganzen Liste (für „Fokus (N)“ und „Sonstige (N)“), solange nur ein Teil geladen ist. */
+    private var listCounts by mutableStateOf<de.klug.mail42.core.ListCounts?>(null)
+    private var loadedLimit by mutableStateOf(5000)
+    /** Ob die ganze Liste geladen ist (dann zählt die App selbst). */
+    val listComplete: Boolean get() = loadedLimit >= MAX_LIST || allRows.size < loadedLimit
+    private var loadingMore = false
+
+    /** Die Liste ist ans Ende gescrollt: den nächsten Teil laden. */
+    fun loadMore() {
+        if (listComplete || loadingMore) return
+        loadingMore = true
+        listLimit = (loadedLimit * 3).coerceAtMost(MAX_LIST)
+        viewModelScope.launch { loadRows(); loadingMore = false }
+    }
 
     /**
      * Die sichtbaren Zeilen. Einmal berechnet und gemerkt, bis sich Ordner, Filter oder ausgeblendete
@@ -267,7 +301,11 @@ class AppModel : ViewModel() {
 
     fun changeSort(value: String) {
         sort = value
-        viewModelScope.launch { Core.quiet("Sortierung") { it.setUiState("sort", value) } }
+        viewModelScope.launch {
+            Core.quiet("Sortierung") { it.setUiState("sort", value) }
+            // Anders als „Neueste“ sortiert die App selbst und braucht dafür alle Mails der Liste.
+            if (value != "newest" && !listComplete) loadRows()
+        }
     }
 
     /** Mailliste nach Wochen gruppieren (UiState „week_groups“, Standard an). */
@@ -887,15 +925,32 @@ class AppModel : ViewModel() {
         }
     }
 
+    /** Die Startseite ist seit dem letzten Auffrischen nicht neu aufgebaut worden. */
+    private var homeStale = false
+
+    /** Die Startseite wird gezeigt: neu aufbauen, falls inzwischen etwas passiert ist. */
+    fun homeShown() {
+        if (!homeStale) return
+        homeStale = false
+        viewModelScope.launch {
+            Core.call { it.home(true) }.onSuccess { home = it }
+            loadSuggestions()
+        }
+    }
+
     suspend fun refreshNow() {
         Core.call { it.accounts() }.onSuccess { list ->
             accounts = list
             for (a in list) Core.call { it.accountBrand(a.id) }.onSuccess { b -> BrandMarks.map[a.id] = b }
         }
         Core.call { it.sidebar() }.onSuccess { sidebar = it }
-        Core.call { it.home(true) }.onSuccess { home = it }
+        // Tempo (Kai 17.12.2026): Die Startseite nur neu aufbauen, wenn man sie sieht. Sonst beim nächsten Zeigen.
+        if (screen is Screen.Home || home == null) {
+            Core.call { it.home(true) }.onSuccess { home = it }
+            loadSuggestions()
+            homeStale = false
+        } else homeStale = true
         hasMine = Core.call { it.hasMyAddresses() }.getOrDefault(hasMine)
-        loadSuggestions()
         loadRows()
         status = statusLine()
         // Was man bei offener App schon gesehen hat, meldet der Hintergrund später nicht noch einmal.
@@ -955,20 +1010,16 @@ class AppModel : ViewModel() {
         val query = search.trim().ifEmpty { null }
         // Suche „Überall“ (Kai 13.12.2026): alle Ordner aller Konten, Papierkorb und Spam nur zugeschaltet.
         val key = if (query != null && searchEverywhere) (if (searchTrash) "everything-trash" else "everything") else box
-        // Tempo (Kai 14.12.2026): Bei einem anderen Postfach oder einer neuen Suche erst die neuesten 200 Mails
-        // zeigen (wenige Millisekunden), gleich danach die ganze Liste. Beim Auffrischen derselben Liste nicht,
-        // sonst spränge die Liste beim Scrollen.
         val listKey = "$key|${query ?: ""}"
-        if (listKey != shownListKey) {
-            Core.call { it.messagesFirst(key, query, 200u) }.onSuccess { first ->
-                if (box == mailboxKey && (search.trim().ifEmpty { null }) == query) {
-                    allRows = first
-                    shownListKey = listKey
-                }
-            }
-        }
-        Core.call { it.messages(key, query) }.onSuccess { list ->
-            if (box == mailboxKey) {
+        // Neue Liste: wieder mit dem ersten Teil beginnen. Anders sortiert (Älteste, Absender, Betreff)
+        // sortiert die App selbst und braucht dafür alle Mails.
+        if (listKey != shownListKey) listLimit = FIRST_PAGE
+        val limit = if (sort != "newest") MAX_LIST else listLimit
+        val counts = if (limit < MAX_LIST) Core.call { it.listCounts(key, query) }.getOrNull() else null
+        Core.call { it.messagesFirst(key, query, limit.toUInt()) }.onSuccess { list ->
+            if (box == mailboxKey && (search.trim().ifEmpty { null }) == query) {
+                listCounts = counts
+                loadedLimit = limit
                 allRows = list
                 shownListKey = listKey
                 hidden.retainAll(list.map { it.id }.toSet())
@@ -1466,6 +1517,15 @@ class AppModel : ViewModel() {
     }
 
     fun selectAll() {
+        // „Alle“ heißt alle, auch die noch nicht geladenen Mails weiter unten.
+        if (!listComplete) {
+            viewModelScope.launch { listLimit = MAX_LIST; loadRows(); selectAllLoaded() }
+            return
+        }
+        selectAllLoaded()
+    }
+
+    private fun selectAllLoaded() {
         val ids = rows.map { it.id }
         if (selection.size == ids.size) selection.clear() else {
             selection.clear()

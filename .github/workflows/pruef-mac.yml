@@ -6,8 +6,7 @@ on:
   push:
     branches: ['claude/project-thread-ge8s7i']
     paths:
-      - 'tests/mac/patches/**'
-      - '.github/workflows/pruef-mac.yml'
+      - 'tests/mac/patches/*.patch'
   workflow_dispatch:
 
 concurrency:
@@ -30,7 +29,7 @@ jobs:
       - name: Korrekturen anwenden
         working-directory: app
         run: |
-          for p in ../nacht/tests/mac/patches/*.patch; do echo "== $p"; git apply --verbose "$p"; done
+          for p in ../nacht/tests/mac/patches/*.patch; do [ -e "$p" ] || continue; echo "== $p"; git apply --verbose "$p"; done
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin

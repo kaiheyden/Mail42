@@ -117,7 +117,10 @@ final class Mail42UITests: XCTestCase {
         app.launch()
         let start = see("Mail42 starten", 20, "Kein Startknopf im Vorspann")
         start.tap()
-        XCTAssertTrue(gone("Mail42 starten", 8), "Startknopf reagiert nicht")
+        // Beim ersten Start fragt der Vorspann nach dem Modus; danach kommt die Startseite.
+        let mode = el("Performance-Modus")
+        if mode.waitForExistence(timeout: 3) { mode.tap() }
+        see("Neue Mail", 15, "Nach „Mail42 starten“ erscheint die Startseite nicht")
         alive()
     }
 
@@ -132,6 +135,12 @@ final class Mail42UITests: XCTestCase {
         openMail()
         el("^Antworten$").tap()
         see("Senden", 10, "Antwortfenster öffnet nicht")
+        // In den Textbereich tippen (Schreibfeld ist eine Webansicht), dann schreiben.
+        let body = app.webViews.firstMatch
+        if body.waitForExistence(timeout: 4) { body.tap() } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+        }
+        sleep(1)
         app.typeText("Test vom Klicktest")
         tapLabel("Schließen")
         see("Verwerfen", 6, "Keine Nachfrage beim Schließen einer geänderten Mail")
@@ -154,8 +163,8 @@ final class Mail42UITests: XCTestCase {
         toList()
         tapLabel("Neue Mail")
         see("Senden", 10, "Schreibfenster öffnet nicht")
-        tapLabel("Senden")
-        see("Empfänger", 6, "Kein Hinweis auf fehlenden Empfänger")
+        // Ohne Empfänger ist „Senden“ gesperrt (so gewollt).
+        XCTAssertFalse(exact("Senden").isEnabled, "„Senden“ geht ohne Empfänger")
         alive()
     }
 
@@ -178,7 +187,7 @@ final class Mail42UITests: XCTestCase {
         alive()
     }
 
-    func test09_MehrereLoeschen() {
+    func test99_MehrereLoeschen() {
         toList()
         el("Angebot Videoüberwachung Lagerhalle").press(forDuration: 1.0)
         see("markiert", 6, "Kein Markier-Modus")

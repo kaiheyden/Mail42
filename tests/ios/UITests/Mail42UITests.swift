@@ -116,6 +116,8 @@ final class Mail42UITests: XCTestCase {
         app.launchArguments = ["--demo"]
         app.launch()
         let start = see("Mail42 starten", 20, "Kein Startknopf im Vorspann")
+        // Der Knopf nimmt Tippen erst an, wenn der Vorspann durch ist (gut 6 s, so gewollt).
+        sleep(8)
         start.tap()
         // Beim ersten Start fragt der Vorspann nach dem Modus; danach kommt die Startseite.
         let mode = el("Performance-Modus")
@@ -141,7 +143,9 @@ final class Mail42UITests: XCTestCase {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
         }
         sleep(1)
-        app.typeText("Test vom Klicktest")
+        // Das Schreibfeld ist eine Webansicht: XCUITest kennt ihren Fokus nicht, darum über die Tastatur tippen.
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 6), "Keine Tastatur im Schreibfeld")
+        for ch in "test" { app.keyboards.keys[String(ch)].tap() }
         tapLabel("Schließen")
         see("Verwerfen", 6, "Keine Nachfrage beim Schließen einer geänderten Mail")
         el("^Verwerfen$").tap()
@@ -192,15 +196,20 @@ final class Mail42UITests: XCTestCase {
         el("Angebot Videoüberwachung Lagerhalle").press(forDuration: 1.0)
         see("markiert", 6, "Kein Markier-Modus")
         el("Rechnung 2026-11873").tap()
-        tapLabel("Löschen")
+        let trash = app.buttons.matching(NSPredicate(format: "label IN %@", ["Löschen", "Trash"])).firstMatch
+        XCTAssertTrue(trash.waitForExistence(timeout: 6), "Kein „Löschen“ in der Leiste")
+        trash.tap()
         XCTAssertTrue(gone("Rechnung 2026-11873", 6), "Markierte Mails stehen nach dem Löschen noch da")
         alive()
     }
 
     func test10_MenueMehrInDerMail() {
         openMail()
-        tapLabel("Mehr")
-        see("Weiterleiten|Verschieben|ungelesen", 6, "Menü zeigt keine Einträge")
+        // Das „···“-Menü hat keine eigene Beschriftung; das System nennt es „More“ bzw. „Mehr“.
+        let more = app.buttons.matching(NSPredicate(format: "label IN %@", ["Mehr", "More", "Weitere"])).firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 6), "„···“-Menü nicht gefunden")
+        more.tap()
+        see("Verschieben|ungelesen|Anheften", 6, "Menü zeigt keine Einträge")
         alive()
     }
 

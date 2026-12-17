@@ -12,6 +12,13 @@ val buildNumber = (System.getenv("MAIL42_BUILD") ?: "1").toInt()
 // Ohne Schlüssel (lokaler Bau) wird mit dem Entwicklungsschlüssel von Android signiert.
 val keystoreFile = System.getenv("MAIL42_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
 
+// Play Store: Das AAB wird mit dem Upload-Schlüssel signiert (Repo-Geheimnisse PLAY_UPLOAD_KEYSTORE und
+// PLAY_UPLOAD_KEYSTORE_PASSWORD). Google signiert die App danach mit dem eigenen App-Signaturschlüssel neu.
+// Nur wenn MAIL42_USE_UPLOAD_KEY=1 gesetzt ist (Schritt "Play-Paket bauen"); die Test-APK bleibt beim festen
+// Schlüssel oben, sonst ließe sie sich nicht mehr über bestehende Installationen spielen.
+val uploadKeystoreFile = System.getenv("MAIL42_UPLOAD_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
+val useUploadKey = System.getenv("MAIL42_USE_UPLOAD_KEY") == "1"
+
 android {
     namespace = "de.klug.mail42"
     compileSdk = 35
@@ -33,6 +40,14 @@ android {
                 keyPassword = System.getenv("MAIL42_KEYSTORE_PASSWORD")
             }
         }
+        if (uploadKeystoreFile != null) {
+            create("upload") {
+                storeFile = uploadKeystoreFile
+                storePassword = System.getenv("MAIL42_UPLOAD_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("MAIL42_UPLOAD_KEY_ALIAS") ?: "upload"
+                keyPassword = System.getenv("MAIL42_UPLOAD_KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -40,7 +55,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.findByName("testversion") ?: signingConfigs.getByName("debug")
+            signingConfig = (if (useUploadKey) signingConfigs.findByName("upload") else null)
+                ?: signingConfigs.findByName("testversion") ?: signingConfigs.getByName("debug")
         }
     }
 

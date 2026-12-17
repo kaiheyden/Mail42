@@ -121,6 +121,42 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk ../../Mail42.apk
           ls -la ../../Mail42.apk
 
+      # Play Store: App-Paket (AAB), signiert mit dem Upload-Schlüssel aus den Repo-Geheimnissen.
+      # Fehlt das Geheimnis, entsteht das AAB trotzdem (zum Prüfen), ist aber nicht für Play gedacht.
+      - name: Play-Paket (AAB) bauen
+        working-directory: apps/android
+        env:
+          MAIL42_BUILD: ${{ github.run_number }}
+          UPLOAD_B64: ${{ secrets.PLAY_UPLOAD_KEYSTORE }}
+          UPLOAD_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$UPLOAD_B64" ]; then
+            echo "::add-mask::$UPLOAD_PASSWORD"
+            printf '%s' "$UPLOAD_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            export MAIL42_UPLOAD_KEYSTORE="$RUNNER_TEMP/upload.jks"
+            export MAIL42_UPLOAD_KEYSTORE_PASSWORD="$UPLOAD_PASSWORD"
+            export MAIL42_USE_UPLOAD_KEY=1
+            echo "AAB wird mit dem Upload-Schlüssel signiert."
+          else
+            echo "::warning::Kein Upload-Schlüssel (PLAY_UPLOAD_KEYSTORE) gesetzt, AAB nur zum Prüfen."
+          fi
+          for i in 1 2 3; do
+            gradle --no-daemon :app:bundleRelease && break
+            [ "$i" = 3 ] && exit 1
+            echo "Versuch $i fehlgeschlagen, neuer Versuch in $((i * 30)) s"; sleep $((i * 30))
+          done
+          rm -f "$RUNNER_TEMP/upload.jks"
+          cp app/build/outputs/bundle/release/app-release.aab ../../Mail42.aab
+          ls -la ../../Mail42.aab
+
+      - name: Play-Paket als Download ablegen
+        if: ${{ !cancelled() && hashFiles('Mail42.aab') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mail42-Play-AAB
+          path: Mail42.aab
+          retention-days: 30
+
       - name: KVM für den Emulator freischalten
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

@@ -192,7 +192,10 @@ def start(demo=True, extra=()):
     sh(f"pm clear {PKG}")
     time.sleep(6)  # „pm clear“ beendet die App verzögert und reißt sonst den nächsten Start mit
     adb("logcat", "-c")
-    args = ["am", "start", "-W", "-n", f"{PKG}/.MainActivity"]
+    # Wie vom Startbildschirm (MAIN/LAUNCHER): Sonst legt jeder spätere Start über den Startbildschirm
+    # (z. B. durch „monkey“) eine weitere Mail42-Seite oben drauf, und der Dauertest misst die mit.
+    args = ["am", "start", "-W", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER",
+            "-n", f"{PKG}/.MainActivity"]
     if demo:
         args += ["--ez", "demo", "true"]
     args += list(extra)

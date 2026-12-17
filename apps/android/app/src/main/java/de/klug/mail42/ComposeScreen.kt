@@ -58,6 +58,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -353,14 +354,30 @@ fun ComposeScreen(model: AppModel, start: Draft) {
 @Composable
 private fun Field(label: String, content: @Composable () -> Unit) {
     val p = P
+    // Kai 16./17.12.2026: Ein Tipp auf „An“, „Betreff“ … oder irgendwo in die Zeile setzt den Cursor ins Feld.
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     Column {
-        Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 50.dp)
+                .clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = null,
+                ) { runCatching { focus.requestFocus() }; keyboard?.show() }
+                .padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             T(label, size = 14.5f, color = p.text3, modifier = Modifier.width(64.dp))
-            Box(Modifier.weight(1f)) { content() }
+            Box(Modifier.weight(1f)) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalFieldFocus provides focus) { content() }
+            }
         }
         HorizontalDivider(color = p.separator, thickness = 0.5.dp, modifier = Modifier.padding(start = 18.dp))
     }
 }
+
+/** Das Eingabefeld einer Kopfzeile meldet sich hier an, damit ein Tipp auf die Beschriftung hineinspringt. */
+private val LocalFieldFocus = androidx.compose.runtime.compositionLocalOf<androidx.compose.ui.focus.FocusRequester?> { null }
 
 @Composable
 private fun Input(value: String, modifier: Modifier, type: KeyboardType = KeyboardType.Text, onChange: (String) -> Unit) {
@@ -380,7 +397,8 @@ private fun Input(value: String, modifier: Modifier, type: KeyboardType = Keyboa
         keyboardOptions = KeyboardOptions(keyboardType = type, autoCorrectEnabled = type != KeyboardType.Email),
         textStyle = TextStyle(color = p.text, fontSize = (15.5f * p.scale).sp, fontFamily = Fonts.ui),
         cursorBrush = SolidColor(p.brand),
-        modifier = modifier.heightIn(min = 48.dp).padding(vertical = 12.dp),
+        modifier = modifier.then(LocalFieldFocus.current?.let { Modifier.focusRequester(it) } ?: Modifier)
+            .heightIn(min = 48.dp).padding(vertical = 12.dp),
     )
 }
 

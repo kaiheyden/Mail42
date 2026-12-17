@@ -1,0 +1,53 @@
+From 53a51631e9b0b046a01f1de8b8bfbc9a3f829072 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 00:04:07 +0000
+Subject: [PATCH] =?UTF-8?q?Mac:=20Liste=20und=20Lesebereich=20beim=20Verla?=
+ =?UTF-8?q?ssen=20freigeben=20(Speicherleck=20Startseite=20=E2=86=94=20Mai?=
+ =?UTF-8?q?ls)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Der Beobachter für "mails.shown" hielt den Coordinator stark fest; der entfernte ihn
+erst in deinit, das so nie lief. Jeder Wechsel Startseite ↔ Mails ließ ListPane und
+ReaderPane samt Ansichtsbaum liegen (Nachttest: +324 MB in 60 Wechseln).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01WKwn5Wq8TvsjhEE9UmKLJr
+---
+ apps/macos/Sources/Mail42/MailListView.swift | 15 +++++++++++++--
+ 1 file changed, 13 insertions(+), 2 deletions(-)
+
+diff --git a/apps/macos/Sources/Mail42/MailListView.swift b/apps/macos/Sources/Mail42/MailListView.swift
+index c21565c..552b00b 100644
+--- a/apps/macos/Sources/Mail42/MailListView.swift
++++ b/apps/macos/Sources/Mail42/MailListView.swift
+@@ -117,12 +117,23 @@ struct ListSplitView: NSViewRepresentable {
+         let c = context.coordinator, target = CGFloat(width)
+         Self.kick(split, c: c, target: target)
+         // Beim Wechsel von der Startseite zu den Mails frisch zeichnen.
+-        c.observer = NotificationCenter.default.addObserver(forName: Self.shown, object: nil, queue: .main) { [weak split] _ in
+-            if let split { MainActor.assumeIsolated { Self.kick(split, c: c, target: target) } }
++        // Schwach halten: sonst hält die Mitteilungszentrale den Coordinator (und mit ihm Liste und
++        // Lesebereich) für immer fest, und jeder Wechsel Startseite ↔ Mails ließ einen Baum liegen.
++        c.observer = NotificationCenter.default.addObserver(forName: Self.shown, object: nil, queue: .main) { [weak split, weak c] _ in
++            if let split, let c { MainActor.assumeIsolated { Self.kick(split, c: c, target: target) } }
+         }
+         return split
+     }
+ 
++    static func dismantleNSView(_ split: GripSplitView, coordinator: Coordinator) {
++        if let observer = coordinator.observer { NotificationCenter.default.removeObserver(observer) }
++        coordinator.observer = nil
++        split.onResized = { _ in }
++        split.delegate = nil
++        coordinator.left = nil
++        coordinator.right = nil
++    }
++
+     func updateNSView(_ split: GripSplitView, context: Context) {
+         update(split, context)
+     }
+-- 
+2.43.0
+

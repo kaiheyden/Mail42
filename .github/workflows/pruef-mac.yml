@@ -1,0 +1,49 @@
+name: Prüfung Mac-Korrektur
+
+# Baut den Mac-Zweig mit den Korrekturen aus tests/mac/patches und prüft sie mit dem Mac-Klicktest
+# (Speicher-Phasen). Veröffentlicht nichts; mac.yml und die Testversion bleiben unberührt.
+on:
+  push:
+    branches: ['claude/project-thread-ge8s7i']
+    paths:
+      - 'tests/mac/patches/**'
+      - '.github/workflows/pruef-mac.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: pruef-mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    name: Mac-App mit Korrektur
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: nacht
+      - uses: actions/checkout@v4
+        with:
+          ref: claude/project-thread-a1c5ch
+          path: app
+      - name: Korrekturen anwenden
+        working-directory: app
+        run: |
+          for p in ../nacht/tests/mac/patches/*.patch; do echo "== $p"; git apply --verbose "$p"; done
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            app -> target
+            app/apps/macos/tools/uniffi-bindgen -> target
+      - name: Bauen (ad hoc signiert, ohne Schlüssel)
+        working-directory: app
+        run: apps/macos/build.sh
+      - name: Klicktest mit Speicher-Phasen
+        env:
+          M42_OUT: mactest
+          M42_DIAG: "1"
+        run: nacht/tests/mac/klicktest.sh app/apps/macos/dist/Mail42.dmg 20

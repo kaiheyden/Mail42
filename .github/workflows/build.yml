@@ -17,6 +17,10 @@ on:
       - 'apps/android/**'
       - '.github/workflows/android.yml'
       - 'docs/ANDROID.md'
+      # Ebenso die iPhone-App (ios.yml).
+      - 'apps/ios/**'
+      - '.github/workflows/ios.yml'
+      - 'docs/IOS.md'
   workflow_dispatch:
 
 concurrency:
@@ -44,7 +48,7 @@ jobs:
       - name: IMAP-Testserver starten
         run: ./scripts/test-imap-server.sh
       - name: Tests des Kerns (inkl. Abgleich gegen echten IMAP-Server)
-        run: cargo test -p mail42-core
+        run: cargo test -p mail42-core -- --test-threads=1
         env:
           MAIL42_TEST_IMAP: 127.0.0.1:1143:kai@test.example:geheim
       - name: uniffi-bindgen-cs aus dem Cache

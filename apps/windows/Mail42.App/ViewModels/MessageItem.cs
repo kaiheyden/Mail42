@@ -69,7 +69,9 @@ public sealed class MessageItem : INotifyPropertyChanged
             _unread = value;
             OnChanged();
             OnChanged(nameof(UnreadDotOpacity));
+            OnChanged(nameof(CheckOpacity));
             OnChanged(nameof(StrongWeight));
+            OnChanged(nameof(SenderWeight));
         }
     }
 
@@ -85,7 +87,26 @@ public sealed class MessageItem : INotifyPropertyChanged
         }
     }
 
-    public double UnreadDotOpacity => _unread && CheckOpacity == 0 ? 1 : 0;
+    public double UnreadDotOpacity => _unread && !_checked && !_hover && !_marking ? 1 : 0;
+
+    private bool _marking;
+
+    /// <summary>Wahr, solange in der Liste markiert wird: Dann zeigen alle Zeilen vorn ihr Handtuch.</summary>
+    public bool Marking
+    {
+        get => _marking;
+        set
+        {
+            if (_marking == value) return;
+            _marking = value;
+            CheckChanged();
+        }
+    }
+
+    /// <summary>Angeheftet: steht oben in der Liste, leicht grau hinterlegt, mit einer kleinen Nadel.</summary>
+    public bool Pinned => Row.pinned;
+    public Visibility PinVisibility => Ui.Visible(Row.pinned);
+    public double PinnedTint => Row.pinned ? 0.045 : 0;
 
     private bool _checked;
     private bool _hover;
@@ -115,8 +136,13 @@ public sealed class MessageItem : INotifyPropertyChanged
         }
     }
 
-    public double CheckOpacity => _checked || _hover ? 1 : 0;
+    /// <summary>
+    /// Das kleine Handtuch zum Markieren: Es erscheint erst unter dem Mauszeiger oder wenn in der Liste markiert wird,
+    /// sonst gehört die Zeile ganz der Mail (wie unter Android). Bei ungelesenen Mails steht dort der blaue Punkt.
+    /// </summary>
+    public double CheckOpacity => _checked || _hover || _marking ? 1 : 0;
     public double CheckMarkOpacity => _checked ? 1 : 0;
+    public double TowelEmptyOpacity => _checked ? 0 : 1;
     /// <summary>Zartes Blau hinter der Zeile, solange der Mauszeiger darüber steht.</summary>
     public double HoverOpacity => _hover ? 1 : 0;
     /// <summary>Archivieren, Zurückstellen, Löschen direkt an der Zeile: nur unter dem Mauszeiger.</summary>
@@ -126,12 +152,15 @@ public sealed class MessageItem : INotifyPropertyChanged
     {
         OnChanged(nameof(CheckOpacity));
         OnChanged(nameof(CheckMarkOpacity));
+        OnChanged(nameof(TowelEmptyOpacity));
         OnChanged(nameof(HoverOpacity));
         OnChanged(nameof(QuickVisibility));
         OnChanged(nameof(ExpandOpacity));
         OnChanged(nameof(UnreadDotOpacity));
     }
-    public FontWeight StrongWeight => _unread ? FontWeights.SemiBold : FontWeights.Normal;
+    public FontWeight StrongWeight => FontWeights.Normal;
+    /// <summary>Die erste Zeile (Absender) ungelesener Mails ist fett, auf allen Plattformen gleich.</summary>
+    public FontWeight SenderWeight => _unread ? FontWeights.SemiBold : FontWeights.Medium;
     public Visibility FlagVisibility => Ui.Visible(_flagged);
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -139,7 +168,7 @@ public sealed class MessageItem : INotifyPropertyChanged
     // ---------- Ansicht der Liste: Vorschau und Unterhaltungen ----------
 
     /// <summary>So viele Zeilen Vorschau zeigt die Liste unter dem Betreff (0 = nur der Betreff). Gilt für alle Zeilen.</summary>
-    public static int PreviewLineCount { get; set; } = 2;
+    public static int PreviewLineCount { get; set; } = 1;
 
     /// <summary>
     /// Kompakte Liste (Einstellungen): zwei Zeilen je Mail. Oben Absender und Uhrzeit, darunter
@@ -227,4 +256,5 @@ public sealed class MessageGroup : List<MessageItem>
 
     public string Key { get; }
     public string Title { get; }
+    public Microsoft.UI.Xaml.Visibility TitleVisibility => Title.Length > 0 ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
 }

@@ -20,7 +20,7 @@ public static class AiDialog
         var answer = string.Empty;
 
         var busy = new ProgressRing { Width = 18, Height = 18, IsActive = true, VerticalAlignment = VerticalAlignment.Center };
-        var busyText = new TextBlock { Text = "Deep Thought denkt nach …", FontSize = 13.5, Foreground = Ui.Brush(c.textSecondary), VerticalAlignment = VerticalAlignment.Center };
+        var busyText = new TextBlock { Text = Ui.Playful ? "Deep Thought denkt nach …" : "Die KI denkt nach …", FontSize = 13.5, Foreground = Ui.Brush(c.textSecondary), VerticalAlignment = VerticalAlignment.Center };
         var waiting = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 6, 0, 6) };
         waiting.Children.Add(busy);
         waiting.Children.Add(busyText);

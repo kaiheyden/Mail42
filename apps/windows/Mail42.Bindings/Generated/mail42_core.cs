@@ -1139,6 +1139,126 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1172,6 +1292,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_accounts(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_add_calendar_subscription(IntPtr @ptr,RustBuffer @url,RustBuffer @name,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1231,6 +1355,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_ai_search(IntPtr @ptr,RustBuffer @question,sbyte @withTrash,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_ai_setup(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1244,6 +1372,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_answer_invitation(IntPtr @ptr,long @messageId,RustBuffer @answer,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern uint uniffi_mail42_core_fn_method_mailengine_apply_mail_rule_now(IntPtr @ptr,long @id,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1315,6 +1447,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_check_text(IntPtr @ptr,RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_check_update(IntPtr @ptr,RustBuffer @currentVersion,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1343,6 +1479,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_cleanup_plan_with(IntPtr @ptr,long @from,long @to,RustBuffer @wish,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_cleanup_undo(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1356,6 +1496,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_contacts(IntPtr @ptr,RustBuffer @search,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_create_folder(IntPtr @ptr,long @accountId,RustBuffer @name,RustBuffer @parentKey,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1379,6 +1523,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_delete_mail_rule(IntPtr @ptr,long @id,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_delete_messages(IntPtr @ptr,RustBuffer @messageIds,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1391,7 +1539,15 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_delete_series_days(IntPtr @ptr,long @eventId,RustBuffer @picked,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_delete_snippet(IntPtr @ptr,RustBuffer @id,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_dismiss_contact_hint(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1435,7 +1591,95 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_enter_event_hint_in(IntPtr @ptr,long @messageId,long @calendarId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_event_from_message(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_event_target_calendars(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_answer(IntPtr @ptr,RustBuffer @category,sbyte @accept,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_drive_begin(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_filing_drive_cancel(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_drive_disconnect(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_drive_finish(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_folders(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_for_message(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_hint(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_filing_local_done(IntPtr @ptr,long @id,sbyte @ok,RustBuffer @path,RustBuffer @error,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_local_jobs(IntPtr @ptr,uint @limit,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_move(IntPtr @ptr,long @id,RustBuffer @folder,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_overview(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_scan_apply(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_filing_scan_cancel(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_scan_plan(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_scan_start(IntPtr @ptr,long @from,long @to,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_scan_step(IntPtr @ptr,uint @limit,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_setup(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_step(IntPtr @ptr,uint @limit,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_filing_undo(IntPtr @ptr,long @id,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1455,6 +1699,18 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_google_calendar_begin(IntPtr @ptr,RustBuffer @email,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_google_calendar_finish(IntPtr @ptr,RustBuffer @email,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_mail42_core_fn_method_mailengine_has_my_addresses(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_home(IntPtr @ptr,sbyte @dark,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1468,6 +1724,22 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_list_chips(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_list_counts(IntPtr @ptr,RustBuffer @mailboxKey,RustBuffer @search,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_mail_rule_from_message(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern uint uniffi_mail42_core_fn_method_mailengine_mail_rule_matches(IntPtr @ptr,RustBuffer @rule,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_mail_rules(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1519,6 +1791,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_messages_first(IntPtr @ptr,RustBuffer @mailboxKey,RustBuffer @search,uint @limit,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_morning_briefing(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1532,6 +1808,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_move_targets(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_my_addresses(IntPtr @ptr,long @accountId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1571,7 +1851,23 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_office_html(IntPtr @ptr,long @messageId,uint @index,sbyte @dark,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_office_html_bytes(IntPtr @ptr,RustBuffer @name,RustBuffer @data,sbyte @dark,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_office_kind(IntPtr @ptr,RustBuffer @name,RustBuffer @mime,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_order_from_message(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_order_mail_rules(IntPtr @ptr,RustBuffer @ids,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1631,11 +1927,19 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern uint uniffi_mail42_core_fn_method_mailengine_prefetch_bodies(IntPtr @ptr,uint @max,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_print_document(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_push_changes(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_recipient_addresses(IntPtr @ptr,long @accountId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1683,6 +1987,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_save_contact_hint(IntPtr @ptr,long @messageId,RustBuffer @contact,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_save_draft(IntPtr @ptr,RustBuffer @draft,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1695,6 +2003,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_save_mail_rule(IntPtr @ptr,RustBuffer @rule,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_save_settings(IntPtr @ptr,RustBuffer @settings,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1704,6 +2016,18 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_search_events(IntPtr @ptr,RustBuffer @query,uint @limit,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_search_index_state(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_search_index_step(IntPtr @ptr,uint @limit,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern uint uniffi_mail42_core_fn_method_mailengine_search_server(IntPtr @ptr,RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1739,6 +2063,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_series_days(IntPtr @ptr,long @eventId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_set_account_look(IntPtr @ptr,long @accountId,RustBuffer @label,RustBuffer @logo,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1759,6 +2087,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_set_filing(IntPtr @ptr,sbyte @enabled,sbyte @driveOn,sbyte @localOn,RustBuffer @localPath,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_set_flagged(IntPtr @ptr,long @messageId,sbyte @flagged,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1776,6 +2108,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_set_mcp_setup(IntPtr @ptr,RustBuffer @url,RustBuffer @token,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_set_my_addresses(IntPtr @ptr,long @accountId,RustBuffer @addresses,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1800,6 +2136,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_set_read_many(IntPtr @ptr,RustBuffer @messageIds,sbyte @read,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_mail42_core_fn_method_mailengine_set_sidebar_favorite(IntPtr @ptr,RustBuffer @key,sbyte @favorite,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1832,6 +2172,18 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_sidebar(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_sidebar_favorite_keys(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_sidebar_favorites(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_sidebar_places(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1939,11 +2291,19 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_mail42_core_fn_method_mailengine_wait_for_mail_every(IntPtr @ptr,uint @maxSeconds,uint @sliceSeconds,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern void uniffi_mail42_core_fn_method_mailengine_wake_snoozed(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_widget_summary(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_func_bug_report_address(ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2175,6 +2535,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_func_bug_report_address(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_func_core_version(
     );
 
@@ -2192,6 +2556,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_accounts(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_add_calendar_subscription(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2251,6 +2619,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ai_search(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_ai_setup(
     );
 
@@ -2264,6 +2636,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_answer_invitation(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_apply_mail_rule_now(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2335,6 +2711,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_check_text(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_check_update(
     );
 
@@ -2363,6 +2743,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_cleanup_plan_with(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_cleanup_undo(
     );
 
@@ -2376,6 +2760,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_contacts(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_create_folder(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2399,6 +2787,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_delete_mail_rule(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_delete_messages(
     );
 
@@ -2411,7 +2803,15 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_delete_series_days(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_delete_snippet(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_dismiss_contact_hint(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2455,7 +2855,95 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_enter_event_hint_in(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_event_from_message(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_event_target_calendars(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_answer(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_drive_begin(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_drive_cancel(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_drive_disconnect(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_drive_finish(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_folders(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_for_message(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_hint(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_local_done(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_local_jobs(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_move(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_overview(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_scan_apply(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_scan_cancel(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_scan_plan(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_scan_start(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_scan_step(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_setup(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_step(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_undo(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2475,6 +2963,18 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_google_calendar_begin(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_google_calendar_finish(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_has_my_addresses(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_home(
     );
 
@@ -2488,6 +2988,22 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_list_chips(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_list_counts(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_mail_rule_from_message(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_mail_rule_matches(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_mail_rules(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2539,6 +3055,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_messages_first(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_morning_briefing(
     );
 
@@ -2552,6 +3072,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_move_targets(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_my_addresses(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2591,7 +3115,23 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_office_html(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_office_html_bytes(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_office_kind(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_order_from_message(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_order_mail_rules(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2651,11 +3191,19 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_prefetch_bodies(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_print_document(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_push_changes(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_recipient_addresses(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2703,6 +3251,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_save_contact_hint(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_save_draft(
     );
 
@@ -2715,6 +3267,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_save_mail_rule(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_save_settings(
     );
 
@@ -2724,6 +3280,18 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_search_events(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_search_index_state(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_search_index_step(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_search_server(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2759,6 +3327,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_series_days(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_account_look(
     );
 
@@ -2779,6 +3351,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_filing(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_flagged(
     );
 
@@ -2796,6 +3372,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_mcp_setup(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_my_addresses(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2820,6 +3400,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_read_many(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_sidebar_favorite(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2852,6 +3436,18 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_sidebar(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_sidebar_favorite_keys(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_sidebar_favorites(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_sidebar_places(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2959,6 +3555,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_wait_for_mail_every(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_wake_snoozed(
     );
 
@@ -2984,6 +3584,12 @@ static class _UniFFILib {
     }
 
     static void uniffiCheckApiChecksums() {
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_func_bug_report_address();
+            if (checksum != 39825) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_func_bug_report_address` checksum `39825`, library returned `{checksum}`");
+            }
+        }
         {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_func_core_version();
             if (checksum != 63025) {
@@ -3012,6 +3618,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_accounts();
             if (checksum != 28922) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_accounts` checksum `28922`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_add_calendar_subscription();
+            if (checksum != 5178) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_add_calendar_subscription` checksum `5178`, library returned `{checksum}`");
             }
         }
         {
@@ -3099,6 +3711,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ai_search();
+            if (checksum != 35738) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_search` checksum `35738`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ai_setup();
             if (checksum != 13847) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_setup` checksum `13847`, library returned `{checksum}`");
@@ -3120,6 +3738,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_answer_invitation();
             if (checksum != 28280) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_answer_invitation` checksum `28280`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_apply_mail_rule_now();
+            if (checksum != 37497) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_apply_mail_rule_now` checksum `37497`, library returned `{checksum}`");
             }
         }
         {
@@ -3225,6 +3849,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_check_text();
+            if (checksum != 37441) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_check_text` checksum `37441`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_check_update();
             if (checksum != 29959) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_check_update` checksum `29959`, library returned `{checksum}`");
@@ -3267,6 +3897,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_cleanup_plan_with();
+            if (checksum != 21128) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_cleanup_plan_with` checksum `21128`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_cleanup_undo();
             if (checksum != 9654) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_cleanup_undo` checksum `9654`, library returned `{checksum}`");
@@ -3288,6 +3924,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_contacts();
             if (checksum != 22341) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_contacts` checksum `22341`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_create_folder();
+            if (checksum != 40357) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_create_folder` checksum `40357`, library returned `{checksum}`");
             }
         }
         {
@@ -3321,6 +3963,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_delete_mail_rule();
+            if (checksum != 40674) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_delete_mail_rule` checksum `40674`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_delete_messages();
             if (checksum != 57994) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_delete_messages` checksum `57994`, library returned `{checksum}`");
@@ -3339,9 +3987,21 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_delete_series_days();
+            if (checksum != 41086) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_delete_series_days` checksum `41086`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_delete_snippet();
             if (checksum != 21956) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_delete_snippet` checksum `21956`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_dismiss_contact_hint();
+            if (checksum != 16773) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_dismiss_contact_hint` checksum `16773`, library returned `{checksum}`");
             }
         }
         {
@@ -3405,9 +4065,141 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_enter_event_hint_in();
+            if (checksum != 15999) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_enter_event_hint_in` checksum `15999`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_event_from_message();
             if (checksum != 53875) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_event_from_message` checksum `53875`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_event_target_calendars();
+            if (checksum != 3846) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_event_target_calendars` checksum `3846`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_answer();
+            if (checksum != 24580) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_answer` checksum `24580`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_drive_begin();
+            if (checksum != 42305) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_drive_begin` checksum `42305`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_drive_cancel();
+            if (checksum != 38037) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_drive_cancel` checksum `38037`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_drive_disconnect();
+            if (checksum != 17848) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_drive_disconnect` checksum `17848`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_drive_finish();
+            if (checksum != 27443) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_drive_finish` checksum `27443`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_folders();
+            if (checksum != 6866) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_folders` checksum `6866`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_for_message();
+            if (checksum != 26051) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_for_message` checksum `26051`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_hint();
+            if (checksum != 28729) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_hint` checksum `28729`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_local_done();
+            if (checksum != 914) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_local_done` checksum `914`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_local_jobs();
+            if (checksum != 13484) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_local_jobs` checksum `13484`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_move();
+            if (checksum != 29417) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_move` checksum `29417`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_overview();
+            if (checksum != 59968) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_overview` checksum `59968`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_scan_apply();
+            if (checksum != 11378) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_scan_apply` checksum `11378`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_scan_cancel();
+            if (checksum != 16884) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_scan_cancel` checksum `16884`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_scan_plan();
+            if (checksum != 37600) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_scan_plan` checksum `37600`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_scan_start();
+            if (checksum != 49913) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_scan_start` checksum `49913`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_scan_step();
+            if (checksum != 15348) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_scan_step` checksum `15348`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_setup();
+            if (checksum != 43899) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_setup` checksum `43899`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_step();
+            if (checksum != 17049) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_step` checksum `17049`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_undo();
+            if (checksum != 12652) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_undo` checksum `12652`, library returned `{checksum}`");
             }
         }
         {
@@ -3435,6 +4227,24 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_google_calendar_begin();
+            if (checksum != 29061) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_google_calendar_begin` checksum `29061`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_google_calendar_finish();
+            if (checksum != 26662) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_google_calendar_finish` checksum `26662`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_has_my_addresses();
+            if (checksum != 34513) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_has_my_addresses` checksum `34513`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_home();
             if (checksum != 46491) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_home` checksum `46491`, library returned `{checksum}`");
@@ -3456,6 +4266,30 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_list_chips();
             if (checksum != 43113) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_list_chips` checksum `43113`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_list_counts();
+            if (checksum != 1518) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_list_counts` checksum `1518`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_mail_rule_from_message();
+            if (checksum != 26068) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_mail_rule_from_message` checksum `26068`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_mail_rule_matches();
+            if (checksum != 15046) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_mail_rule_matches` checksum `15046`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_mail_rules();
+            if (checksum != 34592) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_mail_rules` checksum `34592`, library returned `{checksum}`");
             }
         }
         {
@@ -3531,6 +4365,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_messages_first();
+            if (checksum != 20257) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_messages_first` checksum `20257`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_morning_briefing();
             if (checksum != 60786) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_morning_briefing` checksum `60786`, library returned `{checksum}`");
@@ -3552,6 +4392,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_move_targets();
             if (checksum != 19179) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_move_targets` checksum `19179`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_my_addresses();
+            if (checksum != 53036) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_my_addresses` checksum `53036`, library returned `{checksum}`");
             }
         }
         {
@@ -3609,9 +4455,33 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_office_html();
+            if (checksum != 63611) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_office_html` checksum `63611`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_office_html_bytes();
+            if (checksum != 15351) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_office_html_bytes` checksum `15351`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_office_kind();
+            if (checksum != 55871) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_office_kind` checksum `55871`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_order_from_message();
             if (checksum != 59698) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_order_from_message` checksum `59698`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_order_mail_rules();
+            if (checksum != 58348) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_order_mail_rules` checksum `58348`, library returned `{checksum}`");
             }
         }
         {
@@ -3699,6 +4569,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_prefetch_bodies();
+            if (checksum != 19631) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_prefetch_bodies` checksum `19631`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_print_document();
             if (checksum != 24412) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_print_document` checksum `24412`, library returned `{checksum}`");
@@ -3708,6 +4584,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_push_changes();
             if (checksum != 60252) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_push_changes` checksum `60252`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_recipient_addresses();
+            if (checksum != 50532) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_recipient_addresses` checksum `50532`, library returned `{checksum}`");
             }
         }
         {
@@ -3777,6 +4659,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_save_contact_hint();
+            if (checksum != 11474) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_save_contact_hint` checksum `11474`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_save_draft();
             if (checksum != 61739) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_save_draft` checksum `61739`, library returned `{checksum}`");
@@ -3795,6 +4683,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_save_mail_rule();
+            if (checksum != 62888) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_save_mail_rule` checksum `62888`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_save_settings();
             if (checksum != 57071) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_save_settings` checksum `57071`, library returned `{checksum}`");
@@ -3810,6 +4704,24 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_search_events();
             if (checksum != 29292) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_search_events` checksum `29292`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_search_index_state();
+            if (checksum != 6768) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_search_index_state` checksum `6768`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_search_index_step();
+            if (checksum != 35113) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_search_index_step` checksum `35113`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_search_server();
+            if (checksum != 59423) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_search_server` checksum `59423`, library returned `{checksum}`");
             }
         }
         {
@@ -3861,6 +4773,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_series_days();
+            if (checksum != 17090) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_series_days` checksum `17090`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_account_look();
             if (checksum != 22070) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_account_look` checksum `22070`, library returned `{checksum}`");
@@ -3891,6 +4809,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_filing();
+            if (checksum != 43844) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_filing` checksum `43844`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_flagged();
             if (checksum != 29493) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_flagged` checksum `29493`, library returned `{checksum}`");
@@ -3918,6 +4842,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_mcp_setup();
             if (checksum != 50956) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_mcp_setup` checksum `50956`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_my_addresses();
+            if (checksum != 56329) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_my_addresses` checksum `56329`, library returned `{checksum}`");
             }
         }
         {
@@ -3954,6 +4884,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_read_many();
             if (checksum != 50543) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_read_many` checksum `50543`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_sidebar_favorite();
+            if (checksum != 63420) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_sidebar_favorite` checksum `63420`, library returned `{checksum}`");
             }
         }
         {
@@ -4002,6 +4938,24 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_sidebar();
             if (checksum != 38643) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_sidebar` checksum `38643`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_sidebar_favorite_keys();
+            if (checksum != 21180) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_sidebar_favorite_keys` checksum `21180`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_sidebar_favorites();
+            if (checksum != 41007) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_sidebar_favorites` checksum `41007`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_sidebar_places();
+            if (checksum != 16891) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_sidebar_places` checksum `16891`, library returned `{checksum}`");
             }
         }
         {
@@ -4156,8 +5110,14 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_wait_for_mail();
-            if (checksum != 35763) {
-                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_wait_for_mail` checksum `35763`, library returned `{checksum}`");
+            if (checksum != 28449) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_wait_for_mail` checksum `28449`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_wait_for_mail_every();
+            if (checksum != 34718) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_wait_for_mail_every` checksum `34718`, library returned `{checksum}`");
             }
         }
         {
@@ -4261,6 +5221,32 @@ class FfiConverterInt32: FfiConverter<int, int> {
 
     public override void Write(int value, BigEndianStream stream) {
         stream.WriteInt(value);
+    }
+}
+
+
+
+class FfiConverterUInt64: FfiConverter<ulong, ulong> {
+    public static FfiConverterUInt64 INSTANCE = new FfiConverterUInt64();
+
+    public override ulong Lift(ulong value) {
+        return value;
+    }
+
+    public override ulong Read(BigEndianStream stream) {
+        return stream.ReadULong();
+    }
+
+    public override ulong Lower(ulong value) {
+        return value;
+    }
+
+    public override int AllocationSize(ulong value) {
+        return 8;
+    }
+
+    public override void Write(ulong value, BigEndianStream stream) {
+        stream.WriteULong(value);
     }
 }
 
@@ -4433,6 +5419,12 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     List<Account> Accounts();
     /// <summary>
+    /// Abonniert einen Kalender per Link (ICS oder webcal://), z. B. Feiertage oder einen geteilten
+    /// Kalender. Nur zum Ansehen; wird mit den anderen Verbindungen abgeglichen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    DavConnection AddCalendarSubscription(string @url, string @name);
+    /// <summary>
     /// Legt einen eigenen Chip an (sichtbar, ans Ende) und gibt ihn zurück.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -4514,6 +5506,11 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     List<ReplyOption> AiReplyOptions(long @messageId);
     /// <summary>
+    /// „Mit KI suchen“ über alle Ordner aller Konten. Papierkorb und Spam nur mit `with_trash`.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    AiSearchResult AiSearch(string @question, bool @withTrash);
+    /// <summary>
     /// Womit die KI arbeitet und ob noch etwas fehlt.
     /// </summary>
     AiSetup AiSetup();
@@ -4534,6 +5531,11 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     SendOutcome AnswerInvitation(long @messageId, InviteAnswer @answer);
+    /// <summary>
+    /// Wendet eine gespeicherte Regel auf alle Mails an, die schon im Eingang liegen. Liefert die Anzahl.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    uint ApplyMailRuleNow(long @id);
     /// <summary>
     /// Führt bestätigte Vorschläge aus. Lässt sich wie jedes Verschieben zurücknehmen.
     /// </summary>
@@ -4620,6 +5622,12 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     ChatView? ChatView(long @messageId);
     /// <summary>
+    /// Rechtschreibung und Zeichensetzung prüfen (Kai 14.12.2026). Ohne KI feste Regeln, mit KI das ganze
+    /// Lektorat. Nur der eigene Text, das Zitat darunter bleibt außen vor.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    TextCheck CheckText(string @text);
+    /// <summary>
     /// Fragt den eigenen Server, ob eine andere Version freigegeben ist. `current_version` ist die laufende.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -4657,6 +5665,13 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     CleanupPlan CleanupPlan(long @from, long @to);
     /// <summary>
+    /// Wie [`cleanup_plan`], mit einem eigenen Wunsch des Nutzers in Worten („Rechnungen von Amazon in
+    /// Buchhaltung, alles von XY löschen“). Kai 12.12.2026. Die Schutzregeln (Markiertes, Angeheftetes,
+    /// Rechnungen nie löschen, keine erfundenen Ordner) gelten weiter, und vor dem Ausführen kommt die Vorschau.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    CleanupPlan CleanupPlanWith(long @from, long @to, string @wish);
+    /// <summary>
     /// Nimmt das letzte Aufräumen zurück: Alles kommt wieder an seinen alten Platz. Was der Server
     /// schon bewegt hat, wird über die Message-ID gesucht; fehlt noch etwas (`missing`), hilft ein
     /// Abgleich und ein zweiter Aufruf.
@@ -4678,6 +5693,12 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     List<Contact> Contacts(string? @search);
+    /// <summary>
+    /// Legt einen neuen Ordner an (Kai 12.12.2026: auch Big Thought soll das können). `parent_key` ist
+    /// `folder:N` für einen Unterordner, leer für oben. Gibt den Schlüssel `folder:N` des neuen Ordners zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string CreateFolder(long @accountId, string @name, string @parentKey);
     string DataDir();
     /// <summary>
     /// Verbindungen zu Servern mit Kalendern und Adressbüchern (CalDAV, CardDAV).
@@ -4696,6 +5717,8 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     SendOutcome DeleteEventAndCancel(long @eventId);
+    /// <exception cref="Mail42Exception"></exception>
+    void DeleteMailRule(long @id);
     /// <summary>
     /// In den Papierkorb legen. Was schon im Papierkorb liegt, wird endgültig gelöscht.
     /// Lokal sofort sichtbar; der Server folgt nach wenigen Sekunden, bis dahin
@@ -4715,8 +5738,19 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     SendOutcome DeleteOccurrenceAndCancel(long @eventId, long @start);
+    /// <summary>
+    /// Löscht nur die gewählten Tage (je `id` und `start` aus [`MailEngine::series_days`]); der Rest bleibt.
+    /// Sind alle gewählt, verschwindet der ganze Termin. Teilnehmer bekommen jeweils die Absage.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    SendOutcome DeleteSeriesDays(long @eventId, List<CalendarEvent> @picked);
     /// <exception cref="Mail42Exception"></exception>
     void DeleteSnippet(string @id);
+    /// <summary>
+    /// Die Kontaktfrage zu dieser Mail nicht mehr zeigen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void DismissContactHint(long @messageId);
     /// <summary>
     /// Die Frage zu dieser Mail nicht mehr zeigen: weil sie nicht passt, oder weil der Termin nach dem
     /// Anpassen von Hand gespeichert wurde.
@@ -4773,11 +5807,101 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     EventHint EnterEventHint(long @messageId);
     /// <summary>
+    /// Wie `enter_event_hint`, aber in diesen Kalender (0 = Standardkalender).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    EventHint EnterEventHintIn(long @messageId, long @calendarId);
+    /// <summary>
     /// Macht aus einer Mail einen Terminvorschlag: Betreff als Titel und das Datum, das im Text steht.
     /// Gespeichert wird erst mit [`MailEngine::save_event`].
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     EventDraft EventFromMessage(long @messageId);
+    /// <summary>
+    /// Kalender, die die Terminfrage zur Wahl stellt (sichtbar, beschreibbar, Standard zuerst). Bei mehr als
+    /// einem fragt die App bei „Ja, eintragen“, wohin (Kai, 12.12.2026).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<CalendarInfo> EventTargetCalendars();
+    /// <summary>
+    /// Ja oder Nein zu einer vorgeschlagenen neuen Hauptkategorie.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    FilingOverview FilingAnswer(string @category, bool @accept);
+    /// <summary>
+    /// Google Drive verbinden: liefert die Seite, die die App im Browser öffnet. Danach `filing_drive_finish`.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string FilingDriveBegin();
+    void FilingDriveCancel();
+    /// <summary>
+    /// Drive trennen. Die abgelegten Dateien bleiben in Drive.
+    /// </summary>
+    FilingSetup FilingDriveDisconnect();
+    /// <summary>
+    /// Wartet (bis zu fünf Minuten) auf die Anmeldung im Browser und legt den Ordner „Mail42“ an.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    FilingSetup FilingDriveFinish();
+    /// <summary>
+    /// Alle Ordner, die Mail42 kennt (für „Verschieben nach …“).
+    /// </summary>
+    List<string> FilingFolders();
+    /// <summary>
+    /// Was von den Anhängen dieser Mail abgelegt ist (für die Haken auf den Anhang-Kacheln).
+    /// </summary>
+    List<FiledItem> FilingForMessage(long @messageId);
+    /// <summary>
+    /// Die eine leise Zeile für die Mail-Liste, leer wenn nichts zu tun ist.
+    /// </summary>
+    string FilingHint();
+    /// <summary>
+    /// Die App meldet: erledigt (`path` = wo es jetzt liegt) oder nicht.
+    /// </summary>
+    void FilingLocalDone(long @id, bool @ok, string @path, string @error);
+    /// <summary>
+    /// Was die App in den freigegebenen Ordner schreiben oder dort löschen soll.
+    /// </summary>
+    List<FilingLocalJob> FilingLocalJobs(uint @limit);
+    /// <summary>
+    /// Eine Datei an einen anderen Ort legen. Mail42 merkt sich das für den Absender.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    FiledItem FilingMove(long @id, string @folder);
+    FilingOverview FilingOverview();
+    /// <summary>
+    /// Mit einem OK: alles aus der Vorschau ablegen (neue Hauptordner gelten damit als freigegeben).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    FilingOverview FilingScanApply();
+    /// <summary>
+    /// Vorschau verwerfen: Die Mails gelten wieder als nicht durchgesehen.
+    /// </summary>
+    void FilingScanCancel();
+    /// <summary>
+    /// Vorschau: so viele Dateien in diese Ordner.
+    /// </summary>
+    FilingPlan FilingScanPlan();
+    /// <summary>
+    /// Durchgang vorbereiten: wie viele Mails mit Anhang im Zeitraum noch nicht durchgesehen sind.
+    /// </summary>
+    FilingScan FilingScanStart(long @from, long @to);
+    /// <summary>
+    /// Die nächsten `limit` Mails einordnen (nur Vorschau, noch nichts hochladen).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    FilingScan FilingScanStep(uint @limit);
+    FilingSetup FilingSetup();
+    /// <summary>
+    /// Im Hintergrund aufrufen (nach dem Abholen und ab und zu): neue Mails einordnen, Warteschlange abarbeiten.
+    /// Höchstens `limit` Dateien hochladen. `more` = bald noch einmal aufrufen.
+    /// </summary>
+    FilingStep FilingStep(uint @limit);
+    /// <summary>
+    /// Ablage rückgängig: die Datei verschwindet aus Drive (Papierkorb) bzw. aus dem Ordner. In der Mail bleibt sie.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void FilingUndo(long @id);
     /// <summary>
     /// Anhänge in Alltagssprache finden: „letzte Rechnung von PayPal“, „Fotos von Anna“, „pdf Angebot“.
     /// Die neuesten zuerst; Füllwörter zählen nicht, Mehrzahl findet auch die Einzahl.
@@ -4798,6 +5922,21 @@ public interface IMailEngine {
     /// Texte, Figuren und Töne des versteckten Mini-Spiels hinter der 42.
     /// </summary>
     GameSpec Game();
+    /// <summary>
+    /// Google-Kalender ohne Google-Mailkonto (Kai 13.12.2026): bereitet die Anmeldung im Browser vor, nur mit
+    /// Erlaubnis für Kalender und Kontakte. Danach `google_calendar_finish` mit derselben Adresse.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string GoogleCalendarBegin(string @email);
+    /// <summary>
+    /// Wartet auf die Anmeldung im Browser und verbindet dann Kalender und Kontakte dieses Google-Kontos.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    DavConnection GoogleCalendarFinish(string @email);
+    /// <summary>
+    /// Hat irgendein Konto eigene Adressen gewählt? Dann zeigt die Liste den Reiter „An mich“.
+    /// </summary>
+    bool HasMyAddresses();
     /// <exception cref="Mail42Exception"></exception>
     HomeScreen Home(bool @dark);
     /// <summary>
@@ -4812,6 +5951,27 @@ public interface IMailEngine {
     /// Alle Chips in ihrer Reihenfolge, auch ausgeblendete. „Alle“ gehört nicht dazu.
     /// </summary>
     List<ListChip> ListChips();
+    /// <summary>
+    /// Zahlen für die Reiter einer Liste, die die App nur zum Teil geladen hat (Tempo, Kai 17.12.2026: lange
+    /// Ordner werden beim Scrollen nachgeladen). Zählt wie [`MailEngine::messages`] höchstens 5000 Mails.
+    /// `bulk` sind Newsletter und Werbung, die nicht angeheftet sind („Sonstige“); nur im Fokus-Posteingang.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    ListCounts ListCounts(string @mailboxKey, string? @search);
+    /// <summary>
+    /// Vorschlag für eine neue Regel aus einer Mail: Absender (bei Freemail die Adresse, sonst die
+    /// Domain), gleiches Konto, Aktion „Verschieben“ ohne Ordner. Wird erst mit Speichern angelegt.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    MailRule MailRuleFromMessage(long @messageId);
+    /// <summary>
+    /// Wie viele Mails im Eingang die Regel jetzt treffen würde (für die Vorschau beim Bearbeiten).
+    /// </summary>
+    uint MailRuleMatches(MailRule @rule);
+    /// <summary>
+    /// Alle Regeln in ihrer Reihenfolge.
+    /// </summary>
+    List<MailRule> MailRules();
     /// <summary>
     /// Titel für die Kopfzeile über der Liste.
     /// </summary>
@@ -4868,6 +6028,12 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     List<MessageRow> Messages(string @mailboxKey, string? @search);
     /// <summary>
+    /// Wie [`MailEngine::messages`], aber nur die neuesten `limit` Mails (Tempo, Kai 14.12.2026): Die App
+    /// zeigt damit sofort den oberen Teil der Liste und holt gleich danach mit `messages` den Rest.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<MessageRow> MessagesFirst(string @mailboxKey, string? @search, uint @limit);
+    /// <summary>
     /// Big Thought als Morgenbriefing: was heute ansteht, in wenigen ruhigen Sätzen (ohne KI, ohne Kosten).
     /// Leer, wenn es nichts zu sagen gibt (keine Termine, nichts Offenes).
     /// </summary>
@@ -4888,6 +6054,10 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     List<SidebarItem> MoveTargets(long @messageId);
+    /// <summary>
+    /// Die eigenen Adressen eines Kontos (leer = alle Mails gelten als meine).
+    /// </summary>
+    List<string> MyAddresses(long @accountId);
     /// <summary>
     /// Verschickt alles, was im Postausgang fällig ist. Die App ruft das alle paar Sekunden auf,
     /// solange etwas wartet, und einmal beim Start.
@@ -4935,11 +6105,31 @@ public interface IMailEngine {
     /// </summary>
     List<OAuthSetup> OauthSetups();
     /// <summary>
+    /// Word, Excel, PowerPoint, OpenDocument, CSV, RTF oder Text als ruhige HTML-Seite zum Lesen in der App.
+    /// Ohne Skripte, Bilder stecken als data:-Adressen darin. Nichts verlässt das Gerät.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string OfficeHtml(long @messageId, uint @index, bool @dark);
+    /// <summary>
+    /// Wie [`Self::office_html`], aber für Dateien, die schon auf dem Gerät liegen (Name und Inhalt).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    string OfficeHtmlBytes(string @name, byte[] @data, bool @dark);
+    /// <summary>
+    /// Welche Office-Ansicht ein Anhang bekommt („docx“, „sheet“, „pptx“ …), leer = keine (Kai 15.12.2026).
+    /// </summary>
+    string OfficeKind(string @name, string @mime);
+    /// <summary>
     /// Liest aus einer Kundenmail heraus, was ein Auftrag braucht: Kunde, Firma, Telefon, Anschrift,
     /// Anliegen. Das Adressbuch hat Vorrang vor dem, was in der Mail steht.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     OrderDraft OrderFromMessage(long @messageId);
+    /// <summary>
+    /// Ändert die Reihenfolge (Liste der Nummern von oben nach unten).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void OrderMailRules(List<long> @ids);
     OrderSetup OrderSetup();
     /// <summary>
     /// Der Auftrag als lesbarer Text, zum Einfügen in ES Office.
@@ -5012,6 +6202,13 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     string PgpSecretText(long @accountId);
     /// <summary>
+    /// Lädt im Hintergrund die Inhalte älterer Mails der letzten 12 Monate (vom Abgleich kommt bei ihnen nur der
+    /// Kopf), damit sich jede Mail sofort öffnet und die Suche ihren Text findet (Tempo, Kai 14.12.2026). Je
+    /// Aufruf höchstens `max` Mails je Konto, neueste zuerst. Die App ruft das nach dem Abgleich in einer Schleife,
+    /// bis 0 kommt; auf dem Handy nur im WLAN. Fehler eines Kontos halten die anderen nicht auf.
+    /// </summary>
+    uint PrefetchBodies(uint @max);
+    /// <summary>
     /// Die Mail als Dokument zum Drucken: immer hell, oben ein Kopf mit Absender, Empfängern,
     /// Datum und Betreff. Bilder aus dem Internet bleiben wie im Lesebereich gesperrt.
     /// </summary>
@@ -5023,6 +6220,12 @@ public interface IMailEngine {
     /// Verschobenes und Gelöschtes folgt erst nach der Bedenkzeit für „Rückgängig“.
     /// </summary>
     SyncReport PushChanges();
+    /// <summary>
+    /// Die Empfänger-Adressen, die in den Mails dieses Kontos vorkommen (ohne Gesendet), häufigste zuerst,
+    /// höchstens 30. `mine` sagt, ob die Adresse als eigene gewählt ist.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<AddressCount> RecipientAddresses(long @accountId);
     /// <summary>
     /// Die Auswahl „Erinnerung“ für einen Termin, der gerade `current` Minuten eingestellt hat.
     /// </summary>
@@ -5075,6 +6278,12 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     Contact SaveContact(Contact @contact);
     /// <summary>
+    /// Speichert den vorgeschlagenen Kontakt aus dieser Mail im Adressbuch (Kai, 07.12.2026).
+    /// `contact`: der Vorschlag, gegebenenfalls angepasst. Gibt die Frage im neuen Zustand zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    ContactHint SaveContactHint(long @messageId, Contact @contact);
+    /// <summary>
     /// Speichert den Entwurf im Ordner „Entwürfe“ des Kontos (auf dem Server, damit er überall da ist).
     /// Eine frühere Fassung wird ersetzt. Liefert den Entwurf mit seiner neuen Nummer zurück.
     /// </summary>
@@ -5093,6 +6302,11 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     SendOutcome SaveEventAndInvite(EventDraft @draft);
+    /// <summary>
+    /// Legt eine Regel an (`id` 0) oder ändert sie. Gibt sie mit Nummer zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    MailRule SaveMailRule(MailRule @rule);
     /// <exception cref="Mail42Exception"></exception>
     void SaveSettings(AppSettings @settings);
     /// <summary>
@@ -5106,6 +6320,24 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     List<CalendarEvent> SearchEvents(string @query, uint @limit);
+    /// <summary>
+    /// Wie weit der Suchindex ist, ohne etwas zu tun.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    SearchIndexState SearchIndexState();
+    /// <summary>
+    /// Baut den Volltext-Suchindex in kleinen Schritten auf (die App ruft das im Hintergrund in einer Schleife,
+    /// bis `done`): höchstens `limit` Mails pro Aufruf, neueste zuerst. Danach reicht ein Aufruf nach jedem Abgleich.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    SearchIndexState SearchIndexStep(uint @limit);
+    /// <summary>
+    /// Sucht die Wörter auch auf den Mailservern, in Ordnern mit Mails, deren Text Mail42 nicht gespeichert
+    /// hat (ältere Mails), lädt bis zu 60 Treffer nach und nimmt sie in den Suchindex auf. Danach findet die
+    /// normale Suche sie. Liefert, wie viele Mails neu dazukamen. Fehler eines Kontos halten die anderen nicht auf.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    uint SearchServer(string @text);
     /// <summary>
     /// Verschickt den Entwurf. Die Kopie landet in „Gesendet“, die Ursprungsmail gilt als beantwortet.
     /// </summary>
@@ -5145,6 +6377,12 @@ public interface IMailEngine {
     /// </summary>
     List<SenderLogo> SenderLogos(List<long> @messageIds);
     /// <summary>
+    /// Die Tage eines Termins zum Auswählen beim Löschen: jedes Vorkommen einer Serie, jeder Tag eines
+    /// ganztägigen Termins über mehrere Tage. Ein gewöhnlicher Termin gibt nur sich selbst zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<CalendarEvent> SeriesDays(long @eventId);
+    /// <summary>
     /// Anzeigename und Logo eines Kontos ändern. Ein leerer Name stellt den Namen des Anbieters wieder her.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -5170,6 +6408,12 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     void SetCategory(List<long> @messageIds, string @name, bool @on);
+    /// <summary>
+    /// Ablage ein- oder umstellen. Beim ersten Einschalten zählen Mails ab gestern; ältere gehen über
+    /// „Alte Anhänge ablegen“.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    FilingSetup SetFiling(bool @enabled, bool @driveOn, bool @localOn, string @localPath);
     /// <exception cref="Mail42Exception"></exception>
     void SetFlagged(long @messageId, bool @flagged);
     /// <exception cref="Mail42Exception"></exception>
@@ -5191,6 +6435,11 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     McpSetup SetMcpSetup(string @url, string @token);
+    /// <summary>
+    /// Eigene Adressen eines Kontos setzen; eine leere Liste hebt die Einschränkung auf.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void SetMyAddresses(long @accountId, List<string> @addresses);
     /// <summary>
     /// Trägt die Kennung ein, unter der Mail42 beim Anbieter registriert ist. Leer schaltet die Anmeldung ab.
     /// </summary>
@@ -5220,6 +6469,11 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     void SetReadMany(List<long> @messageIds, bool @read);
+    /// <summary>
+    /// Favorit setzen oder lösen. Neue Favoriten kommen ans Ende.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    void SetSidebarFavorite(string @key, bool @favorite);
     /// <exception cref="Mail42Exception"></exception>
     void SetTeamName(string @name);
     /// <exception cref="Mail42Exception"></exception>
@@ -5245,6 +6499,24 @@ public interface IMailEngine {
     AppSettings Settings();
     /// <exception cref="Mail42Exception"></exception>
     List<SidebarSection> Sidebar();
+    /// <summary>
+    /// Schlüssel der Favoriten in ihrer Reihenfolge (UiState `sidebar_favorites`).
+    /// Noch nie eingestellt: Gesendet und Entwürfe. „-“ heißt: bewusst keine.
+    /// </summary>
+    List<string> SidebarFavoriteKeys();
+    /// <summary>
+    /// Die Favoriten fertig für die Leiste: Titel, Zeichen, ungelesene Zahl. Ordner, die es nicht mehr
+    /// gibt, fallen still weg. Heißen zwei Ordner gleich (z. B. „Rechnungen“ in zwei Konten),
+    /// steht das Konto dahinter.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<SidebarItem> SidebarFavorites();
+    /// <summary>
+    /// Orte, die über alle Konten gehen und sich als Favorit in die Leiste holen lassen
+    /// (Kai, 07.12.2026). „Alle Eingänge“ steht immer fest oben und gehört nicht dazu.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    List<SidebarItem> SidebarPlaces();
     /// <summary>
     /// Der Text eines Bausteins zum Einfügen: `{vorname}` und `{name}` kommen vom ersten Empfänger
     /// aus `to`, `{datum}` ist heute.
@@ -5372,9 +6644,19 @@ public interface IMailEngine {
     /// Push statt Abholen: wartet höchstens `max_seconds`, bis bei einem Konto eine neue Mail ankommt (IMAP
     /// IDLE, alle Konten gleichzeitig). `true` heißt: jetzt [`Self::sync_inbox`] aufrufen. Konten ohne IDLE
     /// oder ohne Netz melden sich nach höchstens zwei Minuten mit `true`, damit die App dort selbst nachsieht.
-    /// [`Self::stop_waiting`] beendet das Warten nach spätestens 10 Sekunden.
     /// </summary>
     bool WaitForMail(uint @maxSeconds);
+    /// <summary>
+    /// Wie [`MailEngine::wait_for_mail`], aber die IDLE-Verbindung meldet sich nur alle `slice_seconds`
+    /// beim Server (5 bis 600). Für eine dauerhafte Verbindung im Hintergrund: Eine neue Mail kommt
+    /// trotzdem sofort an, das Handy funkt aber seltener (Akku).
+    ///
+    /// Meldet ein Konto etwas, kommt die Antwort sofort, ohne auf die anderen Konten zu warten (deren
+    /// Verbindungen enden von selbst nach ihrem Abschnitt). Früher wartete es auf alle: mit zwei Konten kam
+    /// eine neue Mail erst nach bis zu einem Abschnitt an (Kai, 11.12.2026). [`MailEngine::stop_waiting`]
+    /// wirkt ebenso sofort.
+    /// </summary>
+    bool WaitForMailEvery(uint @maxSeconds, uint @sliceSeconds);
     /// <summary>
     /// Fällige Mails wieder einblenden und als ungelesen zeigen, damit sie auffallen.
     /// </summary>
@@ -5516,6 +6798,19 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterSequenceTypeAccount.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_accounts(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Abonniert einen Kalender per Link (ICS oder webcal://), z. B. Feiertage oder einen geteilten
+    /// Kalender. Nur zum Ansehen; wird mit den anderen Verbindungen abgeglichen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public DavConnection AddCalendarSubscription(string @url, string @name) {
+        return CallWithPointer(thisPtr => FfiConverterTypeDavConnection.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_add_calendar_subscription(thisPtr, FfiConverterString.INSTANCE.Lower(@url), FfiConverterString.INSTANCE.Lower(@name), ref _status)
 )));
     }
     
@@ -5701,6 +6996,18 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// „Mit KI suchen“ über alle Ordner aller Konten. Papierkorb und Spam nur mit `with_trash`.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public AiSearchResult AiSearch(string @question, bool @withTrash) {
+        return CallWithPointer(thisPtr => FfiConverterTypeAiSearchResult.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_ai_search(thisPtr, FfiConverterString.INSTANCE.Lower(@question), FfiConverterBoolean.INSTANCE.Lower(@withTrash), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Womit die KI arbeitet und ob noch etwas fehlt.
     /// </summary>
     public AiSetup AiSetup() {
@@ -5745,6 +7052,18 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeSendOutcome.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_answer_invitation(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), FfiConverterTypeInviteAnswer.INSTANCE.Lower(@answer), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Wendet eine gespeicherte Regel auf alle Mails an, die schon im Eingang liegen. Liefert die Anzahl.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public uint ApplyMailRuleNow(long @id) {
+        return CallWithPointer(thisPtr => FfiConverterUInt32.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_apply_mail_rule_now(thisPtr, FfiConverterInt64.INSTANCE.Lower(@id), ref _status)
 )));
     }
     
@@ -5954,6 +7273,19 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Rechtschreibung und Zeichensetzung prüfen (Kai 14.12.2026). Ohne KI feste Regeln, mit KI das ganze
+    /// Lektorat. Nur der eigene Text, das Zitat darunter bleibt außen vor.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public TextCheck CheckText(string @text) {
+        return CallWithPointer(thisPtr => FfiConverterTypeTextCheck.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_check_text(thisPtr, FfiConverterString.INSTANCE.Lower(@text), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Fragt den eigenen Server, ob eine andere Version freigegeben ist. `current_version` ist die laufende.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -6041,6 +7373,20 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Wie [`cleanup_plan`], mit einem eigenen Wunsch des Nutzers in Worten („Rechnungen von Amazon in
+    /// Buchhaltung, alles von XY löschen“). Kai 12.12.2026. Die Schutzregeln (Markiertes, Angeheftetes,
+    /// Rechnungen nie löschen, keine erfundenen Ordner) gelten weiter, und vor dem Ausführen kommt die Vorschau.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public CleanupPlan CleanupPlanWith(long @from, long @to, string @wish) {
+        return CallWithPointer(thisPtr => FfiConverterTypeCleanupPlan.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_cleanup_plan_with(thisPtr, FfiConverterInt64.INSTANCE.Lower(@from), FfiConverterInt64.INSTANCE.Lower(@to), FfiConverterString.INSTANCE.Lower(@wish), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Nimmt das letzte Aufräumen zurück: Alles kommt wieder an seinen alten Platz. Was der Server
     /// schon bewegt hat, wird über die Message-ID gesucht; fehlt noch etwas (`missing`), hilft ein
     /// Abgleich und ein zweiter Aufruf.
@@ -6086,6 +7432,19 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterSequenceTypeContact.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_contacts(thisPtr, FfiConverterOptionalString.INSTANCE.Lower(@search), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Legt einen neuen Ordner an (Kai 12.12.2026: auch Big Thought soll das können). `parent_key` ist
+    /// `folder:N` für einen Unterordner, leer für oben. Gibt den Schlüssel `folder:N` des neuen Ordners zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string CreateFolder(long @accountId, string @name, string @parentKey) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_create_folder(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), FfiConverterString.INSTANCE.Lower(@name), FfiConverterString.INSTANCE.Lower(@parentKey), ref _status)
 )));
     }
     
@@ -6145,6 +7504,16 @@ public class MailEngine : IMailEngine, IDisposable {
     }
     
     
+    /// <exception cref="Mail42Exception"></exception>
+    public void DeleteMailRule(long @id) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_delete_mail_rule(thisPtr, FfiConverterInt64.INSTANCE.Lower(@id), ref _status)
+));
+    }
+    
+    
+    
     /// <summary>
     /// In den Papierkorb legen. Was schon im Papierkorb liegt, wird endgültig gelöscht.
     /// Lokal sofort sichtbar; der Server folgt nach wenigen Sekunden, bis dahin
@@ -6186,11 +7555,37 @@ public class MailEngine : IMailEngine, IDisposable {
     }
     
     
+    /// <summary>
+    /// Löscht nur die gewählten Tage (je `id` und `start` aus [`MailEngine::series_days`]); der Rest bleibt.
+    /// Sind alle gewählt, verschwindet der ganze Termin. Teilnehmer bekommen jeweils die Absage.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public SendOutcome DeleteSeriesDays(long @eventId, List<CalendarEvent> @picked) {
+        return CallWithPointer(thisPtr => FfiConverterTypeSendOutcome.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_delete_series_days(thisPtr, FfiConverterInt64.INSTANCE.Lower(@eventId), FfiConverterSequenceTypeCalendarEvent.INSTANCE.Lower(@picked), ref _status)
+)));
+    }
+    
+    
     /// <exception cref="Mail42Exception"></exception>
     public void DeleteSnippet(string @id) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_delete_snippet(thisPtr, FfiConverterString.INSTANCE.Lower(@id), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Die Kontaktfrage zu dieser Mail nicht mehr zeigen.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void DismissContactHint(long @messageId) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_dismiss_contact_hint(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
 ));
     }
     
@@ -6324,6 +7719,18 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Wie `enter_event_hint`, aber in diesen Kalender (0 = Standardkalender).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public EventHint EnterEventHintIn(long @messageId, long @calendarId) {
+        return CallWithPointer(thisPtr => FfiConverterTypeEventHint.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_enter_event_hint_in(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), FfiConverterInt64.INSTANCE.Lower(@calendarId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Macht aus einer Mail einen Terminvorschlag: Betreff als Titel und das Datum, das im Text steht.
     /// Gespeichert wird erst mit [`MailEngine::save_event`].
     /// </summary>
@@ -6334,6 +7741,242 @@ public class MailEngine : IMailEngine, IDisposable {
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_event_from_message(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
 )));
     }
+    
+    
+    /// <summary>
+    /// Kalender, die die Terminfrage zur Wahl stellt (sichtbar, beschreibbar, Standard zuerst). Bei mehr als
+    /// einem fragt die App bei „Ja, eintragen“, wohin (Kai, 12.12.2026).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<CalendarInfo> EventTargetCalendars() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeCalendarInfo.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_event_target_calendars(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Ja oder Nein zu einer vorgeschlagenen neuen Hauptkategorie.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public FilingOverview FilingAnswer(string @category, bool @accept) {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingOverview.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_answer(thisPtr, FfiConverterString.INSTANCE.Lower(@category), FfiConverterBoolean.INSTANCE.Lower(@accept), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Google Drive verbinden: liefert die Seite, die die App im Browser öffnet. Danach `filing_drive_finish`.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string FilingDriveBegin() {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_drive_begin(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    public void FilingDriveCancel() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_drive_cancel(thisPtr,  ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Drive trennen. Die abgelegten Dateien bleiben in Drive.
+    /// </summary>
+    public FilingSetup FilingDriveDisconnect() {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_drive_disconnect(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Wartet (bis zu fünf Minuten) auf die Anmeldung im Browser und legt den Ordner „Mail42“ an.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public FilingSetup FilingDriveFinish() {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_drive_finish(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Alle Ordner, die Mail42 kennt (für „Verschieben nach …“).
+    /// </summary>
+    public List<string> FilingFolders() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_folders(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Was von den Anhängen dieser Mail abgelegt ist (für die Haken auf den Anhang-Kacheln).
+    /// </summary>
+    public List<FiledItem> FilingForMessage(long @messageId) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeFiledItem.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_for_message(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Die eine leise Zeile für die Mail-Liste, leer wenn nichts zu tun ist.
+    /// </summary>
+    public string FilingHint() {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_hint(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Die App meldet: erledigt (`path` = wo es jetzt liegt) oder nicht.
+    /// </summary>
+    public void FilingLocalDone(long @id, bool @ok, string @path, string @error) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_local_done(thisPtr, FfiConverterInt64.INSTANCE.Lower(@id), FfiConverterBoolean.INSTANCE.Lower(@ok), FfiConverterString.INSTANCE.Lower(@path), FfiConverterString.INSTANCE.Lower(@error), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Was die App in den freigegebenen Ordner schreiben oder dort löschen soll.
+    /// </summary>
+    public List<FilingLocalJob> FilingLocalJobs(uint @limit) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeFilingLocalJob.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_local_jobs(thisPtr, FfiConverterUInt32.INSTANCE.Lower(@limit), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Eine Datei an einen anderen Ort legen. Mail42 merkt sich das für den Absender.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public FiledItem FilingMove(long @id, string @folder) {
+        return CallWithPointer(thisPtr => FfiConverterTypeFiledItem.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_move(thisPtr, FfiConverterInt64.INSTANCE.Lower(@id), FfiConverterString.INSTANCE.Lower(@folder), ref _status)
+)));
+    }
+    
+    
+    public FilingOverview FilingOverview() {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingOverview.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_overview(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Mit einem OK: alles aus der Vorschau ablegen (neue Hauptordner gelten damit als freigegeben).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public FilingOverview FilingScanApply() {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingOverview.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_scan_apply(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Vorschau verwerfen: Die Mails gelten wieder als nicht durchgesehen.
+    /// </summary>
+    public void FilingScanCancel() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_scan_cancel(thisPtr,  ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Vorschau: so viele Dateien in diese Ordner.
+    /// </summary>
+    public FilingPlan FilingScanPlan() {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingPlan.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_scan_plan(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Durchgang vorbereiten: wie viele Mails mit Anhang im Zeitraum noch nicht durchgesehen sind.
+    /// </summary>
+    public FilingScan FilingScanStart(long @from, long @to) {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingScan.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_scan_start(thisPtr, FfiConverterInt64.INSTANCE.Lower(@from), FfiConverterInt64.INSTANCE.Lower(@to), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Die nächsten `limit` Mails einordnen (nur Vorschau, noch nichts hochladen).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public FilingScan FilingScanStep(uint @limit) {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingScan.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_scan_step(thisPtr, FfiConverterUInt32.INSTANCE.Lower(@limit), ref _status)
+)));
+    }
+    
+    
+    public FilingSetup FilingSetup() {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_setup(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Im Hintergrund aufrufen (nach dem Abholen und ab und zu): neue Mails einordnen, Warteschlange abarbeiten.
+    /// Höchstens `limit` Dateien hochladen. `more` = bald noch einmal aufrufen.
+    /// </summary>
+    public FilingStep FilingStep(uint @limit) {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingStep.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_step(thisPtr, FfiConverterUInt32.INSTANCE.Lower(@limit), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Ablage rückgängig: die Datei verschwindet aus Drive (Papierkorb) bzw. aus dem Ordner. In der Mail bleibt sie.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void FilingUndo(long @id) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_undo(thisPtr, FfiConverterInt64.INSTANCE.Lower(@id), ref _status)
+));
+    }
+    
     
     
     /// <summary>
@@ -6384,6 +8027,42 @@ public class MailEngine : IMailEngine, IDisposable {
     }
     
     
+    /// <summary>
+    /// Google-Kalender ohne Google-Mailkonto (Kai 13.12.2026): bereitet die Anmeldung im Browser vor, nur mit
+    /// Erlaubnis für Kalender und Kontakte. Danach `google_calendar_finish` mit derselben Adresse.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string GoogleCalendarBegin(string @email) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_google_calendar_begin(thisPtr, FfiConverterString.INSTANCE.Lower(@email), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Wartet auf die Anmeldung im Browser und verbindet dann Kalender und Kontakte dieses Google-Kontos.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public DavConnection GoogleCalendarFinish(string @email) {
+        return CallWithPointer(thisPtr => FfiConverterTypeDavConnection.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_google_calendar_finish(thisPtr, FfiConverterString.INSTANCE.Lower(@email), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Hat irgendein Konto eigene Adressen gewählt? Dann zeigt die Liste den Reiter „An mich“.
+    /// </summary>
+    public bool HasMyAddresses() {
+        return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_has_my_addresses(thisPtr,  ref _status)
+)));
+    }
+    
+    
     /// <exception cref="Mail42Exception"></exception>
     public HomeScreen Home(bool @dark) {
         return CallWithPointer(thisPtr => FfiConverterTypeHomeScreen.INSTANCE.Lift(
@@ -6422,6 +8101,55 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterSequenceTypeListChip.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_list_chips(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Zahlen für die Reiter einer Liste, die die App nur zum Teil geladen hat (Tempo, Kai 17.12.2026: lange
+    /// Ordner werden beim Scrollen nachgeladen). Zählt wie [`MailEngine::messages`] höchstens 5000 Mails.
+    /// `bulk` sind Newsletter und Werbung, die nicht angeheftet sind („Sonstige“); nur im Fokus-Posteingang.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public ListCounts ListCounts(string @mailboxKey, string? @search) {
+        return CallWithPointer(thisPtr => FfiConverterTypeListCounts.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_list_counts(thisPtr, FfiConverterString.INSTANCE.Lower(@mailboxKey), FfiConverterOptionalString.INSTANCE.Lower(@search), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Vorschlag für eine neue Regel aus einer Mail: Absender (bei Freemail die Adresse, sonst die
+    /// Domain), gleiches Konto, Aktion „Verschieben“ ohne Ordner. Wird erst mit Speichern angelegt.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public MailRule MailRuleFromMessage(long @messageId) {
+        return CallWithPointer(thisPtr => FfiConverterTypeMailRule.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_mail_rule_from_message(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Wie viele Mails im Eingang die Regel jetzt treffen würde (für die Vorschau beim Bearbeiten).
+    /// </summary>
+    public uint MailRuleMatches(MailRule @rule) {
+        return CallWithPointer(thisPtr => FfiConverterUInt32.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_mail_rule_matches(thisPtr, FfiConverterTypeMailRule.INSTANCE.Lower(@rule), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Alle Regeln in ihrer Reihenfolge.
+    /// </summary>
+    public List<MailRule> MailRules() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeMailRule.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_mail_rules(thisPtr,  ref _status)
 )));
     }
     
@@ -6567,6 +8295,19 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Wie [`MailEngine::messages`], aber nur die neuesten `limit` Mails (Tempo, Kai 14.12.2026): Die App
+    /// zeigt damit sofort den oberen Teil der Liste und holt gleich danach mit `messages` den Rest.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<MessageRow> MessagesFirst(string @mailboxKey, string? @search, uint @limit) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeMessageRow.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_messages_first(thisPtr, FfiConverterString.INSTANCE.Lower(@mailboxKey), FfiConverterOptionalString.INSTANCE.Lower(@search), FfiConverterUInt32.INSTANCE.Lower(@limit), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Big Thought als Morgenbriefing: was heute ansteht, in wenigen ruhigen Sätzen (ohne KI, ohne Kosten).
     /// Leer, wenn es nichts zu sagen gibt (keine Termine, nichts Offenes).
     /// </summary>
@@ -6611,6 +8352,17 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterSequenceTypeSidebarItem.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_move_targets(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Die eigenen Adressen eines Kontos (leer = alle Mails gelten als meine).
+    /// </summary>
+    public List<string> MyAddresses(long @accountId) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_my_addresses(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), ref _status)
 )));
     }
     
@@ -6726,6 +8478,42 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Word, Excel, PowerPoint, OpenDocument, CSV, RTF oder Text als ruhige HTML-Seite zum Lesen in der App.
+    /// Ohne Skripte, Bilder stecken als data:-Adressen darin. Nichts verlässt das Gerät.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string OfficeHtml(long @messageId, uint @index, bool @dark) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_office_html(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), FfiConverterUInt32.INSTANCE.Lower(@index), FfiConverterBoolean.INSTANCE.Lower(@dark), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Wie [`Self::office_html`], aber für Dateien, die schon auf dem Gerät liegen (Name und Inhalt).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public string OfficeHtmlBytes(string @name, byte[] @data, bool @dark) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_office_html_bytes(thisPtr, FfiConverterString.INSTANCE.Lower(@name), FfiConverterByteArray.INSTANCE.Lower(@data), FfiConverterBoolean.INSTANCE.Lower(@dark), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Welche Office-Ansicht ein Anhang bekommt („docx“, „sheet“, „pptx“ …), leer = keine (Kai 15.12.2026).
+    /// </summary>
+    public string OfficeKind(string @name, string @mime) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_office_kind(thisPtr, FfiConverterString.INSTANCE.Lower(@name), FfiConverterString.INSTANCE.Lower(@mime), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Liest aus einer Kundenmail heraus, was ein Auftrag braucht: Kunde, Firma, Telefon, Anschrift,
     /// Anliegen. Das Adressbuch hat Vorrang vor dem, was in der Mail steht.
     /// </summary>
@@ -6736,6 +8524,19 @@ public class MailEngine : IMailEngine, IDisposable {
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_order_from_message(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
 )));
     }
+    
+    
+    /// <summary>
+    /// Ändert die Reihenfolge (Liste der Nummern von oben nach unten).
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void OrderMailRules(List<long> @ids) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_order_mail_rules(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@ids), ref _status)
+));
+    }
+    
     
     
     public OrderSetup OrderSetup() {
@@ -6909,6 +8710,20 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Lädt im Hintergrund die Inhalte älterer Mails der letzten 12 Monate (vom Abgleich kommt bei ihnen nur der
+    /// Kopf), damit sich jede Mail sofort öffnet und die Suche ihren Text findet (Tempo, Kai 14.12.2026). Je
+    /// Aufruf höchstens `max` Mails je Konto, neueste zuerst. Die App ruft das nach dem Abgleich in einer Schleife,
+    /// bis 0 kommt; auf dem Handy nur im WLAN. Fehler eines Kontos halten die anderen nicht auf.
+    /// </summary>
+    public uint PrefetchBodies(uint @max) {
+        return CallWithPointer(thisPtr => FfiConverterUInt32.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_prefetch_bodies(thisPtr, FfiConverterUInt32.INSTANCE.Lower(@max), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Die Mail als Dokument zum Drucken: immer hell, oben ein Kopf mit Absender, Empfängern,
     /// Datum und Betreff. Bilder aus dem Internet bleiben wie im Lesebereich gesperrt.
     /// </summary>
@@ -6930,6 +8745,19 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeSyncReport.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_push_changes(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Die Empfänger-Adressen, die in den Mails dieses Kontos vorkommen (ohne Gesendet), häufigste zuerst,
+    /// höchstens 30. `mine` sagt, ob die Adresse als eigene gewählt ist.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<AddressCount> RecipientAddresses(long @accountId) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeAddressCount.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_recipient_addresses(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), ref _status)
 )));
     }
     
@@ -7069,6 +8897,19 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Speichert den vorgeschlagenen Kontakt aus dieser Mail im Adressbuch (Kai, 07.12.2026).
+    /// `contact`: der Vorschlag, gegebenenfalls angepasst. Gibt die Frage im neuen Zustand zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public ContactHint SaveContactHint(long @messageId, Contact @contact) {
+        return CallWithPointer(thisPtr => FfiConverterTypeContactHint.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_save_contact_hint(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), FfiConverterTypeContact.INSTANCE.Lower(@contact), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Speichert den Entwurf im Ordner „Entwürfe“ des Kontos (auf dem Server, damit er überall da ist).
     /// Eine frühere Fassung wird ersetzt. Liefert den Entwurf mit seiner neuen Nummer zurück.
     /// </summary>
@@ -7108,6 +8949,18 @@ public class MailEngine : IMailEngine, IDisposable {
     }
     
     
+    /// <summary>
+    /// Legt eine Regel an (`id` 0) oder ändert sie. Gibt sie mit Nummer zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public MailRule SaveMailRule(MailRule @rule) {
+        return CallWithPointer(thisPtr => FfiConverterTypeMailRule.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_save_mail_rule(thisPtr, FfiConverterTypeMailRule.INSTANCE.Lower(@rule), ref _status)
+)));
+    }
+    
+    
     /// <exception cref="Mail42Exception"></exception>
     public void SaveSettings(AppSettings @settings) {
         CallWithPointer(thisPtr =>
@@ -7139,6 +8992,45 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterSequenceTypeCalendarEvent.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_search_events(thisPtr, FfiConverterString.INSTANCE.Lower(@query), FfiConverterUInt32.INSTANCE.Lower(@limit), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Wie weit der Suchindex ist, ohne etwas zu tun.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public SearchIndexState SearchIndexState() {
+        return CallWithPointer(thisPtr => FfiConverterTypeSearchIndexState.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_search_index_state(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Baut den Volltext-Suchindex in kleinen Schritten auf (die App ruft das im Hintergrund in einer Schleife,
+    /// bis `done`): höchstens `limit` Mails pro Aufruf, neueste zuerst. Danach reicht ein Aufruf nach jedem Abgleich.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public SearchIndexState SearchIndexStep(uint @limit) {
+        return CallWithPointer(thisPtr => FfiConverterTypeSearchIndexState.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_search_index_step(thisPtr, FfiConverterUInt32.INSTANCE.Lower(@limit), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Sucht die Wörter auch auf den Mailservern, in Ordnern mit Mails, deren Text Mail42 nicht gespeichert
+    /// hat (ältere Mails), lädt bis zu 60 Treffer nach und nimmt sie in den Suchindex auf. Danach findet die
+    /// normale Suche sie. Liefert, wie viele Mails neu dazukamen. Fehler eines Kontos halten die anderen nicht auf.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public uint SearchServer(string @text) {
+        return CallWithPointer(thisPtr => FfiConverterUInt32.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_search_server(thisPtr, FfiConverterString.INSTANCE.Lower(@text), ref _status)
 )));
     }
     
@@ -7239,6 +9131,19 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
+    /// Die Tage eines Termins zum Auswählen beim Löschen: jedes Vorkommen einer Serie, jeder Tag eines
+    /// ganztägigen Termins über mehrere Tage. Ein gewöhnlicher Termin gibt nur sich selbst zurück.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<CalendarEvent> SeriesDays(long @eventId) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeCalendarEvent.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_series_days(thisPtr, FfiConverterInt64.INSTANCE.Lower(@eventId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
     /// Anzeigename und Logo eines Kontos ändern. Ein leerer Name stellt den Namen des Anbieters wieder her.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -7302,6 +9207,19 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     
+    /// <summary>
+    /// Ablage ein- oder umstellen. Beim ersten Einschalten zählen Mails ab gestern; ältere gehen über
+    /// „Alte Anhänge ablegen“.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public FilingSetup SetFiling(bool @enabled, bool @driveOn, bool @localOn, string @localPath) {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_filing(thisPtr, FfiConverterBoolean.INSTANCE.Lower(@enabled), FfiConverterBoolean.INSTANCE.Lower(@driveOn), FfiConverterBoolean.INSTANCE.Lower(@localOn), FfiConverterString.INSTANCE.Lower(@localPath), ref _status)
+)));
+    }
+    
+    
     /// <exception cref="Mail42Exception"></exception>
     public void SetFlagged(long @messageId, bool @flagged) {
         CallWithPointer(thisPtr =>
@@ -7360,6 +9278,19 @@ public class MailEngine : IMailEngine, IDisposable {
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_mcp_setup(thisPtr, FfiConverterString.INSTANCE.Lower(@url), FfiConverterString.INSTANCE.Lower(@token), ref _status)
 )));
     }
+    
+    
+    /// <summary>
+    /// Eigene Adressen eines Kontos setzen; eine leere Liste hebt die Einschränkung auf.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void SetMyAddresses(long @accountId, List<string> @addresses) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_my_addresses(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), FfiConverterSequenceString.INSTANCE.Lower(@addresses), ref _status)
+));
+    }
+    
     
     
     /// <summary>
@@ -7432,6 +9363,19 @@ public class MailEngine : IMailEngine, IDisposable {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_read_many(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@messageIds), FfiConverterBoolean.INSTANCE.Lower(@read), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// Favorit setzen oder lösen. Neue Favoriten kommen ans Ende.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public void SetSidebarFavorite(string @key, bool @favorite) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_sidebar_favorite(thisPtr, FfiConverterString.INSTANCE.Lower(@key), FfiConverterBoolean.INSTANCE.Lower(@favorite), ref _status)
 ));
     }
     
@@ -7518,6 +9462,45 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterSequenceTypeSidebarSection.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_sidebar(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Schlüssel der Favoriten in ihrer Reihenfolge (UiState `sidebar_favorites`).
+    /// Noch nie eingestellt: Gesendet und Entwürfe. „-“ heißt: bewusst keine.
+    /// </summary>
+    public List<string> SidebarFavoriteKeys() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_sidebar_favorite_keys(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Die Favoriten fertig für die Leiste: Titel, Zeichen, ungelesene Zahl. Ordner, die es nicht mehr
+    /// gibt, fallen still weg. Heißen zwei Ordner gleich (z. B. „Rechnungen“ in zwei Konten),
+    /// steht das Konto dahinter.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<SidebarItem> SidebarFavorites() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeSidebarItem.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_sidebar_favorites(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Orte, die über alle Konten gehen und sich als Favorit in die Leiste holen lassen
+    /// (Kai, 07.12.2026). „Alle Eingänge“ steht immer fest oben und gehört nicht dazu.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public List<SidebarItem> SidebarPlaces() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypeSidebarItem.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_sidebar_places(thisPtr,  ref _status)
 )));
     }
     
@@ -7829,12 +9812,29 @@ public class MailEngine : IMailEngine, IDisposable {
     /// Push statt Abholen: wartet höchstens `max_seconds`, bis bei einem Konto eine neue Mail ankommt (IMAP
     /// IDLE, alle Konten gleichzeitig). `true` heißt: jetzt [`Self::sync_inbox`] aufrufen. Konten ohne IDLE
     /// oder ohne Netz melden sich nach höchstens zwei Minuten mit `true`, damit die App dort selbst nachsieht.
-    /// [`Self::stop_waiting`] beendet das Warten nach spätestens 10 Sekunden.
     /// </summary>
     public bool WaitForMail(uint @maxSeconds) {
         return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_wait_for_mail(thisPtr, FfiConverterUInt32.INSTANCE.Lower(@maxSeconds), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Wie [`MailEngine::wait_for_mail`], aber die IDLE-Verbindung meldet sich nur alle `slice_seconds`
+    /// beim Server (5 bis 600). Für eine dauerhafte Verbindung im Hintergrund: Eine neue Mail kommt
+    /// trotzdem sofort an, das Handy funkt aber seltener (Akku).
+    ///
+    /// Meldet ein Konto etwas, kommt die Antwort sofort, ohne auf die anderen Konten zu warten (deren
+    /// Verbindungen enden von selbst nach ihrem Abschnitt). Früher wartete es auf alle: mit zwei Konten kam
+    /// eine neue Mail erst nach bis zu einem Abschnitt an (Kai, 11.12.2026). [`MailEngine::stop_waiting`]
+    /// wirkt ebenso sofort.
+    /// </summary>
+    public bool WaitForMailEvery(uint @maxSeconds, uint @sliceSeconds) {
+        return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_wait_for_mail_every(thisPtr, FfiConverterUInt32.INSTANCE.Lower(@maxSeconds), FfiConverterUInt32.INSTANCE.Lower(@sliceSeconds), ref _status)
 )));
     }
     
@@ -8043,6 +10043,43 @@ class FfiConverterTypeAccountSignature: FfiConverterRustBuffer<AccountSignature>
 
 
 /// <summary>
+/// Eine Empfänger-Adresse in einem Konto und wie oft sie vorkommt (für „Nur Mails an“).
+/// </summary>
+public record AddressCount (
+    string @address, 
+    uint @count, 
+    bool @mine
+) {
+}
+
+class FfiConverterTypeAddressCount: FfiConverterRustBuffer<AddressCount> {
+    public static FfiConverterTypeAddressCount INSTANCE = new FfiConverterTypeAddressCount();
+
+    public override AddressCount Read(BigEndianStream stream) {
+        return new AddressCount(
+            @address: FfiConverterString.INSTANCE.Read(stream),
+            @count: FfiConverterUInt32.INSTANCE.Read(stream),
+            @mine: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(AddressCount value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@address)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@count)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@mine);
+    }
+
+    public override void Write(AddressCount value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@address, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@count, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@mine, stream);
+    }
+}
+
+
+
+/// <summary>
 /// Ein Tag in der Liste „Als Nächstes“.
 /// </summary>
 /// <param name="title">
@@ -8188,6 +10225,84 @@ class FfiConverterTypeAiChatTurn: FfiConverterRustBuffer<AiChatTurn> {
     public override void Write(AiChatTurn value, BigEndianStream stream) {
             FfiConverterBoolean.INSTANCE.Write(value.@fromMe, stream);
             FfiConverterString.INSTANCE.Write(value.@text, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Ein Treffer: die Mail wie in der Liste und der Grund, warum sie passt.
+/// </summary>
+public record AiSearchHit (
+    MessageRow @row, 
+    string @reason
+) {
+}
+
+class FfiConverterTypeAiSearchHit: FfiConverterRustBuffer<AiSearchHit> {
+    public static FfiConverterTypeAiSearchHit INSTANCE = new FfiConverterTypeAiSearchHit();
+
+    public override AiSearchHit Read(BigEndianStream stream) {
+        return new AiSearchHit(
+            @row: FfiConverterTypeMessageRow.INSTANCE.Read(stream),
+            @reason: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(AiSearchHit value) {
+        return 0
+            + FfiConverterTypeMessageRow.INSTANCE.AllocationSize(value.@row)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@reason);
+    }
+
+    public override void Write(AiSearchHit value, BigEndianStream stream) {
+            FfiConverterTypeMessageRow.INSTANCE.Write(value.@row, stream);
+            FfiConverterString.INSTANCE.Write(value.@reason, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Ergebnis von „Mit KI suchen“.
+/// </summary>
+/// <param name="hits">
+/// Beste Treffer zuerst.
+/// </param>
+/// <param name="note">
+/// Kurzer Satz, was gesucht wurde, z. B. „120 von 8.400 Mails angesehen“.
+/// </param>
+public record AiSearchResult (
+    /// <summary>
+    /// Beste Treffer zuerst.
+    /// </summary>
+    List<AiSearchHit> @hits, 
+    /// <summary>
+    /// Kurzer Satz, was gesucht wurde, z. B. „120 von 8.400 Mails angesehen“.
+    /// </summary>
+    string @note
+) {
+}
+
+class FfiConverterTypeAiSearchResult: FfiConverterRustBuffer<AiSearchResult> {
+    public static FfiConverterTypeAiSearchResult INSTANCE = new FfiConverterTypeAiSearchResult();
+
+    public override AiSearchResult Read(BigEndianStream stream) {
+        return new AiSearchResult(
+            @hits: FfiConverterSequenceTypeAiSearchHit.INSTANCE.Read(stream),
+            @note: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(AiSearchResult value) {
+        return 0
+            + FfiConverterSequenceTypeAiSearchHit.INSTANCE.AllocationSize(value.@hits)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@note);
+    }
+
+    public override void Write(AiSearchResult value, BigEndianStream stream) {
+            FfiConverterSequenceTypeAiSearchHit.INSTANCE.Write(value.@hits, stream);
+            FfiConverterString.INSTANCE.Write(value.@note, stream);
     }
 }
 
@@ -8993,6 +11108,9 @@ class FfiConverterTypeCalendarEvent: FfiConverterRustBuffer<CalendarEvent> {
 /// <param name="is_default">
 /// Hier landen neue Termine.
 /// </param>
+/// <param name="source_id">
+/// Verbindung, aus der der Kalender kommt (0 = auf diesem Gerät).
+/// </param>
 public record CalendarInfo (
     long @id, 
     string @name, 
@@ -9009,7 +11127,11 @@ public record CalendarInfo (
     /// <summary>
     /// Hier landen neue Termine.
     /// </summary>
-    bool @isDefault
+    bool @isDefault, 
+    /// <summary>
+    /// Verbindung, aus der der Kalender kommt (0 = auf diesem Gerät).
+    /// </summary>
+    long @sourceId
 ) {
 }
 
@@ -9024,7 +11146,8 @@ class FfiConverterTypeCalendarInfo: FfiConverterRustBuffer<CalendarInfo> {
             @visible: FfiConverterBoolean.INSTANCE.Read(stream),
             @remote: FfiConverterBoolean.INSTANCE.Read(stream),
             @source: FfiConverterString.INSTANCE.Read(stream),
-            @isDefault: FfiConverterBoolean.INSTANCE.Read(stream)
+            @isDefault: FfiConverterBoolean.INSTANCE.Read(stream),
+            @sourceId: FfiConverterInt64.INSTANCE.Read(stream)
         );
     }
 
@@ -9036,7 +11159,8 @@ class FfiConverterTypeCalendarInfo: FfiConverterRustBuffer<CalendarInfo> {
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@visible)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@remote)
             + FfiConverterString.INSTANCE.AllocationSize(value.@source)
-            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@isDefault);
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@isDefault)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@sourceId);
     }
 
     public override void Write(CalendarInfo value, BigEndianStream stream) {
@@ -9047,6 +11171,7 @@ class FfiConverterTypeCalendarInfo: FfiConverterRustBuffer<CalendarInfo> {
             FfiConverterBoolean.INSTANCE.Write(value.@remote, stream);
             FfiConverterString.INSTANCE.Write(value.@source, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@isDefault, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@sourceId, stream);
     }
 }
 
@@ -9860,6 +11985,72 @@ class FfiConverterTypeContact: FfiConverterRustBuffer<Contact> {
 
 
 /// <summary>
+/// Kai, 07.12.2026: Geht es in der Mail um einen Termin, fragt Mail42 auch, ob der Absender als Kontakt
+/// gespeichert werden soll. Name, Firma, Telefon und Anschrift kommen aus Mail und Signatur.
+/// </summary>
+/// <param name="contact">
+/// Der Vorschlag, fertig zum Speichern (id 0) oder zum Anpassen.
+/// </param>
+/// <param name="summary">
+/// „Max Müller · Bau Schmidt GmbH · 0171 2345678“.
+/// </param>
+/// <param name="vcard">
+/// Der Kontakt als vCard 3.0, zum Teilen oder Speichern als .vcf-Datei.
+/// </param>
+/// <param name="saved_id">
+/// Über diese Frage schon gespeichert: der Kontakt (sonst 0).
+/// </param>
+public record ContactHint (
+    /// <summary>
+    /// Der Vorschlag, fertig zum Speichern (id 0) oder zum Anpassen.
+    /// </summary>
+    Contact @contact, 
+    /// <summary>
+    /// „Max Müller · Bau Schmidt GmbH · 0171 2345678“.
+    /// </summary>
+    string @summary, 
+    /// <summary>
+    /// Der Kontakt als vCard 3.0, zum Teilen oder Speichern als .vcf-Datei.
+    /// </summary>
+    string @vcard, 
+    /// <summary>
+    /// Über diese Frage schon gespeichert: der Kontakt (sonst 0).
+    /// </summary>
+    long @savedId
+) {
+}
+
+class FfiConverterTypeContactHint: FfiConverterRustBuffer<ContactHint> {
+    public static FfiConverterTypeContactHint INSTANCE = new FfiConverterTypeContactHint();
+
+    public override ContactHint Read(BigEndianStream stream) {
+        return new ContactHint(
+            @contact: FfiConverterTypeContact.INSTANCE.Read(stream),
+            @summary: FfiConverterString.INSTANCE.Read(stream),
+            @vcard: FfiConverterString.INSTANCE.Read(stream),
+            @savedId: FfiConverterInt64.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(ContactHint value) {
+        return 0
+            + FfiConverterTypeContact.INSTANCE.AllocationSize(value.@contact)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@summary)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@vcard)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@savedId);
+    }
+
+    public override void Write(ContactHint value, BigEndianStream stream) {
+            FfiConverterTypeContact.INSTANCE.Write(value.@contact, stream);
+            FfiConverterString.INSTANCE.Write(value.@summary, stream);
+            FfiConverterString.INSTANCE.Write(value.@vcard, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@savedId, stream);
+    }
+}
+
+
+
+/// <summary>
 /// Eine Verbindung zu einem Server mit Kalendern und Adressbüchern (CalDAV, CardDAV).
 /// </summary>
 /// <param name="name">
@@ -9970,6 +12161,10 @@ class FfiConverterTypeDavConnection: FfiConverterRustBuffer<DavConnection> {
 /// <param name="draft_id">
 /// Nachricht im Ordner „Entwürfe“, als die dieser Entwurf gespeichert ist (0 = noch nicht gespeichert).
 /// </param>
+/// <param name="body_html">
+/// Der eigene Text mit Formatierung (Schrift, fett, Links …) als HTML aus dem Editor; leer = nur `body`.
+/// `body` bleibt immer der reine Text davon (Kai 13.12.2026).
+/// </param>
 public record Draft (
     /// <summary>
     /// Konto, von dem gesendet wird.
@@ -10004,7 +12199,12 @@ public record Draft (
     /// <summary>
     /// Nachricht im Ordner „Entwürfe“, als die dieser Entwurf gespeichert ist (0 = noch nicht gespeichert).
     /// </summary>
-    long @draftId
+    long @draftId, 
+    /// <summary>
+    /// Der eigene Text mit Formatierung (Schrift, fett, Links …) als HTML aus dem Editor; leer = nur `body`.
+    /// `body` bleibt immer der reine Text davon (Kai 13.12.2026).
+    /// </summary>
+    string @bodyHtml = ""
 ) {
 }
 
@@ -10024,7 +12224,8 @@ class FfiConverterTypeDraft: FfiConverterRustBuffer<Draft> {
             @attachments: FfiConverterSequenceTypeDraftAttachment.INSTANCE.Read(stream),
             @historyLabel: FfiConverterString.INSTANCE.Read(stream),
             @historyText: FfiConverterString.INSTANCE.Read(stream),
-            @draftId: FfiConverterInt64.INSTANCE.Read(stream)
+            @draftId: FfiConverterInt64.INSTANCE.Read(stream),
+            @bodyHtml: FfiConverterString.INSTANCE.Read(stream)
         );
     }
 
@@ -10041,7 +12242,8 @@ class FfiConverterTypeDraft: FfiConverterRustBuffer<Draft> {
             + FfiConverterSequenceTypeDraftAttachment.INSTANCE.AllocationSize(value.@attachments)
             + FfiConverterString.INSTANCE.AllocationSize(value.@historyLabel)
             + FfiConverterString.INSTANCE.AllocationSize(value.@historyText)
-            + FfiConverterInt64.INSTANCE.AllocationSize(value.@draftId);
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@draftId)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@bodyHtml);
     }
 
     public override void Write(Draft value, BigEndianStream stream) {
@@ -10057,6 +12259,7 @@ class FfiConverterTypeDraft: FfiConverterRustBuffer<Draft> {
             FfiConverterString.INSTANCE.Write(value.@historyLabel, stream);
             FfiConverterString.INSTANCE.Write(value.@historyText, stream);
             FfiConverterInt64.INSTANCE.Write(value.@draftId, stream);
+            FfiConverterString.INSTANCE.Write(value.@bodyHtml, stream);
     }
 }
 
@@ -10274,6 +12477,10 @@ class FfiConverterTypeEventDraft: FfiConverterRustBuffer<EventDraft> {
 /// <param name="draft">
 /// Der Vorschlag, fertig zum Speichern oder zum Anpassen im Termin-Dialog.
 /// </param>
+/// <param name="undated">
+/// Anfrage ohne festes Datum (z. B. „Können Sie für eine Begehung vorbeikommen?“). Dann steht im
+/// Vorschlag nur ein Platzhalter (nächster Werktag, 9 Uhr): Die Apps öffnen gleich den Termin-Dialog.
+/// </param>
 public record EventHint (
     /// <summary>
     /// „Terminanfrage“, „Termin“ oder, wenn schon erledigt, „Im Kalender eingetragen“.
@@ -10302,7 +12509,12 @@ public record EventHint (
     /// <summary>
     /// Der Vorschlag, fertig zum Speichern oder zum Anpassen im Termin-Dialog.
     /// </summary>
-    EventDraft @draft
+    EventDraft @draft, 
+    /// <summary>
+    /// Anfrage ohne festes Datum (z. B. „Können Sie für eine Begehung vorbeikommen?“). Dann steht im
+    /// Vorschlag nur ein Platzhalter (nächster Werktag, 9 Uhr): Die Apps öffnen gleich den Termin-Dialog.
+    /// </summary>
+    bool @undated
 ) {
 }
 
@@ -10317,7 +12529,8 @@ class FfiConverterTypeEventHint: FfiConverterRustBuffer<EventHint> {
             @conflict: FfiConverterString.INSTANCE.Read(stream),
             @entered: FfiConverterBoolean.INSTANCE.Read(stream),
             @eventId: FfiConverterInt64.INSTANCE.Read(stream),
-            @draft: FfiConverterTypeEventDraft.INSTANCE.Read(stream)
+            @draft: FfiConverterTypeEventDraft.INSTANCE.Read(stream),
+            @undated: FfiConverterBoolean.INSTANCE.Read(stream)
         );
     }
 
@@ -10329,7 +12542,8 @@ class FfiConverterTypeEventHint: FfiConverterRustBuffer<EventHint> {
             + FfiConverterString.INSTANCE.AllocationSize(value.@conflict)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@entered)
             + FfiConverterInt64.INSTANCE.AllocationSize(value.@eventId)
-            + FfiConverterTypeEventDraft.INSTANCE.AllocationSize(value.@draft);
+            + FfiConverterTypeEventDraft.INSTANCE.AllocationSize(value.@draft)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@undated);
     }
 
     public override void Write(EventHint value, BigEndianStream stream) {
@@ -10340,6 +12554,565 @@ class FfiConverterTypeEventHint: FfiConverterRustBuffer<EventHint> {
             FfiConverterBoolean.INSTANCE.Write(value.@entered, stream);
             FfiConverterInt64.INSTANCE.Write(value.@eventId, stream);
             FfiConverterTypeEventDraft.INSTANCE.Write(value.@draft, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@undated, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Eine abgelegte (oder wartende) Datei.
+/// </summary>
+/// <param name="index">
+/// Stelle unter den Anhängen der Mail (wie in `MessageDetail.attachments`).
+/// </param>
+/// <param name="folder">
+/// „Rechnungen/Denfeld“
+/// </param>
+/// <param name="place">
+/// Für Menschen: „Drive › Rechnungen › Denfeld“.
+/// </param>
+/// <param name="state">
+/// done, wait, queue, plan, error, undone
+/// </param>
+/// <param name="reason">
+/// Warum dort: „Wie zuletzt bei diesem Absender“, „Von der KI eingeordnet“, …
+/// </param>
+public record FiledItem (
+    long @id, 
+    long @messageId, 
+    /// <summary>
+    /// Stelle unter den Anhängen der Mail (wie in `MessageDetail.attachments`).
+    /// </summary>
+    uint @index, 
+    string @name, 
+    string @originalName, 
+    /// <summary>
+    /// „Rechnungen/Denfeld“
+    /// </summary>
+    string @folder, 
+    /// <summary>
+    /// Für Menschen: „Drive › Rechnungen › Denfeld“.
+    /// </summary>
+    string @place, 
+    string @driveLink, 
+    string @localPath, 
+    /// <summary>
+    /// done, wait, queue, plan, error, undone
+    /// </summary>
+    string @state, 
+    /// <summary>
+    /// Warum dort: „Wie zuletzt bei diesem Absender“, „Von der KI eingeordnet“, …
+    /// </summary>
+    string @reason, 
+    string @sender, 
+    string @dateLabel
+) {
+}
+
+class FfiConverterTypeFiledItem: FfiConverterRustBuffer<FiledItem> {
+    public static FfiConverterTypeFiledItem INSTANCE = new FfiConverterTypeFiledItem();
+
+    public override FiledItem Read(BigEndianStream stream) {
+        return new FiledItem(
+            @id: FfiConverterInt64.INSTANCE.Read(stream),
+            @messageId: FfiConverterInt64.INSTANCE.Read(stream),
+            @index: FfiConverterUInt32.INSTANCE.Read(stream),
+            @name: FfiConverterString.INSTANCE.Read(stream),
+            @originalName: FfiConverterString.INSTANCE.Read(stream),
+            @folder: FfiConverterString.INSTANCE.Read(stream),
+            @place: FfiConverterString.INSTANCE.Read(stream),
+            @driveLink: FfiConverterString.INSTANCE.Read(stream),
+            @localPath: FfiConverterString.INSTANCE.Read(stream),
+            @state: FfiConverterString.INSTANCE.Read(stream),
+            @reason: FfiConverterString.INSTANCE.Read(stream),
+            @sender: FfiConverterString.INSTANCE.Read(stream),
+            @dateLabel: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FiledItem value) {
+        return 0
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@id)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@messageId)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@index)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@name)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@originalName)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@folder)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@place)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@driveLink)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@localPath)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@state)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@reason)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@sender)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@dateLabel);
+    }
+
+    public override void Write(FiledItem value, BigEndianStream stream) {
+            FfiConverterInt64.INSTANCE.Write(value.@id, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@messageId, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@index, stream);
+            FfiConverterString.INSTANCE.Write(value.@name, stream);
+            FfiConverterString.INSTANCE.Write(value.@originalName, stream);
+            FfiConverterString.INSTANCE.Write(value.@folder, stream);
+            FfiConverterString.INSTANCE.Write(value.@place, stream);
+            FfiConverterString.INSTANCE.Write(value.@driveLink, stream);
+            FfiConverterString.INSTANCE.Write(value.@localPath, stream);
+            FfiConverterString.INSTANCE.Write(value.@state, stream);
+            FfiConverterString.INSTANCE.Write(value.@reason, stream);
+            FfiConverterString.INSTANCE.Write(value.@sender, stream);
+            FfiConverterString.INSTANCE.Write(value.@dateLabel, stream);
+    }
+}
+
+
+
+/// <param name="new_category">
+/// Hauptordner, den es noch nicht gibt (wird mit „Ablegen“ angelegt).
+/// </param>
+public record FilingGroup (
+    string @folder, 
+    uint @count, 
+    List<string> @examples, 
+    /// <summary>
+    /// Hauptordner, den es noch nicht gibt (wird mit „Ablegen“ angelegt).
+    /// </summary>
+    bool @newCategory
+) {
+}
+
+class FfiConverterTypeFilingGroup: FfiConverterRustBuffer<FilingGroup> {
+    public static FfiConverterTypeFilingGroup INSTANCE = new FfiConverterTypeFilingGroup();
+
+    public override FilingGroup Read(BigEndianStream stream) {
+        return new FilingGroup(
+            @folder: FfiConverterString.INSTANCE.Read(stream),
+            @count: FfiConverterUInt32.INSTANCE.Read(stream),
+            @examples: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @newCategory: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FilingGroup value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@folder)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@count)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@examples)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@newCategory);
+    }
+
+    public override void Write(FilingGroup value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@folder, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@count, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@examples, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@newCategory, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Für Android: Dateien in den freigegebenen Ordner schreiben bzw. dort löschen.
+/// </summary>
+/// <param name="op">
+/// „write“ oder „delete“
+/// </param>
+/// <param name="old_folder">
+/// Beim Verschieben: danach hier löschen. Leer sonst.
+/// </param>
+public record FilingLocalJob (
+    long @id, 
+    /// <summary>
+    /// „write“ oder „delete“
+    /// </summary>
+    string @op, 
+    string @folder, 
+    string @name, 
+    /// <summary>
+    /// Beim Verschieben: danach hier löschen. Leer sonst.
+    /// </summary>
+    string @oldFolder, 
+    string @oldName, 
+    byte[] @data
+) {
+}
+
+class FfiConverterTypeFilingLocalJob: FfiConverterRustBuffer<FilingLocalJob> {
+    public static FfiConverterTypeFilingLocalJob INSTANCE = new FfiConverterTypeFilingLocalJob();
+
+    public override FilingLocalJob Read(BigEndianStream stream) {
+        return new FilingLocalJob(
+            @id: FfiConverterInt64.INSTANCE.Read(stream),
+            @op: FfiConverterString.INSTANCE.Read(stream),
+            @folder: FfiConverterString.INSTANCE.Read(stream),
+            @name: FfiConverterString.INSTANCE.Read(stream),
+            @oldFolder: FfiConverterString.INSTANCE.Read(stream),
+            @oldName: FfiConverterString.INSTANCE.Read(stream),
+            @data: FfiConverterByteArray.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FilingLocalJob value) {
+        return 0
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@id)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@op)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@folder)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@name)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@oldFolder)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@oldName)
+            + FfiConverterByteArray.INSTANCE.AllocationSize(value.@data);
+    }
+
+    public override void Write(FilingLocalJob value, BigEndianStream stream) {
+            FfiConverterInt64.INSTANCE.Write(value.@id, stream);
+            FfiConverterString.INSTANCE.Write(value.@op, stream);
+            FfiConverterString.INSTANCE.Write(value.@folder, stream);
+            FfiConverterString.INSTANCE.Write(value.@name, stream);
+            FfiConverterString.INSTANCE.Write(value.@oldFolder, stream);
+            FfiConverterString.INSTANCE.Write(value.@oldName, stream);
+            FfiConverterByteArray.INSTANCE.Write(value.@data, stream);
+    }
+}
+
+
+
+/// <param name="filed">
+/// So viele Dateien sind abgelegt.
+/// </param>
+/// <param name="queued">
+/// Warten auf das Hochladen (z. B. ohne Netz).
+/// </param>
+/// <param name="hint">
+/// Die eine leise Zeile für die Liste, leer wenn nichts zu tun ist.
+/// </param>
+public record FilingOverview (
+    FilingSetup @setup, 
+    /// <summary>
+    /// So viele Dateien sind abgelegt.
+    /// </summary>
+    uint @filed, 
+    /// <summary>
+    /// Warten auf das Hochladen (z. B. ohne Netz).
+    /// </summary>
+    uint @queued, 
+    List<FilingProposal> @waiting, 
+    /// <summary>
+    /// Die eine leise Zeile für die Liste, leer wenn nichts zu tun ist.
+    /// </summary>
+    string @hint, 
+    List<FiledItem> @recent, 
+    string @problem
+) {
+}
+
+class FfiConverterTypeFilingOverview: FfiConverterRustBuffer<FilingOverview> {
+    public static FfiConverterTypeFilingOverview INSTANCE = new FfiConverterTypeFilingOverview();
+
+    public override FilingOverview Read(BigEndianStream stream) {
+        return new FilingOverview(
+            @setup: FfiConverterTypeFilingSetup.INSTANCE.Read(stream),
+            @filed: FfiConverterUInt32.INSTANCE.Read(stream),
+            @queued: FfiConverterUInt32.INSTANCE.Read(stream),
+            @waiting: FfiConverterSequenceTypeFilingProposal.INSTANCE.Read(stream),
+            @hint: FfiConverterString.INSTANCE.Read(stream),
+            @recent: FfiConverterSequenceTypeFiledItem.INSTANCE.Read(stream),
+            @problem: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FilingOverview value) {
+        return 0
+            + FfiConverterTypeFilingSetup.INSTANCE.AllocationSize(value.@setup)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@filed)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@queued)
+            + FfiConverterSequenceTypeFilingProposal.INSTANCE.AllocationSize(value.@waiting)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@hint)
+            + FfiConverterSequenceTypeFiledItem.INSTANCE.AllocationSize(value.@recent)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@problem);
+    }
+
+    public override void Write(FilingOverview value, BigEndianStream stream) {
+            FfiConverterTypeFilingSetup.INSTANCE.Write(value.@setup, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@filed, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@queued, stream);
+            FfiConverterSequenceTypeFilingProposal.INSTANCE.Write(value.@waiting, stream);
+            FfiConverterString.INSTANCE.Write(value.@hint, stream);
+            FfiConverterSequenceTypeFiledItem.INSTANCE.Write(value.@recent, stream);
+            FfiConverterString.INSTANCE.Write(value.@problem, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Vorschau für „Alte Anhänge ablegen“.
+/// </summary>
+/// <param name="duplicates">
+/// Davon schon einmal abgelegt (gleicher Inhalt), die kommen nicht nochmal hoch.
+/// </param>
+public record FilingPlan (
+    uint @files, 
+    /// <summary>
+    /// Davon schon einmal abgelegt (gleicher Inhalt), die kommen nicht nochmal hoch.
+    /// </summary>
+    uint @duplicates, 
+    List<FilingGroup> @groups
+) {
+}
+
+class FfiConverterTypeFilingPlan: FfiConverterRustBuffer<FilingPlan> {
+    public static FfiConverterTypeFilingPlan INSTANCE = new FfiConverterTypeFilingPlan();
+
+    public override FilingPlan Read(BigEndianStream stream) {
+        return new FilingPlan(
+            @files: FfiConverterUInt32.INSTANCE.Read(stream),
+            @duplicates: FfiConverterUInt32.INSTANCE.Read(stream),
+            @groups: FfiConverterSequenceTypeFilingGroup.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FilingPlan value) {
+        return 0
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@files)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@duplicates)
+            + FfiConverterSequenceTypeFilingGroup.INSTANCE.AllocationSize(value.@groups);
+    }
+
+    public override void Write(FilingPlan value, BigEndianStream stream) {
+            FfiConverterUInt32.INSTANCE.Write(value.@files, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@duplicates, stream);
+            FfiConverterSequenceTypeFilingGroup.INSTANCE.Write(value.@groups, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Eine vorgeschlagene neue Hauptkategorie mit den Dateien, die auf sie warten.
+/// </summary>
+public record FilingProposal (
+    string @category, 
+    uint @count, 
+    List<string> @examples
+) {
+}
+
+class FfiConverterTypeFilingProposal: FfiConverterRustBuffer<FilingProposal> {
+    public static FfiConverterTypeFilingProposal INSTANCE = new FfiConverterTypeFilingProposal();
+
+    public override FilingProposal Read(BigEndianStream stream) {
+        return new FilingProposal(
+            @category: FfiConverterString.INSTANCE.Read(stream),
+            @count: FfiConverterUInt32.INSTANCE.Read(stream),
+            @examples: FfiConverterSequenceString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FilingProposal value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@category)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@count)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@examples);
+    }
+
+    public override void Write(FilingProposal value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@category, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@count, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@examples, stream);
+    }
+}
+
+
+
+/// <param name="done">
+/// Durchgesehene Mails mit Anhang.
+/// </param>
+public record FilingScan (
+    /// <summary>
+    /// Durchgesehene Mails mit Anhang.
+    /// </summary>
+    uint @done, 
+    uint @total, 
+    bool @finished
+) {
+}
+
+class FfiConverterTypeFilingScan: FfiConverterRustBuffer<FilingScan> {
+    public static FfiConverterTypeFilingScan INSTANCE = new FfiConverterTypeFilingScan();
+
+    public override FilingScan Read(BigEndianStream stream) {
+        return new FilingScan(
+            @done: FfiConverterUInt32.INSTANCE.Read(stream),
+            @total: FfiConverterUInt32.INSTANCE.Read(stream),
+            @finished: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FilingScan value) {
+        return 0
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@done)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@total)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@finished);
+    }
+
+    public override void Write(FilingScan value, BigEndianStream stream) {
+            FfiConverterUInt32.INSTANCE.Write(value.@done, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@total, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@finished, stream);
+    }
+}
+
+
+
+/// <param name="enabled">
+/// Automatisch ablegen an/aus.
+/// </param>
+/// <param name="drive_email">
+/// Mit welchem Google-Konto Drive verbunden ist.
+/// </param>
+/// <param name="local_path">
+/// Ordner auf dem Gerät. Auf Android eine Freigabe-Adresse (content://…), dann schreibt die App selbst.
+/// </param>
+/// <param name="categories">
+/// Hauptordner, die es gibt bzw. die freigegeben sind.
+/// </param>
+/// <param name="ai_ready">
+/// Entscheidet die KI mit (sonst Stichwörter).
+/// </param>
+public record FilingSetup (
+    /// <summary>
+    /// Automatisch ablegen an/aus.
+    /// </summary>
+    bool @enabled, 
+    bool @driveOn, 
+    bool @driveConnected, 
+    /// <summary>
+    /// Mit welchem Google-Konto Drive verbunden ist.
+    /// </summary>
+    string @driveEmail, 
+    bool @localOn, 
+    /// <summary>
+    /// Ordner auf dem Gerät. Auf Android eine Freigabe-Adresse (content://…), dann schreibt die App selbst.
+    /// </summary>
+    string @localPath, 
+    bool @localByApp, 
+    /// <summary>
+    /// Hauptordner, die es gibt bzw. die freigegeben sind.
+    /// </summary>
+    List<string> @categories, 
+    /// <summary>
+    /// Entscheidet die KI mit (sonst Stichwörter).
+    /// </summary>
+    bool @aiReady
+) {
+}
+
+class FfiConverterTypeFilingSetup: FfiConverterRustBuffer<FilingSetup> {
+    public static FfiConverterTypeFilingSetup INSTANCE = new FfiConverterTypeFilingSetup();
+
+    public override FilingSetup Read(BigEndianStream stream) {
+        return new FilingSetup(
+            @enabled: FfiConverterBoolean.INSTANCE.Read(stream),
+            @driveOn: FfiConverterBoolean.INSTANCE.Read(stream),
+            @driveConnected: FfiConverterBoolean.INSTANCE.Read(stream),
+            @driveEmail: FfiConverterString.INSTANCE.Read(stream),
+            @localOn: FfiConverterBoolean.INSTANCE.Read(stream),
+            @localPath: FfiConverterString.INSTANCE.Read(stream),
+            @localByApp: FfiConverterBoolean.INSTANCE.Read(stream),
+            @categories: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @aiReady: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FilingSetup value) {
+        return 0
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@enabled)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@driveOn)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@driveConnected)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@driveEmail)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@localOn)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@localPath)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@localByApp)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@categories)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@aiReady);
+    }
+
+    public override void Write(FilingSetup value, BigEndianStream stream) {
+            FfiConverterBoolean.INSTANCE.Write(value.@enabled, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@driveOn, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@driveConnected, stream);
+            FfiConverterString.INSTANCE.Write(value.@driveEmail, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@localOn, stream);
+            FfiConverterString.INSTANCE.Write(value.@localPath, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@localByApp, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@categories, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@aiReady, stream);
+    }
+}
+
+
+
+/// <param name="decided">
+/// Neu eingeordnete Dateien.
+/// </param>
+/// <param name="filed">
+/// Hochgeladen bzw. gespeichert.
+/// </param>
+/// <param name="waiting">
+/// Warten auf ein Ja zu einem neuen Ordner.
+/// </param>
+/// <param name="more">
+/// Es ist noch etwas zu tun: bald noch einmal aufrufen.
+/// </param>
+public record FilingStep (
+    /// <summary>
+    /// Neu eingeordnete Dateien.
+    /// </summary>
+    uint @decided, 
+    /// <summary>
+    /// Hochgeladen bzw. gespeichert.
+    /// </summary>
+    uint @filed, 
+    /// <summary>
+    /// Warten auf ein Ja zu einem neuen Ordner.
+    /// </summary>
+    uint @waiting, 
+    /// <summary>
+    /// Es ist noch etwas zu tun: bald noch einmal aufrufen.
+    /// </summary>
+    bool @more, 
+    string @problem
+) {
+}
+
+class FfiConverterTypeFilingStep: FfiConverterRustBuffer<FilingStep> {
+    public static FfiConverterTypeFilingStep INSTANCE = new FfiConverterTypeFilingStep();
+
+    public override FilingStep Read(BigEndianStream stream) {
+        return new FilingStep(
+            @decided: FfiConverterUInt32.INSTANCE.Read(stream),
+            @filed: FfiConverterUInt32.INSTANCE.Read(stream),
+            @waiting: FfiConverterUInt32.INSTANCE.Read(stream),
+            @more: FfiConverterBoolean.INSTANCE.Read(stream),
+            @problem: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FilingStep value) {
+        return 0
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@decided)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@filed)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@waiting)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@more)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@problem);
+    }
+
+    public override void Write(FilingStep value, BigEndianStream stream) {
+            FfiConverterUInt32.INSTANCE.Write(value.@decided, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@filed, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@waiting, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@more, stream);
+            FfiConverterString.INSTANCE.Write(value.@problem, stream);
     }
 }
 
@@ -11712,6 +14485,61 @@ class FfiConverterTypeListChip: FfiConverterRustBuffer<ListChip> {
 
 
 /// <summary>
+/// Zahlen einer ganzen Liste, auch wenn die App erst einen Teil geladen hat (`list_counts`).
+/// </summary>
+/// <param name="total">
+/// Mails in der Liste (höchstens 5000, wie `messages`).
+/// </param>
+/// <param name="bulk">
+/// Newsletter und Werbung, nicht angeheftet („Sonstige“). 0 außerhalb des Fokus-Posteingangs.
+/// </param>
+/// <param name="pinned">
+/// Angeheftete oder markierte Mails.
+/// </param>
+public record ListCounts (
+    /// <summary>
+    /// Mails in der Liste (höchstens 5000, wie `messages`).
+    /// </summary>
+    uint @total, 
+    /// <summary>
+    /// Newsletter und Werbung, nicht angeheftet („Sonstige“). 0 außerhalb des Fokus-Posteingangs.
+    /// </summary>
+    uint @bulk, 
+    /// <summary>
+    /// Angeheftete oder markierte Mails.
+    /// </summary>
+    uint @pinned
+) {
+}
+
+class FfiConverterTypeListCounts: FfiConverterRustBuffer<ListCounts> {
+    public static FfiConverterTypeListCounts INSTANCE = new FfiConverterTypeListCounts();
+
+    public override ListCounts Read(BigEndianStream stream) {
+        return new ListCounts(
+            @total: FfiConverterUInt32.INSTANCE.Read(stream),
+            @bulk: FfiConverterUInt32.INSTANCE.Read(stream),
+            @pinned: FfiConverterUInt32.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(ListCounts value) {
+        return 0
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@total)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@bulk)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@pinned);
+    }
+
+    public override void Write(ListCounts value, BigEndianStream stream) {
+            FfiConverterUInt32.INSTANCE.Write(value.@total, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@bulk, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@pinned, stream);
+    }
+}
+
+
+
+/// <summary>
 /// KI-Zeile für die Mailliste (statt der Vorschau): kurze Einordnung wie im Leitstand.
 /// </summary>
 public record ListLine (
@@ -11739,6 +14567,127 @@ class FfiConverterTypeListLine: FfiConverterRustBuffer<ListLine> {
     public override void Write(ListLine value, BigEndianStream stream) {
             FfiConverterInt64.INSTANCE.Write(value.@id, stream);
             FfiConverterString.INSTANCE.Write(value.@text, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Eine Regel. `id` 0 heißt: neu, beim Speichern vergibt Mail42 eine Nummer.
+/// </summary>
+/// <param name="account_id">
+/// 0 = alle Konten.
+/// </param>
+/// <param name="from_contains">
+/// Wörter im Absender (Name oder Adresse), mit Komma getrennt: eins davon muss vorkommen.
+/// </param>
+/// <param name="to_contains">
+/// Wörter in den Empfängern (An/Cc).
+/// </param>
+/// <param name="subject_contains">
+/// Wörter im Betreff.
+/// </param>
+/// <param name="folder_key">
+/// `folder:N` bei [`RuleAction::Move`].
+/// </param>
+/// <param name="category">
+/// Name der Kategorie bei [`RuleAction::Category`].
+/// </param>
+/// <param name="mark_read">
+/// Zusätzlich als gelesen setzen.
+/// </param>
+/// <param name="since">
+/// Ab wann die Regel neue Mails prüft (Unix-Zeit, vom Kern gesetzt).
+/// </param>
+public record MailRule (
+    long @id, 
+    string @name, 
+    bool @enabled, 
+    /// <summary>
+    /// 0 = alle Konten.
+    /// </summary>
+    long @accountId, 
+    /// <summary>
+    /// Wörter im Absender (Name oder Adresse), mit Komma getrennt: eins davon muss vorkommen.
+    /// </summary>
+    string @fromContains, 
+    /// <summary>
+    /// Wörter in den Empfängern (An/Cc).
+    /// </summary>
+    string @toContains, 
+    /// <summary>
+    /// Wörter im Betreff.
+    /// </summary>
+    string @subjectContains, 
+    RuleAction @action, 
+    /// <summary>
+    /// `folder:N` bei [`RuleAction::Move`].
+    /// </summary>
+    string @folderKey, 
+    /// <summary>
+    /// Name der Kategorie bei [`RuleAction::Category`].
+    /// </summary>
+    string @category, 
+    /// <summary>
+    /// Zusätzlich als gelesen setzen.
+    /// </summary>
+    bool @markRead, 
+    /// <summary>
+    /// Ab wann die Regel neue Mails prüft (Unix-Zeit, vom Kern gesetzt).
+    /// </summary>
+    long @since
+) {
+}
+
+class FfiConverterTypeMailRule: FfiConverterRustBuffer<MailRule> {
+    public static FfiConverterTypeMailRule INSTANCE = new FfiConverterTypeMailRule();
+
+    public override MailRule Read(BigEndianStream stream) {
+        return new MailRule(
+            @id: FfiConverterInt64.INSTANCE.Read(stream),
+            @name: FfiConverterString.INSTANCE.Read(stream),
+            @enabled: FfiConverterBoolean.INSTANCE.Read(stream),
+            @accountId: FfiConverterInt64.INSTANCE.Read(stream),
+            @fromContains: FfiConverterString.INSTANCE.Read(stream),
+            @toContains: FfiConverterString.INSTANCE.Read(stream),
+            @subjectContains: FfiConverterString.INSTANCE.Read(stream),
+            @action: FfiConverterTypeRuleAction.INSTANCE.Read(stream),
+            @folderKey: FfiConverterString.INSTANCE.Read(stream),
+            @category: FfiConverterString.INSTANCE.Read(stream),
+            @markRead: FfiConverterBoolean.INSTANCE.Read(stream),
+            @since: FfiConverterInt64.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(MailRule value) {
+        return 0
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@id)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@name)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@enabled)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@accountId)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@fromContains)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@toContains)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@subjectContains)
+            + FfiConverterTypeRuleAction.INSTANCE.AllocationSize(value.@action)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@folderKey)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@category)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@markRead)
+            + FfiConverterInt64.INSTANCE.AllocationSize(value.@since);
+    }
+
+    public override void Write(MailRule value, BigEndianStream stream) {
+            FfiConverterInt64.INSTANCE.Write(value.@id, stream);
+            FfiConverterString.INSTANCE.Write(value.@name, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@enabled, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@accountId, stream);
+            FfiConverterString.INSTANCE.Write(value.@fromContains, stream);
+            FfiConverterString.INSTANCE.Write(value.@toContains, stream);
+            FfiConverterString.INSTANCE.Write(value.@subjectContains, stream);
+            FfiConverterTypeRuleAction.INSTANCE.Write(value.@action, stream);
+            FfiConverterString.INSTANCE.Write(value.@folderKey, stream);
+            FfiConverterString.INSTANCE.Write(value.@category, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@markRead, stream);
+            FfiConverterInt64.INSTANCE.Write(value.@since, stream);
     }
 }
 
@@ -11831,6 +14780,10 @@ class FfiConverterTypeMcpSetup: FfiConverterRustBuffer<McpSetup> {
 /// <param name="event_hint">
 /// Die Mail handelt von einem Termin: die Frage, ob er in den Kalender soll. Sonst `None`.
 /// </param>
+/// <param name="contact_hint">
+/// Zur Terminfrage: den Absender als Kontakt speichern? `None`, wenn er schon im Adressbuch steht
+/// oder die Frage weggeklickt wurde.
+/// </param>
 /// <param name="protection">
 /// Verschlüsselung und Unterschrift dieser Mail.
 /// </param>
@@ -11887,6 +14840,11 @@ public record MessageDetail (
     /// </summary>
     EventHint? @eventHint, 
     /// <summary>
+    /// Zur Terminfrage: den Absender als Kontakt speichern? `None`, wenn er schon im Adressbuch steht
+    /// oder die Frage weggeklickt wurde.
+    /// </summary>
+    ContactHint? @contactHint, 
+    /// <summary>
     /// Verschlüsselung und Unterschrift dieser Mail.
     /// </summary>
     Protection @protection
@@ -11920,6 +14878,7 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
             @unsubscribe: FfiConverterTypeUnsubscribeWay.INSTANCE.Read(stream),
             @invitation: FfiConverterOptionalTypeInvitation.INSTANCE.Read(stream),
             @eventHint: FfiConverterOptionalTypeEventHint.INSTANCE.Read(stream),
+            @contactHint: FfiConverterOptionalTypeContactHint.INSTANCE.Read(stream),
             @protection: FfiConverterTypeProtection.INSTANCE.Read(stream)
         );
     }
@@ -11948,6 +14907,7 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
             + FfiConverterTypeUnsubscribeWay.INSTANCE.AllocationSize(value.@unsubscribe)
             + FfiConverterOptionalTypeInvitation.INSTANCE.AllocationSize(value.@invitation)
             + FfiConverterOptionalTypeEventHint.INSTANCE.AllocationSize(value.@eventHint)
+            + FfiConverterOptionalTypeContactHint.INSTANCE.AllocationSize(value.@contactHint)
             + FfiConverterTypeProtection.INSTANCE.AllocationSize(value.@protection);
     }
 
@@ -11974,6 +14934,7 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
             FfiConverterTypeUnsubscribeWay.INSTANCE.Write(value.@unsubscribe, stream);
             FfiConverterOptionalTypeInvitation.INSTANCE.Write(value.@invitation, stream);
             FfiConverterOptionalTypeEventHint.INSTANCE.Write(value.@eventHint, stream);
+            FfiConverterOptionalTypeContactHint.INSTANCE.Write(value.@contactHint, stream);
             FfiConverterTypeProtection.INSTANCE.Write(value.@protection, stream);
     }
 }
@@ -12017,6 +14978,15 @@ class FfiConverterTypeMessageDetail: FfiConverterRustBuffer<MessageDetail> {
 /// </param>
 /// <param name="chips">
 /// Kennungen der Filter-Chips, in die diese Mail gehört (siehe `list_chips`).
+/// </param>
+/// <param name="to_me">
+/// Geht an eine der eigenen Adressen des Kontos (Reiter „An mich“). Ohne Auswahl im Konto immer wahr.
+/// </param>
+/// <param name="place">
+/// Wo die Mail liegt, z. B. „Gesendet · Klug“. Nur bei der Suche „Überall“ gefüllt, sonst leer.
+/// </param>
+/// <param name="filed">
+/// Ein Anhang dieser Mail ist abgelegt (Drive oder Ordner): kleine Wolke mit Haken statt Büroklammer.
 /// </param>
 public record MessageRow (
     long @id, 
@@ -12077,7 +15047,19 @@ public record MessageRow (
     /// <summary>
     /// Kennungen der Filter-Chips, in die diese Mail gehört (siehe `list_chips`).
     /// </summary>
-    List<string> @chips
+    List<string> @chips, 
+    /// <summary>
+    /// Geht an eine der eigenen Adressen des Kontos (Reiter „An mich“). Ohne Auswahl im Konto immer wahr.
+    /// </summary>
+    bool @toMe, 
+    /// <summary>
+    /// Wo die Mail liegt, z. B. „Gesendet · Klug“. Nur bei der Suche „Überall“ gefüllt, sonst leer.
+    /// </summary>
+    string @place = "", 
+    /// <summary>
+    /// Ein Anhang dieser Mail ist abgelegt (Drive oder Ordner): kleine Wolke mit Haken statt Büroklammer.
+    /// </summary>
+    bool @filed = false
 ) {
 }
 
@@ -12109,7 +15091,10 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             @workState: FfiConverterTypeWorkState.INSTANCE.Read(stream),
             @handler: FfiConverterString.INSTANCE.Read(stream),
             @handledByMe: FfiConverterBoolean.INSTANCE.Read(stream),
-            @chips: FfiConverterSequenceString.INSTANCE.Read(stream)
+            @chips: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @toMe: FfiConverterBoolean.INSTANCE.Read(stream),
+            @place: FfiConverterString.INSTANCE.Read(stream),
+            @filed: FfiConverterBoolean.INSTANCE.Read(stream)
         );
     }
 
@@ -12138,7 +15123,10 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             + FfiConverterTypeWorkState.INSTANCE.AllocationSize(value.@workState)
             + FfiConverterString.INSTANCE.AllocationSize(value.@handler)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@handledByMe)
-            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@chips);
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@chips)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@toMe)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@place)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@filed);
     }
 
     public override void Write(MessageRow value, BigEndianStream stream) {
@@ -12166,6 +15154,9 @@ class FfiConverterTypeMessageRow: FfiConverterRustBuffer<MessageRow> {
             FfiConverterString.INSTANCE.Write(value.@handler, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@handledByMe, stream);
             FfiConverterSequenceString.INSTANCE.Write(value.@chips, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@toMe, stream);
+            FfiConverterString.INSTANCE.Write(value.@place, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@filed, stream);
     }
 }
 
@@ -12233,10 +15224,13 @@ class FfiConverterTypeMoveOutcome: FfiConverterRustBuffer<MoveOutcome> {
 /// „Microsoft“ oder „Google“
 /// </param>
 /// <param name="client_id">
-/// Die Kennung, unter der Mail42 beim Anbieter eingetragen ist. Leer = noch nicht eingerichtet.
+/// Eine selbst eingetragene Kennung (Pro). Leer = die eingebaute gilt, falls es eine gibt.
 /// </param>
 /// <param name="client_secret">
-/// Nur Google: das mitgelieferte Clientgeheimnis.
+/// Nur Google: das selbst eingetragene Clientgeheimnis.
+/// </param>
+/// <param name="built_in">
+/// Mail42 bringt für diesen Anbieter eine Kennung mit: Anmelden geht auch ohne Eintrag.
 /// </param>
 public record OAuthSetup (
     OAuthProvider @provider, 
@@ -12245,14 +15239,18 @@ public record OAuthSetup (
     /// </summary>
     string @name, 
     /// <summary>
-    /// Die Kennung, unter der Mail42 beim Anbieter eingetragen ist. Leer = noch nicht eingerichtet.
+    /// Eine selbst eingetragene Kennung (Pro). Leer = die eingebaute gilt, falls es eine gibt.
     /// </summary>
     string @clientId, 
     /// <summary>
-    /// Nur Google: das mitgelieferte Clientgeheimnis.
+    /// Nur Google: das selbst eingetragene Clientgeheimnis.
     /// </summary>
     string @clientSecret, 
-    bool @needsSecret
+    bool @needsSecret, 
+    /// <summary>
+    /// Mail42 bringt für diesen Anbieter eine Kennung mit: Anmelden geht auch ohne Eintrag.
+    /// </summary>
+    bool @builtIn
 ) {
 }
 
@@ -12265,7 +15263,8 @@ class FfiConverterTypeOAuthSetup: FfiConverterRustBuffer<OAuthSetup> {
             @name: FfiConverterString.INSTANCE.Read(stream),
             @clientId: FfiConverterString.INSTANCE.Read(stream),
             @clientSecret: FfiConverterString.INSTANCE.Read(stream),
-            @needsSecret: FfiConverterBoolean.INSTANCE.Read(stream)
+            @needsSecret: FfiConverterBoolean.INSTANCE.Read(stream),
+            @builtIn: FfiConverterBoolean.INSTANCE.Read(stream)
         );
     }
 
@@ -12275,7 +15274,8 @@ class FfiConverterTypeOAuthSetup: FfiConverterRustBuffer<OAuthSetup> {
             + FfiConverterString.INSTANCE.AllocationSize(value.@name)
             + FfiConverterString.INSTANCE.AllocationSize(value.@clientId)
             + FfiConverterString.INSTANCE.AllocationSize(value.@clientSecret)
-            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@needsSecret);
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@needsSecret)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@builtIn);
     }
 
     public override void Write(OAuthSetup value, BigEndianStream stream) {
@@ -12284,6 +15284,7 @@ class FfiConverterTypeOAuthSetup: FfiConverterRustBuffer<OAuthSetup> {
             FfiConverterString.INSTANCE.Write(value.@clientId, stream);
             FfiConverterString.INSTANCE.Write(value.@clientSecret, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@needsSecret, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@builtIn, stream);
     }
 }
 
@@ -12970,6 +15971,61 @@ class FfiConverterTypeReplyOption: FfiConverterRustBuffer<ReplyOption> {
 
 
 /// <summary>
+/// Stand des Volltext-Suchindex (Kai, 12.12.2026: „Mail-Index wird erstellt …“).
+/// </summary>
+/// <param name="indexed">
+/// Mails im Index.
+/// </param>
+/// <param name="total">
+/// Alle Mails.
+/// </param>
+/// <param name="done">
+/// Nichts mehr zu tun.
+/// </param>
+public record SearchIndexState (
+    /// <summary>
+    /// Mails im Index.
+    /// </summary>
+    ulong @indexed, 
+    /// <summary>
+    /// Alle Mails.
+    /// </summary>
+    ulong @total, 
+    /// <summary>
+    /// Nichts mehr zu tun.
+    /// </summary>
+    bool @done
+) {
+}
+
+class FfiConverterTypeSearchIndexState: FfiConverterRustBuffer<SearchIndexState> {
+    public static FfiConverterTypeSearchIndexState INSTANCE = new FfiConverterTypeSearchIndexState();
+
+    public override SearchIndexState Read(BigEndianStream stream) {
+        return new SearchIndexState(
+            @indexed: FfiConverterUInt64.INSTANCE.Read(stream),
+            @total: FfiConverterUInt64.INSTANCE.Read(stream),
+            @done: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(SearchIndexState value) {
+        return 0
+            + FfiConverterUInt64.INSTANCE.AllocationSize(value.@indexed)
+            + FfiConverterUInt64.INSTANCE.AllocationSize(value.@total)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@done);
+    }
+
+    public override void Write(SearchIndexState value, BigEndianStream stream) {
+            FfiConverterUInt64.INSTANCE.Write(value.@indexed, stream);
+            FfiConverterUInt64.INSTANCE.Write(value.@total, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@done, stream);
+    }
+}
+
+
+
+/// <summary>
 /// Ergebnis des Sendens.
 /// </summary>
 /// <param name="message">
@@ -13317,6 +16373,92 @@ class FfiConverterTypeSyncReport: FfiConverterRustBuffer<SyncReport> {
             FfiConverterUInt32.INSTANCE.Write(value.@newMessages, stream);
             FfiConverterSequenceString.INSTANCE.Write(value.@errors, stream);
             FfiConverterSequenceString.INSTANCE.Write(value.@offline, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Ergebnis der Prüfung.
+/// </summary>
+/// <param name="note">
+/// Kurzer Hinweis, z. B. „Ohne KI: nur einfache Regeln geprüft.“
+/// </param>
+/// <param name="ai">
+/// Ob eine KI mitgeprüft hat.
+/// </param>
+public record TextCheck (
+    List<TextFix> @fixes, 
+    /// <summary>
+    /// Kurzer Hinweis, z. B. „Ohne KI: nur einfache Regeln geprüft.“
+    /// </summary>
+    string @note, 
+    /// <summary>
+    /// Ob eine KI mitgeprüft hat.
+    /// </summary>
+    bool @ai
+) {
+}
+
+class FfiConverterTypeTextCheck: FfiConverterRustBuffer<TextCheck> {
+    public static FfiConverterTypeTextCheck INSTANCE = new FfiConverterTypeTextCheck();
+
+    public override TextCheck Read(BigEndianStream stream) {
+        return new TextCheck(
+            @fixes: FfiConverterSequenceTypeTextFix.INSTANCE.Read(stream),
+            @note: FfiConverterString.INSTANCE.Read(stream),
+            @ai: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(TextCheck value) {
+        return 0
+            + FfiConverterSequenceTypeTextFix.INSTANCE.AllocationSize(value.@fixes)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@note)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@ai);
+    }
+
+    public override void Write(TextCheck value, BigEndianStream stream) {
+            FfiConverterSequenceTypeTextFix.INSTANCE.Write(value.@fixes, stream);
+            FfiConverterString.INSTANCE.Write(value.@note, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@ai, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Eine Korrektur: `from` steht genau so im Text, `to` ersetzt es.
+/// </summary>
+public record TextFix (
+    string @from, 
+    string @to, 
+    string @why
+) {
+}
+
+class FfiConverterTypeTextFix: FfiConverterRustBuffer<TextFix> {
+    public static FfiConverterTypeTextFix INSTANCE = new FfiConverterTypeTextFix();
+
+    public override TextFix Read(BigEndianStream stream) {
+        return new TextFix(
+            @from: FfiConverterString.INSTANCE.Read(stream),
+            @to: FfiConverterString.INSTANCE.Read(stream),
+            @why: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(TextFix value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@from)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@to)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@why);
+    }
+
+    public override void Write(TextFix value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@from, stream);
+            FfiConverterString.INSTANCE.Write(value.@to, stream);
+            FfiConverterString.INSTANCE.Write(value.@why, stream);
     }
 }
 
@@ -14192,6 +17334,12 @@ class FfiConverterTypeWeekDay: FfiConverterRustBuffer<WeekDay> {
 /// <param name="time">
 /// „10:00“ oder „ganztägig“
 /// </param>
+/// <param name="color">
+/// Farbe des Kalenders als `#RRGGBB`.
+/// </param>
+/// <param name="end">
+/// Ende „11:30“, leer bei ganztägigen Terminen.
+/// </param>
 public record WidgetEvent (
     /// <summary>
     /// „Heute“, „Morgen“ …
@@ -14201,7 +17349,16 @@ public record WidgetEvent (
     /// „10:00“ oder „ganztägig“
     /// </summary>
     string @time, 
-    string @title
+    string @title, 
+    /// <summary>
+    /// Farbe des Kalenders als `#RRGGBB`.
+    /// </summary>
+    string @color, 
+    string @location, 
+    /// <summary>
+    /// Ende „11:30“, leer bei ganztägigen Terminen.
+    /// </summary>
+    string @end
 ) {
 }
 
@@ -14212,7 +17369,10 @@ class FfiConverterTypeWidgetEvent: FfiConverterRustBuffer<WidgetEvent> {
         return new WidgetEvent(
             @day: FfiConverterString.INSTANCE.Read(stream),
             @time: FfiConverterString.INSTANCE.Read(stream),
-            @title: FfiConverterString.INSTANCE.Read(stream)
+            @title: FfiConverterString.INSTANCE.Read(stream),
+            @color: FfiConverterString.INSTANCE.Read(stream),
+            @location: FfiConverterString.INSTANCE.Read(stream),
+            @end: FfiConverterString.INSTANCE.Read(stream)
         );
     }
 
@@ -14220,13 +17380,19 @@ class FfiConverterTypeWidgetEvent: FfiConverterRustBuffer<WidgetEvent> {
         return 0
             + FfiConverterString.INSTANCE.AllocationSize(value.@day)
             + FfiConverterString.INSTANCE.AllocationSize(value.@time)
-            + FfiConverterString.INSTANCE.AllocationSize(value.@title);
+            + FfiConverterString.INSTANCE.AllocationSize(value.@title)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@color)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@location)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@end);
     }
 
     public override void Write(WidgetEvent value, BigEndianStream stream) {
             FfiConverterString.INSTANCE.Write(value.@day, stream);
             FfiConverterString.INSTANCE.Write(value.@time, stream);
             FfiConverterString.INSTANCE.Write(value.@title, stream);
+            FfiConverterString.INSTANCE.Write(value.@color, stream);
+            FfiConverterString.INSTANCE.Write(value.@location, stream);
+            FfiConverterString.INSTANCE.Write(value.@end, stream);
     }
 }
 
@@ -14239,7 +17405,10 @@ class FfiConverterTypeWidgetEvent: FfiConverterRustBuffer<WidgetEvent> {
 /// Die neuesten ungelesenen Mails (höchstens vier).
 /// </param>
 /// <param name="events">
-/// Die nächsten Termine (höchstens drei).
+/// Die nächsten Termine (höchstens fünf).
+/// </param>
+/// <param name="today">
+/// „Freitag, 11. Dezember“
 /// </param>
 public record WidgetSummary (
     uint @unread, 
@@ -14248,9 +17417,13 @@ public record WidgetSummary (
     /// </summary>
     List<HomeCard> @mails, 
     /// <summary>
-    /// Die nächsten Termine (höchstens drei).
+    /// Die nächsten Termine (höchstens fünf).
     /// </summary>
-    List<WidgetEvent> @events
+    List<WidgetEvent> @events, 
+    /// <summary>
+    /// „Freitag, 11. Dezember“
+    /// </summary>
+    string @today
 ) {
 }
 
@@ -14261,7 +17434,8 @@ class FfiConverterTypeWidgetSummary: FfiConverterRustBuffer<WidgetSummary> {
         return new WidgetSummary(
             @unread: FfiConverterUInt32.INSTANCE.Read(stream),
             @mails: FfiConverterSequenceTypeHomeCard.INSTANCE.Read(stream),
-            @events: FfiConverterSequenceTypeWidgetEvent.INSTANCE.Read(stream)
+            @events: FfiConverterSequenceTypeWidgetEvent.INSTANCE.Read(stream),
+            @today: FfiConverterString.INSTANCE.Read(stream)
         );
     }
 
@@ -14269,13 +17443,15 @@ class FfiConverterTypeWidgetSummary: FfiConverterRustBuffer<WidgetSummary> {
         return 0
             + FfiConverterUInt32.INSTANCE.AllocationSize(value.@unread)
             + FfiConverterSequenceTypeHomeCard.INSTANCE.AllocationSize(value.@mails)
-            + FfiConverterSequenceTypeWidgetEvent.INSTANCE.AllocationSize(value.@events);
+            + FfiConverterSequenceTypeWidgetEvent.INSTANCE.AllocationSize(value.@events)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@today);
     }
 
     public override void Write(WidgetSummary value, BigEndianStream stream) {
             FfiConverterUInt32.INSTANCE.Write(value.@unread, stream);
             FfiConverterSequenceTypeHomeCard.INSTANCE.Write(value.@mails, stream);
             FfiConverterSequenceTypeWidgetEvent.INSTANCE.Write(value.@events, stream);
+            FfiConverterString.INSTANCE.Write(value.@today, stream);
     }
 }
 
@@ -14865,6 +18041,55 @@ class FfiConverterTypeRepeatRule: FfiConverterRustBuffer<RepeatRule> {
 
 
 
+/// <summary>
+/// Was eine Regel mit einer passenden Mail tut.
+/// </summary>
+public enum RuleAction: int {
+    
+    /// <summary>
+    /// In den Ordner `folder_key` verschieben (nur bei Regeln für ein Konto).
+    /// </summary>
+    Move,
+    Archive,
+    /// <summary>
+    /// In den Papierkorb.
+    /// </summary>
+    Delete,
+    MarkRead,
+    Flag,
+    /// <summary>
+    /// Kategorie `category` setzen.
+    /// </summary>
+    Category
+}
+
+class FfiConverterTypeRuleAction: FfiConverterRustBuffer<RuleAction> {
+    public static FfiConverterTypeRuleAction INSTANCE = new FfiConverterTypeRuleAction();
+
+    public override RuleAction Read(BigEndianStream stream) {
+        var value = stream.ReadInt() - 1;
+        if (Enum.IsDefined(typeof(RuleAction), value)) {
+            return (RuleAction)value;
+        } else {
+            throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeRuleAction.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(RuleAction value) {
+        return 4;
+    }
+
+    public override void Write(RuleAction value, BigEndianStream stream) {
+        stream.WriteInt((int)value + 1);
+    }
+}
+
+
+
+
+
+
+
 public enum Security: int {
     
     /// <summary>
@@ -15167,6 +18392,37 @@ class FfiConverterOptionalTypeChatView: FfiConverterRustBuffer<ChatView?> {
 
 
 
+class FfiConverterOptionalTypeContactHint: FfiConverterRustBuffer<ContactHint?> {
+    public static FfiConverterOptionalTypeContactHint INSTANCE = new FfiConverterOptionalTypeContactHint();
+
+    public override ContactHint? Read(BigEndianStream stream) {
+        if (stream.ReadByte() == 0) {
+            return null;
+        }
+        return FfiConverterTypeContactHint.INSTANCE.Read(stream);
+    }
+
+    public override int AllocationSize(ContactHint? value) {
+        if (value == null) {
+            return 1;
+        } else {
+            return 1 + FfiConverterTypeContactHint.INSTANCE.AllocationSize((ContactHint)value);
+        }
+    }
+
+    public override void Write(ContactHint? value, BigEndianStream stream) {
+        if (value == null) {
+            stream.WriteByte(0);
+        } else {
+            stream.WriteByte(1);
+            FfiConverterTypeContactHint.INSTANCE.Write((ContactHint)value, stream);
+        }
+    }
+}
+
+
+
+
 class FfiConverterOptionalTypeEventHint: FfiConverterRustBuffer<EventHint?> {
     public static FfiConverterOptionalTypeEventHint INSTANCE = new FfiConverterOptionalTypeEventHint();
 
@@ -15459,6 +18715,48 @@ class FfiConverterSequenceTypeAccount: FfiConverterRustBuffer<List<Account>> {
 
 
 
+class FfiConverterSequenceTypeAddressCount: FfiConverterRustBuffer<List<AddressCount>> {
+    public static FfiConverterSequenceTypeAddressCount INSTANCE = new FfiConverterSequenceTypeAddressCount();
+
+    public override List<AddressCount> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<AddressCount>(length);
+        var readFn = FfiConverterTypeAddressCount.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<AddressCount> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeAddressCount.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<AddressCount> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeAddressCount.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
 class FfiConverterSequenceTypeAgendaDay: FfiConverterRustBuffer<List<AgendaDay>> {
     public static FfiConverterSequenceTypeAgendaDay INSTANCE = new FfiConverterSequenceTypeAgendaDay();
 
@@ -15536,6 +18834,48 @@ class FfiConverterSequenceTypeAiChatTurn: FfiConverterRustBuffer<List<AiChatTurn
 
         stream.WriteInt(value.Count);
         var writerFn = FfiConverterTypeAiChatTurn.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeAiSearchHit: FfiConverterRustBuffer<List<AiSearchHit>> {
+    public static FfiConverterSequenceTypeAiSearchHit INSTANCE = new FfiConverterSequenceTypeAiSearchHit();
+
+    public override List<AiSearchHit> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<AiSearchHit>(length);
+        var readFn = FfiConverterTypeAiSearchHit.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<AiSearchHit> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeAiSearchHit.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<AiSearchHit> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeAiSearchHit.INSTANCE.Write;
         value.ForEach(item => writerFn(item, stream));
     }
 }
@@ -16131,6 +19471,174 @@ class FfiConverterSequenceTypeDraftAttachment: FfiConverterRustBuffer<List<Draft
 
 
 
+class FfiConverterSequenceTypeFiledItem: FfiConverterRustBuffer<List<FiledItem>> {
+    public static FfiConverterSequenceTypeFiledItem INSTANCE = new FfiConverterSequenceTypeFiledItem();
+
+    public override List<FiledItem> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<FiledItem>(length);
+        var readFn = FfiConverterTypeFiledItem.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<FiledItem> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeFiledItem.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<FiledItem> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeFiledItem.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeFilingGroup: FfiConverterRustBuffer<List<FilingGroup>> {
+    public static FfiConverterSequenceTypeFilingGroup INSTANCE = new FfiConverterSequenceTypeFilingGroup();
+
+    public override List<FilingGroup> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<FilingGroup>(length);
+        var readFn = FfiConverterTypeFilingGroup.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<FilingGroup> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeFilingGroup.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<FilingGroup> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeFilingGroup.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeFilingLocalJob: FfiConverterRustBuffer<List<FilingLocalJob>> {
+    public static FfiConverterSequenceTypeFilingLocalJob INSTANCE = new FfiConverterSequenceTypeFilingLocalJob();
+
+    public override List<FilingLocalJob> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<FilingLocalJob>(length);
+        var readFn = FfiConverterTypeFilingLocalJob.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<FilingLocalJob> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeFilingLocalJob.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<FilingLocalJob> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeFilingLocalJob.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeFilingProposal: FfiConverterRustBuffer<List<FilingProposal>> {
+    public static FfiConverterSequenceTypeFilingProposal INSTANCE = new FfiConverterSequenceTypeFilingProposal();
+
+    public override List<FilingProposal> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<FilingProposal>(length);
+        var readFn = FfiConverterTypeFilingProposal.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<FilingProposal> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeFilingProposal.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<FilingProposal> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeFilingProposal.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
 class FfiConverterSequenceTypeFolderMove: FfiConverterRustBuffer<List<FolderMove>> {
     public static FfiConverterSequenceTypeFolderMove INSTANCE = new FfiConverterSequenceTypeFolderMove();
 
@@ -16677,6 +20185,48 @@ class FfiConverterSequenceTypeListLine: FfiConverterRustBuffer<List<ListLine>> {
 
 
 
+class FfiConverterSequenceTypeMailRule: FfiConverterRustBuffer<List<MailRule>> {
+    public static FfiConverterSequenceTypeMailRule INSTANCE = new FfiConverterSequenceTypeMailRule();
+
+    public override List<MailRule> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<MailRule>(length);
+        var readFn = FfiConverterTypeMailRule.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<MailRule> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeMailRule.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<MailRule> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeMailRule.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
 class FfiConverterSequenceTypeMessageRow: FfiConverterRustBuffer<List<MessageRow>> {
     public static FfiConverterSequenceTypeMessageRow INSTANCE = new FfiConverterSequenceTypeMessageRow();
 
@@ -17097,6 +20647,48 @@ class FfiConverterSequenceTypeSidebarSection: FfiConverterRustBuffer<List<Sideba
 
 
 
+class FfiConverterSequenceTypeTextFix: FfiConverterRustBuffer<List<TextFix>> {
+    public static FfiConverterSequenceTypeTextFix INSTANCE = new FfiConverterSequenceTypeTextFix();
+
+    public override List<TextFix> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<TextFix>(length);
+        var readFn = FfiConverterTypeTextFix.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<TextFix> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeTextFix.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<TextFix> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeTextFix.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
 class FfiConverterSequenceTypeTextSnippet: FfiConverterRustBuffer<List<TextSnippet>> {
     public static FfiConverterSequenceTypeTextSnippet INSTANCE = new FfiConverterSequenceTypeTextSnippet();
 
@@ -17305,6 +20897,18 @@ class FfiConverterSequenceTypeWidgetEvent: FfiConverterRustBuffer<List<WidgetEve
 }
 #pragma warning restore 8625
 public static class Mail42CoreMethods {
+    /// <summary>
+    /// Wohin „Fehler melden“ geht: beim Bauen aus dem Repo-Geheimnis MAIL42_BUG_ADDRESS eingesetzt
+    /// (die Adresse steht nicht im öffentlichen Code). Leer, wenn keine hinterlegt ist.
+    /// </summary>
+    public static string BugReportAddress() {
+        return FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_func_bug_report_address( ref _status)
+));
+    }
+
+
     /// <summary>
     /// Versionsnummer des Kerns, z. B. für den „Über Mail42“-Dialog.
     /// </summary>

@@ -308,8 +308,13 @@ public sealed class CalendarPage : UserControl
     /// <summary>Lädt den Monat neu (nach dem Speichern, Löschen oder einer beantworteten Einladung).</summary>
     public Task Reload() => LoadAsync();
 
+    private bool _loadedOnce;
+
     private async Task LoadAsync()
     {
+        // Nach jeder Änderung im Kalender zieht die Vorschau in der Seitenleiste nach.
+        if (_loadedOnce && App.Window != null) _ = App.Window.RefreshAgendaAsync();
+        _loadedOnce = true;
         var version = ++_version;
         var (year, month) = (_year, _monthNumber);
         var (mode, anchor) = (_mode, _anchor);

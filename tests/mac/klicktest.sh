@@ -74,18 +74,20 @@ texts() { # alle Beschriftungen in allen Fenstern der App (Bedienungshilfen)
 frontname() { osa 'tell application "System Events" to tell (first process whose unix id is '"$pid"') to get name of front window'; }
 close_compose() { # alle Neben-Fenster (Schreiben, Einstellungen) schließen, nie das Hauptfenster (sonst endet die App)
   local i n
-  for i in 1 2 3; do
+  for i in 1 2 3 4; do
+    # Über den Schließen-Knopf des Fensters selbst: Tastenkürzel landen nach dem Aktivieren oft im Hauptfenster.
     n=$(osa 'tell application "System Events" to tell (first process whose unix id is '"$pid"')
       repeat with w in windows
         if name of w is not "Mail42" then
-          perform action "AXRaise" of w
-          return name of w
+          set t to name of w
+          click (first button of w whose subrole is "AXCloseButton")
+          return t
         end if
       end repeat
       return ""
     end tell')
     [ -z "$n" ] && return 0
-    keys 'keystroke "w" using command down' 1.5; discard
+    sleep 1.5; discard
   done
 }
 probe=$(osa 'tell application "System Events" to tell (first process whose unix id is '"$pid"') to get name of windows')

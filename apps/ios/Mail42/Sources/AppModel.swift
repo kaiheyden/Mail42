@@ -213,7 +213,11 @@ final class AppModel: ObservableObject {
         if rowsCache == nil { otherCache = nil }
         if let o = otherCache { return o }
         // Kai 13.12.2026: angeheftete Mails stehen immer im Fokus und zählen nicht bei „Sonstige“.
-        let o = allRows.filter { $0.bulk && !$0.pinned && !hidden.contains($0.id) }.count
+        var o = allRows.filter { $0.bulk && !$0.pinned && !hidden.contains($0.id) }.count
+        // Nur ein Teil geladen: die Zahl der ganzen Liste nehmen, abzüglich eben Weggeräumtem.
+        if !listComplete, let c = listCounts {
+            o = max(0, Int(c.bulk) - allRows.filter { $0.bulk && !$0.pinned && hidden.contains($0.id) }.count)
+        }
         otherCache = o
         return o
     }
@@ -265,7 +269,34 @@ final class AppModel: ObservableObject {
     }
 
     /// Zahl im Reiter „Fokus (N)“.
-    var focusCount: Int { allRows.filter { !($0.bulk && !$0.pinned) && !hidden.contains($0.id) && !(pinnedApart && $0.pinned) }.count }
+    var focusCount: Int {
+        let apart = pinnedApart
+        guard !listComplete, let c = listCounts else {
+            return allRows.filter { !($0.bulk && !$0.pinned) && !hidden.contains($0.id) && !(apart && $0.pinned) }.count
+        }
+        let gone = allRows.filter { hidden.contains($0.id) && !($0.bulk && !$0.pinned) && !(apart && $0.pinned) }.count
+        return max(0, Int(c.total) - Int(c.bulk) - (apart ? Int(c.pinned) : 0) - gone)
+    }
+
+    // Tempo Runde 3 (Kai 17.12.2026, wie Android 867940a): lange Ordner kommen in Teilen. Erst die neuesten
+    // 300 Mails, beim Scrollen ans Ende mehr (900, 2700, 5000). Auffrischen lädt nur, was schon geladen war.
+    private static let firstPage = 300
+    private static let maxList = 5000
+    private var listLimit = AppModel.firstPage
+    private var loadedLimit = AppModel.maxList
+    /// Zahlen der ganzen Liste (für „Fokus (N)“ und „Sonstige (N)“), solange nur ein Teil geladen ist.
+    private var listCounts: ListCounts?
+    private var loadingMore = false
+    /// Ob die ganze Liste geladen ist (dann zählt die App selbst).
+    var listComplete: Bool { loadedLimit >= AppModel.maxList || allRows.count < loadedLimit }
+
+    /// Die Liste ist ans Ende gescrollt (oder ein Filter zeigt fast nichts): den nächsten Teil laden.
+    func loadMore() {
+        if listComplete || loadingMore { return }
+        loadingMore = true
+        listLimit = min(loadedLimit * 3, AppModel.maxList)
+        Task { await loadRows(); loadingMore = false }
+    }
     /// Reiter „Angeheftet“ fest eingeblendet (Kai 14.12.2026): angeheftete Mails stehen dann nur dort.
     var pinnedApart: Bool { filterPins.contains(.pinned) }
 
@@ -403,7 +434,10 @@ final class AppModel: ObservableObject {
 
     func changeSort(_ value: String) {
         sort = value
-        Task { await AppCore.quiet("Sortierung") { try $0.setUiState(key: "sort", value: value) } }
+        Task {
+            await AppCore.quiet("Sortierung") { try $0.setUiState(key: "sort", value: value) }
+            if value != "newest" && !listComplete { await loadRows() }
+        }
     }
 
     func changeWeekGroups(_ on: Bool) {
@@ -792,11 +826,27 @@ final class AppModel: ObservableObject {
         }
         if let s = await AppCore.quiet("Ordner", { try $0.sidebar() }) { sidebar = s }
         await loadFavorites()
-        if let h = await AppCore.quiet("Startseite", { try $0.home(dark: true) }) { home = h }
-        await loadSuggestions()
+        // Startseite nur neu aufbauen, wenn sie zu sehen ist (Tempo Runde 3); sonst beim nächsten Zeigen.
+        if screen == .home || home == nil {
+            if let h = await AppCore.quiet("Startseite", { try $0.home(dark: true) }) { home = h }
+            await loadSuggestions()
+            homeStale = false
+        } else { homeStale = true }
         hasMine = (await AppCore.quiet("Eigene Adressen") { $0.hasMyAddresses() }) ?? hasMine
         await loadRows()
         await refreshCleanup()
+    }
+
+    private var homeStale = false
+
+    /// Die Startseite wird gezeigt: neu aufbauen, falls inzwischen etwas passiert ist.
+    func homeShown() {
+        if !homeStale { return }
+        homeStale = false
+        Task {
+            if let h = await AppCore.quiet("Startseite", { try $0.home(dark: true) }) { home = h }
+            await loadSuggestions()
+        }
     }
 
     func loadFavorites() async {
@@ -861,15 +911,17 @@ final class AppModel: ObservableObject {
         let listId = "\(key)|\(query ?? "")"
         if listId != lastListId {
             lastListId = listId
-            if let first = try? await AppCore.run({ try $0.messagesFirst(mailboxKey: key, search: query, limit: 200) }),
-               box == mailboxKey, !first.isEmpty {
-                allRows = first
-                hidden = hidden.intersection(Set(first.map(\.id)))
-            }
+            listLimit = AppModel.firstPage
         }
+        // Andere Sortierung als „neueste zuerst“ braucht die ganze Liste.
+        let limit = sort != "newest" ? AppModel.maxList : listLimit
         do {
-            let list = try await AppCore.run { try $0.messages(mailboxKey: key, search: query) }
+            let counts: ListCounts? = limit < AppModel.maxList
+                ? (try? await AppCore.run { try $0.listCounts(mailboxKey: key, search: query) }) : nil
+            let list = try await AppCore.run { try $0.messagesFirst(mailboxKey: key, search: query, limit: UInt32(limit)) }
             if box == mailboxKey {
+                listCounts = counts
+                loadedLimit = limit
                 allRows = list
                 let ids = Set(list.map(\.id))
                 hidden = hidden.intersection(ids)
@@ -1146,6 +1198,15 @@ final class AppModel: ObservableObject {
     }
 
     func selectAll() {
+        // „Alle“ meint die ganze Liste: erst den Rest laden.
+        if !listComplete {
+            Task { listLimit = AppModel.maxList; await loadRows(); selectAllLoaded() }
+            return
+        }
+        selectAllLoaded()
+    }
+
+    private func selectAllLoaded() {
         let ids = Set(rows.map(\.id))
         selection = selection.count == ids.count ? [] : ids
     }

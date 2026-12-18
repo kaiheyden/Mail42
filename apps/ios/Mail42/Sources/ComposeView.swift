@@ -192,6 +192,10 @@ struct ComposeView: View {
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 46)
+            // Kai 17.12.2026 (wie Android f249de2): Tipp auf „An“, „Betreff“ oder irgendwo in die Zeile
+            // setzt den Cursor ins Feld.
+            .contentShape(Rectangle())
+            .onTapGesture { focused = f }
             Rectangle().fill(p.separator).frame(height: 0.5).padding(.leading, 16)
         }
     }

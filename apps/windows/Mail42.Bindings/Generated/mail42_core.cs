@@ -1257,6 +1257,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1722,6 +1724,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_list_chips(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_list_counts(IntPtr @ptr,RustBuffer @mailboxKey,RustBuffer @search,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2982,6 +2988,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_list_chips(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_list_counts(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -4256,6 +4266,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_list_chips();
             if (checksum != 43113) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_list_chips` checksum `43113`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_list_counts();
+            if (checksum != 1518) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_list_counts` checksum `1518`, library returned `{checksum}`");
             }
         }
         {
@@ -5935,6 +5951,13 @@ public interface IMailEngine {
     /// Alle Chips in ihrer Reihenfolge, auch ausgeblendete. „Alle“ gehört nicht dazu.
     /// </summary>
     List<ListChip> ListChips();
+    /// <summary>
+    /// Zahlen für die Reiter einer Liste, die die App nur zum Teil geladen hat (Tempo, Kai 17.12.2026: lange
+    /// Ordner werden beim Scrollen nachgeladen). Zählt wie [`MailEngine::messages`] höchstens 5000 Mails.
+    /// `bulk` sind Newsletter und Werbung, die nicht angeheftet sind („Sonstige“); nur im Fokus-Posteingang.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    ListCounts ListCounts(string @mailboxKey, string? @search);
     /// <summary>
     /// Vorschlag für eine neue Regel aus einer Mail: Absender (bei Freemail die Adresse, sonst die
     /// Domain), gleiches Konto, Aktion „Verschieben“ ohne Ordner. Wird erst mit Speichern angelegt.
@@ -8078,6 +8101,20 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterSequenceTypeListChip.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_list_chips(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Zahlen für die Reiter einer Liste, die die App nur zum Teil geladen hat (Tempo, Kai 17.12.2026: lange
+    /// Ordner werden beim Scrollen nachgeladen). Zählt wie [`MailEngine::messages`] höchstens 5000 Mails.
+    /// `bulk` sind Newsletter und Werbung, die nicht angeheftet sind („Sonstige“); nur im Fokus-Posteingang.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public ListCounts ListCounts(string @mailboxKey, string? @search) {
+        return CallWithPointer(thisPtr => FfiConverterTypeListCounts.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_list_counts(thisPtr, FfiConverterString.INSTANCE.Lower(@mailboxKey), FfiConverterOptionalString.INSTANCE.Lower(@search), ref _status)
 )));
     }
     
@@ -14442,6 +14479,61 @@ class FfiConverterTypeListChip: FfiConverterRustBuffer<ListChip> {
             FfiConverterSequenceString.INSTANCE.Write(value.@senders, stream);
             FfiConverterSequenceString.INSTANCE.Write(value.@keywords, stream);
             FfiConverterSequenceString.INSTANCE.Write(value.@excluded, stream);
+    }
+}
+
+
+
+/// <summary>
+/// Zahlen einer ganzen Liste, auch wenn die App erst einen Teil geladen hat (`list_counts`).
+/// </summary>
+/// <param name="total">
+/// Mails in der Liste (höchstens 5000, wie `messages`).
+/// </param>
+/// <param name="bulk">
+/// Newsletter und Werbung, nicht angeheftet („Sonstige“). 0 außerhalb des Fokus-Posteingangs.
+/// </param>
+/// <param name="pinned">
+/// Angeheftete oder markierte Mails.
+/// </param>
+public record ListCounts (
+    /// <summary>
+    /// Mails in der Liste (höchstens 5000, wie `messages`).
+    /// </summary>
+    uint @total, 
+    /// <summary>
+    /// Newsletter und Werbung, nicht angeheftet („Sonstige“). 0 außerhalb des Fokus-Posteingangs.
+    /// </summary>
+    uint @bulk, 
+    /// <summary>
+    /// Angeheftete oder markierte Mails.
+    /// </summary>
+    uint @pinned
+) {
+}
+
+class FfiConverterTypeListCounts: FfiConverterRustBuffer<ListCounts> {
+    public static FfiConverterTypeListCounts INSTANCE = new FfiConverterTypeListCounts();
+
+    public override ListCounts Read(BigEndianStream stream) {
+        return new ListCounts(
+            @total: FfiConverterUInt32.INSTANCE.Read(stream),
+            @bulk: FfiConverterUInt32.INSTANCE.Read(stream),
+            @pinned: FfiConverterUInt32.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(ListCounts value) {
+        return 0
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@total)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@bulk)
+            + FfiConverterUInt32.INSTANCE.AllocationSize(value.@pinned);
+    }
+
+    public override void Write(ListCounts value, BigEndianStream stream) {
+            FfiConverterUInt32.INSTANCE.Write(value.@total, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@bulk, stream);
+            FfiConverterUInt32.INSTANCE.Write(value.@pinned, stream);
     }
 }
 

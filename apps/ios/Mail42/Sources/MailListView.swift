@@ -395,6 +395,8 @@ struct MailListView: View {
                 .listRowInsets(EdgeInsets())
                 .listRowSeparator(.hidden)
                 .listRowBackground(model.selection.contains(row.id) ? p.selection : p.list)
+                // Kurz vor dem Ende der Liste den nächsten Teil laden (Tempo Runde 3).
+                .onAppear { if i >= rows.count - 25 { model.loadMore() } }
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
                     if !model.selecting && !closed { swipeButton(model.swipeRight, row) }
                 }
@@ -405,6 +407,8 @@ struct MailListView: View {
             Color.clear.frame(height: 90).listRowSeparator(.hidden).listRowBackground(p.list)
         }
         .listStyle(.plain)
+        // Zeigt ein Filter aus dem geladenen Teil fast nichts, gleich mehr holen (wie Android).
+        .task(id: "\(rows.count)-\(model.listComplete)") { if rows.count < 40 { model.loadMore() } }
         .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, 1)
         .refreshable { await model.syncAndWait() }

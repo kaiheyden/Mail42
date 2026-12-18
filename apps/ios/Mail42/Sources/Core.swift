@@ -1,4 +1,4 @@
-// Kern-Stand: Android-Zweig bis e687448 + Mac 0fa83b5, df0ecad (Office-Ansicht, Zitat behält Zeilen, Postausgang per Message-ID, Rechtschreibprüfung, Tempo).
+// Kern-Stand: Android-Zweig bis 710e86f (Tempo Runde 3: list_counts, mmap; Office-Ansicht) + Mac 0fa83b5, df0ecad.
 import Foundation
 import UIKit
 

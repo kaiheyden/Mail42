@@ -11,7 +11,7 @@ struct HomeView: View {
         VStack(spacing: 0) {
             // Kopf: Big Thought links, Abgleichen und Einstellungen rechts.
             HStack(spacing: 0) {
-                BigThoughtButton(large: true)
+                BigThoughtButton(large: true).onAppear { model.homeShown() }
                 Spacer()
                 iconButton("arrow.clockwise", "Abgleichen") { model.sync() }
                 iconButton("gearshape", "Einstellungen") { model.go(.settings) }

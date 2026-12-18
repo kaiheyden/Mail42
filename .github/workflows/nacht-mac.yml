@@ -1,0 +1,49 @@
+name: Nachttest Mac
+
+# Nächtliche Tests der Mac-App (siehe tests/README.md): prüft die veröffentlichte Testversion
+# (Mail42.dmg) auf einem Mac mit Apple-Chip: jede Ansicht, Bedienen per Tastatur, Dauertest.
+# Baut nichts und blockiert keine Testversion (mac.yml bleibt unberührt).
+on:
+  push:
+    branches: ['claude/project-thread-ge8s7i']
+    paths:
+      - 'tests/mac/**'
+      - '.github/workflows/nacht-mac.yml'
+  schedule:
+    - cron: '30 1 * * *' # 02:30 Berlin (Winterzeit)
+  workflow_dispatch:
+    inputs:
+      dauer_minuten:
+        description: "Dauertest in Minuten"
+        default: "60"
+
+concurrency:
+  group: nacht-mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    name: Mac-App
+    runs-on: macos-15
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testversion holen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download testversion-mac --repo "${{ github.repository }}" --pattern Mail42.dmg --clobber
+          gh release view testversion-mac --repo "${{ github.repository }}" --json name --jq '"Geprüft: " + .name'
+          uname -m
+      - name: Ansichten, Bedienen, Dauertest
+        env:
+          M42_OUT: mactest
+          M42_DIAG: "1"
+        run: tests/mac/klicktest.sh Mail42.dmg "${{ inputs.dauer_minuten || '60' }}"
+      - name: Ergebnisse ablegen
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mac-Tests
+          path: mactest
+          retention-days: 14

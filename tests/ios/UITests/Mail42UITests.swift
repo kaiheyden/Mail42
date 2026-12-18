@@ -177,6 +177,10 @@ final class Mail42UITests: XCTestCase {
         XCTAssertTrue(gone("^Antworten$", 6), "Mail ist nach „Löschen“ noch offen")
         let undo = see("Rückgängig", 6, "Kein „Rückgängig“ nach dem Löschen")
         undo.tap()
+        sleep(2)
+        // Nach dem Löschen zeigt die App manchmal gleich die nächste Mail: dann zurück zur Liste.
+        let back = exact("Zurück")
+        if back.exists { back.tap() }
         see("Angebot Video", 8, "„Rückgängig“ holt die Mail nicht zurück")
         alive()
     }

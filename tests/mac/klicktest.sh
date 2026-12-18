@@ -72,9 +72,21 @@ texts() { # alle Beschriftungen in allen Fenstern der App (Bedienungshilfen)
   end tell'
 }
 frontname() { osa 'tell application "System Events" to tell (first process whose unix id is '"$pid"') to get name of front window'; }
-close_compose() { # nur ein Schreibfenster schließen, nie das Hauptfenster (sonst endet die App)
-  local n; n=$(frontname)
-  if [ -n "$n" ] && [ "$n" != "Mail42" ]; then keys 'keystroke "w" using command down' 1.5; discard; fi
+close_compose() { # alle Neben-Fenster (Schreiben, Einstellungen) schließen, nie das Hauptfenster (sonst endet die App)
+  local i n
+  for i in 1 2 3; do
+    n=$(osa 'tell application "System Events" to tell (first process whose unix id is '"$pid"')
+      repeat with w in windows
+        if name of w is not "Mail42" then
+          perform action "AXRaise" of w
+          return name of w
+        end if
+      end repeat
+      return ""
+    end tell')
+    [ -z "$n" ] && return 0
+    keys 'keystroke "w" using command down' 1.5; discard
+  done
 }
 probe=$(osa 'tell application "System Events" to tell (first process whose unix id is '"$pid"') to get name of windows')
 if echo "$probe" | grep -qiE "not allowed|nicht erlaubt|-1719|-25211|assistive"; then

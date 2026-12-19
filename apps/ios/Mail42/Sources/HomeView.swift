@@ -44,7 +44,7 @@ struct HomeView: View {
             }
             .refreshable { await model.syncAndWait() }
         }
-        .background(p.background.ignoresSafeArea())
+        .background(ZStack { p.background; HomeHalo() }.ignoresSafeArea())
     }
 
     private func iconButton(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
@@ -589,5 +589,56 @@ private struct CalendarTile: View {
             a.events = a.events.filter { $0.allDay || $0.end > now }
             return a
         }.filter { !$0.events.isEmpty }
+    }
+}
+
+/// Blau-oranger Nebel, der langsam über die Startseite wabert (Kai 19.12.2026, wie Mac 0.9.194): vier weiche
+/// runde Verläufe, die träge treiben. Im Seriös-Modus und bei „Animationen aus“ stehen sie still.
+struct HomeHalo: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.palette) private var p
+
+    private struct Blob {
+        let color: String
+        let x, y, r, sx, sy, phase: Double
+    }
+
+    private static let blobs: [Blob] = [
+        Blob(color: "#58B4FF", x: 0.18, y: 0.16, r: 0.62, sx: 0.050, sy: 0.037, phase: 0.0),
+        Blob(color: "#FF8A1F", x: 0.86, y: 0.34, r: 0.55, sx: 0.041, sy: 0.053, phase: 1.7),
+        Blob(color: "#3B7BFF", x: 0.74, y: 0.86, r: 0.66, sx: 0.033, sy: 0.045, phase: 3.1),
+        Blob(color: "#FFB25C", x: 0.12, y: 0.70, r: 0.48, sx: 0.047, sy: 0.031, phase: 4.6),
+    ]
+
+    var body: some View {
+        let still = !model.playful || !animationsEnabled
+        let strength: Double = p.dark ? 0.26 : 0.20
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: still)) { tl in
+            Canvas { ctx, size in
+                let t: Double = still ? 0 : tl.date.timeIntervalSinceReferenceDate
+                HomeHalo.draw(&ctx, size, t, strength)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private static func draw(_ ctx: inout GraphicsContext, _ size: CGSize, _ t: Double, _ strength: Double) {
+        let w = Double(size.width), h = Double(size.height)
+        let side = max(w, h)
+        for b in blobs {
+            let dx: Double = Foundation.sin(t * b.sx * 2 * Double.pi + b.phase) * 0.16
+            let dy: Double = Foundation.cos(t * b.sy * 2 * Double.pi + b.phase * 1.3) * 0.12
+            let grow: Double = 1 + 0.10 * Foundation.sin(t * 0.21 + b.phase)
+            let c = CGPoint(x: (b.x + dx) * w, y: (b.y + dy) * h)
+            let r = CGFloat(b.r * side * 0.5 * grow)
+            let col = Color(hex: b.color)
+            let shade = Gradient(stops: [
+                Gradient.Stop(color: col.opacity(strength), location: 0),
+                Gradient.Stop(color: col.opacity(strength * 0.45), location: 0.45),
+                Gradient.Stop(color: col.opacity(0), location: 1),
+            ])
+            let box = CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)
+            ctx.fill(Path(ellipseIn: box), with: .radialGradient(shade, center: c, startRadius: 0, endRadius: r))
+        }
     }
 }

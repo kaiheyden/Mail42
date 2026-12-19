@@ -134,9 +134,10 @@ struct MailListView: View {
                     Button { model.go(.settings) } label: { Label("KI einrichten …", systemImage: "gearshape") }
                 }
             } label: {
-                BigThoughtMark(size: 24, spin: model.playful && model.aiReady, follow: true,
+                // Kai 19.12.2026: in der Mailbox steht der Funke still (kein Nebel dahinter); er bewegt sich nur,
+                // während Big Thought arbeitet. Dauer-Animationen ließen die Liste ruckeln.
+                BigThoughtMark(size: 24, spin: false, follow: true,
                                off: !model.aiReady && model.tomorrowEvents.isEmpty)
-                    .background(TomorrowGlow(active: !model.tomorrowEvents.isEmpty))
                     .frame(width: 40, height: 44).contentShape(Rectangle())
             }
             .accessibilityLabel("KI")

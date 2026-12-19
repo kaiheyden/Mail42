@@ -135,7 +135,17 @@ final class AppModel: ObservableObject {
 
     @Published private(set) var mailboxKey = "all-inboxes" { didSet { rowsCache = nil } }
     @Published private(set) var mailboxTitle = "Eingang"
-    @Published private(set) var allRows: [MessageRow] = [] { didSet { rowsCache = nil } }
+    @Published private(set) var allRows: [MessageRow] = [] {
+        didSet {
+            rowsCache = nil
+            // Nachladen beim Scrollen hängt nur hinten an: dann die Liste nicht als Ganzes animieren.
+            let appended = !oldValue.isEmpty && allRows.count > oldValue.count
+                && allRows[0].id == oldValue[0].id && allRows[oldValue.count - 1].id == oldValue[oldValue.count - 1].id
+            if !appended { listStamp &+= 1 }
+        }
+    }
+    /// Zählt hoch, wenn sich die Liste wirklich ändert (nicht beim Anhängen); steuert die Listen-Animation.
+    private(set) var listStamp = 0
     /// Wie Outlook (Kai 06.12.2026): zwei Reiter Fokus und Sonstige, man landet immer auf Fokus.
     @Published var filter: ListFilter = .focus { didSet { rowsCache = nil } }
     @Published var chip: String? { didSet { rowsCache = nil } }
@@ -1074,12 +1084,14 @@ final class AppModel: ObservableObject {
                 if !shown && missing > 300 { shown = true }
                 if shown && st.total > 0 {
                     let pct = min(99, max(0, Int(Double(st.indexed) * 100 / Double(st.total))))
-                    indexInfo = "Mail-Index wird erstellt … \(pct) %"
+                    // Nur bei neuer Zahl melden: jede Zuweisung zeichnet sonst die ganze Liste neu (Ruckeln).
+                    let info = "Mail-Index wird erstellt … \(pct) %"
+                    if indexInfo != info { indexInfo = info }
                 }
                 if st.done { break }
                 try? await Task.sleep(nanoseconds: 40_000_000)
             }
-            indexInfo = nil
+            if indexInfo != nil { indexInfo = nil }
             indexing = false
         }
     }

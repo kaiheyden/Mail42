@@ -361,7 +361,8 @@ struct MailListView: View {
                     .listRowSeparator(.hidden).listRowBackground(p.list)
                 }
             }
-            let perSection = Dictionary(grouping: rows, by: \.section).mapValues(\.count)
+            // Nur mit Wochen-Gruppen gebraucht; sonst nicht bei jedem Zeichnen alle Zeilen zählen.
+            let perSection: [String: Int] = model.weekGroups ? Dictionary(grouping: rows, by: \.section).mapValues(\.count) : [:]
             ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
                 let prev = i > 0 ? rows[i - 1].section : ""
                 let first = row.section != prev
@@ -412,7 +413,8 @@ struct MailListView: View {
         .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, 1)
         .refreshable { await model.syncAndWait() }
-        .animation(Motion.spec, value: rows.map(\.id))
+        // Billiger Zähler statt aller Ids bei jedem Zeichnen; Nachladen beim Scrollen animiert nicht.
+        .animation(Motion.spec, value: "\(model.listStamp)-\(model.hidden.count)-\(model.filter)-\(model.chip ?? "")-\(model.sort)")
     }
 
     /// Farben nach der Regel: Rot nur für Löschen, Orange für „Später“ und „Anheften“, Grün fürs Archiv.

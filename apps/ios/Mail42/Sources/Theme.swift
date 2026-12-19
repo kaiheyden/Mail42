@@ -130,7 +130,15 @@ enum Fonts {
 
     static var scale: CGFloat = 1
 
-    private static func has(_ family: String) -> Bool { !UIFont.fontNames(forFamilyName: family).isEmpty }
+    /// Ob eine Schrift da ist, nur einmal nachsehen: die Abfrage lief sonst bei jedem Text jeder Zeile
+    /// (Scrollen der Mailliste, Kai 19.12.2026).
+    private static var known: [String: Bool] = [:]
+    private static func has(_ family: String) -> Bool {
+        if let k = known[family] { return k }
+        let k = !UIFont.fontNames(forFamilyName: family).isEmpty
+        known[family] = k
+        return k
+    }
 
     /// Wie im Leitstand nur drei Textgrößen: klein (Zeit, Hinweise), normal, betont (Namen).
     static func snap(_ size: CGFloat) -> CGFloat {

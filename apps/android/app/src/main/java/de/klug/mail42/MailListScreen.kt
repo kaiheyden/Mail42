@@ -1393,7 +1393,8 @@ private fun MessageRowView(model: AppModel, row: MessageRow, leadState: androidx
     Row(
         Modifier
             .fillMaxWidth()
-            .onGloballyPositioned { model.rowBounds[row.id] = it.boundsInRoot() }
+            // Lage nur merken, wo der Saug-Effekt sie braucht (markierte Zeilen); sonst kostet es bei jedem Bild beim Rollen.
+            .then(if (model.selecting && row.id in model.selection) Modifier.onGloballyPositioned { model.rowBounds[row.id] = it.boundsInRoot() } else Modifier)
             .dissolve(row.id in model.dusting, p.text2)
             .background(if (selected || (model.wide && (model.screen as? Screen.Reader)?.id == row.id)) p.selection else p.list)
             .combinedClickable(
@@ -2228,7 +2229,8 @@ private fun ColumnRowView(model: AppModel, row: MessageRow) {
     val cols = shownColumns(model)
     Row(
         Modifier.fillMaxWidth()
-            .onGloballyPositioned { model.rowBounds[row.id] = it.boundsInRoot() }
+            // Lage nur merken, wo der Saug-Effekt sie braucht (markierte Zeilen); sonst kostet es bei jedem Bild beim Rollen.
+            .then(if (model.selecting && row.id in model.selection) Modifier.onGloballyPositioned { model.rowBounds[row.id] = it.boundsInRoot() } else Modifier)
             .dissolve(row.id in model.dusting, p.text2)
             .background(if (selected || open) p.selection else p.list)
             .combinedClickable(

@@ -506,6 +506,20 @@ class AppModel : ViewModel() {
             }
             "offline" -> { stack.add(Screen.Mail); offlineLine = "Klug: Server nicht erreichbar seit 10:05" }
             "striche" -> { stack.add(Screen.Mail); rowLines = 2 }
+            "rollen" -> {
+                // Zum Messen des Rollens eine lange Liste: 300 Entwürfe im Demo-Postfach.
+                Core.call { e ->
+                    val acc = e.accounts().first().id
+                    val names = listOf("Anna Schmidt", "Markus Becker", "Elektro Süd", "Julia Hoffmann", "Thomas Weber", "Steuerbüro Lindner")
+                    for (i in 1..300) {
+                        val d = e.newDraft(acc)
+                        e.saveDraft(d.copy(to = "${names[i % names.size]} <t$i@mail42.example>", subject = "Testmail $i zum Rollen",
+                            body = "Hallo, das ist die Testmail Nummer $i mit etwas Vorschautext, damit die Zeile wie echt aussieht."))
+                    }
+                }
+                stack.add(Screen.Mail)
+                openMailbox("all-drafts", remember = false)
+            }
             "meldung" -> { stack.add(Screen.Mail); notifyNew(Mail42App.app, rows.take(2)) }
             "antwort" -> {
                 // Bildschirmfoto: Antwort mit ganzem Verlauf darunter (Kai 14.12.2026).

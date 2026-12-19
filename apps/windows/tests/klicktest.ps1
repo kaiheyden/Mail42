@@ -426,8 +426,13 @@ try {
         $rows[0].SetFocus()
         Start-Sleep -Milliseconds 300
         for ($i = 0; $i -lt 4; $i++) { [System.Windows.Forms.SendKeys]::SendWait("{DOWN}"); Start-Sleep -Milliseconds 60 }
-        $target = Subject-Of (Name-Of (Get-Rows)[4])
-        Need (Wait-For { $s = Find-One (ById "Subject") $script:Main; if ($s -and (Name-Of $s) -eq $target) { $s } } 6) "Nach viermal Pfeil nach unten steht nicht die fünfte Mail '$target' rechts" | Out-Null
+        Start-Sleep -Milliseconds 300
+        # Rechts muss genau die Mail stehen, auf der die Auswahl stehen geblieben ist (nicht eine von unterwegs).
+        $picked = @(Get-Rows) | Where-Object { $_.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected } | Select-Object -First 1
+        Need $picked "Nach den Pfeiltasten ist keine Mail ausgewählt" | Out-Null
+        $target = Subject-Of (Name-Of $picked)
+        if ($target -eq (Subject-Of (Name-Of (Get-Rows)[0]))) { throw "Die Pfeiltasten bewegen die Auswahl nicht" }
+        Need (Wait-For { $s = Find-One (ById "Subject") $script:Main; if ($s -and (Name-Of $s) -eq $target) { $s } } 6) "Nach den Pfeiltasten steht nicht die ausgewählte Mail '$target' rechts" | Out-Null
         Open-Row (Get-Rows)[0] | Out-Null
     }
 

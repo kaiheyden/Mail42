@@ -1481,9 +1481,11 @@ struct TomorrowHint: View {
                     HStack(spacing: 6) {
                         Text(day.events.count == 1 ? "Morgen 1 Termin" : "Morgen \(day.events.count) Termine")
                             .font(Fonts.ui(12.5)).foregroundColor(Color(hex: "#E86F00")).lineLimit(1).fixedSize()
-                        // Kai, 19.12.2026: Nebel hinter dem Funken weg, der Funke steht still.
-                        Image(systemName: "sparkle").font(.system(size: 13)).foregroundColor(Color(hex: "#E86F00"))
-                            .frame(width: 28, height: 28)
+                        ZStack {
+                            PulseNebula().frame(width: 34, height: 34)
+                            Image(systemName: "sparkle").font(.system(size: 13)).foregroundColor(Color(hex: "#E86F00"))
+                        }
+                        .frame(width: 28, height: 28)
                     }
                     .contentShape(Rectangle())
                 }
@@ -1523,6 +1525,25 @@ struct TomorrowHint: View {
     }
 }
 
+/// Orange Nebel, der langsam atmet (hinter dem Funken).
+private struct PulseNebula: View {
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 10, paused: !animationsEnabled)) { time in
+            let t = time.date.timeIntervalSinceReferenceDate
+            let breathe = 0.82 + 0.18 * (0.5 + 0.5 * Foundation.sin(t * 2.4))
+            ZStack {
+                Circle().fill(RadialGradient(colors: [Color(hex: "#FF8A2A", alpha: 0.55), Color(hex: "#FF7A1A", alpha: 0)],
+                                             center: .center, startRadius: 0, endRadius: 17))
+                    .scaleEffect(breathe)
+                Circle().fill(RadialGradient(colors: [Color(hex: "#FFC27A", alpha: 0.35), Color(hex: "#FF7A1A", alpha: 0)],
+                                             center: UnitPoint(x: 0.5 + 0.12 * Foundation.cos(t * 0.9), y: 0.5 + 0.12 * Foundation.sin(t * 1.1)),
+                                             startRadius: 0, endRadius: 12))
+                    .scaleEffect(2 - breathe)
+            }
+            .blur(radius: 2)
+        }
+    }
+}
 
 
 /// Spalten der Liste bei Lesebereich unten (Kai, 15.12.2026: „die selben Möglichkeiten wie bei Outlook“).

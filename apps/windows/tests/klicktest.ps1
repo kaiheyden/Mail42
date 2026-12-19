@@ -2081,7 +2081,7 @@ try {
         }
     }
 
-    Test "Morgen-Termine: Funke pulsiert, Klick zeigt sie, danach ist der Hinweis weg" {
+    Test "Morgen-Termine: Funke ohne Nebel, Klick zeigt sie, danach ist der Hinweis weg" {
         # Nach dem Test mit der Terminfrage steht oft etwas für morgen im Kalender. Ein Ordnerwechsel prüft neu.
         Open-Nav "calendar"
         Start-Sleep -Milliseconds 600
@@ -2098,7 +2098,7 @@ try {
         Need (Wait-For { Find-One (ById "TomorrowEvent0") } 6) "Ein Klick zeigt die Termine von morgen nicht" | Out-Null
         Save-Shot "morgen-termine-offen.png"
         try { [System.Windows.Forms.SendKeys]::SendWait("{ESC}") } catch { }
-        Need (Wait-For { if (-not (Find-One (ById "TomorrowHint") $script:Main)) { $true } } 6) "Nach dem Ansehen pulsiert der Hinweis weiter" | Out-Null
+        Need (Wait-For { if (-not (Find-One (ById "TomorrowHint") $script:Main)) { $true } } 6) "Nach dem Ansehen bleibt der Hinweis stehen" | Out-Null
         # Ein anderer Ordner und zurück: gesehen ist gesehen.
         Open-Nav "all-inboxes"
         Start-Sleep -Milliseconds 800

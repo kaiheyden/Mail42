@@ -120,7 +120,7 @@
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <TextBlock x:Name="TomorrowText" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource M42TextSecondary}" />
                             <Grid Width="24" Height="24">
-                                <Ellipse x:Name="TomorrowMist" Width="24" Height="24" RenderTransformOrigin="0.5,0.5">
+                                <Ellipse x:Name="TomorrowMist" Width="24" Height="24" RenderTransformOrigin="0.5,0.5" Visibility="Collapsed">
                                     <Ellipse.Fill>
                                         <RadialGradientBrush>
                                             <GradientStop Offset="0" Color="#AAFF8A3D" />

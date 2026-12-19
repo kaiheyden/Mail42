@@ -38,7 +38,8 @@ public sealed partial class HomeView : UserControl
         Quiet(MailsButton, first, strong: true);
         foreach (var quiet in new[] { NewMailButton, SettingsButton, EditButton, ResetButton }) Quiet(quiet, first, strong: false);
         BuildMist();
-        ActualThemeChanged += (_, _) => BuildMist();
+        BuildHalo();
+        ActualThemeChanged += (_, _) => { BuildMist(); BuildHalo(); };
         if (LaunchOptions.Current.TestHooks)
         {
             var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -955,6 +956,61 @@ public sealed partial class HomeView : UserControl
         {
             Log.Write("Kachelbild: " + ex.Message);
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Kai 19.12.2026 (wie Mac 0.9.194, alle Plattformen): vier weiche runde Verläufe in Blau und Orange, die langsam
+    /// über die Startseite treiben, auch im Seriös-Modus. Die Bewegung läuft im Compositor (Translation), kostet also
+    /// keine Layout-Arbeit; ohne Animationen stehen die Flecken still.
+    /// </summary>
+    private void BuildHalo()
+    {
+        Halo.Children.Clear();
+        var dark = ActualTheme == ElementTheme.Dark;
+        (string color, HorizontalAlignment h, VerticalAlignment v, double size, Thickness margin, float dx, float dy, double seconds)[] spots =
+        {
+            ("#58B4FF", HorizontalAlignment.Left, VerticalAlignment.Top, 760, new Thickness(-220, -200, 0, 0), 140, 90, 19),
+            ("#FF8A1F", HorizontalAlignment.Right, VerticalAlignment.Top, 680, new Thickness(0, -160, -180, 0), -120, 110, 23),
+            ("#3B7BFF", HorizontalAlignment.Right, VerticalAlignment.Bottom, 820, new Thickness(0, 0, -240, -260), -150, -80, 27),
+            ("#FFB25C", HorizontalAlignment.Left, VerticalAlignment.Bottom, 640, new Thickness(-160, 0, 0, -200), 130, -100, 21),
+        };
+        foreach (var spot in spots)
+        {
+            var c = Ui.ParseColor(spot.color);
+            var brush = new RadialGradientBrush();
+            brush.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb((byte)(dark ? 70 : 46), c.R, c.G, c.B), Offset = 0 });
+            brush.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb((byte)(dark ? 26 : 16), c.R, c.G, c.B), Offset = 0.45 });
+            brush.GradientStops.Add(new GradientStop { Color = Windows.UI.Color.FromArgb(0, c.R, c.G, c.B), Offset = 1 });
+            var blob = new Ellipse
+            {
+                Width = spot.size,
+                Height = spot.size,
+                Fill = brush,
+                HorizontalAlignment = spot.h,
+                VerticalAlignment = spot.v,
+                Margin = spot.margin,
+            };
+            Halo.Children.Add(blob);
+            if (!Ui.AnimationsEnabled) continue;
+            try
+            {
+                Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(blob, true);
+                var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(blob);
+                var drift = visual.Compositor.CreateVector3KeyFrameAnimation();
+                var ease = visual.Compositor.CreateCubicBezierEasingFunction(new Vector2(0.45f, 0f), new Vector2(0.55f, 1f));
+                drift.InsertKeyFrame(0f, Vector3.Zero);
+                drift.InsertKeyFrame(0.33f, new Vector3(spot.dx, spot.dy * 0.4f, 0), ease);
+                drift.InsertKeyFrame(0.66f, new Vector3(spot.dx * 0.3f, spot.dy, 0), ease);
+                drift.InsertKeyFrame(1f, Vector3.Zero, ease);
+                drift.Duration = TimeSpan.FromSeconds(spot.seconds);
+                drift.IterationBehavior = Microsoft.UI.Composition.AnimationIterationBehavior.Forever;
+                visual.StartAnimation("Translation", drift);
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Halo: " + ex.Message);
+            }
         }
     }
 

@@ -1158,24 +1158,12 @@ public sealed partial class MailView : UserControl
         }
     }
 
+    // Kai 19.12.2026: kein Nebel hinter dem Funken und keine Dauer-Animation (die ließ die Liste ruckeln).
+    // Der Funke steht still; die Methode bleibt nur zum Anhalten alter Animationen.
     private void PulseTomorrow()
     {
         _tomorrowPulse?.Stop();
         _tomorrowPulse = null;
-        if (!Ui.AnimationsEnabled) return;
-        var board = new Microsoft.UI.Xaml.Media.Animation.Storyboard { RepeatBehavior = Microsoft.UI.Xaml.Media.Animation.RepeatBehavior.Forever };
-        var ease = new Microsoft.UI.Xaml.Media.Animation.SineEase { EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseInOut };
-        foreach (var prop in new[] { "ScaleX", "ScaleY" })
-        {
-            var a = Anim(TomorrowMistScale, prop, 0.7, 1.35, 0, 1100, ease);
-            a.AutoReverse = true;
-            board.Children.Add(a);
-        }
-        var glow = Anim(TomorrowMist, "Opacity", 0.55, 1, 0, 1100, ease);
-        glow.AutoReverse = true;
-        board.Children.Add(glow);
-        board.Begin();
-        _tomorrowPulse = board;
     }
 
     /// <summary>Text und Pulsieren lösen sich auf: der Nebel weitet sich und verblasst, der Text blendet aus.</summary>

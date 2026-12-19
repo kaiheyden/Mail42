@@ -1024,7 +1024,12 @@ final class AppModel: ObservableObject {
             }
             while true {
                 guard let state = try? await AppCore.run({ try $0.searchIndexStep(limit: 150) }) else { break }
-                indexState = state
+                // Nur weitergeben, wenn sich die angezeigte Prozentzahl ändert (Kai, 19.12.2026: Ruckeln).
+                // Jede Zuweisung zeichnet sonst alle 150 ms die ganze App neu.
+                func pct(_ s: SearchIndexState?) -> Int { guard let s, s.total > 0 else { return -1 }; return Int(s.indexed * 100 / s.total) }
+                let showBefore = indexState.map { $0.total > $0.indexed + 300 } ?? false
+                let showNow = state.total > state.indexed + 300
+                if indexState == nil || state.done || showBefore != showNow || pct(indexState) != pct(state) { indexState = state }
                 if state.done { break }
                 try? await Task.sleep(nanoseconds: 150_000_000)
             }

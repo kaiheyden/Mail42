@@ -159,6 +159,8 @@ final class MailListModel: ObservableObject {
     private(set) var itemIds: [Int64] = []
     /// Weiches Aufrücken der Liste, wenn Mails verschwinden (Löschen, Archivieren, Verschieben).
     static let closeUp = Animation.spring(response: 0.42, dampingFraction: 0.92)
+    /// Zählt Entfernen-Vorgänge; nur dann gleitet die Liste weich nach (nicht beim Nachladen).
+    private(set) var closeUpTick = 0
     private var search: String?
     var searching: Bool { search != nil }
     /// Suchfeld über der Liste: sucht nur in diesem Ordner.
@@ -209,6 +211,7 @@ final class MailListModel: ObservableObject {
                 guard searchText.trimmingCharacters(in: .whitespaces) == q else { return }
                 aiResult = res
                 aiReasons = Dictionary(res.hits.map { ($0.row.id, $0.reason) }, uniquingKeysWith: { a, _ in a })
+                closeUpTick += 1
                 withAnimation(animationsEnabled ? Self.closeUp : nil) { showItems(keep: []) }
             } catch {
                 Log.write("Mit KI suchen: \(error.text)")
@@ -773,6 +776,7 @@ final class MailListModel: ObservableObject {
             try e.setUiState(key: "tab_focus", value: focus ? "1" : "0")
             try e.setUiState(key: "tab_other", value: other ? "1" : "0")
         }
+        closeUpTick += 1
         withAnimation(animationsEnabled ? Self.closeUp : nil) { showItems() }
     }
 
@@ -1176,6 +1180,7 @@ final class MailListModel: ObservableObject {
         // Im Panik-Modus mit der Leiste langsamer, damit man das Knüllen und Einsaugen sieht.
         let started = Date()
         let length = !animationsEnabled ? 0.0 : (sucking.isEmpty ? 0.55 : 0.95)
+        closeUpTick += 1
         withAnimation(animationsEnabled ? (sucking.isEmpty ? MailListModel.closeUp : .easeIn(duration: 0.85)) : nil) {
             all.removeAll { gone.contains($0.id) }
             showItems(keep: next == 0 ? [] : [next])

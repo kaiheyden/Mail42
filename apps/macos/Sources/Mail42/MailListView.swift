@@ -399,7 +399,7 @@ struct MailListView: View {
                     .environment(\.defaultMinListRowHeight, 1)
                     // Weich nachrücken: Wird eine Mail gelöscht oder archiviert, blendet sie aus und
                     // die Zeilen darunter gleiten sanft (ohne Federn) nach oben.
-                    .animation(animationsEnabled ? MailListModel.closeUp : nil, value: model.itemIds)
+                    .animation(animationsEnabled ? MailListModel.closeUp : nil, value: model.closeUpTick)
                     .onChange(of: model.scrollTarget) { target in
                         guard let target else { return }
                         proxy.scrollTo(target)

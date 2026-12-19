@@ -349,7 +349,7 @@ struct Mail42Mark: View {
     var spinning = false
 
     var body: some View {
-        TimelineView(.animation(paused: !spinning)) { time in
+        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !spinning)) { time in
             let t = time.date.timeIntervalSinceReferenceDate
             mark(angle: spinning ? -Double.pi / 4 + (t.truncatingRemainder(dividingBy: 1.1)) / 1.1 * 2 * Double.pi : -Double.pi / 4)
         }
@@ -387,7 +387,7 @@ struct SyncArc: View {
 
     var body: some View {
         if on {
-            TimelineView(.animation) { time in
+            TimelineView(.animation(minimumInterval: 1.0 / 20)) { time in
                 let t = time.date.timeIntervalSinceReferenceDate
                 Circle().trim(from: 0, to: 0.3)
                     .stroke(Color(hex: "#FFB05A"), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
@@ -602,7 +602,7 @@ struct OrbitLogo: View {
         let busy = state == .busy
         ZStack {
             if busy && animationsEnabled {
-                TimelineView(.animation) { context in
+                TimelineView(.animation(minimumInterval: 1.0 / 20)) { context in
                     let t = context.date.timeIntervalSinceReferenceDate
                     let angle = t.truncatingRemainder(dividingBy: 1.6) / 1.6 * 360
                     let pulse = 0.55 + 0.25 * sin(t * 2 * .pi / 1.6)

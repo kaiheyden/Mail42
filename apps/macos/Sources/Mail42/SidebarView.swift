@@ -1059,6 +1059,8 @@ struct MarqueeText: View {
     let size: CGFloat
     let maxWidth: CGFloat
     let running: Bool
+    /// Beginn des laufenden Durchgangs; nil = Pause (Zeile steht still am Anfang).
+    @State private var start: Date?
 
     private var textWidth: CGFloat {
         let font = NSFont(name: "Inter-Medium", size: size) ?? NSFont.systemFont(ofSize: size, weight: .medium)
@@ -1074,14 +1076,25 @@ struct MarqueeText: View {
             Text(text).font(Fonts.ui(size, .medium)).lineLimit(1).truncationMode(.tail)
                 .frame(width: maxWidth, alignment: .leading)
         } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: false)) { ctx in
-                let gap: CGFloat = 48
-                let cycle = Double(width + gap)
-                let x = (ctx.date.timeIntervalSinceReferenceDate * 28).truncatingRemainder(dividingBy: cycle)
+            // Mac 19.12.2026: läuft einmal durch und ruht dann 12 s. Ein Dauerlauf zeichnete 30-mal pro Sekunde
+            // das ganze Fenster neu und ließ die Mailliste ruckeln (gemessen auf Kais Mac).
+            let gap: CGFloat = 48
+            let cycle = Double(width + gap)
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: start == nil)) { ctx in
+                let elapsed = start.map { ctx.date.timeIntervalSince($0) } ?? 0
+                let x = min(max(elapsed * 28, 0), cycle)
                 HStack(spacing: gap) { label; label }
                     .offset(x: -CGFloat(x))
                     .frame(width: maxWidth, alignment: .leading)
                     .clipped()
+            }
+            .task(id: text) {
+                while !Task.isCancelled {
+                    start = Date()
+                    try? await Task.sleep(nanoseconds: UInt64(cycle / 28 * 1_000_000_000))
+                    start = nil
+                    try? await Task.sleep(nanoseconds: 12_000_000_000)
+                }
             }
         }
     }

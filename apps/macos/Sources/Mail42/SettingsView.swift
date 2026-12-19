@@ -18,7 +18,7 @@ struct SettingsView: View {
     @State private var updateBusy = false
     @FocusState private var updateUrlFocused: Bool
     /// Pro-Einstellungen: aus zeigt nur das Wichtigste, ein zeigt alles (wie unter Windows).
-    @State private var teamName = AppCore.engine.teamName()
+    @State private var teamName = ""
     @FocusState private var teamNameFocused: Bool
     @State private var aiSetup: AiSetup?
     @State private var aiCloudKey = ""
@@ -462,6 +462,7 @@ struct SettingsView: View {
                             .focused($teamNameFocused)
                             .onSubmit { saveTeamName() }
                             .onChange(of: teamNameFocused) { focused in if !focused { saveTeamName() } }
+                            .onAppear { if teamName.isEmpty { teamName = AppCore.engine.teamName() } }
                     }
                     note("In einem Postfach wie info@, das mehrere nutzen, zeigt Mail42 an jeder Mail, wer sie bearbeitet oder erledigt hat (Rechtsklick, „Bearbeitung“). Der Stand liegt auf dem Mailserver, alle sehen dasselbe. Ohne Namen steht dort der Name des Kontos.", p)
                 }

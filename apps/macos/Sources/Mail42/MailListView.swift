@@ -825,7 +825,7 @@ struct SelectDot: View {
         let p = palette
         ZStack {
             if checked && AppModel.shared.playful && animationsEnabled {
-                TimelineView(.animation) { time in
+                TimelineView(.animation(minimumInterval: 1.0 / 15)) { time in
                     let t = time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.3) / 1.3
                     Circle().fill(p.danger.opacity(0.35 * (1 - t)))
                         .frame(width: 9 * (1 + 0.9 * t), height: 9 * (1 + 0.9 * t))
@@ -1528,7 +1528,7 @@ struct TomorrowHint: View {
 /// Orange Nebel, der langsam atmet (hinter dem Funken).
 private struct PulseNebula: View {
     var body: some View {
-        TimelineView(.animation(paused: !animationsEnabled)) { time in
+        TimelineView(.animation(minimumInterval: 1.0 / 10, paused: !animationsEnabled)) { time in
             let t = time.date.timeIntervalSinceReferenceDate
             let breathe = 0.82 + 0.18 * (0.5 + 0.5 * Foundation.sin(t * 2.4))
             ZStack {

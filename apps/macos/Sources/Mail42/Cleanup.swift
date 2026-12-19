@@ -421,11 +421,13 @@ struct SparkMark: View {
     var working = false
 
     var body: some View {
-        TimelineView(.animation(paused: !(moving || working) || !animationsEnabled)) { time in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !working || !animationsEnabled)) { time in
             Canvas { ctx, size in
                 let t = time.date.timeIntervalSinceReferenceDate
                 // 0,55 bis 1 und zurück in 4,4 s (wie Android: 2,2 s hin, 2,2 s zurück).
-                let breathe: Double = moving ? 0.775 + 0.225 * Foundation.sin(t * Double.pi / 2.2) : 0.85
+                // Mac 19.12.2026: kein Dauer-Atmen mehr. Jeder Animationsschritt zeichnete das ganze Fenster neu
+                // und nahm dem Scrollen die Bilder weg (gemessen auf Kais Mac). Bewegung nur, solange Big Thought arbeitet.
+                let breathe: Double = moving ? 1.0 : 0.85
                 let r0 = Double(min(size.width, size.height)) / 2
                 guard r0 > 0 else { return }
                 let pulse = 0.9 + 0.12 * breathe

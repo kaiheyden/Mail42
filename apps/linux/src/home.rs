@@ -184,7 +184,12 @@ impl App {
 
         clamp.set_child(Some(&col));
         scroller.set_child(Some(&clamp));
-        root.append(&scroller);
+        // Blau-oranger Nebel, der langsam über die Kacheln wabert (Kai, alle Plattformen).
+        let overlay = gtk::Overlay::new();
+        overlay.set_vexpand(true);
+        overlay.set_child(Some(&self.home_halo()));
+        overlay.add_overlay(&scroller);
+        root.append(&overlay);
         root.upcast()
     }
 
@@ -242,6 +247,54 @@ impl App {
         b.upcast()
     }
 
+    /// Weicher Halo hinter der Startseite: zwei blaue und zwei orange Lichtwolken,
+    /// die langsam treiben (wie am Mac). Läuft nur, solange die Startseite zu sehen
+    /// ist, und zeichnet höchstens 30-mal pro Sekunde.
+    fn home_halo(self: &Rc<Self>) -> gtk::Widget {
+        let area = gtk::DrawingArea::new();
+        area.set_hexpand(true);
+        area.set_vexpand(true);
+        area.set_can_target(false);
+        let start = std::time::Instant::now();
+        let dark = self.dark.get();
+        // (Farbe, Grundposition x/y als Anteil, Größe als Anteil, Tempo, Phase)
+        const BLOBS: [((f64, f64, f64), f64, f64, f64, f64, f64); 4] = [
+            ((0x58 as f64 / 255.0, 0xB4 as f64 / 255.0, 1.0), 0.22, 0.30, 0.55, 0.045, 0.0),
+            ((0x3B as f64 / 255.0, 0x7B as f64 / 255.0, 1.0), 0.78, 0.72, 0.60, 0.038, 2.1),
+            ((1.0, 0x8A as f64 / 255.0, 0x1F as f64 / 255.0), 0.75, 0.25, 0.50, 0.052, 4.0),
+            ((1.0, 0xB2 as f64 / 255.0, 0x5C as f64 / 255.0), 0.28, 0.78, 0.48, 0.041, 5.3),
+        ];
+        area.set_draw_func(move |_, cr, w, h| {
+            let t = start.elapsed().as_secs_f64();
+            let (w, h) = (w as f64, h as f64);
+            let base = w.max(h);
+            let alpha = if dark { 0.22 } else { 0.16 };
+            for ((r, g, b), bx, by, size, speed, phase) in BLOBS {
+                let a = t * speed * 2.0 * PI + phase;
+                let x = w * (bx + 0.10 * a.cos());
+                let y = h * (by + 0.08 * (a * 1.3).sin());
+                let rad = base * size * (0.92 + 0.08 * (a * 0.7).sin());
+                let grad = gtk::cairo::RadialGradient::new(x, y, 0.0, x, y, rad);
+                grad.add_color_stop_rgba(0.0, r, g, b, alpha);
+                grad.add_color_stop_rgba(0.5, r, g, b, alpha * 0.45);
+                grad.add_color_stop_rgba(1.0, r, g, b, 0.0);
+                let _ = cr.set_source(&grad);
+                cr.rectangle(0.0, 0.0, w, h);
+                let _ = cr.fill();
+            }
+        });
+        let last = std::cell::Cell::new(0i64);
+        area.add_tick_callback(move |w, clock| {
+            let now = clock.frame_time();
+            if w.is_mapped() && now - last.get() >= 33_000 {
+                last.set(now);
+                w.queue_draw();
+            }
+            glib::ControlFlow::Continue
+        });
+        area.upcast()
+    }
+
     /// Schriftzug „Big Thought“ mit langsam treibendem Nebel und orangem Rand (wie ein schwarzes Loch).
     /// Klick öffnet das Gespräch mit Big Thought.
     fn big_thought_word(self: &Rc<Self>) -> gtk::Widget {
@@ -276,8 +329,13 @@ impl App {
                 let _ = cr.fill();
             }
         });
-        nebula.add_tick_callback(|w, _| {
-            w.queue_draw();
+        let last = std::cell::Cell::new(0i64);
+        nebula.add_tick_callback(move |w, clock| {
+            let now = clock.frame_time();
+            if w.is_mapped() && now - last.get() >= 33_000 {
+                last.set(now);
+                w.queue_draw();
+            }
             glib::ControlFlow::Continue
         });
         overlay.set_child(Some(&nebula));

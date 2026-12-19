@@ -85,6 +85,7 @@ impl App {
                             if let Some(r) = a.rows.borrow_mut().iter_mut().find(|r| r.id == id) {
                                 r.unread = false;
                             }
+                            a.refresh_row(id);
                             a.refresh_sidebar();
                         }
                     }

@@ -14,6 +14,7 @@ mod intro;
 mod mail;
 mod reader;
 mod settings;
+mod smooth;
 mod util;
 mod vault;
 

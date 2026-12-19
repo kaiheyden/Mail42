@@ -112,12 +112,15 @@ impl App {
         let list = gtk::ListBox::new();
         list.add_css_class("m42-list");
         list.set_selection_mode(gtk::SelectionMode::Multiple);
-        list.set_activate_on_single_click(true);
+        // Einfacher Klick wählt (und öffnet) die Mail; Strg/Umschalt wählen mehrere.
+        // Mit Aktivieren per Einfachklick wählt GTK im Mehrfachmodus gar nichts.
+        list.set_activate_on_single_click(false);
         let list_scroller = gtk::ScrolledWindow::new();
         list_scroller.set_hscrollbar_policy(gtk::PolicyType::Never);
         list_scroller.set_vexpand(true);
         list_scroller.set_child(Some(&list));
         list_panel.append(&list_scroller);
+        let smooth = crate::smooth::SmoothScroll::install(&list_scroller);
 
         // Lesebereich
         let reader = vbox(0);
@@ -251,8 +254,26 @@ impl App {
             match ids.len() {
                 0 => {}
                 1 => {
-                    if a.open_id.get() != ids[0] {
-                        a.open_message(ids[0]);
+                    // Beim schnellen Durchblättern mit den Pfeiltasten nicht jede
+                    // Mail einzeln laden (das bremst die Liste), sondern erst die,
+                    // auf der man kurz stehen bleibt. Ein einzelner Klick öffnet sofort.
+                    let id = ids[0];
+                    let now = std::time::Instant::now();
+                    let quick = a.last_pick.get().map(|t| now - t < std::time::Duration::from_millis(350)).unwrap_or(false);
+                    a.last_pick.set(Some(now));
+                    let gen = a.pick_gen.get() + 1;
+                    a.pick_gen.set(gen);
+                    if !quick {
+                        if a.open_id.get() != id {
+                            a.open_message(id);
+                        }
+                    } else {
+                        let a2 = a.clone();
+                        glib::timeout_add_local_once(std::time::Duration::from_millis(170), move || {
+                            if a2.pick_gen.get() == gen && *a2.picked.borrow() == [id] && a2.open_id.get() != id {
+                                a2.open_message(id);
+                            }
+                        });
                     }
                 }
                 _ => a.show_selection(),
@@ -283,6 +304,17 @@ impl App {
             a.row_menu(&list, id, x, y);
         });
         list.add_controller(click);
+        // Pfeiltasten: Liste gleitet mit, statt zu springen.
+        let l2 = list.clone();
+        let sm = smooth.clone();
+        self.window.connect_focus_widget_notify(move |w| {
+            let Some(f) = gtk::prelude::GtkWindowExt::focus(w) else { return };
+            if let Some(row) = f.downcast_ref::<gtk::ListBoxRow>() {
+                if row.parent().as_ref() == Some(l2.upcast_ref()) {
+                    sm.follow_focus(row.upcast_ref(), l2.upcast_ref());
+                }
+            }
+        });
         let weak = Rc::downgrade(self);
         paned.connect_position_notify(move |p| {
             if let Some(a) = weak.upgrade() {
@@ -896,23 +928,53 @@ impl App {
             let row = gtk::ListBoxRow::new();
             row.set_widget_name("more");
             row.set_selectable(false);
+            row.set_activatable(false);
             row.add_css_class("m42-section-row");
-            let l = label("Ältere Mails laden …", &["m42-more"]);
-            l.set_halign(gtk::Align::Center);
-            l.set_margin_top(14);
-            l.set_margin_bottom(14);
-            row.set_child(Some(&l));
+            let b = text_button("Ältere Mails laden …", &["flat", "m42-more"]);
+            b.set_halign(gtk::Align::Center);
+            b.set_margin_top(10);
+            b.set_margin_bottom(10);
+            let weak = Rc::downgrade(self);
+            b.connect_clicked(move |_| {
+                if let Some(a) = weak.upgrade() {
+                    a.limit.set((a.limit.get() * 3).min(5000));
+                    a.reload_list();
+                }
+            });
+            row.set_child(Some(&b));
             ui.list.append(&row);
         }
         let adj = ui.list_scroller.vadjustment();
         glib::idle_add_local_once(move || adj.set_value(vadj));
     }
 
+    /// Zeichnet eine Zeile neu (z. B. nach dem Lesen: Punkt und Fett weg),
+    /// ohne die ganze Liste neu aufzubauen.
+    pub(crate) fn refresh_row(self: &Rc<Self>, id: i64) {
+        let Some(r) = self.rows.borrow().iter().find(|r| r.id == id).cloned() else { return };
+        let ui = self.mail.borrow();
+        let Some(ui) = ui.as_ref() else { return };
+        let name = id.to_string();
+        let mut child = ui.list.first_child();
+        while let Some(w) = child {
+            if w.widget_name() == name {
+                if let Some(row) = w.downcast_ref::<gtk::ListBoxRow>() {
+                    let fresh = self.message_row(&r);
+                    let inner = fresh.child();
+                    fresh.set_child(None::<&gtk::Widget>);
+                    row.set_child(inner.as_ref());
+                }
+                break;
+            }
+            child = w.next_sibling();
+        }
+    }
+
     fn list_title_text(&self) -> String {
         self.engine.mailbox_title(self.mailbox.borrow().clone())
     }
 
-    fn message_row(self: &Rc<Self>, r: &MessageRow) -> gtk::ListBoxRow {
+    pub(crate) fn message_row(self: &Rc<Self>, r: &MessageRow) -> gtk::ListBoxRow {
         let row = gtk::ListBoxRow::new();
         row.set_widget_name(&r.id.to_string());
         let outer = hbox(0);

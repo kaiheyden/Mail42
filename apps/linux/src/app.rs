@@ -49,6 +49,10 @@ pub struct MailUi {
     pub status: gtk::Label,
 }
 
+thread_local! {
+    static KEEP: RefCell<Vec<Rc<App>>> = const { RefCell::new(Vec::new()) };
+}
+
 pub struct App {
     pub engine: Arc<MailEngine>,
     pub gtk_app: adw::Application,
@@ -76,6 +80,9 @@ pub struct App {
     bg_started: Cell<bool>,
     /// Gesprächsverlauf mit Big Thought (bleibt, solange die App läuft).
     pub bt_turns: RefCell<Vec<mail42_core::AiChatTurn>>,
+    /// Wann zuletzt eine Mail in der Liste gewählt wurde (Pfeiltasten gedrückt halten).
+    pub last_pick: Cell<Option<std::time::Instant>>,
+    pub pick_gen: Cell<u64>,
 }
 
 impl App {
@@ -143,6 +150,8 @@ impl App {
             fun: Cell::new(fun),
             bg_started: Cell::new(false),
             bt_turns: RefCell::new(Vec::new()),
+            last_pick: Cell::new(None),
+            pick_gen: Cell::new(0),
         });
 
         app.apply_theme();
@@ -197,6 +206,17 @@ impl App {
         }
 
         app.start_background_sync();
+
+        // Die App muss leben, solange das Fenster offen ist: alle Knöpfe halten nur
+        // schwache Verweise. Ohne diesen festen Halt war die App nach dem Start weg
+        // und Klicks in Liste, Seitenleiste usw. taten nichts.
+        KEEP.with(|k| k.borrow_mut().push(app.clone()));
+        let weak = Rc::downgrade(&app);
+        app.window.connect_destroy(move |_| {
+            if let Some(a) = weak.upgrade() {
+                KEEP.with(|k| k.borrow_mut().retain(|x| !Rc::ptr_eq(x, &a)));
+            }
+        });
     }
 
     /// Farben aus dem Kern neu setzen (Hell, Dunkel oder wie das System).

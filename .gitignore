@@ -6,3 +6,5 @@ publish/
 .vs/
 .idea/
 .DS_Store
+apps/linux/target/
+apps/linux/build.env

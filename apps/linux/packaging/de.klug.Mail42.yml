@@ -1,0 +1,54 @@
+# Flatpak-Bauanleitung für Mail42 unter Linux (läuft auf jedem Zorin, Ubuntu, Fedora …).
+# GTK 4, libadwaita und WebKitGTK kommen aus der GNOME-Laufzeit von Flathub.
+id: de.klug.Mail42
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: mail42
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # Passwörter im GNOME-Schlüsselbund
+  - --talk-name=org.freedesktop.secrets
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  # Cargo holt die Bibliotheken beim Bau aus dem Netz (nur für den eigenen Bau, nicht für Flathub).
+  build-args:
+    - --share=network
+  env:
+    CARGO_HOME: /run/build/mail42/cargo
+modules:
+  # Schrift Inter (wie auf Android, Mac und Windows), SIL Open Font License.
+  - name: inter-font
+    buildsystem: simple
+    build-commands:
+      - for w in Light Regular Italic Medium SemiBold Bold; do install -Dm644 extras/ttf/Inter-$w.ttf /app/share/fonts/inter/Inter-$w.ttf; done
+      - install -Dm644 LICENSE.txt /app/share/licenses/inter/LICENSE.txt
+    sources:
+      - type: archive
+        url: https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip
+        sha256: 9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e
+        strip-components: 0
+
+  - name: mail42
+    buildsystem: simple
+    build-commands:
+      # Eingebaute Anmelde-Kennungen (Google/Microsoft) und Version kommen aus einer Datei, die nur der
+      # automatische Bau anlegt (nicht im Repo, nicht in der Bauanleitung im Paket).
+      - if [ -f apps/linux/build.env ]; then set -a; . apps/linux/build.env; set +a; fi; cargo build --release --locked --manifest-path apps/linux/Cargo.toml
+      - install -Dm755 apps/linux/target/release/mail42 /app/bin/mail42
+      - install -Dm644 apps/linux/packaging/de.klug.Mail42.desktop /app/share/applications/de.klug.Mail42.desktop
+      - install -Dm644 apps/linux/packaging/de.klug.Mail42.svg /app/share/icons/hicolor/scalable/apps/de.klug.Mail42.svg
+      - install -Dm644 apps/linux/packaging/de.klug.Mail42.metainfo.xml /app/share/metainfo/de.klug.Mail42.metainfo.xml
+    sources:
+      - type: dir
+        path: ../../..
+        skip:
+          - target
+          - apps/linux/target
+          - .git

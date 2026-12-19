@@ -79,6 +79,8 @@ pub use error::Mail42Error;
 pub use model::*;
 pub use settings::*;
 pub use theme::*;
+#[cfg(not(any(windows, target_os = "macos")))]
+pub use secrets::{use_secret_vault, SecretVault};
 
 /// Wohin „Fehler melden“ geht: beim Bauen aus dem Repo-Geheimnis MAIL42_BUG_ADDRESS eingesetzt
 /// (die Adresse steht nicht im öffentlichen Code). Leer, wenn keine hinterlegt ist.

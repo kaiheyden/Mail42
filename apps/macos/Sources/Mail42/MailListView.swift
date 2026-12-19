@@ -342,8 +342,9 @@ struct MailListView: View {
             ZStack(alignment: .top) {
                 let look = RowLook(app: app, layout: columnLayout)
                 ScrollViewReader { proxy in
-                    ScrollView(.vertical) {
-                        LazyVStack(alignment: .leading, spacing: 1, pinnedViews: []) {
+                    // Kai, 19.12.2026: Scrollen ruckelte (Mausrad und Pfeiltasten). Eine echte Liste des Mac
+                    // (NSTableView darunter) verwendet Zeilen wieder, statt sie beim Scrollen neu zu bauen.
+                    List {
                             ForEach(model.groups) { group in
                                 let week = group.title.hasPrefix("W:") ? group.title : nil
                                 let weekKey = week.map { String($0.dropFirst(2).prefix(while: { $0 != "|" })) } ?? ""
@@ -354,6 +355,7 @@ struct MailListView: View {
                                     WeekHeader(label: weekLabel, count: group.rows.count, open: !closed, foldable: !current, palette: p) {
                                         withAnimation(animationsEnabled ? .easeOut(duration: 0.3) : nil) { model.toggleWeek(weekKey) }
                                     }
+                                    .plainListRow()
                                 } else if !group.title.isEmpty && !Self.noHeader.contains(group.title) {
                                     // Wie im Leitstand ohne Datums-Überschriften („Heute“, „Gestern“ …) und ohne
                                     // eigenen Block für Angeheftetes; echte Bereiche (Wichtig, Newsletter) bleiben.
@@ -361,6 +363,7 @@ struct MailListView: View {
                                         .font(Fonts.ui(11, .semibold)).tracking(0.44)
                                         .foregroundColor(p.textTertiary)
                                         .padding(EdgeInsets(top: 12, leading: 10, bottom: 4, trailing: 10))
+                                        .plainListRow()
                                 }
                                 if !closed {
                                     ForEach(group.rows) { row in
@@ -373,6 +376,7 @@ struct MailListView: View {
                                             .equatable()
                                             .modifier(RowDust(active: model.dissolving.contains(row.id), seed: row.id, color: p.textSecondary))
                                             .id(row.id)
+                                            .plainListRow()
                                             .transition(.asymmetric(insertion: .opacity, removal: model.sucking.isEmpty
                                                 ? .opacity.combined(with: .scale(scale: 0.98, anchor: .top))
                                                 // Panik-Modus (Kai, 13.12.2026): beim Löschen knüllt sich die Mail und
@@ -386,13 +390,16 @@ struct MailListView: View {
                             // Tempo-Runde 3: unten angekommen, die nächsten Mails nachladen.
                             if !model.complete && !model.groups.isEmpty {
                                 Color.clear.frame(height: 1).onAppear { model.loadMore() }
+                                    .plainListRow()
                             }
-                        }
-                        .padding(EdgeInsets(top: 0, leading: 8, bottom: 12, trailing: 8))
-                        // Weich nachrücken: Wird eine Mail gelöscht oder archiviert, blendet sie aus und
-                        // die Zeilen darunter gleiten sanft (ohne Federn) nach oben.
-                        .animation(animationsEnabled ? MailListModel.closeUp : nil, value: model.itemIds)
+                            Color.clear.frame(height: 12).plainListRow()
                     }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                    .environment(\.defaultMinListRowHeight, 1)
+                    // Weich nachrücken: Wird eine Mail gelöscht oder archiviert, blendet sie aus und
+                    // die Zeilen darunter gleiten sanft (ohne Federn) nach oben.
+                    .animation(animationsEnabled ? MailListModel.closeUp : nil, value: model.itemIds)
                     .onChange(of: model.scrollTarget) { target in
                         guard let target else { return }
                         proxy.scrollTo(target)
@@ -1802,4 +1809,14 @@ struct RowLook: Equatable {
     }
 
     func width(_ id: String) -> CGFloat { widths[id] ?? 100 }
+}
+
+
+extension View {
+    /// Zeile einer schlichten Mac-Liste: ohne eigene Trennlinie, Auswahlfarbe oder Abstände (das macht die Zeile selbst).
+    func plainListRow() -> some View {
+        self.listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 1, trailing: 8))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+    }
 }

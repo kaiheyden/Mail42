@@ -891,14 +891,18 @@ final class MailListModel: ObservableObject {
             anchor = items[next].id
         }
         scrollTarget = items[next].id
-        applySelection()
+        // Kai, 19.12.2026: Beim schnellen Durchgehen mit den Pfeiltasten nicht jede Mail ganz laden, sondern
+        // erst, wenn man kurz stehen bleibt. Die Liste bleibt so flüssig.
+        applySelection(delay: true)
     }
+    private var readerTask: Task<Void, Never>?
 
     @Published var scrollTarget: Int64?
 
     /// Lesebereich an die Auswahl anpassen: keine, eine oder mehrere Mails.
-    private func applySelection() {
+    private func applySelection(delay: Bool = false) {
         markReadTask?.cancel()
+        readerTask?.cancel()
         let rows = selectedRows
         if rows.isEmpty {
             reader.clear()
@@ -922,7 +926,13 @@ final class MailListModel: ObservableObject {
                 await self?.markRead(row.id)
             }
         }
-        Task { await reader.show(row.row, unread: row.unread, flagged: row.flagged) }
+        readerTask = Task { [weak self] in
+            if delay {
+                try? await Task.sleep(nanoseconds: 120_000_000)
+                if Task.isCancelled { return }
+            }
+            await self?.reader.show(row.row, unread: row.unread, flagged: row.flagged)
+        }
     }
 
     private func markRead(_ id: Int64) async {

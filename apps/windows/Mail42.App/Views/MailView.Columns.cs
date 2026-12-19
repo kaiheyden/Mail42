@@ -44,6 +44,8 @@ public sealed partial class MailView
             _columnRows.Add(new WeakReference<Grid>(grid));
             grid.SizeChanged += (_, _) => AlignColumnHeader(grid);
         }
+        // Ohne Spaltenansicht keine Zellen bauen: das kostet beim Blättern sonst bei jeder Zeile Zeit.
+        if (!MessageItem.Columns && grid.Children.Count == 0) return;
         BuildColumnRow(grid, args.NewValue as MessageItem);
     }
 
@@ -154,6 +156,7 @@ public sealed partial class MailView
         {
             if (!weak.TryGetTarget(out var grid)) continue;
             if (_rowHooks.TryGetValue(grid, out var hook) && hook.Item != null) FillColumnRow(grid, hook.Item);
+            else if (MessageItem.Columns && grid.DataContext is MessageItem item) BuildColumnRow(grid, item);
         }
     }
 
@@ -409,6 +412,7 @@ public sealed partial class MailView
         ColumnHeader.Visibility = Ui.Visible(on);
         List.Margin = new Thickness(0, on ? 26 : 0, 0, 0);
         ColumnHeader.ContextFlyout ??= ColumnMenu();
-        BuildColumnHeader();
+        if (on) RebuildColumns();
+        else BuildColumnHeader();
     }
 }

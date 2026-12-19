@@ -419,6 +419,18 @@ try {
         Need (Wait-For { if (-not (Find-One (ById "OfflineLine") $script:Main)) { $true } } 6) "Die Zeile verschwindet nicht, wenn das Konto wieder antwortet" | Out-Null
     }
 
+    # Kai 19.12.2026: Pfeiltaste schnell nach unten: die Liste läuft ruhig, am Ende steht die richtige Mail rechts.
+    Test "Pfeiltasten: schnell durch die Liste, die letzte Mail wird angezeigt" {
+        $rows = Get-Rows
+        Open-Row $rows[0] | Out-Null
+        $rows[0].SetFocus()
+        Start-Sleep -Milliseconds 300
+        for ($i = 0; $i -lt 4; $i++) { [System.Windows.Forms.SendKeys]::SendWait("{DOWN}"); Start-Sleep -Milliseconds 60 }
+        $target = Subject-Of (Name-Of (Get-Rows)[4])
+        Need (Wait-For { $s = Find-One (ById "Subject") $script:Main; if ($s -and (Name-Of $s) -eq $target) { $s } } 6) "Nach viermal Pfeil nach unten steht nicht die fünfte Mail '$target' rechts" | Out-Null
+        Open-Row (Get-Rows)[0] | Out-Null
+    }
+
     # Kai 14.12.2026: Lesebereich wahlweise unten wie in Outlook: Liste oben, Mail darunter, Griff dazwischen.
     Test "Lesebereich unten und wieder rechts" {
         # Wie dunkel der dunkelste Punkt im Bereich unter dem Mailkopf ist: Text ist dunkel, eine leere Ansicht weiß.

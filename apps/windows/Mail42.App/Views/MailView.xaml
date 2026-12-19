@@ -378,7 +378,7 @@
                                 <Grid Width="16" Height="16">
                                     <Ellipse Width="9" Height="9" Opacity="{x:Bind TowelEmptyOpacity, Mode=OneWay}" Stroke="{ThemeResource M42TextTertiary}" StrokeThickness="1.2" />
                                     <Grid Opacity="{x:Bind CheckMarkOpacity, Mode=OneWay}">
-                                        <Ellipse Width="9" Height="9" Fill="{ThemeResource M42Danger}" Loaded="MarkDot_Loaded" />
+                                        <Ellipse Width="9" Height="9" Fill="{ThemeResource M42Danger}" DataContextChanged="MarkDot_DataContextChanged" />
                                     </Grid>
                                 </Grid>
                             </Button>

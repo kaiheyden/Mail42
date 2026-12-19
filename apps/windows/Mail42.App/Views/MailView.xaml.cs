@@ -93,10 +93,35 @@ public sealed partial class MailView : UserControl
     }
 
     /// <summary>Der rote Punkt einer markierten Mail pulsiert sanft (im seriösen Modus steht er still).</summary>
-    private void MarkDot_Loaded(object sender, RoutedEventArgs e)
+    // Kai 19.12.2026 (Ruckeln beim Blättern): Der rote Punkt pulsiert nur an markierten Mails. Früher lief an jeder
+    // sichtbaren Zeile eine Endlos-Animation (auch unsichtbar), das ließ die Liste ständig neu zeichnen.
+    private readonly List<WeakReference<FrameworkElement>> _markDots = new();
+
+    private void MarkDot_DataContextChanged(FrameworkElement sender, DataContextChangedEventArgs args)
     {
-        if (!Ui.Playful || sender is not UIElement dot) return;
+        if (!_markDots.Any(w => w.TryGetTarget(out var d) && d == sender))
+        {
+            _markDots.RemoveAll(w => !w.TryGetTarget(out _));
+            _markDots.Add(new WeakReference<FrameworkElement>(sender));
+        }
+        SetPulse(sender, args.NewValue is MessageItem { Checked: true });
+    }
+
+    private void UpdatePulses()
+    {
+        foreach (var weak in _markDots)
+            if (weak.TryGetTarget(out var dot)) SetPulse(dot, dot.DataContext is MessageItem { Checked: true });
+    }
+
+    private static void SetPulse(UIElement dot, bool on)
+    {
         var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(dot);
+        if (!on || !Ui.Playful)
+        {
+            visual.StopAnimation("Opacity");
+            visual.Opacity = 1f;
+            return;
+        }
         var pulse = visual.Compositor.CreateScalarKeyFrameAnimation();
         pulse.InsertKeyFrame(0f, 1f);
         pulse.InsertKeyFrame(0.5f, 0.45f);
@@ -567,6 +592,9 @@ public sealed partial class MailView : UserControl
     }
 
     /// <summary>Lesebereich an die Auswahl anpassen: keine, eine oder mehrere Mails.</summary>
+    private long _lastSelect;
+    private int _selectTurn;
+
     private async Task ApplySelectionAsync()
     {
         _markReadDelay.Stop();
@@ -588,6 +616,17 @@ public sealed partial class MailView : UserControl
             // Dieselbe Mail nach einem Abgleich: nicht neu laden, das würde flackern.
             Reader.Rebind(item);
             return;
+        }
+        // Kai 19.12.2026: Pfeiltaste gedrückt halten soll ruhig durch die Liste laufen. Kommt der nächste Schritt
+        // schnell hinterher, lädt die Mail erst, wenn die Auswahl kurz stehen bleibt (wie Outlook).
+        var now = Environment.TickCount64;
+        var quick = now - _lastSelect < 160;
+        _lastSelect = now;
+        var turn = ++_selectTurn;
+        if (quick)
+        {
+            await Task.Delay(140);
+            if (turn != _selectTurn || Selected.Count != 1 || Selected[0] != item) return;
         }
         if (item.Unread) _markReadDelay.Start();
         await Reader.ShowAsync(item);
@@ -682,6 +721,7 @@ public sealed partial class MailView : UserControl
             item.Checked = marked && selected.Contains(item);
             item.Marking = marked;
         }
+        UpdatePulses();
         var all = _items.Count > 0 && selected.Count == _items.Count;
         SelectAllMark.Opacity = all ? 1 : 0;
         SelectAllLabel.Text = multi ? (selected.Count == 42 && Ui.Playful ? "42 markiert · die Antwort" : $"{selected.Count} markiert") : "Alle auswählen";

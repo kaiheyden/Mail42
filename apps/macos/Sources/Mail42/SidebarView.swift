@@ -908,8 +908,8 @@ struct HeaderAgenda: View {
                     // (hält an, solange die Maus darauf steht; im Seriös-Modus steht er still).
                     HStack(spacing: 7) {
                         Image(systemName: "calendar").font(.system(size: 12, weight: .semibold))
-                        MarqueeText(text: next, size: 13, maxWidth: 340,
-                                    running: !hover && !open && AppModel.shared.playful)
+                        // Kai, 19.12.2026: keine Laufschrift mehr, alles muss flüssig sein. Zu lang = „…“, voller Text als Tooltip.
+                        MarqueeText(text: next, size: 13, maxWidth: 340, running: false)
                     }
                         .foregroundColor(Color(hex: "#FF9A3C"))
                         .padding(.horizontal, 14).frame(height: 30)
@@ -920,7 +920,7 @@ struct HeaderAgenda: View {
                 }
                 .buttonStyle(.plain)
                 .onHover { hover = $0 }
-                .help("Nächster Termin. Klick zeigt die kommenden Tage.")
+                .help("\(next)\nKlick zeigt die kommenden Tage.")
                 .popover(isPresented: $open, arrowEdge: .bottom) {
                     SidebarAgenda(palette: app.palette) { open = false }
                         .environmentObject(app)

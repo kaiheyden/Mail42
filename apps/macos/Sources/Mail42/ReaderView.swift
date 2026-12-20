@@ -16,6 +16,9 @@ struct ReaderView: View {
     /// Stufe des Mailkopfs: 0 = zu („Absender · an dich + 2“), 1 = Empfänger mit Namen, 2 = mit Adressen.
     @State private var headLevel = 0
     @State private var headFor: Int64 = 0
+    /// Höhe der Mail im eingebetteten Browser. Kopf, Anhänge und Mail rollen gemeinsam (Kai, 20.12.2026:
+    /// über dem Kopf ließ sich nicht rollen, bei Lesebereich unten blieb für die Mail kaum Platz).
+    @State private var webHeight: CGFloat = 400
 
     var body: some View {
         let p = palette
@@ -41,6 +44,7 @@ struct ReaderView: View {
             case .message:
                 message(p)
                     .id(model.shownId)
+                    .onChange(of: model.shownId) { _ in webHeight = 400 }
                     .transition(.opacity.animation(.easeOut(duration: 0.14)))
             }
         }
@@ -129,6 +133,23 @@ struct ReaderView: View {
     @ViewBuilder
     private func message(_ p: Palette) -> some View {
         if let d = model.detail {
+            if model.chat != nil && !model.original {
+                messageBody(d, p)
+            } else {
+                ScrollView(.vertical) {
+                    messageBody(d, p).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        } else if let error = model.error {
+            Text(error).font(Fonts.ui(13)).foregroundColor(p.danger).padding(48)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        } else {
+            Color.clear
+        }
+    }
+
+    @ViewBuilder
+    private func messageBody(_ d: MessageDetail, _ p: Palette) -> some View {
             VStack(alignment: .leading, spacing: 0) {
                 // Kopf: Betreff, Absender, Empfänger, Datum
                 VStack(alignment: .leading, spacing: 16) {
@@ -248,25 +269,21 @@ struct ReaderView: View {
                 if let c = model.chat, !model.original {
                     ChatThreadView(chat: c, model: model, palette: p)
                 } else if let t = model.tidy, !model.original {
-                    TidyBody(tidy: t, palette: p)
+                    TidyBody(tidy: t, palette: p, scrolls: false)
                     if app.settings.aiEnabled && !inWindow {
                         ReplyOptionsBar(model: model, palette: p)
                     }
                 } else {
                     MailWebView(html: !model.original && !d.cleanDocument.isEmpty ? d.cleanDocument : d.htmlDocument,
-                                background: NSColor(hex: p.raw.background))
+                                background: NSColor(hex: p.raw.background),
+                                onHeight: { h in if abs(h - webHeight) > 2 { webHeight = h } })
+                        .frame(height: max(webHeight, 120))
                         .padding(.leading, 20)
                     if app.settings.aiEnabled && !inWindow {
                         ReplyOptionsBar(model: model, palette: p)
                     }
                 }
             }
-        } else if let error = model.error {
-            Text(error).font(Fonts.ui(13)).foregroundColor(p.danger).padding(48)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        } else {
-            Color.clear
-        }
     }
 
     /// „Anna Schmidt <anna@…>“ wird zu „Anna Schmidt“. Ohne Namen bleibt nur die Adresse.
@@ -840,6 +857,8 @@ struct ToolLabel: View {
 struct MailWebView: NSViewRepresentable {
     let html: String
     let background: NSColor
+    /// Meldet die Höhe der Mail, damit sie mit Kopf und Anhängen in einem Stück rollt.
+    var onHeight: ((CGFloat) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -850,6 +869,12 @@ struct MailWebView: NSViewRepresentable {
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
         view.underPageBackgroundColor = background
+        context.coordinator.onHeight = onHeight
+        let coordinator = context.coordinator
+        (view as? MailWKWebView)?.onClick = { [weak view] in
+            guard let view else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { coordinator.measure(view) }
+        }
         return view
     }
 
@@ -859,6 +884,7 @@ struct MailWebView: NSViewRepresentable {
 
     func updateNSView(_ view: WKWebView, context: Context) {
         view.underPageBackgroundColor = background
+        context.coordinator.onHeight = onHeight
         if context.coordinator.html != html {
             context.coordinator.html = html
             view.loadHTMLString(html, baseURL: nil)
@@ -867,6 +893,17 @@ struct MailWebView: NSViewRepresentable {
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         var html = ""
+        var onHeight: ((CGFloat) -> Void)?
+
+        func measure(_ webView: WKWebView) {
+            guard onHeight != nil else { return }
+            webView.evaluateJavaScript(Self.heightJS,
+                                       in: nil, in: .defaultClient) { [weak self] result in
+                guard case .success(let value) = result else { return }
+                let h = (value as? NSNumber)?.doubleValue ?? 0
+                if h > 0 { self?.onHeight?(CGFloat(h) + 24) }
+            }
+        }
 
         /// Nach dem Laden (wie Android): Verlauf und lange Signatur hinter „···“ einklappen und zu breite
         /// Mails auf die Breite des Lesebereichs einpassen. Läuft im Bereich der App, nicht als Skript der Mail;
@@ -874,10 +911,31 @@ struct MailWebView: NSViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             webView.evaluateJavaScript(Self.foldJS, in: nil, in: .defaultClient) { _ in }
             webView.evaluateJavaScript(Self.fitJS, in: nil, in: .defaultClient) { _ in }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            measure(webView)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
                 webView.evaluateJavaScript(Self.fitJS, in: nil, in: .defaultClient) { _ in }
+                self?.measure(webView)
+            }
+            // Bilder in der Mail laden etwas später und machen sie länger.
+            for delay in [1.5, 4.0] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.measure(webView) }
             }
         }
+
+        /// Höhe des Inhalts. Ist die Seite genau so hoch wie das Fenster (Mail mit „height: 100%“), zählt der
+        /// Rahmen um die Mail, sonst würde sie nie kleiner.
+        static let heightJS = """
+        (function(){
+          var d = document.documentElement, b = document.body;
+          var h = Math.max(b ? b.scrollHeight : 0, d.scrollHeight);
+          var w = document.querySelector('.m42-wrap');
+          if (w && h <= window.innerHeight + 1) {
+            var r = w.getBoundingClientRect();
+            if (r.bottom > 0) h = Math.ceil(r.bottom + window.scrollY + 16);
+          }
+          return h;
+        })()
+        """
 
         static let fitJS = """
         (function(){
@@ -943,11 +1001,20 @@ func thumbWidth(_ image: NSImage) -> CGFloat {
 struct TidyBody: View {
     let tidy: AiTidy
     let palette: Palette
+    /// false: rollt mit dem Kopf der Mail im gemeinsamen Rollbereich.
+    var scrolls = true
 
     var body: some View {
+        if scrolls {
+            ScrollView(.vertical) { content }
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
         let p = palette
-        ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 14) {
                 if !tidy.gist.trimmingCharacters(in: .whitespaces).isEmpty {
                     Text(tidy.gist).font(Fonts.ui(13.5)).foregroundColor(p.textPrimary)
                         .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
@@ -964,7 +1031,6 @@ struct TidyBody: View {
             .frame(maxWidth: 760, alignment: .leading)
             .padding(EdgeInsets(top: 4, leading: 48, bottom: 32, trailing: 48))
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
     }
 }
 
@@ -982,7 +1048,7 @@ enum MailWebPool {
     private static var spare: WKWebView?
 
     private static func make() -> WKWebView {
-        let view = WKWebView(frame: .zero, configuration: config)
+        let view = MailWKWebView(frame: .zero, configuration: config)
         view.setValue(false, forKey: "drawsBackground")
         view.allowsMagnification = true
         return view
@@ -1005,10 +1071,32 @@ enum MailWebPool {
 
     static func giveBack(_ view: WKWebView) {
         view.stopLoading()
+        (view as? MailWKWebView)?.onClick = nil
         view.navigationDelegate = nil
         view.uiDelegate = nil
         view.magnification = 1
         view.loadHTMLString("<html><body></body></html>", baseURL: nil)
         if spare == nil { spare = view }
+    }
+}
+
+
+/// Browser für die Mail: Mausrad und Trackpad rollen den ganzen Lesebereich (Kopf, Anhänge, Mail),
+/// nicht nur das Innere der Mail. Die Mail ist so hoch wie ihr Inhalt und rollt selbst nicht.
+final class MailWKWebView: WKWebView {
+    var onClick: (() -> Void)?
+
+    override func scrollWheel(with event: NSEvent) {
+        if let outer = enclosingScrollView {
+            outer.scrollWheel(with: event)
+        } else {
+            super.scrollWheel(with: event)
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        super.mouseUp(with: event)
+        // Ein Klick auf „···“ klappt Verlauf oder Signatur auf: danach Höhe neu messen.
+        onClick?()
     }
 }

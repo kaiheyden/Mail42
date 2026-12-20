@@ -157,7 +157,7 @@ fun HomeScreen(model: AppModel) {
     androidx.compose.runtime.LaunchedEffect(Unit) { model.homeShown() }
     val p = P
     val home = model.home
-    Column(Modifier.fillMaxSize().background(p.background)) {
+    Column(Modifier.fillMaxSize().background(p.background).homeNebula(!model.animOff)) {
         BrandBar(model) {
             IconButton(onClick = { model.sync() }) { Icon(Icons.Outlined.Refresh, "Abgleichen", tint = p.text2) }
             IconButton(onClick = { model.go(Screen.Settings) }) { Icon(Icons.Outlined.Settings, "Einstellungen", tint = p.text2) }
@@ -726,5 +726,33 @@ internal fun BugIcon(c: Color) {
             drawLine(c, Offset(7.2f * u, y * u), Offset(3.5f * u, (y - 1.2f) * u), 1.6f * u, StrokeCap.Round)
             drawLine(c, Offset(16.8f * u, y * u), Offset(20.5f * u, (y - 1.2f) * u), 1.6f * u, StrokeCap.Round)
         }
+    }
+}
+
+/**
+ * Kai 19.12.2026: Über die Startseite mit den Kacheln wabert ein leiser blau-oranger Nebel (wie Mac 0.9.194):
+ * vier weiche runde Verläufe, die langsam wandern. Auch im Seriös-Modus; nur „Animationen aus“ hält ihn an.
+ * Läuft nur, solange die Startseite sichtbar ist, und zeichnet nur (kein Neuaufbau der Kacheln).
+ */
+@Composable
+private fun Modifier.homeNebula(moving: Boolean): Modifier {
+    val t = if (moving) {
+        val inf = rememberInfiniteTransition(label = "nebel")
+        inf.animateFloat(0f, 1f, infiniteRepeatable(tween(24000, easing = LinearEasing), RepeatMode.Restart), label = "zeit")
+    } else null
+    return this.drawBehind {
+        val ph = (t?.value ?: 0.15f) * 2f * PI.toFloat()
+        val w = size.width
+        val h = size.height
+        val dark = true
+        fun blob(color: Color, alpha: Float, cx: Float, cy: Float, r: Float) {
+            val c = Offset(cx * w, cy * h)
+            drawCircle(Brush.radialGradient(listOf(color.copy(alpha = alpha), color.copy(alpha = alpha * 0.35f), Color.Transparent), c, r), r, c)
+        }
+        val k = if (dark) 1f else 0.7f
+        blob(Color(0xFF58B4FF), 0.20f * k, 0.18f + 0.10f * sin(ph), 0.30f + 0.06f * cos(ph * 1f), w * 0.70f)
+        blob(Color(0xFF3B7BFF), 0.16f * k, 0.80f + 0.08f * cos(ph + 1.3f), 0.62f + 0.08f * sin(ph * 2f + 0.4f), w * 0.62f)
+        blob(Color(0xFFFF8A1F), 0.18f * k, 0.72f + 0.10f * sin(ph * 1f + 2.1f), 0.22f + 0.07f * cos(ph + 0.8f), w * 0.60f)
+        blob(Color(0xFFFFB25C), 0.12f * k, 0.30f + 0.09f * cos(ph * 2f + 3.0f), 0.82f + 0.05f * sin(ph + 1.7f), w * 0.66f)
     }
 }

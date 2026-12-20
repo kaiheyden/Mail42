@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget-Hintergrund „Dunkles Glas mit Lichtschein“ (Kai 20.12.2026, Stil A): tagsüber Blau und Orange. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape android:shape="rectangle"><solid android:color="#FF0D0D12" /><corners android:radius="28dp" /></shape></item>
+    <item><shape android:shape="rectangle">
+        <gradient android:type="radial" android:centerX="0.12" android:centerY="0.0" android:gradientRadius="300dp"
+            android:startColor="#4C58B4FF" android:centerColor="#193B7BFF" android:endColor="#003B7BFF" />
+        <corners android:radius="28dp" /></shape></item>
+    <item><shape android:shape="rectangle">
+        <gradient android:type="radial" android:centerX="1.0" android:centerY="1.0" android:gradientRadius="320dp"
+            android:startColor="#4CFF8A1F" android:centerColor="#19FFB25C" android:endColor="#00FF8A1F" />
+        <corners android:radius="28dp" /></shape></item>
+    <item><shape android:shape="rectangle"><solid android:color="#00000000" /><stroke android:width="1dp" android:color="#1FFFFFFF" />
+        <corners android:radius="28dp" /></shape></item>
+</layer-list>

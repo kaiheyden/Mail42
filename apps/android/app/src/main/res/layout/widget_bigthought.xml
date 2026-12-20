@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Big Thought als Knopf auf dem Startbildschirm. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/widget_bg_bt"
     android:paddingStart="20dp" android:paddingEnd="18dp">
     <ImageView android:layout_width="30dp" android:layout_height="30dp" android:src="@drawable/widget_spark" android:layout_marginEnd="14dp" />

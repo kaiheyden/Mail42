@@ -141,9 +141,19 @@ fun AiSparkMenu(model: AppModel) {
     if (!model.aiReady && day == null) return
     var open by remember { mutableStateOf(false) }
     var showDay by remember { mutableStateOf(false) }
-    val moving = model.playful && !model.animOff
-    val t = rememberInfiniteTransition(label = "funke")
-    val breathe = if (moving) t.animateFloat(0.55f, 1f, infiniteRepeatable(tween(if (day != null) 1100 else 2200), RepeatMode.Reverse), label = "atmen").value else 0.85f
+    // Kai 19.12.2026: Der Funke steht still (Daueranimationen kosten beim Rollen). Er atmet nur kurz beim Antippen;
+    // während Big Thought arbeitet, kreist der Punkt (BigThoughtMark working).
+    val pulse = remember { androidx.compose.animation.core.Animatable(0.85f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    fun tapPulse() {
+        if (Motion.off) return
+        scope.launch {
+            pulse.animateTo(1f, tween(180))
+            pulse.animateTo(0.55f, tween(260))
+            pulse.animateTo(0.85f, tween(320))
+        }
+    }
+    val breathe = pulse.value
     Row(verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.animation.AnimatedVisibility(
             visible = day != null,
@@ -158,19 +168,10 @@ fun AiSparkMenu(model: AppModel) {
         Box {
             Box(
                 Modifier.padding(start = 2.dp).clip(RoundedCornerShape(10.dp))
-                    .clickable { if (model.tomorrow != null) showDay = true else open = true }
+                    .clickable { tapPulse(); if (model.tomorrow != null) showDay = true else open = true }
                     .padding(horizontal = 7.dp, vertical = 3.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                if (day != null) {
-                    // Orangener Nebel hinter dem Funken, der mitatmet.
-                    androidx.compose.foundation.Canvas(Modifier.size(34.dp)) {
-                        val c = center
-                        val r = size.minDimension / 2 * (0.75f + 0.25f * breathe)
-                        drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(
-                            listOf(Color(0xFFFF8A1F).copy(alpha = 0.55f * breathe), Color(0xFFC2410C).copy(alpha = 0.18f * breathe), Color.Transparent), c, r), r, c)
-                    }
-                }
                 BigThoughtMark(Modifier.size(24.dp), 0f, breathe, working = model.bigThinking)
             }
             Menu42(expanded = open, onDismissRequest = { open = false }) {

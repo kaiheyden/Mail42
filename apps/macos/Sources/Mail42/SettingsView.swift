@@ -19,6 +19,7 @@ struct SettingsView: View {
     @FocusState private var updateUrlFocused: Bool
     /// Pro-Einstellungen: aus zeigt nur das Wichtigste, ein zeigt alles (wie unter Windows).
     @State private var teamName = ""
+    @ObservedObject private var weather = WeatherModel.shared
     @FocusState private var teamNameFocused: Bool
     @State private var aiSetup: AiSetup?
     @State private var aiCloudKey = ""
@@ -128,6 +129,8 @@ struct SettingsView: View {
                         }
                         .labelsHidden().frame(width: 260)
                     }
+                    toggle("Wetter auf der Startseite", Binding(get: { weather.enabled },
+                                                                set: { WeatherModel.shared.setEnabled($0) }), p)
                     field("Trennstriche zwischen den Mails", p) {
                         Picker("", selection: Binding(get: { app.rowLines }, set: { app.setRowLines($0) })) {
                             Text("Fein").tag(0)

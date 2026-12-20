@@ -220,7 +220,7 @@ struct HomeView: View {
             }
             .scrollDisabled(scale > 0.6)
         }
-        .background(ZStack { p.page; HomeNebula() })
+        .background(ZStack { p.page; SmokeField() })
     }
 
     private func sheetHeight(rows: Int) -> CGFloat {
@@ -281,7 +281,10 @@ struct HomeView: View {
                 // Big Thought steht über dem Datum, bündig mit Datum und Kacheln (Kai, 06.12.2026).
                 BigThoughtButton(large: true, inset: -14)
                     .padding(.bottom, 10)
-                Text(model.screen?.dateLabel ?? "").font(Fonts.ui(13)).foregroundColor(p.textSecondary)
+                HStack(spacing: 14) {
+                    Text(model.screen?.dateLabel ?? "").font(Fonts.ui(13)).foregroundColor(p.textSecondary)
+                    WeatherLine(palette: p)
+                }
                 // Keine Begrüßung („Guten Morgen …“) mehr: bringt nur Unruhe (Kai, 04.12.2026).
                 Text(model.screen?.brief ?? "").font(Fonts.ui(15)).foregroundColor(p.textSecondary)
                 // Volltext-Index im Aufbau (Kai, 12.12.2026: gehört auf die Startseite, nicht über die Liste).
@@ -1087,44 +1090,3 @@ extension AppModel {
     }
 }
 
-
-/// Kai, 19.12.2026: blau-oranger Halo-Nebel, der langsam über die Startseite wabert. Läuft nur, solange die
-/// Startseite offen ist (unter den Mails wird sie nicht gezeichnet). Seriös-Modus: steht still und leise da.
-struct HomeNebula: View {
-    @EnvironmentObject var app: AppModel
-
-    private static let blobs: [(hex: String, x: Double, y: Double, ax: Double, ay: Double, sx: Double, sy: Double, r: Double, a: Double)] = [
-        ("#58B4FF", 0.22, 0.30, 0.16, 0.12, 0.071, 0.053, 0.55, 0.20),
-        ("#FF8A1F", 0.78, 0.22, 0.14, 0.14, 0.047, 0.067, 0.50, 0.17),
-        ("#3B7BFF", 0.70, 0.78, 0.18, 0.10, 0.059, 0.041, 0.60, 0.15),
-        ("#FFB25C", 0.30, 0.80, 0.12, 0.16, 0.083, 0.061, 0.45, 0.12),
-    ]
-
-    var body: some View {
-        let moving = app.playful && animationsEnabled
-        // 20 Bilder pro Sekunde reichen für die langsame Bewegung und schonen den Rechner.
-        // 12 Bilder pro Sekunde reichen für die langsame Drift (Messung 20.12.: Startseite sonst ~30 % CPU).
-        TimelineView(.animation(minimumInterval: 1.0 / 12, paused: !moving)) { time in
-            Canvas { ctx, size in
-                let t = moving ? time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 100_000) : 0
-                let w = Double(size.width), h = Double(size.height)
-                let span = max(w, h)
-                let strength = moving ? 1.0 : 0.6
-                for (i, b) in Self.blobs.enumerated() {
-                    let ph = Double(i) * 1.7
-                    let cx = w * (b.x + b.ax * Foundation.sin(t * b.sx * 2 * Double.pi / 4 + ph))
-                    let cy = h * (b.y + b.ay * Foundation.cos(t * b.sy * 2 * Double.pi / 4 + ph))
-                    let breathe = 0.85 + 0.15 * Foundation.sin(t * 0.21 + ph)
-                    let r = span * b.r * breathe
-                    let c = CGPoint(x: cx, y: cy)
-                    let col = Color(hex: b.hex)
-                    ctx.fill(Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)),
-                             with: .radialGradient(Gradient(colors: [col.opacity(b.a * strength), col.opacity(b.a * strength * 0.35), .clear]),
-                                                   center: c, startRadius: 0, endRadius: CGFloat(r)))
-                }
-            }
-        }
-        .drawingGroup()
-        .allowsHitTesting(false)
-    }
-}

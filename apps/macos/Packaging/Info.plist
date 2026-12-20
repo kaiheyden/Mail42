@@ -30,6 +30,10 @@
     <string>NSApplication</string>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
     <true/>
+    <key>NSLocationUsageDescription</key>
+    <string>Mail42 zeigt auf der Startseite das Wetter für deinen ungefähren Ort.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Mail42 zeigt auf der Startseite das Wetter für deinen ungefähren Ort.</string>
     <key>NSHumanReadableCopyright</key>
     <string>Mail42</string>
 </dict>

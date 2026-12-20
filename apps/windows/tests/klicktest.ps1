@@ -520,6 +520,19 @@ try {
             Save-Shot "lesebereich-unten.png"
             # Der Text der Mail muss unten auch zu sehen sein (die Webansicht zeichnet sonst manchmal nichts).
             $darkest = Need (Wait-For { $d = Mail-Text-Darkness; if ($d -le 450) { $d } } 6) "Unten ist der Text der Mail nicht zu sehen (dunkelster Punkt $(Mail-Text-Darkness))"
+            # Kai 20.12.2026: Mausrad über dem Mailkopf scrollt die Mail darunter (der Kopf selbst steht fest).
+            $sender = Need (Find-One (ById "ReaderSender") $script:Main) "Im Lesebereich fehlt der Absender"
+            $sb = $sender.Current.BoundingRectangle
+            [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null
+            [M42Input]::SetCursorPos([int]($sb.X + 10), [int]($sb.Y + $sb.Height / 2)) | Out-Null
+            Start-Sleep -Milliseconds 250
+            for ($i = 0; $i -lt 3; $i++) { [M42Input]::mouse_event(0x0800, 0, 0, [uint32]([uint32]::MaxValue - 119), [UIntPtr]::Zero); Start-Sleep -Milliseconds 120 }
+            $note = Need (Wait-For { $h = (Find-One (ById "ReaderSender") $script:Main).Current.HelpText; if ($h -like "gescrollt*") { $h } } 5) "Das Mausrad über dem Mailkopf kommt nicht bei der Mail an"
+            if ($note -match "gescrollt (\d+) von (\d+)") {
+                if ([int]$Matches[2] -gt 0 -and [int]$Matches[1] -eq 0) { throw "Mausrad über dem Mailkopf: die Mail bewegt sich nicht ($note)" }
+                if ([int]$Matches[2] -eq 0) { Write-Host "        Hinweis: Die Mail passt ganz in den Lesebereich, nichts zu scrollen ($note)" }
+            }
+            Save-Shot "mausrad-ueber-kopf.png"
         }
         finally {
             $toggle = Find-One (ById "PaneToggle") $script:Main

@@ -30,7 +30,48 @@ public sealed partial class ReaderView : UserControl
         SenderBlock.AddHandler(TappedEvent, new Microsoft.UI.Xaml.Input.TappedEventHandler(SenderBlock_Tapped), true);
         ReplyButtons.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => UpdateToolbarLabels());
         PrintButton.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => UpdateToolbarLabels());
+        // Kai 20.12.2026: Mausrad und Touchpad über dem Mailkopf (Betreff, Absender, Anhänge, Hinweise) scrollen die Mail.
+        Body.AddHandler(PointerWheelChangedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler(Body_Wheel), true);
     }
+
+    /// <summary>
+    /// Der Kopf über der Mail steht fest; nur die Mail darunter scrollt. Dreht man das Rad über dem Kopf, gibt es
+    /// nichts zu scrollen, und gerade mit dem Lesebereich unten ist der Kopf oft der größte Teil. Darum geht das Rad
+    /// dort an die Mail weiter: an die aufbereitete Fassung oder an die Webansicht.
+    /// </summary>
+    private async void Body_Wheel(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        if (e.Handled) return;
+        var point = e.GetCurrentPoint(Body).Properties;
+        if (point.IsHorizontalMouseWheel) return;
+        var delta = point.MouseWheelDelta;
+        if (delta == 0) return;
+        e.Handled = true;
+        try
+        {
+            if (TidyView.Visibility == Visibility.Visible)
+            {
+                TidyView.ChangeView(null, Math.Max(0, TidyView.VerticalOffset - delta), null, true);
+                WheelNote(TidyView.VerticalOffset - delta, TidyView.ScrollableHeight);
+            }
+            else if (_webReady && Web.Visibility == Visibility.Visible)
+            {
+                var result = await Web.CoreWebView2.ExecuteScriptAsync(
+                    "(function(){var e=document.scrollingElement||document.documentElement;e.scrollTop+=" + (-delta) +
+                    ";return Math.round(e.scrollTop)+'/'+Math.max(0,e.scrollHeight-e.clientHeight);})()");
+                var parts = result.Trim('"').Split('/');
+                if (parts.Length == 2 && double.TryParse(parts[0], out var top) && double.TryParse(parts[1], out var max)) WheelNote(top, max);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Mausrad über dem Mailkopf: " + ex.Message);
+        }
+    }
+
+    /// <summary>Für den Klicktest: wie weit die Mail nach dem Rad über dem Kopf steht („gescrollt 120 von 900“).</summary>
+    private void WheelNote(double top, double max) =>
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(Sender, $"gescrollt {Math.Max(0, Math.Round(top))} von {Math.Round(max)}");
 
     private void Toolbar_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateToolbarLabels();
 

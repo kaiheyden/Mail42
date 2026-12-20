@@ -330,28 +330,26 @@ fun IntroScreen(onStart: () -> Unit, onGame: () -> Unit, onPanik: () -> Unit = {
         var picked by remember { mutableStateOf(false) }
         val pickGone by androidx.compose.animation.core.animateFloatAsState(if (picked) 0f else 1f, tween(450), label = "wahl")
         val modeAppear = phase(t, 6.0f, 0.7f, false) * pickGone
+        // Kai 20.12.2026: dezente, runde, halbtransparente Knöpfe, die schemenhaft schweben: nur „Normal“ und „Performance“.
         if (modeAppear > 0.01f) Row(
-            Modifier.fillMaxWidth().offset(y = (buttonY + 58).dp).alpha(modeAppear).padding(horizontal = 20.dp),
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+            Modifier.fillMaxWidth().offset(y = (buttonY + 62).dp).alpha(modeAppear),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
         ) {
             @Composable
-            fun Mode(title: String, line: String, on: Boolean, modifier: Modifier, click: () -> Unit) {
-                androidx.compose.foundation.layout.Column(
-                    modifier.clip(RoundedCornerShape(14.dp))
-                        .background(Color.White.copy(alpha = if (on) 0.07f else 0.025f))
-                        .border(0.8.dp, if (on) accent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
-                        .clickable(enabled = !picked && !closing) { click() }
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+            fun Mode(title: String, on: Boolean, click: () -> Unit) {
+                Box(
+                    Modifier.size(78.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(Color.White.copy(alpha = if (on) 0.09f else 0.04f))
+                        .border(0.7.dp, Color.White.copy(alpha = if (on) 0.28f else 0.12f), androidx.compose.foundation.shape.CircleShape)
+                        .clickable(enabled = !picked && !closing) { click() },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(title.uppercase(), color = Color.White.copy(alpha = if (on) 0.95f else 0.7f), fontFamily = Fonts.grotesk,
-                        fontSize = 11.sp, letterSpacing = 1.6.sp, maxLines = 1)
-                    Text(line, color = dim, fontFamily = Fonts.ui, fontSize = 11.sp, lineHeight = 14.sp, textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 3.dp))
+                    Text(title, color = Color.White.copy(alpha = if (on) 0.85f else 0.55f), fontFamily = Fonts.ui,
+                        fontSize = 11.5.sp, maxLines = 1)
                 }
             }
-            Mode("Panikmodus", "Für Anhalter", playful, Modifier.weight(1f)) { picked = true; onPanik() }
-            Mode("Performance-Modus", "Schlicht und schnell", !playful, Modifier.weight(1f)) {
+            Mode("Normal", playful) { picked = true; onPanik() }
+            Mode("Performance", !playful) {
                 if (!ready) return@Mode
                 picked = true; closing = true; onPerformance()
             }

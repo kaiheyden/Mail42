@@ -337,6 +337,11 @@ impl Store {
         conn.execute_batch(SCHEMA)?;
         Self::migrate(&conn)?;
         conn.execute_batch(TEMPO_INDEXES)?;
+        // Mac 20.12.2026: Bei Kai war die WAL-Datei 758 MB groß. Sie schrumpft von selbst nie, auch wenn
+        // ihr Inhalt längst in der Datenbank steht. Beim Start (noch kein Leser offen) einmal ganz
+        // zurückschreiben und leeren; danach hält journal_size_limit sie bei höchstens 64 MB.
+        conn.execute_batch("PRAGMA journal_size_limit=67108864;")?;
+        let _ = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
         Ok(Store { conn })
     }
 

@@ -613,7 +613,7 @@ struct OrangeHalo: View {
 
     var body: some View {
         let moving = app.playful && animationsEnabled
-        TimelineView(.animation(paused: !moving)) { time in
+        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !moving)) { time in
             Canvas { ctx, size in
                 let a = moving ? Self.level(time.date.timeIntervalSinceReferenceDate + phase * 9) : 0.35
                 if a <= 0.01 { return }
@@ -1103,7 +1103,8 @@ struct HomeNebula: View {
     var body: some View {
         let moving = app.playful && animationsEnabled
         // 20 Bilder pro Sekunde reichen für die langsame Bewegung und schonen den Rechner.
-        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !moving)) { time in
+        // 12 Bilder pro Sekunde reichen für die langsame Drift (Messung 20.12.: Startseite sonst ~30 % CPU).
+        TimelineView(.animation(minimumInterval: 1.0 / 12, paused: !moving)) { time in
             Canvas { ctx, size in
                 let t = moving ? time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 100_000) : 0
                 let w = Double(size.width), h = Double(size.height)
@@ -1123,6 +1124,7 @@ struct HomeNebula: View {
                 }
             }
         }
+        .drawingGroup()
         .allowsHitTesting(false)
     }
 }

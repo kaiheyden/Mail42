@@ -216,7 +216,7 @@ struct BlackHoleMist: View {
     @ObservedObject private var app = AppModel.shared
 
     var body: some View {
-        TimelineView(.animation(paused: !moving || !animationsEnabled)) { time in
+        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !moving || !animationsEnabled)) { time in
             Canvas { ctx, size in
                 let t: Double = moving ? time.date.timeIntervalSinceReferenceDate : 0
                 BlackHoleMist.draw(ctx, size: size, t: t, moving: moving, dark: app.isDark)
@@ -646,7 +646,7 @@ struct OrangeOrb: View {
     let moving: Bool
 
     var body: some View {
-        TimelineView(.animation(paused: !moving || !animationsEnabled)) { time in
+        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !moving || !animationsEnabled)) { time in
             Canvas { ctx, size in
                 let t: Double = moving ? time.date.timeIntervalSinceReferenceDate : 0
                 let breathe: Double = 0.98 + 0.04 * Foundation.sin(t * 2 * Double.pi / 3.2)

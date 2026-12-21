@@ -824,10 +824,11 @@ try {
         $field = Need (Find-One (Both (ById "Subject") (ByType $Type::Edit)) $window) "Im Schreibfenster fehlt der Betreff"
         $value = $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
         if ($value -notlike "WG: * (+1)") { throw "Betreff beim Weiterleiten von zwei Mails ist '$value', erwartet 'WG: … (+1)'" }
-        $emls = @(Find-All (ByType $Type::Text) $window | Where-Object { (Name-Of $_) -like "*.eml" })
-        if ($emls.Count -lt 2) { throw "Beim Weiterleiten von zwei Mails hängen $($emls.Count) .eml-Dateien an statt zwei" }
-        Start-Sleep -Milliseconds 400
+        Start-Sleep -Milliseconds 600
         Save-Shot "markieren-weiterleiten.png"
+        function Eml-Names { return @(Find-All (ByType $Type::Text) $window | ForEach-Object { Name-Of $_ } | Where-Object { $_ -like "*.eml*" }) }
+        $emls = Wait-For { $n = Eml-Names; if ($n.Count -ge 2) { , $n } } 6
+        if (-not $emls) { throw "Beim Weiterleiten von zwei Mails hängen nicht zwei .eml-Dateien an (gefunden: $((Eml-Names) -join ' | '))" }
         Close-Compose
         Need (Wait-For { if (Compose-Gone) { $true } } 6) "Das Schreibfenster mit den weitergeleiteten Mails lässt sich nicht schließen" | Out-Null
         [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null

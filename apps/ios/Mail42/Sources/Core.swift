@@ -1,4 +1,4 @@
-// Kern-Stand: Android-Zweig bis 710e86f (Tempo Runde 3: list_counts, mmap; Office-Ansicht) + Mac 0fa83b5, df0ecad.
+// Kern-Stand: Android-Zweig bis a95d233 (forward_many, WAL-Grenze, Tempo Runde 3, Office-Ansicht) + Mac 0fa83b5, df0ecad.
 import Foundation
 import UIKit
 

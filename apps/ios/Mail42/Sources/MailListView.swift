@@ -197,6 +197,8 @@ struct MailListView: View {
                 suck(into: 3, ids: ids, then: { model.delete(ids) }, plain: { model.deleteWithDust(ids) })
             }
             Menu {
+                // Kai 21.12.2026 (wie Android a95d233): alle markierten Mails als Anhang in eine neue Mail.
+                Button { model.forwardMany(ids) } label: { Label("Weiterleiten", systemImage: "arrowshape.turn.up.right") }
                 Button { model.setPinned(ids, !allPinned) } label: {
                     Label(allPinned ? "Lösen" : "Anheften", systemImage: "pin")
                 }

@@ -1510,6 +1510,18 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Mehrere markierte Mails weiterleiten: jede hängt als .eml an einer neuen Mail („WG: … (+N)“).
+    func forwardMany(_ ids: [Int64]) {
+        if ids.isEmpty { return }
+        Task {
+            do {
+                let d = try await AppCore.run { try $0.forwardMany(messageIds: ids) }
+                endSelection()
+                go(.compose(DraftBox(d)))
+            } catch { show(error.text) }
+        }
+    }
+
     func forward(_ id: Int64) {
         Task {
             do { go(.compose(DraftBox(try await AppCore.run { try $0.forwardDraft(messageId: id) }))) }

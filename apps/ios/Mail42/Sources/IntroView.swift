@@ -131,37 +131,33 @@ struct IntroView: View {
     }
 
     /// Zwei gleiche Kästen: Panikmodus und Performance-Modus (wie Android e665b91).
+    /// Kai 20.12.2026 (wie Android be03505): zwei dezente, runde, halbtransparente Knöpfe „Normal“ und „Performance“.
     private func modeChoice(accent: Color) -> some View {
-        HStack(spacing: 10) {
-            modeBox("PANIKMODUS", "Für Anhalter", on: mode, accent: accent) {
+        HStack(spacing: 28) {
+            modeBox("Normal", on: mode) {
                 mode = true
                 AppModel.shared.setPlayfulQuiet(true)
                 withAnimation(.easeOut(duration: 0.45)) { choiceGone = true }
             }
-            modeBox("PERFORMANCE-MODUS", "Schlicht und schnell", on: !mode, accent: accent) {
+            modeBox("Performance", on: !mode) {
                 mode = false
                 AppModel.shared.setPlayfulQuiet(false)
                 if animationsEnabled { AppModel.shared.introDust = Self.snapshot() }
                 close(toMail: true)
             }
         }
-        .padding(.horizontal, 18)
+        .frame(maxWidth: .infinity)
         .padding(.bottom, 26)
     }
 
-    private func modeBox(_ title: String, _ line: String, on: Bool, accent: Color, action: @escaping () -> Void) -> some View {
+    private func modeBox(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(title).font(Fonts.ui(11, .semibold, exact: true)).tracking(1.6)
-                    .foregroundColor(.white.opacity(on ? 0.95 : 0.8)).lineLimit(1).minimumScaleFactor(0.8)
-                Text(line).font(Fonts.ui(11, exact: true)).foregroundColor(Color(hex: "#8E9BC4"))
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, minHeight: 58, alignment: .topLeading)
-            .padding(.horizontal, 12).padding(.vertical, 11)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(on ? 0.07 : 0.025)))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? accent.opacity(0.55) : Color.white.opacity(0.10), lineWidth: 0.8))
-            .contentShape(RoundedRectangle(cornerRadius: 14))
+            Text(title).font(Fonts.ui(11.5, exact: true)).foregroundColor(.white.opacity(on ? 0.85 : 0.55))
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .frame(width: 78, height: 78)
+                .background(Circle().fill(Color.white.opacity(on ? 0.09 : 0.04)))
+                .overlay(Circle().stroke(Color.white.opacity(on ? 0.28 : 0.12), lineWidth: 0.7))
+                .contentShape(Circle())
         }
         .buttonStyle(FullTap())
     }

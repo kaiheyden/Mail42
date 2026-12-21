@@ -820,6 +820,9 @@ public sealed partial class MailView : UserControl
                     await AddMoveTargetsAsync(targets.Items, items, () => LettersIntoAsync(items, BulkMoveIcon));
                     if (targets.Items.Count > 0) targets.ShowAt(BulkMove);
                     break;
+                case "forward":
+                    await RunActionAsync("forward", null, items);
+                    break;
                 case "read":
                 case "unread":
                     var read = action == "read";
@@ -1723,8 +1726,11 @@ public sealed partial class MailView : UserControl
                 case "reply":
                 case "reply-all":
                 case "forward":
-                    // Schreiben geht immer von genau einer Mail aus.
-                    if (items.Count == 1 && App.Window != null) await App.Window.ComposeAsync(action, ids[0]);
+                    // Antworten geht von genau einer Mail aus. Weiterleiten auch von mehreren (Kai 21.12.2026):
+                    // dann hängt jede Mail als .eml an einer neuen Mail.
+                    if (App.Window == null) break;
+                    if (items.Count == 1) await App.Window.ComposeAsync(action, ids[0]);
+                    else if (action == "forward") await App.Window.ComposeAsync(action, ids[0], ids);
                     break;
                 case "delete":
                     var dust = await RowDustAsync(items);
@@ -2070,6 +2076,11 @@ public sealed partial class MailView : UserControl
                 Add("Antworten", "\uE97A", "reply");
                 Add("Allen antworten", "\uEE0A", "reply-all");
                 Add("Weiterleiten", "\uE89C", "forward");
+                menu.Items.Add(new MenuFlyoutSeparator());
+            }
+            else
+            {
+                Add($"{items.Count} Mails weiterleiten", "\uE89C", "forward");
                 menu.Items.Add(new MenuFlyoutSeparator());
             }
             Add(items.Any(i => i.Unread) ? "Als gelesen markieren" : "Als ungelesen markieren", items.Any(i => i.Unread) ? "\uE8C3" : "\uE715", "toggle-read");

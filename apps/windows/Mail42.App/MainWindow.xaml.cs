@@ -2557,7 +2557,7 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>Fenster zum Schreiben öffnen: new, reply, reply-all oder forward (die letzten drei zu einer Mail).</summary>
-    public async Task ComposeAsync(string kind, long messageId = 0)
+    public async Task ComposeAsync(string kind, long messageId = 0, List<long>? many = null)
     {
         try
         {
@@ -2571,6 +2571,7 @@ public sealed partial class MainWindow : Window
             {
                 "reply" => e.ReplyDraft(messageId, false),
                 "reply-all" => e.ReplyDraft(messageId, true),
+                "forward" when many is { Count: > 1 } => e.ForwardMany(many),
                 "forward" => e.ForwardDraft(messageId),
                 "draft" => e.EditDraft(messageId),
                 _ => e.NewDraft(0),

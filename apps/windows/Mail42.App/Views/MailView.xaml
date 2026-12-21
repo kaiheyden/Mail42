@@ -527,6 +527,9 @@
                         </StackPanel>
                         <Button.Flyout>
                             <MenuFlyout Placement="TopEdgeAlignedRight">
+                                <MenuFlyoutItem AutomationProperties.AutomationId="BulkForward" Click="Bulk_Click" Tag="forward" Text="Weiterleiten">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE89C;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
                                 <MenuFlyoutItem AutomationProperties.AutomationId="BulkPin" Click="Bulk_Click" Tag="toggle-pin" Text="Anheften">
                                     <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE718;" /></MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>

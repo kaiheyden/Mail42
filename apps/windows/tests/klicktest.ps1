@@ -818,8 +818,21 @@ try {
         Need (Wait-For { Find-One (ById "BulkPin") } 6) "Unter 'Mehr' fehlt 'Anheften'" | Out-Null
         Need (Find-One (ById "BulkUnread")) "Unter 'Mehr' fehlt 'Ungelesen'" | Out-Null
         Save-Shot "markieren-mehr.png"
-        [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
+        # Kai 21.12.2026: mehrere markierte Mails auf einmal weiterleiten, jede hängt als .eml an einer neuen Mail.
+        Click (Need (Find-One (ById "BulkForward")) "Unter 'Mehr' fehlt 'Weiterleiten'")
+        $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 } 10) "'Weiterleiten' für zwei Mails öffnet kein Schreibfenster"
+        $field = Need (Find-One (Both (ById "Subject") (ByType $Type::Edit)) $window) "Im Schreibfenster fehlt der Betreff"
+        $value = $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+        if ($value -notlike "WG: * (+1)") { throw "Betreff beim Weiterleiten von zwei Mails ist '$value', erwartet 'WG: … (+1)'" }
+        $emls = @(Find-All (ByType $Type::Text) $window | Where-Object { (Name-Of $_) -like "*.eml" })
+        if ($emls.Count -lt 2) { throw "Beim Weiterleiten von zwei Mails hängen $($emls.Count) .eml-Dateien an statt zwei" }
+        Start-Sleep -Milliseconds 400
+        Save-Shot "markieren-weiterleiten.png"
+        Close-Compose
+        Need (Wait-For { if (Compose-Gone) { $true } } 6) "Das Schreibfenster mit den weitergeleiteten Mails lässt sich nicht schließen" | Out-Null
+        [M42Input]::SetForegroundWindow([IntPtr]$script:Main.Current.NativeWindowHandle) | Out-Null
         Start-Sleep -Milliseconds 300
+        if ((Marked) -ne 2) { throw "Nach dem Weiterleiten sind $(Marked) Mails markiert statt zwei" }
         # Noch ein Klick auf denselben Kreis nimmt die Mail wieder heraus. Oben ist es jetzt ruhiger, die Liste rückt hoch: Kreis neu suchen.
         $circle = Need (Find-One (Both (ByType $Type::Button) (ByName "Mail markieren")) (Get-Rows)[2]) "An der Mail fehlt der Kreis zum Markieren"
         $box = $circle.Current.BoundingRectangle

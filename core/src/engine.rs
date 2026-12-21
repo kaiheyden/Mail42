@@ -3057,6 +3057,61 @@ impl MailEngine {
         self.derived(message_id, DraftKind::Forward)
     }
 
+    /// Mehrere Mails auf einmal weiterleiten (Kai 21.12.2026): eine neue Mail, an der jede markierte Mail
+    /// als .eml-Datei hängt (wie Outlook und Thunderbird). Betreff „WG: <erster Betreff> (+N)“.
+    /// Die Dateien liegen im Datenordner unter „weiterleiten“ und werden beim nächsten Aufruf ersetzt.
+    pub fn forward_many(&self, message_ids: Vec<i64>) -> Result<Draft> {
+        if message_ids.is_empty() {
+            return Err(Mail42Error::InvalidInput("Keine Mail markiert.".into()));
+        }
+        if message_ids.len() == 1 {
+            return self.forward_draft(message_ids[0]);
+        }
+        let dir = self.data_dir.join("weiterleiten");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).map_err(|e| Mail42Error::Storage(format!("{}: {e}", dir.display())))?;
+        let mut first: Option<crate::store::MsgRow> = None;
+        let mut attachments = Vec::new();
+        for (n, id) in message_ids.iter().enumerate() {
+            let (row, _account, raw) = self.loaded(*id)?;
+            let clean: String = row
+                .subject
+                .chars()
+                .map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { ' ' })
+                .collect::<String>()
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            let base: String = if clean.is_empty() { "Mail".into() } else { clean.chars().take(60).collect() };
+            let name = format!("{base}.eml");
+            // Eigener Unterordner je Mail, damit gleiche Betreffe sich nicht überschreiben.
+            let sub = dir.join(n.to_string());
+            std::fs::create_dir_all(&sub).map_err(|e| Mail42Error::Storage(format!("{}: {e}", sub.display())))?;
+            let path = sub.join(&name);
+            std::fs::write(&path, &raw).map_err(|e| Mail42Error::Storage(format!("{}: {e}", path.display())))?;
+            attachments.push(DraftAttachment {
+                name,
+                path: path.to_string_lossy().into_owned(),
+                original_index: -1,
+                size_label: crate::format::size(raw.len() as u64),
+            });
+            if first.is_none() {
+                first = Some(row);
+            }
+        }
+        let first = first.expect("mindestens eine Mail");
+        let mut d = self.new_draft(first.account_id)?;
+        let rest = message_ids.len() - 1;
+        let subject = first.subject.trim();
+        d.subject = if subject.is_empty() {
+            format!("WG: {} Mails", message_ids.len())
+        } else {
+            format!("WG: {subject} (+{rest})")
+        };
+        d.attachments = attachments;
+        Ok(d)
+    }
+
     /// Adressen, die zur Eingabe passen (aus dem bisherigen Mailverkehr).
     pub fn suggest_contacts(&self, query: String) -> Vec<String> {
         let s = self.store();
@@ -7059,6 +7114,24 @@ pub(crate) mod tests {
         let (row, _, _) = e.loaded(id).expect("die Lese-Leitung kennt die neue Mail nicht");
         assert_eq!(row.subject, "Frisch");
         assert!(e.messages("all-inboxes".into(), None).unwrap().iter().any(|m| m.id == id));
+    }
+
+    #[test]
+    fn forward_many_attaches_each_mail_as_eml() {
+        let (e, _d) = engine();
+        e.add_demo_account().unwrap();
+        let rows = e.messages("all-inboxes".into(), None).unwrap();
+        let ids: Vec<i64> = rows.iter().take(3).map(|r| r.id).collect();
+        let d = e.forward_many(ids.clone()).unwrap();
+        assert_eq!(d.attachments.len(), 3);
+        assert!(d.subject.starts_with("WG: ") && d.subject.ends_with("(+2)"), "{}", d.subject);
+        for a in &d.attachments {
+            assert!(a.name.ends_with(".eml"));
+            assert!(std::fs::metadata(&a.path).unwrap().len() > 0);
+        }
+        let mut send = d.clone();
+        send.to = "x@example.com".into();
+        e.send(send).unwrap();
     }
 
     /// Kai 14.12.2026: Bekommt die weitergeleitete Mail vor dem Senden eine neue Nummer (Abgleich),

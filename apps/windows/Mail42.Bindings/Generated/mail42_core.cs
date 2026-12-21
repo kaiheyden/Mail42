@@ -1257,6 +1257,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1690,6 +1692,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_forward_draft(IntPtr @ptr,long @messageId,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_forward_many(IntPtr @ptr,RustBuffer @messageIds,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2953,6 +2959,10 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_forward_many(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_game(
     );
 
@@ -4208,6 +4218,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_forward_draft();
             if (checksum != 5666) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_forward_draft` checksum `5666`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_forward_many();
+            if (checksum != 6668) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_forward_many` checksum `6668`, library returned `{checksum}`");
             }
         }
         {
@@ -5902,6 +5918,13 @@ public interface IMailEngine {
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     Draft ForwardDraft(long @messageId);
+    /// <summary>
+    /// Mehrere Mails auf einmal weiterleiten (Kai 21.12.2026): eine neue Mail, an der jede markierte Mail
+    /// als .eml-Datei hängt (wie Outlook und Thunderbird). Betreff „WG: <erster Betreff> (+N)“.
+    /// Die Dateien liegen im Datenordner unter „weiterleiten“ und werden beim nächsten Aufruf ersetzt.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    Draft ForwardMany(List<long> @messageIds);
     /// <summary>
     /// Texte, Figuren und Töne des versteckten Mini-Spiels hinter der 42.
     /// </summary>
@@ -7989,6 +8012,20 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeDraft.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_forward_draft(thisPtr, FfiConverterInt64.INSTANCE.Lower(@messageId), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Mehrere Mails auf einmal weiterleiten (Kai 21.12.2026): eine neue Mail, an der jede markierte Mail
+    /// als .eml-Datei hängt (wie Outlook und Thunderbird). Betreff „WG: <erster Betreff> (+N)“.
+    /// Die Dateien liegen im Datenordner unter „weiterleiten“ und werden beim nächsten Aufruf ersetzt.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public Draft ForwardMany(List<long> @messageIds) {
+        return CallWithPointer(thisPtr => FfiConverterTypeDraft.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_forward_many(thisPtr, FfiConverterSequenceInt64.INSTANCE.Lower(@messageIds), ref _status)
 )));
     }
     

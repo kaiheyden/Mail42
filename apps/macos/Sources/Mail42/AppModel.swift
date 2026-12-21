@@ -1563,6 +1563,19 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Mehrere Mails weiterleiten (Kai 21.12.2026): eine neue Mail, jede markierte Mail hängt als .eml daran.
+    func forwardMany(_ ids: [Int64]) async {
+        guard !ids.isEmpty else { return }
+        do {
+            let accounts = try await AppCore.run { try $0.accounts() }
+            let draft = try await AppCore.run { try $0.forwardMany(messageIds: ids) }
+            ComposeWindow.open(draft: draft, accounts: accounts)
+        } catch {
+            Log.write("Weiterleiten: \(error.text)")
+            showMessage(error.text)
+        }
+    }
+
     /// Zusammenfassung oder Antwortvorschlag der KI zur offenen Mail.
     func askAi(reply: Bool) {
         let id = page == .mail ? mail.reader.currentId : 0

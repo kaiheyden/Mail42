@@ -1156,6 +1156,10 @@ struct MailRowView: View, Equatable {
                 }
             }
             Divider()
+        } else {
+            // Kai 21.12.2026: mehrere Mails auf einmal weiterleiten, jede hängt als .eml an einer neuen Mail.
+            Button("\(rows.count) Mails weiterleiten") { Task { await AppModel.shared.forwardMany(rows.map(\.id)) } }
+            Divider()
         }
         Button(anyUnread ? "Als gelesen markieren" : "Als ungelesen markieren") { Task { await model.run("toggle-read", only: rows) } }
         Button(anyUnflagged ? "Markieren" : "Markierung entfernen") { Task { await model.run("toggle-flag", only: rows) } }
@@ -1377,6 +1381,7 @@ private struct BulkBar: View {
             item(anyUnread ? "envelope.open" : "envelope", anyUnread ? "Gelesen" : "Ungelesen", p) { model.bulk("toggle-read") }
             item("trash", "Löschen", p, tint: p.danger, open: model.sucking == "delete") { model.bulk("delete") }
             Menu {
+                Button("Weiterleiten") { Task { await AppModel.shared.forwardMany(model.selectedRows.map(\.id)) } }
                 Button(anyUnpinned ? "Anheften" : "Lösen") { model.bulk("toggle-pin") }
                 Button(anyUnread ? "Als ungelesen lassen" : "Als gelesen markieren") { model.bulk("toggle-read") }
                 Button("Markieren / Markierung weg") { model.bulk("toggle-flag") }

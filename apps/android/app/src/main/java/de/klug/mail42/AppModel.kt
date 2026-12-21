@@ -2336,6 +2336,15 @@ class AppModel : ViewModel() {
         }
     }
 
+    /** Kai 21.12.2026: mehrere markierte Mails als Anhänge (.eml) in einer neuen Mail weiterleiten. */
+    fun forwardMany(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            Core.call { it.forwardMany(ids) }.onSuccess { endSelection(); go(Screen.Compose(it)) }
+                .onFailure { toast(it.message ?: "Weiterleiten ging nicht") }
+        }
+    }
+
     fun editDraft(id: Long) {
         viewModelScope.launch {
             Core.call { it.editDraft(id) }.onSuccess { d ->

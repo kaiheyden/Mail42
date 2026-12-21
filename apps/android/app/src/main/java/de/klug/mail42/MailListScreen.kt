@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DriveFileMove
+import androidx.compose.material.icons.automirrored.outlined.Forward
 import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Archive
@@ -969,6 +970,7 @@ private fun BulkBar(model: AppModel, onMove: () -> Unit, onTeam: () -> Unit) {
                 T("Mehr", size = 11.5f, color = label, modifier = Modifier.padding(top = 3.dp))
             }
             Menu42(expanded = more, onDismissRequest = { more = false }) {
+                MenuItem("Weiterleiten", Icons.AutoMirrored.Outlined.Forward) { more = false; model.forwardMany(ids) }
                 val allPinned = rows.isNotEmpty() && rows.all { it.pinned }
                 MenuItem(if (allPinned) "Lösen" else "Anheften", Icons.Outlined.PushPin) { more = false; model.setPinned(ids, !allPinned) }
                 MenuItem(if (anyUnread) "Gelesen" else "Ungelesen", if (anyUnread) Icons.Outlined.MarkEmailRead else Icons.Outlined.MarkEmailUnread) { more = false; model.setRead(ids, anyUnread) }

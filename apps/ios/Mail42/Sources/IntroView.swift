@@ -131,9 +131,10 @@ struct IntroView: View {
     }
 
     /// Zwei gleiche Kästen: Panikmodus und Performance-Modus (wie Android e665b91).
-    /// Kai 20.12.2026 (wie Android be03505): zwei dezente, runde, halbtransparente Knöpfe „Normal“ und „Performance“.
+    /// Kai 23.12.2026 (wie Android 944d571): keine Kreise mehr, nur die Worte „Normal“ und „Performance“,
+    /// die sanft atmen (bei „Animationen aus“ stehend auf halber Stärke).
     private func modeChoice(accent: Color) -> some View {
-        HStack(spacing: 28) {
+        HStack(spacing: 36) {
             modeBox("Normal", on: mode) {
                 mode = true
                 AppModel.shared.setPlayfulQuiet(true)
@@ -151,15 +152,8 @@ struct IntroView: View {
     }
 
     private func modeBox(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(Fonts.ui(11.5, exact: true)).foregroundColor(.white.opacity(on ? 0.85 : 0.55))
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .frame(width: 78, height: 78)
-                .background(Circle().fill(Color.white.opacity(on ? 0.09 : 0.04)))
-                .overlay(Circle().stroke(Color.white.opacity(on ? 0.28 : 0.12), lineWidth: 0.7))
-                .contentShape(Circle())
-        }
-        .buttonStyle(FullTap())
+        Button(action: action) { ModeWord(title: title, on: on) }
+            .buttonStyle(FullTap())
     }
 
     /// Bild des ganzen Fensters für den Staub über der Startseite.
@@ -656,5 +650,25 @@ struct FineDustOverlay: View {
             try? await Task.sleep(nanoseconds: 1_150_000_000)
             done()
         }
+    }
+}
+
+/// Ein Wort der Moduswahl im Startbild: weiß, aktiv 62 % / sonst 38 % Deckkraft, atmet um +30 % (2,6 s hin und zurück).
+private struct ModeWord: View {
+    let title: String
+    let on: Bool
+    @State private var up = false
+
+    var body: some View {
+        let base: Double = on ? 0.62 : 0.38
+        let moving = animationsEnabled
+        let extra: Double = moving ? (up ? 0.30 : 0) : 0.15
+        Text(title).font(Fonts.ui(13, exact: true)).tracking(1.2).foregroundColor(.white)
+            .opacity(min(1, base + extra))
+            .lineLimit(1)
+            .padding(.horizontal, 14).padding(.vertical, 16)
+            .contentShape(Rectangle())
+            .animation(moving ? .easeInOut(duration: 2.6).repeatForever(autoreverses: true) : nil, value: up)
+            .onAppear { if moving { up = true } }
     }
 }

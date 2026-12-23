@@ -130,38 +130,32 @@ struct IntroView: View {
                 .opacity(phase(t, 2.75, 0.88, ease: false) * (choiceGone ? 1 : 1 - choice))
                 .frame(width: 1440)
                 .position(x: 720, y: 814)
-            HStack(spacing: 16) {
-                modeBox("PANIKMODUS", "Für Anhalter", on: app.playful, accent: accent) {
+            // Kai, 23.12.2026 (wie Android 944d571): keine Kästen mehr, nur die Worte, die leicht atmen.
+            let glow = animationsEnabled ? 0.5 - 0.5 * cos(t * .pi / 2.6) : 0.5
+            HStack(spacing: 36) {
+                modeWord("Normal", on: app.playful, glow: glow) {
                     if !app.playful { start = Date().addingTimeInterval(-10) }
                     app.setPlayful(true)
                     withAnimation(.easeOut(duration: 0.45)) { choiceGone = true }
                 }
-                modeBox("PERFORMANCE-MODUS", "Schlicht und schnell", on: !app.playful, accent: accent) {
+                modeWord("Performance", on: !app.playful, glow: glow) {
                     guard !closing, t * 1000 >= Double(spec.durationMs) else { return }
                     closing = true
                     app.startPerformance()
                 }
             }
-            .frame(width: 560)
             .opacity(choice)
             .allowsHitTesting(choice > 0.5)
             .position(x: 720, y: 838)
         }
     }
 
-    private func modeBox(_ title: String, _ line: String, on: Bool, accent: Color, action: @escaping () -> Void) -> some View {
+    private func modeWord(_ title: String, on: Bool, glow: Double, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 5) {
-                Text(title).font(Fonts.ui(11, .medium)).tracking(1.6).foregroundColor(Color.white.opacity(on ? 0.92 : 0.7))
-                Text(line).font(Fonts.ui(11)).foregroundColor(Color(hex: "#8E9BC4"))
-                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, 12).padding(.vertical, 11)
-            .frame(maxWidth: .infinity, minHeight: 58)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(on ? 0.07 : 0.025)))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(on ? accent.opacity(0.55) : Color.white.opacity(0.10), lineWidth: 0.8))
-            .contentShape(RoundedRectangle(cornerRadius: 14))
+            Text(title).font(Fonts.ui(13)).tracking(1.2).lineLimit(1).fixedSize()
+                .foregroundColor(Color.white.opacity((on ? 0.62 : 0.38) + 0.3 * glow))
+                .padding(.horizontal, 14).padding(.vertical, 12)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

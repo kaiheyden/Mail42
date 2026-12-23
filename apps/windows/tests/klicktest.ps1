@@ -3170,8 +3170,8 @@ try {
         if ($brightest -lt 520) { throw "Der Start-Knopf des Intros ist nicht zu sehen (hellster Punkt $brightest von 765)" }
         if ((Name-Of $start) -ne "Mail42 starten") { throw "Der Start-Knopf heißt '$(Name-Of $start)'" }
         # Kai 14.12.2026: Unter dem Start-Knopf die Wahl Panik oder Performance. Panik lässt den Start-Knopf stehen.
-        Need (Find-One (ById "ModePerformance") $script:Main) "Unter dem Start-Knopf fehlt 'Performance-Modus'" | Out-Null
-        Click (Need (Find-One (ById "ModePanic") $script:Main) "Unter dem Start-Knopf fehlt 'Panikmodus'")
+        Need (Find-One (ById "ModePerformance") $script:Main) "Unter dem Start-Knopf fehlt 'Performance'" | Out-Null
+        Click (Need (Find-One (ById "ModePanic") $script:Main) "Unter dem Start-Knopf fehlt 'Normal'")
         Start-Sleep -Milliseconds 700
         Need (Find-One (ById "IntroStart") $script:Main) "Nach 'Panikmodus' ist der Start-Knopf weg" | Out-Null
         Click $start
@@ -3239,7 +3239,7 @@ try {
         Need (Wait-For { Find-One (ById "IntroStart") $script:Main } 20) "Im Intro fehlt der Start-Knopf" | Out-Null
         Start-Sleep -Seconds 7
         Save-Shot "startbild-moduswahl.png"
-        Click (Need (Find-One (ById "ModePerformance") $script:Main) "Unter dem Start-Knopf fehlt 'Performance-Modus'")
+        Click (Need (Find-One (ById "ModePerformance") $script:Main) "Unter dem Start-Knopf fehlt 'Performance'")
         Start-Sleep -Milliseconds 450
         Save-Shot "startbild-performance-staub.png"
         Need (Wait-For { if (-not (Find-One (ById "IntroStart") $script:Main)) { $true } } 8) "'Performance-Modus' beendet das Startbild nicht" | Out-Null

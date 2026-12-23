@@ -1,4 +1,4 @@
-<UserControl
+﻿<UserControl
     x:Class="Mail42.Views.IntroView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -210,27 +210,27 @@
                 <TextBlock x:Name="Footer" Canvas.Left="0" Canvas.Top="806" Width="1440" CharacterSpacing="60" FontSize="13"
                            Foreground="#8E9BC4" Opacity="0" TextAlignment="Center" />
 
-                <!-- Kai 14.12.2026: Moduswahl unter dem Start-Knopf. Panik = mit Spiel und Effekten,
-                     Performance = schlicht (das frühere „Seriös“). Rahmen und Füllung setzt IntroView.xaml.cs. -->
+                <!-- Kai 14.12.2026: Moduswahl unter dem Start-Knopf. Normal = mit Spiel und Effekten (Panik),
+                     Performance = schlicht. Kai 21.12.2026: keine Kreise oder Kästen, nur die Worte, die sanft atmen
+                     (Deckkraft und Atmen setzt IntroView.xaml.cs). Die Klickfläche ist ein Rechteck mit etwas Polster. -->
                 <Grid x:Name="ModeChoice" Canvas.Left="0" Canvas.Top="796" Width="1440" Opacity="0">
-                    <StackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="16">
-                        <Button x:Name="ModePanic" Width="300" Padding="0" AllowFocusOnInteraction="False" AutomationProperties.AutomationId="ModePanic"
-                                AutomationProperties.Name="Panikmodus" BorderThickness="0" Click="ModePanic_Click" IsTabStop="False" Background="Transparent">
-                            <Border x:Name="ModePanicBox" Width="300" Padding="14,12,14,12" BorderThickness="0.8" CornerRadius="14">
-                                <StackPanel Spacing="5">
-                                    <TextBlock HorizontalAlignment="Center" CharacterSpacing="180" FontSize="11" FontWeight="Medium" Foreground="#E6FFFFFF" Text="PANIKMODUS" />
-                                    <TextBlock HorizontalAlignment="Center" FontSize="11" Foreground="#9AA8D0" Text="Für Anhalter" TextAlignment="Center" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </Border>
+                    <StackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="36">
+                        <StackPanel.Resources>
+                            <!-- Beim Überfahren nur ein Hauch von Fläche, kein grauer Kasten. -->
+                            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#0FFFFFFF" />
+                            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#1AFFFFFF" />
+                            <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="White" />
+                            <SolidColorBrush x:Key="ButtonForegroundPressed" Color="White" />
+                            <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
+                        </StackPanel.Resources>
+                        <Button x:Name="ModePanic" Padding="14,12,14,12" AllowFocusOnInteraction="False" AutomationProperties.AutomationId="ModePanic"
+                                AutomationProperties.Name="Normal" Background="Transparent" BorderThickness="0" Click="ModePanic_Click" CornerRadius="12" IsTabStop="False">
+                            <TextBlock x:Name="ModePanicText" CharacterSpacing="92" FontSize="13" Foreground="White" Text="Normal" />
                         </Button>
-                        <Button x:Name="ModePerformance" Width="300" Padding="0" AllowFocusOnInteraction="False" AutomationProperties.AutomationId="ModePerformance"
-                                AutomationProperties.Name="Performance-Modus" BorderThickness="0" Click="ModePerformance_Click" IsTabStop="False" Background="Transparent">
-                            <Border x:Name="ModePerformanceBox" Width="300" Padding="14,12,14,12" BorderThickness="0.8" CornerRadius="14">
-                                <StackPanel Spacing="5">
-                                    <TextBlock HorizontalAlignment="Center" CharacterSpacing="180" FontSize="11" FontWeight="Medium" Foreground="#E6FFFFFF" Text="PERFORMANCE-MODUS" />
-                                    <TextBlock HorizontalAlignment="Center" FontSize="11" Foreground="#9AA8D0" Text="Schlicht und schnell" TextAlignment="Center" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </Border>
+                        <Button x:Name="ModePerformance" Padding="14,12,14,12" AllowFocusOnInteraction="False" AutomationProperties.AutomationId="ModePerformance"
+                                AutomationProperties.Name="Performance" Background="Transparent" BorderThickness="0" Click="ModePerformance_Click" CornerRadius="12" IsTabStop="False">
+                            <TextBlock x:Name="ModePerformanceText" CharacterSpacing="92" FontSize="13" Foreground="White" Text="Performance" />
                         </Button>
                     </StackPanel>
                 </Grid>

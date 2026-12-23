@@ -1,4 +1,4 @@
-using Mail42.Core;
+﻿using Mail42.Core;
 using Mail42.Services;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -253,17 +253,45 @@ public sealed partial class IntroView : UserControl
     /// <summary>Wird gerufen, wenn „Performance“ gewählt ist: Die Startseite soll schon darunter stehen.</summary>
     public event Action? Reveal;
 
-    /// <summary>Gleiche Kästen, der gewählte Modus mit feinem Rand in der Akzentfarbe.</summary>
+    private Storyboard? _modeBreath;
+
+    /// <summary>
+    /// Kai 21.12.2026 (wie Android): nur die Worte, der gewählte Modus heller (62 % statt 38 %). Beide atmen sanft
+    /// 30 % heller und zurück, 2,6 s je Richtung, endlos. Ohne Animationen stehen sie auf halber Stärke.
+    /// </summary>
     private void PaintModes()
     {
-        var accent = Ui.Brush(_spec.accent) is SolidColorBrush a ? a.Color : Microsoft.UI.Colors.CornflowerBlue;
-        void Paint(Border box, bool on)
+        _modeBreath?.Stop();
+        var story = new Storyboard();
+        void Paint(TextBlock text, bool on)
         {
-            box.Background = new SolidColorBrush(Windows.UI.Color.FromArgb((byte)(on ? 18 : 7), 255, 255, 255));
-            box.BorderBrush = new SolidColorBrush(on ? Windows.UI.Color.FromArgb(140, accent.R, accent.G, accent.B) : Windows.UI.Color.FromArgb(26, 255, 255, 255));
+            var low = on ? 0.62 : 0.38;
+            if (!Ui.AnimationsEnabled)
+            {
+                text.Opacity = low + 0.15;
+                return;
+            }
+            text.Opacity = low;
+            var breath = new DoubleAnimation
+            {
+                From = low,
+                To = low + 0.3,
+                Duration = TimeSpan.FromMilliseconds(2600),
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+            };
+            Storyboard.SetTarget(breath, text);
+            Storyboard.SetTargetProperty(breath, "Opacity");
+            story.Children.Add(breath);
         }
-        Paint(ModePanicBox, Ui.Playful);
-        Paint(ModePerformanceBox, !Ui.Playful);
+        Paint(ModePanicText, Ui.Playful);
+        Paint(ModePerformanceText, !Ui.Playful);
+        if (story.Children.Count > 0)
+        {
+            _modeBreath = story;
+            story.Begin();
+        }
     }
 
     /// <summary>Panik: still einschalten, nur die Wahl blendet aus. Der Start-Knopf bleibt.</summary>

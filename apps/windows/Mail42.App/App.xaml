@@ -9,6 +9,32 @@
             </ResourceDictionary.MergedDictionaries>
             <!-- Farben, Schriften und Abstände kommen zur Laufzeit aus dem gemeinsamen Kern
                  (core/src/theme.rs), siehe Services/ThemeService.cs. -->
+
+            <!-- Kai 13.12.2026: Menüs fast schwarz wie der Kopfstreifen, stark abgerundet, in hell und dunkel gleich. -->
+            <Style TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}">
+                <Setter Property="RequestedTheme" Value="Dark" />
+                <Setter Property="Background" Value="#F2161618" />
+                <Setter Property="BorderBrush" Value="#26FFFFFF" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="18" />
+                <Setter Property="Padding" Value="6,8,6,8" />
+            </Style>
+            <Style TargetType="MenuFlyoutItem" BasedOn="{StaticResource DefaultMenuFlyoutItemStyle}">
+                <Setter Property="CornerRadius" Value="11" />
+                <Setter Property="Padding" Value="14,9,18,9" />
+            </Style>
+            <Style TargetType="ToggleMenuFlyoutItem" BasedOn="{StaticResource DefaultToggleMenuFlyoutItemStyle}">
+                <Setter Property="CornerRadius" Value="11" />
+                <Setter Property="Padding" Value="14,9,18,9" />
+            </Style>
+            <Style TargetType="RadioMenuFlyoutItem" BasedOn="{StaticResource DefaultRadioMenuFlyoutItemStyle}">
+                <Setter Property="CornerRadius" Value="11" />
+                <Setter Property="Padding" Value="14,9,18,9" />
+            </Style>
+            <Style TargetType="MenuFlyoutSubItem" BasedOn="{StaticResource DefaultMenuFlyoutSubItemStyle}">
+                <Setter Property="CornerRadius" Value="11" />
+                <Setter Property="Padding" Value="14,9,18,9" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

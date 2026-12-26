@@ -1,5 +1,5 @@
 //! „Nur Mails an mich“ (Kai 12.12.2026): In einem Familienpostfach landen Mails an mehrere Adressen. Pro
-//! Konto lassen sich die eigenen Adressen wählen; dann fassen KI-Aufräumen und Big Thought nur Mails an
+//! Konto lassen sich die eigenen Adressen wählen; dann fassen KI-Aufräumen und Deep Thought nur Mails an
 //! diese Adressen an, und die Mailliste hat den Reiter „An mich“.
 
 use std::collections::{HashMap, HashSet};

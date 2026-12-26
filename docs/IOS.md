@@ -68,5 +68,5 @@ Für TestFlight intern nicht nötig, für jede externe Verteilung schon:
 
 ## Noch nicht auf dem iPhone
 
-Kalender, Spiel, Kontakte, Big Thought mit Firmen-MCP, Mitteilungen bei neuer Mail, Anmeldung mit Google/Microsoft
+Kalender, Spiel, Kontakte, Deep Thought mit Firmen-MCP, Mitteilungen bei neuer Mail, Anmeldung mit Google/Microsoft
 ohne eingetragene App-Kennung. Reihenfolge wie auf Android.

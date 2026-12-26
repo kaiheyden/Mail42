@@ -9,7 +9,7 @@ struct HomeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Kopf: Big Thought links, Abgleichen und Einstellungen rechts.
+            // Kopf: Deep Thought links, Abgleichen und Einstellungen rechts.
             HStack(spacing: 0) {
                 BigThoughtButton(large: true).onAppear { model.homeShown() }
                 Spacer()
@@ -45,7 +45,7 @@ struct HomeView: View {
             .refreshable { await model.syncAndWait() }
         }
         // Kai 20.12.2026 (wie Android 418fe73): Startseite schlicht in OLED-Schwarz, kein Nebel, kein Schein
-        // auf den Kacheln; nur Big Thought oben glimmt.
+        // auf den Kacheln; nur Deep Thought oben glimmt.
         .background(Color.black.ignoresSafeArea())
     }
 
@@ -56,14 +56,14 @@ struct HomeView: View {
         .accessibilityLabel(label)
     }
 
-    // ---------- Big Thought schlägt vor ----------
+    // ---------- Deep Thought schlägt vor ----------
 
     private var suggestions: some View {
         let orange = Color(hex: "#FF8A3D")
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Circle().fill(orange).frame(width: 9, height: 9)
-                Text("BIG THOUGHT SCHLÄGT VOR").font(Fonts.ui(11, .semibold)).tracking(1.6).foregroundColor(orange)
+                Text("DEEP THOUGHT SCHLÄGT VOR").font(Fonts.ui(11, .semibold)).tracking(1.6).foregroundColor(orange)
             }
             ForEach(model.suggestions, id: \.key) { sg in
                 HStack(spacing: 8) {

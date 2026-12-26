@@ -1,7 +1,7 @@
 import UIKit
 import SwiftUI
 
-// Big Thought (Kai, 03.12.2026): der Knopf oben rechts auf der Startseite öffnet einen KI-Chat im Vollbild.
+// Deep Thought (Kai, 03.12.2026): der Knopf oben rechts auf der Startseite öffnet einen KI-Chat im Vollbild.
 // Beim Öffnen zerfällt der ganze Bildschirm in Pixel, die nach oben wegtreiben. Darunter liegt ein fast
 // schwarzer Raum mit einem orangenen Nebel, der in der Mitte wabert. Antworten kommen vorerst von Claude oder
 // der eigenen KI, je nachdem, was in den Einstellungen unter „KI“ gewählt ist (Kern: ai_chat).
@@ -18,7 +18,7 @@ struct ThoughtLine: Identifiable, Equatable {
     var source = ""
     /// true = Fehlermeldung statt Antwort.
     var failed = false
-    /// Big Thought möchte etwas tun, das du bestätigen musst (z. B. Mail senden). Leer = nichts.
+    /// Deep Thought möchte etwas tun, das du bestätigen musst (z. B. Mail senden). Leer = nichts.
     var action = ""
     var actionText = ""
     /// Schon mit Ja oder Nein beantwortet.
@@ -47,7 +47,7 @@ final class BigThoughtModel: ObservableObject {
                                          action: answer.action, actionText: answer.actionText))
                 if Voice.shared.on { Voice.shared.speak(answer.text) }
             } catch {
-                Log.write("Big Thought: \(error.text)")
+                Log.write("Deep Thought: \(error.text)")
                 lines.append(ThoughtLine(fromMe: false, text: error.text, failed: true))
             }
             thinking = false
@@ -70,7 +70,7 @@ final class BigThoughtModel: ObservableObject {
                 lines.append(ThoughtLine(fromMe: false, text: result))
                 AppModel.shared.afterBigThought(action)
             } catch {
-                Log.write("Big Thought ausführen: \(error.text)")
+                Log.write("Deep Thought ausführen: \(error.text)")
                 lines.append(ThoughtLine(fromMe: false, text: error.text, failed: true))
             }
             thinking = false
@@ -95,7 +95,7 @@ final class BigThoughtModel: ObservableObject {
 struct BigThoughtMark: View {
     var size: CGFloat = 22
     var spin = true
-    /// Kai 12.12.2026 (wie Android b2f9918): während Big Thought arbeitet, kreist der Punkt schneller
+    /// Kai 12.12.2026 (wie Android b2f9918): während Deep Thought arbeitet, kreist der Punkt schneller
     /// (Umlauf 1,4 s) mit kleinem Schweif. `follow` hängt sich an das laufende Gespräch.
     var working = false
     var follow = false
@@ -124,7 +124,7 @@ struct BigThoughtButton: View {
             // Nebel wie um ein schwarzes Loch, der sich langsam dreht und wabert. Seriös: steht still.
             Button { app.openBigThought() } label: {
                 if p.dark {
-                    Text("Big Thought").font(Fonts.ui(15, .semibold)).tracking(0.3)
+                    Text("Deep Thought").font(Fonts.ui(15, .semibold)).tracking(0.3)
                         .foregroundColor(.white.opacity(hover ? 1 : 0.92))
                         .padding(.horizontal, 14).padding(.vertical, 8)
                         .background(BlackHoleMist(moving: app.playful).padding(.horizontal, -34).padding(.vertical, -10))
@@ -133,7 +133,7 @@ struct BigThoughtButton: View {
                     // Hell (Kai 11.12.2026): kein Nebel, sondern ein oranger Kreis, der lebt; Schrift dunkel.
                     HStack(spacing: 9) {
                         OrangeOrb(moving: app.playful, size: 22)
-                        Text("Big Thought").font(Fonts.ui(15, .semibold)).tracking(0.3)
+                        Text("Deep Thought").font(Fonts.ui(15, .semibold)).tracking(0.3)
                             .foregroundColor(Color(hex: "#2A1406"))
                     }
                     .padding(.horizontal, 10).padding(.vertical, 8)
@@ -143,13 +143,13 @@ struct BigThoughtButton: View {
             .buttonStyle(FullTap())
             .onHover { hover = $0 }
             .padding(.leading, 22)
-            .help("Big Thought: mit der KI sprechen (Claude oder eigene KI)")
-            .accessibilityLabel("Big Thought öffnen")
+            .help("Deep Thought: mit der KI sprechen (Claude oder eigene KI)")
+            .accessibilityLabel("Deep Thought öffnen")
         } else {
             Button { app.openBigThought() } label: {
                 HStack(spacing: 6) {
                     BigThoughtMark(size: 18)
-                    Text("Big Thought").font(Fonts.ui(11.5, .semibold)).foregroundColor(emberLight)
+                    Text("Deep Thought").font(Fonts.ui(11.5, .semibold)).foregroundColor(emberLight)
                 }
                 .padding(.leading, 5).padding(.trailing, 10).frame(height: 26)
                 .background(Capsule().fill(Color.white.opacity(hover ? 0.08 : 0.0)))
@@ -159,8 +159,8 @@ struct BigThoughtButton: View {
             .buttonStyle(FullTap())
             .onHover { hover = $0 }
             .padding(.leading, 4)
-            .help("Big Thought: mit der KI sprechen (Claude oder eigene KI)")
-            .accessibilityLabel("Big Thought öffnen")
+            .help("Deep Thought: mit der KI sprechen (Claude oder eigene KI)")
+            .accessibilityLabel("Deep Thought öffnen")
         }
     }
 }
@@ -348,12 +348,12 @@ struct BigThoughtView: View {
         HStack(spacing: 10) {
             Spacer()
             BigThoughtMark(size: 20, working: model.thinking)
-            Text("BIG THOUGHT").font(Fonts.ui(12, .semibold)).tracking(3).foregroundColor(.white.opacity(0.85))
+            Text("DEEP THOUGHT").font(Fonts.ui(12, .semibold)).tracking(3).foregroundColor(.white.opacity(0.85))
             Spacer()
         }
         .overlay(alignment: .trailing) {
           HStack(spacing: 8) {
-            // Lautsprecher: Big Thought liest die Antworten vor (wie Android/Mac).
+            // Lautsprecher: Deep Thought liest die Antworten vor (wie Android/Mac).
             Button { Voice.shared.toggle() } label: {
                 Image(systemName: voice.on ? "speaker.wave.2.fill" : "speaker.slash")
                     .font(.system(size: 13, weight: .medium))
@@ -432,12 +432,12 @@ struct BigThoughtView: View {
         }
     }
 
-    /// Rückfrage, bevor Big Thought etwas sendet, löscht oder verschiebt.
+    /// Rückfrage, bevor Deep Thought etwas sendet, löscht oder verschiebt.
     private func confirmCard(_ line: ThoughtLine) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 7) {
                 BigThoughtMark(size: 16, spin: false)
-                Text("Big Thought fragt nach").font(Fonts.ui(12, .semibold)).foregroundColor(emberLight)
+                Text("Deep Thought fragt nach").font(Fonts.ui(12, .semibold)).foregroundColor(emberLight)
             }
             Text(line.actionText).font(Fonts.ui(14)).foregroundColor(.white.opacity(0.9))
                 .fixedSize(horizontal: false, vertical: true)
@@ -469,13 +469,13 @@ struct BigThoughtView: View {
 
     private var footer: some View {
         VStack(spacing: 14) {
-            Text(model.thinking ? "Big Thought denkt nach …" : model.lines.isEmpty ? "Big Thought wartet auf deine Frage." : "Big Thought hört zu.")
+            Text(model.thinking ? "Deep Thought denkt nach …" : model.lines.isEmpty ? "Deep Thought wartet auf deine Frage." : "Deep Thought hört zu.")
                 .font(Fonts.ui(13)).italic().foregroundColor(.white.opacity(0.5))
                 .animation(.easeOut(duration: 0.2), value: model.thinking)
             HStack(spacing: 10) {
                 ZStack(alignment: .leading) {
                     if model.draft.isEmpty {
-                        Text("Frag Big Thought …").font(Fonts.ui(14.5)).foregroundColor(.white.opacity(0.35)).allowsHitTesting(false)
+                        Text("Frag Deep Thought …").font(Fonts.ui(14.5)).foregroundColor(.white.opacity(0.35)).allowsHitTesting(false)
                     }
                     TextField("", text: $model.draft)
                         .textFieldStyle(.plain).font(Fonts.ui(14.5)).foregroundColor(.white)

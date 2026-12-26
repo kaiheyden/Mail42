@@ -2,8 +2,8 @@ import AVFoundation
 import Speech
 import SwiftUI
 
-/// Diktat beim Schreiben (Kai 13.12.2026): statt eines Systemfensters hört Big Thought zu, eine dezente
-/// Leiste zeigt „Big Thought hört zu …“ mit dem gehörten Text. Bei „Fertig“ macht die KI die Mail sauber.
+/// Diktat beim Schreiben (Kai 13.12.2026): statt eines Systemfensters hört Deep Thought zu, eine dezente
+/// Leiste zeigt „Deep Thought hört zu …“ mit dem gehörten Text. Bei „Fertig“ macht die KI die Mail sauber.
 @MainActor
 final class Dictation: ObservableObject {
     @Published private(set) var listening = false
@@ -76,7 +76,7 @@ final class Dictation: ObservableObject {
     }
 }
 
-/// Die Leiste über der Formatierung, solange Big Thought zuhört oder die Mail sauber macht.
+/// Die Leiste über der Formatierung, solange Deep Thought zuhört oder die Mail sauber macht.
 struct DictationStrip: View {
     @ObservedObject var dictation: Dictation
     let polishing: Bool
@@ -88,7 +88,7 @@ struct DictationStrip: View {
         HStack(spacing: 12) {
             OrangeDot(active: dictation.listening || polishing)
             VStack(alignment: .leading, spacing: 2) {
-                T(polishing ? "Big Thought macht die Mail sauber …" : "Big Thought hört zu …", size: 15, weight: .medium, lines: 1)
+                T(polishing ? "Deep Thought macht die Mail sauber …" : "Deep Thought hört zu …", size: 15, weight: .medium, lines: 1)
                 T(dictation.heard.isEmpty ? "Tippen auf „Fertig“, dann macht er die Mail sauber" : dictation.heard,
                   size: 13, color: Color(hex: "#B4552A"), lines: 2)
             }

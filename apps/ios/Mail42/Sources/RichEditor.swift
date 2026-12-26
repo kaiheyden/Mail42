@@ -209,7 +209,7 @@ final class EditorWebView: WKWebView {
 /// Die Leiste über dem Text: Schrift, Größe, B/I/U/S, Farbe, Listen, Link, Formatierung weg.
 struct FormatBar: View {
     @ObservedObject var state: RichEditorState
-    /// Orangener Funke: Big Thought hört zu (Diktat).
+    /// Orangener Funke: Deep Thought hört zu (Diktat).
     var onSpark: (() -> Void)? = nil
     /// Rechtschreibung und Zeichensetzung prüfen (Kai 14.12.2026), links neben dem Funken.
     var onCheck: (() -> Void)? = nil
@@ -301,7 +301,7 @@ struct FormatBar: View {
                             .frame(width: 40, height: 34).contentShape(Rectangle())
                     }
                     .buttonStyle(FullTap())
-                    .accessibilityLabel("Diktieren mit Big Thought")
+                    .accessibilityLabel("Diktieren mit Deep Thought")
                 }
                 key(Text(more ? "Aa ▴" : "Aa ▾"), on: more, label: "Mehr Formatierung") {
                     withAnimation(Motion.spec) { more.toggle() }

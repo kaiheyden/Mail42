@@ -1,4 +1,4 @@
-//! Big Thought und die eigenen Postfächer in Mail42: Werkzeuge, mit denen Claude in allen Konten Mails
+//! Deep Thought und die eigenen Postfächer in Mail42: Werkzeuge, mit denen Claude in allen Konten Mails
 //! sucht, liest, verschiebt, löscht, markiert, Entwürfe anlegt und (nach Bestätigung) sendet. Kai
 //! 12.12.2026: „muss von den Mails her alles können, was unser MCP kann“, für alle Konten. Alles, was etwas
 //! ändert, führt Mail42 erst aus, wenn der Nutzer im Chat zustimmt.

@@ -12,7 +12,7 @@ struct SettingsView: View {
         case accounts = "Konten"
         case calendar = "Kalender"
         case signature = "Signatur"
-        case ai = "KI und Big Thought"
+        case ai = "KI und Deep Thought"
         case about = "Über Mail42"
         var id: String { rawValue }
         var icon: String {
@@ -513,7 +513,7 @@ private struct AiSettings: View {
                     SettingsToggle(title: "Mails aufbereitet anzeigen", note: "Ohne Werbung und Fußzeilen, „Original“ zeigt alles",
                                    isOn: app.aiTidy) { app.changeAiTidy($0) }
                     Divide()
-                    SettingsToggle(title: "Big Thought schlägt vor", note: "Hinweise aus Mails und Kalender auf der Übersicht",
+                    SettingsToggle(title: "Deep Thought schlägt vor", note: "Hinweise aus Mails und Kalender auf der Übersicht",
                                    isOn: app.suggestionsOn) { app.changeSuggestionsOn($0) }
                 }
             }

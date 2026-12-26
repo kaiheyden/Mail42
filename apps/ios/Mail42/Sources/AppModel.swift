@@ -1273,7 +1273,7 @@ final class AppModel: ObservableObject {
 
     private var serverPush: Task<Void, Never>?
 
-    /// Nach einer bestätigten Big-Thought-Aktion (wie Android 0ede679): Mails wurden vielleicht verschoben
+    /// Nach einer bestätigten Deep-Thought-Aktion (wie Android 0ede679): Mails wurden vielleicht verschoben
     /// oder markiert, also Liste neu und Änderungen zum Server; bei Terminen den Kalender neu zeichnen.
     /// KI an/aus aus dem Funken-Menü (wie Mac „KI eingeschaltet“).
     func setAiEnabled(_ on: Bool) {
@@ -1619,9 +1619,9 @@ final class AppModel: ObservableObject {
         }
     }
 
-    // ---------------------------------------------------------------- Big Thought
+    // ---------------------------------------------------------------- Deep Thought
 
-    /// Big Thought im Vollbild (Gespräch und Rückfragen: BigThoughtModel).
+    /// Deep Thought im Vollbild (Gespräch und Rückfragen: BigThoughtModel).
     func openBigThought() { go(.bigThought) }
 
     /// Das Spiel „Keine Panik“ (hochkant, Finger steuert).
@@ -1701,7 +1701,7 @@ final class AppModel: ObservableObject {
     }
 
     func openCleanup(_ hint: CleanupHint? = nil) {
-        if !aiReady { show("Aufräumen geht nur mit eingeschalteter KI (Einstellungen, „KI und Big Thought“)."); return }
+        if !aiReady { show("Aufräumen geht nur mit eingeschalteter KI (Einstellungen, „KI und Deep Thought“)."); return }
         go(.cleanup(hint?.from ?? 0, hint?.to ?? 0))
     }
 

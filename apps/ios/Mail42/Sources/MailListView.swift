@@ -126,7 +126,7 @@ struct MailListView: View {
                         Button { model.undoCleanup() } label: { Label("Letztes Aufräumen rückgängig", systemImage: "arrow.uturn.backward") }
                     }
                 }
-                Button { model.openBigThought() } label: { Label("Big Thought fragen", systemImage: "bubble.left") }
+                Button { model.openBigThought() } label: { Label("Deep Thought fragen", systemImage: "bubble.left") }
                 Toggle(isOn: Binding(get: { model.settings?.aiEnabled ?? false }, set: { model.setAiEnabled($0) })) {
                     Text("KI eingeschaltet")
                 }
@@ -135,7 +135,7 @@ struct MailListView: View {
                 }
             } label: {
                 // Kai 19.12.2026: in der Mailbox steht der Funke still (kein Nebel dahinter); er bewegt sich nur,
-                // während Big Thought arbeitet. Dauer-Animationen ließen die Liste ruckeln.
+                // während Deep Thought arbeitet. Dauer-Animationen ließen die Liste ruckeln.
                 BigThoughtMark(size: 24, spin: false, follow: true,
                                off: !model.aiReady && model.tomorrowEvents.isEmpty)
                     .frame(width: 40, height: 44).contentShape(Rectangle())
@@ -585,7 +585,7 @@ struct MailListView: View {
         Button { model.aiSearch() } label: {
             HStack(spacing: 10) {
                 SparkMark(working: model.aiSearching).frame(width: 20, height: 20)
-                T(model.aiSearching ? "Big Thought sucht in allen Postfächern …" : "Mit KI suchen: „\(model.search.trimmingCharacters(in: .whitespaces))“",
+                T(model.aiSearching ? "Deep Thought sucht in allen Postfächern …" : "Mit KI suchen: „\(model.search.trimmingCharacters(in: .whitespaces))“",
                   size: 14, color: p.link, lines: 1)
                 Spacer(minLength: 0)
             }

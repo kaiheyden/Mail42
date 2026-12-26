@@ -329,7 +329,7 @@ pub(crate) fn begin(server: &str) -> Result<(String, Pending)> {
     let first = challenge(&agent, &server)?;
     if first.status == 0 {
         return Err(Mail42Error::InvalidInput(
-            "Dieser Server verlangt keine Anmeldung. Big Thought kann ihn so benutzen.".into(),
+            "Dieser Server verlangt keine Anmeldung. Deep Thought kann ihn so benutzen.".into(),
         ));
     }
     let challenged_scope = first.scope.clone();

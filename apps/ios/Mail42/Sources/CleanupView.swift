@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// „Mails mit KI aufräumen“ wie auf Android: Zeitraum wählen, Big Thought sieht sich den Eingang an,
+/// „Mails mit KI aufräumen“ wie auf Android: Zeitraum wählen, Deep Thought sieht sich den Eingang an,
 /// Vorschläge je Gruppe bestätigen (Einsortieren mit Ordnerwahl, Löschen, Archiv, Nichts tun),
 /// einzelne Mails abwählbar. Es passiert nichts ohne Bestätigung; danach lässt sich alles zurücknehmen.
 struct CleanupView: View {
@@ -11,7 +11,7 @@ struct CleanupView: View {
     @State private var start = Calendar.current.date(byAdding: .day, value: -30, to: Date()) ?? Date()
     @State private var end = Date()
     @State private var preset = "30"
-    // Kai 12.12.2026: eigener Wunsch in Worten, zusätzlich zu Big Thoughts eigenen Vorschlägen.
+    // Kai 12.12.2026: eigener Wunsch in Worten, zusätzlich zu Deep Thoughts eigenen Vorschlägen.
     @State private var wish = ""
     @State private var loading = false
     @State private var plan: CleanupPlan?
@@ -57,7 +57,7 @@ struct CleanupView: View {
 
     @ViewBuilder
     private var range: some View {
-        T("Für welchen Zeitraum soll Big Thought den Eingang ansehen? Es schlägt vor, was gelöscht, einsortiert oder liegen gelassen wird. Es passiert nichts, bevor du bestätigst. Markierte Mails sortiert es mit ein, kennzeichnet sie aber deutlich mit ⚑ Achtung.",
+        T("Für welchen Zeitraum soll Deep Thought den Eingang ansehen? Es schlägt vor, was gelöscht, einsortiert oder liegen gelassen wird. Es passiert nichts, bevor du bestätigst. Markierte Mails sortiert es mit ein, kennzeichnet sie aber deutlich mit ⚑ Achtung.",
           size: 14, color: p.text2)
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
@@ -88,7 +88,7 @@ struct CleanupView: View {
         .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 12).fill(p.surface))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.separator, lineWidth: 1))
-        T("Big Thought richtet sich danach und zeigt dir vorher alles zum Prüfen. Neue Ordner legt es erst an, wenn du zustimmst.",
+        T("Deep Thought richtet sich danach und zeigt dir vorher alles zum Prüfen. Neue Ordner legt es erst an, wenn du zustimmst.",
           size: 12.5, color: p.text3)
             .padding(.top, 6)
         if let error { T(error, size: 14, color: p.danger).padding(.top, 14) }
@@ -133,7 +133,7 @@ struct CleanupView: View {
     private var thinking: some View {
         VStack(spacing: 0) {
             BigThoughtMark(size: 64, working: true)
-            T("Big Thought sieht sich den Eingang an …", size: 15, weight: .semibold).padding(.top, 16)
+            T("Deep Thought sieht sich den Eingang an …", size: 15, weight: .semibold).padding(.top, 16)
             T("Das dauert je nach Menge einen Moment. Noch wird nichts verändert.", size: 13, color: p.text2)
                 .multilineTextAlignment(.center).padding(.top, 6)
         }
@@ -148,7 +148,7 @@ struct CleanupView: View {
     @ViewBuilder
     private func proposals(_ shown: CleanupPlan) -> some View {
         if shown.groups.isEmpty {
-            T(shown.note.isEmpty ? "Big Thought hat \(shown.checked) Mails angesehen und nichts gefunden, das weg kann. Der Eingang ist in diesem Zeitraum aufgeräumt." : shown.note,
+            T(shown.note.isEmpty ? "Deep Thought hat \(shown.checked) Mails angesehen und nichts gefunden, das weg kann. Der Eingang ist in diesem Zeitraum aufgeräumt." : shown.note,
               size: 15).padding(.top, 8)
         } else {
             T("\(shown.checked) Mails angesehen, \(shown.kept) bleiben liegen. Jede Karte ist eine Gruppe: Die Zahl sagt, wie viele Mails dazugehören, „Mails zeigen“ listet sie. Ändere, was nicht passt. Von: \(shown.source).", size: 13, color: p.text2)
@@ -328,8 +328,8 @@ struct CleanupView: View {
 }
 
 
-/// Der Funke von Big Thought (wie Android BigThoughtMark und Mac SparkMark): vierzackiger Stern mit Glut und
-/// kleinem Punkt oben rechts. Während Big Thought arbeitet, kreist der Punkt (Umlauf 1,4 s, kurzer Schweif).
+/// Der Funke von Deep Thought (wie Android BigThoughtMark und Mac SparkMark): vierzackiger Stern mit Glut und
+/// kleinem Punkt oben rechts. Während Deep Thought arbeitet, kreist der Punkt (Umlauf 1,4 s, kurzer Schweif).
 struct SparkMark: View {
     var moving = true
     var working = false
@@ -414,7 +414,7 @@ struct SparkMark: View {
 
 
 /// „Nur Mails an“ (Kai 12.12.2026, Familienpostfach, wie Android f8f3ab9): je Konto mit mehreren Empfänger-
-/// Adressen die eigenen antippen. Die Wahl gilt sofort und bleibt gemerkt, auch für Big Thought und „An mich“.
+/// Adressen die eigenen antippen. Die Wahl gilt sofort und bleibt gemerkt, auch für Deep Thought und „An mich“.
 struct OnlyToSection: View {
     @EnvironmentObject private var app: AppModel
     @Environment(\.palette) private var p

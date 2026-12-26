@@ -2,8 +2,8 @@ import AVFoundation
 import SafariServices
 import SwiftUI
 
-/// Big Thought spricht (wie Android/Mac): Gerätestimme (Deutsch) oder OpenAI/ElevenLabs über den Kern.
-/// Ein/aus merkt sich der Kern in `bt_voice`; der Lautsprecher-Knopf in Big Thought schaltet um.
+/// Deep Thought spricht (wie Android/Mac): Gerätestimme (Deutsch) oder OpenAI/ElevenLabs über den Kern.
+/// Ein/aus merkt sich der Kern in `bt_voice`; der Lautsprecher-Knopf in Deep Thought schaltet um.
 @MainActor
 final class Voice: NSObject, ObservableObject {
     static let shared = Voice()
@@ -51,7 +51,7 @@ final class Voice: NSObject, ObservableObject {
     }
 }
 
-/// Einstellungen › KI: Stimme von Big Thought und Postfach für Big Thought (Firmen-MCP).
+/// Einstellungen › KI: Stimme von Deep Thought und Postfach für Deep Thought (Firmen-MCP).
 struct AiExtraSettings: View {
     @EnvironmentObject private var app: AppModel
     @ObservedObject private var voiceModel = Voice.shared
@@ -71,8 +71,8 @@ struct AiExtraSettings: View {
 
     var body: some View {
         if app.settings?.aiEnabled == true {
-            SettingsGroup(title: "Stimme von Big Thought") {
-                SettingsToggle(title: "Big Thought spricht", note: "Antworten laut vorlesen", isOn: voiceModel.on) { _ in voiceModel.toggle() }
+            SettingsGroup(title: "Stimme von Deep Thought") {
+                SettingsToggle(title: "Deep Thought spricht", note: "Antworten laut vorlesen", isOn: voiceModel.on) { _ in voiceModel.toggle() }
                 SettingsChoice(title: "Stimme", options: [("Gerät", ""), ("OpenAI", "openai"), ("ElevenLabs", "elevenlabs")], value: provider) { v in
                     provider = v; key = ""; voice = ""; voices = []
                 }
@@ -80,14 +80,14 @@ struct AiExtraSettings: View {
                     if !provider.isEmpty { voiceKeyRows }
                     HStack(spacing: 18) {
                         Button("Speichern") { saveVoice(v: voice) }.font(Fonts.ui(15, .semibold)).foregroundColor(p.link)
-                        Button("Probehören") { Voice.shared.speak("Hallo, ich bin Big Thought. Was kann ich für dich tun?") }
+                        Button("Probehören") { Voice.shared.speak("Hallo, ich bin Deep Thought. Was kann ich für dich tun?") }
                             .font(Fonts.ui(15, .semibold)).foregroundColor(p.link)
                     }
                     if let h = vsetup?.hint, !h.isEmpty { T(h, size: 12.5, color: p.text3) }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 10)
             }
-            SettingsGroup(title: "Postfach für Big Thought") { mcpRows }
+            SettingsGroup(title: "Postfach für Deep Thought") { mcpRows }
                 .task {
                     let v = await AppCore.quiet("Stimme") { $0.voiceSetup() }
                     vsetup = v; provider = v?.provider ?? ""; voice = v?.voice ?? ""
@@ -138,10 +138,10 @@ struct AiExtraSettings: View {
     @ViewBuilder
     private var mcpRows: some View {
         VStack(alignment: .leading, spacing: 8) {
-            T("Big Thought sucht und liest Mails über euren Server (MCP). Senden und Löschen nur nach Rückfrage.", size: 12.5, color: p.text3)
+            T("Deep Thought sucht und liest Mails über euren Server (MCP). Senden und Löschen nur nach Rückfrage.", size: 12.5, color: p.text3)
             input("Adresse des Postfach-Servers (https://…)", $url, keyboard: .URL)
             let signedIn = mcp?.signedIn == true && mcp?.url == url
-            if signedIn { T("Angemeldet. Big Thought kann ins Postfach schauen.", size: 13, color: p.text2) }
+            if signedIn { T("Angemeldet. Deep Thought kann ins Postfach schauen.", size: 13, color: p.text2) }
             HStack(spacing: 18) {
                 if signedIn {
                     Button("Abmelden") {
@@ -219,7 +219,7 @@ struct AiExtraSettings: View {
             do {
                 vsetup = try await AppCore.run { try $0.setVoiceSetup(provider: pr, voice: v, openaiKey: pr == "openai" ? k : "", elevenKey: pr == "elevenlabs" ? k : "") }
                 key = ""
-                if sample { Voice.shared.speak("Hallo, ich bin Big Thought. So klinge ich.") } else { app.show("Stimme gespeichert") }
+                if sample { Voice.shared.speak("Hallo, ich bin Deep Thought. So klinge ich.") } else { app.show("Stimme gespeichert") }
             } catch { app.show(error.text.isEmpty ? "Ließ sich nicht speichern" : error.text) }
         }
     }
@@ -251,7 +251,7 @@ struct AiExtraSettings: View {
                 }
                 do {
                     mcp = try await AppCore.run { try $0.mcpSignInFinish() }
-                    token = ""; withKey = false; status = "Angemeldet. Big Thought ist verbunden."
+                    token = ""; withKey = false; status = "Angemeldet. Deep Thought ist verbunden."
                 } catch { status = error.text.isEmpty ? "Anmeldung nicht abgeschlossen" : error.text }
                 safari?.dismiss(animated: true)
                 signingIn = false

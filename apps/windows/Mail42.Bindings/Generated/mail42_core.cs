@@ -3664,14 +3664,14 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ai_chat();
-            if (checksum != 1659) {
-                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_chat` checksum `1659`, library returned `{checksum}`");
+            if (checksum != 10537) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_chat` checksum `10537`, library returned `{checksum}`");
             }
         }
         {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_ai_confirm();
-            if (checksum != 54588) {
-                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_confirm` checksum `54588`, library returned `{checksum}`");
+            if (checksum != 64948) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_ai_confirm` checksum `64948`, library returned `{checksum}`");
             }
         }
         {
@@ -3778,8 +3778,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_big_thought_suggestions();
-            if (checksum != 12022) {
-                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_big_thought_suggestions` checksum `12022`, library returned `{checksum}`");
+            if (checksum != 8816) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_big_thought_suggestions` checksum `8816`, library returned `{checksum}`");
             }
         }
         {
@@ -3928,8 +3928,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_create_folder();
-            if (checksum != 40357) {
-                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_create_folder` checksum `40357`, library returned `{checksum}`");
+            if (checksum != 11134) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_create_folder` checksum `11134`, library returned `{checksum}`");
             }
         }
         {
@@ -4372,8 +4372,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_morning_briefing();
-            if (checksum != 60786) {
-                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_morning_briefing` checksum `60786`, library returned `{checksum}`");
+            if (checksum != 3202) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_morning_briefing` checksum `3202`, library returned `{checksum}`");
             }
         }
         {
@@ -5104,8 +5104,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_voice_setup();
-            if (checksum != 60511) {
-                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_voice_setup` checksum `60511`, library returned `{checksum}`");
+            if (checksum != 6106) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_voice_setup` checksum `6106`, library returned `{checksum}`");
             }
         }
         {

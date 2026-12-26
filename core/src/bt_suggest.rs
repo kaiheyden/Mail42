@@ -1,4 +1,4 @@
-//! Big Thought schlägt von sich aus etwas vor: Termine aus Mails, die noch nicht im Kalender stehen,
+//! Deep Thought schlägt von sich aus etwas vor: Termine aus Mails, die noch nicht im Kalender stehen,
 //! und Mails, auf die jemand seit ein paar Tagen eine Antwort erwartet. Alles nach festen Regeln
 //! im Kern, ohne KI und ohne Kosten. Ausführen tut die Oberfläche erst auf Tipp des Nutzers.
 

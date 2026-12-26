@@ -1075,7 +1075,7 @@ public sealed partial class ReaderView : UserControl
     {
         var colors = ThemeService.For(ActualTheme).colors;
         ReplyOptionList.Children.Clear();
-        ReplyOptionList.Children.Add(new TextBlock { Text = "Big Thought überlegt …", FontSize = 13, Foreground = Ui.Brush(colors.textSecondary), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 0, 6) });
+        ReplyOptionList.Children.Add(new TextBlock { Text = "Deep Thought überlegt …", FontSize = 13, Foreground = Ui.Brush(colors.textSecondary), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 0, 6) });
         try
         {
             var options = await AppCore.Run(e => e.AiReplyOptions(id));

@@ -479,7 +479,7 @@ public sealed partial class MainWindow : Window
                 ImageViewer.ShowExamples(Root.XamlRoot);
                 break;
             case "bigthought":
-                // Big Thought mit einem Beispielgespräch und einer Rückfrage.
+                // Deep Thought mit einem Beispielgespräch und einer Rückfrage.
                 Navigate("home");
                 BigThoughtView.UseExample();
                 await OpenBigThoughtAsync(false);
@@ -590,7 +590,7 @@ public sealed partial class MainWindow : Window
         if (_started && LaunchOptions.Current.View == null && _currentKey != "home") Navigate("home");
     }
 
-    // ---------- Big Thought ----------
+    // ---------- Deep Thought ----------
 
     /// <summary>
     /// Nur mit --test-hooks: Liegt im Datenordner die Datei „test-command.txt“ mit dem Wort „pictures“, öffnet sich
@@ -656,7 +656,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception e)
         {
-            Log.Write("Big Thought: " + e);
+            Log.Write("Deep Thought: " + e);
             CloseBigThought();
         }
     }
@@ -2378,7 +2378,7 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Morgenbriefing von Big Thought: ab 7:30 Uhr einmal am Tag eine ruhige Windows-Meldung, was heute ansteht
+    /// Morgenbriefing von Deep Thought: ab 7:30 Uhr einmal am Tag eine ruhige Windows-Meldung, was heute ansteht
     /// (nach festen Regeln, ohne KI). Abschaltbar in den Einstellungen (UiState „briefing“).
     /// </summary>
     private async Task BriefingAsync()
@@ -2392,7 +2392,7 @@ public sealed partial class MainWindow : Window
             AppCore.Engine.SetUiState("briefing_day", today);
             var text = await AppCore.Run(e => e.MorningBriefing());
             if (text.Length == 0 || !ThemeService.Settings.notifications) return;
-            Notifier.Show("Big Thought", text);
+            Notifier.Show("Deep Thought", text);
         }
         catch (Exception ex)
         {
@@ -2401,7 +2401,7 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Hat Big Thought einen neuen Vorschlag (Termin eintragen, Antwort schreiben), meldet Windows ihn einmal,
+    /// Hat Deep Thought einen neuen Vorschlag (Termin eintragen, Antwort schreiben), meldet Windows ihn einmal,
     /// wenn Mail42 gerade nicht im Vordergrund ist. Was schon gemeldet wurde, steht in „bt_notified“.
     /// </summary>
     private async Task NotifySuggestionAsync()
@@ -2418,7 +2418,7 @@ public sealed partial class MainWindow : Window
                 e.SetUiState("bt_notified", string.Join("\n", told.TakeLast(200)));
                 return next;
             });
-            if (fresh != null) Notifier.Show("Big Thought: " + fresh.title, fresh.detail);
+            if (fresh != null) Notifier.Show("Deep Thought: " + fresh.title, fresh.detail);
         }
         catch (Exception ex)
         {

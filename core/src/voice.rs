@@ -1,4 +1,4 @@
-//! Die Stimme von Big Thought: eine natürliche Stimme aus dem Netz (OpenAI oder ElevenLabs).
+//! Die Stimme von Deep Thought: eine natürliche Stimme aus dem Netz (OpenAI oder ElevenLabs).
 //! Ohne Schlüssel spricht die eingebaute Stimme des Geräts (die Oberfläche übernimmt das).
 //! Der Text, der vorgelesen wird, geht dafür an den gewählten Anbieter.
 
@@ -16,7 +16,7 @@ pub(crate) const ELEVEN_URL: &str = "https://api.elevenlabs.io";
 pub(crate) const OPENAI_VOICE: &str = "onyx";
 pub(crate) const ELEVEN_VOICE: &str = "JBFqnCBsd6RMkjVDRZzb";
 
-/// Mehr liest Big Thought am Stück nicht vor (spart Kosten; lange Antworten stehen ja da).
+/// Mehr liest Deep Thought am Stück nicht vor (spart Kosten; lange Antworten stehen ja da).
 const MAX_CHARS: usize = 1800;
 
 /// Text zum Vorlesen: ohne Markdown-Zeichen, Links und Aufzählungszeichen, nicht zu lang.

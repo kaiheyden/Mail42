@@ -868,7 +868,7 @@ public sealed partial class SettingsView : UserControl
         AppCore.Engine.SetUiState("row_lines", RowLinesChoice.SelectedIndex.ToString());
     }
 
-    /// <summary>Ob Big Thought auf der Startseite von sich aus Vorschläge macht.</summary>
+    /// <summary>Ob Deep Thought auf der Startseite von sich aus Vorschläge macht.</summary>
     private void Suggestions_Toggled(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
@@ -915,7 +915,7 @@ public sealed partial class SettingsView : UserControl
         AppCore.Engine.SetUiState("briefing", BriefingToggle.IsOn ? "1" : "0");
     }
 
-    // ---------- Stimme von Big Thought ----------
+    // ---------- Stimme von Deep Thought ----------
 
     private VoiceSetup? _voiceSetup;
 
@@ -1019,11 +1019,11 @@ public sealed partial class SettingsView : UserControl
 
     private async void VoiceTry_Click(object sender, RoutedEventArgs e)
     {
-        var problem = await Voice.SpeakAsync("Hallo, ich bin Big Thought. Was kann ich für dich tun?");
+        var problem = await Voice.SpeakAsync("Hallo, ich bin Deep Thought. Was kann ich für dich tun?");
         if (problem.Length > 0) VoiceStatus.Text = problem;
     }
 
-    // ---------- Postfach für Big Thought ----------
+    // ---------- Postfach für Deep Thought ----------
 
     private void ShowMcpSetup(McpSetup setup, string status)
     {

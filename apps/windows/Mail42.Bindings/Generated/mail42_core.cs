@@ -5458,16 +5458,16 @@ public interface IMailEngine {
     /// </summary>
     bool AiAuto();
     /// <summary>
-    /// Big Thought: freier Chat mit der eingestellten KI (Claude oder eigene KI).
+    /// Deep Thought: freier Chat mit der eingestellten KI (Claude oder eigene KI).
     /// `turns` ist das bisherige Gespräch, der letzte Beitrag ist die neue Frage.
     /// Ist ein Postfach-Server (MCP) eingetragen, darf Claude dessen Werkzeuge benutzen.
-    /// Will Big Thought etwas senden, löschen oder verschieben, steht das in `action`; erst
+    /// Will Deep Thought etwas senden, löschen oder verschieben, steht das in `action`; erst
     /// `ai_confirm` führt es aus.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
     AiAnswer AiChat(List<AiChatTurn> @turns);
     /// <summary>
-    /// Führt aus, was Big Thought vorgeschlagen und der Nutzer bestätigt hat (`AiAnswer::action`).
+    /// Führt aus, was Deep Thought vorgeschlagen und der Nutzer bestätigt hat (`AiAnswer::action`).
     /// Gibt einen kurzen Satz zum Ergebnis zurück.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -5561,7 +5561,7 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     List<AttachmentEntry> AttachmentOverview(string? @search);
     /// <summary>
-    /// Vorschläge von Big Thought für die Startseite (höchstens `limit`): Termine aus Mails und offene
+    /// Vorschläge von Deep Thought für die Startseite (höchstens `limit`): Termine aus Mails und offene
     /// Antworten. Leer, wenn der Nutzer sie ausgeschaltet hat (UiState `bt_suggestions` = „0“).
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -5694,7 +5694,7 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     List<Contact> Contacts(string? @search);
     /// <summary>
-    /// Legt einen neuen Ordner an (Kai 12.12.2026: auch Big Thought soll das können). `parent_key` ist
+    /// Legt einen neuen Ordner an (Kai 12.12.2026: auch Deep Thought soll das können). `parent_key` ist
     /// `folder:N` für einen Unterordner, leer für oben. Gibt den Schlüssel `folder:N` des neuen Ordners zurück.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -6034,7 +6034,7 @@ public interface IMailEngine {
     /// <exception cref="Mail42Exception"></exception>
     List<MessageRow> MessagesFirst(string @mailboxKey, string? @search, uint @limit);
     /// <summary>
-    /// Big Thought als Morgenbriefing: was heute ansteht, in wenigen ruhigen Sätzen (ohne KI, ohne Kosten).
+    /// Deep Thought als Morgenbriefing: was heute ansteht, in wenigen ruhigen Sätzen (ohne KI, ohne Kosten).
     /// Leer, wenn es nichts zu sagen gibt (keine Termine, nichts Offenes).
     /// </summary>
     string MorningBriefing();
@@ -6637,7 +6637,7 @@ public interface IMailEngine {
     void UpdateImapAccount(long @accountId, ImapAccountSettings @settings);
     UpdateSetup UpdateSetup();
     /// <summary>
-    /// Womit Big Thought spricht.
+    /// Womit Deep Thought spricht.
     /// </summary>
     VoiceSetup VoiceSetup();
     /// <summary>
@@ -6892,10 +6892,10 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
-    /// Big Thought: freier Chat mit der eingestellten KI (Claude oder eigene KI).
+    /// Deep Thought: freier Chat mit der eingestellten KI (Claude oder eigene KI).
     /// `turns` ist das bisherige Gespräch, der letzte Beitrag ist die neue Frage.
     /// Ist ein Postfach-Server (MCP) eingetragen, darf Claude dessen Werkzeuge benutzen.
-    /// Will Big Thought etwas senden, löschen oder verschieben, steht das in `action`; erst
+    /// Will Deep Thought etwas senden, löschen oder verschieben, steht das in `action`; erst
     /// `ai_confirm` führt es aus.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -6908,7 +6908,7 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
-    /// Führt aus, was Big Thought vorgeschlagen und der Nutzer bestätigt hat (`AiAnswer::action`).
+    /// Führt aus, was Deep Thought vorgeschlagen und der Nutzer bestätigt hat (`AiAnswer::action`).
     /// Gibt einen kurzen Satz zum Ergebnis zurück.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -7128,7 +7128,7 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
-    /// Vorschläge von Big Thought für die Startseite (höchstens `limit`): Termine aus Mails und offene
+    /// Vorschläge von Deep Thought für die Startseite (höchstens `limit`): Termine aus Mails und offene
     /// Antworten. Leer, wenn der Nutzer sie ausgeschaltet hat (UiState `bt_suggestions` = „0“).
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -7437,7 +7437,7 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
-    /// Legt einen neuen Ordner an (Kai 12.12.2026: auch Big Thought soll das können). `parent_key` ist
+    /// Legt einen neuen Ordner an (Kai 12.12.2026: auch Deep Thought soll das können). `parent_key` ist
     /// `folder:N` für einen Unterordner, leer für oben. Gibt den Schlüssel `folder:N` des neuen Ordners zurück.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -8308,7 +8308,7 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
-    /// Big Thought als Morgenbriefing: was heute ansteht, in wenigen ruhigen Sätzen (ohne KI, ohne Kosten).
+    /// Deep Thought als Morgenbriefing: was heute ansteht, in wenigen ruhigen Sätzen (ohne KI, ohne Kosten).
     /// Leer, wenn es nichts zu sagen gibt (keine Termine, nichts Offenes).
     /// </summary>
     public string MorningBriefing() {
@@ -9798,7 +9798,7 @@ public class MailEngine : IMailEngine, IDisposable {
     
     
     /// <summary>
-    /// Womit Big Thought spricht.
+    /// Womit Deep Thought spricht.
     /// </summary>
     public VoiceSetup VoiceSetup() {
         return CallWithPointer(thisPtr => FfiConverterTypeVoiceSetup.INSTANCE.Lift(
@@ -10129,7 +10129,7 @@ class FfiConverterTypeAgendaDay: FfiConverterRustBuffer<AgendaDay> {
 /// Ein Hinweis, z. B. dass die Mail zu lang war und gekürzt wurde. Leer = keiner.
 /// </param>
 /// <param name="action">
-/// Big Thought möchte etwas tun, das eine Bestätigung braucht (z. B. eine Mail senden).
+/// Deep Thought möchte etwas tun, das eine Bestätigung braucht (z. B. eine Mail senden).
 /// Leer = nichts. Sonst unverändert an `ai_confirm` geben, wenn der Nutzer „Ja“ sagt.
 /// </param>
 /// <param name="action_text">
@@ -10146,7 +10146,7 @@ public record AiAnswer (
     /// </summary>
     string @note, 
     /// <summary>
-    /// Big Thought möchte etwas tun, das eine Bestätigung braucht (z. B. eine Mail senden).
+    /// Deep Thought möchte etwas tun, das eine Bestätigung braucht (z. B. eine Mail senden).
     /// Leer = nichts. Sonst unverändert an `ai_confirm` geben, wenn der Nutzer „Ja“ sagt.
     /// </summary>
     string @action, 
@@ -10192,7 +10192,7 @@ class FfiConverterTypeAiAnswer: FfiConverterRustBuffer<AiAnswer> {
 
 /// <summary>
 /// Was die KI zu einer Mail geschrieben hat.
-/// Ein Beitrag im Gespräch mit Big Thought, dem KI-Chat von Mail42.
+/// Ein Beitrag im Gespräch mit Deep Thought, dem KI-Chat von Mail42.
 /// </summary>
 /// <param name="from_me">
 /// true = vom Nutzer, false = Antwort der KI.
@@ -10788,7 +10788,7 @@ class FfiConverterTypeAttendee: FfiConverterRustBuffer<Attendee> {
 
 
 /// <summary>
-/// Ein Vorschlag von Big Thought für die Startseite, z. B. „Termin aus der Mail von Anna eintragen?“.
+/// Ein Vorschlag von Deep Thought für die Startseite, z. B. „Termin aus der Mail von Anna eintragen?“.
 /// Entsteht aus festen Regeln im Kern (ohne KI-Kosten).
 /// </summary>
 /// <param name="key">
@@ -14639,7 +14639,7 @@ class FfiConverterTypeMailRule: FfiConverterRustBuffer<MailRule> {
 
 
 /// <summary>
-/// Zugang zum Postfach-Server (MCP), über den Big Thought Mails suchen und lesen kann.
+/// Zugang zum Postfach-Server (MCP), über den Deep Thought Mails suchen und lesen kann.
 /// </summary>
 /// <param name="url">
 /// Adresse des Servers, leer = nicht eingerichtet.
@@ -17114,7 +17114,7 @@ class FfiConverterTypeVoiceChoice: FfiConverterRustBuffer<VoiceChoice> {
 
 
 /// <summary>
-/// Die Stimme von Big Thought.
+/// Die Stimme von Deep Thought.
 /// </summary>
 /// <param name="provider">
 /// „openai“, „elevenlabs“ oder leer (eingebaute Stimme des Geräts).

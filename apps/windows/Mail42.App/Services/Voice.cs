@@ -10,7 +10,7 @@ using Windows.Storage.Streams;
 namespace Mail42.Services;
 
 /// <summary>
-/// Spricht für Big Thought: MP3 der natürlichen Stimme (OpenAI/ElevenLabs, kommt vom Kern) oder, ohne Schlüssel,
+/// Spricht für Deep Thought: MP3 der natürlichen Stimme (OpenAI/ElevenLabs, kommt vom Kern) oder, ohne Schlüssel,
 /// die eingebaute deutsche Stimme von Windows. Immer nur eine Sache auf einmal.
 /// </summary>
 public static class Voice
@@ -18,7 +18,7 @@ public static class Voice
     private static MediaPlayer? _player;
     private static int _turn;
 
-    /// <summary>Big Thought liest Antworten vor (UiState <c>bt_voice</c>, "1" = an).</summary>
+    /// <summary>Deep Thought liest Antworten vor (UiState <c>bt_voice</c>, "1" = an).</summary>
     public static bool On
     {
         get => AppCore.Engine.UiState("bt_voice") == "1";

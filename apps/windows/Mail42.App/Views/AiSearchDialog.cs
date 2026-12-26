@@ -20,7 +20,7 @@ public static class AiSearchDialog
         var content = new StackPanel { Spacing = 10, Width = 560 };
         var status = new TextBlock
         {
-            Text = "Big Thought sucht in allen Postfächern …",
+            Text = "Deep Thought sucht in allen Postfächern …",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 13,
             Foreground = Ui.Brush(c.textSecondary),

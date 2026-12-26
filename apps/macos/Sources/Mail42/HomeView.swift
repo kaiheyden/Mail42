@@ -12,7 +12,7 @@ final class HomeModel: ObservableObject {
     @Published var error: String?
     /// Wird bei jedem frischen Öffnen erhöht: Die Kacheln steigen dann nacheinander auf.
     @Published var riseToken = 0
-    /// „Big Thought schlägt vor“: bis zu drei Vorschläge aus festen Regeln (Kern, ohne KI).
+    /// „Deep Thought schlägt vor“: bis zu drei Vorschläge aus festen Regeln (Kern, ohne KI).
     @Published var suggestions: [BtSuggestion] = []
 
     // ---------- Ziehen wie App-Symbole (Kai, 03.12.2026) ----------
@@ -278,7 +278,7 @@ struct HomeView: View {
     private func header(_ p: Palette) -> some View {
         HStack(alignment: .bottom, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                // Big Thought steht über dem Datum, bündig mit Datum und Kacheln (Kai, 06.12.2026).
+                // Deep Thought steht über dem Datum, bündig mit Datum und Kacheln (Kai, 06.12.2026).
                 BigThoughtButton(large: true, inset: -14)
                     .padding(.bottom, 10)
                 HStack(spacing: 14) {
@@ -968,7 +968,7 @@ struct FlowLayout: Layout {
 }
 
 
-/// „BIG THOUGHT SCHLÄGT VOR“ über den Kacheln (wie Android): orange getönt, bis zu drei Zeilen mit
+/// „DEEP THOUGHT SCHLÄGT VOR“ über den Kacheln (wie Android): orange getönt, bis zu drei Zeilen mit
 /// Titel, Detail, Knopf („Eintragen“ oder „Antworten“) und ×. Ein Klick auf die Zeile öffnet die Mail.
 struct SuggestionCard: View {
     @ObservedObject var model: HomeModel
@@ -982,7 +982,7 @@ struct SuggestionCard: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 BigThoughtMark(size: 16, spin: false)
-                Text("BIG THOUGHT SCHLÄGT VOR").font(Fonts.ui(11, .medium)).tracking(0.9).foregroundColor(Self.orange)
+                Text("DEEP THOUGHT SCHLÄGT VOR").font(Fonts.ui(11, .medium)).tracking(0.9).foregroundColor(Self.orange)
             }
             .padding(.bottom, 6)
             ForEach(model.suggestions, id: \.key) { s in

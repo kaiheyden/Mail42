@@ -1,4 +1,4 @@
-//! Big Thought und der eingebaute Kalender: Werkzeuge, mit denen Claude Termine nachschlagen, anlegen,
+//! Deep Thought und der eingebaute Kalender: Werkzeuge, mit denen Claude Termine nachschlagen, anlegen,
 //! ändern und löschen kann. Anlegen, Ändern und Löschen führt Mail42 erst aus, wenn der Nutzer es bestätigt.
 
 use chrono::{Datelike, Duration, Local, NaiveDate, NaiveDateTime, TimeZone};

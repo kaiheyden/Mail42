@@ -1,15 +1,15 @@
 import AVFoundation
 import SwiftUI
 
-/// Die Stimme von Big Thought: natürliche Stimme aus dem Netz (OpenAI oder ElevenLabs, MP3 aus dem Kern)
+/// Die Stimme von Deep Thought: natürliche Stimme aus dem Netz (OpenAI oder ElevenLabs, MP3 aus dem Kern)
 /// oder, wenn keine eingerichtet ist, die eingebaute deutsche Stimme des Mac. Wie auf Android.
 @MainActor
 final class Voice: NSObject, ObservableObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDelegate {
     static let shared = Voice()
 
-    /// Big Thought liest Antworten vor (UiState „bt_voice“, „1“ = an).
+    /// Deep Thought liest Antworten vor (UiState „bt_voice“, „1“ = an).
     @Published var on = false
-    /// Gerade spricht Big Thought (für das Lautsprecher-Zeichen).
+    /// Gerade spricht Deep Thought (für das Lautsprecher-Zeichen).
     @Published var speaking = false
 
     private var player: AVAudioPlayer?

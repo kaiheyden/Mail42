@@ -5,7 +5,7 @@ private let glut = Color(hex: "#FF7A1A")
 private let glutHell = Color(hex: "#FFB37A")
 
 /// „Mails mit KI aufräumen“ (Kai, 06.12.2026): Feld in der schwarzen Leiste unter den Terminen, mit
-/// orangem Schein wie bei Big Thought. Gibt es gerade einen Vorschlag, steht er als zweite Zeile dabei.
+/// orangem Schein wie bei Deep Thought. Gibt es gerade einen Vorschlag, steht er als zweite Zeile dabei.
 /// Darunter leise „Letztes Aufräumen rückgängig“, solange es etwas zurückzunehmen gibt.
 struct CleanupButton: View {
     @EnvironmentObject var app: AppModel
@@ -93,7 +93,7 @@ struct CleanupSheet: View {
     @State private var start = Calendar.current.date(byAdding: .day, value: -30, to: Date()) ?? Date()
     @State private var end = Date()
     @State private var preset = "30"
-    /// Eigener Wunsch an Big Thought (freiwillig), z. B. „Rechnungen in den Ordner Buchhaltung“.
+    /// Eigener Wunsch an Deep Thought (freiwillig), z. B. „Rechnungen in den Ordner Buchhaltung“.
     @State private var wish = ""
     @State private var loading = false
     @State private var plan: CleanupPlan?
@@ -190,7 +190,7 @@ struct CleanupSheet: View {
             }
             .padding(8)
             .background(RoundedRectangle(cornerRadius: 8).fill(p.surface))
-            Text("Big Thought richtet sich danach und zeigt dir vorher alles zum Prüfen. Ordner legt es nicht neu an, es nimmt nur vorhandene.")
+            Text("Deep Thought richtet sich danach und zeigt dir vorher alles zum Prüfen. Ordner legt es nicht neu an, es nimmt nur vorhandene.")
                 .font(Fonts.ui(11.5)).foregroundColor(p.textTertiary).fixedSize(horizontal: false, vertical: true)
         }
         if let error {
@@ -226,7 +226,7 @@ struct CleanupSheet: View {
     private func thinking(_ p: Palette) -> some View {
         VStack(spacing: 14) {
             SparkMark(moving: true, working: true).frame(width: 54, height: 54)
-            Text("Big Thought sieht sich den Eingang an …").font(Fonts.ui(14, .semibold)).foregroundColor(p.textPrimary)
+            Text("Deep Thought sieht sich den Eingang an …").font(Fonts.ui(14, .semibold)).foregroundColor(p.textPrimary)
             Text("Das dauert je nach Menge einen Moment. Noch wird nichts verändert.")
                 .font(Fonts.ui(12.5)).foregroundColor(p.textSecondary)
         }
@@ -413,11 +413,11 @@ struct CleanupSheet: View {
 }
 
 
-/// Das Logo von Big Thought, „Funke“ (Kai, 11.12.2026): vierzackiger Stern mit orangem Verlauf
+/// Das Logo von Deep Thought, „Funke“ (Kai, 11.12.2026): vierzackiger Stern mit orangem Verlauf
 /// (#FFB25C innen, #E86F00 außen), kleiner Punkt oben rechts, pulsiert weich. Seriös: steht still.
 struct SparkMark: View {
     let moving: Bool
-    /// Während Big Thought arbeitet, kreist der kleine Punkt um den Stern (Umlauf 1,4 s, kurzer Schweif).
+    /// Während Deep Thought arbeitet, kreist der kleine Punkt um den Stern (Umlauf 1,4 s, kurzer Schweif).
     var working = false
 
     var body: some View {
@@ -426,7 +426,7 @@ struct SparkMark: View {
                 let t = time.date.timeIntervalSinceReferenceDate
                 // 0,55 bis 1 und zurück in 4,4 s (wie Android: 2,2 s hin, 2,2 s zurück).
                 // Mac 19.12.2026: kein Dauer-Atmen mehr. Jeder Animationsschritt zeichnete das ganze Fenster neu
-                // und nahm dem Scrollen die Bilder weg (gemessen auf Kais Mac). Bewegung nur, solange Big Thought arbeitet.
+                // und nahm dem Scrollen die Bilder weg (gemessen auf Kais Mac). Bewegung nur, solange Deep Thought arbeitet.
                 let breathe: Double = moving ? 1.0 : 0.85
                 let r0 = Double(min(size.width, size.height)) / 2
                 guard r0 > 0 else { return }
@@ -502,7 +502,7 @@ extension SparkMark {
 }
 
 /// Der Funke oben in der schwarzen Leiste: ein Klick klappt die KI-Funktionen auf (Aufräumen, Rückgängig,
-/// Big Thought). Ersetzt die große Karte „Mails mit KI aufräumen“ in der Seitenleiste. Nur mit bereiter KI.
+/// Deep Thought). Ersetzt die große Karte „Mails mit KI aufräumen“ in der Seitenleiste. Nur mit bereiter KI.
 struct AiSparkButton: View {
     /// Größe des Sterns (Titelleiste 22, Kopf der Mailliste 18).
     var size: CGFloat = 22
@@ -531,7 +531,7 @@ struct AiSparkButton: View {
         }
         .onHover { hover = $0 }
         .buttonStyle(.plain)
-        .help("Big Thought: KI-Funktionen")
+        .help("Deep Thought: KI-Funktionen")
         .popover(isPresented: $open, arrowEdge: .bottom) {
             let p = Palette(app.darkTheme)
             VStack(alignment: .leading, spacing: 2) {
@@ -548,7 +548,7 @@ struct AiSparkButton: View {
                     if app.cleanupLast.count > 0 {
                         row("Letztes Aufräumen rückgängig", "arrow.uturn.backward", p) { Task { await app.undoCleanup() } }
                     }
-                    row("Big Thought fragen", "bubble.left", p) { app.openBigThought() }
+                    row("Deep Thought fragen", "bubble.left", p) { app.openBigThought() }
                     Divider().padding(.vertical, 4)
                 }
                 Toggle(isOn: Binding(get: { app.settings.aiEnabled }, set: { _ in app.toggleAi() })) {
@@ -579,7 +579,7 @@ struct AiSparkButton: View {
 
 
 /// „Nur Mails an“ (Kai, 12.12.2026, Familienpostfach): je Konto mit mehreren Empfänger-Adressen die eigenen
-/// anhaken. Die Wahl gilt sofort und bleibt gemerkt, auch für Big Thought und den Reiter „An mich“.
+/// anhaken. Die Wahl gilt sofort und bleibt gemerkt, auch für Deep Thought und den Reiter „An mich“.
 struct OnlyToSection: View {
     @EnvironmentObject var app: AppModel
     @State private var lists: [(id: Int64, title: String, found: [AddressCount])] = []

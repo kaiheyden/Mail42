@@ -460,14 +460,14 @@ private struct WebHost: NSViewRepresentable {
 enum Notifier {
     private static var asked = false
 
-    /// Big Thought schlägt etwas vor (Termin eintragen, offene Antwort), nur wenn Mail42 nicht vorn ist.
+    /// Deep Thought schlägt etwas vor (Termin eintragen, offene Antwort), nur wenn Mail42 nicht vorn ist.
     @MainActor
     static func suggestion(_ s: BtSuggestion) {
         guard AppModel.shared.settings.notifications, !NSApp.isActive, Bundle.main.bundleIdentifier != nil else { return }
         let center = UNUserNotificationCenter.current()
         let send = {
             let content = UNMutableNotificationContent()
-            content.title = "Big Thought schlägt vor"
+            content.title = "Deep Thought schlägt vor"
             content.body = s.detail.isEmpty ? s.title : "\(s.title) \(s.detail)"
             center.add(UNNotificationRequest(identifier: "bt-" + s.key, content: content, trigger: nil))
         }
@@ -494,12 +494,12 @@ enum Notifier {
         post(content)
     }
 
-    /// Das Morgenbriefing von Big Thought.
+    /// Das Morgenbriefing von Deep Thought.
     @MainActor
     static func briefing(_ text: String) {
         guard Bundle.main.bundleIdentifier != nil else { return }
         let content = UNMutableNotificationContent()
-        content.title = "Big Thought · Dein Morgen"
+        content.title = "Deep Thought · Dein Morgen"
         content.body = text
         post(content)
     }

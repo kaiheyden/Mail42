@@ -677,7 +677,7 @@ struct MailListView: View {
             Button { model.aiSearch() } label: {
                 HStack(spacing: 8) {
                     SparkMark(moving: false, working: model.aiSearching).frame(width: 18, height: 18)
-                    Text(model.aiSearching ? "Big Thought sucht in allen Postfächern …" : "Mit KI suchen: „\(text)“")
+                    Text(model.aiSearching ? "Deep Thought sucht in allen Postfächern …" : "Mit KI suchen: „\(text)“")
                         .font(Fonts.ui(13)).foregroundColor(p.link).lineLimit(1)
                 }
                 .contentShape(Rectangle())

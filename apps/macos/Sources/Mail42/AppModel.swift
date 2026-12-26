@@ -102,13 +102,13 @@ final class AppModel: ObservableObject {
     @Published var accountPanel = false
     /// Bilder groß ansehen (Klick auf eine Vorschau in der Mail).
     @Published var imageViewer: ImageViewerState?
-    /// Big Thought: KI-Chat im Vollbild (nil, solange zu).
+    /// Deep Thought: KI-Chat im Vollbild (nil, solange zu).
     @Published var bigThought: BigThoughtModel?
-    /// Big Thought oder das Aufräumen arbeitet gerade: der Funke zeigt einen kreisenden Punkt.
+    /// Deep Thought oder das Aufräumen arbeitet gerade: der Funke zeigt einen kreisenden Punkt.
     @Published var aiWorking = false
     /// Zählt hoch, wenn sich die Regeln geändert haben (Einstellungen laden neu).
     @Published var rulesVersion = 0
-    /// Standbild, das beim Öffnen von Big Thought in Pixel zerfällt.
+    /// Standbild, das beim Öffnen von Deep Thought in Pixel zerfällt.
     @Published var dissolve: PixelDissolveState?
 
     func openBigThought(example: Bool = false) {
@@ -1255,7 +1255,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Ist Mail42 nicht vorn, meldet Big Thought den ersten Vorschlag, der noch nicht gemeldet wurde
+    /// Ist Mail42 nicht vorn, meldet Deep Thought den ersten Vorschlag, der noch nicht gemeldet wurde
     /// (wie Android: „bt_suggestions“ = „0“ schaltet aus, gemeldete Schlüssel stehen in „bt_notified“).
     private func notifySuggestion() async {
         guard !NSApp.isActive, AppCore.engine.uiState(key: "bt_suggestions") != "0" else { return }
@@ -1446,7 +1446,7 @@ final class AppModel: ObservableObject {
 
     // ---------- Morgenbriefing ----------
 
-    /// Big Thought als Morgenbriefing (wie Android): einmal am Tag zwischen 7:30 und 11 Uhr eine Mitteilung,
+    /// Deep Thought als Morgenbriefing (wie Android): einmal am Tag zwischen 7:30 und 11 Uhr eine Mitteilung,
     /// was heute ansteht. Abschaltbar in den Einstellungen (UiState „briefing“ = „0“).
     func checkBriefing() async {
         guard LaunchOptions.current.view == nil, accountsCount > 0, settings.notifications else { return }

@@ -509,7 +509,7 @@ struct FormatBar: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Mail sprechen: Big Thought hört zu und macht daraus eine saubere Mail")
+                .help("Mail sprechen: Deep Thought hört zu und macht daraus eine saubere Mail")
             }
             Button { withAnimation(Motion.soft) { more.toggle() } } label: {
                 Text("Aa").font(Fonts.ui(12.5, .medium)).foregroundColor(more ? p.textPrimary : p.textTertiary)

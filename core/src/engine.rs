@@ -60,7 +60,7 @@ impl MailEngine {
         let Some(access) = crate::mcp_auth::access_token(&self.store, &url)? else {
             return crate::mcp::Client::connect(&url, "").map_err(|e| match e {
                 Mail42Error::Authentication(e) => Mail42Error::Authentication(format!(
-                    "{e} Falls er eine Anmeldung verlangt: in den Einstellungen unter „Postfach für Big Thought“ auf „Anmelden“ tippen."
+                    "{e} Falls er eine Anmeldung verlangt: in den Einstellungen unter „Postfach für Deep Thought“ auf „Anmelden“ tippen."
                 )),
                 other => other,
             }).map(Some);
@@ -958,7 +958,7 @@ impl MailEngine {
             .collect()
     }
 
-    /// Big Thought als Morgenbriefing: was heute ansteht, in wenigen ruhigen Sätzen (ohne KI, ohne Kosten).
+    /// Deep Thought als Morgenbriefing: was heute ansteht, in wenigen ruhigen Sätzen (ohne KI, ohne Kosten).
     /// Leer, wenn es nichts zu sagen gibt (keine Termine, nichts Offenes).
     pub fn morning_briefing(&self) -> String {
         let events: Vec<CalendarEvent> = self
@@ -2642,7 +2642,7 @@ impl MailEngine {
         Ok(n)
     }
 
-    /// Legt einen neuen Ordner an (Kai 12.12.2026: auch Big Thought soll das können). `parent_key` ist
+    /// Legt einen neuen Ordner an (Kai 12.12.2026: auch Deep Thought soll das können). `parent_key` ist
     /// `folder:N` für einen Unterordner, leer für oben. Gibt den Schlüssel `folder:N` des neuen Ordners zurück.
     pub fn create_folder(&self, account_id: i64, name: String, parent_key: String) -> Result<String> {
         let name = name.trim().to_string();
@@ -5321,7 +5321,7 @@ impl MailEngine {
         s.set_setting("own_extra", &list.join("\n"))
     }
 
-    /// Womit Big Thought spricht.
+    /// Womit Deep Thought spricht.
     pub fn voice_setup(&self) -> VoiceSetup {
         let s = self.store();
         let has = |id| {
@@ -5335,8 +5335,8 @@ impl MailEngine {
         let has_openai_key = has(crate::voice::OPENAI_SECRET_ID);
         let has_eleven_key = has(crate::voice::ELEVEN_SECRET_ID);
         let hint = match provider.as_str() {
-            "openai" if has_openai_key => "Natürliche Stimme von OpenAI. Was Big Thought vorliest, geht dafür an OpenAI (ein paar Cent je Antwort).",
-            "elevenlabs" if has_eleven_key => "Natürliche Stimme von ElevenLabs. Was Big Thought vorliest, geht dafür an ElevenLabs (ein paar Cent je Antwort).",
+            "openai" if has_openai_key => "Natürliche Stimme von OpenAI. Was Deep Thought vorliest, geht dafür an OpenAI (ein paar Cent je Antwort).",
+            "elevenlabs" if has_eleven_key => "Natürliche Stimme von ElevenLabs. Was Deep Thought vorliest, geht dafür an ElevenLabs (ein paar Cent je Antwort).",
             "openai" | "elevenlabs" => "Für die natürliche Stimme fehlt noch der Schlüssel. Bis dahin spricht die Stimme des Geräts.",
             _ => "Die eingebaute Stimme des Geräts. Kostenlos, nichts verlässt das Gerät.",
         }
@@ -5435,10 +5435,10 @@ impl MailEngine {
         crate::voice::speakable(&text)
     }
 
-    /// Big Thought: freier Chat mit der eingestellten KI (Claude oder eigene KI).
+    /// Deep Thought: freier Chat mit der eingestellten KI (Claude oder eigene KI).
     /// `turns` ist das bisherige Gespräch, der letzte Beitrag ist die neue Frage.
     /// Ist ein Postfach-Server (MCP) eingetragen, darf Claude dessen Werkzeuge benutzen.
-    /// Will Big Thought etwas senden, löschen oder verschieben, steht das in `action`; erst
+    /// Will Deep Thought etwas senden, löschen oder verschieben, steht das in `action`; erst
     /// `ai_confirm` führt es aus.
     pub fn ai_chat(&self, turns: Vec<AiChatTurn>) -> Result<AiAnswer> {
         let settings = self.settings();
@@ -5616,7 +5616,7 @@ impl MailEngine {
         }
     }
 
-    /// Führt aus, was Big Thought vorgeschlagen und der Nutzer bestätigt hat (`AiAnswer::action`).
+    /// Führt aus, was Deep Thought vorgeschlagen und der Nutzer bestätigt hat (`AiAnswer::action`).
     /// Gibt einen kurzen Satz zum Ergebnis zurück.
     pub fn ai_confirm(&self, action: String) -> Result<String> {
         let parsed: serde_json::Value = serde_json::from_str(&action)
@@ -5654,7 +5654,7 @@ impl MailEngine {
         })
     }
 
-    /// Vorschläge von Big Thought für die Startseite (höchstens `limit`): Termine aus Mails und offene
+    /// Vorschläge von Deep Thought für die Startseite (höchstens `limit`): Termine aus Mails und offene
     /// Antworten. Leer, wenn der Nutzer sie ausgeschaltet hat (UiState `bt_suggestions` = „0“).
     pub fn big_thought_suggestions(&self, limit: u32) -> Result<Vec<BtSuggestion>> {
         crate::bt_suggest::suggestions(self, limit.clamp(1, 20) as usize)
@@ -5757,8 +5757,8 @@ impl MailEngine {
         let tools = client.tools()?;
         Ok(match tools.len() {
             0 => "Verbunden, aber der Server bietet keine Werkzeuge an.".into(),
-            1 => "Verbunden. Big Thought kann 1 Werkzeug benutzen.".into(),
-            n => format!("Verbunden. Big Thought kann {n} Werkzeuge benutzen."),
+            1 => "Verbunden. Deep Thought kann 1 Werkzeug benutzen.".into(),
+            n => format!("Verbunden. Deep Thought kann {n} Werkzeuge benutzen."),
         })
     }
 
@@ -9241,7 +9241,7 @@ mod speed_probe {
         assert!(deliver.join().unwrap().contains("Anmeldung abgeschlossen"));
         assert_eq!(
             e.mcp_check().unwrap(),
-            "Verbunden. Big Thought kann 2 Werkzeuge benutzen."
+            "Verbunden. Deep Thought kann 2 Werkzeuge benutzen."
         );
 
         // Kurzlebiger Schlüssel abgelaufen: Mail42 erneuert ihn und merkt sich den neuen dauerhaften.

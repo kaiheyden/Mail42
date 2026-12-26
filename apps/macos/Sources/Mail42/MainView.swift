@@ -138,7 +138,7 @@ struct TitleBar: View {
             WindowDragArea()
             HStack(spacing: 0) {
                 if app.page == .home {
-                    // Startseite: Big Thought sitzt jetzt auf der Seite neben dem Datum, nicht mehr an den
+                    // Startseite: Deep Thought sitzt jetzt auf der Seite neben dem Datum, nicht mehr an den
                     // Fensterknöpfen (Kai, 06.12.2026: „gequetscht“). Der Kopf bleibt links frei.
                     Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
                 } else {
@@ -239,7 +239,7 @@ struct TitleBar: View {
                         HeaderAgenda(palette: p)
                         Spacer(minLength: 0)
                     }
-                    // Funke von Big Thought direkt links neben dem Kalender (wie Android). Der alte „☆ KI“-Knopf ist
+                    // Funke von Deep Thought direkt links neben dem Kalender (wie Android). Der alte „☆ KI“-Knopf ist
                     // weg (Kai, 11.12.2026), seine Punkte stehen jetzt im Menü des Funkens.
                     AiSparkButton()
                     // Kalender direkt links neben dem Home-Knopf, gleiche Größe (Kai, 08.12.2026).

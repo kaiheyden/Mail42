@@ -55,7 +55,7 @@ struct ReplyOptionsBar: View {
                                 .help(o.text)
                             }
                         } else if model.optionsBusy {
-                            Text("Big Thought überlegt …").font(Fonts.ui(13)).foregroundColor(p.textSecondary)
+                            Text("Deep Thought überlegt …").font(Fonts.ui(13)).foregroundColor(p.textSecondary)
                         } else {
                             pill("Vorschläge holen", p) { model.loadReplyOptions() }
                         }

@@ -30,7 +30,7 @@ struct SettingsView: View {
     @State private var aiLocalKey = ""
     @State private var aiClaudeKey = ""
     @State private var aiHint = ""
-    /// Postfach für Big Thought: Adresse des Firmen-MCP-Servers und Schlüssel (nur auf diesem Gerät).
+    /// Postfach für Deep Thought: Adresse des Firmen-MCP-Servers und Schlüssel (nur auf diesem Gerät).
     @State private var mcpSetup: McpSetup?
     @State private var mcpUrl = ""
     @State private var mcpToken = ""
@@ -43,7 +43,7 @@ struct SettingsView: View {
     /// Welcher Bereich gerade offen ist (immer nur einer, wie bei einem Akkordeon; Kai: übersichtlich).
     @State private var openSection: String?
     @State private var briefing = AppCore.engine.uiState(key: "briefing") != "0"
-    /// Stimme von Big Thought (nur Pro): Gerät, OpenAI oder ElevenLabs.
+    /// Stimme von Deep Thought (nur Pro): Gerät, OpenAI oder ElevenLabs.
     @State private var voiceSetup: VoiceSetup?
     @State private var voiceProvider = ""
     @State private var voiceName = ""
@@ -149,7 +149,7 @@ struct SettingsView: View {
                     }
                     toggle("Mailliste nach Wochen gruppieren (ältere Wochen einklappbar)",
                            Binding(get: { app.mail.weekGroups }, set: { app.mail.setWeekGroups($0) }), p)
-                    // Der Schalter saß früher oben rechts auf der Startseite; dort ist jetzt Big Thought (Kai, 03.12.2026).
+                    // Der Schalter saß früher oben rechts auf der Startseite; dort ist jetzt Deep Thought (Kai, 03.12.2026).
                     toggle("Panik-Modus (Pixelstaub, Spiel und 42-Witze)",
                            Binding(get: { app.playful }, set: { on in if on != app.playful { app.togglePlayful() } }), p)
                     toggle("Lesebereich unter der Liste (wie Outlook), sonst rechts daneben",
@@ -181,7 +181,7 @@ struct SettingsView: View {
                     }
                     }
                     toggle("Neue Mails melden (nur Wichtiges, keine Newsletter)", bind(\.notifications), p)
-                    toggle("Morgenbriefing (Big Thought sagt um 7:30, was heute ansteht)", Binding(get: { briefing }, set: { on in
+                    toggle("Morgenbriefing (Deep Thought sagt um 7:30, was heute ansteht)", Binding(get: { briefing }, set: { on in
                         briefing = on
                         Task { await AppCore.quiet("Briefing") { try $0.setUiState(key: "briefing", value: on ? "1" : "0") } }
                     }), p)
@@ -290,7 +290,7 @@ struct SettingsView: View {
                            Binding(get: { app.aiTidy }, set: { app.setAiTidy($0) }), p)
                     toggle("KI liest von selbst mit („Worum geht's“ und Antwort-Bausteine; mit Claude kostet es je Mail)",
                            Binding(get: { app.aiAuto }, set: { app.setAiAuto($0) }), p)
-                    toggle("Vorschläge von Big Thought (Termine und offene Antworten)", Binding(
+                    toggle("Vorschläge von Deep Thought (Termine und offene Antworten)", Binding(
                         get: { btSuggestions },
                         set: { on in
                             btSuggestions = on
@@ -301,14 +301,14 @@ struct SettingsView: View {
                             }
                         }), p)
                     if app.settings.aiProvider == .claude {
-                        Text("Postfach für Big Thought").font(Fonts.ui(13, .semibold)).foregroundColor(p.textPrimary).padding(.top, 8)
-                        note("Big Thought sucht und liest Mails über euren Server (MCP). Senden und Löschen nur nach Rückfrage.", p)
+                        Text("Postfach für Deep Thought").font(Fonts.ui(13, .semibold)).foregroundColor(p.textPrimary).padding(.top, 8)
+                        note("Deep Thought sucht und liest Mails über euren Server (MCP). Senden und Löschen nur nach Rückfrage.", p)
                         field("Adresse des Servers", p) {
                             TextField("https://…/mcp", text: $mcpUrl).textFieldStyle(.roundedBorder).frame(width: 460)
                         }
                         let signedIn = mcpSetup?.signedIn == true && mcpSetup?.url == mcpUrl.trimmingCharacters(in: .whitespaces)
                         if signedIn {
-                            note("Angemeldet. Big Thought kann ins Postfach schauen.", p)
+                            note("Angemeldet. Deep Thought kann ins Postfach schauen.", p)
                         }
                         HStack(spacing: 12) {
                             if signedIn {
@@ -361,8 +361,8 @@ struct SettingsView: View {
                 }
 
                 if pro && app.settings.aiEnabled {
-                section("Stimme von Big Thought", p) {
-                    toggle("Big Thought spricht (Antworten laut vorlesen)", Binding(get: { voice.on }, set: { voice.setOn($0) }), p)
+                section("Stimme von Deep Thought", p) {
+                    toggle("Deep Thought spricht (Antworten laut vorlesen)", Binding(get: { voice.on }, set: { voice.setOn($0) }), p)
                     field("Stimme", p) {
                         Picker("", selection: $voiceProvider) {
                             Text("Stimme des Mac").tag("")
@@ -415,7 +415,7 @@ struct SettingsView: View {
                     }
                     HStack(spacing: 12) {
                         Button("Speichern") { Task { await saveVoice() } }.buttonStyle(SoftButtonStyle(palette: p))
-                        Button("Probehören") { voice.speak("Hallo, ich bin Big Thought. Was kann ich für dich tun?") }
+                        Button("Probehören") { voice.speak("Hallo, ich bin Deep Thought. Was kann ich für dich tun?") }
                             .buttonStyle(SoftButtonStyle(palette: p))
                         Text(voiceSetup?.hint ?? "").font(Fonts.ui(12)).foregroundColor(p.textSecondary).fixedSize(horizontal: false, vertical: true)
                     }
@@ -625,7 +625,7 @@ struct SettingsView: View {
                 mcpSetup = setup
                 mcpToken = ""
                 mcpWithKey = false
-                mcpHint = "Angemeldet. Big Thought ist verbunden."
+                mcpHint = "Angemeldet. Deep Thought ist verbunden."
             } catch {
                 mcpHint = error.text
             }
@@ -728,7 +728,7 @@ struct SettingsView: View {
             let s = try await AppCore.run { try $0.setVoiceSetup(provider: "elevenlabs", voice: v.id, openaiKey: "", elevenKey: key) }
             voiceSetup = s
             voiceKey = ""
-            voice.speak("Hallo, ich bin Big Thought. So klinge ich.")
+            voice.speak("Hallo, ich bin Deep Thought. So klinge ich.")
         } catch {
             app.showToast(error.text, seconds: 4)
         }
@@ -756,8 +756,8 @@ struct SettingsView: View {
         "Darstellung": ("paintpalette", "Hell oder dunkel, Schrift, Liste, Mitteilungen"),
         "Startseite und Firma": ("house", "Dunkle Startseite, Firmenname und Logo"),
         "Schreiben": ("square.and.pencil", "Signatur und Textbausteine"),
-        "KI": ("sparkles", "Anbieter, Big Thought, Postfach-Server"),
-        "Stimme von Big Thought": ("waveform", "Vorlesen und Gespräch"),
+        "KI": ("sparkles", "Anbieter, Deep Thought, Postfach-Server"),
+        "Stimme von Deep Thought": ("waveform", "Vorlesen und Gespräch"),
         "Konten": ("person.crop.circle", "Konten, Logos, Server"),
         "Kalender": ("calendar", "Google, iCloud, eigener Server, Abos per Link"),
         "Gemeinsame Postfächer": ("person.2", "Dein Name im Team"),

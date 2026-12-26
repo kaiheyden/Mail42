@@ -15,7 +15,7 @@ final class ComposeModel: ObservableObject {
     @Published var body: String
     /// Formatierter Text (HTML) aus der Formatierungsleiste, leer ohne Formatierung.
     @Published var bodyHtml: String
-    /// Diktat läuft: unten steht „Big Thought hört zu …“.
+    /// Diktat läuft: unten steht „Deep Thought hört zu …“.
     @Published var listening = false
     let rich = RichTextController()
     @Published var attachments: [DraftAttachment] { didSet { if let i = lookIndex, i >= attachments.count { lookIndex = nil } } }
@@ -251,7 +251,7 @@ final class ComposeModel: ObservableObject {
         }
     }
 
-    /// Diktat: Big Thought macht aus dem Gesprochenen eine saubere Mail. Sie kommt über die Signatur.
+    /// Diktat: Deep Thought macht aus dem Gesprochenen eine saubere Mail. Sie kommt über die Signatur.
     func polishDictation(_ spoken: String) async -> Bool {
         let original = draft.originalId
         busy = true
@@ -497,7 +497,7 @@ struct ComposeView: View {
                 }
                 .padding(EdgeInsets(top: 14, leading: 20, bottom: 24, trailing: 20))
             }
-            // Diktat (Kai, 13.12.2026): statt des System-Fensters eine dezente Leiste „Big Thought hört zu …“.
+            // Diktat (Kai, 13.12.2026): statt des System-Fensters eine dezente Leiste „Deep Thought hört zu …“.
             if model.listening {
                 ListeningBar(model: model, palette: p)
                     .padding(.horizontal, 14).padding(.bottom, 8)
@@ -820,7 +820,7 @@ struct LaterMenu: View {
 }
 
 /// Diktieren: dezente Leiste über der Formatleiste. Die Diktierfunktion des Mac schreibt hinein, „Fertig“ lässt
-/// Big Thought daraus eine saubere Mail machen (wie auf Android). Gesendet wird nur auf Knopfdruck.
+/// Deep Thought daraus eine saubere Mail machen (wie auf Android). Gesendet wird nur auf Knopfdruck.
 private struct ListeningBar: View {
     @ObservedObject var model: ComposeModel
     let palette: Palette
@@ -832,7 +832,7 @@ private struct ListeningBar: View {
         HStack(alignment: .center, spacing: 12) {
             OrangeOrb(moving: true).frame(width: 18, height: 18)
             VStack(alignment: .leading, spacing: 3) {
-                Text(model.busy ? "Big Thought schreibt …" : "Big Thought hört zu …").font(Fonts.ui(13.5)).foregroundColor(p.textPrimary)
+                Text(model.busy ? "Deep Thought schreibt …" : "Deep Thought hört zu …").font(Fonts.ui(13.5)).foregroundColor(p.textPrimary)
                 ZStack(alignment: .topLeading) {
                     if spoken.isEmpty {
                         Text("Sprich einfach. Klick auf „Fertig“, dann macht er die Mail sauber.")

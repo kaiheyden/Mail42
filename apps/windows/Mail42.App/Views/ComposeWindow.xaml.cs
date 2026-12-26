@@ -93,7 +93,16 @@ public sealed partial class ComposeWindow : Window
         Attachments.Visibility = Ui.Visible(_attachments.Count > 0);
         History.Visibility = Ui.VisibleIfText(draft.historyLabel);
         HistoryLabel.Text = draft.historyLabel;
-        HistoryText.Text = draft.historyText.Trim();
+        // Der Verlauf geht vollständig mit; hier nur ruhig angezeigt: ohne lange Links und Leerblöcke, nach sechs Zeilen hinter „···“.
+        var quote = TidyQuote(draft.historyText);
+        var lines = quote.Split('\n');
+        HistoryText.Text = lines.Length <= 6 ? quote : string.Join("\n", lines.Take(6));
+        HistoryMore.Visibility = Ui.Visible(lines.Length > 6);
+        HistoryMore.Click += (_, _) =>
+        {
+            HistoryText.Text = quote;
+            HistoryMore.Visibility = Visibility.Collapsed;
+        };
         UpdateTitle();
 
         _initial = Fingerprint();
@@ -526,5 +535,58 @@ public sealed partial class ComposeWindow : Window
         {
             Log.Write("Schließen: " + ex.Message);
         }
+    }
+
+    /// <summary>Diktat: einmal zuhören, den Text vom Kern säubern lassen und an der Schreibmarke einfügen.</summary>
+    private async void Dictate_Click(object sender, RoutedEventArgs e)
+    {
+        if (Listen.Busy)
+        {
+            Listen.Stop();
+            return;
+        }
+        var normal = DictateIcon.Foreground;
+        DictateIcon.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["M42Brand"];
+        try
+        {
+            var (spoken, problem) = await Listen.OnceAsync();
+            if (spoken.Length == 0)
+            {
+                if (problem.Length > 0) App.Window?.ShowMessage(problem);
+                return;
+            }
+            var original = _draft.originalId;
+            string text;
+            try
+            {
+                text = (await AppCore.Run(en => en.AiDictation(original, spoken))).text;
+            }
+            catch
+            {
+                text = spoken;
+            }
+            if (text.Trim().Length == 0) text = spoken;
+            var at = Math.Clamp(Body.SelectionStart, 0, Body.Text.Length);
+            Body.Select(at, Math.Clamp(Body.SelectionLength, 0, Body.Text.Length - at));
+            Body.SelectedText = text.Trim() + "\n";
+            Body.Select(at + text.Trim().Length + 1, 0);
+            Body.Focus(FocusState.Programmatic);
+        }
+        finally
+        {
+            DictateIcon.Foreground = normal;
+        }
+    }
+
+    /// <summary>Zitat nur für die Anzeige aufräumen: Links in Klammern weg, nackte Links auf die Domain kürzen, Leerblöcke raus.</summary>
+    private static string TidyQuote(string text)
+    {
+        var t = text.Replace("\r", string.Empty);
+        t = System.Text.RegularExpressions.Regex.Replace(t, @"\s*\(\s*https?://[^)\s]+\s*\)", string.Empty);
+        t = System.Text.RegularExpressions.Regex.Replace(t, @"<https?://[^>\s]+>", string.Empty);
+        t = System.Text.RegularExpressions.Regex.Replace(t, @"https?://([^/\s)]+)[^\s)]*", m => m.Groups[1].Value.StartsWith("www.") ? m.Groups[1].Value[4..] : m.Groups[1].Value);
+        t = string.Join("\n", t.Split('\n').Select(l => System.Text.RegularExpressions.Regex.Replace(l, @"[ \t\u00A0]+", " ").Trim()));
+        t = System.Text.RegularExpressions.Regex.Replace(t, @"\n{3,}", "\n\n");
+        return t.Trim();
     }
 }

@@ -1,0 +1,5 @@
+# Erzeugt beim Bauen (build-core.sh, xcodegen)
+/Mail42/Generated/
+/build/
+/Mail42.xcodeproj/
+/Mail42CoreFFI.xcframework/

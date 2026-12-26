@@ -57,6 +57,12 @@
                         <TextBlock Text="Textbaustein" />
                     </StackPanel>
                 </Button>
+                <!-- Diktat: sprechen, Mail42 macht daraus saubere Sätze (mit KI als fertige Mail, ohne nur geglättet). -->
+                <Button x:Name="DictateButton" Width="38" Height="34" Padding="0" Background="Transparent" BorderBrush="{ThemeResource M42Separator}"
+                        AutomationProperties.AutomationId="DictateButton" AutomationProperties.Name="Diktieren" Click="Dictate_Click"
+                        ToolTipService.ToolTip="Diktieren: sprechen, Mail42 schreibt es sauber in die Mail">
+                    <FontIcon x:Name="DictateIcon" FontSize="14" Glyph="&#xE720;" />
+                </Button>
                 <Button Height="34" Padding="12,0,14,0" Background="Transparent" BorderBrush="{ThemeResource M42Separator}"
                         Click="SaveDraft_Click" ToolTipService.ToolTip="Als Entwurf speichern (Strg+S). Der Entwurf liegt dann im Ordner „Entwürfe“.">
                     <Button.KeyboardAccelerators>
@@ -151,7 +157,10 @@
                         <TextBlock x:Name="HistoryLabel" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource M42TextSecondary}"
                                    TextWrapping="Wrap" />
                         <TextBlock x:Name="HistoryText" FontSize="13" Foreground="{ThemeResource M42TextSecondary}" LineHeight="19"
-                                   MaxLines="14" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" />
+                                   TextWrapping="Wrap" />
+                        <Button x:Name="HistoryMore" Padding="12,0,12,2" HorizontalAlignment="Left" AutomationProperties.AutomationId="HistoryMore"
+                                AutomationProperties.Name="Ganzen Verlauf zeigen" Background="Transparent" BorderThickness="0" Content="···" FontSize="16"
+                                FontWeight="SemiBold" Foreground="{ThemeResource M42TextTertiary}" ToolTipService.ToolTip="Ganzen Verlauf zeigen" Visibility="Collapsed" />
                         <TextBlock FontSize="12" Foreground="{ThemeResource M42TextTertiary}"
                                    Text="Der bisherige Verlauf wird beim Senden vollständig angehängt, mit Bildern und Formatierung." TextWrapping="Wrap" />
                     </StackPanel>

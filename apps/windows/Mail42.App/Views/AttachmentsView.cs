@@ -151,7 +151,7 @@ public sealed class AttachmentsView : UserControl
         var search = _search.Text.Trim();
         try
         {
-            var entries = await AppCore.Run(en => en.AttachmentOverview(search.Length > 0 ? search : null));
+            var entries = await AppCore.Run(en => search.Length > 0 ? en.FindAttachments(search) : en.AttachmentOverview(null));
             if (version != _version) return; // inzwischen wurde weitergetippt
             _all = entries;
             Fill();

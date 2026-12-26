@@ -43,11 +43,28 @@ public sealed class GameView : UserControl
         /// <summary>0 = in der Formation, 1 = Sturzflug, 2 = fliegt zurück an seinen Platz.</summary>
         public int State;
         public double T;
+        /// <summary>Der Endgegner: groß, zäh und mit Lebensbalken.</summary>
+        public bool Boss;
+        public int Hp = 1, MaxHp = 1;
+    }
+
+    private sealed class Shot : Sprite
+    {
+        public double Vx;
     }
 
     private sealed class Drop : Sprite
     {
-        public double Vy, Wiggle, BaseX, T;
+        public double Vy, Vx, Wiggle, BaseX, T;
+        /// <summary>Gesetzt, wenn es ein Extra zum Einsammeln ist.</summary>
+        public GamePowerUp? Power;
+    }
+
+    /// <summary>Der Bonus-Gast: hüpft in Bögen von einer Seite zur anderen und braucht drei Treffer.</summary>
+    private sealed class Hopper : Sprite
+    {
+        public double Vx, Vy;
+        public int Hp = 3;
     }
 
     private sealed class Floater : Sprite
@@ -87,9 +104,23 @@ public sealed class GameView : UserControl
 
     private readonly List<Star> _stars = new();
     private readonly List<Foe> _foes = new();
-    private readonly List<Sprite> _shots = new();
+    private readonly List<Shot> _shots = new();
     private readonly List<Drop> _drops = new();
     private readonly List<Drop> _towels = new();
+    private readonly List<Drop> _powers = new();
+    /// <summary>Eingesammelte Extras und wie lange sie noch halten (Sekunden).</summary>
+    private readonly Dictionary<string, double> _active = new();
+    /// <summary>Bestenliste auf diesem Gerät: Punkte und erreichtes Level, höchstens acht Plätze.</summary>
+    private List<(int Points, int Level)> _scores = new();
+    private readonly Grid _scoreList = new() { HorizontalAlignment = HorizontalAlignment.Center, ColumnSpacing = 36 };
+    private readonly TextBlock _comboText, _activeText;
+    private readonly Border _bossBar;
+    private readonly Rectangle _bossFill;
+    private readonly Ellipse _shield;
+    private Hopper? _hopper;
+    private int _combo, _lastRank = -1;
+    private double _lastKill = -9, _hopperTimer, _cannonTimer, _bossTimer, _bossSpawn, _bossMove;
+    private string _activeShown = "";
     private readonly List<Floater> _floaters = new();
     private readonly Sprite _ship = new();
 
@@ -115,6 +146,8 @@ public sealed class GameView : UserControl
         UseSystemFocusVisuals = false;
 
         int.TryParse(AppCore.Engine.UiState("game_highscore"), out _best);
+        _scores = ParseScores(AppCore.Engine.UiState("game_scores"));
+        if (_scores.Count > 0) _best = Math.Max(_best, _scores[0].Points);
         GameAudio.Enabled = AppCore.Engine.UiState("game_sound") != "0";
         GameAudio.Prepare(spec.sounds);
 
@@ -151,6 +184,49 @@ public sealed class GameView : UserControl
         Canvas.SetZIndex(_message, 40);
         _field.Children.Add(_message);
 
+        _comboText = Label("", 18, Ui.Brush("#FFE066"), bold: true);
+        _comboText.IsHitTestVisible = false;
+        Canvas.SetLeft(_comboText, _width - 62);
+        Canvas.SetTop(_comboText, 40);
+        Canvas.SetZIndex(_comboText, 40);
+        _field.Children.Add(_comboText);
+
+        _activeText = Label("", 12, _dim, bold: true);
+        _activeText.IsHitTestVisible = false;
+        Canvas.SetLeft(_activeText, 20);
+        Canvas.SetTop(_activeText, _height - 22);
+        Canvas.SetZIndex(_activeText, 40);
+        _field.Children.Add(_activeText);
+
+        _bossFill = new Rectangle { Width = 300, Height = 5, RadiusX = 2.5, RadiusY = 2.5, Fill = Ui.Brush("#FF6B6B"), HorizontalAlignment = HorizontalAlignment.Left };
+        _bossBar = new Border
+        {
+            Width = 300,
+            Height = 5,
+            CornerRadius = new CornerRadius(2.5),
+            Background = Ui.Brush("#FFFFFF", 40),
+            Child = _bossFill,
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false,
+        };
+        Canvas.SetLeft(_bossBar, (_width - 300) / 2);
+        Canvas.SetTop(_bossBar, 74);
+        Canvas.SetZIndex(_bossBar, 40);
+        _field.Children.Add(_bossBar);
+
+        _shield = new Ellipse
+        {
+            Width = 76,
+            Height = 60,
+            Stroke = Ui.Brush("#4DE0C3"),
+            StrokeThickness = 2,
+            Fill = Ui.Brush("#4DE0C3", 26),
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false,
+        };
+        Canvas.SetZIndex(_shield, 19);
+        _field.Children.Add(_shield);
+
         // ---- Tafel für Anfang und Ende ----
         _heading = Label("", 44, _text, bold: true);
         _heading.CharacterSpacing = 80;
@@ -185,6 +261,10 @@ public sealed class GameView : UserControl
         _panel.PointerPressed += (_, _) => FieldPressed();
         _panel.Children.Add(_heading);
         _panel.Children.Add(_body);
+        _scoreList.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _scoreList.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _scoreList.Visibility = Visibility.Collapsed;
+        _panel.Children.Add(_scoreList);
         _panel.Children.Add(_legend);
         _panel.Children.Add(_prompt);
         _panel.Children.Add(_overButtons);
@@ -332,7 +412,7 @@ public sealed class GameView : UserControl
         try
         {
             var alive = _foes.Count(f => f.Alive);
-            File.WriteAllText(System.IO.Path.Combine(AppCore.DataDir, "game-state.txt"), $"{(_closing ? "Closed" : _mode.ToString())};{_score};{_lives};{alive};{_shotsFired}");
+            File.WriteAllText(System.IO.Path.Combine(AppCore.DataDir, "game-state.txt"), $"{(_closing ? "Closed" : _mode.ToString())};{_score};{_lives};{alive};{_shotsFired};{_wave}");
         }
         catch
         {
@@ -350,8 +430,34 @@ public sealed class GameView : UserControl
     private void SaveBest()
     {
         var value = _best.ToString();
-        _ = AppCore.Run(en => en.SetUiState("game_highscore", value));
+        var list = string.Join(",", _scores.Select(s => $"{s.Points}:{s.Level}"));
+        _ = AppCore.Run(en =>
+        {
+            en.SetUiState("game_highscore", value);
+            en.SetUiState("game_scores", list);
+        });
     }
+
+    /// <summary>Gleiches Format wie am Handy: „Punkte:Level“, durch Kommas getrennt.</summary>
+    private static List<(int Points, int Level)> ParseScores(string stored)
+    {
+        var list = new List<(int Points, int Level)>();
+        foreach (var entry in (stored ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = entry.Split(':');
+            if (!int.TryParse(parts[0], out var points)) continue;
+            var level = 1;
+            if (parts.Length > 1) int.TryParse(parts[1], out level);
+            list.Add((points, Math.Max(1, level)));
+        }
+        return list.OrderByDescending(s => s.Points).Take(8).ToList();
+    }
+
+    private bool Has(string kind) => _active.ContainsKey(kind);
+
+    private string LevelName => _spec.levelNames.Count > 0 ? _spec.levelNames[(_wave - 1) % _spec.levelNames.Count] : "";
+
+    private bool BossLevel => _spec.bossEvery > 0 && _wave % (int)_spec.bossEvery == 0;
 
     // ---------------------------------------------------------------- Ablauf
 
@@ -363,6 +469,7 @@ public sealed class GameView : UserControl
         _prompt.Text = _spec.startMessage;
         _legend.Visibility = Visibility.Visible;
         _prompt.Visibility = Visibility.Visible;
+        _scoreList.Visibility = Visibility.Collapsed;
         _overButtons.Visibility = Visibility.Collapsed;
         _panel.Visibility = Visibility.Visible;
     }
@@ -382,11 +489,24 @@ public sealed class GameView : UserControl
         _message.Opacity = 0;
         _towelTimer = _spec.towelSeconds;
         _waveDelay = 0;
+        _combo = 0;
+        _lastKill = -9;
+        _lastRank = -1;
+        _hopperTimer = _spec.bonusSeconds * 0.6;
+        _cannonTimer = _spec.cannonsSeconds * 0.5;
+        if (_demo)
+        {
+            // Für das Bildschirmfoto: gleich mit Kanonen, Schutz und dem Bonus-Gast.
+            _active["cannons"] = 30;
+            _active["shield"] = 30;
+            _hopperTimer = 1.5;
+        }
         _px = _width / 2;
         _panel.Visibility = Visibility.Collapsed;
         _ship.El.Visibility = Visibility.Visible;
         BuildFormation();
         UpdateHud();
+        if (LevelName.Length > 0) ShowMessage($"LEVEL 1  ·  {LevelName}", 2.6);
     }
 
     private void GameOver()
@@ -396,11 +516,20 @@ public sealed class GameView : UserControl
         ClearAll(); // die Tafel steht dann frei vor den Sternen
         _keys.Clear();
         _ship.El.Visibility = Visibility.Collapsed;
+        var entry = (Points: _score, Level: _wave);
+        if (_score > 0)
+        {
+            _scores.Add(entry);
+            _scores = _scores.OrderByDescending(s => s.Points).Take(8).ToList();
+            _lastRank = _scores.LastIndexOf(entry);
+        }
         SaveBest();
         GameAudio.Play("over");
         _heading.Text = _spec.overTitle;
         var line = _spec.overLines.Count > 0 ? _spec.overLines[_random.Next(_spec.overLines.Count)] : "";
-        _body.Text = $"{line}\n\n{_spec.scoreLabel}  {_score}   ·   {_spec.bestLabel}  {_best}";
+        var record = _lastRank == 0 ? _spec.newRecordMessage + "\n" : "";
+        _body.Text = $"{record}{line}\n\n{_spec.scoreLabel}  {_score}   ·   LEVEL  {_wave}";
+        ShowScores();
         _legend.Visibility = Visibility.Collapsed;
         _prompt.Visibility = Visibility.Collapsed;
         _overButtons.Visibility = Visibility.Visible;
@@ -416,14 +545,51 @@ public sealed class GameView : UserControl
             if (foe.Alive) _field.Children.Remove(foe.El);
         }
         _foes.Clear();
-        foreach (var list in new IEnumerable<Sprite>[] { _shots, _drops, _towels, _floaters })
+        foreach (var list in new IEnumerable<Sprite>[] { _shots, _drops, _towels, _powers, _floaters })
         {
             foreach (var sprite in list) _field.Children.Remove(sprite.El);
         }
         _shots.Clear();
         _drops.Clear();
         _towels.Clear();
+        _powers.Clear();
         _floaters.Clear();
+        if (_hopper != null) _field.Children.Remove(_hopper.El);
+        _hopper = null;
+        _active.Clear();
+        _bossBar.Visibility = Visibility.Collapsed;
+        _shield.Visibility = Visibility.Collapsed;
+        _comboText.Text = "";
+        _activeText.Text = "";
+        _activeShown = "";
+    }
+
+    /// <summary>Die Bestenliste auf der Tafel: acht Plätze in zwei Spalten, der eigene Platz hervorgehoben.</summary>
+    private void ShowScores()
+    {
+        _scoreList.Children.Clear();
+        _scoreList.RowDefinitions.Clear();
+        if (_scores.Count == 0)
+        {
+            _scoreList.Visibility = Visibility.Collapsed;
+            return;
+        }
+        for (var r = 0; r < 5; r++) _scoreList.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var title = Label(_spec.highscoreTitle, 12, _accent, bold: true);
+        title.CharacterSpacing = 160;
+        title.HorizontalAlignment = HorizontalAlignment.Center;
+        title.Margin = new Thickness(0, 0, 0, 4);
+        Grid.SetColumnSpan(title, 2);
+        _scoreList.Children.Add(title);
+        for (var i = 0; i < _scores.Count; i++)
+        {
+            var mine = i == _lastRank;
+            var row = Label($"{i + 1}.   {_scores[i].Points}   ·   LEVEL {_scores[i].Level}", 13, mine ? Ui.Brush("#FFE066") : _dim, bold: mine);
+            Grid.SetRow(row, 1 + i % 4);
+            Grid.SetColumn(row, i / 4);
+            _scoreList.Children.Add(row);
+        }
+        _scoreList.Visibility = Visibility.Visible;
     }
 
     private void BuildFormation()
@@ -441,7 +607,8 @@ public sealed class GameView : UserControl
         var row = 0;
         foreach (var kind in _spec.enemies)
         {
-            for (var r = 0; r < kind.rows; r++, row++)
+            var rows = (int)kind.rows + (kind.kind == "clerk" ? Math.Min(2, (_wave - 1) / 3) : 0);
+            for (var r = 0; r < rows; r++, row++)
             {
                 for (var col = 0; col < _spec.columns; col++)
                 {
@@ -453,6 +620,83 @@ public sealed class GameView : UserControl
                     Place(foe);
                     _foes.Add(foe);
                 }
+            }
+        }
+    }
+
+    /// <summary>Der Endgegner kommt allein: ein riesiger Abteilungsleiter mit Lebensbalken.</summary>
+    private void BuildBoss()
+    {
+        foreach (var foe in _foes)
+        {
+            if (foe.Alive) _field.Children.Remove(foe.El);
+        }
+        _foes.Clear();
+        _fx = 0;
+        _fy = 0;
+        var chief = _spec.enemies.FirstOrDefault(e => e.kind == "chief") ?? _spec.enemies[0];
+        var figure = new Viewbox { Width = 132, Height = 92, Stretch = Stretch.Uniform, Child = EnemyFigure(chief), IsHitTestVisible = false };
+        var boss = new Foe { Kind = chief, Boss = true, W = 132, H = 92, El = figure, X = _width / 2, Y = -120 };
+        boss.MaxHp = 36 + _wave * 5;
+        boss.Hp = boss.MaxHp;
+        Canvas.SetZIndex(figure, 10);
+        _field.Children.Add(figure);
+        Place(boss);
+        _foes.Add(boss);
+        _bossTimer = 2.4;
+        _bossSpawn = 5;
+        _bossMove = 0;
+        _bossFill.Width = 300;
+        _bossBar.Visibility = Visibility.Visible;
+    }
+
+    private void UpdateBoss(Foe boss, double dt)
+    {
+        const double targetY = 166;
+        boss.T += dt;
+        if (boss.Y < targetY - 1 && boss.T < 3)
+        {
+            boss.Y += (targetY - boss.Y) * Math.Min(1, dt * 2.2);
+        }
+        else
+        {
+            _bossMove += dt;
+            boss.X = _width / 2 + Math.Sin(_bossMove * (0.7 + _wave * 0.02)) * (_width / 2 - 100);
+            boss.Y = targetY + Math.Sin(_bossMove * 1.9) * 24;
+        }
+        Place(boss);
+
+        _bossTimer -= dt;
+        if (_bossTimer <= 0)
+        {
+            // Ein Fächer aus Formularen; mit wenig Leben dichter und schneller.
+            var angry = boss.Hp < boss.MaxHp / 2;
+            _bossTimer = angry ? 1.0 : 1.5;
+            var count = angry ? 7 : 5;
+            for (var k = 0; k < count; k++)
+            {
+                var label = _spec.formLabels.Count > 0 ? _spec.formLabels[_random.Next(_spec.formLabels.Count)] : "";
+                var drop = new Drop { El = FormFigure(label), W = 30, H = 18, Vy = 170 + _wave * 8, Vx = (k - (count - 1) / 2.0) * 70, BaseX = boss.X, X = boss.X, Y = boss.Y + 40 };
+                Canvas.SetZIndex(drop.El, 12);
+                _field.Children.Add(drop.El);
+                Place(drop);
+                _drops.Add(drop);
+            }
+        }
+
+        _bossSpawn -= dt;
+        if (_bossSpawn <= 0)
+        {
+            // Zwei Sachbearbeiter als Begleitung stürzen sich herab.
+            _bossSpawn = 5.5;
+            var clerk = _spec.enemies.FirstOrDefault(e => e.kind == "clerk") ?? _spec.enemies[^1];
+            foreach (var side in new[] { -1, 1 })
+            {
+                var foe = new Foe { Kind = clerk, Col = (int)_spec.columns / 2 + side * 2, Row = 5, W = 36, H = 30, El = EnemyFigure(clerk), State = 1, X = boss.X + side * 50, Y = boss.Y + 30 };
+                Canvas.SetZIndex(foe.El, 10);
+                _field.Children.Add(foe.El);
+                Place(foe);
+                _foes.Add(foe);
             }
         }
     }
@@ -514,16 +758,51 @@ public sealed class GameView : UserControl
         _invulnerable -= dt;
         _ship.El.Opacity = _invulnerable > 0 && (int)(_time * 10) % 2 == 0 ? 0.35 : 1;
 
+        // Extras laufen ab.
+        if (_active.Count > 0)
+        {
+            foreach (var kind in _active.Keys.ToList())
+            {
+                _active[kind] -= dt;
+                if (_active[kind] <= 0) _active.Remove(kind);
+            }
+        }
+        if (_combo > 0 && _time - _lastKill > 1.1) _combo = 0;
+        var comboShown = _combo >= 3 ? "x" + Math.Min(5, _combo - 1) : "";
+        if (_comboText.Text != comboShown) _comboText.Text = comboShown;
+        var shielded = Has("shield");
+        _shield.Visibility = shielded ? Visibility.Visible : Visibility.Collapsed;
+        if (shielded)
+        {
+            Canvas.SetLeft(_shield, _px - 38);
+            Canvas.SetTop(_shield, PlayerY - 30);
+            _shield.Opacity = 0.7 + 0.3 * Math.Sin(_time * 6);
+        }
+        var shown = string.Join("   ", _spec.powerUps.Where(p => Has(p.kind)).Select(p => $"{p.name} {Math.Ceiling(_active[p.kind])}"));
+        if (shown != _activeShown)
+        {
+            _activeShown = shown;
+            _activeText.Text = shown;
+        }
+
         _cooldown -= dt;
-        if (fire && _cooldown <= 0 && _shots.Count < 3)
+        var rapid = Has("rapid");
+        if (fire && _cooldown <= 0 && _shots.Count < (rapid ? 18 : 9))
         {
             _fireQueued = false;
-            _cooldown = 0.28;
-            var at = Label("@", 16, _accent, bold: true);
-            var shot = new Sprite { El = at, W = 12, H = 18, X = _px, Y = PlayerY - 26 };
-            _field.Children.Add(at);
-            Place(shot);
-            _shots.Add(shot);
+            _cooldown = rapid ? 0.08 : 0.17;
+            var spread = Has("spread");
+            var color = rapid ? Ui.Brush("#FFC34D") : spread ? Ui.Brush("#FF5FA2") : _accent;
+            var barrels = Has("cannons") ? new[] { _px - 24, _px, _px + 24 } : new[] { _px };
+            foreach (var x in barrels)
+            {
+                if (spread && x == _px)
+                {
+                    AddShot(x, -120, color);
+                    AddShot(x, 120, color);
+                }
+                AddShot(x, 0, color);
+            }
             _shotsFired++;
             GameAudio.Play("shoot");
         }
@@ -533,6 +812,7 @@ public sealed class GameView : UserControl
         {
             var shot = _shots[i];
             shot.Y -= 540 * dt;
+            shot.X += shot.Vx * dt;
             Place(shot);
             Foe? hit = null;
             foreach (var foe in _foes)
@@ -543,8 +823,10 @@ public sealed class GameView : UserControl
                     break;
                 }
             }
-            if (hit != null) Kill(hit);
-            if (hit != null || shot.Y < -12)
+            if (hit != null) Damage(hit);
+            var guest = hit == null && _hopper != null && Overlap(shot, _hopper);
+            if (guest) HitHopper();
+            if (hit != null || guest || shot.Y < -12 || shot.X < -12 || shot.X > _width + 12)
             {
                 _field.Children.Remove(shot.El);
                 _shots.RemoveAt(i);
@@ -555,10 +837,12 @@ public sealed class GameView : UserControl
         var alive = 0;
         var minCol = int.MaxValue;
         var maxCol = int.MinValue;
+        Foe? boss = null;
         foreach (var foe in _foes)
         {
             if (!foe.Alive) continue;
             alive++;
+            if (foe.Boss) boss = foe;
             minCol = Math.Min(minCol, foe.Col);
             maxCol = Math.Max(maxCol, foe.Col);
         }
@@ -568,14 +852,32 @@ public sealed class GameView : UserControl
             {
                 _wave++;
                 _waveDelay = 1.6;
-                ShowMessage(_spec.waveMessage.Replace("{n}", _wave.ToString()), 2.6);
+                if (BossLevel)
+                {
+                    var index = _wave / (int)_spec.bossEvery - 1;
+                    var name = _spec.bossNames.Count > 0 ? _spec.bossNames[index % _spec.bossNames.Count] : "";
+                    ShowMessage($"LEVEL {_wave}  ·  {_spec.bossMessage.Replace("{name}", name)}", 3.2);
+                }
+                else
+                {
+                    ShowMessage($"LEVEL {_wave}  ·  {LevelName}", 2.6);
+                }
                 GameAudio.Play("wave");
+                UpdateHud();
             }
             else
             {
                 _waveDelay -= dt;
-                if (_waveDelay <= 0) BuildFormation();
+                if (_waveDelay <= 0)
+                {
+                    if (BossLevel) BuildBoss();
+                    else BuildFormation();
+                }
             }
+        }
+        else if (boss != null)
+        {
+            UpdateBoss(boss, dt);
         }
         else
         {
@@ -616,9 +918,25 @@ public sealed class GameView : UserControl
         }
 
         var tooLow = false;
-        foreach (var foe in _foes)
+        var crazy = Has("improbable");
+        for (var f = 0; f < _foes.Count; f++)
         {
-            if (!foe.Alive) continue;
+            var foe = _foes[f];
+            if (!foe.Alive || foe.Boss) continue;
+            // Unwahrscheinlichkeitsdrive: Die Bürokraten trudeln.
+            if (crazy)
+            {
+                if (foe.El.RenderTransform is not RotateTransform turn)
+                {
+                    turn = new RotateTransform { CenterX = 18, CenterY = 15 };
+                    foe.El.RenderTransform = turn;
+                }
+                turn.Angle = Math.Sin(_time * 5 + foe.Col + foe.Row * 0.7) * 38;
+            }
+            else if (foe.El.RenderTransform is RotateTransform)
+            {
+                foe.El.RenderTransform = null;
+            }
             switch (foe.State)
             {
                 case 0:
@@ -654,12 +972,19 @@ public sealed class GameView : UserControl
                     break;
             }
             Place(foe);
-            if (foe.State == 1 && _invulnerable <= 0 && Overlap(foe, _ship))
+            if (foe.State == 1 && Overlap(foe, _ship))
             {
-                foe.Y = -30;
-                foe.State = 2;
-                Hit();
-                if (_mode != Mode.Playing) return;
+                if (shielded)
+                {
+                    Kill(foe); // prallt am Schutz ab
+                }
+                else if (_invulnerable <= 0)
+                {
+                    foe.Y = -30;
+                    foe.State = 2;
+                    Hit();
+                    if (_mode != Mode.Playing) return;
+                }
             }
         }
         if (tooLow)
@@ -675,10 +1000,19 @@ public sealed class GameView : UserControl
             var drop = _drops[i];
             drop.T += dt;
             drop.Y += drop.Vy * dt;
+            drop.BaseX += drop.Vx * dt;
             drop.X = drop.BaseX + Math.Sin(drop.T * 5) * drop.Wiggle;
             Place(drop);
-            var caught = _invulnerable <= 0 && Overlap(drop, _ship);
-            if (caught || drop.Y > _height + 20)
+            var near = Overlap(drop, _ship);
+            if (near && shielded)
+            {
+                // Formulare prallen am Schutz ab.
+                _field.Children.Remove(drop.El);
+                _drops.RemoveAt(i);
+                continue;
+            }
+            var caught = _invulnerable <= 0 && near;
+            if (caught || drop.Y > _height + 20 || drop.X < -40 || drop.X > _width + 40)
             {
                 _field.Children.Remove(drop.El);
                 _drops.RemoveAt(i);
@@ -690,6 +1024,37 @@ public sealed class GameView : UserControl
                 break; // Hit() hat die Liste geleert
             }
         }
+
+        // Extras: Das Kanonen-Extra fällt ab und zu von selbst, die anderen lassen getroffene Gegner fallen.
+        _cannonTimer -= dt;
+        if (_cannonTimer <= 0)
+        {
+            _cannonTimer = _spec.cannonsSeconds * (0.8 + _random.NextDouble() * 0.4);
+            var cannons = _spec.powerUps.FirstOrDefault(p => p.kind == "cannons");
+            if (cannons != null) DropPower(cannons, 60 + _random.NextDouble() * (_width - 120), -20, 110);
+        }
+        for (var i = _powers.Count - 1; i >= 0; i--)
+        {
+            var power = _powers[i];
+            power.T += dt;
+            power.Y += power.Vy * dt;
+            power.X = power.BaseX + Math.Sin(power.T * 2.8) * power.Wiggle;
+            Place(power);
+            var caught = Overlap(power, _ship);
+            if (caught && power.Power != null)
+            {
+                _active[power.Power.kind] = power.Power.seconds;
+                ShowMessage(power.Power.message, 2.4);
+                GameAudio.Play("towel");
+            }
+            if (caught || power.Y > _height + 20)
+            {
+                _field.Children.Remove(power.El);
+                _powers.RemoveAt(i);
+            }
+        }
+
+        UpdateHopper(dt);
 
         // Handtuch
         _towelTimer -= dt;
@@ -751,12 +1116,124 @@ public sealed class GameView : UserControl
         _drops.Add(drop);
     }
 
+    private void AddShot(double x, double vx, Brush color)
+    {
+        var at = Label("@", 16, color, bold: true);
+        var shot = new Shot { El = at, W = 12, H = 18, X = x, Y = PlayerY - 26, Vx = vx };
+        _field.Children.Add(at);
+        Place(shot);
+        _shots.Add(shot);
+    }
+
+    private void DropPower(GamePowerUp power, double x, double y, double speed = 95)
+    {
+        var drop = new Drop { El = PowerFigure(power), W = 30, H = 30, Vy = speed, Wiggle = 24, BaseX = x, X = x, Y = y, Power = power };
+        Canvas.SetZIndex(drop.El, 15);
+        _field.Children.Add(drop.El);
+        Place(drop);
+        _powers.Add(drop);
+    }
+
+    /// <summary>Der Bonus-Gast hüpft ab und zu durchs Bild. Er tut nichts, bringt aber viele Punkte.</summary>
+    private void UpdateHopper(double dt)
+    {
+        var guest = _hopper;
+        if (guest == null)
+        {
+            _hopperTimer -= dt;
+            if (_hopperTimer <= 0 && _waveDelay <= 0)
+            {
+                _hopperTimer = _spec.bonusSeconds * (0.8 + _random.NextDouble() * 0.5);
+                var fromLeft = _random.Next(2) == 0;
+                guest = new Hopper { El = HopperFigure(), W = 40, H = 34, X = fromLeft ? -40 : _width + 40, Y = _height * 0.55, Vx = fromLeft ? 120 : -120, Vy = -260 };
+                Canvas.SetZIndex(guest.El, 14);
+                _field.Children.Add(guest.El);
+                Place(guest);
+                _hopper = guest;
+                ShowMessage(_spec.bonusHello, 2.0);
+                GameAudio.Play("towel");
+            }
+            return;
+        }
+        guest.X += guest.Vx * dt;
+        guest.Vy += 520 * dt;
+        guest.Y += guest.Vy * dt;
+        var floor = _height * 0.62;
+        if (guest.Y > floor)
+        {
+            guest.Y = floor;
+            guest.Vy = -(300 + _random.NextDouble() * 120);
+        }
+        guest.El.Opacity = 1;
+        Place(guest);
+        if (guest.X < -80 || guest.X > _width + 80)
+        {
+            _field.Children.Remove(guest.El);
+            _hopper = null;
+        }
+    }
+
+    private void HitHopper()
+    {
+        var guest = _hopper;
+        if (guest == null) return;
+        guest.Hp--;
+        guest.El.Opacity = 0.5;
+        if (guest.Hp > 0) return;
+        var points = (int)_spec.bonusPoints + _wave * 6;
+        _field.Children.Remove(guest.El);
+        _hopper = null;
+        AddScore(points, guest.X, guest.Y);
+        ShowMessage(_spec.bonusMessage.Replace("{n}", points.ToString()), 2.6);
+        GameAudio.Play("wave");
+    }
+
+    /// <summary>Ein Treffer. Der Endgegner hält viele aus, alle anderen einen.</summary>
+    private void Damage(Foe foe)
+    {
+        foe.Hp--;
+        if (foe.Hp > 0)
+        {
+            if (foe.Boss) _bossFill.Width = 300.0 * foe.Hp / Math.Max(1, foe.MaxHp);
+            return;
+        }
+        Kill(foe);
+    }
+
     private void Kill(Foe foe)
     {
         foe.Alive = false;
         _field.Children.Remove(foe.El);
-        AddScore((int)foe.Kind.points * (foe.State == 1 ? 2 : 1), foe.X, foe.Y);
+        _combo = _time - _lastKill < 1.1 ? _combo + 1 : 1;
+        _lastKill = _time;
+        var factor = Math.Min(5, Math.Max(1, _combo - 1));
+        var points = foe.Boss ? 50 + _wave * 5 : (int)foe.Kind.points * (foe.State == 1 ? 2 : 1);
+        AddScore(points * factor * (Has("improbable") ? 2 : 1), foe.X, foe.Y);
+        if (_combo >= 3 && _combo % 2 == 1) ShowMessage(_spec.comboMessage.Replace("{n}", factor.ToString()), 1.2);
         GameAudio.Play("hit");
+        if (foe.Boss)
+        {
+            _bossBar.Visibility = Visibility.Collapsed;
+            ShowMessage(_spec.bossDownMessage, 2.6);
+            // Die Begleitung gibt auf, und es regnet zwei Extras.
+            foreach (var other in _foes)
+            {
+                if (!other.Alive) continue;
+                other.Alive = false;
+                _field.Children.Remove(other.El);
+            }
+            if (_spec.powerUps.Count > 0)
+            {
+                foreach (var side in new[] { -40, 40 })
+                {
+                    DropPower(_spec.powerUps[_random.Next(_spec.powerUps.Count)], foe.X + side, foe.Y);
+                }
+            }
+        }
+        else if (_spec.powerUps.Count > 0 && _random.NextDouble() < 0.07 + Math.Min(0.05, _wave * 0.005))
+        {
+            DropPower(_spec.powerUps[_random.Next(_spec.powerUps.Count)], foe.X, foe.Y);
+        }
     }
 
     private void AddScore(int points, double x, double y)
@@ -785,7 +1262,10 @@ public sealed class GameView : UserControl
     private void Hit(bool force = false)
     {
         if (_invulnerable > 0 && !force) return;
+        if (Has("shield") && !force) return;
         _lives--;
+        _combo = 0;
+        _active.Clear();
         UpdateHud();
         foreach (var drop in _drops) _field.Children.Remove(drop.El);
         _drops.Clear();
@@ -825,7 +1305,7 @@ public sealed class GameView : UserControl
 
     private void UpdateHud()
     {
-        _scoreText.Text = $"{_spec.scoreLabel}  {_score}";
+        _scoreText.Text = $"{_spec.scoreLabel}  {_score}   ·   LEVEL  {Math.Max(1, _wave)}";
         _bestText.Text = $"{_spec.bestLabel}  {_best}";
         var wanted = Math.Max(0, _lives);
         while (_livesPanel.Children.Count > wanted) _livesPanel.Children.RemoveAt(_livesPanel.Children.Count - 1);
@@ -1001,6 +1481,52 @@ public sealed class GameView : UserControl
         Put(canvas, text, 0, 1);
         Put(canvas, new Rectangle { Width = 18, Height = 1, Fill = Ui.Brush("#9AA0B0") }, 3, 13);
         Put(canvas, new Ellipse { Width = 5, Height = 5, Fill = Ui.Brush("#D9534F") }, 23, 11);
+        return canvas;
+    }
+
+    /// <summary>Ein Extra zum Einsammeln: leuchtender Ring in seiner Farbe mit dem Anfangsbuchstaben.</summary>
+    private FrameworkElement PowerFigure(GamePowerUp power)
+    {
+        var color = Ui.Brush(power.color);
+        var canvas = new Canvas { Width = 30, Height = 30, IsHitTestVisible = false };
+        Put(canvas, new Ellipse { Width = 30, Height = 30, Fill = Ui.Brush(power.color, 60) }, 0, 0);
+        Put(canvas, new Ellipse { Width = 24, Height = 24, Fill = _dark, Stroke = color, StrokeThickness = 2 }, 3, 3);
+        var letter = new TextBlock
+        {
+            Text = power.name.Length > 0 ? power.name.Substring(0, 1) : "?",
+            FontSize = 13,
+            FontWeight = FontWeights.Bold,
+            Foreground = color,
+            Width = 30,
+            TextAlignment = TextAlignment.Center,
+        };
+        Put(canvas, letter, 0, 6);
+        return canvas;
+    }
+
+    /// <summary>Der Bonus-Gast: ein rosa Knubbel mit Rüssel, großen Augen und zwei Sprungfüßen.</summary>
+    private Canvas HopperFigure()
+    {
+        var pink = Ui.Brush("#FF9EC7");
+        var canvas = new Canvas { Width = 40, Height = 34, IsHitTestVisible = false };
+        Put(canvas, new Ellipse { Width = 12, Height = 6, Fill = Ui.Brush("#E0679B") }, 5, 28);
+        Put(canvas, new Ellipse { Width = 12, Height = 6, Fill = Ui.Brush("#E0679B") }, 23, 28);
+        Put(canvas, new Ellipse { Width = 34, Height = 26, Fill = pink }, 3, 4);
+        var trunk = new Polyline
+        {
+            Stroke = pink,
+            StrokeThickness = 5,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            StrokeLineJoin = PenLineJoin.Round,
+            Points = new PointCollection { new Point(20, 18), new Point(20, 27), new Point(27, 30), new Point(31, 25) },
+        };
+        Put(canvas, trunk, 0, 0);
+        foreach (var x in new[] { 9.0, 22.0 })
+        {
+            Put(canvas, new Ellipse { Width = 9, Height = 9, Fill = Ui.Brush("#FFFFFF") }, x, 8);
+            Put(canvas, new Ellipse { Width = 4, Height = 4, Fill = _dark }, x + 3, 11);
+        }
         return canvas;
     }
 

@@ -12,6 +12,12 @@ public static class Ui
 {
     public static bool ShowAvatars { get; set; } = true;
 
+    /// <summary>
+    /// Panik-Modus (verspielt: bewegtes Intro, Pixelstaub, Spiel hinter der 42, kleine Anspielungen) oder seriöser Modus
+    /// (alles davon aus). Gemeinsamer Wert im Kern unter „fun_mode“: „1“ oder „0“, Standard „1“.
+    /// </summary>
+    public static bool Playful { get; set; } = true;
+
     public static Visibility AvatarVisibility => ShowAvatars ? Visibility.Visible : Visibility.Collapsed;
 
     public static Color ParseColor(string hex)

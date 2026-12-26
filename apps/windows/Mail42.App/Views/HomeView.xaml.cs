@@ -89,7 +89,7 @@ public sealed partial class HomeView : UserControl
             }
 
             var total = Math.Clamp(viewWidth, NarrowWidth, FullWidth);
-            // Im niedrigen Fenster zeigt Big Thought weniger Vorschläge (mindestens einen), damit die Kacheln im Bild bleiben.
+            // Im niedrigen Fenster zeigt Deep Thought weniger Vorschläge (mindestens einen), damit die Kacheln im Bild bleiben.
             for (var i = 1; i < SuggestionList.Children.Count; i++) SuggestionList.Children[i].Visibility = Visibility.Visible;
             var height = HeightAt(total);
             for (var i = SuggestionList.Children.Count - 1; i >= 2 && viewHeight / height < SmallestScale; i--)
@@ -238,7 +238,7 @@ public sealed partial class HomeView : UserControl
         }
     }
 
-    // ---------- Big Thought schlägt vor ----------
+    // ---------- Deep Thought schlägt vor ----------
 
     private List<BtSuggestion> _suggestions = new();
     private readonly List<(string name, FrameworkElement element)> _suggestionSpots = new();

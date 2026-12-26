@@ -1238,7 +1238,7 @@ try {
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
     }
 
-    Test "Big Thought schlägt vor: Karte auf der Startseite, ausblenden, Schalter in den Einstellungen" {
+    Test "Deep Thought schlägt vor: Karte auf der Startseite, ausblenden, Schalter in den Einstellungen" {
         $togglePattern = [System.Windows.Automation.TogglePattern]::Pattern
         function Suggested { return , @((Home-Positions).Keys | Where-Object { $_ -like "suggest:dismiss:?*" } | Sort-Object) }
         Show-Home
@@ -1257,7 +1257,7 @@ try {
         $wasPro = $pro.GetCurrentPattern($togglePattern).Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On
         if (-not $wasPro) { $pro.GetCurrentPattern($togglePattern).Toggle() }
         try {
-            $switch = Need (Wait-For { Find-One (ById "SuggestionsToggle") $script:Main } 8) "In den Einstellungen fehlt der Schalter 'Vorschläge von Big Thought'"
+            $switch = Need (Wait-For { Find-One (ById "SuggestionsToggle") $script:Main } 8) "In den Einstellungen fehlt der Schalter 'Vorschläge von Deep Thought'"
             if ($switch.GetCurrentPattern($togglePattern).Current.ToggleState -ne [System.Windows.Automation.ToggleState]::On) { throw "Die Vorschläge sind am Anfang nicht eingeschaltet" }
             $switch.GetCurrentPattern($togglePattern).Toggle()
             Start-Sleep -Milliseconds 300
@@ -2636,7 +2636,7 @@ try {
         $togglePattern = [System.Windows.Automation.TogglePattern]::Pattern
         function Fun-Switch { Need (Wait-For { Find-One (ById "FunModeToggle") $script:Main } 8) "In den Einstellungen fehlt der Schalter 'Panik-Modus'" }
         function Fun-On { (Fun-Switch).GetCurrentPattern($togglePattern).Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On }
-        # Der Schalter steht nicht mehr im Kopf, auch nicht auf der Startseite: Dort ist jetzt Big Thought.
+        # Der Schalter steht nicht mehr im Kopf, auch nicht auf der Startseite: Dort ist jetzt Deep Thought.
         Show-Home
         if (Find-One (ById "ModeSwitch") $script:Main) { throw "Der Panik-Schalter steht noch im Kopf der Startseite" }
         Open-Nav "settings"
@@ -2692,13 +2692,13 @@ try {
         }
     }
 
-    Test "Big Thought: Vollbild-Chat öffnen, fragen, schließen" {
+    Test "Deep Thought: Vollbild-Chat öffnen, fragen, schließen" {
         function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
         Show-Home
         Click-Home "bigthought"
         try {
-            $field = Need (Wait-For { Find-One (ById "BigThoughtInput") $script:Main } 10) "Ein Klick auf Big Thought öffnet den Chat nicht"
-            Need (Find-One (ById "BigThoughtWaiting") $script:Main) "Im leeren Chat fehlt der Satz, dass Big Thought auf die Frage wartet" | Out-Null
+            $field = Need (Wait-For { Find-One (ById "BigThoughtInput") $script:Main } 10) "Ein Klick auf Deep Thought öffnet den Chat nicht"
+            Need (Find-One (ById "BigThoughtWaiting") $script:Main) "Im leeren Chat fehlt der Satz, dass Deep Thought auf die Frage wartet" | Out-Null
             Start-Sleep -Milliseconds 900
             Save-Shot "big-thought.png"
             # Eine Frage stellen: Sie steht danach im Gespräch, und es kommt eine Antwort oder ein klarer Hinweis.
@@ -2710,7 +2710,7 @@ try {
             Need (Wait-For { $e = Find-One (ById "BigThoughtError") $script:Main; $a = Find-One (ById "BigThoughtAnswer1") $script:Main; if ($e -or $a) { $true } } 40) "Auf die Frage kommt weder eine Antwort noch ein Hinweis" | Out-Null
             $error1 = Find-One (ById "BigThoughtError") $script:Main
             if ($error1) {
-                Write-Host ("        Hinweis von Big Thought: " + (Name-Of $error1))
+                Write-Host ("        Hinweis von Deep Thought: " + (Name-Of $error1))
                 Need (Find-One (ById "BigThoughtSetup") $script:Main) "Beim Hinweis fehlt der Weg zu 'KI einrichten'" | Out-Null
             }
             Start-Sleep -Milliseconds 500
@@ -2732,13 +2732,13 @@ try {
             $close = Find-One (ById "BigThoughtClose") $script:Main
             if ($close) { Click $close }
         }
-        Need (Wait-For { if (-not (Find-One (ById "BigThoughtInput") $script:Main)) { $true } } 6) "Big Thought lässt sich nicht schließen" | Out-Null
-        if (-not (Home-Shown)) { throw "Nach dem Schließen von Big Thought steht nicht wieder die Startseite da" }
+        Need (Wait-For { if (-not (Find-One (ById "BigThoughtInput") $script:Main)) { $true } } 6) "Deep Thought lässt sich nicht schließen" | Out-Null
+        if (-not (Home-Shown)) { throw "Nach dem Schließen von Deep Thought steht nicht wieder die Startseite da" }
         Open-Nav "all-inboxes"
         Need (Wait-For { if ((Get-Rows).Count -ge 5) { $true } } 15) "Die Mailliste erscheint nicht wieder" | Out-Null
     }
 
-    Test "Einstellungen: Postfach-Server für Big Thought eintragen und wieder ausschalten" {
+    Test "Einstellungen: Postfach-Server für Deep Thought eintragen und wieder ausschalten" {
         function Set-Value($element, [string]$text) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text) }
         function Status { $s = Find-One (ById "McpStatus") $script:Main; if ($s) { Name-Of $s } else { "" } }
         Open-Nav "settings"
@@ -2747,7 +2747,7 @@ try {
         try {
             $url = Need (Wait-For { Find-One (ById "McpUrl") $script:Main } 8) "In den Pro-Einstellungen fehlt die Adresse des Postfach-Servers"
             Need (Find-One (ById "McpToken") $script:Main) "In den Pro-Einstellungen fehlt der Zugangsschlüssel des Postfach-Servers" | Out-Null
-            Need (Find-One (ById "VoiceToggle") $script:Main) "In den Pro-Einstellungen fehlt 'Big Thought spricht'" | Out-Null
+            Need (Find-One (ById "VoiceToggle") $script:Main) "In den Pro-Einstellungen fehlt 'Deep Thought spricht'" | Out-Null
             Need (Find-One (ById "VoiceProvider") $script:Main) "In den Pro-Einstellungen fehlt die Auswahl der Stimme" | Out-Null
             # Eine Adresse ohne https wird nicht angenommen.
             Set-Value $url "postfach ohne adresse"
@@ -3185,16 +3185,16 @@ try {
         if ($withIntro.HasExited) { throw "Mail42 hat sich nach dem Intro beendet" }
         Start-Sleep -Milliseconds 1800
         Save-Shot "intro-danach.png"
-        # Big Thought mit Animationen: Der ganze Bildschirm zerfällt in Pixel, dahinter erscheint der Chat mit dem Nebel.
+        # Deep Thought mit Animationen: Der ganze Bildschirm zerfällt in Pixel, dahinter erscheint der Chat mit dem Nebel.
         Click-Home "bigthought"
         Start-Sleep -Milliseconds 450
         Save-Shot "big-thought-zerfall.png"
-        Need (Wait-For { Find-One (ById "BigThoughtInput") $script:Main } 10) "Mit Animationen öffnet der Klick auf Big Thought den Chat nicht" | Out-Null
+        Need (Wait-For { Find-One (ById "BigThoughtInput") $script:Main } 10) "Mit Animationen öffnet der Klick auf Deep Thought den Chat nicht" | Out-Null
         Start-Sleep -Milliseconds 1800
         if ($withIntro.HasExited) { throw "Mail42 ist beim Zerfallen in Pixel abgestürzt (Exitcode $($withIntro.ExitCode))" }
         Save-Shot "big-thought-nebel.png"
         Click (Need (Find-One (ById "BigThoughtClose") $script:Main) "Im Chat fehlt 'Zurück'")
-        Need (Wait-For { if (-not (Find-One (ById "BigThoughtInput") $script:Main)) { $true } } 6) "Big Thought lässt sich mit Animationen nicht schließen" | Out-Null
+        Need (Wait-For { if (-not (Find-One (ById "BigThoughtInput") $script:Main)) { $true } } 6) "Deep Thought lässt sich mit Animationen nicht schließen" | Out-Null
         # Mit Animationen löst sich der angeklickte Schnellzugriff erst in Pixelstaub auf, dann wird gewechselt.
         # Das Foto fällt mitten in den Staub.
         Show-Home

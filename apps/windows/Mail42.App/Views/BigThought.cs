@@ -17,7 +17,7 @@ using Windows.UI;
 
 namespace Mail42.Views;
 
-/// <summary>Farben von Big Thought, auf allen Plattformen gleich.</summary>
+/// <summary>Farben von Deep Thought, auf allen Plattformen gleich.</summary>
 internal static class Ember
 {
     public static readonly Color Orange = Color.FromArgb(255, 0xFF, 0x7A, 0x1A);
@@ -41,7 +41,7 @@ internal static class Ember
 }
 
 /// <summary>
-/// Das Zeichen von Big Thought: glühender Kern, eine schräge Umlaufbahn mit einem kleinen Gedankenfunken und ein
+/// Das Zeichen von Deep Thought: glühender Kern, eine schräge Umlaufbahn mit einem kleinen Gedankenfunken und ein
 /// dezenter Halo (feiner Ring, wenig Nebel). Gezeichnet in einem 100er-Raster wie unter Android und auf dem Mac.
 /// </summary>
 public static class BigThoughtMark
@@ -141,7 +141,7 @@ public static class BigThoughtMark
             }
             catch (Exception e)
             {
-                Log.Write("Big-Thought-Zeichen: " + e.Message);
+                Log.Write("Deep-Thought-Zeichen: " + e.Message);
             }
         };
         view.Unloaded += (_, _) =>
@@ -154,7 +154,7 @@ public static class BigThoughtMark
 }
 
 /// <summary>
-/// Der Nebel um den Schriftzug „Big Thought“ auf der Startseite: wie um ein schwarzes Loch ein flaches, gekipptes
+/// Der Nebel um den Schriftzug „Deep Thought“ auf der Startseite: wie um ein schwarzes Loch ein flaches, gekipptes
 /// Ringfeld aus weichen Schwaden in Orange und Bernstein, das sich langsam dreht (eine Runde in 26 Sekunden) und
 /// leise atmet; innen ein dunkler Kern. Gleiche Formeln wie unter Android. Im seriösen Modus steht der Nebel still.
 /// </summary>
@@ -407,9 +407,9 @@ public static class PixelDissolve
 }
 
 /// <summary>
-/// Big Thought: der Vollbild-Chat mit der KI (Claude oder die eigene KI). Schwarzer Grund, in der Mitte ein
+/// Deep Thought: der Vollbild-Chat mit der KI (Claude oder die eigene KI). Schwarzer Grund, in der Mitte ein
 /// wabernder orangener Nebel, der beim Nachdenken schneller und heller wird. Mit dem Postfach-Server der Firma kann
-/// Big Thought Mails suchen und lesen; bevor etwas gesendet, gelöscht oder verschoben wird, fragt eine Karte nach.
+/// Deep Thought Mails suchen und lesen; bevor etwas gesendet, gelöscht oder verschoben wird, fragt eine Karte nach.
 /// Das Gespräch bleibt bestehen, solange Mail42 läuft.
 /// </summary>
 public sealed class BigThoughtView : UserControl
@@ -423,11 +423,11 @@ public sealed class BigThoughtView : UserControl
 
     private static readonly string[] Waiting =
     {
-        "Big Thought wartet auf deine Frage.",
-        "Big Thought ist bereit. Frag ruhig.",
+        "Deep Thought wartet auf deine Frage.",
+        "Deep Thought ist bereit. Frag ruhig.",
         "Stell die Frage. Die Antwort kommt hoffentlich schneller als in siebeneinhalb Millionen Jahren.",
     };
-    private static readonly string[] ThinkingLines = { "Big Thought denkt nach …", "Rechnet …", "Wägt ab …", "Fast so weit …" };
+    private static readonly string[] ThinkingLines = { "Deep Thought denkt nach …", "Rechnet …", "Wägt ab …", "Fast so weit …" };
 
     private readonly Canvas _nebula = new() { IsHitTestVisible = false };
     private readonly StackPanel _talk = new() { Spacing = 14, MaxWidth = 720, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -470,7 +470,7 @@ public sealed class BigThoughtView : UserControl
         RequestedTheme = ElementTheme.Dark;
         IsTabStop = true;
         AutomationProperties.SetAutomationId(this, "BigThoughtView");
-        AutomationProperties.SetName(this, "Big Thought");
+        AutomationProperties.SetName(this, "Deep Thought");
 
         var white = Microsoft.UI.Colors.White;
         var root = new Grid { Background = new SolidColorBrush(Color.FromArgb(255, 5, 3, 2)) };
@@ -487,7 +487,7 @@ public sealed class BigThoughtView : UserControl
         _status = new TextBlock { FontSize = 11, Foreground = new SolidColorBrush(Ember.With(Ember.Amber, 0.75)) };
         AutomationProperties.SetAutomationId(_status, "BigThoughtSource");
         var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 1 };
-        title.Children.Add(new TextBlock { Text = "BIG THOUGHT", FontSize = 13, FontWeight = FontWeights.SemiBold, CharacterSpacing = 220, Foreground = new SolidColorBrush(white) });
+        title.Children.Add(new TextBlock { Text = "DEEP THOUGHT", FontSize = 13, FontWeight = FontWeights.SemiBold, CharacterSpacing = 220, Foreground = new SolidColorBrush(white) });
         title.Children.Add(_status);
         _clear = QuietButton("", "Neues Gespräch", "BigThoughtClear");
         _clear.Click += (_, _) =>
@@ -498,7 +498,7 @@ public sealed class BigThoughtView : UserControl
             _note = _error = string.Empty;
             Render();
         };
-        // Lautsprecher: Big Thought liest Antworten vor. Spricht er gerade, hält ein Klick ihn an.
+        // Lautsprecher: Deep Thought liest Antworten vor. Spricht er gerade, hält ein Klick ihn an.
         _voice = QuietButton("\uE74F", "Vorlesen an", "BigThoughtVoice");
         _voice.Click += (_, _) =>
         {
@@ -509,7 +509,7 @@ public sealed class BigThoughtView : UserControl
         Voice.Changed += UpdateVoice;
         Unloaded += (_, _) => Voice.Changed -= UpdateVoice;
         UpdateVoice();
-        // Mikrofon: Gespräch. Frage sprechen, Big Thought antwortet laut und hört danach wieder zu, bis man abbricht.
+        // Mikrofon: Gespräch. Frage sprechen, Deep Thought antwortet laut und hört danach wieder zu, bis man abbricht.
         _mic = QuietButton("\uE720", "Sprechen", "BigThoughtMic");
         _mic.Click += (_, _) =>
         {
@@ -557,7 +557,7 @@ public sealed class BigThoughtView : UserControl
         var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         _input = new TextBox
         {
-            PlaceholderText = "Frag Big Thought …",
+            PlaceholderText = "Frag Deep Thought …",
             FontSize = 15.5,
             AcceptsReturn = false,
             TextWrapping = TextWrapping.Wrap,
@@ -573,7 +573,7 @@ public sealed class BigThoughtView : UserControl
             _input.Resources[key] = clear;
         }
         AutomationProperties.SetAutomationId(_input, "BigThoughtInput");
-        AutomationProperties.SetName(_input, "Frag Big Thought");
+        AutomationProperties.SetName(_input, "Frag Deep Thought");
         _input.TextChanged += (_, _) => UpdateSend();
         _input.KeyDown += (_, e) =>
         {
@@ -912,7 +912,7 @@ public sealed class BigThoughtView : UserControl
         }
     }
 
-    /// <summary>Rückfrage, bevor Big Thought etwas sendet, löscht oder verschiebt.</summary>
+    /// <summary>Rückfrage, bevor Deep Thought etwas sendet, löscht oder verschiebt.</summary>
     private FrameworkElement ConfirmCard(string what)
     {
         var white = Microsoft.UI.Colors.White;
@@ -929,7 +929,7 @@ public sealed class BigThoughtView : UserControl
         buttons.Children.Add(yes);
         buttons.Children.Add(no);
         var panel = new StackPanel { Spacing = 6 };
-        panel.Children.Add(new TextBlock { Text = "BIG THOUGHT FRAGT NACH", FontSize = 11.5, FontWeight = FontWeights.SemiBold, CharacterSpacing = 80, Foreground = new SolidColorBrush(Ember.Amber) });
+        panel.Children.Add(new TextBlock { Text = "DEEP THOUGHT FRAGT NACH", FontSize = 11.5, FontWeight = FontWeights.SemiBold, CharacterSpacing = 80, Foreground = new SolidColorBrush(Ember.Amber) });
         var text = new TextBlock { Text = what, FontSize = 15, Foreground = new SolidColorBrush(white), TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetAutomationId(text, "BigThoughtAction");
         panel.Children.Add(text);
@@ -1020,7 +1020,7 @@ public sealed class BigThoughtView : UserControl
         }
         catch (Exception ex)
         {
-            Log.Write("Big Thought: " + ex.Message);
+            Log.Write("Deep Thought: " + ex.Message);
             _error = ex.Message;
         }
         SetThinking(false);
@@ -1048,7 +1048,7 @@ public sealed class BigThoughtView : UserControl
         }
         catch (Exception ex)
         {
-            Log.Write("Big Thought, Ausführen: " + ex.Message);
+            Log.Write("Deep Thought, Ausführen: " + ex.Message);
             _error = ex.Message;
         }
         SetThinking(false);

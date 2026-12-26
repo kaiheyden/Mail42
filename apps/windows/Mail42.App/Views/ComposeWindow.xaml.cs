@@ -570,7 +570,7 @@ public sealed partial class ComposeWindow : Window
 
     private Microsoft.UI.Xaml.Media.Animation.Storyboard? _listenPulse;
 
-    /// <summary>Die leise Leiste „Big Thought hört zu …“ mit atmendem orangem Punkt (im seriösen Modus ruhig).</summary>
+    /// <summary>Die leise Leiste „Deep Thought hört zu …“ mit atmendem orangem Punkt (im seriösen Modus ruhig).</summary>
     private void ShowListening(bool on)
     {
         ListenBar.Visibility = Ui.Visible(on);

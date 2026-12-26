@@ -19,7 +19,7 @@
         </Style>
     </UserControl.Resources>
 
-    <!-- Startseite im Stil des Leitstands: Big Thought, Kacheln im Raster, darunter „Alles andere“.
+    <!-- Startseite im Stil des Leitstands: Deep Thought, Kacheln im Raster, darunter „Alles andere“.
          Die Kacheln lassen sich über „Anpassen“ frei hinzufügen, entfernen, verschieben und in der Größe ändern. -->
     <!-- Passt die Seite nicht ins Fenster, wird sie im Ganzen verkleinert (HomeView.xaml.cs, UpdateFit), damit
          alles auf einen Blick zu sehen ist. Erst wenn das zu klein würde, lässt sie sich rollen. -->
@@ -35,15 +35,15 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Bottom">
-                    <!-- Big Thought: nur der Schriftzug, umgeben von einem leisen Nebel wie um ein schwarzes Loch (BigThoughtMist).
+                    <!-- Deep Thought: nur der Schriftzug, umgeben von einem leisen Nebel wie um ein schwarzes Loch (BigThoughtMist).
                          Ein Klick lässt den Bildschirm in Pixel zerfallen und öffnet den Vollbild-Chat mit der KI. -->
                     <Button x:Name="BigThoughtButton" Margin="-10,0,0,14" Padding="10,7,16,7" HorizontalAlignment="Left"
-                            AutomationProperties.AutomationId="BigThought" AutomationProperties.Name="Big Thought" Background="Transparent"
-                            BorderThickness="0" Click="BigThought_Click" CornerRadius="30" ToolTipService.ToolTip="Big Thought fragen">
+                            AutomationProperties.AutomationId="BigThought" AutomationProperties.Name="Deep Thought" Background="Transparent"
+                            BorderThickness="0" Click="BigThought_Click" CornerRadius="30" ToolTipService.ToolTip="Deep Thought fragen">
                         <Grid>
                             <Border x:Name="BigThoughtMarkHost" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
                             <TextBlock VerticalAlignment="Center" FontSize="21" FontWeight="SemiBold" Foreground="{ThemeResource M42TextPrimary}"
-                                       Text="Big Thought" />
+                                       Text="Deep Thought" />
                         </Grid>
                     </Button>
                     <TextBlock x:Name="DateLabel" FontSize="13" Foreground="{ThemeResource M42TextSecondary}" />
@@ -92,7 +92,7 @@
                 <Canvas x:Name="Dust" Grid.ColumnSpan="2" IsHitTestVisible="False" />
             </Grid>
 
-            <!-- Big Thought schlägt vor: höchstens drei ruhige Zeilen über den Kacheln (Termin eintragen, Antwort schreiben).
+            <!-- Deep Thought schlägt vor: höchstens drei ruhige Zeilen über den Kacheln (Termin eintragen, Antwort schreiben).
                  Die Zeilen baut HomeView.xaml.cs; ohne Vorschläge ist die Karte nicht da. -->
             <Border x:Name="Suggestions" Margin="0,22,0,-8" Padding="16,12,10,12" BorderBrush="#38FF8A3D" BorderThickness="1" CornerRadius="16"
                     Visibility="Collapsed">
@@ -106,7 +106,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Ellipse Width="9" Height="9" VerticalAlignment="Center" Fill="#FF8A3D" />
                         <TextBlock AutomationProperties.AutomationId="BtSuggestions" VerticalAlignment="Center" CharacterSpacing="145" FontSize="11"
-                                   FontWeight="SemiBold" Foreground="#FF8A3D" Text="BIG THOUGHT SCHLÄGT VOR" />
+                                   FontWeight="SemiBold" Foreground="#FF8A3D" Text="DEEP THOUGHT SCHLÄGT VOR" />
                     </StackPanel>
                 </StackPanel>
             </Border>

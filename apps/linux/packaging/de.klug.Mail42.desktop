@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Mail42
+GenericName=E-Mail
+Comment=Mails, Kalender und Deep Thought – schnell und aufgeräumt
+Exec=mail42
+Icon=de.klug.Mail42
+Terminal=false
+Categories=Network;Email;Office;Calendar;
+Keywords=Mail;E-Mail;IMAP;Kalender;Outlook;Thunderbird;
+StartupNotify=true
+StartupWMClass=de.klug.Mail42

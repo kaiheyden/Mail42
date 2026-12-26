@@ -1608,7 +1608,7 @@ impl Store {
             let like = |text: &str| format!("%{}%", text.replace(['%', '_'], ""));
             if !query.text.is_empty() {
                 // Kopf und Vorschau wie bisher, dazu der Volltext aus dem Suchindex (Kai, 12.12.2026).
-                // „arzt oder praxis oder befund“: eines davon reicht (für Big Thought und Themen-Suchen).
+                // „arzt oder praxis oder befund“: eines davon reicht (für Deep Thought und Themen-Suchen).
                 let lower = query.text.to_lowercase();
                 let alternatives: Vec<String> = lower
                     .split(" oder ")

@@ -703,7 +703,7 @@ fn idle_stops_at_once() {
     assert!(took < std::time::Duration::from_secs(4), "zu langsam: {took:?}");
 }
 
-/// Kai 12.12.2026: Big Thought legt Ordner an, auch mit Umlauten und als Unterordner.
+/// Kai 12.12.2026: Deep Thought legt Ordner an, auch mit Umlauten und als Unterordner.
 #[test]
 fn creates_folders_on_the_server() {
     let Some(s) = server() else { return };

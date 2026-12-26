@@ -353,7 +353,7 @@ fun SettingsScreen(model: AppModel) {
                 val swipes = listOf("archive" to "Archivieren", "delete" to "Löschen", "later" to "Später", "pin" to "Anheften", "read" to "Gelesen / Ungelesen")
                 Choice("Wischen nach rechts", swipes, model.swipeRight) { model.changeSwipe(false, it) }
                 Choice("Wischen nach links", swipes, model.swipeLeft) { model.changeSwipe(true, it) }
-                SwitchRow("Morgenbriefing", "Big Thought sagt um 7:30, was heute ansteht", model.briefing) { model.changeBriefing(it) }
+                SwitchRow("Morgenbriefing", "Deep Thought sagt um 7:30, was heute ansteht", model.briefing) { model.changeBriefing(it) }
                 SwitchRow("Neue Mails sofort", "Dauerhafte Verbindung zum Server. Aus: alle 15 Minuten", model.pushAlways) { model.changePushAlways(it) }
                 if (model.pushAlways) {
                     // Android verlangt für die Verbindung eine Meldung. Ausblenden lässt sie sich, die Verbindung bleibt (Kai).
@@ -405,11 +405,11 @@ fun SettingsScreen(model: AppModel) {
                     T("Steht an Mails, die du übernimmst. Leer = Name des Kontos.", size = 12.5f, color = p.text3)
                 }
             }
-            Section("KI und Big Thought", if (s.aiEnabled) "KI an" + (if (pro) " · Stimme, Postfach" else "") else "KI aus", androidx.compose.material.icons.Icons.Outlined.AutoAwesome) {
-                SwitchRow("Vorschläge von Big Thought", "Termine und offene Antworten auf der Startseite", model.suggestionsOn) { model.changeSuggestionsOn(it) }
+            Section("KI und Deep Thought", if (s.aiEnabled) "KI an" + (if (pro) " · Stimme, Postfach" else "") else "KI aus", androidx.compose.material.icons.Icons.Outlined.AutoAwesome) {
+                SwitchRow("Vorschläge von Deep Thought", "Termine und offene Antworten auf der Startseite", model.suggestionsOn) { model.changeSuggestionsOn(it) }
                 AiSetupRows(model, s, pro)
             }
-            if (pro && s.aiEnabled) Section("Stimme von Big Thought", "Vorlesen und Gespräch", androidx.compose.material.icons.Icons.Outlined.RecordVoiceOver) { VoiceSetupRows(model) }
+            if (pro && s.aiEnabled) Section("Stimme von Deep Thought", "Vorlesen und Gespräch", androidx.compose.material.icons.Icons.Outlined.RecordVoiceOver) { VoiceSetupRows(model) }
             Section("Kalender", "Google, iCloud, eigener Server, Abos per Link", androidx.compose.material.icons.Icons.Outlined.Event) { CalendarSourcesRows(model) }
             // Kai 13.12.2026: Regeln wie bei Outlook, eigene Seite.
             LinkRow("Regeln", "Neue Mails automatisch einsortieren", androidx.compose.material.icons.Icons.Outlined.FilterAlt) { model.go(Screen.Rules()) }
@@ -725,7 +725,7 @@ private fun OAuthSetupRows(model: AppModel) {
     }
 }
 
-/** KI an oder aus, Claude oder eigene KI, und die Schlüssel dafür. Gilt für Big Thought und den KI-Knopf in Mails. */
+/** KI an oder aus, Claude oder eigene KI, und die Schlüssel dafür. Gilt für Deep Thought und den KI-Knopf in Mails. */
 @Composable
 private fun AiSetupRows(model: AppModel, s: de.klug.mail42.core.AppSettings, pro: Boolean) {
     val p = P
@@ -741,7 +741,7 @@ private fun AiSetupRows(model: AppModel, s: de.klug.mail42.core.AppSettings, pro
     LaunchedEffect(Unit) {
         Core.call { it.aiSetup() }.onSuccess { setup = it; localUrl = it.localUrl; localModel = it.localModel }
     }
-    SwitchRow("KI einschalten", "Für Big Thought, Zusammenfassen und Antwortvorschläge", s.aiEnabled) { model.saveSettings(s.copy(aiEnabled = it)) }
+    SwitchRow("KI einschalten", "Für Deep Thought, Zusammenfassen und Antwortvorschläge", s.aiEnabled) { model.saveSettings(s.copy(aiEnabled = it)) }
     if (!s.aiEnabled) return
     // Was die KI kostet, wohin Mails gehen, Schlüssel und Server: nur in Pro.
     if (!pro) {
@@ -831,7 +831,7 @@ private fun AiSetupRows(model: AppModel, s: de.klug.mail42.core.AppSettings, pro
 }
 
 /**
- * Stimme von Big Thought: eingebaute Stimme des Geräts (kostenlos) oder eine natürliche Stimme aus dem
+ * Stimme von Deep Thought: eingebaute Stimme des Geräts (kostenlos) oder eine natürliche Stimme aus dem
  * Netz (OpenAI oder ElevenLabs, mit eigenem Schlüssel). Der vorgelesene Text geht dann an den Anbieter.
  */
 @Composable
@@ -843,7 +843,7 @@ private fun VoiceSetupRows(model: AppModel) {
     var voice by remember { mutableStateOf("") }
     var key by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { Core.call { it.voiceSetup() }.onSuccess { setup = it; provider = it.provider; voice = it.voice } }
-    SwitchRow("Big Thought spricht", "Antworten laut vorlesen; mit dem Mikrofon wird ein Gespräch daraus", model.voiceOn) { model.changeVoiceOn(it) }
+    SwitchRow("Deep Thought spricht", "Antworten laut vorlesen; mit dem Mikrofon wird ein Gespräch daraus", model.voiceOn) { model.changeVoiceOn(it) }
     Choice("Stimme", listOf("" to "Gerät", "openai" to "OpenAI", "elevenlabs" to "ElevenLabs"), provider) { provider = it; key = ""; voice = "" }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         if (provider.isNotEmpty()) {
@@ -878,7 +878,7 @@ private fun VoiceSetupRows(model: AppModel) {
                                 voice = v.id
                                 scope.launch {
                                     Core.call { it.setVoiceSetup(provider, v.id, "", key) }
-                                        .onSuccess { setup = it; key = ""; model.speakText("Hallo, ich bin Big Thought. So klinge ich.") }
+                                        .onSuccess { setup = it; key = ""; model.speakText("Hallo, ich bin Deep Thought. So klinge ich.") }
                                         .onFailure { model.toast(it.message ?: "Ließ sich nicht speichern") }
                                 }
                             }.padding(horizontal = 4.dp),
@@ -908,7 +908,7 @@ private fun VoiceSetupRows(model: AppModel) {
             }.padding(vertical = 6.dp))
             Spacer(Modifier.width(18.dp))
             T("Probehören", size = 15f, color = p.link, weight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
-                model.speakText("Hallo, ich bin Big Thought. Was kann ich für dich tun?")
+                model.speakText("Hallo, ich bin Deep Thought. Was kann ich für dich tun?")
             }.padding(vertical = 6.dp))
         }
         setup?.let { T(it.hint, size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 6.dp)) }
@@ -916,8 +916,8 @@ private fun VoiceSetupRows(model: AppModel) {
 }
 
 /**
- * Postfach für Big Thought: Adresse und Schlüssel des eigenen Postfach-Servers (MCP). Damit kann
- * Big Thought Mails suchen, lesen und Entwürfe anlegen. Senden fragt Big Thought immer vorher.
+ * Postfach für Deep Thought: Adresse und Schlüssel des eigenen Postfach-Servers (MCP). Damit kann
+ * Deep Thought Mails suchen, lesen und Entwürfe anlegen. Senden fragt Deep Thought immer vorher.
  */
 @Composable
 private fun McpSetupRows(model: AppModel) {
@@ -933,12 +933,12 @@ private fun McpSetupRows(model: AppModel) {
     LaunchedEffect(Unit) { Core.call { it.mcpSetup() }.onSuccess { setup = it; url = it.url; withKey = it.hasToken } }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (signingIn) Thread { runCatching { Core.e.mcpSignInCancel() } }.start() } }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        T("Postfach für Big Thought", size = 15.5f, weight = FontWeight.SemiBold)
-        T("Big Thought sucht und liest Mails über euren Server (MCP). Senden und Löschen nur nach Rückfrage.", size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+        T("Postfach für Deep Thought", size = 15.5f, weight = FontWeight.SemiBold)
+        T("Deep Thought sucht und liest Mails über euren Server (MCP). Senden und Löschen nur nach Rückfrage.", size = 12.5f, color = p.text3, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
         Labeled("Adresse des Postfach-Servers (https://…)", url, KeyboardType.Uri) { url = it.trim() }
         val s = setup
         if (s?.signedIn == true && s.url == url) {
-            T("Angemeldet. Big Thought kann ins Postfach schauen.", size = 13f, color = p.text2, modifier = Modifier.padding(bottom = 4.dp))
+            T("Angemeldet. Deep Thought kann ins Postfach schauen.", size = 13f, color = p.text2, modifier = Modifier.padding(bottom = 4.dp))
         }
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             if (s?.signedIn == true && s.url == url) {
@@ -957,7 +957,7 @@ private fun McpSetupRows(model: AppModel) {
                                 context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(page)))
                             }
                             Core.call { it.mcpSignInFinish() }
-                                .onSuccess { setup = it; token = ""; withKey = false; status = "Angemeldet. Big Thought ist verbunden." }
+                                .onSuccess { setup = it; token = ""; withKey = false; status = "Angemeldet. Deep Thought ist verbunden." }
                                 .onFailure { status = it.message ?: "Anmeldung nicht abgeschlossen" }
                             signingIn = false
                         }.onFailure { status = it.message ?: "Anmeldung kann nicht starten" }

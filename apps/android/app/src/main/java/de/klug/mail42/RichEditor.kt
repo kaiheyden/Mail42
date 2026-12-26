@@ -274,7 +274,7 @@ fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier, onSpark: ((
                     else androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Spellcheck, "Rechtschreibung prüfen", tint = p.text, modifier = Modifier.size(22.dp))
                 }
             }
-            // Kai 13.12.2026: Diktieren über den Funken von Big Thought, nicht mehr über das Mikro oben.
+            // Kai 13.12.2026: Diktieren über den Funken von Deep Thought, nicht mehr über das Mikro oben.
             if (onSpark != null) {
                 Box(
                     Modifier.padding(horizontal = 2.dp).size(36.dp).clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Diktieren") { onSpark() },

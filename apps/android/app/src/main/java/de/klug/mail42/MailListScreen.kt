@@ -758,7 +758,7 @@ private fun AiSearchLine(model: AppModel) {
     ) {
         BigThoughtMark(Modifier.size(20.dp), 0f, 1f, working = model.aiSearching)
         T(
-            if (model.aiSearching) "Big Thought sucht in allen Postfächern …" else "Mit KI suchen: „${model.search.trim()}“",
+            if (model.aiSearching) "Deep Thought sucht in allen Postfächern …" else "Mit KI suchen: „${model.search.trim()}“",
             size = 14f, color = p.link, maxLines = 1, modifier = Modifier.padding(start = 10.dp),
         )
     }

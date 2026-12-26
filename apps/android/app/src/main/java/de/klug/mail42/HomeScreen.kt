@@ -136,14 +136,14 @@ fun OrbitLogo(active: Boolean, size: Dp = 30.dp, color: Color = P.text, onClick:
     }
 }
 
-/** Kopfzeile der Startseite: Big Thought links, Abgleichen und Einstellungen rechts. */
+/** Kopfzeile der Startseite: Deep Thought links, Abgleichen und Einstellungen rechts. */
 @Composable
 fun BrandBar(model: AppModel, actions: @Composable () -> Unit = {}) {
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().padding(start = 8.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Links sitzt Big Thought, etwas größer; rechts nur Abgleichen und Einstellungen.
+        // Links sitzt Deep Thought, etwas größer; rechts nur Abgleichen und Einstellungen.
         BigThoughtButton(model, large = true)
         Spacer(Modifier.weight(1f))
         actions()
@@ -157,7 +157,7 @@ fun HomeScreen(model: AppModel) {
     androidx.compose.runtime.LaunchedEffect(Unit) { model.homeShown() }
     val p = P
     val home = model.home
-    // Kai 20.12.2026: Startseite schlicht in OLED-Schwarz, nichts Verspieltes; nur Big Thought oben glimmt.
+    // Kai 20.12.2026: Startseite schlicht in OLED-Schwarz, nichts Verspieltes; nur Deep Thought oben glimmt.
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         BrandBar(model) {
             IconButton(onClick = { model.sync() }) { Icon(Icons.Outlined.Refresh, "Abgleichen", tint = p.text2) }
@@ -184,7 +184,7 @@ fun HomeScreen(model: AppModel) {
                 DustLink("Neue Mail", Icons.Outlined.Edit) { model.newMail() }
             }
 
-            // Mails mit KI aufräumen: nur wenn eine KI bereit ist, mit orangem Schein wie Big Thought.
+            // Mails mit KI aufräumen: nur wenn eine KI bereit ist, mit orangem Schein wie Deep Thought.
             
             if (model.suggestionsOn && model.suggestions.isNotEmpty()) BigThoughtSuggestions(model)
 
@@ -617,7 +617,7 @@ fun WelcomeScreen(model: AppModel) {
 }
 
 /**
- * Big Thought schlägt vor: höchstens drei ruhige Zeilen über den Kacheln. Antippen der Zeile öffnet die Mail,
+ * Deep Thought schlägt vor: höchstens drei ruhige Zeilen über den Kacheln. Antippen der Zeile öffnet die Mail,
  * der Knopf rechts führt aus (Eintragen, Antworten), das × blendet den Vorschlag aus.
  */
 @Composable
@@ -633,7 +633,7 @@ private fun BigThoughtSuggestions(model: AppModel) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(9.dp).clip(CircleShape).background(orange))
-            T("BIG THOUGHT SCHLÄGT VOR", size = 11f, color = orange, weight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp), spacing = 1.6.sp)
+            T("DEEP THOUGHT SCHLÄGT VOR", size = 11f, color = orange, weight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp), spacing = 1.6.sp)
         }
         for (sg in model.suggestions) {
             run {

@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
         }.start()
     }
 
-    /** Ein Tipp auf ein Widget: Mail, Neue Mail, Kalender, Big Thought. */
+    /** Ein Tipp auf ein Widget: Mail, Neue Mail, Kalender, Deep Thought. */
     private fun handleWidget(intent: Intent?) {
         val action = intent?.getStringExtra("widget") ?: return
         intent.removeExtra("widget")

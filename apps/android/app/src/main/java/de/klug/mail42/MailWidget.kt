@@ -14,10 +14,10 @@ import de.klug.mail42.core.WidgetSummary
 /**
  * Widgets auf dem Handy-Startbildschirm (Kai, 11.12.2026: „schicke Widgets“), alle im OLED-Schwarz der App mit
  * orangem Akzent:
- * - „Eingang“ ([MailWidget]): neue Mails zum Antippen, Neue Mail, Big Thought, nächster Termin.
+ * - „Eingang“ ([MailWidget]): neue Mails zum Antippen, Neue Mail, Deep Thought, nächster Termin.
  * - „Termine“ ([AgendaWidget]): heutiges Datum und die nächsten Termine in Kalenderfarbe.
  * - „Kompakt“ ([CountWidget]): die Zahl der ungelesenen Mails groß.
- * - „Big Thought“ ([BigThoughtWidget]): ein Tipp, und Big Thought hört zu.
+ * - „Deep Thought“ ([BigThoughtWidget]): ein Tipp, und Deep Thought hört zu.
  * Sie fragen nie selbst beim Server nach (das kostet Akku), sondern zeigen, was Mail42 gerade weiß, und werden
  * nach jedem Abgleich und beim Verlassen der App neu gezeichnet.
  */
@@ -231,7 +231,7 @@ object Widgets {
         val v = RemoteViews(context.packageName, R.layout.widget_bigthought)
         // Schmal: nur Funke und Schriftzug, ohne Knopf für Neue Mail.
         v.setViewVisibility(R.id.compose, if (wide) View.VISIBLE else View.GONE)
-        if (!wide) v.setTextViewText(R.id.bt_title, "BIG\nTHOUGHT")
+        if (!wide) v.setTextViewText(R.id.bt_title, "DEEP\nTHOUGHT")
         v.setOnClickPendingIntent(android.R.id.background, open(context, 140, "bigthought"))
         v.setOnClickPendingIntent(R.id.compose, open(context, 141, "compose"))
         return v

@@ -9,7 +9,7 @@ import java.io.File
 import java.util.Locale
 
 /**
- * Spricht für Big Thought: MP3 der natürlichen Stimme (OpenAI/ElevenLabs, kommt vom Kern) oder,
+ * Spricht für Deep Thought: MP3 der natürlichen Stimme (OpenAI/ElevenLabs, kommt vom Kern) oder,
  * ohne Schlüssel, die eingebaute deutsche Stimme des Geräts. Immer nur eine Sache auf einmal.
  */
 object Voice {

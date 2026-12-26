@@ -94,7 +94,7 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_next_info" />
         </receiver>
-        <receiver android:name=".BigThoughtWidget" android:exported="false" android:label="Big Thought">
+        <receiver android:name=".BigThoughtWidget" android:exported="false" android:label="Deep Thought">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

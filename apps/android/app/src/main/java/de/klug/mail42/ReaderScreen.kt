@@ -610,7 +610,7 @@ private fun ReplyOptions(model: AppModel, id: Long, auto: Boolean) {
                 list != null -> for (o in list) {
                     Pill(o.label) { model.replyWith(id, o.text) }
                 }
-                busy -> T("Big Thought überlegt …", size = 13.5f, color = p.text2, modifier = Modifier.padding(vertical = 6.dp))
+                busy -> T("Deep Thought überlegt …", size = 13.5f, color = p.text2, modifier = Modifier.padding(vertical = 6.dp))
                 else -> Pill("Vorschläge holen", icon = Icons.Outlined.AutoAwesome) { load() }
             }
         }

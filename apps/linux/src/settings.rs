@@ -243,9 +243,9 @@ impl App {
         page.set_icon_name(Some("starred-symbolic"));
 
         let g = adw::PreferencesGroup::new();
-        g.set_title("Big Thought");
+        g.set_title("Deep Thought");
         g.set_description(Some(&if setup.hint.is_empty() { "Die KI ist ganz abschaltbar. Eigene KI: keine Kosten, Daten bleiben im Haus.".to_string() } else { setup.hint.clone() }));
-        let on = switch("KI einschalten", "Zusammenfassen, Antwortvorschläge, Big Thought", s.ai_enabled);
+        let on = switch("KI einschalten", "Zusammenfassen, Antwortvorschläge, Deep Thought", s.ai_enabled);
         let weak = Rc::downgrade(self);
         on.connect_active_notify(move |r| {
             if let Some(a) = weak.upgrade() {
@@ -340,11 +340,11 @@ impl App {
         }
         page.add(&g);
 
-        // Firmen-Server (MCP): Big Thought liest die Mails über den Server der Firma.
+        // Firmen-Server (MCP): Deep Thought liest die Mails über den Server der Firma.
         let mcp = self.engine.mcp_setup();
         let g = adw::PreferencesGroup::new();
         g.set_title("Firmen-Server (MCP)");
-        g.set_description(Some(if mcp.signed_in || mcp.has_token { "Verbunden. Big Thought kann über den Server der Firma auf Mails zugreifen." } else { "Adresse eintragen und anmelden. Die Adresse bleibt nur auf diesem Rechner." }));
+        g.set_description(Some(if mcp.signed_in || mcp.has_token { "Verbunden. Deep Thought kann über den Server der Firma auf Mails zugreifen." } else { "Adresse eintragen und anmelden. Die Adresse bleibt nur auf diesem Rechner." }));
         let url = adw::EntryRow::new();
         url.set_title("Adresse des Servers");
         url.set_text(&mcp.url);

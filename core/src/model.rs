@@ -1164,7 +1164,7 @@ pub struct AiSetup {
 }
 
 /// Was die KI zu einer Mail geschrieben hat.
-/// Ein Beitrag im Gespräch mit Big Thought, dem KI-Chat von Mail42.
+/// Ein Beitrag im Gespräch mit Deep Thought, dem KI-Chat von Mail42.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct AiChatTurn {
     /// true = vom Nutzer, false = Antwort der KI.
@@ -1172,7 +1172,7 @@ pub struct AiChatTurn {
     pub text: String,
 }
 
-/// Die Stimme von Big Thought.
+/// Die Stimme von Deep Thought.
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct VoiceSetup {
     /// „openai“, „elevenlabs“ oder leer (eingebaute Stimme des Geräts).
@@ -1230,7 +1230,7 @@ pub struct AiAnswer {
     pub source: String,
     /// Ein Hinweis, z. B. dass die Mail zu lang war und gekürzt wurde. Leer = keiner.
     pub note: String,
-    /// Big Thought möchte etwas tun, das eine Bestätigung braucht (z. B. eine Mail senden).
+    /// Deep Thought möchte etwas tun, das eine Bestätigung braucht (z. B. eine Mail senden).
     /// Leer = nichts. Sonst unverändert an `ai_confirm` geben, wenn der Nutzer „Ja“ sagt.
     pub action: String,
     /// Satz für die Rückfrage, z. B. „Mail jetzt senden an …, Betreff „…“.“
@@ -1265,7 +1265,7 @@ pub struct AiTidy {
     pub note: String,
 }
 
-/// Zugang zum Postfach-Server (MCP), über den Big Thought Mails suchen und lesen kann.
+/// Zugang zum Postfach-Server (MCP), über den Deep Thought Mails suchen und lesen kann.
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct McpSetup {
     /// Adresse des Servers, leer = nicht eingerichtet.
@@ -1292,7 +1292,7 @@ pub struct PgpKey {
     pub account_id: i64,
 }
 
-/// Ein Vorschlag von Big Thought für die Startseite, z. B. „Termin aus der Mail von Anna eintragen?“.
+/// Ein Vorschlag von Deep Thought für die Startseite, z. B. „Termin aus der Mail von Anna eintragen?“.
 /// Entsteht aus festen Regeln im Kern (ohne KI-Kosten).
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct BtSuggestion {

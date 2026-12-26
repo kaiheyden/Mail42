@@ -1,6 +1,6 @@
-//! Big Thought mit Werkzeugen: ein kleiner MCP-Client (Model Context Protocol, „Streamable HTTP“).
+//! Deep Thought mit Werkzeugen: ein kleiner MCP-Client (Model Context Protocol, „Streamable HTTP“).
 //!
-//! Damit kann Big Thought über den eigenen Postfach-Server der Firma Mails suchen, lesen und
+//! Damit kann Deep Thought über den eigenen Postfach-Server der Firma Mails suchen, lesen und
 //! Entwürfe anlegen. Adresse und Schlüssel trägt der Nutzer in den Einstellungen ein; der Schlüssel
 //! liegt im Schlüsselbund des Geräts. Die KI bekommt nur Werkzeug-Beschreibungen und Ergebnisse,
 //! niemals den Schlüssel. Werkzeuge, die etwas verschicken, löschen oder verschieben, führt Mail42

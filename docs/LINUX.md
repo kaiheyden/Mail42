@@ -2,7 +2,7 @@
 
 Mail42 läuft unter Linux als eigene App (GTK 4 und libadwaita über dem gemeinsamen Rust-Kern).
 Vorbild ist die Android-App: schwarzer Streifen oben, schwarze Seitenleiste, Liste und Mail nebeneinander,
-Startseite mit Big Thought, Kalender, Startbild mit der 42.
+Startseite mit Deep Thought, Kalender, Startbild mit der 42.
 
 ## Herunterladen
 

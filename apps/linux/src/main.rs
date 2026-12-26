@@ -1,7 +1,7 @@
 //! Mail42 für Linux: GTK 4 und libadwaita über dem gemeinsamen Rust-Kern.
 //!
 //! Vorbild ist die Android-App (der neueste Stand): schwarzer Streifen oben, schwarze Seitenleiste,
-//! Liste und Lesebereich nebeneinander wie auf dem Tablet, Startseite mit Big Thought.
+//! Liste und Lesebereich nebeneinander wie auf dem Tablet, Startseite mit Deep Thought.
 
 mod accounts;
 mod app;

@@ -42,7 +42,7 @@ impl App {
         let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         spacer.set_hexpand(true);
         strip.append(&spacer);
-        let bt = icon_button("starred-symbolic", "Big Thought");
+        let bt = icon_button("starred-symbolic", "Deep Thought");
         bt.add_css_class("m42-bt-spark");
         let refresh = icon_button("view-refresh-symbolic", "Mails abholen (F5)");
         let cal = icon_button("x-office-calendar-symbolic", "Kalender");

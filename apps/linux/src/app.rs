@@ -1,4 +1,4 @@
-//! Der Zustand der App und der Wechsel zwischen den Bereichen (Start, Startseite, Mails, Kalender, Big Thought).
+//! Der Zustand der App und der Wechsel zwischen den Bereichen (Start, Startseite, Mails, Kalender, Deep Thought).
 
 use crate::util::bg;
 use crate::Launch;
@@ -78,7 +78,7 @@ pub struct App {
     pub fun: Cell<bool>,
     /// Abgleich im Hintergrund läuft schon (startet beim ersten Konto).
     bg_started: Cell<bool>,
-    /// Gesprächsverlauf mit Big Thought (bleibt, solange die App läuft).
+    /// Gesprächsverlauf mit Deep Thought (bleibt, solange die App läuft).
     pub bt_turns: RefCell<Vec<mail42_core::AiChatTurn>>,
     /// Wann zuletzt eine Mail in der Liste gewählt wurde (Pfeiltasten gedrückt halten).
     pub last_pick: Cell<Option<std::time::Instant>>,

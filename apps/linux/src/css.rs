@@ -115,7 +115,7 @@ list.m42-list row.m42-section-row:hover {{ background: {list}; }}
 .m42-suggest {{ background: alpha({brand}, 0.08); border: 1px solid alpha({brand}, 0.45); border-radius: 22px; padding: 16px 22px; }}
 .m42-suggest-title {{ color: {brand}; font-size: 12px; letter-spacing: 3px; font-weight: 700; }}
 
-/* Big Thought */
+/* Deep Thought */
 .m42-bt {{ background: #050505; color: #F2F2EF; }}
 .m42-bt-me {{ background: #1C1C1B; border-radius: 16px; padding: 10px 14px; }}
 .m42-bt-it {{ padding: 6px 2px; }}

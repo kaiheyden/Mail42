@@ -720,7 +720,7 @@ impl App {
     // ------------------------------------------------------------ KI, Drucken
 
     fn ai_summary(self: &Rc<Self>, id: i64) {
-        self.toast("Big Thought liest …");
+        self.toast("Deep Thought liest …");
         let engine = self.engine.clone();
         let a = self.clone();
         bg(move || engine.ai_summary(id), move |r| match r {
@@ -730,7 +730,7 @@ impl App {
     }
 
     fn ai_reply(self: &Rc<Self>, id: i64) {
-        self.toast("Big Thought schreibt einen Vorschlag …");
+        self.toast("Deep Thought schreibt einen Vorschlag …");
         let engine = self.engine.clone();
         let a = self.clone();
         bg(move || engine.ai_reply(id).and_then(|ans| engine.reply_draft_with(id, ans.text)), move |r| match r {

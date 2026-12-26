@@ -1,4 +1,4 @@
-//! Big Thought: Gespräch mit der KI über Mails und Kalender. Änderungen (senden, löschen, verschieben,
+//! Deep Thought: Gespräch mit der KI über Mails und Kalender. Änderungen (senden, löschen, verschieben,
 //! Termine) kommen immer erst als Bestätigungskarte.
 
 use crate::app::App;
@@ -22,7 +22,7 @@ impl App {
             }
         });
         strip.append(&back);
-        let title = label("BIG THOUGHT", &["m42-account-label"]);
+        let title = label("DEEP THOUGHT", &["m42-account-label"]);
         title.set_margin_start(10);
         strip.append(&title);
         let sp = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -146,7 +146,7 @@ impl App {
         input_row.set_margin_bottom(18);
         input_row.set_margin_top(8);
         let entry = gtk::Entry::new();
-        entry.set_placeholder_text(Some("Frag Big Thought …"));
+        entry.set_placeholder_text(Some("Frag Deep Thought …"));
         entry.add_css_class("m42-bt-entry");
         entry.set_hexpand(true);
         let send = icon_button("mail-send-symbolic", "Fragen");
@@ -180,7 +180,7 @@ impl App {
 
     fn ask_big_thought(self: &Rc<Self>, question: String) {
         self.bt_turns.borrow_mut().push(AiChatTurn { from_me: true, text: question });
-        self.bt_turns.borrow_mut().push(AiChatTurn { from_me: false, text: "Big Thought denkt nach …".into() });
+        self.bt_turns.borrow_mut().push(AiChatTurn { from_me: false, text: "Deep Thought denkt nach …".into() });
         self.show_big_thought();
         let turns: Vec<AiChatTurn> = {
             let t = self.bt_turns.borrow();

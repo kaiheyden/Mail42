@@ -1,4 +1,4 @@
-//! Startseite: Big Thought mit Nebel, Datum, ruhige Kacheln (wie Android, Kai: übersichtlich und ruhig).
+//! Startseite: Deep Thought mit Nebel, Datum, ruhige Kacheln (wie Android, Kai: übersichtlich und ruhig).
 
 use crate::app::App;
 use crate::util::*;
@@ -32,7 +32,7 @@ impl App {
         col.set_margin_start(28);
         col.set_margin_end(28);
 
-        // Kopf: Big Thought (links, mit Nebel), rechts Abholen und Einstellungen.
+        // Kopf: Deep Thought (links, mit Nebel), rechts Abholen und Einstellungen.
         let head = hbox(8);
         let word = self.big_thought_word();
         head.append(&word);
@@ -92,7 +92,7 @@ impl App {
         }
         col.append(&quick);
 
-        // Big Thought schlägt vor (regelbasiert, ohne KI-Kosten).
+        // Deep Thought schlägt vor (regelbasiert, ohne KI-Kosten).
         let suggestions = self.engine.big_thought_suggestions(2).unwrap_or_default();
         for s in suggestions {
             let card = hbox(16);
@@ -101,7 +101,7 @@ impl App {
             c.set_hexpand(true);
             let t = hbox(8);
             t.append(&dot("#FF8A1F", 9));
-            t.append(&label("BIG THOUGHT SCHLÄGT VOR", &["m42-suggest-title"]));
+            t.append(&label("DEEP THOUGHT SCHLÄGT VOR", &["m42-suggest-title"]));
             c.append(&t);
             let title = label(&s.title, &["m42-tile-text"]);
             title.add_css_class("heading");
@@ -295,8 +295,8 @@ impl App {
         area.upcast()
     }
 
-    /// Schriftzug „Big Thought“ mit langsam treibendem Nebel und orangem Rand (wie ein schwarzes Loch).
-    /// Klick öffnet das Gespräch mit Big Thought.
+    /// Schriftzug „Deep Thought“ mit langsam treibendem Nebel und orangem Rand (wie ein schwarzes Loch).
+    /// Klick öffnet das Gespräch mit Deep Thought.
     fn big_thought_word(self: &Rc<Self>) -> gtk::Widget {
         let overlay = gtk::Overlay::new();
         let nebula = gtk::DrawingArea::new();
@@ -339,7 +339,7 @@ impl App {
             glib::ControlFlow::Continue
         });
         overlay.set_child(Some(&nebula));
-        let word = gtk::Button::with_label("Big Thought");
+        let word = gtk::Button::with_label("Deep Thought");
         word.add_css_class("flat");
         word.add_css_class("m42-bt-word");
         word.set_halign(gtk::Align::Start);

@@ -21,7 +21,7 @@ Installed-Size: $SIZE
 Depends: libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.5), libwebkitgtk-6.0-4, libdbus-1-3, gnome-keyring | libsecret-1-0, fonts-inter
 Maintainer: Mail42 <noreply@github.com>
 Homepage: https://github.com/kaiheyden/mail42
-Description: Mail42 – Mails, Kalender und Big Thought
+Description: Mail42 – Mails, Kalender und Deep Thought
  Mailprogramm mit Kalender und eingebauter KI, das Outlook und Thunderbird ersetzt.
 CTRL
 dpkg-deb --root-owner-group --build "$ROOT" "$OUT"

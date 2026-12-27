@@ -16,7 +16,7 @@ final class RichEditorState: ObservableObject {
     @Published var askLink = false
     /// Schrift und Größe an der Schreibmarke (Kai 27.12.2026: die Leiste zeigt den aktuellen Wert).
     @Published var fontName = "Standard"
-    @Published var sizeName = "Normal"
+    @Published var sizeName = "12"
 
     private func js(_ code: String) { web?.evaluateJavaScript(code, completionHandler: nil) }
 
@@ -30,6 +30,7 @@ final class RichEditorState: ObservableObject {
         js("m42cmd(\(Self.quote(command)), \(arg.map(Self.quote) ?? "null"))")
     }
 
+    func size(_ pt: Int) { js("m42size(\(pt))") }
     func saveSelection() { js("m42save()") }
     func link(_ url: String) { js("m42link(\(Self.quote(url)))") }
     func prepend(_ html: String) { js("m42prepend(\(Self.quote(html)))") }
@@ -105,7 +106,7 @@ struct RichEditor: UIViewRepresentable {
         <script>
         var e=document.getElementById('e'),saved=null;
         function send(){window.webkit.messageHandlers.changed.postMessage([e.innerHTML,e.innerText]);}
-        function states(){try{window.webkit.messageHandlers.state.postMessage([document.queryCommandState('bold'),document.queryCommandState('italic'),document.queryCommandState('underline'),String(document.queryCommandValue('foreColor')||''),String(document.queryCommandValue('fontName')||''),String(document.queryCommandValue('fontSize')||'')]);}catch(x){}}
+        function states(){try{window.webkit.messageHandlers.state.postMessage([document.queryCommandState('bold'),document.queryCommandState('italic'),document.queryCommandState('underline'),String(document.queryCommandValue('foreColor')||''),String(document.queryCommandValue('fontName')||''),m42pt()]);}catch(x){}}
         // Kai 27.12.2026 (wie Mac 0.9.202): Eingefügtes wird bereinigt. Fett, kursiv, unterstrichen, Links und Listen
         // bleiben; fremde Schriften, Größen, Farben und feste Breiten fallen weg.
         var keep={B:1,STRONG:1,I:1,EM:1,U:1,A:1,BR:1,P:1,DIV:1,UL:1,OL:1,LI:1},drop={STYLE:1,SCRIPT:1,META:1,TITLE:1,HEAD:1,LINK:1},block={H1:1,H2:1,H3:1,H4:1,H5:1,H6:1,TR:1,BLOCKQUOTE:1,PRE:1,TABLE:1,SECTION:1,ARTICLE:1};
@@ -130,7 +131,16 @@ struct RichEditor: UIViewRepresentable {
          if(h){box.appendChild(tidy(new DOMParser().parseFromString(h,'text/html').body));}
          else{var ls=t.split('\\n');for(var i=0;i<ls.length;i++){if(i>0)box.appendChild(document.createElement('br'));box.appendChild(document.createTextNode(ls[i]));}}
          document.execCommand('insertHTML',false,box.innerHTML);send();states();});
-        e.addEventListener('input',function(){send();states();});
+        // Kai 27.12.2026: Schriftgröße in Punkt wie in einer Textverarbeitung. Der Browser kennt nur die Stufen 1 bis 7,
+        // darum wird Stufe 7 gesetzt und gleich in die gewünschte Punktgröße umgeschrieben (auch beim Weitertippen).
+        var pend=null;
+        function m42fix(){if(pend===null)return;var fs=e.querySelectorAll('font[size="7"]');
+         for(var i=0;i<fs.length;i++){var f=fs[i],k=f.querySelectorAll('[style]');for(var j=0;j<k.length;j++)k[j].style.fontSize='';
+          f.removeAttribute('size');f.style.fontSize=pend+'pt';}}
+        function m42size(pt){restore();e.focus();pend=pt;document.execCommand('styleWithCSS',false,false);document.execCommand('fontSize',false,'7');m42fix();send();states();}
+        function m42pt(){var s=window.getSelection(),n=s.rangeCount?s.anchorNode:null;if(!n||!e.contains(n))n=e;if(n.nodeType===3)n=n.parentNode;
+         var px=parseFloat(getComputedStyle(n).fontSize)||16;return String(Math.round(px*0.75));}
+        e.addEventListener('input',function(){m42fix();send();states();});
         document.addEventListener('selectionchange',function(){states();var s=window.getSelection();if(s.rangeCount>0&&e.contains(s.anchorNode))saved=s.getRangeAt(0).cloneRange();});
         function m42set(h){e.innerHTML=h;}
         function restore(){if(saved){var s=window.getSelection();s.removeAllRanges();s.addRange(saved);}}
@@ -254,7 +264,7 @@ struct FormatBar: View {
         ("Times New Roman", "'Times New Roman', Times, serif"), ("Verdana", "Verdana, sans-serif"),
         ("Courier", "'Courier New', Courier, monospace"),
     ]
-    private static let sizes: [(String, String)] = [("Klein", "2"), ("Normal", "3"), ("Groß", "5"), ("Sehr groß", "6")]
+    private static let sizes: [Int] = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36]
 
     /// Name der Schrift an der Schreibmarke, so wie er in der Auswahl steht.
     static func fontLabel(_ css: String) -> String {
@@ -269,12 +279,10 @@ struct FormatBar: View {
         return "Standard"
     }
 
-    /// Größe an der Schreibmarke (Wert 1 bis 7 aus dem Editor) als Wort aus der Auswahl.
+    /// Größe an der Schreibmarke in Punkt, wie der Editor sie meldet.
     static func sizeLabel(_ value: String) -> String {
-        guard let n = Int(value.trimmingCharacters(in: .whitespaces)) else { return "Normal" }
-        if n <= 2 { return "Klein" }
-        if n <= 4 { return "Normal" }
-        return n == 5 ? "Groß" : "Sehr groß"
+        guard let n = Int(value.trimmingCharacters(in: .whitespaces)), n > 0 else { return "12" }
+        return String(n)
     }
     private static let colors: [(String, String)] = [
         ("Schwarz", "#1A1A1A"), ("Grau", "#6B6B70"), ("Rot", "#D93025"), ("Orange", "#E8710A"),
@@ -295,8 +303,8 @@ struct FormatBar: View {
                             }
                         } label: { keyLabel(Text("Schrift: \(state.fontName) ▾")) }
                         Menu {
-                            ForEach(Self.sizes.indices, id: \.self) { i in
-                                Button(Self.sizes[i].0) { state.exec("fontSize", Self.sizes[i].1) }
+                            ForEach(Self.sizes, id: \.self) { pt in
+                                Button(String(pt)) { state.size(pt) }
                             }
                         } label: { keyLabel(Text("Größe: \(state.sizeName) ▾")) }
                         key(Text("S").strikethrough(), on: false, label: "Durchgestrichen") { state.exec("strikeThrough") }

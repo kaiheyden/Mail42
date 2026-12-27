@@ -14,6 +14,9 @@ final class RichEditorState: ObservableObject {
     @Published var color: Color?
     /// „Link einfügen“ fragen (aus der Leiste oder dem Markier-Menü).
     @Published var askLink = false
+    /// Schrift und Größe an der Schreibmarke (Kai 27.12.2026: die Leiste zeigt den aktuellen Wert).
+    @Published var fontName = "Standard"
+    @Published var sizeName = "Normal"
 
     private func js(_ code: String) { web?.evaluateJavaScript(code, completionHandler: nil) }
 
@@ -102,7 +105,31 @@ struct RichEditor: UIViewRepresentable {
         <script>
         var e=document.getElementById('e'),saved=null;
         function send(){window.webkit.messageHandlers.changed.postMessage([e.innerHTML,e.innerText]);}
-        function states(){try{window.webkit.messageHandlers.state.postMessage([document.queryCommandState('bold'),document.queryCommandState('italic'),document.queryCommandState('underline'),String(document.queryCommandValue('foreColor')||'')]);}catch(x){}}
+        function states(){try{window.webkit.messageHandlers.state.postMessage([document.queryCommandState('bold'),document.queryCommandState('italic'),document.queryCommandState('underline'),String(document.queryCommandValue('foreColor')||''),String(document.queryCommandValue('fontName')||''),String(document.queryCommandValue('fontSize')||'')]);}catch(x){}}
+        // Kai 27.12.2026 (wie Mac 0.9.202): Eingefügtes wird bereinigt. Fett, kursiv, unterstrichen, Links und Listen
+        // bleiben; fremde Schriften, Größen, Farben und feste Breiten fallen weg.
+        var keep={B:1,STRONG:1,I:1,EM:1,U:1,A:1,BR:1,P:1,DIV:1,UL:1,OL:1,LI:1},drop={STYLE:1,SCRIPT:1,META:1,TITLE:1,HEAD:1,LINK:1},block={H1:1,H2:1,H3:1,H4:1,H5:1,H6:1,TR:1,BLOCKQUOTE:1,PRE:1,TABLE:1,SECTION:1,ARTICLE:1};
+        function wrap(tag,f){var x=document.createElement(tag);x.appendChild(f);return x;}
+        function tidy(n){var out=document.createDocumentFragment(),cs=n.childNodes;
+         for(var i=0;i<cs.length;i++){var c=cs[i];
+          if(c.nodeType===3){out.appendChild(document.createTextNode(c.data));continue;}
+          if(c.nodeType!==1||drop[c.tagName])continue;
+          var t=c.tagName,k=tidy(c);
+          if(keep[t]){var el=document.createElement(t);
+           if(t==='A'){var u=c.getAttribute('href')||'';if(/^(https?:|mailto:)/i.test(u))el.setAttribute('href',u);}
+           el.appendChild(k);out.appendChild(el);continue;}
+          var st=c.style||{},w=k,fw=String(st.fontWeight||'');
+          if(fw==='bold'||parseInt(fw,10)>=600)w=wrap('b',w);
+          if(st.fontStyle==='italic')w=wrap('i',w);
+          if(String(st.textDecoration||st.textDecorationLine||'').indexOf('underline')>=0)w=wrap('u',w);
+          if(block[t])w=wrap('div',w);
+          out.appendChild(w);}
+         return out;}
+        e.addEventListener('paste',function(ev){var c=ev.clipboardData;if(!c)return;var h=c.getData('text/html'),t=c.getData('text/plain');if(!h&&!t)return;
+         ev.preventDefault();var box=document.createElement('div');
+         if(h){box.appendChild(tidy(new DOMParser().parseFromString(h,'text/html').body));}
+         else{var ls=t.split('\\n');for(var i=0;i<ls.length;i++){if(i>0)box.appendChild(document.createElement('br'));box.appendChild(document.createTextNode(ls[i]));}}
+         document.execCommand('insertHTML',false,box.innerHTML);send();states();});
         e.addEventListener('input',function(){send();states();});
         document.addEventListener('selectionchange',function(){states();var s=window.getSelection();if(s.rangeCount>0&&e.contains(s.anchorNode))saved=s.getRangeAt(0).cloneRange();});
         function m42set(h){e.innerHTML=h;}
@@ -146,6 +173,10 @@ struct RichEditor: UIViewRepresentable {
                 s.underline = (list[2] as? Bool) ?? ((list[2] as? NSNumber)?.boolValue ?? false)
                 let c = list.count > 3 ? (list[3] as? String ?? "") : ""
                 let nums = c.components(separatedBy: CharacterSet(charactersIn: "0123456789").inverted).compactMap { Double($0) }
+                let f = FormatBar.fontLabel(list.count > 4 ? (list[4] as? String ?? "") : "")
+                let z = FormatBar.sizeLabel(list.count > 5 ? (list[5] as? String ?? "") : "")
+                if s.fontName != f { s.fontName = f }
+                if s.sizeName != z { s.sizeName = z }
                 s.color = c.hasPrefix("rgb") && nums.count >= 3 ? Color(red: nums[0] / 255, green: nums[1] / 255, blue: nums[2] / 255) : nil
             }
         }
@@ -224,6 +255,27 @@ struct FormatBar: View {
         ("Courier", "'Courier New', Courier, monospace"),
     ]
     private static let sizes: [(String, String)] = [("Klein", "2"), ("Normal", "3"), ("Groß", "5"), ("Sehr groß", "6")]
+
+    /// Name der Schrift an der Schreibmarke, so wie er in der Auswahl steht.
+    static func fontLabel(_ css: String) -> String {
+        let first = (css.components(separatedBy: ",").first ?? "")
+            .trimmingCharacters(in: CharacterSet(charactersIn: " '\"")).lowercased()
+        if first.isEmpty || first == "inter" { return "Standard" }
+        for f in fonts.dropFirst() {
+            let name = (f.1.components(separatedBy: ",").first ?? "")
+                .trimmingCharacters(in: CharacterSet(charactersIn: " '\"")).lowercased()
+            if name == first { return f.0 }
+        }
+        return "Standard"
+    }
+
+    /// Größe an der Schreibmarke (Wert 1 bis 7 aus dem Editor) als Wort aus der Auswahl.
+    static func sizeLabel(_ value: String) -> String {
+        guard let n = Int(value.trimmingCharacters(in: .whitespaces)) else { return "Normal" }
+        if n <= 2 { return "Klein" }
+        if n <= 4 { return "Normal" }
+        return n == 5 ? "Groß" : "Sehr groß"
+    }
     private static let colors: [(String, String)] = [
         ("Schwarz", "#1A1A1A"), ("Grau", "#6B6B70"), ("Rot", "#D93025"), ("Orange", "#E8710A"),
         ("Grün", "#188038"), ("Blau", "#1A73E8"), ("Lila", "#8430CE"),
@@ -241,12 +293,12 @@ struct FormatBar: View {
                             ForEach(Self.fonts.indices, id: \.self) { i in
                                 Button(Self.fonts[i].0) { state.exec("fontName", Self.fonts[i].1) }
                             }
-                        } label: { keyLabel(Text("Schrift ▾")) }
+                        } label: { keyLabel(Text("Schrift: \(state.fontName) ▾")) }
                         Menu {
                             ForEach(Self.sizes.indices, id: \.self) { i in
                                 Button(Self.sizes[i].0) { state.exec("fontSize", Self.sizes[i].1) }
                             }
-                        } label: { keyLabel(Text("Größe ▾")) }
+                        } label: { keyLabel(Text("Größe: \(state.sizeName) ▾")) }
                         key(Text("S").strikethrough(), on: false, label: "Durchgestrichen") { state.exec("strikeThrough") }
                         key(Text("•  Liste"), on: false, label: "Aufzählung") { state.exec("insertUnorderedList") }
                         key(Text("1.  Liste"), on: false, label: "Nummerierte Liste") { state.exec("insertOrderedList") }

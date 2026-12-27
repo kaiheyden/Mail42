@@ -578,15 +578,24 @@ try {
         Click (Need (Find-One (ById "ActionReply") $script:Main) "Knopf 'Antworten' fehlt")
         $window = Need (Wait-For { (Compose-Windows) | Select-Object -First 1 }) "Das Schreibfenster ist nicht aufgegangen"
         try {
-            # Kai 13.12.2026: schmal, nur B, I, U, Farbfeld und Link; der Rest unter 'Aa'.
-            foreach ($id in @("FormatBold", "FormatItalic", "FormatUnderline", "FormatColor", "FormatLink", "FormatMore")) {
+            # Kai 27.12.2026: Schrift und Größe stehen fest in der Leiste, kein 'Aa' zum Aufklappen.
+            foreach ($id in @("FormatBold", "FormatItalic", "FormatUnderline", "FormatColor", "FormatLink", "FormatFont", "FormatSize", "FormatList", "FormatClear")) {
                 Need (Find-One (ById $id) $window) "In der Formatierungsleiste fehlt '$id'" | Out-Null
             }
-            if (Find-One (ById "FormatFont") $window) { throw "Die Schriftauswahl steht schon ohne 'Aa' in der Leiste" }
-            Click (Find-One (ById "FormatMore") $window)
-            Need (Wait-For { Find-One (ById "FormatFont") $window } 4) "'Aa' zeigt Schrift und Größe nicht" | Out-Null
-            Need (Find-One (ById "FormatList") $window) "Unter 'Aa' fehlt die Aufzählung" | Out-Null
-            Click (Find-One (ById "FormatMore") $window)
+            if (Find-One (ById "FormatMore") $window) { throw "Das 'Aa' zum Aufklappen steht noch in der Leiste" }
+            function Size-Shown { try { return Name-Of ((Find-One (ById "FormatSize") $window).GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()[0]) } catch { return "" } }
+            if ((Size-Shown) -ne "Normal") { throw "Die Größe zeigt '$(Size-Shown)' statt 'Normal'" }
+            # Eingefügter Text mit fremder großer Schrift und Farbe wird zur Schrift der Mail; Fett bleibt.
+            $rtf = '{\rtf1\ansi{\fonttbl{\f0 Times New Roman;}}{\colortbl;\red200\green0\blue0;}\f0\fs56\cf1\li1440\ri2880 Eingef\''fcgt \b fett\b0  und gro\''df\par}'
+            [System.Windows.Forms.Clipboard]::SetData([System.Windows.Forms.DataFormats]::Rtf, $rtf)
+            $body = Need (Find-One (ById "Body") $window) "Das Textfeld fehlt"
+            $body.SetFocus()
+            Start-Sleep -Milliseconds 300
+            [System.Windows.Forms.SendKeys]::SendWait("^{HOME}^v")
+            Need (Wait-For { if ((Body-Value (Find-One (ById "Body") $window)) -like "*Eingefügt fett und groß*") { $true } } 6) "Der eingefügte Text kam nicht an" | Out-Null
+            Need (Wait-For { if ((Size-Shown) -eq "Normal") { $true } } 4) "Nach dem Einfügen zeigt die Größe '$(Size-Shown)' statt 'Normal': fremde Schriftgröße blieb stehen" | Out-Null
+            Start-Sleep -Milliseconds 300
+            Save-Shot "schreiben-eingefuegt.png"
             Click (Find-One (ById "FormatBold") $window)
             Click (Find-One (ById "FormatLink") $window)
             $text = Need (Wait-For { Find-One (ById "LinkText") } 8) "'Link einfügen' fragt nicht nach Text und Adresse"

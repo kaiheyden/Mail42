@@ -54,6 +54,7 @@ public sealed partial class ComposeWindow
             _baseSize = 11;
         }
         Body.SelectionChanged += (_, _) => ShowSelectionFormat();
+        Body.Paste += Body_Paste;
         Body.KeyboardAccelerators.Add(MakeAccelerator(Windows.System.VirtualKey.K, async () => await InsertLinkAsync()));
         // Kai 13.12.2026: kein Feld mit Extras beim Markieren, rechts nur das Nötige.
         Body.SelectionFlyout = null;
@@ -271,11 +272,40 @@ public sealed partial class ComposeWindow
         Body.Focus(FocusState.Programmatic);
     }
 
-    private void FormatMore_Click(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// Kai 27.12.2026: Eingefügter Text aus Word, Webseiten oder anderen Mails bringt eigene Schriften, Größen, Farben und
+    /// Absätze mit fester Breite mit. Nach dem Einfügen bleibt nur Fett, Kursiv, Unterstrichen und Links; der Rest wird
+    /// zur Schrift der Mail, und Absätze laufen über die volle Breite.
+    /// </summary>
+    private void Body_Paste(object sender, TextControlPasteEventArgs e)
     {
-        var open = FormatMorePanel.Visibility != Visibility.Visible;
-        FormatMorePanel.Visibility = Ui.Visible(open);
-        if (open) Ui.FadeIn(FormatMorePanel, 180);
+        var start = Doc.Selection.StartPosition;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => CleanPasted(start, Doc.Selection.EndPosition));
+    }
+
+    private void CleanPasted(int start, int end)
+    {
+        if (end <= start) return;
+        try
+        {
+            var range = Doc.GetRange(start, end);
+            var standard = Doc.GetDefaultCharacterFormat();
+            var cf = range.CharacterFormat;
+            cf.Name = standard.Name;
+            cf.Size = standard.Size;
+            cf.ForegroundColor = standard.ForegroundColor;
+            cf.BackgroundColor = standard.BackgroundColor;
+            range.CharacterFormat = cf;
+            var pf = range.ParagraphFormat;
+            pf.SetIndents(0, 0, 0);
+            pf.Alignment = ParagraphAlignment.Left;
+            range.ParagraphFormat = pf;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Eingefügten Text bereinigen: " + ex.Message);
+        }
+        ShowSelectionFormat();
     }
 
     private async void FormatLink_Click(object sender, RoutedEventArgs e) => await InsertLinkAsync();

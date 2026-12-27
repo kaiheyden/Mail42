@@ -584,7 +584,7 @@ try {
             }
             if (Find-One (ById "FormatMore") $window) { throw "Das 'Aa' zum Aufklappen steht noch in der Leiste" }
             function Size-Shown { try { return Name-Of ((Find-One (ById "FormatSize") $window).GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()[0]) } catch { return "" } }
-            if ((Size-Shown) -ne "Normal") { throw "Die Größe zeigt '$(Size-Shown)' statt 'Normal'" }
+            if ((Size-Shown) -ne "11") { throw "Die Größe zeigt '$(Size-Shown)' statt '11'" }
             # Eingefügter Text mit fremder großer Schrift und Farbe wird zur Schrift der Mail; Fett bleibt.
             $rtf = '{\rtf1\ansi{\fonttbl{\f0 Times New Roman;}}{\colortbl;\red200\green0\blue0;}\f0\fs56\cf1\li1440\ri2880 Eingef\''fcgt \b fett\b0  und gro\''df\par}'
             [System.Windows.Forms.Clipboard]::SetData([System.Windows.Forms.DataFormats]::Rtf, $rtf)
@@ -593,7 +593,7 @@ try {
             Start-Sleep -Milliseconds 300
             [System.Windows.Forms.SendKeys]::SendWait("^{HOME}^v")
             Need (Wait-For { if ((Body-Value (Find-One (ById "Body") $window)) -like "*Eingefügt fett und groß*") { $true } } 6) "Der eingefügte Text kam nicht an" | Out-Null
-            Need (Wait-For { if ((Size-Shown) -eq "Normal") { $true } } 4) "Nach dem Einfügen zeigt die Größe '$(Size-Shown)' statt 'Normal': fremde Schriftgröße blieb stehen" | Out-Null
+            Need (Wait-For { if ((Size-Shown) -eq "11") { $true } } 4) "Nach dem Einfügen zeigt die Größe '$(Size-Shown)' statt '11': fremde Schriftgröße blieb stehen" | Out-Null
             Start-Sleep -Milliseconds 300
             Save-Shot "schreiben-eingefuegt.png"
             Click (Find-One (ById "FormatBold") $window)

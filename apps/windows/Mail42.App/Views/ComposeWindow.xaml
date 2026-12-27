@@ -179,7 +179,7 @@
                 <StackPanel x:Name="FormatMorePanel" Margin="8,0,0,0" Orientation="Horizontal" Spacing="2">
                     <ComboBox x:Name="FormatFont" Width="150" Height="30" MinHeight="30" AutomationProperties.AutomationId="FormatFont"
                               AutomationProperties.Name="Schrift" SelectionChanged="FormatFont_SelectionChanged" ToolTipService.ToolTip="Schrift" />
-                    <ComboBox x:Name="FormatSize" Width="108" Height="30" MinHeight="30" Margin="4,0,0,0" AutomationProperties.AutomationId="FormatSize"
+                    <ComboBox x:Name="FormatSize" Width="76" Height="30" MinHeight="30" Margin="4,0,0,0" AutomationProperties.AutomationId="FormatSize"
                               AutomationProperties.Name="Schriftgröße" SelectionChanged="FormatSize_SelectionChanged" ToolTipService.ToolTip="Schriftgröße" />
                     <Button x:Name="FormatList" Style="{StaticResource FormatButton}" AutomationProperties.AutomationId="FormatList" AutomationProperties.Name="Aufzählung"
                             Click="FormatList_Click" ToolTipService.ToolTip="Aufzählung">

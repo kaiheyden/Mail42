@@ -21,7 +21,8 @@ public sealed partial class ComposeWindow
     private static readonly string[] Fonts = { "Segoe UI", "Calibri", "Arial", "Verdana", "Georgia", "Times New Roman", "Courier New" };
 
     /// <summary>Größen relativ zur normalen Schrift (Faktor), in der Mail als pt bezogen auf 11 pt.</summary>
-    private static readonly (string Label, double Factor)[] Sizes = { ("Klein", 0.82), ("Normal", 1.0), ("Groß", 1.27), ("Sehr groß", 1.64) };
+    /// <summary>Kai 27.12.2026: Schriftgrößen in Punkt wie in Word. Die Mail schreibt in 11 pt.</summary>
+    private static readonly int[] Sizes = { 8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 36 };
 
     private static readonly (string Name, string Hex)[] Palette =
     {
@@ -39,10 +40,10 @@ public sealed partial class ComposeWindow
         if (_formatSetup) return;
         _formatSetup = true;
         foreach (var f in Fonts) FormatFont.Items.Add(new ComboBoxItem { Content = f, FontFamily = new FontFamily(f) });
-        foreach (var (label, _) in Sizes) FormatSize.Items.Add(label);
+        foreach (var pt in Sizes) FormatSize.Items.Add(pt.ToString(CultureInfo.InvariantCulture));
         _settingFormat = true;
         FormatFont.SelectedIndex = 0;
-        FormatSize.SelectedIndex = 1;
+        FormatSize.SelectedIndex = Array.IndexOf(Sizes, 11);
         _settingFormat = false;
         try
         {
@@ -112,10 +113,10 @@ public sealed partial class ComposeWindow
             _settingFormat = true;
             var font = Array.IndexOf(Fonts, cf.Name);
             FormatFont.SelectedIndex = font >= 0 ? font : 0;
-            var factor = cf.Size > 0 ? cf.Size / _baseSize : 1;
+            var points = cf.Size > 0 ? 11 * cf.Size / _baseSize : 11;
             var best = 0;
             for (var i = 1; i < Sizes.Length; i++)
-                if (Math.Abs(Sizes[i].Factor - factor) < Math.Abs(Sizes[best].Factor - factor)) best = i;
+                if (Math.Abs(Sizes[i] - points) < Math.Abs(Sizes[best] - points)) best = i;
             FormatSize.SelectedIndex = best;
         }
         catch
@@ -184,7 +185,7 @@ public sealed partial class ComposeWindow
     private void FormatSize_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_settingFormat || FormatSize.SelectedIndex < 0) return;
-        var size = (float)(_baseSize * Sizes[FormatSize.SelectedIndex].Factor);
+        var size = _baseSize * Sizes[FormatSize.SelectedIndex] / 11f;
         Format(cf => cf.Size = size);
     }
 

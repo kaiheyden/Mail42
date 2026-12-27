@@ -13,6 +13,9 @@ final class RichTextController: ObservableObject {
     @Published var underline = false
     /// Gewählte Schriftfarbe an der Schreibmarke, leer = Standard.
     @Published var color = ""
+    /// Schrift und Größe an der Schreibmarke, für die Anzeige in der Leiste (Kai, 27.12.2026).
+    @Published var sizeName = "Normal"
+    @Published var fontName = "Standard"
 
     static let baseSize: CGFloat = 14.5
     /// Schriftgrößen der Leiste: Name, Punkt in der Mail, Größe im Fenster.
@@ -48,6 +51,8 @@ final class RichTextController: ObservableObject {
     /// Auf die Auswahl anwenden; ohne Auswahl gilt es für das, was als Nächstes getippt wird.
     private func apply(_ change: (inout [NSAttributedString.Key: Any]) -> Void) {
         guard let tv = textView, let storage = tv.textStorage else { return }
+        // Erst zurück ins Textfeld (ein Menü der Leiste kann es verlassen haben), dann ändern.
+        if tv.window?.firstResponder !== tv { tv.window?.makeFirstResponder(tv) }
         let range = tv.selectedRange()
         if range.length == 0 {
             var attrs = tv.typingAttributes
@@ -84,6 +89,10 @@ final class RichTextController: ObservableObject {
         italic = traits.contains(.italicFontMask)
         underline = (a[.underlineStyle] as? Int ?? 0) != 0
         color = a[Self.colorKey] as? String ?? ""
+        let pt = a[Self.sizeKey] as? Int ?? 0
+        sizeName = Self.sizes.first(where: { $0.1 == pt })?.0 ?? "Normal"
+        let css = a[Self.fontKey] as? String ?? ""
+        fontName = Self.fonts.first(where: { $0.1 == css })?.0 ?? "Standard"
     }
 
     func toggleBold() { toggleTrait(.boldFontMask, on: !bold) }
@@ -320,6 +329,8 @@ struct RichTextEditor: NSViewRepresentable {
         tv.textContainer?.widthTracksTextView = true
         tv.isVerticallyResizable = true
         tv.isHorizontallyResizable = false
+        tv.autoresizingMask = [.width]
+        tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         tv.font = RichTextController.baseFont()
         tv.textColor = textColor
         tv.linkTextAttributes = [.foregroundColor: linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue, .cursor: NSCursor.pointingHand]
@@ -395,6 +406,46 @@ private final class GrowingTextView: NSTextView {
         return menu
     }
 
+    /// Eingefügter Text übernimmt die Schrift der Mail (Kai, 27.12.2026: kam als Times an und brach nach
+    /// einem Drittel der Breite um). Fett, kursiv, unterstrichen, durchgestrichen und Links bleiben,
+    /// fremde Schriften, Größen, Farben, Hintergründe und Absatz-Rahmen (feste Breiten) fallen weg.
+    override func paste(_ sender: Any?) {
+        let pb = NSPasteboard.general
+        let hasRich = pb.availableType(from: [.rtf, .rtfd, .html]) != nil
+        guard hasRich, let rich = pb.readObjects(forClasses: [NSAttributedString.self], options: nil)?.first as? NSAttributedString,
+              rich.length > 0 else {
+            super.paste(sender)
+            return
+        }
+        insertText(normalized(rich), replacementRange: selectedRange())
+    }
+
+    private func normalized(_ rich: NSAttributedString) -> NSAttributedString {
+        let base = (typingAttributes[.font] as? NSFont) ?? RichTextController.baseFont()
+        let plainBase = NSFontManager.shared.convert(NSFontManager.shared.convert(base, toNotHaveTrait: .boldFontMask), toNotHaveTrait: .italicFontMask)
+        let color = textColor ?? .textColor
+        let out = NSMutableAttributedString(string: rich.string)
+        let full = NSRange(location: 0, length: out.length)
+        out.addAttributes([.font: plainBase, .foregroundColor: color, .paragraphStyle: NSParagraphStyle.default], range: full)
+        rich.enumerateAttributes(in: full, options: []) { attrs, range, _ in
+            if let f = attrs[.font] as? NSFont {
+                let traits = NSFontManager.shared.traits(of: f)
+                var g = plainBase
+                if traits.contains(.boldFontMask) { g = NSFontManager.shared.convert(g, toHaveTrait: .boldFontMask) }
+                if traits.contains(.italicFontMask) { g = NSFontManager.shared.convert(g, toHaveTrait: .italicFontMask) }
+                out.addAttribute(.font, value: g, range: range)
+            }
+            if let link = attrs[.link] { out.addAttribute(.link, value: link, range: range) }
+            if let u = attrs[.underlineStyle] as? Int, u != 0, attrs[.link] == nil {
+                out.addAttribute(.underlineStyle, value: u, range: range)
+            }
+            if let st = attrs[.strikethroughStyle] as? Int, st != 0 { out.addAttribute(.strikethroughStyle, value: st, range: range) }
+        }
+        // Zeilenumbrüche aus Absatz-Rahmen (U+2028) und geschützte Leerzeichen glätten.
+        out.mutableString.replaceOccurrences(of: "\u{2028}", with: "\n", options: [], range: NSRange(location: 0, length: out.length))
+        return out
+    }
+
     @objc private func m42Bold() { MainActor.assumeIsolated { controller?.toggleBold() } }
     @objc private func m42Italic() { MainActor.assumeIsolated { controller?.toggleItalic() } }
     @objc private func m42Underline() { MainActor.assumeIsolated { controller?.toggleUnderline() } }
@@ -460,27 +511,31 @@ struct FormatBar: View {
                     }
                     .padding(14).frame(width: 310)
                 }
+            // Kai, 27.12.2026: Schrift und Größe immer sichtbar, mit dem aktuellen Wert, in fester Breite,
+            // damit nichts hin und her springt.
+            divider(p)
+            Menu {
+                ForEach(RichTextController.fonts, id: \.0) { f in
+                    Button(f.0) { controller.setFont(f.1, name: f.0) }
+                }
+            } label: { keyLabel(controller.fontName, width: 118, p) }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .help("Schrift")
+            Menu {
+                ForEach(RichTextController.sizes, id: \.0) { s in
+                    Button(s.0) { controller.setSize(pt: s.1, display: s.2) }
+                }
+            } label: { keyLabel(controller.sizeName, width: 92, p) }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .help("Schriftgröße")
             if more {
                 HStack(spacing: 2) {
                     divider(p)
-                    Menu {
-                        ForEach(RichTextController.fonts, id: \.0) { f in
-                            Button(f.0) { controller.setFont(f.1, name: f.0) }
-                        }
-                    } label: { keyLabel("Schrift", p) }
-                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    Menu {
-                        ForEach(RichTextController.sizes, id: \.0) { s in
-                            Button(s.0) { controller.setSize(pt: s.1, display: s.2) }
-                        }
-                    } label: { keyLabel("Größe", p) }
-                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     key("strikethrough", "Durchgestrichen", on: false, p) { controller.toggleStrike() }
                     key("list.bullet", "Aufzählung", on: false, p) { controller.list(numbered: false) }
                     key("list.number", "Nummerierte Liste", on: false, p) { controller.list(numbered: true) }
                     key("textformat.slash", "Formatierung weg", on: false, p) { controller.removeFormat() }
                 }
-                .transition(.opacity.combined(with: .move(edge: .leading)))
             }
             Spacer(minLength: 0)
             if let onCheck {
@@ -511,27 +566,30 @@ struct FormatBar: View {
                 .buttonStyle(.plain)
                 .help("Mail sprechen: Deep Thought hört zu und macht daraus eine saubere Mail")
             }
-            Button { withAnimation(Motion.soft) { more.toggle() } } label: {
+            Button { more.toggle() } label: {
                 Text("Aa").font(Fonts.ui(12.5, .medium)).foregroundColor(more ? p.textPrimary : p.textTertiary)
                     .frame(width: 30, height: 26)
                     .background(RoundedRectangle(cornerRadius: 6).fill(more ? p.textPrimary.opacity(0.08) : Color.clear))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(more ? "Weniger" : "Mehr: Schrift, Größe, Listen …")
+            .help(more ? "Weniger" : "Mehr: Durchgestrichen, Listen …")
         }
         .padding(.horizontal, 16).padding(.vertical, 3)
         .frame(height: 40)
         .clipped()
+        .transaction { $0.animation = nil }
     }
 
-    private func keyLabel(_ title: String, _ p: Palette) -> some View {
+    private func keyLabel(_ title: String, width: CGFloat, _ p: Palette) -> some View {
         HStack(spacing: 4) {
-            Text(title).font(Fonts.ui(12.5))
+            Text(title).font(Fonts.ui(12.5)).lineLimit(1)
+            Spacer(minLength: 2)
             Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
         }
         .foregroundColor(p.textSecondary)
-        .padding(.horizontal, 8).frame(height: 26)
+        .padding(.horizontal, 8).frame(width: width, height: 26)
+        .background(RoundedRectangle(cornerRadius: 6).stroke(p.separator))
     }
 
     private func key(_ icon: String, _ tip: String, on: Bool, _ p: Palette, _ action: @escaping () -> Void) -> some View {

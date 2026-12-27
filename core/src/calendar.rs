@@ -3410,9 +3410,7 @@ pub(crate) fn mail_hint(
         }));
     };
     let mut draft = draft_from_mail(store, subject, "", now)?;
-    if draft.title.is_empty() {
-        draft.title = format!("Termin mit {sender}");
-    }
+    draft.title = event_title(&draft.title, text, sender);
     if visit.is_some() && draft.location.is_empty() {
         draft.location = place;
     }
@@ -3453,6 +3451,72 @@ pub(crate) fn mail_hint(
         draft,
         undated: false,
     }))
+}
+
+/// Kai 27.12.2026: Der Termin hieß wie der Betreff („Re: leider...“). Jetzt schaut Mail42 in die Mail und
+/// ihren Verlauf, worum es geht (Wartung, Montage, Begehung …), und nennt den Termin danach mit dem Namen
+/// des Absenders. Ein Betreff, der etwas sagt, bleibt; ein leerer oder nichtssagender wird ersetzt.
+pub(crate) fn event_title(subject: &str, text: &str, sender: &str) -> String {
+    const KINDS: [(&str, &str); 26] = [
+        ("begehung", "Begehung"),
+        ("besichtigung", "Besichtigung"),
+        ("aufmaß", "Aufmaß"),
+        ("aufmass", "Aufmaß"),
+        ("ortstermin", "Ortstermin"),
+        ("vor-ort", "Termin vor Ort"),
+        ("vor ort", "Termin vor Ort"),
+        ("wartung", "Wartung"),
+        ("inspektion", "Inspektion"),
+        ("montage", "Montage"),
+        ("installation", "Installation"),
+        ("einbau", "Einbau"),
+        ("inbetriebnahme", "Inbetriebnahme"),
+        ("reparatur", "Reparatur"),
+        ("störung", "Störung"),
+        ("austausch", "Austausch"),
+        ("einweisung", "Einweisung"),
+        ("übergabe", "Übergabe"),
+        ("abnahme", "Abnahme"),
+        ("schulung", "Schulung"),
+        ("beratung", "Beratung"),
+        ("besprechung", "Besprechung"),
+        ("meeting", "Besprechung"),
+        ("rückruf", "Rückruf"),
+        ("telefonat", "Telefonat"),
+        ("anruf", "Telefonat"),
+    ];
+    const EMPTY: [&str; 22] = [
+        "leider", "termin", "terminvorschlag", "neuer termin", "terminabsprache", "terminbestätigung", "hallo",
+        "frage", "kurze frage", "anfrage", "info", "information", "danke", "vielen dank", "rückmeldung", "antwort",
+        "ihre nachricht", "ihre anfrage", "nachricht", "bitte", "ok", "erinnerung",
+    ];
+    let clean: String = subject.trim().trim_end_matches(['.', '…', ' ', '!', '?', ':']).to_string();
+    let low = clean.to_lowercase();
+    let weak = clean.chars().filter(|c| c.is_alphanumeric()).count() < 4
+        || EMPTY.contains(&low.as_str())
+        || subject.contains("...")
+        || subject.contains('…');
+    // Was steht in der Mail selbst, dann im zitierten Verlauf, dann im Betreff?
+    let own = crate::order::request(text).to_lowercase();
+    let all = text.to_lowercase();
+    let kind = [own.as_str(), all.as_str(), low.as_str()].iter().find_map(|t| {
+        KINDS
+            .iter()
+            .filter_map(|(w, k)| t.find(w).map(|i| (i, *k)))
+            .min_by_key(|(i, _)| *i)
+            .map(|(_, k)| k)
+    });
+    let who = sender.trim();
+    let with = |base: &str| if who.is_empty() { base.to_string() } else { format!("{base} {who}") };
+    if !weak {
+        // Der Betreff sagt schon etwas: so bleibt er.
+        return clean;
+    }
+    match kind {
+        Some(k) => with(k),
+        None if who.is_empty() => "Termin".to_string(),
+        None => format!("Termin mit {who}"),
+    }
 }
 
 /// Klingt die Mail nach der Bitte um einen Termin vor Ort (Begehung, Besichtigung, Aufmaß …)?
@@ -4354,7 +4418,7 @@ BEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-P1D\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:
         let at = |m, day, h, min| d(2026, m, day).and_hms_opt(h, min, 0).unwrap();
         let ask = |text: &str| suggest("", text, today, today);
 
-        let s = ask("Guten Tag Herr Heyden,\nhaben Sie am 10.12. um 14 Uhr Zeit?\nViele Grüße")
+        let s = ask("Guten Tag Herr Beispiel,\nhaben Sie am 10.12. um 14 Uhr Zeit?\nViele Grüße")
             .unwrap();
         assert_eq!(
             (s.found.start, s.found.all_day, s.question),
@@ -4547,7 +4611,7 @@ BEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-P1D\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:
 
         // Abgewinkt bleibt abgewinkt, und der Schalter stellt alles ab.
         let again = |s: &Store| mail_hint(s, 8, "", text, "Anna", written, now).unwrap();
-        assert_eq!(again(&store).unwrap().draft.title, "Termin mit Anna");
+        assert_eq!(again(&store).unwrap().draft.title, "Abnahme Anna");
         set_hint_state(&store, 8, "dismissed", 0).unwrap();
         assert_eq!(again(&store), None);
         let third = |s: &Store| mail_hint(s, 9, "", text, "Anna", written, now).unwrap();
@@ -4573,5 +4637,15 @@ BEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-P1D\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:
             d(2026, 12, 10).and_hms_opt(8, 0, 0).unwrap()
         );
         assert!(!draft.all_day);
+    }
+
+    #[test]
+    fn event_title_looks_into_the_mail_when_the_subject_says_nothing() {
+        let text = "Guten Tag Herr Beispiel,\n\nja, der 4. Januar ab 10 Uhr passt.\n\n> Wir würden die Wartung der Alarmanlage gern am 4. Januar ab 10 Uhr machen.";
+        assert_eq!(event_title("leider...", text, "Erika Muster"), "Wartung Erika Muster");
+        assert_eq!(event_title("leider...", "ja, passt.", "Erika Muster"), "Termin mit Erika Muster");
+        assert_eq!(event_title("", "Montage am Montag?", ""), "Montage");
+        assert_eq!(event_title("Angebot Zutrittskontrolle Bürogebäude", "Rückruf am Montag", "J Weber"),
+            "Angebot Zutrittskontrolle Bürogebäude");
     }
 }

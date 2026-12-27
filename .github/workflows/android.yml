@@ -137,7 +137,8 @@ jobs:
         run: |
           if [ -n "$UPLOAD_B64" ]; then
             echo "::add-mask::$UPLOAD_PASSWORD"
-            printf '%s' "$UPLOAD_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            # Nur den langen Base64-Block nehmen: Beim Einfügen kam eine Textzeile mit ins Geheimnis (27.12.2026).
+            printf '%s' "$UPLOAD_B64" | grep -oE '[A-Za-z0-9+/]{1000,}={0,2}' | head -n 1 | base64 -d > "$RUNNER_TEMP/upload.jks"
             export MAIL42_UPLOAD_KEYSTORE="$RUNNER_TEMP/upload.jks"
             export MAIL42_UPLOAD_KEYSTORE_PASSWORD="$UPLOAD_PASSWORD"
             export MAIL42_USE_UPLOAD_KEY=1

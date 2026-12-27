@@ -27,6 +27,8 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write # für die Testversion als Release
+    outputs:
+      play_signed: ${{ steps.play_paket.outputs.signed }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -124,6 +126,7 @@ jobs:
       # Play Store: App-Paket (AAB), signiert mit dem Upload-Schlüssel aus den Repo-Geheimnissen.
       # Fehlt das Geheimnis, entsteht das AAB trotzdem (zum Prüfen), ist aber nicht für Play gedacht.
       - name: Play-Paket (AAB) bauen
+        id: play_paket
         # Ein Fehler hier darf die Test-APK für Kai nicht aufhalten.
         continue-on-error: true
         working-directory: apps/android
@@ -150,6 +153,7 @@ jobs:
           rm -f "$RUNNER_TEMP/upload.jks"
           cp app/build/outputs/bundle/release/app-release.aab ../../Mail42.aab
           ls -la ../../Mail42.aab
+          if [ -n "$UPLOAD_B64" ]; then echo "signed=true" >> "$GITHUB_OUTPUT"; fi
 
       - name: Play-Paket als Download ablegen
         if: ${{ !cancelled() && hashFiles('Mail42.aab') != '' }}
@@ -204,3 +208,42 @@ jobs:
             gh release edit testversion-android --repo "${{ github.repository }}" --title "$title" --notes "$notes"
           fi
           gh release upload testversion-android Mail42.apk --repo "${{ github.repository }}" --clobber
+
+  # Interner Test bei Google Play (Kai 27.12.2026): jede geprüfte Fassung geht ohne Handarbeit an die Tester.
+  # Nur der interne Test, nie der öffentliche Store (Track steht fest in play-upload.py).
+  # Anmeldung ohne gespeicherten Schlüssel: Google vertraut nur diesem Repo auf den beiden Zweigen unten.
+  play:
+    name: Interner Test (Google Play)
+    needs: android
+    if: >-
+      needs.android.outputs.play_signed == 'true' &&
+      (github.ref == 'refs/heads/claude/project-thread-6pph67' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Nacheinander und nie mitten im Hochladen abbrechen.
+    concurrency:
+      group: play-intern
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # für die Anmeldung bei Google
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Mail42-Play-AAB
+      - name: Bei Google anmelden
+        id: google
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/489242592932/locations/global/workloadIdentityPools/github/providers/mail42
+          service_account: play-upload@mail42-517016.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          access_token_lifetime: 900s
+          create_credentials_file: false
+      - name: In den internen Test hochladen und freigeben
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+          MAIL42_BUILD: ${{ github.run_number }}
+        run: python3 apps/android/play-upload.py Mail42.aab

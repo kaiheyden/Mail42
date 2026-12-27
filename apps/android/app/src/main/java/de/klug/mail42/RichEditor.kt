@@ -58,6 +58,9 @@ class RichEditorState {
     var underline by mutableStateOf(false)
     /** Aktuelle Schriftfarbe an der Schreibmarke (für das Farbfeld in der Leiste). */
     var color by mutableStateOf<Color?>(null)
+    /** Kai 27.12.2026: Schrift und Größe an der Schreibmarke, sichtbar in der Leiste. */
+    var fontName by mutableStateOf("")
+    var fontSize by mutableStateOf("")
     /** Fragt nach der Link-Adresse (aus der Leiste oder aus dem Markier-Menü). */
     var askLink by mutableStateOf(false)
 
@@ -102,7 +105,23 @@ font-family:sans-serif;font-size:${16 * fontScale}px;line-height:1.45;word-wrap:
 <script>
 var e=document.getElementById('e'),saved=null;
 function send(){M42.changed(e.innerHTML,e.innerText);}
-function states(){try{M42.state(document.queryCommandState('bold'),document.queryCommandState('italic'),document.queryCommandState('underline'),String(document.queryCommandValue('foreColor')||''));}catch(x){}}
+function states(){try{M42.state(document.queryCommandState('bold'),document.queryCommandState('italic'),document.queryCommandState('underline'),String(document.queryCommandValue('foreColor')||''),String(document.queryCommandValue('fontName')||''),String(document.queryCommandValue('fontSize')||''));}catch(x){}}
+var KEEP={B:1,STRONG:1,I:1,EM:1,U:1,A:1,BR:1,P:1,DIV:1,UL:1,OL:1,LI:1,S:1,STRIKE:1};
+function clean(n,out){for(var c=n.firstChild;c;c=c.nextSibling){
+ if(c.nodeType===3){out.appendChild(document.createTextNode(c.data));continue;}
+ if(c.nodeType!==1)continue;var t=c.tagName;
+ if(t==='SCRIPT'||t==='STYLE'||t==='META'||t==='TITLE'||t==='HEAD')continue;
+ if(KEEP[t]){var k=document.createElement(t==='DIV'?'div':t.toLowerCase());
+  if(t==='A'){var h=c.getAttribute('href')||'';if(/^(https?:|mailto:)/i.test(h))k.setAttribute('href',h);}
+  clean(c,k);out.appendChild(k);}
+ else if(/^H[1-6]$|^TR$|^LI$/.test(t)){var d=document.createElement('div');clean(c,d);out.appendChild(d);}
+ else{var w=c.style||{};var f=document.createDocumentFragment();clean(c,f);
+  if(t==='SPAN'&&(w.fontWeight==='bold'||parseInt(w.fontWeight)>=600)){var b=document.createElement('b');b.appendChild(f);out.appendChild(b);}
+  else if(t==='SPAN'&&w.fontStyle==='italic'){var i=document.createElement('i');i.appendChild(f);out.appendChild(i);}
+  else out.appendChild(f);}}}
+e.addEventListener('paste',function(ev){var d=ev.clipboardData;if(!d)return;var h=d.getData('text/html');ev.preventDefault();
+ if(h){var tmp=document.createElement('div');tmp.innerHTML=h;var box=document.createElement('div');clean(tmp,box);document.execCommand('insertHTML',false,box.innerHTML);}
+ else document.execCommand('insertText',false,d.getData('text/plain')||'');send();});
 function keep(){var s=window.getSelection();if(s.rangeCount>0&&e.contains(s.anchorNode))saved=s.getRangeAt(0).cloneRange();}
 e.addEventListener('input',function(){send();states();});
 document.addEventListener('selectionchange',function(){keep();states();});
@@ -138,10 +157,11 @@ function m42replace(f,t){var w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT,
                     fun changed(html: String, text: String) { post { onChange(html, text) } }
 
                     @JavascriptInterface
-                    fun state(b: Boolean, i: Boolean, u: Boolean, c: String) {
+                    fun state(b: Boolean, i: Boolean, u: Boolean, c: String, font: String, size: String) {
                         val rgb = Regex("""rgba?\((\d+),\s*(\d+),\s*(\d+)""").find(c)?.groupValues
                         post {
                             state.bold = b; state.italic = i; state.underline = u
+                            state.fontName = font; state.fontSize = size
                             state.color = rgb?.let { Color(it[1].toInt(), it[2].toInt(), it[3].toInt()) }
                         }
                     }
@@ -205,31 +225,18 @@ fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier, onSpark: ((
     // Kai 13.12.2026: schmal, nur B, I, U, Farbfeld und Link; der Rest klappt hinter „Aa“ auf. Die Leiste sitzt
     // unten über der Tastatur, so verdeckt das Auswahlmenü des Systems sie nicht.
     var more by remember { mutableStateOf(false) }
+    // Kai 27.12.2026: Schrift und Größe fest in der Leiste mit aktuellem Wert; der Rest ohne Animation (sprang).
+    val fontLabel = FONTS.firstOrNull { (_, css) ->
+        val f = state.fontName.trim('"', '\'', ' ').substringBefore(',').trim('"', '\'', ' ')
+        f.isNotEmpty() && css.substringBefore(',').trim('\'').equals(f, ignoreCase = true)
+    }?.first ?: "Standard"
+    val sizeLabel = SIZES.firstOrNull { it.second == state.fontSize }?.first ?: "Normal"
     Column(modifier.fillMaxWidth()) {
-        androidx.compose.animation.AnimatedVisibility(
-            visible = more,
-            enter = androidx.compose.animation.expandVertically(Motion.spec()) + androidx.compose.animation.fadeIn(Motion.spec()),
-            exit = androidx.compose.animation.shrinkVertically(Motion.spec()) + androidx.compose.animation.fadeOut(Motion.spec()),
-        ) {
+        if (more) {
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box {
-                    Key("Schrift ▾") { fontMenu = true }
-                    Menu42(fontMenu, onDismissRequest = { fontMenu = false }) {
-                        for ((name, css) in FONTS) {
-                            DropdownMenuItem(text = { androidx.compose.material3.Text(name, fontFamily = if (name == "Standard") Fonts.ui else FontFamily.Default) },
-                                onClick = { fontMenu = false; state.exec("fontName", css) })
-                        }
-                    }
-                }
-                Box {
-                    Key("Größe ▾") { sizeMenu = true }
-                    Menu42(sizeMenu, onDismissRequest = { sizeMenu = false }) {
-                        for ((name, v) in SIZES) DropdownMenuItem(text = { androidx.compose.material3.Text(name) }, onClick = { sizeMenu = false; state.exec("fontSize", v) })
-                    }
-                }
                 Key("S", deco = TextDecoration.LineThrough, description = "Durchgestrichen") { state.exec("strikeThrough") }
                 Key("•  Liste", description = "Aufzählung") { state.exec("insertUnorderedList") }
                 Key("1.  Liste", description = "Nummerierte Liste") { state.exec("insertOrderedList") }
@@ -237,10 +244,10 @@ fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier, onSpark: ((
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+          Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
             Key("B", state.bold, FontWeight.Bold, description = "Fett") { state.exec("bold") }
             Key("I", state.italic, FontWeight.Normal, FontStyle.Italic, description = "Kursiv") { state.exec("italic") }
             Key("U", state.underline, deco = TextDecoration.Underline, description = "Unterstrichen") { state.exec("underline") }
-            // Farbe ohne Wort: ein kleines Feld in der aktuellen Farbe, Antippen öffnet die Auswahl.
             Box {
                 Box(
                     Modifier.padding(horizontal = 6.dp).size(34.dp).clip(RoundedCornerShape(8.dp))
@@ -263,7 +270,22 @@ fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier, onSpark: ((
                 Modifier.padding(horizontal = 2.dp).size(34.dp).clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Link einfügen") { state.askLink = true },
                 contentAlignment = Alignment.Center,
             ) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Link, "Link einfügen", tint = p.text, modifier = Modifier.size(21.dp)) }
-            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            Box {
+                Key("$fontLabel ▾", description = "Schrift") { state.saveSelection(); fontMenu = true }
+                Menu42(fontMenu, onDismissRequest = { fontMenu = false }) {
+                    for ((name, css) in FONTS) {
+                        DropdownMenuItem(text = { androidx.compose.material3.Text(name, fontFamily = if (name == "Standard") Fonts.ui else FontFamily.Default) },
+                            onClick = { fontMenu = false; state.exec("fontName", css) })
+                    }
+                }
+            }
+            Box {
+                Key("$sizeLabel ▾", description = "Schriftgröße") { state.saveSelection(); sizeMenu = true }
+                Menu42(sizeMenu, onDismissRequest = { sizeMenu = false }) {
+                    for ((name, v) in SIZES) DropdownMenuItem(text = { androidx.compose.material3.Text(name) }, onClick = { sizeMenu = false; state.exec("fontSize", v) })
+                }
+            }
+          }
             // Kai 14.12.2026: Rechtschreibung und Zeichensetzung prüfen, direkt neben dem Funken.
             if (onCheck != null) {
                 Box(

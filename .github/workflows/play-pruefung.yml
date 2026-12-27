@@ -1,0 +1,29 @@
+name: Play-Schlüssel prüfen
+# Vorübergehend: prüft nur, ob die beiden Geheimnisse brauchbar sind. Gibt keine Inhalte aus.
+on:
+  push:
+    branches: ['claude/mail42-play-pruefung']
+permissions: {}
+jobs:
+  pruefen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      B64: ${{ secrets.PLAY_UPLOAD_KEYSTORE }}
+      PW: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+    steps:
+      - run: |
+          clean=$(printf '%s' "$B64" | tr -cd 'A-Za-z0-9+/=')
+          echo "Zeichen Schlüssel: roh ${#B64}, bereinigt ${#clean}, erwartet 5772"
+          [ "${#PW}" = 48 ] && echo "Passwort-Länge passt" || echo "Passwort-Länge passt nicht"
+          pwclean=$(printf '%s' "$PW" | tr -d '[:space:]')
+          [ "${#pwclean}" = "${#PW}" ] && echo "Passwort ohne Leerzeichen" || echo "Passwort enthält Leerzeichen"
+          [ "$B64" = "$PW" ] && echo "Beide Einträge sind gleich" || true
+          [ "${#PW}" = 5772 ] && echo "Vertauscht" || true
+          printf '%s' "$clean" | base64 -d > "$RUNNER_TEMP/u.jks" && echo "Dekodiert" || echo "Dekodieren scheitert"
+          export PW
+          keytool -list -keystore "$RUNNER_TEMP/u.jks" -storepass:env PW -alias upload > "$RUNNER_TEMP/out" 2>&1 && echo "Schlüssel und Passwort passen" || echo "Schlüssel lässt sich nicht öffnen"
+          export PW="$pwclean"
+          keytool -list -keystore "$RUNNER_TEMP/u.jks" -storepass:env PW -alias upload > "$RUNNER_TEMP/out" 2>&1 && echo "Passt nach Bereinigen des Passworts" || true
+          grep -o "86:6A:CE:B4" "$RUNNER_TEMP/out" || true
+          rm -f "$RUNNER_TEMP/u.jks"

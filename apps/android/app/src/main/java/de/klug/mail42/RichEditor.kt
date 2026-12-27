@@ -70,6 +70,8 @@ class RichEditorState {
         js("m42cmd(${JSONObject.quote(command)}, ${if (arg == null) "null" else JSONObject.quote(arg)})")
 
     fun saveSelection() = js("m42save()")
+    /** Kai 27.12.2026: Schriftgröße in Punkt wie in Word. */
+    fun pointSize(pt: Int) = js("m42pt($pt)")
     fun link(url: String) = js("m42link(${JSONObject.quote(url)})")
     fun prepend(html: String) = js("m42prepend(${JSONObject.quote(html)})")
     /** Kai 14.12.2026: eine Korrektur aus der Rechtschreibprüfung in den Text übernehmen. */
@@ -105,7 +107,13 @@ font-family:sans-serif;font-size:${16 * fontScale}px;line-height:1.45;word-wrap:
 <script>
 var e=document.getElementById('e'),saved=null;
 function send(){M42.changed(e.innerHTML,e.innerText);}
-function states(){try{M42.state(document.queryCommandState('bold'),document.queryCommandState('italic'),document.queryCommandState('underline'),String(document.queryCommandValue('foreColor')||''),String(document.queryCommandValue('fontName')||''),String(document.queryCommandValue('fontSize')||''));}catch(x){}}
+function states(){try{M42.state(document.queryCommandState('bold'),document.queryCommandState('italic'),document.queryCommandState('underline'),String(document.queryCommandValue('foreColor')||''),String(document.queryCommandValue('fontName')||''),String(curPt()));}catch(x){}}
+function curPt(){var s=window.getSelection();if(!s.rangeCount)return '';var n=s.anchorNode;if(n&&n.nodeType===3)n=n.parentNode;
+ while(n&&n!==e){var f=n.style&&n.style.fontSize;if(f){var m=/([\d.]+)pt/.exec(f);if(m)return String(Math.round(parseFloat(m[1])));m=/([\d.]+)px/.exec(f);if(m)return String(Math.round(parseFloat(m[1])*0.75));}n=n.parentNode;}return '';}
+function m42pt(v){restore();e.focus();document.execCommand('styleWithCSS',false,false);document.execCommand('fontSize',false,'7');
+ var fs=e.querySelectorAll('font[size="7"]');for(var i=0;i<fs.length;i++){var sp=document.createElement('span');sp.style.fontSize=v+'pt';
+  while(fs[i].firstChild)sp.appendChild(fs[i].firstChild);fs[i].parentNode.replaceChild(sp,fs[i]);}
+ send();states();}
 var KEEP={B:1,STRONG:1,I:1,EM:1,U:1,A:1,BR:1,P:1,DIV:1,UL:1,OL:1,LI:1,S:1,STRIKE:1};
 function clean(n,out){for(var c=n.firstChild;c;c=c.nextSibling){
  if(c.nodeType===3){out.appendChild(document.createTextNode(c.data));continue;}
@@ -192,7 +200,8 @@ private val FONTS = listOf(
     "Courier" to "'Courier New', Courier, monospace",
 )
 
-private val SIZES = listOf("Klein" to "2", "Normal" to "3", "Groß" to "5", "Sehr groß" to "6")
+/** Kai 27.12.2026: Größen in Punkt wie in einer Textverarbeitung; ohne eigene Größe gilt 11 (wie die gesendete Mail). */
+private val SIZES = listOf(8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36)
 
 private val COLORS = listOf(
     "Schwarz" to "#1A1A1A", "Grau" to "#6B6B70", "Rot" to "#D93025", "Orange" to "#E8710A",
@@ -230,7 +239,7 @@ fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier, onSpark: ((
         val f = state.fontName.trim('"', '\'', ' ').substringBefore(',').trim('"', '\'', ' ')
         f.isNotEmpty() && css.substringBefore(',').trim('\'').equals(f, ignoreCase = true)
     }?.first ?: "Standard"
-    val sizeLabel = SIZES.firstOrNull { it.second == state.fontSize }?.first ?: "Normal"
+    val sizeLabel = state.fontSize.ifEmpty { "11" }
     Column(modifier.fillMaxWidth()) {
         if (more) {
             Row(
@@ -282,7 +291,9 @@ fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier, onSpark: ((
             Box {
                 Key("$sizeLabel ▾", description = "Schriftgröße") { state.saveSelection(); sizeMenu = true }
                 Menu42(sizeMenu, onDismissRequest = { sizeMenu = false }) {
-                    for ((name, v) in SIZES) DropdownMenuItem(text = { androidx.compose.material3.Text(name) }, onClick = { sizeMenu = false; state.exec("fontSize", v) })
+                    for (pt in SIZES) DropdownMenuItem(
+                        text = { androidx.compose.material3.Text("$pt", fontWeight = if ("$pt" == sizeLabel) FontWeight.SemiBold else FontWeight.Normal) },
+                        onClick = { sizeMenu = false; state.pointSize(pt) })
                 }
             }
           }

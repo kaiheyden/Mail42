@@ -10,7 +10,9 @@ use gtk::glib;
 use std::cell::Cell;
 use std::rc::Rc;
 
-pub const SIZES: [(&str, u32); 4] = [("Klein", 13), ("Normal", 15), ("Groß", 18), ("Sehr groß", 22)];
+/// Schriftgrößen in Punkt wie in Word (Kai 27.12.2026). Standard 11.
+pub const SIZES: [(&str, u32); 12] = [("8", 8), ("9", 9), ("10", 10), ("11", 11), ("12", 12), ("14", 14), ("16", 16), ("18", 18), ("20", 20), ("24", 24), ("28", 28), ("36", 36)];
+const DEFAULT_SIZE: usize = 3;
 pub const FONTS: [(&str, &str, &str); 3] = [
     ("Standard", "Inter, sans-serif", "Inter, Arial, Helvetica, sans-serif"),
     ("Serifen", "serif", "Georgia, 'Times New Roman', serif"),
@@ -39,7 +41,7 @@ impl Format {
         // Gilt nur für dieses eine Textfeld.
         #[allow(deprecated)]
         text.style_context().add_provider(&css, gtk::STYLE_PROVIDER_PRIORITY_USER);
-        let me = Rc::new(Self { text: text.clone(), size: Cell::new(1), font: Cell::new(0), css });
+        let me = Rc::new(Self { text: text.clone(), size: Cell::new(DEFAULT_SIZE), font: Cell::new(0), css });
         me.apply_look();
 
         let bar = hbox(4);
@@ -91,7 +93,7 @@ impl Format {
         l.set_margin_start(8);
         bar.append(&l);
         let size = gtk::DropDown::from_strings(&SIZES.iter().map(|s| s.0).collect::<Vec<_>>());
-        size.set_selected(1);
+        size.set_selected(DEFAULT_SIZE as u32);
         size.set_tooltip_text(Some("Schriftgröße der Mail"));
         bar.append(&size);
 
@@ -164,9 +166,9 @@ impl Format {
     }
 
     fn apply_look(&self) {
-        let px = SIZES[self.size.get()].1;
+        let pt = SIZES[self.size.get()].1;
         let fam = FONTS[self.font.get()].1;
-        self.css.load_from_string(&format!("textview, textview text {{ font-size: {px}px; font-family: {fam}; }}"));
+        self.css.load_from_string(&format!("textview, textview text {{ font-size: {pt}pt; font-family: {fam}; }}"));
         let _ = &self.text;
     }
 
@@ -201,11 +203,11 @@ impl Format {
             }
             it = next;
         }
-        if !any && self.size.get() == 1 && self.font.get() == 0 {
+        if !any && self.size.get() == DEFAULT_SIZE && self.font.get() == 0 {
             return String::new();
         }
         format!(
-            "<div style=\"font-family: {}; font-size: {}px; line-height: 1.45;\">{}</div>",
+            "<div style=\"font-family: {}; font-size: {}pt; line-height: 1.45;\">{}</div>",
             FONTS[self.font.get()].2,
             SIZES[self.size.get()].1,
             out

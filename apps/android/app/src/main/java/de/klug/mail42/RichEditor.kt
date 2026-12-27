@@ -258,6 +258,14 @@ fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier, onSpark: ((
             Key("I", state.italic, FontWeight.Normal, FontStyle.Italic, description = "Kursiv") { state.exec("italic") }
             Key("U", state.underline, deco = TextDecoration.Underline, description = "Unterstrichen") { state.exec("underline") }
             Box {
+                Key("$sizeLabel ▾", description = "Schriftgröße") { state.saveSelection(); sizeMenu = true }
+                Menu42(sizeMenu, onDismissRequest = { sizeMenu = false }) {
+                    for (pt in SIZES) DropdownMenuItem(
+                        text = { androidx.compose.material3.Text("$pt", fontWeight = if ("$pt" == sizeLabel) FontWeight.SemiBold else FontWeight.Normal) },
+                        onClick = { sizeMenu = false; state.pointSize(pt) })
+                }
+            }
+            Box {
                 Box(
                     Modifier.padding(horizontal = 6.dp).size(34.dp).clip(RoundedCornerShape(8.dp))
                         .clickable(onClickLabel = "Schriftfarbe") { colorMenu = true },
@@ -286,14 +294,6 @@ fun FormatBar(state: RichEditorState, modifier: Modifier = Modifier, onSpark: ((
                         DropdownMenuItem(text = { androidx.compose.material3.Text(name, fontFamily = if (name == "Standard") Fonts.ui else FontFamily.Default) },
                             onClick = { fontMenu = false; state.exec("fontName", css) })
                     }
-                }
-            }
-            Box {
-                Key("$sizeLabel ▾", description = "Schriftgröße") { state.saveSelection(); sizeMenu = true }
-                Menu42(sizeMenu, onDismissRequest = { sizeMenu = false }) {
-                    for (pt in SIZES) DropdownMenuItem(
-                        text = { androidx.compose.material3.Text("$pt", fontWeight = if ("$pt" == sizeLabel) FontWeight.SemiBold else FontWeight.Normal) },
-                        onClick = { sizeMenu = false; state.pointSize(pt) })
                 }
             }
           }

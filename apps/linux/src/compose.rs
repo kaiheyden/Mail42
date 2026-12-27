@@ -166,6 +166,8 @@ impl App {
             exp.set_child(Some(&hs));
             body.append(&exp);
         }
+        let (fmt, fmt_bar) = crate::format::Format::install(&text);
+        tv.add_bottom_bar(&fmt_bar);
         tv.set_content(Some(&body));
         win.set_content(Some(&tv));
 
@@ -202,6 +204,7 @@ impl App {
         let collect = {
             let draft = draft.clone();
             let (to, cc, bcc, subject, text, from) = (to.clone(), cc.clone(), bcc.clone(), subject.clone(), text.clone(), from.clone());
+            let fmt = fmt.clone();
             let accounts = accounts.clone();
             Rc::new(move || -> Draft {
                 let mut d = draft.borrow_mut();
@@ -211,6 +214,7 @@ impl App {
                 d.subject = subject.text().to_string();
                 let buf = text.buffer();
                 d.body = buf.text(&buf.start_iter(), &buf.end_iter(), false).to_string();
+                d.body_html = fmt.html();
                 if let Some(a) = accounts.get(from.selected() as usize) {
                     d.account_id = a.id;
                 }

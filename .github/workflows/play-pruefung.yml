@@ -13,7 +13,7 @@ jobs:
       PW: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
     steps:
       - run: |
-          clean=$(printf '%s' "$B64" | tr -cd 'A-Za-z0-9+/=')
+          clean=$(printf '%s' "$B64" | grep -oE '[A-Za-z0-9+/]{1000,}={0,2}' | head -n 1)
           echo "Zeichen Schlüssel: roh ${#B64}, bereinigt ${#clean}, erwartet 5772"
           [ "${#PW}" = 48 ] && echo "Passwort-Länge passt" || echo "Passwort-Länge passt nicht"
           pwclean=$(printf '%s' "$PW" | tr -d '[:space:]')

@@ -14,12 +14,15 @@ final class RichTextController: ObservableObject {
     /// Gewählte Schriftfarbe an der Schreibmarke, leer = Standard.
     @Published var color = ""
     /// Schrift und Größe an der Schreibmarke, für die Anzeige in der Leiste (Kai, 27.12.2026).
-    @Published var sizeName = "Normal"
+    @Published var sizeName = "11"
     @Published var fontName = "Standard"
 
     static let baseSize: CGFloat = 14.5
     /// Schriftgrößen der Leiste: Name, Punkt in der Mail, Größe im Fenster.
-    static let sizes: [(String, Int, CGFloat)] = [("Klein", 9, 12), ("Normal", 0, baseSize), ("Groß", 14, 18.5), ("Sehr groß", 18, 23.5)]
+    /// Kai 27.12.2026: Größen in Punkt wie in einer Textverarbeitung. 11 pt ist der Standard (Schlüssel 0).
+    static let sizes: [(String, Int, CGFloat)] = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36].map { pt in
+        ("\(pt)", pt == 11 ? 0 : pt, (CGFloat(pt) * baseSize / 11).rounded())
+    }
     static let fonts: [(String, String)] = [
         ("Standard", ""),
         ("Arial", "Arial, Helvetica, sans-serif"),
@@ -90,7 +93,7 @@ final class RichTextController: ObservableObject {
         underline = (a[.underlineStyle] as? Int ?? 0) != 0
         color = a[Self.colorKey] as? String ?? ""
         let pt = a[Self.sizeKey] as? Int ?? 0
-        sizeName = Self.sizes.first(where: { $0.1 == pt })?.0 ?? "Normal"
+        sizeName = Self.sizes.first(where: { $0.1 == pt })?.0 ?? "11"
         let css = a[Self.fontKey] as? String ?? ""
         fontName = Self.fonts.first(where: { $0.1 == css })?.0 ?? "Standard"
     }
@@ -281,9 +284,9 @@ final class RichTextController: ObservableObject {
                     font = nf
                     out.addAttribute(fontKey, value: match.1, range: r)
                 }
-                // 11 pt im HTML ist „Normal“; andere Größen auf die Stufen der Leiste.
+                // 11 pt im HTML ist der Standard; andere Größen auf die nächste Stufe der Leiste.
                 let pt = Int((f.pointSize * 0.75).rounded())
-                if let size = sizes.first(where: { $0.1 != 0 && abs($0.1 - pt) <= 1 }) {
+                if pt != 11, let size = sizes.filter({ $0.1 != 0 }).min(by: { abs($0.1 - pt) < abs($1.1 - pt) }) {
                     font = NSFontManager.shared.convert(font, toSize: size.2)
                     out.addAttribute(sizeKey, value: size.1, range: r)
                 }
@@ -525,7 +528,7 @@ struct FormatBar: View {
                 ForEach(RichTextController.sizes, id: \.0) { s in
                     Button(s.0) { controller.setSize(pt: s.1, display: s.2) }
                 }
-            } label: { keyLabel(controller.sizeName, width: 92, p) }
+            } label: { keyLabel(controller.sizeName + " pt", width: 72, p) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .help("Schriftgröße")
             if more {

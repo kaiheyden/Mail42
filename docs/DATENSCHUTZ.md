@@ -1,6 +1,6 @@
 # Datenschutzerklärung für Mail42
 
-Stand: 18. Dezember 2026
+Stand: 27. Dezember 2026
 
 Mail42 ist ein E-Mail-, Kalender- und Kontakteprogramm, das auf deinem eigenen Gerät läuft (Windows, Mac, Android, iPhone). Diese Erklärung beschreibt, was mit deinen Daten passiert.
 
@@ -12,7 +12,7 @@ Mail42 ist ein E-Mail-, Kalender- und Kontakteprogramm, das auf deinem eigenen G
 
 ## Welche Daten Mail42 verarbeitet
 
-- **Zugangsdaten:** Passwörter und Anmelde-Schlüssel (Tokens) liegen verschlüsselt im Schlüsselbund deines Geräts.
+- **Zugangsdaten:** Passwörter und Anmelde-Schlüssel (Tokens) liegen unter Windows, auf dem Mac und auf dem iPhone im Schlüsselbund des Geräts. Unter Android liegen sie im geschützten Speicherbereich der App, auf den andere Apps keinen Zugriff haben; Mail42 verschlüsselt sie dort nicht zusätzlich.
 - **Mails, Termine, Kontakte:** Mail42 lädt sie von deinem Anbieter, speichert eine Kopie auf deinem Gerät, damit du sie schnell und auch offline lesen kannst, und schickt Änderungen (z. B. gelöscht, verschoben, neuer Termin) an deinen Anbieter zurück.
 - **Einstellungen:** bleiben auf deinem Gerät.
 
@@ -41,14 +41,14 @@ Wenn du dich mit Microsoft 365 / Outlook anmeldest, gilt dasselbe wie bei Google
 ## Berechtigungen auf dem Handy (Android und iPhone)
 
 - **Kontakte:** Mail42 liest das Adressbuch deines Handys nur, um dir beim Schreiben Adressen vorzuschlagen. Die Kontakte verlassen dein Gerät dafür nicht.
-- **Mikrofon:** nur wenn du selbst auf das Mikrofon tippst (mit Big Thought sprechen, Text diktieren). Die Spracherkennung läuft über die Spracherkennung deines Geräts oder, wenn du es eingestellt hast, über deinen KI-Anbieter.
+- **Mikrofon:** nur wenn du selbst auf das Mikrofon tippst (mit Deep Thought sprechen, Text diktieren). Die Spracherkennung läuft über die Spracherkennung deines Geräts oder, wenn du es eingestellt hast, über deinen KI-Anbieter.
 - **Benachrichtigungen und Hintergrunddienst:** Damit neue Mails sofort ankommen, hält Mail42 auf Wunsch eine Verbindung zu deinem Mailserver offen (IMAP IDLE). Dafür kann Mail42 dich bitten, die Akku-Optimierung auszuschalten.
 - **Wecker/genaue Zeit:** für Termin-Erinnerungen und „später erinnern“ zur genauen Uhrzeit.
 - **Dateien:** Anhänge speichert Mail42 nur dort, wo du es auswählst (zum Beispiel einen Ordner oder dein Google Drive).
 
 ## Eigener Firmen-Server (optional)
 
-Wer Mail42 in einer Firma nutzt, kann in den Einstellungen einen eigenen Server der Firma eintragen (zum Beispiel einen MCP-Mailserver für Big Thought). Dann gehen die dafür nötigen Anfragen an diesen Server der Firma, nicht an den Entwickler von Mail42.
+Wer Mail42 in einer Firma nutzt, kann in den Einstellungen einen eigenen Server der Firma eintragen (zum Beispiel einen MCP-Mailserver für Deep Thought). Dann gehen die dafür nötigen Anfragen an diesen Server der Firma, nicht an den Entwickler von Mail42.
 
 ## Löschen
 

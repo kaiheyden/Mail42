@@ -206,12 +206,26 @@ CREATE TABLE IF NOT EXISTS filing_learned (sender TEXT PRIMARY KEY, folder TEXT 
 CREATE TABLE IF NOT EXISTS drive_folders (path TEXT PRIMARY KEY, id TEXT NOT NULL);
 ";
 
+/// Der Ordner eines Kontos unter „Mail42“: eigener Wert, sonst der Name des Kontos in Mail42.
+pub(crate) fn area_of(s: &Store, account_id: i64) -> String {
+    if let Some(a) = s.setting(&format!("{AREA}{account_id}")).filter(|a| !a.trim().is_empty()) {
+        return a;
+    }
+    let (label, name, email): (String, String, String) = s
+        .conn
+        .query_row("SELECT label, name, email FROM accounts WHERE id=?1", [account_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap_or_default();
+    let pick = [label, name, email].into_iter().map(|t| t.trim().to_string()).find(|t| !t.is_empty()).unwrap_or_default();
+    pick.replace(['/', '\\'], " ").split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 pub(crate) fn place_in(s: &Store, message_id: i64, folder: &str) -> String {
     let account: Option<i64> = s
         .conn
         .query_row("SELECT f.account_id FROM messages m JOIN folders f ON f.id=m.folder_id WHERE m.id=?1", [message_id], |r| r.get(0))
         .ok();
-    let area = account.and_then(|a| s.setting(&format!("{AREA}{a}"))).unwrap_or_default();
+    // Kai 28.12.2026: automatisch ein Ordner je Konto, benannt wie das Konto in Mail42.
+    let area = account.map(|a| area_of(s, a)).unwrap_or_default();
     if area.trim().is_empty() {
         folder.to_string()
     } else if folder.is_empty() {
@@ -1371,7 +1385,7 @@ impl MailEngine {
             .unwrap_or_default()
             .into_iter()
             .map(|a| FilingArea {
-                area: s.setting(&format!("{AREA}{}", a.id)).unwrap_or_default(),
+                area: area_of(&s, a.id),
                 account_name: if a.label.trim().is_empty() { a.email.clone() } else { a.label.clone() },
                 email: a.email,
                 account_id: a.id,
@@ -1647,9 +1661,9 @@ mod tests {
         assert_eq!(tel.folder, "Rechnungen/Telekom");
         assert_eq!(tel.state, "done");
         assert!(tel.name.ends_with("Telekom RE 4711.pdf"), "{}", tel.name);
-        assert!(tel.place.contains("Drive › Rechnungen › Telekom"), "{}", tel.place);
+        assert!(tel.place.contains("Drive › Klug › Rechnungen › Telekom"), "{}", tel.place);
         assert!(tel.drive_link.starts_with("https://drive.google.com/file/d/"));
-        assert!(local.join("Rechnungen/Telekom").join(&tel.name).exists());
+        assert!(local.join("Klug/Rechnungen/Telekom").join(&tel.name).exists());
         assert_eq!(e.filing_for_message(ids[1])[0].state, "done", "Doppelte zeigt auf die erste Ablage");
         assert_eq!(drive.lock().unwrap().uploads, 3, "Telekom, Werkstatt, Foto: die Doppelte nicht");
         {
@@ -1701,8 +1715,8 @@ mod tests {
         assert_eq!(auftrag.folder, OTHER);
         let moved = e.filing_move(auftrag.id, "Auto/Werkstatt Müller".into()).unwrap();
         assert_eq!(moved.reason, WHY_HAND);
-        assert!(local.join("Auto/Werkstatt Müller").join(&moved.name).exists());
-        assert!(!local.join(OTHER).join(&moved.name).exists());
+        assert!(local.join("Klug/Auto/Werkstatt Müller").join(&moved.name).exists());
+        assert!(!local.join("Klug").join(OTHER).join(&moved.name).exists());
         {
             let d = drive.lock().unwrap();
             let id = moved.drive_link.rsplit("/d/").next().unwrap().trim_end_matches("/view");
@@ -1712,7 +1726,7 @@ mod tests {
 
         // Rückgängig: Datei in den Drive-Papierkorb und aus dem Ordner, Mail behält den Anhang.
         e.filing_undo(tel.id).unwrap();
-        assert!(!local.join("Rechnungen/Telekom").join(&tel.name).exists());
+        assert!(!local.join("Klug/Rechnungen/Telekom").join(&tel.name).exists());
         assert!(drive.lock().unwrap().files.values().any(|f| f.0 == tel.name && f.3));
         assert!(e.filing_for_message(ids[0]).is_empty());
         assert!(e.filing_for_message(ids[1]).is_empty(), "die Doppelte gleich mit");

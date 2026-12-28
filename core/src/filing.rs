@@ -20,6 +20,7 @@ use rusqlite::params;
 use sha2::{Digest, Sha256};
 
 use crate::drive;
+use crate::davstore;
 use crate::engine::MailEngine;
 use crate::error::{Mail42Error, Result};
 use crate::model::MessageRow;
@@ -34,6 +35,8 @@ pub(crate) const DEFAULT_CATEGORIES: [&str; 5] =
 const ON: &str = "filing.on";
 const DRIVE_ON: &str = "filing.drive";
 const LOCAL_ON: &str = "filing.local";
+/// Eigene Cloud über WebDAV (Nextcloud, HiDrive …), Kai 28.12.2026.
+const DAV_ON: &str = "filing.dav";
 const LOCAL_PATH: &str = "filing.local_path";
 const CATEGORIES: &str = "filing.categories";
 /// Ab diesem Zeitpunkt (Unix-Sekunden) legt Mail42 neue Mails von selbst ab. Ältere nur über „Alte Anhänge ablegen“.
@@ -61,6 +64,11 @@ pub struct FilingSetup {
     pub local_by_app: bool,
     /// Hauptordner, die es gibt bzw. die freigegeben sind.
     pub categories: Vec<String>,
+    /// Eigene Cloud über WebDAV (Nextcloud, ownCloud, Strato HiDrive).
+    pub dav_on: bool,
+    pub dav_connected: bool,
+    pub dav_url: String,
+    pub dav_user: String,
     /// Entscheidet die KI mit (sonst Stichwörter).
     pub ai_ready: bool,
 }
@@ -233,6 +241,16 @@ pub(crate) fn place_in(s: &Store, message_id: i64, folder: &str) -> String {
     } else {
         format!("{area}/{folder}")
     }
+}
+
+/// Wo eine Datei in der eigenen Cloud liegt (Tabelle kam nach Stufe 13 dazu, daher hier angelegt).
+fn dav_table(s: &Store) {
+    let _ = s.conn.execute("CREATE TABLE IF NOT EXISTS filing_dav (id INTEGER PRIMARY KEY, url TEXT NOT NULL)", []);
+}
+
+fn dav_url(s: &Store, id: i64) -> String {
+    dav_table(s);
+    s.conn.query_row("SELECT url FROM filing_dav WHERE id=?1", [id], |r| r.get(0)).unwrap_or_default()
 }
 
 fn on(s: &Store, key: &str) -> bool {
@@ -675,7 +693,7 @@ impl MailEngine {
     }
 
     /// Ein Eintrag aus der Warteschlange: hochladen bzw. speichern.
-    fn store_one(&self, id: i64, drive: Option<&drive::Drive>) -> Result<()> {
+    fn store_one(&self, id: i64, drive: Option<&drive::Drive>, dav: Option<&davstore::Dav>) -> Result<()> {
         let (message_id, index, name, mime_type, folder, drive_id, local_state) = {
             let s = self.store();
             s.conn.query_row(
@@ -704,6 +722,12 @@ impl MailEngine {
                     "UPDATE filing SET drive_id=?2, drive_state='done' WHERE id=?1",
                     params![id, new_id],
                 )?;
+            }
+        }
+        if let Some(c) = dav {
+            if dav_url(&self.store(), id).is_empty() {
+                let url = c.upload(&folder, &name, &mime_type, &data)?;
+                self.store().conn.execute("INSERT OR REPLACE INTO filing_dav(id, url) VALUES(?1, ?2)", params![id, url])?;
             }
         }
         let (local_on, base) = {
@@ -736,6 +760,8 @@ impl MailEngine {
     fn item(&self, s: &Store, id: i64) -> Result<FiledItem> {
         let drive_on = on(s, DRIVE_ON) && drive::connected(s);
         let local_on = on(s, LOCAL_ON);
+        let cloud = dav_url(s, id);
+        let dav_on = on(s, DAV_ON) && davstore::connected(s);
         let now = Local::now();
         s.conn
             .query_row(
@@ -753,6 +779,9 @@ impl MailEngine {
                     }
                     if !local.is_empty() || local_state == "done" || (local_on && drive_id.is_empty()) {
                         places.push(format!("Ordner › {}", crumbs));
+                    }
+                    if !cloud.is_empty() || (dav_on && places.is_empty()) {
+                        places.push(format!("Cloud › {}", crumbs));
                     }
                     if places.is_empty() {
                         places.push(crumbs);
@@ -872,6 +901,10 @@ impl MailEngine {
             local_path,
             categories: categories(&s),
             ai_ready,
+            dav_on: on(&s, DAV_ON),
+            dav_connected: davstore::connected(&s),
+            dav_url: s.setting(davstore::URL_SETTING).unwrap_or_default(),
+            dav_user: s.setting(davstore::USER_SETTING).unwrap_or_default(),
         }
     }
 
@@ -895,6 +928,39 @@ impl MailEngine {
             }
         }
         self.set_problem("");
+        Ok(self.filing_setup())
+    }
+
+    /// Eigene Cloud (WebDAV) verbinden: prüft Adresse, Benutzer und Passwort und legt „Mail42“ an.
+    pub fn filing_dav_connect(&self, url: String, user: String, password: String) -> Result<FilingSetup> {
+        let address = davstore::normalize(&url, &user);
+        let dav = davstore::Dav::new(&address, &user, &password)?;
+        dav.check()?;
+        {
+            let s = self.store();
+            crate::secrets::set_password(&s, davstore::SECRET_ID, &password)?;
+            s.set_setting(davstore::URL_SETTING, &address)?;
+            s.set_setting(davstore::USER_SETTING, user.trim())?;
+            s.set_setting(DAV_ON, "1")?;
+            dav_table(&s);
+        }
+        self.set_problem("");
+        Ok(self.filing_setup())
+    }
+
+    pub fn filing_dav_disconnect(&self) -> FilingSetup {
+        {
+            let s = self.store();
+            crate::secrets::delete_password(&s, davstore::SECRET_ID);
+            let _ = s.delete_setting(davstore::URL_SETTING);
+            let _ = s.delete_setting(davstore::USER_SETTING);
+            let _ = s.set_setting(DAV_ON, "0");
+        }
+        self.filing_setup()
+    }
+
+    pub fn set_filing_dav(&self, on: bool) -> Result<FilingSetup> {
+        self.store().set_setting(DAV_ON, if on { "1" } else { "0" })?;
         Ok(self.filing_setup())
     }
 
@@ -1003,7 +1069,11 @@ impl MailEngine {
         }
         let local_ok = local_on && !local_path.trim().is_empty();
         let use_drive = drive_on && drive_ok;
-        if !use_drive && !local_ok {
+        let use_dav = {
+            let s = self.store();
+            on(&s, DAV_ON) && davstore::connected(&s)
+        };
+        if !use_drive && !local_ok && !use_dav {
             step.problem = if drive_on && !drive_ok {
                 "Google Drive verbinden".into()
             } else {
@@ -1034,7 +1104,8 @@ impl MailEngine {
         if queue.len() as u32 > limit {
             step.more = true;
         }
-        let drive = if use_drive && !queue.is_empty() {
+        let queue_empty = queue.is_empty();
+        let drive = if use_drive && !queue_empty {
             match drive::Drive::open(&self.store, &self.scope()) {
                 Ok(d) => Some(d),
                 Err(e) => {
@@ -1051,10 +1122,22 @@ impl MailEngine {
         } else {
             None
         };
+        let dav = if use_dav && !queue_empty {
+            match davstore::Dav::open(&self.store) {
+                Ok(d) => Some(d),
+                Err(e) => {
+                    step.problem = e.to_string();
+                    self.set_problem(&step.problem);
+                    return step;
+                }
+            }
+        } else {
+            None
+        };
         let mut drive = drive;
         let mut renewed = false;
         for id in queue.into_iter().take(limit as usize) {
-            let mut result = self.store_one(id, drive.as_ref());
+            let mut result = self.store_one(id, drive.as_ref(), dav.as_ref());
             // Kai 28.12.2026: Lehnt Drive ab, erst mit frischem Schlüssel noch einmal versuchen. Nur wenn auch
             // das scheitert, ist die Anmeldung wirklich weg und Mail42 bittet ums neu Verbinden.
             if matches!(result, Err(Mail42Error::Authentication(_))) && drive.is_some() && !renewed {
@@ -1062,7 +1145,7 @@ impl MailEngine {
                 drive::forget(&self.scope());
                 if let Ok(fresh) = drive::Drive::open(&self.store, &self.scope()) {
                     drive = Some(fresh);
-                    result = self.store_one(id, drive.as_ref());
+                    result = self.store_one(id, drive.as_ref(), dav.as_ref());
                 }
             }
             match result {
@@ -1209,6 +1292,11 @@ impl MailEngine {
                 let parent = drive::folder_id(&d, &self.store, &self.area_place(message_id, &folder))?;
                 d.move_file(&drive_id, &parent)?;
             }
+            let cloud = dav_url(&self.store(), id);
+            if !cloud.is_empty() {
+                let new = davstore::Dav::open(&self.store)?.move_to(&cloud, &self.area_place(message_id, &folder))?;
+                self.store().conn.execute("UPDATE filing_dav SET url=?2 WHERE id=?1", params![id, new])?;
+            }
             let base = self.store().setting(LOCAL_PATH).unwrap_or_default();
             if !local_path.is_empty() && !base.starts_with("content://") {
                 let data = std::fs::read(&local_path).map_err(|e| Mail42Error::Storage(e.to_string()))?;
@@ -1259,6 +1347,11 @@ impl MailEngine {
         if !drive_id.is_empty() {
             let d = drive::Drive::open(&self.store, &self.scope())?;
             d.trash(&drive_id)?;
+        }
+        let cloud = dav_url(&self.store(), id);
+        if !cloud.is_empty() {
+            davstore::Dav::open(&self.store)?.delete(&cloud)?;
+            self.store().conn.execute("DELETE FROM filing_dav WHERE id=?1", [id])?;
         }
         let base = self.store().setting(LOCAL_PATH).unwrap_or_default();
         let s = self.store();

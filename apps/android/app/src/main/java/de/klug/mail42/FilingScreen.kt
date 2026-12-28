@@ -117,7 +117,11 @@ fun FilingScreen(model: AppModel) {
                 }
             }
             if (o.problem.isNotEmpty() && setup.enabled) {
-                T(o.problem, size = 13.5f, color = Achtung, modifier = Modifier.padding(horizontal = 4.dp))
+                // Kai 28.12.2026: Der Hinweis muss sich antippen lassen, wenn er ums neu Verbinden bittet.
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    T(o.problem, size = 13.5f, color = Achtung, modifier = Modifier.weight(1f))
+                    if (o.problem.contains("verbinden") && !model.driveWaiting) Small("Neu verbinden") { model.connectDrive(context) }
+                }
             }
             Caps("Wohin", modifier = Modifier.padding(start = 4.dp, top = 4.dp))
             Card {

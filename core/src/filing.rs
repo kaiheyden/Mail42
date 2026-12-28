@@ -1010,9 +1010,28 @@ impl MailEngine {
         } else {
             None
         };
+        let mut drive = drive;
+        let mut renewed = false;
         for id in queue.into_iter().take(limit as usize) {
-            match self.store_one(id, drive.as_ref()) {
-                Ok(()) => step.filed += 1,
+            let mut result = self.store_one(id, drive.as_ref());
+            // Kai 28.12.2026: Lehnt Drive ab, erst mit frischem Schlüssel noch einmal versuchen. Nur wenn auch
+            // das scheitert, ist die Anmeldung wirklich weg und Mail42 bittet ums neu Verbinden.
+            if matches!(result, Err(Mail42Error::Authentication(_))) && drive.is_some() && !renewed {
+                renewed = true;
+                drive::forget(&self.scope());
+                if let Ok(fresh) = drive::Drive::open(&self.store, &self.scope()) {
+                    drive = Some(fresh);
+                    result = self.store_one(id, drive.as_ref());
+                }
+            }
+            match result {
+                Ok(()) => {
+                    // Kai 28.12.2026: Klappt das Ablegen wieder, verschwindet ein alter Hinweis sofort.
+                    if step.filed == 0 {
+                        self.set_problem("");
+                    }
+                    step.filed += 1
+                }
                 Err(Mail42Error::Connection(e)) => {
                     // Ohne Netz: später noch einmal, nichts geht verloren.
                     step.problem = e;

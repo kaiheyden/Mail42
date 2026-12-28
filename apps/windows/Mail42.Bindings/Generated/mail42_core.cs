@@ -1267,6 +1267,12 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1620,6 +1626,14 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_areas(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_dav_connect(IntPtr @ptr,RustBuffer @url,RustBuffer @user,RustBuffer @password,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_filing_dav_disconnect(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2112,6 +2126,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_set_filing_area(IntPtr @ptr,long @accountId,RustBuffer @area,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_mail42_core_fn_method_mailengine_set_filing_dav(IntPtr @ptr,sbyte @on,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2903,6 +2921,14 @@ static class _UniFFILib {
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_dav_connect(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_dav_disconnect(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_filing_drive_begin(
     );
 
@@ -3392,6 +3418,10 @@ static class _UniFFILib {
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_filing_area(
+    );
+
+    [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_mail42_core_checksum_method_mailengine_set_filing_dav(
     );
 
     [DllImport("mail42_core", CallingConvention = CallingConvention.Cdecl)]
@@ -4141,6 +4171,18 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_dav_connect();
+            if (checksum != 6833) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_dav_connect` checksum `6833`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_dav_disconnect();
+            if (checksum != 48732) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_dav_disconnect` checksum `48732`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_filing_drive_begin();
             if (checksum != 42305) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_filing_drive_begin` checksum `42305`, library returned `{checksum}`");
@@ -4876,6 +4918,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_filing_area();
             if (checksum != 56455) {
                 throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_filing_area` checksum `56455`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_mail42_core_checksum_method_mailengine_set_filing_dav();
+            if (checksum != 25216) {
+                throw new UniffiContractChecksumException($"Mail42.Core: uniffi bindings expected function `uniffi_mail42_core_checksum_method_mailengine_set_filing_dav` checksum `25216`, library returned `{checksum}`");
             }
         }
         {
@@ -5903,6 +5951,12 @@ public interface IMailEngine {
     /// </summary>
     List<FilingArea> FilingAreas();
     /// <summary>
+    /// Eigene Cloud (WebDAV) verbinden: prüft Adresse, Benutzer und Passwort und legt „Mail42“ an.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    FilingSetup FilingDavConnect(string @url, string @user, string @password);
+    FilingSetup FilingDavDisconnect();
+    /// <summary>
     /// Google Drive verbinden: liefert die Seite, die die App im Browser öffnet. Danach `filing_drive_finish`.
     /// </summary>
     /// <exception cref="Mail42Exception"></exception>
@@ -6494,6 +6548,8 @@ public interface IMailEngine {
     FilingSetup SetFiling(bool @enabled, bool @driveOn, bool @localOn, string @localPath);
     /// <exception cref="Mail42Exception"></exception>
     List<FilingArea> SetFilingArea(long @accountId, string @area);
+    /// <exception cref="Mail42Exception"></exception>
+    FilingSetup SetFilingDav(bool @on);
     /// <exception cref="Mail42Exception"></exception>
     void SetFlagged(long @messageId, bool @flagged);
     /// <exception cref="Mail42Exception"></exception>
@@ -7868,6 +7924,26 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterSequenceTypeFilingArea.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_areas(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Eigene Cloud (WebDAV) verbinden: prüft Adresse, Benutzer und Passwort und legt „Mail42“ an.
+    /// </summary>
+    /// <exception cref="Mail42Exception"></exception>
+    public FilingSetup FilingDavConnect(string @url, string @user, string @password) {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_dav_connect(thisPtr, FfiConverterString.INSTANCE.Lower(@url), FfiConverterString.INSTANCE.Lower(@user), FfiConverterString.INSTANCE.Lower(@password), ref _status)
+)));
+    }
+    
+    
+    public FilingSetup FilingDavDisconnect() {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_filing_dav_disconnect(thisPtr,  ref _status)
 )));
     }
     
@@ -9340,6 +9416,15 @@ public class MailEngine : IMailEngine, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterSequenceTypeFilingArea.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_filing_area(thisPtr, FfiConverterInt64.INSTANCE.Lower(@accountId), FfiConverterString.INSTANCE.Lower(@area), ref _status)
+)));
+    }
+    
+    
+    /// <exception cref="Mail42Exception"></exception>
+    public FilingSetup SetFilingDav(bool @on) {
+        return CallWithPointer(thisPtr => FfiConverterTypeFilingSetup.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeMail42Error.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_mail42_core_fn_method_mailengine_set_filing_dav(thisPtr, FfiConverterBoolean.INSTANCE.Lower(@on), ref _status)
 )));
     }
     
@@ -13141,6 +13226,9 @@ class FfiConverterTypeFilingScan: FfiConverterRustBuffer<FilingScan> {
 /// <param name="categories">
 /// Hauptordner, die es gibt bzw. die freigegeben sind.
 /// </param>
+/// <param name="dav_on">
+/// Eigene Cloud über WebDAV (Nextcloud, ownCloud, Strato HiDrive).
+/// </param>
 /// <param name="ai_ready">
 /// Entscheidet die KI mit (sonst Stichwörter).
 /// </param>
@@ -13166,6 +13254,13 @@ public record FilingSetup (
     /// </summary>
     List<string> @categories, 
     /// <summary>
+    /// Eigene Cloud über WebDAV (Nextcloud, ownCloud, Strato HiDrive).
+    /// </summary>
+    bool @davOn, 
+    bool @davConnected, 
+    string @davUrl, 
+    string @davUser, 
+    /// <summary>
     /// Entscheidet die KI mit (sonst Stichwörter).
     /// </summary>
     bool @aiReady
@@ -13185,6 +13280,10 @@ class FfiConverterTypeFilingSetup: FfiConverterRustBuffer<FilingSetup> {
             @localPath: FfiConverterString.INSTANCE.Read(stream),
             @localByApp: FfiConverterBoolean.INSTANCE.Read(stream),
             @categories: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @davOn: FfiConverterBoolean.INSTANCE.Read(stream),
+            @davConnected: FfiConverterBoolean.INSTANCE.Read(stream),
+            @davUrl: FfiConverterString.INSTANCE.Read(stream),
+            @davUser: FfiConverterString.INSTANCE.Read(stream),
             @aiReady: FfiConverterBoolean.INSTANCE.Read(stream)
         );
     }
@@ -13199,6 +13298,10 @@ class FfiConverterTypeFilingSetup: FfiConverterRustBuffer<FilingSetup> {
             + FfiConverterString.INSTANCE.AllocationSize(value.@localPath)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@localByApp)
             + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@categories)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@davOn)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@davConnected)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@davUrl)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@davUser)
             + FfiConverterBoolean.INSTANCE.AllocationSize(value.@aiReady);
     }
 
@@ -13211,6 +13314,10 @@ class FfiConverterTypeFilingSetup: FfiConverterRustBuffer<FilingSetup> {
             FfiConverterString.INSTANCE.Write(value.@localPath, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@localByApp, stream);
             FfiConverterSequenceString.INSTANCE.Write(value.@categories, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@davOn, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@davConnected, stream);
+            FfiConverterString.INSTANCE.Write(value.@davUrl, stream);
+            FfiConverterString.INSTANCE.Write(value.@davUser, stream);
             FfiConverterBoolean.INSTANCE.Write(value.@aiReady, stream);
     }
 }

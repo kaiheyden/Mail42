@@ -5959,7 +5959,21 @@ impl MailEngine {
         }
         let email = row.from_email.trim().to_lowercase();
         if email.is_empty() || crate::contacts::by_email(&s, &email)?.is_some() {
-            return Ok(None);
+            // Kai 28.12.2026: Der Absender ist bekannt (z. B. ein Kollege leitet eine Anfrage weiter). Dann die
+            // erste fremde, noch unbekannte Person aus dem Text anbieten, mit Name und Nummer daneben.
+            let own_addrs = s.own_addresses()?;
+            let known = |m: &str| -> bool {
+                m == email || own_addrs.contains(m) || crate::contacts::by_email(&s, m).ok().flatten().is_some()
+            };
+            let Some(contact) = third_party_contact(text, &known) else {
+                return Ok(None);
+            };
+            return Ok(Some(ContactHint {
+                summary: contact_summary(&contact),
+                vcard: crate::contacts::vcard_of(&contact),
+                contact,
+                saved_id: 0,
+            }));
         }
         let own = crate::order::request(text);
         let name = row.from_name.trim();
@@ -9257,5 +9271,86 @@ mod speed_probe {
 
         // Abmelden löscht die Anmeldung vom Gerät.
         assert!(!e.mcp_sign_out().signed_in);
+    }
+}
+
+/// Kai 28.12.2026: Eine Person, die im Text steht (weitergeleitete Anfrage, Kontaktformular), als Kontakt:
+/// Adresse, der Name davor („Heidrun Muster (Tel. …, a@b.de)“ oder „Von: Heidrun Muster“) und die Nummer.
+pub(crate) fn third_party_contact(text: &str, known: &dyn Fn(&str) -> bool) -> Option<Contact> {
+    let paragraphs: Vec<String> = text
+        .split("\n\n")
+        .map(|p| p.lines().map(|l| l.trim_start_matches('>').trim()).collect::<Vec<_>>().join(" "))
+        .collect();
+    for para in &paragraphs {
+        let mail: Option<String> = para
+            .split(|c: char| c.is_whitespace() || ",;()<>[]\"'".contains(c))
+            .map(|w| w.trim_matches(|c: char| c == '.' || c == ':').to_lowercase())
+            .find(|w| {
+                let Some((user, host)) = w.split_once('@') else { return false };
+                !user.is_empty() && host.contains('.') && !host.starts_with('.') && !known(w)
+            });
+        let Some(mail) = mail else { continue };
+        // Name: der Anfang des Absatzes vor „(“ oder vor der Adresse, wenn das wie ein Name aussieht.
+        let looks_like_name = |t: &str| {
+            let words: Vec<&str> = t.split_whitespace().collect();
+            (2..=4).contains(&words.len())
+                && words.iter().all(|w| w.chars().next().is_some_and(char::is_uppercase) && w.chars().all(|c| c.is_alphabetic() || c == '-' || c == '.'))
+        };
+        let lower = para.to_lowercase();
+        let at = lower.find(&mail).unwrap_or(0);
+        let head = para[..para.char_indices().map(|(i, _)| i).find(|i| *i >= at).unwrap_or(0)].to_string();
+        let mut name = head.split('(').next().unwrap_or("").trim().trim_end_matches([',', ':', '-']).trim().to_string();
+        if !looks_like_name(&name) {
+            name.clear();
+        }
+        if name.is_empty() {
+            for p in &paragraphs {
+                for part in p.split("Von:").skip(1) {
+                    let cand = part.split([',', '<', '(']).next().unwrap_or("").trim();
+                    if looks_like_name(cand) && !cand.contains('@') {
+                        name = cand.to_string();
+                        break;
+                    }
+                }
+                if !name.is_empty() {
+                    break;
+                }
+            }
+        }
+        let phone = crate::order::phone(&para.replace(", ", "\n").replace("(", "\n"));
+        return Some(Contact {
+            id: 0,
+            book_id: 0,
+            name,
+            first_name: String::new(),
+            last_name: String::new(),
+            company: String::new(),
+            emails: vec![mail],
+            phones: if phone.is_empty() { vec![] } else { vec![phone] },
+            address: String::new(),
+            notes: String::new(),
+            initials: String::new(),
+            avatar_color: String::new(),
+            subtitle: String::new(),
+            section: String::new(),
+            book_name: String::new(),
+        });
+    }
+    None
+}
+
+#[cfg(test)]
+mod third_party_tests {
+    use super::third_party_contact;
+
+    #[test]
+    fn a_forwarded_request_offers_the_customer_as_contact() {
+        let text = "Hallo Kai,\n\nErika Beispiel (Rechtsanwältin, Tel. 069/123456,\nerika@example.org) hat am 22.12. über das Kontaktformular angefragt.\n\n> Von: Erika Beispiel, 22.12.2026, 20:16\n> Bitte rufen Sie mich zurück\n\nAndreas Kollege";
+        let c = third_party_contact(text, &|m| m == "kollege@example.com").unwrap();
+        assert_eq!(c.name, "Erika Beispiel");
+        assert_eq!(c.emails, vec!["erika@example.org".to_string()]);
+        assert_eq!(c.phones, vec!["069/123456".to_string()]);
+        assert!(third_party_contact("Hallo, bitte zurückrufen.", &|_| false).is_none());
+        assert!(third_party_contact("Schreib an erika@example.org", &|m| m == "erika@example.org").is_none());
     }
 }

@@ -6,7 +6,7 @@
 //! Der Zugriff hängt an den Dateien, nicht am Ort.
 
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, SystemTime};
 
 use crate::error::{Mail42Error, Result};
 use crate::model::OAuthProvider;
@@ -46,7 +46,9 @@ pub(crate) fn connected(store: &Store) -> bool {
 }
 
 /// Kurzlebiger Schlüssel, bis kurz vor Ablauf wiederverwendet. (Datenordner → Schlüssel, gültig bis)
-type Cache = Mutex<std::collections::HashMap<String, (String, Instant)>>;
+// Kai 28.12.2026: Uhrzeit statt Instant. Instant zählt auf Android die Schlafzeit des Telefons nicht mit,
+// ein längst abgelaufener Schlüssel galt dann noch als gültig und Drive lehnte ab („neu verbinden“).
+type Cache = Mutex<std::collections::HashMap<String, (String, SystemTime)>>;
 fn cache() -> &'static Cache {
     static C: OnceLock<Cache> = OnceLock::new();
     C.get_or_init(|| Mutex::new(Default::default()))
@@ -80,7 +82,7 @@ impl Drive {
             .lock()
             .unwrap()
             .get(scope)
-            .filter(|(_, until)| Instant::now() < *until)
+            .filter(|(_, until)| SystemTime::now() < *until)
             .map(|(t, _)| t.clone());
         let token = match cached {
             Some(t) => t,
@@ -99,7 +101,7 @@ impl Drive {
                 cache()
                     .lock()
                     .unwrap()
-                    .insert(scope.to_string(), (tokens.access.clone(), Instant::now() + valid));
+                    .insert(scope.to_string(), (tokens.access.clone(), SystemTime::now() + valid));
                 tokens.access
             }
         };
@@ -125,6 +127,9 @@ impl Drive {
                     Mail42Error::Authentication(
                         "Google Drive ist im Google-Projekt noch nicht eingeschaltet (Drive API).".into(),
                     )
+                } else if text.contains("ateLimitExceeded") || text.contains("quotaExceeded") && !text.contains("storageQuota") {
+                    // Zu viele Anfragen auf einmal: später einfach noch einmal, die Verbindung ist in Ordnung.
+                    Mail42Error::Connection("Google Drive bremst gerade, es geht gleich weiter.".into())
                 } else if text.contains("storageQuotaExceeded") {
                     Mail42Error::Storage("Google Drive ist voll.".into())
                 } else {

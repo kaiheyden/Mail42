@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>de.klug.Mail42</id>
+  <name>Mail42</name>
+  <summary>Mails, Kalender und Deep Thought – schnell und aufgeräumt</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="de.klug">
+    <name>Mail42</name>
+  </developer>
+  <description>
+    <p>Mail42 ist ein Mailprogramm mit Kalender und eingebauter KI (Deep Thought), das Outlook und Thunderbird ersetzt: IMAP, Kalender (CalDAV, Google), Kontakte, gemeinsame Postfächer und Verschlüsselung.</p>
+  </description>
+  <launchable type="desktop-id">de.klug.Mail42.desktop</launchable>
+  <url type="homepage">https://github.com/kaiheyden/mail42</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.9.0" date="2026-12-19"/>
+  </releases>
+</component>

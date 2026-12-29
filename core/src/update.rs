@@ -34,6 +34,7 @@ pub(crate) struct Platform {
     pub extension: &'static str,
 }
 
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 pub(crate) const WINDOWS: Platform = Platform {
     suffix: "",
     extension: ".exe",
@@ -44,10 +45,18 @@ pub(crate) const MAC: Platform = Platform {
     extension: ".dmg",
 };
 
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) const LINUX: Platform = Platform {
+    suffix: "-linux",
+    extension: ".flatpak",
+};
+
 /// Die Plattform, auf der Mail42 gerade läuft.
 #[cfg(target_os = "macos")]
 pub(crate) const HERE: Platform = MAC;
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
+pub(crate) const HERE: Platform = LINUX;
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub(crate) const HERE: Platform = WINDOWS;
 
 /// Eine freigegebene Version, so wie sie unterschrieben auf dem Server liegt.
@@ -334,6 +343,8 @@ pub(crate) mod testing {
     pub(crate) fn installer_name(platform: Platform, version: &str) -> String {
         if platform == MAC {
             format!("Mail42-{version}.dmg")
+        } else if platform == LINUX {
+            format!("Mail42-{version}.flatpak")
         } else {
             format!("Mail42-Setup-{version}.exe")
         }

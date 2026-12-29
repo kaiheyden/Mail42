@@ -164,14 +164,43 @@ fn raw_get(_store: &Store, key: &str) -> Option<String> {
     }
 }
 
+/// Ein Schlüsselbund, den eine App von außen einsetzt (die Linux-App: GNOME-Schlüsselbund).
+/// Ohne ihn bleibt es beim Ersatzspeicher in der Datenbank (Android, automatische Tests).
+pub trait SecretVault: Send + Sync {
+    /// Wert lesen. `Err` heißt: Schlüsselbund nicht erreichbar.
+    fn get(&self, service: &str, key: &str) -> std::result::Result<Option<String>, String>;
+    /// Wert setzen (`None` löscht ihn).
+    fn set(&self, service: &str, key: &str, value: Option<&str>) -> std::result::Result<(), String>;
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+static VAULT: std::sync::OnceLock<Box<dyn SecretVault>> = std::sync::OnceLock::new();
+
+/// Setzt den Schlüsselbund der App, einmal beim Start und vor dem ersten Konto.
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn use_secret_vault(vault: Box<dyn SecretVault>) {
+    let _ = VAULT.set(vault);
+}
+
 #[cfg(not(any(windows, target_os = "macos")))]
 fn raw_set(store: &Store, key: &str, value: Option<&str>) -> Result<()> {
-    let _ = SERVICE;
+    if let Some(vault) = VAULT.get() {
+        if vault.set(SERVICE, key, value).is_ok() {
+            // Ein alter Wert aus dem Ersatzspeicher darf nicht liegen bleiben.
+            let _ = store.set_dev_secret(key, None);
+            return Ok(());
+        }
+    }
     store.set_dev_secret(key, value)
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
 fn raw_get(store: &Store, key: &str) -> Option<String> {
+    if let Some(vault) = VAULT.get() {
+        if let Ok(Some(v)) = vault.get(SERVICE, key) {
+            return Some(v);
+        }
+    }
     store.dev_secret(key)
 }
 

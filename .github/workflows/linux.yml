@@ -1,0 +1,115 @@
+name: Linux
+
+# Baut Mail42 für Linux (GTK 4 + libadwaita über dem gemeinsamen Rust-Kern):
+#   Mail42.flatpak – läuft auf jedem Zorin OS (17 und 18), Ubuntu, Fedora …
+#   Mail42.deb     – für Zorin OS 18 / Ubuntu 24.04 und neuer
+# Feste Links: .../releases/download/testversion-linux/Mail42.flatpak (und Mail42.deb)
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - 'apps/linux/**'
+      - 'core/**'
+      - '.github/workflows/linux.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  deb:
+    name: Bauen, prüfen, .deb
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/linux -> target
+      - name: Bibliotheken für GTK 4, libadwaita und WebKitGTK
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev libdbus-1-dev \
+            xvfb imagemagick fonts-inter dbus-x11
+      - name: Bauen
+        env:
+          MAIL42_VERSION: 0.9.${{ github.run_number }}
+          MAIL42_GOOGLE_CLIENT_ID: ${{ secrets.MAIL42_GOOGLE_CLIENT_ID }}
+          MAIL42_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIL42_GOOGLE_CLIENT_SECRET }}
+          MAIL42_MICROSOFT_CLIENT_ID: ${{ secrets.MAIL42_MICROSOFT_CLIENT_ID }}
+          MAIL42_BUG_ADDRESS: ${{ secrets.MAIL42_BUG_ADDRESS }}
+        run: cargo build --release --locked --manifest-path apps/linux/Cargo.toml
+      - name: Startet die App? (Bildschirmfotos mit dem Demo-Postfach)
+        run: apps/linux/screenshots.sh apps/linux/target/release/mail42 screenshots
+      - name: .deb packen
+        run: apps/linux/build-deb.sh apps/linux/target/release/mail42 0.9.${{ github.run_number }} Mail42.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-deb
+          path: |
+            Mail42.deb
+            screenshots
+          retention-days: 30
+
+  flatpak:
+    name: Flatpak
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bau-Einstellungen (nur für diesen Bau, nicht im Paket)
+        env:
+          GOOGLE_ID: ${{ secrets.MAIL42_GOOGLE_CLIENT_ID }}
+          GOOGLE_SECRET: ${{ secrets.MAIL42_GOOGLE_CLIENT_SECRET }}
+          MS_ID: ${{ secrets.MAIL42_MICROSOFT_CLIENT_ID }}
+          BUG: ${{ secrets.MAIL42_BUG_ADDRESS }}
+        run: |
+          {
+            echo "MAIL42_VERSION='0.9.${{ github.run_number }}'"
+            [ -n "$GOOGLE_ID" ] && echo "MAIL42_GOOGLE_CLIENT_ID='$GOOGLE_ID'"
+            [ -n "$GOOGLE_SECRET" ] && echo "MAIL42_GOOGLE_CLIENT_SECRET='$GOOGLE_SECRET'"
+            [ -n "$MS_ID" ] && echo "MAIL42_MICROSOFT_CLIENT_ID='$MS_ID'"
+            [ -n "$BUG" ] && echo "MAIL42_BUG_ADDRESS='$BUG'"
+            true
+          } > apps/linux/build.env
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: Mail42.flatpak
+          manifest-path: apps/linux/packaging/de.klug.Mail42.yml
+          cache-key: flatpak-builder-${{ github.sha }}
+          upload-artifact: true
+
+  release:
+    name: Testversion ablegen
+    needs: [deb, flatpak]
+    if: github.ref == 'refs/heads/claude/project-thread-9p8p7u' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - name: Release testversion-linux
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          find out -maxdepth 3 -type f | head -50
+          cp "$(find out -name Mail42.flatpak | head -1)" Mail42.flatpak
+          cp "$(find out -name Mail42.deb | head -1)" Mail42.deb
+          sha="${{ github.sha }}"
+          title="Mail42 für Linux 0.9.${{ github.run_number }}"
+          notes="Automatisch gebaute Testversion aus ${sha:0:7}. Mail42.flatpak läuft auf jedem Zorin OS (Doppelklick, dann Installieren). Mail42.deb nur für Zorin OS 18 / Ubuntu 24.04. Anleitung: docs/LINUX.md."
+          if ! gh release view testversion-linux --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release create testversion-linux --repo "${{ github.repository }}" --target "$sha" --prerelease --title "$title" --notes "$notes"
+          else
+            gh release edit testversion-linux --repo "${{ github.repository }}" --title "$title" --notes "$notes"
+          fi
+          gh release upload testversion-linux Mail42.flatpak Mail42.deb --repo "${{ github.repository }}" --clobber

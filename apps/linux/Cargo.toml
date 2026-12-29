@@ -1,0 +1,28 @@
+[package]
+name = "mail42-linux"
+description = "Mail42 für Linux (GTK 4 und libadwaita über dem gemeinsamen Rust-Kern)"
+version = "0.9.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+
+# Eigener Arbeitsbereich: die GTK-Bibliotheken gehören nicht in den Kern-Arbeitsbereich
+# (Windows, Mac und Android bauen dort nur den Kern).
+[workspace]
+
+[[bin]]
+name = "mail42"
+path = "src/main.rs"
+
+[dependencies]
+mail42-core = { path = "../../core" }
+keyring = { version = "3.6", features = ["sync-secret-service", "crypto-rust"] }
+gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_5"] }
+webkit = { package = "webkit6", version = "0.6" }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+async-channel = "2"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true

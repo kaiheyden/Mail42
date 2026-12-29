@@ -17,7 +17,7 @@ class SyncTest {
     private val inst = InstrumentationRegistry.getInstrumentation(); private val b get() = App.browser
     private fun peer(path: String = "/") = JSONObject(java.net.URL("http://10.0.2.2:10994$path").openConnection().apply { connectTimeout = 3000; readTimeout = 5000 }.getInputStream().bufferedReader().readText())
     private fun <T> ui(f: () -> T): T { var r: Result<T>? = null; inst.runOnMainSync { r = runCatching(f) }; return r!!.getOrThrow() }
-    private fun wait(what: String, ok: () -> Boolean) { val end = System.currentTimeMillis() + 30_000; while (System.currentTimeMillis() < end) { if (ok()) return; Thread.sleep(150) }; throw AssertionError("Zu lange gewartet: $what. Zustand ${b.sync.state} ${b.sync.error}. Gegenstelle: ${peer()}") }
+    private fun wait(what: String, ok: () -> Boolean) { val end = System.currentTimeMillis() + 30_000; while (System.currentTimeMillis() < end) { if (ok()) return; Thread.sleep(150) }; throw AssertionError("Zu lange gewartet: $what. Zustand ${b.sync.state} ${b.sync.error}. Wartet noch: ${b.store.out(9)}. Gegenstelle: ${peer()}\n${Thread.getAllStackTraces().filter { it.key.name.startsWith("abgleich") }.map { "${it.key.name}: ${it.value.take(14).joinToString(" < ")}" }.joinToString("\n")}") }
     private fun shot(n: String) = runCatching { Thread.sleep(900); File(inst.targetContext.getExternalFilesDir(null), "$n.jpg").outputStream().use { inst.uiAutomation.takeScreenshot().let { s -> android.graphics.Bitmap.createScaledBitmap(s, 540, s.height * 540 / s.width, true) }.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) } }
 
     @Test fun mitDemRechner() {

@@ -21,6 +21,8 @@ class Imap(private val host: String, private val port: Int, private val user: St
     private lateinit var sock: SSLSocket; private lateinit var input: BufferedInputStream
     private var n = 0; private var caps = ""; private var folder = ""
     private val lock = Any(); private var idling = false; @Volatile private var poked = false
+    /** Neue Nachricht gemeldet, aber noch nicht geholt. Die Meldung kann auch mitten in einem anderen Befehl kommen und kommt nur einmal. */
+    @Volatile private var news = false
 
     fun connect() {
         val plain = Socket(); plain.connect(InetSocketAddress(host, port), 15000)
@@ -40,6 +42,7 @@ class Imap(private val host: String, private val port: Int, private val user: St
             data = data ?: b; text = text.substringBeforeLast('{') + " " + rawLine()
         }
         if (text.startsWith("* BYE", true)) throw IOException("Der Server hat die Verbindung beendet")
+        if (text.startsWith("* ") && text.endsWith(" EXISTS", true)) news = true
         return Line(text, data)
     }
     private fun send(text: String) { sock.outputStream.apply { write((text + "\r\n").toByteArray()); flush() } }
@@ -73,19 +76,20 @@ class Imap(private val host: String, private val port: Int, private val user: St
     fun append(message: ByteArray) { cmd("APPEND ${q(folder)} (\\Seen)", message) }
     private fun uid(l: Line) = Regex("UID (\\d+)", RegexOption.IGNORE_CASE).find(l.text)?.groupValues?.get(1)?.toLong()
     private fun items(range: String, what: String) = cmd("UID FETCH $range (UID $what)").first.filter { Regex("^\\* \\d+ FETCH", RegexOption.IGNORE_CASE).containsMatchIn(it.text) }.mapNotNull { l -> uid(l)?.let { MailItem(it, l.data ?: ByteArray(0)) } }
-    fun fetch(range: String) = items(range, "BODY.PEEK[]")
+    fun fetch(range: String): List<MailItem> { news = false; return items(range, "BODY.PEEK[]") }
     /** Nur die Kennzeile: (Nummer, Gerät, Art) */
     fun heads() = items("1:*", "BODY.PEEK[HEADER.FIELDS (X-BROWSE42)]").mapNotNull { m -> Regex("X-Browse42: ([\\w-]+) (\\w+)", RegexOption.IGNORE_CASE).find(String(m.raw))?.let { Triple(m.uid, it.groupValues[1], it.groupValues[2]) } }
     fun remove(uids: List<Long>) { if (uids.isEmpty()) return; val s = uids.joinToString(","); cmd("UID STORE $s +FLAGS.SILENT (\\Deleted)"); cmd(if ("UIDPLUS" in caps) "UID EXPUNGE $s" else "EXPUNGE") }
 
     /** Wartet, bis der Server etwas Neues meldet, [poke] ruft oder die Zeit um ist. */
     fun idle(ms: Int) {
+        if (news) return
         if (!Regex("\\bIDLE\\b").containsMatchIn(caps)) { val end = System.currentTimeMillis() + minOf(ms, 60_000); while (!poked && System.currentTimeMillis() < end) Thread.sleep(200); poked = false; cmd("NOOP"); return }
         val tag = "b${++n}"; send("$tag IDLE"); sock.soTimeout = ms
         try {
             while (true) {
                 val l = try { line() } catch (e: SocketTimeoutException) { if (!idling) throw e; sock.soTimeout = 20000; stopIdle(); continue }
-                if (l.text.startsWith("+")) synchronized(lock) { idling = true; if (poked) stopIdle() }
+                if (l.text.startsWith("+")) synchronized(lock) { idling = true; if (poked || news) stopIdle() }
                 else if (l.text.startsWith("$tag ")) break
                 else if (l.text.endsWith("EXISTS", true)) { sock.soTimeout = 20000; stopIdle() }
             }

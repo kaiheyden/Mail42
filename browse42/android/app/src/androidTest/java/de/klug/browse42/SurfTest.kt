@@ -29,7 +29,7 @@ class SurfTest {
     private val inst = InstrumentationRegistry.getInstrumentation()
     private val app = inst.targetContext
     private val b get() = App.browser
-    private lateinit var server: MockWebServer
+    private lateinit var server: MockWebServer; private lateinit var root: String
     private lateinit var scenario: ActivityScenario<MainActivity>
     private val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
 
@@ -49,13 +49,14 @@ class SurfTest {
             }
             start()
         }
+        root = server.url("/").toString().trimEnd('/') // hier und nicht im Hauptthread, weil es den Namen im Netz nachschlägt
         inst.runOnMainSync { b.tabs.toList().forEach(b::close); b.asks.clear(); b.clear(0, true, false); b.settings.adblock.value = true; b.settings.adblockOff.value = emptySet(); b.passwords.list().forEach { b.passwords.remove(it.id) } }
         scenario = ActivityScenario.launch(MainActivity::class.java)
         waitFor("Filter") { b.filter != null }
     }
     @After fun stop() { scenario.close(); server.shutdown() }
 
-    private fun url(path: String) = server.url(path).toString()
+    private fun url(path: String) = root + path
     private fun <T> ui(f: () -> T): T { var r: Result<T>? = null; inst.runOnMainSync { r = runCatching(f) }; return r!!.getOrThrow() }
     private fun waitFor(what: String, seconds: Int = 20, ok: () -> Boolean) { val end = System.currentTimeMillis() + seconds * 1000; while (System.currentTimeMillis() < end) { if (ui(ok)) return; Thread.sleep(60) }; shot("fehler"); throw AssertionError("Zu lange gewartet: $what. Tab: ${ui { b.active?.let { "${it.url} | ${it.title} | ${it.progress} | ${it.error}" } }}, Fragen: ${ui { b.asks.map { it.javaClass.simpleName } }}") }
     private fun open(path: String, title: String) { ui { b.load(url(path)) }; waitFor(title) { b.active!!.title == title && !b.active!!.loading } }
